@@ -47,6 +47,7 @@
   var CHILDREN_COLLAPSIBLE = "children_collapsible";
   var CHILDREN = "children";
   var SIZES = "sizes_px";
+  var PANE_FLOORS = "pane_floors_px";
   var MARGINS = "margins_px";
   var SPACING = "spacing_px";
   var LAYOUT = "layout";
@@ -223,6 +224,9 @@
   var API_PAUSED_PARAM = "api_paused";
   var ADD_EXCHANGE_PARAM = "add_exchange";
   var LOG_API = "acervatorLog";
+  // The host's hook for the bot pane's right edge, which the window's tab bar follows.
+  var EDGE_HOOK = "acervatorLiveEdge";
+  var FUNCTION_KIND = "function";
 
   var PART_ATTR = "data-part";
   var CHILD_ATTR = "data-child-module";
@@ -561,6 +565,7 @@
   }
 
   // A splitter draws one pane per child, a draggable handle between two.
+  // A pane never draws narrower than its `pane_floors_px` entry.
   function Splitter(props) {
     var model = isPlainObject(props.model) ? props.model : {};
     var across = isHorizontal(model);
@@ -568,6 +573,28 @@
     var sizes = state.shift();
     var setSizes = state.shift();
     var panes = hooks().useRef([]);
+    var floors = listField(model, PANE_FLOORS);
+    var onFirstEdge = props.onFirstEdge;
+
+    hooks().useEffect(function () {
+      var first = panes.current[ZERO];
+      var Watch = global.ResizeObserver;
+      if (typeof onFirstEdge !== FUNCTION_KIND || !first || typeof Watch !== FUNCTION_KIND) {
+        return undefined;
+      }
+      var watch = new Watch(function () {
+        onFirstEdge(first.getBoundingClientRect().right);
+      });
+      watch.observe(first);
+      return function () {
+        watch.disconnect();
+      };
+    }, [onFirstEdge]);
+
+    function floorAt(at) {
+      var value = Number(floors[at]);
+      return value > ZERO ? value : ZERO;
+    }
 
     function grab(at) {
       return function (event) {
@@ -583,11 +610,13 @@
         var firstSize = across ? firstBox.width : firstBox.height;
         var nextSize = across ? nextBox.width : nextBox.height;
         var lowest = model[CHILDREN_COLLAPSIBLE] === false ? model[HANDLE_WIDTH] : ZERO;
+        var firstLeast = Math.max(lowest, floorAt(at));
+        var nextLeast = Math.max(lowest, floorAt(at + STEP));
 
         function move(moved) {
           var now = across ? moved.clientX : moved.clientY;
           var shift = now - startAt;
-          var taken = Math.min(Math.max(shift, lowest - firstSize), nextSize - lowest);
+          var taken = Math.min(Math.max(shift, firstLeast - firstSize), nextSize - nextLeast);
           var drawn = sizes.slice();
           drawn[at] = firstSize + taken;
           drawn[at + STEP] = nextSize - taken;
@@ -635,6 +664,11 @@
       }
       var paneStyle = { display: FLEX, flexDirection: COLUMN, overflow: HIDDEN };
       paneStyle.flex = String(at < sizes.length ? sizes[at] : EMPTY);
+      if (floorAt(at) > ZERO && across) {
+        paneStyle.minWidth = String(floorAt(at)) + PX;
+      } else if (floorAt(at) > ZERO) {
+        paneStyle.minHeight = String(floorAt(at)) + PX;
+      }
       var paneProps = {
         key: PANE_PART + String(at),
         className: PANE_CLASS,
@@ -1215,10 +1249,19 @@
     });
   }
 
+  // Hands the host's EDGE_HOOK the bot pane's right edge in page pixels.
+  function reportBotPaneEdge(right) {
+    var hook = global[EDGE_HOOK];
+    if (typeof hook === FUNCTION_KIND) {
+      hook(right);
+    }
+  }
+
   function topSplitterNode(model) {
     return element(Splitter, {
       key: TOP_SPLITTER + splitterKey(model, TOP_SPLITTER),
       slot: TOP_SPLITTER,
+      onFirstEdge: reportBotPaneEdge,
       model: splitterOf(model, TOP_SPLITTER),
       panes: [
         { slot: TRADING_STACK, node: element(TradingStack, { model: model }) },

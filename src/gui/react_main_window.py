@@ -20,9 +20,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .main_tabs import design_system_surface
+from .main_tabs.main_window_surface import MAIN_TAB_PADDING_X_PX, tab_widths
 from .react_history_panel import page_html
 
 try:
+    from PySide6.QtCore import QPoint
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QTabWidget, QVBoxLayout, QWidget
@@ -141,7 +143,8 @@ _HOST_SOURCE = """(function (global) {
     labels,
     selected,
     descriptions,
-    inactive
+    inactive,
+    widths
   ) {
     var host = global.acervatorPanelHost;
     var bar = global.acervatorTabBar;
@@ -167,7 +170,12 @@ _HOST_SOURCE = """(function (global) {
     if (selected) {
       bar.select(selected);
     }
+    bar.setWidths(widths || []);
     return drawn;
+  };
+
+  global.acervatorMainWindowSetWidths = function (widths) {
+    return global.acervatorTabBar.setWidths(widths || []);
   };
 
   global.acervatorMainWindowSelect = function (name) {
@@ -205,10 +213,14 @@ _HOST_SOURCE = """(function (global) {
 
 #: The page ground behind ``#tabs``, which is narrower and shorter than the
 #: bar. ``design_tokens.js`` writes SURFACE_0; ``page_html`` writes ``--bg``.
+#: The bar starts at the page's left edge and its tabs abut, as the Qt bar's do.
 PAGE_STYLE = (
     "*{margin:0;padding:0;box-sizing:border-box}"
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--SURFACE_0, var(--bg));color:var(--text)}"
+    "#tabs{gap:0;padding-left:0;padding-right:0;flex-wrap:nowrap}"
+    "#tabs button{flex:none;white-space:nowrap;"
+    f"padding-left:{MAIN_TAB_PADDING_X_PX}px;padding-right:{MAIN_TAB_PADDING_X_PX}px}}"
 )
 
 
@@ -230,9 +242,10 @@ def set_tabs_script(
     selected: Optional[str],
     descriptions: Optional[dict] = None,
     inactive: Optional[list] = None,
+    widths: Optional[list] = None,
 ) -> str:
     """The one JS statement that hands the page its tab set, selection, each
-    tab's description and the labels no press opens."""
+    tab's description, the labels no press opens and each tab's width."""
     return (
         "window.acervatorMainWindowSetTabs("
         + json.dumps(list(labels), ensure_ascii=True)
@@ -242,6 +255,17 @@ def set_tabs_script(
         + json.dumps(dict(descriptions or {}), ensure_ascii=True)
         + ", "
         + json.dumps(list(inactive or []), ensure_ascii=True)
+        + ", "
+        + json.dumps(list(widths or []), ensure_ascii=True)
+        + ");"
+    )
+
+
+def widths_script(widths: list) -> str:
+    """The one JS statement that hands the page each tab's width, by position."""
+    return (
+        "window.acervatorMainWindowSetWidths("
+        + json.dumps(list(widths), ensure_ascii=True)
         + ");"
     )
 
@@ -293,6 +317,7 @@ if _HAS_WEBENGINE:
             self._book.tabBar().hide()
             self._web: Any = None
             self._page_ready = False
+            self._tab_edge_x: Optional[int] = None
             self._layout = QVBoxLayout(self)
             self._layout.setContentsMargins(0, 0, 0, 0)
             self._layout.setSpacing(0)
@@ -404,6 +429,18 @@ if _HAS_WEBENGINE:
                 if self._book.isTabVisible(at)
             ]
 
+        def set_tab_edge(self, window_x: int) -> None:
+            """Stretch the tabs from the book's left edge to ``window_x``, both in window pixels."""
+            self._tab_edge_x = int(window_x)
+            self._run(widths_script(self.tab_widths()))
+
+        def tab_widths(self) -> list:
+            """Each shown tab's ``tab_widths`` share up to ``_tab_edge_x``, or empty before an edge arrives."""
+            if self._tab_edge_x is None:
+                return []
+            left = self.mapTo(self.window(), QPoint(0, 0)).x()
+            return tab_widths(self._tab_edge_x - left, len(self.shown_labels()))
+
         @property
         def page_ready(self) -> bool:
             """True once ``_on_load_finished`` has seen a successful load."""
@@ -466,6 +503,7 @@ if _HAS_WEBENGINE:
                     selected,
                     self.descriptions(),
                     self.inactive_labels(),
+                    self.tab_widths(),
                 )
             )
 

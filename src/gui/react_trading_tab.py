@@ -120,6 +120,9 @@ TABLE_SPACES: tuple[str, ...] = (
 #: The console line the page writes a privacy toggle on.
 ACTION_PREFIX = "acervator-live:"
 
+#: The console line the page writes its bot pane's right edge on, in page pixels.
+EDGE_PREFIX = "acervator-edge:"
+
 CELL_PRESS_REFUSED_LOG = "The Live page sent a cell press that names no row: %r"
 CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
 
@@ -321,6 +324,10 @@ _HOST_SOURCE = """(function (global, doc) {
     }
   };
 
+  global.acervatorLiveEdge = function (right) {
+    global.console.log(%(edge)s + String(right));
+  };
+
   global.acervatorTradingAnswer = function (id, model, refusal) {
     var held = waiting[id];
     delete waiting[id];
@@ -495,6 +502,7 @@ def host_script(built: dict, venues: Optional[dict] = None) -> str:
         "tab": json.dumps(trading_tab_surface.METHOD, ensure_ascii=True),
         "presses": json.dumps(trading_tab_surface.press_fields(), ensure_ascii=True),
         "prefix": json.dumps(ACTION_PREFIX, ensure_ascii=True),
+        "edge": json.dumps(EDGE_PREFIX, ensure_ascii=True),
         "forgets": json.dumps(MODULE_FORGETS, ensure_ascii=True),
         "venues": json.dumps(dict(venues or {}), ensure_ascii=True),
         "setters": json.dumps(venue_setters(), ensure_ascii=True),
@@ -700,7 +708,7 @@ def panel_html(built: dict, venues: Optional[dict] = None, theme: object = None)
 if _HAS_WEBENGINE:
 
     class LivePage(QWebEnginePage):
-        """Routes the page's ``acervator-live:`` and ``acervator-ask:`` lines."""
+        """Routes the page's ``acervator-live:``, ``acervator-ask:`` and ``acervator-edge:`` lines."""
 
         def __init__(self, owner) -> None:
             """Hold ``owner`` as the widget that answers the page."""
@@ -708,7 +716,7 @@ if _HAS_WEBENGINE:
             self._owner = owner
 
         def javaScriptConsoleMessage(self, level, message, line, source) -> None:
-            """Hand a press on after this callback, an ask now, and drop the rest.
+            """Hand a press on after this callback, an ask and an edge now, and drop the rest.
 
             ``QTimer.singleShot`` lets a press open a modal window from the event loop.
             """
@@ -718,6 +726,8 @@ if _HAS_WEBENGINE:
                 QTimer.singleShot(0, lambda: self._owner.run_action(press))
             elif message.startswith(ASK_PREFIX):
                 self._owner.run_ask(message[len(ASK_PREFIX) :])
+            elif message.startswith(EDGE_PREFIX):
+                self._owner.show_bot_pane_edge(message[len(EDGE_PREFIX) :])
 
     class TradingTabReact(QWidget):
         """The Live tab, drawn by ``trading_tab.js`` and its child modules.
@@ -745,6 +755,7 @@ if _HAS_WEBENGINE:
             self._tab_request: dict = {}
             self._waiting: dict = {}
             self._votes_handler: Any = None
+            self._edge_handler: Any = None
             self._window_presses: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -793,6 +804,23 @@ if _HAS_WEBENGINE:
             the page then draws.
             """
             self._votes_handler = handler
+
+        def set_edge_handler(self, handler: Any) -> None:
+            """Take the callable ``show_bot_pane_edge`` hands the bot pane's right edge, in window pixels."""
+            self._edge_handler = handler
+
+        def show_bot_pane_edge(self, text: str) -> bool:
+            """Map the page's bot pane right edge ``text`` to window pixels and hand it to ``_edge_handler``."""
+            try:
+                right = float(text)
+            except ValueError:
+                logger.warning("The React Live page sent an edge that is not a number")
+                return False
+            if not callable(self._edge_handler) or self._web is None:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            self._edge_handler(left + round(right * self._web.zoomFactor()))
+            return True
 
         def set_window_presses(self, presses: dict) -> None:
             """Take each ``trading.tab`` press field beside the callable that answers it.
