@@ -1857,6 +1857,8 @@ Now: a scrum read counts the units of every pending Stack rung, whichever sale o
 
 Now: a filled Stack rung takes its units off the bot's lots in the booking that lowers its holdings. It takes them as a sale does, from the lot bought at the highest price first, so the lots and the holdings stay equal and the next buy is not refused for a gap between them (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
 
+Now: a rung's record holds the size the venue rests, and each piece of its fill is booked once, as the venue reports it. A scrum read counts a pending rung by the units it still rests, its size less the units already filled (`src/trading/stack_math.py, in rung_open_units`).
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
