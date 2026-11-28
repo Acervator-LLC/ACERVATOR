@@ -177,6 +177,22 @@ The five cards are Scrummed, Folded, Trades, Bots and Errors. One aggregate
 call fills every field on the strip once a tick, which keeps two cards from
 disagreeing about the same fleet.
 
+Today six panels of one size follow the left columns. The first holds
+Scrummed, Folded and Accumulated as three lines, each level with one row of the
+Market Sector buttons. The next two are empty, and Trades, Bots and Errors
+follow. Every privacy dot in the row sits on one height, below the third line.
+See [the header strip](06-trading-tab.md#the-header-strip).
+
+`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+
+```python
+            if slot in panels:
+                widget = lines_class()
+                for key in panels[slot]["lines"]:
+                    model = cards[key]
+                    line = widget.add_line(model["label"], model["initial_text"])
+```
+
 `src/gui/main_window.py` — `_refresh_dashboard`
 
 ```python
