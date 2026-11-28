@@ -431,7 +431,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 and 10 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5 and 9 to 11 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, and a buy that opens none writes one bot log
   line naming why
@@ -447,10 +447,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
   (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
-  Row 11 is open: a Stack rung's record holds what the venue rests and settles,
-  the size the venue rests, and each piece booked once as it settles. On row 10's
-  table a part fill booked twice leaves the book 9.26 units under the venue until
-  the next drift check.
+  Each rung records the size the venue rests, and each piece of its fill is
+  booked once, by the held-order read that the tick, the drift check, the
+  start-up read and the boot handshake all run first
+  (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and
