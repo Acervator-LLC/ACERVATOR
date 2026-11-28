@@ -30,7 +30,7 @@ from ..otd_math import (
     DistanceSettingUnreadable,
     fold_rebuy_factor_from_pct,
 )
-from ..stack_math import LADDER_STOPPED, STACK_SIZE_KEY, rung_is_pending
+from ..stack_math import LADDER_STOPPED, rung_is_pending, rung_open_units
 from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
@@ -120,10 +120,8 @@ def resting_rungs(rungs: Any) -> list[dict]:
 
 
 def rung_units(rungs: list[dict]) -> float:
-    """Summed ``STACK_SIZE_KEY`` of ``rungs``; an unreadable or negative size counts as none."""
-    return math.fsum(
-        max(0.0, as_finite_float(rung.get(STACK_SIZE_KEY)) or 0.0) for rung in rungs
-    )
+    """Summed ``rung_open_units`` of ``rungs``, the units their venue orders still rest."""
+    return math.fsum(rung_open_units(rung) for rung in rungs)
 
 
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:
@@ -243,6 +241,7 @@ class TickPhaseMixin:
     _phantoms_started: bool
     _plan_fold_consumption: Callable[..., Any]
     _quote_to_usd: float
+    _reconcile_resting_orders: Callable[..., Any]
     _record_venue_units_after_fill: Callable[..., float]
     _refresh_quote_to_usd: Callable[..., Any]
     _refusal_is_new: Callable[..., bool]
@@ -306,7 +305,21 @@ class TickPhaseMixin:
         return dist_units(self._dist_sets)
 
     async def _tick_initialise(self, symbol: str) -> None:
-        """Run the boot handshake; the tick ends whatever this decides."""
+        """Run the boot handshake after ``_reconcile_resting_orders``; the tick ends whatever this decides."""
+        from ..bot_container import HeldOrderUnread
+
+        try:
+            await self._reconcile_resting_orders()
+        except HeldOrderUnread as _unread:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"INIT HANDSHAKE HELD: {_unread}, so a fill it holds may not be "
+                    f"booked yet. Bot NOT marked initialised. Retrying next tick."
+                ),
+            )
+            return
         ticker = await self._get_ticker(symbol)
         if not self.market_read(ticker).wait():
             self._last_price = ticker.last

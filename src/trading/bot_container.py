@@ -115,6 +115,10 @@ MARKET_PRICE = "the price"
 CandleRead = Callable[[str, str, int], Awaitable[list]]
 
 
+class HeldOrderUnread(RuntimeError):
+    """``_reconcile_resting_orders`` raises this after booking, naming the held orders the venue left unread."""
+
+
 def order_status_text(order: object) -> str:
     """The lower-case status text ``order`` carries, read off an ``OrderStatus`` or a
     string.
@@ -721,15 +725,20 @@ class BotContainer:
         """Book each piece of a ``_resting_orders`` order the venue filled since the
         last read, and drop each order the venue closed.
 
-        ``_read_resting_orders`` reads every held order once, before any piece books.
+        ``_read_resting_orders`` reads every held order once, before any piece books, and
+        ``HeldOrderUnread`` follows the bookings where a read answered nothing.
         """
         booked = 0
+        unread = 0
         for record, body in await self._read_resting_orders(list(self._resting_orders)):
             if body is None:
+                unread += 1
                 continue
             booked += await self._book_resting_progress(record, body)
             if order_status_text(body) in CLOSED_ORDER_STATUSES:
                 self._retire_resting_order(record)
+        if unread:
+            raise HeldOrderUnread(f"{unread} held order(s) could not be read")
         return booked
 
     async def _book_resting_progress(self, record: dict, body: object) -> int:

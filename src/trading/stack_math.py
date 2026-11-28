@@ -28,6 +28,9 @@ STACK_SIZE_KEY = "size"
 STACK_ORDER_ID_KEY = "order_id"
 STACK_STATUS_KEY = "status"
 STACK_STATUS_PENDING = "pending"
+#: The units of a rung's venue order booked so far, and the venue fee booked with them.
+STACK_FILLED_KEY = "filled_amount"
+STACK_FILLED_FEE_KEY = "filled_fee"
 #: What ``_open_stack_from_scrum`` answers when ``order_refusal`` stopped it with no rung.
 LADDER_STOPPED = -1
 # The buy price a rung's units must clear by the opposing trade distance.
@@ -394,6 +397,15 @@ def rung_floor_ref(record: dict) -> float:
     """`record`'s `STACK_FLOOR_REF_KEY` as a positive float, 0.0 where it holds none."""
     held = _record_float(record.get(STACK_FLOOR_REF_KEY))
     return held if held is not None and held > 0.0 else 0.0
+
+
+def rung_open_units(record: dict) -> float:
+    """A pending `record`'s `STACK_SIZE_KEY` less its `STACK_FILLED_KEY`, and 0.0 for any other rung."""
+    if not rung_is_pending(record):
+        return 0.0
+    size = _record_float(record.get(STACK_SIZE_KEY)) or 0.0
+    filled = _record_float(record.get(STACK_FILLED_KEY)) or 0.0
+    return max(0.0, size - max(0.0, filled))
 
 
 RUNG_NO_SIZE = "no size"

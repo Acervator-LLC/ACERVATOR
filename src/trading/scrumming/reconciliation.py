@@ -769,8 +769,12 @@ class ReconciliationEngineMixin:
 
         Sets ``_current_holdings``, ``stats.current_price`` and
         ``stats.position_value``, calls ``_bootstrap_adopt_from_exchange``,
-        and logs every exception without raising.
+        and logs every exception without raising. ``HeldOrderUnread`` leaves
+        ``_current_holdings`` and the lots as they were.
         """
+        from ..bot_container import HeldOrderUnread
+
+        _unread = ""
         if (
             self.exchange is None
             or not hasattr(self.exchange, "get_balance")
@@ -785,6 +789,17 @@ class ReconciliationEngineMixin:
             return
         try:
             await self._reconcile_resting_orders()
+        except HeldOrderUnread as _held_unread:
+            _unread = str(_held_unread)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"BOOTSTRAP HOLDINGS KEPT: {_unread}, so a fill it holds may not be "
+                    f"booked yet. Holdings and lots stay as saved, and the next "
+                    f"holdings audit compares them with the venue."
+                ),
+            )
         except Exception as _rest_exc:
             logger.warning(
                 "Bot %s held-order reconcile before the bootstrap raised: %s",
@@ -812,7 +827,7 @@ class ReconciliationEngineMixin:
                 float(lot.get("units", 0) or 0) for lot in self._main_lots
             )
             self._record_audited_venue_units(_units)
-            if _units >= 0:
+            if _units >= 0 and not _unread:
                 self._current_holdings = (
                     min(max(0.0, _units), _tracked_units_bootstrap)
                     if _tracked_units_bootstrap > 0
@@ -1607,14 +1622,24 @@ class ReconciliationEngineMixin:
 
         ``reason`` tags every log line with ``periodic`` or ``post_failure``,
         and the return is True once the comparison completes, False when a send of
-        this bot is in flight, when the balance fetch raises, when ``Balance.absent``
+        this bot is in flight, when ``HeldOrderUnread`` leaves a held order unbooked,
+        when the balance fetch raises, when ``Balance.absent``
         marks the currency missing from the response, or when
         ``_reconcilable_lot_book`` or ``_reconcilable_units`` refuses an input.
         """
+        from ..bot_container import HeldOrderUnread
+
         if get_idempotency_layer().sending(self.bot_id, self.config.symbol):
             return False
         try:
             await self._reconcile_resting_orders()
+        except HeldOrderUnread as _unread:
+            self._emit_reconcile_refused(
+                reason,
+                f"{_unread}, so a fill it holds may not be booked yet and the venue "
+                f"balance is not compared",
+            )
+            return False
         except Exception as _rest_exc:
             logger.warning(
                 "Bot %s held-order reconcile before the %s audit raised: %s",

@@ -102,7 +102,7 @@ from .scrumming import (
     TickPhaseMixin,
     WireRoutingMixin,
 )
-from .scrumming.execution import SettledFillFee, venue_fee_record
+from .scrumming.execution import SettledFillFee
 from .scrumming.shadow import REGIME_NONE, regime_of, shadow_units
 from .scrumming.sizing import SELF_DESTRUCT_SALE
 from .scrumming.snapshots import GATE_CHAIN_EXIT
@@ -3067,80 +3067,6 @@ class ScrummingBot(
                 ),
             )
 
-    def _pre_buy_allowed(
-        self, intended_cost: float, path: str, ticker_price: float
-    ) -> tuple[bool, str]:
-        """Return (allowed, reason).
-
-        • Layer 1 — Target-Delta budget per path:
-            fold_rebuy / unspecified: projected ≤ target + per_cycle_growth_budget
-            zero_balance_initial_entry: projected ≤ target_balance × (1 + tol)
-            hedge_replenish: projected ≤ current_position + hedge_bal
-        • Layer 2 — Position Ceiling (when enabled): projected ≤ anchor × multiple
-
-        """
-        try:
-            _cap_pct = float(target_growth_pct(self.config))
-            _anchor = float(
-                getattr(self, "_anchor_target_balance", self._target_balance)
-            )
-            _per_cycle_growth_budget = _anchor * (_cap_pct / 100.0)
-            _qrate = float(self._quote_to_usd or 1.0)
-            _current_pos = float(self._current_holdings) * float(ticker_price) * _qrate
-            _projected = _current_pos + float(intended_cost)
-            _target = float(self._target_balance)
-            _slip = 0.005
-
-            if path == "zero_balance_initial_entry":
-                _budget_ceiling = _target * (1.0 + _slip)
-            elif path == "hedge_replenish":
-                try:
-                    _hedge_bal = float(getattr(self, "_hedge_bal", 0.0) or 0.0)
-                except (TypeError, ValueError):
-                    _hedge_bal = 0.0
-                _budget_ceiling = _current_pos + _hedge_bal * (1.0 + _slip)
-            elif path in ("fold_rebuy", "manual_tranche_fire"):
-                _budget_ceiling = _projected + 1.0
-            else:
-                _budget_ceiling = (_target + _per_cycle_growth_budget) * (1.0 + _slip)
-            if _projected > _budget_ceiling:
-                return False, (
-                    f"PRE-BUY REFUSED (path={path}, Layer 1): "
-                    f"projected position ${_projected:.2f} (current "
-                    f"${_current_pos:.2f} + intended buy "
-                    f"${intended_cost:.2f}) would exceed Target-Delta "
-                    f"budget ${_budget_ceiling:.2f} (target ${_target:.2f} "
-                    f"+ per-cycle growth ${_per_cycle_growth_budget:.2f}). "
-                    f"Buy skipped before TA/order."
-                )
-
-            if getattr(self.config, "position_ceiling_enabled", False):
-                try:
-                    _smart_mult = ceiling_multiple(self.config)
-                    _smart_ceiling_usd = position_ceiling(_anchor, _smart_mult)
-                    if _projected > _smart_ceiling_usd:
-                        return False, (
-                            f"PRE-BUY REFUSED (path={path}, Layer 2): "
-                            f"projected position ${_projected:.2f} would "
-                            f"exceed Position Ceiling ${_smart_ceiling_usd:.2f} "
-                            f"(anchor ${_anchor:.2f} × Ceiling Multiple "
-                            f"{_smart_mult:.1f}x). "
-                            f"Bot at maturity — awaiting detonation harvest."
-                        )
-                except (TypeError, ValueError, AttributeError) as _sup:
-                    logger.debug(
-                        "suppressed in %s: %s: %s",
-                        "_pre_buy_allowed",
-                        type(_sup).__name__,
-                        _sup,
-                    )
-            return True, ""
-        except Exception as exc:
-            return False, (
-                f"PRE-BUY REFUSED (path={path}): pre-check raised "
-                f"{type(exc).__name__}: {exc}. Fail-closed."
-            )
-
     @property
     def zone_state(self) -> Any:
         """The ``vote_boost.ZoneState`` the last worked tick stored, which the TA-IVP Timing row draws."""
@@ -3279,13 +3205,6 @@ class ScrummingBot(
                 logger.warning(
                     "Bot %s stack reconciler raised: %s", self.bot_id, _stack_exc
                 )
-
-        try:
-            await self._reconcile_stack_tranches_visible()
-        except Exception as _stack_v_exc:
-            logger.warning(
-                "Bot %s visible stack reconciler raised: %s", self.bot_id, _stack_v_exc
-            )
 
         current_value = priced_usd(
             self._current_holdings, ticker.last, float(self._quote_to_usd or 1.0)
@@ -5032,6 +4951,7 @@ class ScrummingBot(
                     if order is not None:
                         entry["order_id"] = getattr(order, "id", None)
                         entry["order_type_placed"] = _order_type_for_visible.value
+                        entry["size"] = self._order_asked_units(order, float(t_size))
                     elif _watch.refusal:
                         break
                     else:
@@ -5092,126 +5012,183 @@ class ScrummingBot(
         # the caller must not fall through to an undivided market sell.
         return len(_opened_rungs) + _combined_n
 
+    async def _reconcile_resting_orders(self) -> int:
+        """``BotContainer._reconcile_resting_orders``, then ``_reconcile_stack_tranches_visible``, raising the first ``HeldOrderUnread`` after both."""
+        from .bot_container import HeldOrderUnread
+
+        booked = 0
+        unread: list[HeldOrderUnread] = []
+        for read in (
+            super()._reconcile_resting_orders,
+            self._reconcile_stack_tranches_visible,
+        ):
+            try:
+                booked += await read()
+            except HeldOrderUnread as exc:
+                unread.append(exc)
+        if unread:
+            raise unread[0]
+        return booked
+
     @order_turn
     async def _reconcile_stack_tranches_visible(self) -> int:
-        """Visible-mode Stack reconciliation, once per tick.
+        """Book each new piece of every pending visible rung's order, close each closed rung, and raise ``HeldOrderUnread`` for unread orders."""
+        from .bot_container import (
+            CLOSED_ORDER_STATUSES,
+            HeldOrderUnread,
+            order_status_text,
+        )
 
-        Cross-references:
-            ``_stack_tranches`` order_ids against the exchange's open orders,
-            fetching the terminal state of any that no longer appear, then
-            updating status and fill price, taking the filled units off
-            ``_main_lots`` and ``_current_holdings``, and announcing a
-            ``STACK_RUNG`` fill.
-
-        Returns:
-            0 when not visible mode, when there are no pending tranches, when
-            stack_mode is off, or when the exchange lacks get_open_orders.
-
-        """
-        if self._invisible:
-            return 0
-        if not getattr(self.config, "stack_mode", False):
+        if self._invisible or not getattr(self.config, "stack_mode", False):
             return 0
         pending_visible = [
             t
             for t in self._stack_tranches
             if t.get("status") == "pending" and t.get("visible") and t.get("order_id")
         ]
-        if not pending_visible:
-            return 0
-        if not hasattr(self.exchange, "get_open_orders"):
+        if not pending_visible or not hasattr(self.exchange, "get_open_orders"):
             return 0
 
+        symbol = self.config.symbol
         try:
-            open_orders = await self.exchange.get_open_orders(symbol=self.config.symbol)
+            open_orders = await self.exchange.get_open_orders(symbol=symbol)
         except Exception as exc:
             logger.warning(
                 "Bot %s stack visible reconcile: get_open_orders failed: %s",
                 self.bot_id,
                 exc,
             )
-            return 0
+            raise HeldOrderUnread(
+                f"the open {symbol} orders of {len(pending_visible)} Stack rung(s) "
+                f"could not be read ({type(exc).__name__}: {exc})"
+            ) from exc
 
-        open_ids = {getattr(o, "id", None) for o in (open_orders or [])}
+        listed = {str(getattr(o, "id", "") or ""): o for o in (open_orders or [])}
         settled = 0
+        unread = 0
         for t in pending_visible:
-            oid = t["order_id"]
-            if oid in open_ids:
-                continue
-            try:
-                order = await self.exchange.get_order(
-                    order_id=oid, symbol=self.config.symbol
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Bot %s stack visible reconcile: get_order(%s) failed: %s",
-                    self.bot_id,
-                    oid,
-                    exc,
-                )
-                continue
-            status = getattr(order, "status", None)
-            status_val = getattr(status, "value", status)
-            _filled = float(getattr(order, "filled", 0) or 0)
-            _avg = (
-                getattr(order, "average", None)
-                or getattr(order, "price", None)
-                or t["price"]
+            oid = str(t["order_id"])
+            body = listed.get(oid)
+            if body is None:
+                try:
+                    body = await self.exchange.get_order(order_id=oid, symbol=symbol)
+                except Exception as exc:
+                    logger.warning(
+                        "Bot %s stack visible reconcile: get_order(%s) failed: %s",
+                        self.bot_id,
+                        oid,
+                        exc,
+                    )
+                    unread += 1
+                    continue
+            t["size"] = self._order_asked_units(
+                body, as_finite_float(t.get("size")) or 0.0
             )
-            if _filled > 0:
-                t["status"] = "filled"
-                t["fill_price"] = float(_avg or t["price"])
-                t["filled_amount"] = _filled
-                settled += 1
-                self._take_filled_units_off_lots(_filled)
-                self._current_holdings = max(0.0, self._current_holdings - _filled)
-                self._record_venue_units_after_fill(-_filled)
-                self._count_trade_volume(_filled, t["fill_price"])
-                # A resting order filled with nobody watching, so the window
-                # that began before it is already wrong.
-                self._invalidate_symbol_balances(self.config.symbol)
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} FILLED [VISIBLE] "
-                        f"@ ${float(_avg or t['price']):.8f} "
-                        f"({_filled:.6f}/{t['size']:.6f})"
-                    ),
-                )
-                self._last_fill_venue_fee = venue_fee_record(
-                    order, _filled, t["fill_price"]
-                )
-                self._last_settled_order = order
-                from .scrumming.sizing import record_event_ids
-
-                self._announce_fill(
-                    kind="STACK_RUNG",
-                    side=FILL_SELL,
-                    units=_filled,
-                    price=t["fill_price"],
-                    usd=priced_usd(
-                        _filled, t["fill_price"], float(self._quote_to_usd or 1.0)
-                    ),
-                    profit=0.0,
-                    operator_initiated=False,
-                    fee=self._fill_fee_fields(t["fill_price"]),
-                    spent_event_ids=record_event_ids([t]),
-                    opened_event_ids=(),
-                )
-            else:
-                t["status"] = "cancelled"
-                t["cancel_reason"] = f"exchange status={status_val!r}, filled=0"
-                settled += 1
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} CANCELLED "
-                        f"externally (order {oid} closed with 0 fill)"
-                    ),
-                )
+            booked = self._book_rung_piece(t, body)
+            closed = (
+                oid not in listed and order_status_text(body) in CLOSED_ORDER_STATUSES
+            )
+            if closed:
+                self._close_rung(t, body)
+            settled += int(booked or closed)
+        if unread:
+            raise HeldOrderUnread(
+                f"{unread} Stack rung order(s) on {symbol} could not be read"
+            )
         return settled
+
+    def _book_rung_piece(self, rung: dict, body: object) -> bool:
+        """Take the units ``body`` filled past ``rung``'s ``STACK_FILLED_KEY`` off the lots and holdings once, answering whether any were."""
+        from .bot_container import finite_reading, resting_piece
+        from .scrumming.sizing import record_event_ids
+        from .stack_math import STACK_FILLED_FEE_KEY, STACK_FILLED_KEY
+
+        booked = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+        held_fee = as_finite_float(rung.get(STACK_FILLED_FEE_KEY)) or 0.0
+        filled, units, price, cost = resting_piece(
+            {
+                "booked": booked,
+                "booked_cost": booked
+                * (as_finite_float(rung.get("fill_price")) or 0.0),
+                "price": as_finite_float(rung.get("price")) or 0.0,
+            },
+            body,
+        )
+        if units <= 0.0:
+            return False
+        fee_total = finite_reading(getattr(body, "fee", 0))
+        rung[STACK_FILLED_KEY] = filled
+        rung["fill_price"] = cost / filled
+        rung[STACK_FILLED_FEE_KEY] = max(fee_total, held_fee)
+        self._last_settled_order = body
+        self._take_filled_units_off_lots(units)
+        self._current_holdings = max(0.0, self._current_holdings - units)
+        self._record_venue_units_after_fill(-units)
+        self._count_trade_volume(units, price)
+        # A resting order filled with nobody watching, so the window
+        # that began before it is already wrong.
+        self._invalidate_symbol_balances(self.config.symbol)
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"STACK TRANCHE {rung['index']} FILLED [VISIBLE] @ ${price:.8f} "
+                f"({units:.6f} of {as_finite_float(rung.get('size')) or 0.0:.6f}, "
+                f"{filled:.6f} filled)"
+            ),
+        )
+        self._note_resting_fee(
+            {"side": "sell"},
+            units,
+            price,
+            max(0.0, fee_total - held_fee),
+            str(getattr(body, "fee_currency", "") or ""),
+        )
+        self._announce_fill(
+            kind="STACK_RUNG",
+            side=FILL_SELL,
+            units=units,
+            price=price,
+            usd=priced_usd(units, price, float(self._quote_to_usd or 1.0)),
+            profit=0.0,
+            operator_initiated=False,
+            fee=self._fill_fee_fields(price),
+            spent_event_ids=record_event_ids([rung]),
+            opened_event_ids=(),
+        )
+        return True
+
+    def _close_rung(self, rung: dict, body: object) -> None:
+        """Mark ``rung`` filled where its ``STACK_FILLED_KEY`` holds units, else cancelled, once the venue closed its order."""
+        from .bot_container import FILL_DUST_UNITS, order_status_text
+        from .stack_math import STACK_FILLED_KEY
+
+        filled = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+        size = as_finite_float(rung.get("size")) or 0.0
+        oid = rung.get("order_id")
+        if filled > FILL_DUST_UNITS:
+            rung["status"] = "filled"
+            if size - filled > FILL_DUST_UNITS:
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"STACK TRANCHE {rung['index']} CLOSED [VISIBLE]: the venue "
+                        f"ended order {oid} with {filled:.6f} of {size:.6f} filled. "
+                        f"The rest stays in the position."
+                    ),
+                )
+            return
+        rung["status"] = "cancelled"
+        rung["cancel_reason"] = f"exchange status={order_status_text(body)!r}, filled=0"
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"STACK TRANCHE {rung['index']} CANCELLED "
+                f"externally (order {oid} closed with 0 fill)"
+            ),
+        )
 
     async def _reconcile_stack_tranches_invisible(self, current_price: float) -> int:
         """Stage one of the two-stage Stack rule: a crossed price threshold
@@ -5387,7 +5364,7 @@ class ScrummingBot(
         self,
         units: float,
         fill_price: float,
-        _asked: float,
+        asked: float,
         first: bool,
         *,
         rung_index: Any,
@@ -5399,6 +5376,7 @@ class ScrummingBot(
         rung's event ids.
         """
         from .scrumming.sizing import record_event_ids
+        from .stack_math import STACK_FILLED_KEY, STACK_SIZE_KEY
 
         self._take_filled_units_off_lots(units)
         rung = next(
@@ -5410,9 +5388,14 @@ class ScrummingBot(
             None,
         )
         spent_events = record_event_ids([] if rung is None else [rung])
+        if rung is not None:
+            rung[STACK_FILLED_KEY] = (
+                as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+            ) + float(units)
         if first and rung is not None:
             rung["status"] = "filled"
             rung["fill_price"] = float(fill_price)
+            rung[STACK_SIZE_KEY] = float(asked)
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
