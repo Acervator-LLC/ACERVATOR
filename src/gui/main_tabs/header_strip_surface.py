@@ -343,6 +343,18 @@ CARD_FRAME_SIDE_PX = 0
 #: other StyledPanel keep the theme's padding and no slot's width moves.
 CARD_STYLE = f"StatCard {{ padding: {PANEL_FRAME_PAD_PX}px {CARD_FRAME_SIDE_PX}px; }}"
 
+#: How far every privacy dot in the row centres above its panel's inner bottom edge.
+DOT_CENTRE_FROM_BOTTOM_PX = 8
+
+#: What a lines panel leaves either side of each line, inside its border.
+LINE_SIDE_MARGIN_PX = 4
+
+#: The gap one line leaves between its caption and its figure.
+LINE_GAP_PX = 3
+
+#: A lines panel's own frame: the theme's border, and no padding over its rows.
+LINES_STYLE = "StatLinesCard { padding: 0px; }"
+
 #: What a card's own frame and margins take off the room its text has.
 COUNTER_TEXT_PAD = 2 * (
     CARD_SIDE_MARGIN_PX + CARD_FRAME_SIDE_PX + PANEL_FRAME_BORDER_PX
@@ -427,17 +439,6 @@ COUNTER_CARDS = (
         "format": MONEY_FORMAT,
     },
     {
-        "key": "accumulated",
-        "label": ACCUMULATED_LABEL,
-        "initial_text": "$0.00",
-        "tooltip": ACCUMULATED_TOOLTIP,
-        "field_id": "counter.accumulated",
-        "clickable": False,
-        "cursor": "arrow",
-        "source_key": "total_accrued_usd",
-        "format": MONEY_FORMAT,
-    },
-    {
         "key": "folded",
         "label": "FOLDED",
         "initial_text": "$0.00",
@@ -446,6 +447,17 @@ COUNTER_CARDS = (
         "clickable": False,
         "cursor": "arrow",
         "source_key": "total_folded_usd",
+        "format": MONEY_FORMAT,
+    },
+    {
+        "key": "accumulated",
+        "label": ACCUMULATED_LABEL,
+        "initial_text": "$0.00",
+        "tooltip": ACCUMULATED_TOOLTIP,
+        "field_id": "counter.accumulated",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "total_accrued_usd",
         "format": MONEY_FORMAT,
     },
     {
@@ -483,11 +495,35 @@ COUNTER_CARDS = (
     },
 )
 
-#: The slot names the top row gives a declared floor, in row order, read off
-#: ``COUNTER_CARDS``. The class group is not here;
-#: ``asset_class_surface.group_side_px`` answers it, because the group's floor
-#: grows with the class count.
-COUNTER_SLOTS = tuple(card["key"] for card in COUNTER_CARDS)
+#: The panels that draw one line per ``COUNTER_CARDS`` key they name, in row
+#: order. A panel naming no key draws an empty frame.
+#: ``slot`` is the ``TOP_ROW_ORDER`` name of the place the panel takes.
+LINE_PANELS = (
+    {
+        "key": "totals",
+        "slot": "scrummed",
+        "lines": ("scrummed", "folded", "accumulated"),
+    },
+    {"key": "zone", "slot": "accumulated", "lines": ()},
+    {"key": "cycles", "slot": "folded", "lines": ()},
+)
+
+#: Every ``COUNTER_CARDS`` key a ``LINE_PANELS`` entry draws as one of its lines.
+LINE_KEYS = tuple(key for panel in LINE_PANELS for key in panel["lines"])
+
+#: The places the ``LINE_PANELS`` take, in row order.
+PANEL_SLOTS = tuple(panel["slot"] for panel in LINE_PANELS)
+
+#: The ``COUNTER_CARDS`` keys that draw as a card of their own, in row order.
+CARD_SLOTS = tuple(
+    card["key"] for card in COUNTER_CARDS if card["key"] not in LINE_KEYS
+)
+
+#: The slot names the top row gives a declared floor, in row order: every
+#: ``PANEL_SLOTS`` name, then every ``CARD_SLOTS`` name. The class group is not
+#: here; ``asset_class_surface.group_side_px`` answers it, because the group's
+#: floor grows with the class count.
+COUNTER_SLOTS = PANEL_SLOTS + CARD_SLOTS
 
 #: Every slot of the top row, in the order the row adds them.
 TOP_ROW_ORDER = [SPENDABLE_SLOT, *COUNTER_SLOTS, CLASS_GROUP_SLOT]
@@ -565,6 +601,32 @@ ACTIONS = {
     "errors.clicked": "show_error_log_dialog",
     "mode_button.clicked": "select_asset_class",
 }
+
+
+def line_rows() -> int:
+    """The rows a lines panel shares its height between, one per Market Sector row.
+
+    ``asset_class_surface.grid_shape`` answers the group's rows, and a panel
+    naming more lines than that gets one row per line.
+    """
+    rows, _columns = asset_class_surface.grid_shape()
+    named = max((len(panel["lines"]) for panel in LINE_PANELS), default=0)
+    return max(int(rows), named)
+
+
+def lines_layout() -> dict:
+    """The numbers both hosts place a lines panel's rows, text and dots from."""
+    return {
+        "rows": line_rows(),
+        "side_margin_px": LINE_SIDE_MARGIN_PX,
+        "gap_px": LINE_GAP_PX,
+        "frame_border_px": PANEL_FRAME_BORDER_PX,
+        "dot_centre_from_bottom_px": DOT_CENTRE_FROM_BOTTOM_PX,
+        "label_font_px": LABEL_FONT_PX,
+        "label_font_min_px": LABEL_FONT_MIN_PX,
+        "value_font_px": VALUE_FONT_PX,
+        "value_font_min_px": VALUE_FONT_MIN_PX,
+    }
 
 
 def spendable_rules_w() -> int:
@@ -1147,6 +1209,12 @@ def build_view_model(
             }
             for card in COUNTER_CARDS
         ],
+        "line_panels": [
+            {"key": panel["key"], "slot": panel["slot"], "lines": list(panel["lines"])}
+            for panel in LINE_PANELS
+        ],
+        "lines_layout": lines_layout(),
+        "dot_centre_from_bottom_px": DOT_CENTRE_FROM_BOTTOM_PX,
         "mode_button": mode_card(mode),
         "actions": dict(ACTIONS),
     }

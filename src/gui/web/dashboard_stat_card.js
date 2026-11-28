@@ -169,6 +169,39 @@
   var DECLARED_ITEMS_ATTR = "data-declared-items";
   var HELD_ITEMS_ATTR = "data-held-items";
 
+  // The layout fields a lines panel and the row's dot height are placed from.
+  var DOT_CENTRE_FROM_BOTTOM_PX = "dot_centre_from_bottom_px";
+  var LINES = "lines";
+  var ROWS = "rows";
+  var SIDE_MARGIN_PX = "side_margin_px";
+  var GAP_PX = "gap_px";
+  var LABEL_FONT_PX = "label_font_px";
+  var LABEL_FONT_MIN_PX = "label_font_min_px";
+  var VALUE_FONT_PX = "value_font_px";
+  var VALUE_FONT_MIN_PX = "value_font_min_px";
+
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var CENTRE = "center";
+  var FULL = "100%";
+  var ELLIPSIS = "ellipsis";
+  var LIFT_HALF = "translateY(-50%)";
+  var GRID = "grid";
+  var BELOW_FULL = "calc(100% - ";
+  var CLOSE = ")";
+
+  var LINES_CLASS = "acervator-stat-lines";
+  var LINES_PART = "lines";
+  var LINE_ROWS_PART = "line-rows";
+  var LINE_PART = "line";
+  var LINE_LABEL_PART = "line-label";
+  var LINE_VALUE_PART = "line-value";
+  var DOT_ROW_PART = "dot-row";
+  var ROWS_ATTR = "data-rows";
+  var SELECT_OPEN = "[";
+  var SELECT_IS = "=\"";
+  var SELECT_CLOSE = "\"]";
+
   var held = null;
   var cardFaults = [];
   var loadFault = null;
@@ -318,6 +351,24 @@
     return owns(CURSOR_BY_NAME, name) ? CURSOR_BY_NAME[name] : undefined;
   }
 
+  // pxOf writes a geometry number as pixels, never through a design token.
+  function pxOf(value) {
+    return String(Number(value) || 0) + PX;
+  }
+
+  // dotRowStyle centres a dot slot the published distance above its panel's inner bottom edge.
+  function dotRowStyle(style, layout) {
+    if (!owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
+      return style;
+    }
+    style.position = ABSOLUTE;
+    style.left = 0;
+    style.right = 0;
+    style.top = BELOW_FULL + pxOf(layout[DOT_CENTRE_FROM_BOTTOM_PX]) + CLOSE;
+    style.transform = LIFT_HALF;
+    return style;
+  }
+
   function element() {
     return global.React.createElement.apply(null, arguments);
   }
@@ -400,7 +451,7 @@
   function dotNode(model, item, at) {
     var layout = objectField(model, LAYOUT);
     var word = isPlainObject(item) && owns(item, ALIGN) ? item[ALIGN] : layout[DOT_ALIGN];
-    var slotProps = { key: String(at), style: withAlign({}, word) };
+    var slotProps = { key: String(at), style: withAlign(dotRowStyle({}, layout), word) };
     slotProps[PART_ATTR] = DOT_SLOT_PART;
     slotProps[ROLE_ATTR] = DOT;
     var span = dotSpan();
@@ -460,6 +511,7 @@
       title: titleOf(model[TOOLTIP])
     };
     cardProps.style.cursor = cursorOf(clickable);
+    cardProps.style.position = RELATIVE;
     cardProps[PART_ATTR] = CARD_PART;
     cardProps[FRAME_SHAPE_ATTR] = text(frame[FRAME_SHAPE]);
     cardProps[CLICKABLE_ATTR] = text(clickable[IS_CLICKABLE]);
@@ -480,6 +532,177 @@
       cardProps,
       element("div", columnProps, drawn)
     );
+  }
+
+  function partSelector(part) {
+    return SELECT_OPEN + PART_ATTR + SELECT_IS + part + SELECT_CLOSE;
+  }
+
+  // lineNode draws one line: the caption at the left, the figure at the right, on one text row.
+  function lineNode(line, layout, at) {
+    var caption = objectField(line, LABEL);
+    var amount = objectField(line, VALUE);
+    var side = pxOf(layout[SIDE_MARGIN_PX]);
+    var rowProps = {
+      key: String(at),
+      style: {
+        display: FLEX,
+        flexDirection: ROW,
+        alignItems: CENTRE,
+        minWidth: 0,
+        paddingLeft: side,
+        paddingRight: side,
+        gap: pxOf(layout[GAP_PX])
+      },
+      title: titleOf(line[TOOLTIP])
+    };
+    rowProps[PART_ATTR] = LINE_PART;
+    rowProps[FIELD_ID_ATTR] = text(objectField(line, PRIVACY)[FIELD_ID]);
+
+    var captionStyle = asLabel(styleOf(caption[STYLE_SHEET]));
+    captionStyle.flex = "1 1 auto";
+    captionStyle.minWidth = 0;
+    captionStyle.textOverflow = ELLIPSIS;
+    var captionProps = { className: LABEL_CLASS, style: captionStyle };
+    captionProps[PART_ATTR] = LINE_LABEL_PART;
+    captionProps[PROPERTY_ATTR] = text(caption[PROPERTY]);
+
+    var amountStyle = asLabel(styleOf(amount[STYLE_SHEET]));
+    amountStyle.flex = "0 0 auto";
+    var amountProps = { className: VALUE_CLASS, style: amountStyle };
+    amountProps[PART_ATTR] = LINE_VALUE_PART;
+    amountProps[PROPERTY_ATTR] = text(amount[PROPERTY]);
+    amountProps[DEFAULT_TEXT_ATTR] = text(amount[DEFAULT_TEXT]);
+
+    return element(
+      "div",
+      rowProps,
+      element("div", captionProps, text(caption[TEXT])),
+      element("div", amountProps, text(amount[TEXT]))
+    );
+  }
+
+  // dotCells draws one cell per line dot, each an equal share of the dot row.
+  function dotCells(lines) {
+    var span = dotSpan();
+    return lines
+      .filter(function (line) {
+        return isPlainObject(line[DOT]);
+      })
+      .map(function (line, at) {
+        var cellProps = {
+          key: String(at),
+          style: { flex: "1 1 0", display: FLEX, justifyContent: CENTRE }
+        };
+        cellProps[PART_ATTR] = DOT_SLOT_PART;
+        if (span !== PrivacyDot) {
+          cellProps[CHILD_ATTR] = PRIVACY_DOT_MODULE;
+        }
+        return element("div", cellProps, element(span, { dot: line[DOT], model: line[DOT] }));
+      });
+  }
+
+  // StatLines shares the panel's height between ROWS rows, one line in each, with every dot on the row's dot height.
+  function StatLines(props) {
+    if (!isPlainObject(props.model)) {
+      return null;
+    }
+    var model = props.model;
+    var layout = objectField(model, LAYOUT);
+    var frame = objectField(model, FRAME);
+    var lines = listField(model, LINES);
+    var rows = Math.max(Number(layout[ROWS]) || 0, lines.length, 1);
+
+    var panelStyle = styleOf(frame[STYLE_SHEET]);
+    panelStyle.position = RELATIVE;
+    panelStyle.height = FULL;
+    var panelProps = {
+      id: props.id,
+      className: CARD_CLASS + " " + LINES_CLASS,
+      style: panelStyle
+    };
+    panelProps[PART_ATTR] = LINES_PART;
+    panelProps[FRAME_SHAPE_ATTR] = text(frame[FRAME_SHAPE]);
+    panelProps[ROWS_ATTR] = String(rows);
+
+    var gridProps = {
+      style: {
+        position: ABSOLUTE,
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        display: GRID,
+        gridTemplateRows: "repeat(" + String(rows) + ", minmax(0, 1fr))"
+      }
+    };
+    gridProps[PART_ATTR] = LINE_ROWS_PART;
+
+    var dotRowProps = { style: dotRowStyle({ display: FLEX, flexDirection: ROW }, layout) };
+    dotRowProps[PART_ATTR] = DOT_ROW_PART;
+
+    return element(
+      "div",
+      panelProps,
+      element(
+        "div",
+        gridProps,
+        lines.map(function (line, at) {
+          return lineNode(line, layout, at);
+        })
+      ),
+      element("div", dotRowProps, dotCells(lines))
+    );
+  }
+
+  // fitLines shrinks each figure, then each caption, while the caption overflows beside it.
+  function fitLines(target, model) {
+    var layout = objectField(model, LAYOUT);
+    var valueTop = Number(layout[VALUE_FONT_PX]);
+    var valueFloor = Number(layout[VALUE_FONT_MIN_PX]);
+    var labelTop = Number(layout[LABEL_FONT_PX]);
+    var labelFloor = Number(layout[LABEL_FONT_MIN_PX]);
+    var usable =
+      valueFloor > 0 && labelFloor > 0 && valueFloor <= valueTop && labelFloor <= labelTop;
+    if (!usable || !target || typeof target.querySelectorAll !== "function") {
+      return 0;
+    }
+    var shrunk = 0;
+    var rows = target.querySelectorAll(partSelector(LINE_PART));
+    Array.prototype.forEach.call(rows, function (row) {
+      var caption = row.querySelector(partSelector(LINE_LABEL_PART));
+      var amount = row.querySelector(partSelector(LINE_VALUE_PART));
+      if (caption === null || amount === null) {
+        return;
+      }
+      var value = valueTop;
+      var label = labelTop;
+      amount.style.fontSize = pxOf(value);
+      caption.style.fontSize = pxOf(label);
+      while (value > valueFloor && caption.scrollWidth > caption.clientWidth) {
+        value -= 1;
+        amount.style.fontSize = pxOf(value);
+      }
+      while (label > labelFloor && caption.scrollWidth > caption.clientWidth) {
+        label -= 1;
+        caption.style.fontSize = pxOf(label);
+      }
+      if (value !== valueTop || label !== labelTop) {
+        shrunk += 1;
+      }
+    });
+    return shrunk;
+  }
+
+  // firstLineDot answers the first line dot of a lines model, for its hover rule.
+  function firstLineDot(model) {
+    var found;
+    listField(model, LINES).forEach(function (line) {
+      if (found === undefined && isPlainObject(line) && isPlainObject(line[DOT])) {
+        found = line[DOT];
+      }
+    });
+    return found;
   }
 
   // themeFrameBody reads the theme rule QFrame paints its skin from.
@@ -570,8 +793,9 @@
     if (frameBody !== undefined) {
       parts.push(ruleText(CARD_CLASS, EMPTY, frameBody));
     }
-    if (isPlainObject(model) && isPlainObject(model[DOT])) {
-      parts.push(hoverRules(DOT_CLASS, model[DOT][STYLE_SHEET]));
+    var dot = isPlainObject(model) && isPlainObject(model[DOT]) ? model[DOT] : firstLineDot(model);
+    if (dot !== undefined) {
+      parts.push(hoverRules(DOT_CLASS, dot[STYLE_SHEET]));
     }
     var node = doc.getElementById(STATE_STYLE_ID);
     if (node === null) {
@@ -901,6 +1125,17 @@
     return draw(target, element(StatCard, { model: payload }));
   }
 
+  // renderLines draws one lines panel model, then fits each line to its width.
+  function renderLines(target, model) {
+    if (!target || !isPlainObject(model)) {
+      return null;
+    }
+    paintRules(model);
+    draw(target, element(StatLines, { model: model }));
+    fitLines(target, model);
+    return target;
+  }
+
   function forget() {
     held = null;
     cardFaults = [];
@@ -947,6 +1182,9 @@
     loadError: loadError,
     isLoaded: isLoaded,
     renderCard: renderCard,
+    StatLines: StatLines,
+    renderLines: renderLines,
+    fitLines: fitLines,
     forget: forget
   };
 })(window);

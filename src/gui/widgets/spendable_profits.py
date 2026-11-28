@@ -22,8 +22,9 @@ logger = logging.getLogger("acervator.gui")
 
 try:
     from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QEvent, Qt
 
+    from .dashboard_stat_card import DotRoom, place_dot
     from .eliding_label import ElidingLabel
     from .fitted_label import FittedLabel
     from .privacy_dot import PrivacyDot
@@ -79,6 +80,9 @@ if _HAS_QT:
         #: Each column's description, read from the declaration the React strip reads.
         _TIP_BY_KEY = {column["key"]: column["label_tooltip"] for column in COLUMNS}
 
+        #: The events after which every column has its width, so each dot is placed again.
+        _PLACING_EVENTS = (QEvent.Resize, QEvent.LayoutRequest, QEvent.Show)
+
         def __init__(self, parent=None):
             super().__init__(parent)
             self._setup_ui()
@@ -88,6 +92,14 @@ if _HAS_QT:
             """Floor one caption at the width its whole text needs, which
             ``ElidingLabel.minimumSizeHint`` does not."""
             label.setMinimumWidth(label.sizeHint().width())
+
+        def _column_dot(self, column, field_id: str):
+            """A ``PrivacyDot`` for ``field_id`` whose ``DotRoom`` holds its place in ``column``."""
+            dot = PrivacyDot(field_id, on_toggle=self._on_privacy_toggle, parent=self)
+            self._privacy_dots.append(dot)
+            column.addWidget(DotRoom(dot, self), alignment=Qt.AlignHCenter)
+            self._dot_columns.append((column, dot))
+            return dot
 
         def _setup_ui(self) -> None:
             """Build the frame, one column per ``COLUMNS`` entry, and their dots."""
@@ -110,6 +122,9 @@ if _HAS_QT:
             # refresh_privacy_dots repaints every dot in this list at once.
             self._privacy_dots: list = []
 
+            # _place_dots centres each dot on the column it was built for.
+            self._dot_columns: list = []
+
             spend_col = QVBoxLayout()
             spend_col.setSpacing(2)
             spend_col.setContentsMargins(0, 0, 0, 0)
@@ -123,12 +138,8 @@ if _HAS_QT:
             self._amount.set_skin(self._VALUE_SKIN_MUTED)
             self._amount.setAlignment(self._VALUE_ALIGN)
             spend_col.addWidget(self._amount)
-            # The dot sits at index 2, keeping label at 0 and value at 1.
-            self._spend_dot = PrivacyDot(
-                "kpi.spendable", on_toggle=self._on_privacy_toggle
-            )
-            self._privacy_dots.append(self._spend_dot)
-            spend_col.addWidget(self._spend_dot, alignment=Qt.AlignHCenter)
+            # The dot's room sits at index 2, keeping label at 0 and value at 1.
+            self._spend_dot = self._column_dot(spend_col, "kpi.spendable")
             outer.addLayout(spend_col, self._COLUMN_STRETCH)
 
             # Spendable is built above; the rest come from the one column
@@ -165,12 +176,21 @@ if _HAS_QT:
                 set_description(val, tip)
                 self._stats[key] = val
                 col.addWidget(val)
-                dot = PrivacyDot(
-                    FIELD_ID_BY_KEY[key], on_toggle=self._on_privacy_toggle
-                )
-                self._privacy_dots.append(dot)
-                col.addWidget(dot, alignment=Qt.AlignHCenter)
+                self._column_dot(col, FIELD_ID_BY_KEY[key])
                 outer.addLayout(col, self._COLUMN_STRETCH)
+
+        def event(self, event) -> bool:
+            """Run ``_place_dots`` after each of ``_PLACING_EVENTS``."""
+            handled = super().event(event)
+            if event.type() in self._PLACING_EVENTS:
+                self._place_dots()
+            return handled
+
+        def _place_dots(self) -> None:
+            """Centre each dot on its own column, on the row's dot height, through ``place_dot``."""
+            for column, dot in getattr(self, "_dot_columns", ()):
+                box = column.geometry()
+                place_dot(dot, self, box.x() + box.width() / 2)
 
         # Every cell renders through the surface, so a format changed there
         # reaches this screen and the page in one edit.

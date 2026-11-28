@@ -56,6 +56,10 @@ if _HAS_QT:
             """The pixel size the text draws at where the width allows it."""
             return self._declared_px
 
+        def advanceAt(self, size_px) -> int:
+            """The width the whole text draws at ``size_px``, through ``_advance_at``."""
+            return self._advance_at(size_px)
+
         def sizeHint(self) -> "QSize":
             """The room the whole text needs at ``_declared_px``, and that size's
             own height.
