@@ -149,6 +149,31 @@ UNBUILT_TABS: tuple = ()
 # `_reorder_main_tabs` and `reordered_tabs` move the bar into.
 BAR_TAB_ORDER = tuple(name for name in CANONICAL_TAB_ORDER if name not in UNBUILT_TABS)
 
+#: The space between a main tab's border and its label, each side, in both builds.
+MAIN_TAB_PADDING_X_PX = 4
+
+#: The narrowest main tab: the widest label, Inspector, whole inside ``MAIN_TAB_PADDING_X_PX``.
+MAIN_TAB_MIN_WIDTH_PX = 72
+
+#: Every ``BAR_TAB_ORDER`` tab at ``MAIN_TAB_MIN_WIDTH_PX``, the narrowest span the tabs share.
+NARROWEST_TAB_SPAN_PX = len(BAR_TAB_ORDER) * MAIN_TAB_MIN_WIDTH_PX
+
+#: The Qt main bar's own rule: no margin between tabs, ``MAIN_TAB_PADDING_X_PX`` each side.
+MAIN_TAB_STYLE = (
+    f"QTabBar::tab {{ margin-right: 0px; padding-left: {MAIN_TAB_PADDING_X_PX}px; "
+    f"padding-right: {MAIN_TAB_PADDING_X_PX}px; }}"
+)
+
+
+def tab_widths(span_px: Any, count: int) -> list:
+    """The ``count`` tab widths filling ``span_px``, the first ``span_px % count`` one pixel wider, or empty below a pixel each."""
+    whole = int(span_px)
+    if count < 1 or whole < count:
+        return []
+    base, extra = divmod(whole, count)
+    return [base + 1 if at < extra else base for at in range(count)]
+
+
 #: The name a screen reader announces for the main window.
 WINDOW_ACCESSIBLE_NAME = "Acervator Main Window"
 

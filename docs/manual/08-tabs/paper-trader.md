@@ -789,7 +789,7 @@ flowchart LR
 
 ### What the fork draws
 
-The tab is Live's four splitters at Live's sizes: the exchange layer stack
+The tab is Live's four splitters at the size lists Live's surface keeps for Paper: the exchange layer stack
 beside the panel on top, the Activity Log and the API Interaction Log side by
 side below. Every module carries Live's title. The venue page holds Privacy
 Mode where Live draws it, `+ New Bot` where Live draws it, the Scrumming Bots
@@ -924,7 +924,7 @@ flowchart LR
 
 ### What the page draws
 
-The page is Live's four splitters at Live's sizes, read off Live's own
+The page is Live's four splitters at the size lists Live's surface keeps for Paper, read off Live's own
 `trading_tab_surface`. Every module carries Live's title and Live's part name,
 so the page and the Qt fork enumerate the same modules in the same order. The
 corner holds Import Live Fleet and Start Paper Run in Live's corner-button
