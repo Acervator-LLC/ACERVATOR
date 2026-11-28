@@ -35,6 +35,7 @@
   var labels = {};
   var missing = [];
   var inactive = [];
+  var widths = [];
 
   function host() {
     return global.acervatorPanelHost || null;
@@ -190,11 +191,20 @@
       names: found,
       labels: labels,
       inactive: inactive.slice(),
+      widths: widths.slice(),
       selected: current,
       onSelect: select,
       onMove: onMove
     });
     return found;
+  }
+
+  // Each tab's width in pixels, by position; an empty list draws each tab at
+  // its own label's width.
+  function setWidths(given) {
+    widths = listOf(given);
+    draw();
+    return widths.slice();
   }
 
   function mark() {
@@ -254,6 +264,7 @@
     labels = {};
     missing = [];
     inactive = [];
+    widths = [];
   }
 
   global.acervatorTabBar = {
@@ -266,6 +277,7 @@
     unclaimed: unclaimed,
     select: select,
     selected: selected,
+    setWidths: setWidths,
     visible: visible,
     forget: forget
   };

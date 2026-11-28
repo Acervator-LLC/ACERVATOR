@@ -51,12 +51,21 @@ CONTAINER = {
 
 HANDLE_WIDTH_PX = 5
 
-# The pixel share each splitter opens on. The Live page is one column of
-# four splitters, and both builds read these four lists.
+# The pixel share each splitter opens on. The Paper tab and the React Sim
+# page read all four; Live reads the bottom and log lists.
 MAIN_SPLITTER_SIZES_PX = [660, 190]
 TOP_SPLITTER_SIZES_PX = [600, 500]
 BOTTOM_SPLITTER_SIZES_PX = [120, 300]
 LOG_SPLITTER_SIZES_PX = [500, 500]
+
+#: The Live bot pane and voting panel as the reference picture draws them; the splitter scales both.
+LIVE_TOP_SPLITTER_SIZES_PX = [947, 566]
+
+#: The Live panes above and below the logs' bar as the reference picture draws them.
+LIVE_MAIN_SPLITTER_SIZES_PX = [558, 115]
+
+#: The key a Live splitter names each pane's narrowest size under, for the React page.
+PANE_FLOORS_KEY = "pane_floors_px"
 
 MAIN_SPLITTER = {
     "orientation": "vertical",
@@ -724,6 +733,8 @@ def build_view_model(
     ``layer`` names the stack page on show; ``exchanges`` is the list
     ``list_exchanges`` returns and ``layer_exchanges`` routes to a layer.
     """
+    from .main_window_surface import NARROWEST_TAB_SPAN_PX
+
     key = layer_named(layer)
     order = layer_order()
     buffer = ApiPauseBuffer() if api_buffer is None else api_buffer
@@ -733,8 +744,15 @@ def build_view_model(
     return {
         "tab_title": TAB_TITLE,
         "container": dict(CONTAINER),
-        "main_splitter": dict(MAIN_SPLITTER),
-        "top_splitter": dict(TOP_SPLITTER),
+        "main_splitter": {
+            **MAIN_SPLITTER,
+            "sizes_px": list(LIVE_MAIN_SPLITTER_SIZES_PX),
+        },
+        "top_splitter": {
+            **TOP_SPLITTER,
+            "sizes_px": list(LIVE_TOP_SPLITTER_SIZES_PX),
+            PANE_FLOORS_KEY: [NARROWEST_TAB_SPAN_PX, 0],
+        },
         "bottom_splitter": dict(BOTTOM_SPLITTER),
         "log_splitter": dict(LOG_SPLITTER),
         "equity_exchange_ids": list(EQUITY_EXCHANGE_IDS),
