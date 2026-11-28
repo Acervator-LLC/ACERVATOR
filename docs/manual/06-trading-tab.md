@@ -609,11 +609,27 @@ One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Fu
 | Charts | Draws one chart per traded symbol. | Yes | [asset-charts.md](08-tabs/asset-charts.md) |
 | Inspector | Scans markets and proposes topologies. | Yes | [market-inspector.md](08-tabs/market-inspector.md) |
 | Swarm | Draws bots as nodes, with wires. | Yes | [bot-swarm.md](08-tabs/bot-swarm.md) |
+| PoA | Draws on the bar, and no press opens it. | No | [proof-of-accumulation.md](08-tabs/proof-of-accumulation.md) |
+| Quint | Draws on the bar for the Quintessence Wallet, and no press opens it. | No | [proof-of-accumulation.md](08-tabs/proof-of-accumulation.md) |
 | History | Shows venue trades, paired and graded. | Yes | [history.md](08-tabs/history.md) |
 | Status | Shows subsystem health. | No | [system-status.md](08-tabs/system-status.md) |
 | Console | Shows every log line and signal check. | No | [console.md](08-tabs/console.md) |
 
 The class-following tabs are declared in `src/gui/main_tabs/class_filter_tab.py, in CLASS_TAB_ATTRS`, and each tab's mouse-over in `src/gui/main_tabs/main_window_surface.py, in TAB_TOOLTIPS`.
+
+The eleven tabs share the width from the bar's left edge to the Live tab's vertical bar, one equal share each, with no gap between two tabs. They widen and narrow as the vertical bar moves. While another tab is shown, they keep the width the vertical bar last set. Each label keeps 4 pixels of space at each side, and the bot pane never draws narrower than eleven tabs of 72 pixels, so no label is cut. Both builds take the shares from one function.
+
+`src/gui/main_tabs/main_window_surface.py`, in `tab_widths`
+
+```python
+def tab_widths(span_px: Any, count: int) -> list:
+    """The ``count`` tab widths filling ``span_px``, the first ``span_px % count`` one pixel wider, or empty below a pixel each."""
+    whole = int(span_px)
+    if count < 1 or whole < count:
+        return []
+    base, extra = divmod(whole, count)
+    return [base + 1 if at < extra else base for at in range(count)]
+```
 
 ### One sub-tab per exchange
 
@@ -804,6 +820,16 @@ def released_bots(
             released[venue] = ready
     return released
 ```
+
+### The bars between the panes
+
+The window opens maximized (`main.py, in main`). Three bars divide the Live tab, and a drag moves each one. The vertical bar and the bar above the logs open where the operator's reference picture of the Live tab puts them. Each splitter scales its two sizes to its own length, so each bar opens at the same share on a screen of any size. Nothing stores a bar's place, so each launch opens on these sizes again.
+
+| Bar | Where it opens | What follows it |
+| --- | --- | --- |
+| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 947 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
+| Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
+| Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 
 ### The two log panes
 

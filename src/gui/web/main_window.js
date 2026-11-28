@@ -11,6 +11,7 @@
 // `src/gui/react_main_window.py`. A caller that supplies `onMove` gets
 // draggable buttons and is told the index a tab was dropped on. A name in
 // `inactive` draws a button marked `aria-disabled` that no press selects or drags.
+// A number in `widths` sets the button at that position to that many pixels.
 
 "use strict";
 
@@ -26,6 +27,9 @@
   var SPACE = " ";
   var FUNCTION_KIND = "function";
   var STRING_KIND = "string";
+  var NUMBER_KIND = "number";
+  var PX = "px";
+  var NO_FLEX = "none";
 
   var roots = [];
   var dragging = null;
@@ -72,6 +76,9 @@
     if (typeof props.description === STRING_KIND && props.description) {
       made.title = props.description;
     }
+    if (typeof props.width === NUMBER_KIND && props.width > 0) {
+      made.style = { width: String(props.width) + PX, flex: NO_FLEX };
+    }
     if (typeof props.onMove === FUNCTION_KIND) {
       made.draggable = !props.inactive;
       made.onDragStart = function (event) {
@@ -116,6 +123,7 @@
           name: props.names[index],
           text: textFor(props.names[index], props.labels),
           description: descriptionFor(props.names[index], props.descriptions),
+          width: (props.widths || [])[index],
           inactive: (props.inactive || []).indexOf(props.names[index]) >= 0,
           selected: props.selected,
           onSelect: props.onSelect,
@@ -157,6 +165,7 @@
           labels: model.labels,
           descriptions: model.descriptions,
           inactive: Array.isArray(model.inactive) ? model.inactive : [],
+          widths: Array.isArray(model.widths) ? model.widths : [],
           selected: model.selected,
           onSelect:
             typeof model.onSelect === FUNCTION_KIND ? model.onSelect : ignore,

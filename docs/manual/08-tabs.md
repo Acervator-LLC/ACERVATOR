@@ -1790,11 +1790,15 @@ SHELL_SCRIPTS: tuple[str, ...] = ("panel_host.js", "tab_bar.js")
 
 The shell's navigation asks that React module for the buttons and passes it the
 tab names, the selected one, and what to do with a press and a drop. It holds
-no button of its own.
+no button of its own. It also passes each tab's width, which the window sets
+from the Live tab's vertical bar.
 
 ```javascript
     drawn.renderTabBar(bar, {
       names: found,
+      labels: labels,
+      inactive: inactive.slice(),
+      widths: widths.slice(),
       selected: current,
       onSelect: select,
       onMove: onMove

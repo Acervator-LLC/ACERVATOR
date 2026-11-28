@@ -22,7 +22,7 @@ from .. import design_system as ds
 from ..color_alpha import rgba
 from . import asset_class_surface as acs
 from ..widgets.status_log import StatusLog
-from .main_window_surface import LIVE_TAB
+from .main_window_surface import LIVE_TAB, NARROWEST_TAB_SPAN_PX
 from .settings_dialog_surface import (
     GET_STARTED_ROUTE,
     LIVE_CORNER_ROUTE,
@@ -34,10 +34,10 @@ from .trading_tab_surface import (
     API_PAUSED_PARAM,
     BOTTOM_SPLITTER_SIZES_PX,
     EXCHANGE_PARAM,
+    LIVE_MAIN_SPLITTER_SIZES_PX,
+    LIVE_TOP_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
-    MAIN_SPLITTER_SIZES_PX,
     PLACEHOLDER_TAB_TOOLTIP,
-    TOP_SPLITTER_SIZES_PX,
     placeholder_hint_text,
     placeholder_title_text,
 )
@@ -105,6 +105,12 @@ class TradingTabMixin:
         if callable(hold):
             hold(self._exchange_tabs.get(page.exchange_id, page))
 
+    def _send_bot_pane_edge(self, window_x: int) -> None:
+        """Hand ``window_x``, the vertical bar's left edge in window pixels, to ``_main_tabs.set_tab_edge``."""
+        place = getattr(getattr(self, "_main_tabs", None), "set_tab_edge", None)
+        if callable(place):
+            place(window_x)
+
     def _wire_live_feeds(self) -> None:
         """Route every ``StatusLog`` call to the React Live tab as it paints.
 
@@ -120,6 +126,9 @@ class TradingTabMixin:
         answer = getattr(self, "_answer_votes", None)
         if callable(bind) and callable(answer):
             bind(answer)
+        edge = getattr(getattr(self, "_trading_tab", None), "set_edge_handler", None)
+        if callable(edge):
+            edge(self._send_bot_pane_edge)
         presses = getattr(
             getattr(self, "_trading_tab", None), "set_window_presses", None
         )
@@ -210,6 +219,7 @@ class TradingTabMixin:
         from PySide6.QtWidgets import QStackedWidget
 
         self._trading_stack = QStackedWidget()
+        self._trading_stack.setMinimumWidth(NARROWEST_TAB_SPAN_PX)
         self._add_exchange_buttons: list = []
 
         def _make_layer(asset_class: str, accent: str) -> tuple:
@@ -307,7 +317,7 @@ class TradingTabMixin:
         self._chart = None  # No chart in trading tab
         top_splitter.addWidget(self._indicator_panel)
 
-        top_splitter.setSizes(list(TOP_SPLITTER_SIZES_PX))
+        top_splitter.setSizes(list(LIVE_TOP_SPLITTER_SIZES_PX))
 
         _crypto_host = (
             self._crypto_tab_widget.parentWidget() if self._crypto_tab_widget else None
@@ -565,7 +575,7 @@ class TradingTabMixin:
         bottom_splitter.setSizes(list(BOTTOM_SPLITTER_SIZES_PX))
         main_splitter.addWidget(bottom_splitter)
 
-        main_splitter.setSizes(list(MAIN_SPLITTER_SIZES_PX))
+        main_splitter.setSizes(list(LIVE_MAIN_SPLITTER_SIZES_PX))
         trading_layout.addWidget(main_splitter)
 
         from ...exchange.api_logger import get_api_log
@@ -576,10 +586,15 @@ class TradingTabMixin:
         self.apiEntryLogged.connect(self._on_api_event)
         self._api_logger.add_listener(self._cross_api_event)
 
+        from ..main_tab_book import HandleEdgeFollower
         from ..variant_surface import TRADING, draws_react
 
         if draws_react(TRADING):
             trading_tab = self._react_trading_page(trading_tab)
+        else:
+            self._bot_pane_edge = HandleEdgeFollower(
+                top_splitter.handle(1), self._send_bot_pane_edge
+            )
         self._trading_tab = trading_tab
         self._wire_live_feeds()
         self._main_tabs.addTab(trading_tab, LIVE_TAB)
