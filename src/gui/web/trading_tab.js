@@ -71,9 +71,7 @@
   var TEXT = "text";
   var TOOLTIP = "tooltip";
   var ENABLED = "enabled";
-  var MINIMUM_WIDTH = "minimum_width_px";
   var MINIMUM_SIZE = "minimum_size_px";
-  var CORNER_WIDGET = "corner_widget";
   var STYLE_SHEET = "style_sheet";
   var ALIGN = "align";
   var ORDER = "order";
@@ -108,7 +106,6 @@
   var MAXIMUM_HEIGHT = "maximum_height_px";
   var NOTIFY_RELAY = "notify_relay";
 
-  var ADD_ACTION = "layer.add_button.clicked";
   var PLACEHOLDER_ADD_ACTION = "layer.placeholder_add_button.clicked";
   var ACTIVITY_TOGGLE_ACTION = "activity_pause_button.toggled";
   var API_TOGGLE_ACTION = "api_pause_button.toggled";
@@ -192,7 +189,6 @@
   var TAB_BAR_PART = "tab-bar";
   var TAB_BUTTON_PART = "tab-button";
   var TAB_BODY_PART = "tab-body";
-  var ADD_BUTTON_PART = "add-button";
   var PLACEHOLDER_PART = "placeholder";
   var CARD_PART = "placeholder-card";
   var TITLE_PART = "placeholder-title";
@@ -732,25 +728,6 @@
     return askTrading(params);
   }
 
-  function AddButton(props) {
-    var model = objectField(props.layer, ADD_BUTTON);
-    var style = { minWidth: length(model[MINIMUM_WIDTH]) };
-    var buttonProps = {
-      className: LAYER_CLASS,
-      style: style,
-      type: BUTTON_TYPE,
-      title: label(model[TOOLTIP]),
-      disabled: model[ENABLED] === false,
-      onClick: addExchangeAsked
-    };
-    buttonProps[PART_ATTR] = ADD_BUTTON_PART;
-    buttonProps[KEY_ATTR] = text(props.layer[KEY]);
-    buttonProps[ENABLED_ATTR] = text(model[ENABLED]);
-    buttonProps[ACTION_ATTR] = text(props.actions[ADD_ACTION]);
-    buttonProps[SLOT_ATTR] = text(model[CORNER_WIDGET]);
-    return element(BUTTON_TAG, buttonProps, text(model[TEXT]));
-  }
-
   function PlaceholderTitle(props) {
     var model = objectField(props.placeholder, TITLE);
     var titleProps = { className: LAYER_CLASS, style: styleOf(model[STYLE_SHEET]) };
@@ -907,8 +884,8 @@
     return element(DIV_TAG, paneProps, null);
   }
 
-  // One layer page: a tab bar carrying the corner add button, and the
-  // body of the tab on show.
+  // One layer page: a tab bar of the layer's venues, and the body of the tab
+  // on show. "+Exchange" sits on each venue's own row, which exchange_tab.js draws.
   function LayerPage(props) {
     var layer = props.layer;
     var placeholder = objectField(layer, PLACEHOLDER);
@@ -979,8 +956,7 @@
           DIV_TAG,
           barProps,
           barTabs,
-          element(DIV_TAG, spacerProps, null),
-          element(AddButton, { layer: layer, actions: props.actions })
+          element(DIV_TAG, spacerProps, null)
         ),
         element(DIV_TAG, bodyProps, body)
       )
@@ -1353,7 +1329,7 @@
     SIZES
   ];
 
-  var LAYER_FIELDS = [KEY, LABEL, ACCENT, PAGE_LAYOUT, ADD_BUTTON, PLACEHOLDER];
+  var LAYER_FIELDS = [KEY, LABEL, ACCENT, PAGE_LAYOUT, PLACEHOLDER];
 
   var BUTTON_FIELDS = [
     TEXT,
@@ -1898,7 +1874,6 @@
     TradingStack: TradingStack,
     LayerPage: LayerPage,
     Placeholder: Placeholder,
-    AddButton: AddButton,
     ActivityPane: ActivityPane,
     ApiPane: ApiPane,
     PauseButton: PauseButton,

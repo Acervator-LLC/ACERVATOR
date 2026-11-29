@@ -27,7 +27,7 @@ The React page draws a second title line. It reads Settings — Crypto Wing on C
 | Route | What opens and what follows |
 | --- | --- |
 | File > Settings | Opens on the User page. `src/gui/main_window.py, in MainWindow._open_settings` |
-| Exchange > Add Exchange, or an Add button on the Trading tab | Opens on the Exchanges page. `src/gui/main_window.py, in MainWindow._add_exchange` |
+| Exchange > Add Exchange, a venue row's +Exchange, or the Get Started Add button on the Trading tab | Opens on the Exchanges page. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Start on a broker, or on Robinhood on the Crypto class, with no stored key | Opens on the Exchanges page with that venue pressed, for the bot's asset class. A class that does not list the venue gives way to the first class that does. A venue no class lists stays unpressed unless the store holds it, and a stored one is pressed on its not-offered row. In both cases the feedback line says why. Start tries again when the window closes. `src/gui/main_window.py, in MainWindow._ask_for_venue_connection`, `src/gui/main_tabs/settings_dialog_surface.py, in wing_showing_venue` |
 
 One method builds the window on all three routes (`src/gui/main_window.py, in MainWindow._run_settings_window`). On each one, a Save reaches the running window at once.
@@ -37,7 +37,7 @@ Each press that opens the window gives that method its own route name, and one t
 ```python
 SETTINGS_MENU_ROUTE = "File > Settings"
 ADD_EXCHANGE_MENU_ROUTE = "Exchange > Add Exchange"
-LIVE_CORNER_ROUTE = "the Live tab corner Add button"
+LIVE_EXCHANGE_ROW_ROUTE = "the Live venue row +Exchange button"
 GET_STARTED_ROUTE = "the Get Started Add button"
 REACT_LIVE_ROUTE = "the React Live page Add button"
 START_ROUTE = "Start with no stored key"
@@ -46,7 +46,7 @@ START_ROUTE = "Start with no stored key"
 ROUTE_PAGES = {
     SETTINGS_MENU_ROUTE: USER_TAB,
     ADD_EXCHANGE_MENU_ROUTE: EXCHANGE_TAB,
-    LIVE_CORNER_ROUTE: EXCHANGE_TAB,
+    LIVE_EXCHANGE_ROW_ROUTE: EXCHANGE_TAB,
     GET_STARTED_ROUTE: EXCHANGE_TAB,
     REACT_LIVE_ROUTE: EXCHANGE_TAB,
     START_ROUTE: EXCHANGE_TAB,

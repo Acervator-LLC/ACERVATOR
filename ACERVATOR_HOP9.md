@@ -520,7 +520,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Inside the zone the first entry asks no three agreeing indicators of its own,
   by his #1440 ruling. Its wallet check counts the trading fee, and the holds
   that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).
-  Row 3, the hold named on the bot's row, is not built.
+  Row 3 is built: while a hold stands, the Symbol cell's mouse-over and the
+  Detail window's hold line name it in the words one table keeps
+  (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`), and an open
+  Detail window reads it again each bot tick
+  (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._reread_hold`).
 - **#1859, + New Fleet. Rows 2 and 3 are built.** A Preset holds one value for
   each of 58 bot settings and the sector its bots trade in, and the store saves
   and reads it by name in its own file under the state root
@@ -533,15 +537,21 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/bot_container.py, in saved_record_sizes`). While such a record
   stays in the fleet file, the sibling dollar sum reads none.
   Nothing on screen reads a Preset yet; rows 1 and 4 to 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 5 are built.** No
+- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 6, 8 and 10 are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
   open on the reference picture's pane sizes
   (`src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`), and
   the eleven tabs share the width up to the vertical bar in both builds
-  (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Next is row 6, the
-  add buttons. Do not work on PoA or the Quint Wallet beyond the two tabs.
+  (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Each venue row reads
+  the news feed, "+Exchange" and "+Bot", both in the sector's colour
+  (`src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`); the feed holds
+  two lines (`src/gui/crypto_news_ticker.py, in fitted_lines`), and Privacy Mode sits
+  under the Market Sector buttons while Live is shown
+  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). Next is row 9, the
+  exchange tab arrows, then row 7. Do not work on PoA or the Quint Wallet beyond the
+  two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** One panel holds
   Scrummed, Folded and Accumulated as three lines, each level with one Market
   Sector row, and the two places after it hold empty panels

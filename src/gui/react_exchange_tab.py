@@ -3,7 +3,7 @@
 
 ``ExchangeTabReact`` answers the four calls ``MainWindow`` makes on
 ``ExchangeTab`` -- ``exchange_id``, ``update_bots``, ``stop_feeds`` and
-``_refresh_privacy_mode_btn_style`` -- and draws ``src/gui/web/exchange_tab.js``
+``refresh_privacy_dots`` -- and draws ``src/gui/web/exchange_tab.js``
 in place of the Qt controls. ``exchange_tab.js`` mounts ``bot_status_table.js``,
 ``extractor_bot_table.js`` and ``crypto_news_ticker.js`` into spaces it keeps,
 so the two bot tables and the news strip need no host of their own.
@@ -319,7 +319,7 @@ def data_pool_summary() -> Optional[dict]:
     """The shared market cache's own freshness report, or None when unreadable.
 
     ``ExchangeTabModel.update_pull_rate_label`` reads this for the line under
-    the "+ New Bot" button.
+    the venue row.
     """
     try:
         from ..exchange.data_pool import get_data_pool
@@ -365,7 +365,7 @@ if _HAS_WEBENGINE:
         """One venue's page, drawn by ``exchange_tab.js`` and its four modules.
 
         ``build_panel`` loads the page once on the first show, and
-        ``update_bots``, ``stop_feeds`` and ``_refresh_privacy_mode_btn_style``
+        ``update_bots``, ``stop_feeds`` and ``refresh_privacy_dots``
         answer the calls ``MainWindow`` already makes on ``ExchangeTab``.
         ``published`` carries each rebuilt payload to whatever else draws
         this venue, which under the React build is ``TradingTabReact``.
@@ -386,6 +386,8 @@ if _HAS_WEBENGINE:
             theme: object = None,
             on_bot_selected=None,
             on_fleet_cmd=None,
+            asset_class=None,
+            on_add_exchange=None,
         ) -> None:
             """Build the venue's three surface models from the window's wiring."""
             super().__init__(parent)
@@ -406,7 +408,10 @@ if _HAS_WEBENGINE:
                 pool_reader=data_pool_summary,
                 rate_reader=lambda: venue_call_rate(exchange_id),
                 window_refresh=self._refresh_window_privacy,
+                asset_class=asset_class,
+                on_add_exchange=on_add_exchange,
             )
+            self.asset_class = self._screen.asset_class
             self._scrum = scrum_surface.BotStatusTableModel(
                 on_bot_clicked=self._scrum_detail,
                 on_fire_clicked=on_bot_fire,
@@ -547,14 +552,14 @@ if _HAS_WEBENGINE:
             self._publish()
 
         def new_bot(self, _pressed: Any = True) -> None:
-            """Run + New Bot through ``ExchangeTabModel.on_new_bot_clicked``."""
+            """Run ``ADD_BOT_LABEL`` through ``ExchangeTabModel.on_new_bot_clicked``."""
             surface.drive(self._screen, {surface.NEW_BOT_PARAM: True})
             self._publish()
 
-        def flip_privacy(self, _pressed: Any = True) -> None:
-            """Run Privacy Mode through ``ExchangeTabModel.on_global_privacy_clicked``."""
-            surface.drive(self._screen, {surface.PRIVACY_PARAM: True})
-            self._refresh_privacy_mode_btn_style()
+        def add_exchange(self, _pressed: Any = True) -> None:
+            """Run ``ADD_EXCHANGE_LABEL`` through ``ExchangeTabModel.on_add_exchange_clicked``."""
+            surface.drive(self._screen, {surface.ADD_EXCHANGE_PARAM: True})
+            self._publish()
 
         def publish(self) -> None:
             """Rebuild this venue's payloads and hand them to whatever draws it."""
@@ -590,8 +595,8 @@ if _HAS_WEBENGINE:
             self._publish()
             return found
 
-        def _refresh_privacy_mode_btn_style(self) -> None:
-            """Rewrite the Privacy Mode button from the register's own answer."""
+        def refresh_privacy_dots(self) -> None:
+            """Repaint the bot table's privacy dots from the mask register and publish the venue."""
             self._screen.refresh_privacy_mode_btn_style()
             self._scrum.refresh_header_dots()
             self._publish()

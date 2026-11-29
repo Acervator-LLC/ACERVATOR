@@ -60,8 +60,8 @@ METHOD = "sim_trading.tab"
 
 TAB_TITLE = sim.HEADING
 
-#: Live's corner button is 24 px tall; the way-in buttons carry no glyph
-#: that would set it, so the Qt fork names the height and the page reads it.
+#: The way-in buttons' height; they carry no glyph that would set it, so the
+#: Qt fork names the height and the page reads it.
 WAY_IN_BUTTON_HEIGHT_PX = 24
 
 #: The text each way-in action draws, over every mode's two rows.

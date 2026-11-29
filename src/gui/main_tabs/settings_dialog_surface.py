@@ -111,7 +111,7 @@ TAB_TITLES = (
 
 SETTINGS_MENU_ROUTE = "File > Settings"
 ADD_EXCHANGE_MENU_ROUTE = "Exchange > Add Exchange"
-LIVE_CORNER_ROUTE = "the Live tab corner Add button"
+LIVE_EXCHANGE_ROW_ROUTE = "the Live venue row +Exchange button"
 GET_STARTED_ROUTE = "the Get Started Add button"
 REACT_LIVE_ROUTE = "the React Live page Add button"
 START_ROUTE = "Start with no stored key"
@@ -120,7 +120,7 @@ START_ROUTE = "Start with no stored key"
 ROUTE_PAGES = {
     SETTINGS_MENU_ROUTE: USER_TAB,
     ADD_EXCHANGE_MENU_ROUTE: EXCHANGE_TAB,
-    LIVE_CORNER_ROUTE: EXCHANGE_TAB,
+    LIVE_EXCHANGE_ROW_ROUTE: EXCHANGE_TAB,
     GET_STARTED_ROUTE: EXCHANGE_TAB,
     REACT_LIVE_ROUTE: EXCHANGE_TAB,
     START_ROUTE: EXCHANGE_TAB,

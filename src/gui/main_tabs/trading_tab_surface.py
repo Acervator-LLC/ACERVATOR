@@ -201,7 +201,6 @@ RUNNING_STATE = "running"
 API_LOG_LISTENER = "on_api_event"
 
 ACTIONS = {
-    "layer.add_button.clicked": "add_exchange",
     "layer.placeholder_add_button.clicked": "add_exchange",
     "activity_pause_button.toggled": "toggle_activity_pause",
     "api_pause_button.toggled": "toggle_api_pause",
@@ -233,7 +232,7 @@ def press_fields() -> dict:
         venue_surface.METHOD: [
             venue_surface.COMMAND_PARAM,
             venue_surface.NEW_BOT_PARAM,
-            venue_surface.PRIVACY_PARAM,
+            venue_surface.ADD_EXCHANGE_PARAM,
         ],
         extractor_surface.METHOD: [extractor_surface.ACTION_PARAM],
         ticker_surface.METHOD: [
@@ -423,6 +422,13 @@ def layer_card(key: Any, exchanges: Any = None, current: Any = None) -> dict:
         "current_exchange": on_show,
         "placeholder_shown": not order,
     }
+
+
+def live_layer_card(key: Any, exchanges: Any = None, current: Any = None) -> dict:
+    """``layer_card`` with no ``add_button``: the Live tab draws "+Exchange" on each venue's own row."""
+    card = layer_card(key, exchanges, current)
+    del card["add_button"]
+    return card
 
 
 def activity_pause_button(checked: bool = False) -> dict:
@@ -760,7 +766,9 @@ def build_view_model(
             "pages": list(order),
             "current_index": order.index(key),
         },
-        "layers": [layer_card(name, routed[name], current_exchange) for name in order],
+        "layers": [
+            live_layer_card(name, routed[name], current_exchange) for name in order
+        ],
         "alias_layer": ALIAS_LAYER,
         "chart_present": CHART_PRESENT,
         "activity_pane": {
