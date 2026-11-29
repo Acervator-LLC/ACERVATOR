@@ -2485,24 +2485,38 @@ class RestingSale:
     record: Any = None
 
 
+def sales_within_target(
+    sales: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+    trim: bool = False,
+) -> list[float]:
+    """The units of each of ``sales`` that ``units_above_target`` admits, lowest ``price`` first, after those admitted under it; whole or none unless ``trim``."""
+    admitted = [0.0] * len(sales)
+    taken = 0.0
+    for index in sorted(range(len(sales)), key=lambda one: sales[one].price):
+        sale = sales[index]
+        room = units_above_target(
+            held_units - taken, target_usd, sale.price, quote_to_usd
+        )
+        if sale.units <= room + SALE_ROOM_TOLERANCE_UNITS:
+            admitted[index] = sale.units
+        elif trim:
+            admitted[index] = room
+        taken += admitted[index]
+    return admitted
+
+
 def sales_past_target(
     sales: Sequence[RestingSale],
     held_units: float,
     target_usd: float,
     quote_to_usd: float = 1.0,
 ) -> list[RestingSale]:
-    """Each of ``sales``, lowest ``price`` first, whose ``units`` pass ``units_above_target`` after the kept sales under it."""
-    past: list[RestingSale] = []
-    taken = 0.0
-    for sale in sorted(sales, key=lambda one: one.price):
-        room = units_above_target(
-            held_units - taken, target_usd, sale.price, quote_to_usd
-        )
-        if sale.units <= room + SALE_ROOM_TOLERANCE_UNITS:
-            taken += sale.units
-        else:
-            past.append(sale)
-    return past
+    """Each of ``sales`` whose whole ``units`` ``sales_within_target`` does not admit."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    return [sale for sale, units in zip(sales, admitted) if units < sale.units]
 
 
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:

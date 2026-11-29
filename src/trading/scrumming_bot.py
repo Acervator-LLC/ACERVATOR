@@ -4925,7 +4925,9 @@ class ScrummingBot(
             }
             for t in tranches
         ]
-        _fresh_rungs = self._fresh_tranches_within_target(_fresh_rungs, origin)
+        _fresh_rungs = self._fresh_tranches_sized_to_target(
+            _fresh_rungs, origin, _rules
+        )
         if not _fresh_rungs:
             return 0
         _fresh_rungs, _combined_n, _combined_size = merge_into_standing_rungs(
@@ -5025,7 +5027,11 @@ class ScrummingBot(
 
     def _resting_sales(self) -> list:
         """A ``RestingSale`` for each pending Stack Tranche and held automatic sale with units left and no cancel sent."""
-        from .scrumming.sizing import AUTOMATIC_SALE_BOOKERS, CANCEL_SENT_KEY, RestingSale
+        from .scrumming.sizing import (
+            AUTOMATIC_SALE_BOOKERS,
+            CANCEL_SENT_KEY,
+            RestingSale,
+        )
         from .stack_math import rung_is_pending, rung_open_units
 
         sales = []
@@ -5048,33 +5054,52 @@ class ScrummingBot(
                 sales.append(RestingSale(price, units, held))
         return sales
 
-    def _fresh_tranches_within_target(self, fresh: list[dict], origin: str) -> list[dict]:
-        """The ``fresh`` Stack Tranches ``sales_past_target`` admits after every resting sale, with one line for those dropped."""
-        from .scrumming.sizing import RestingSale, sales_past_target
+    def _fresh_tranches_sized_to_target(
+        self, fresh: list[dict], origin: str, rules: Any
+    ) -> list[dict]:
+        """The ``fresh`` Stack Tranches at their ``booked_price``, sized to what ``sales_within_target`` admits, dropping those under ``rung_floor_units``."""
+        from .scrumming.sizing import RestingSale, booked_price, sales_within_target
 
+        for rung in fresh:
+            rung["price"] = booked_price(rules, rung["price"])
         standing = math.fsum(sale.units for sale in self._resting_sales())
-        past = sales_past_target(
-            [RestingSale(float(r["price"]), float(r["size"]), r) for r in fresh],
-            self._current_holdings - standing,
-            self._target_balance,
-            float(self._quote_to_usd or 1.0),
-        )
-        if not past:
-            return fresh
-        dropped = {id(sale.record) for sale in past}
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(
-                f"STACK TRANCHE NOT PLACED: {len(past)} of {len(fresh)} new Stack "
-                f"Tranche(s) from {origin} holding "
-                f"{math.fsum(sale.units for sale in past):.8f} units would take the "
-                f"held units below the Target at their prices, after the "
-                f"{standing:.8f} units already resting. Their units stay in the "
-                f"position."
-            ),
-        )
-        return [r for r in fresh if id(r) not in dropped]
+        asked = math.fsum(float(r["size"]) for r in fresh)
+        kept = list(fresh)
+        admitted: list[float] = []
+        while kept:
+            admitted = sales_within_target(
+                [RestingSale(float(r["price"]), float(r["size"]), r) for r in kept],
+                self._current_holdings - standing,
+                self._target_balance,
+                float(self._quote_to_usd or 1.0),
+                trim=True,
+            )
+            small = [
+                r
+                for r, units in zip(kept, admitted)
+                if units <= 0.0
+                or units < (rung_floor_units(rules, float(r["price"])) or 0.0)
+            ]
+            if not small:
+                break
+            lowest = min(small, key=lambda r: float(r["price"]))
+            kept = [r for r in kept if r is not lowest]
+        for rung, units in zip(kept, admitted):
+            rung["size"] = min(float(rung["size"]), units)
+        placed = math.fsum(float(r["size"]) for r in kept)
+        if placed < asked:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STACK TRANCHES HELD TO THE TARGET: {len(kept)} of {len(fresh)} "
+                    f"new Stack Tranche(s) from {origin} go out holding {placed:.8f} "
+                    f"of {asked:.8f} units, the units above the Target at their "
+                    f"prices after the {standing:.8f} units already resting. The "
+                    f"rest stays in the position."
+                ),
+            )
+        return kept
 
     async def guarded_place_order(
         self,
@@ -5087,9 +5112,14 @@ class ScrummingBot(
         watch: Optional[OrderWatch] = None,
         below_target: str = "",
     ) -> Any:
-        """``BotContainer.guarded_place_order``, answering None for a sale ``_sale_target_refusal`` refuses, unless ``below_target`` names its event."""
+        """``BotContainer.guarded_place_order``, answering None for a sale ``_sale_target_refusal`` refuses at its ``booked_price``, unless ``below_target`` names its event."""
+        from .scrumming.sizing import booked_price
+
         if side == OrderSide.SELL and not below_target:
-            refusal = self._sale_target_refusal(amount, price)
+            rules = await self._get_market_rules(symbol)
+            refusal = self._sale_target_refusal(
+                amount, None if price is None else booked_price(rules, price)
+            )
             if refusal:
                 self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
                 return None

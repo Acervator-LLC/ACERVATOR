@@ -1865,7 +1865,7 @@ Now: Shadow Tranches are listed on the bot's Stack Tranches tab, each with SHADO
 
 Now: on a bot with Stack Mode on, every filled buy opens a Stack ladder above its fill from the units it bought: a fold, a tranche Fire, the first buy, a hedge buy, a Manual Fire, a calibrating fold and a lost buy the holdings audit books. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
 
-Now: only a buy opens Stack Tranches. A scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and opens none. A new Stack Tranche is placed only while its fill leaves the held units at or above the Target, and each read, the first after a restart included, cancels a resting one whose fill would not, lowest price first (`src/trading/scrumming/sizing.py, in sales_past_target`).
+Now: only a buy opens Stack Tranches. A scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and opens none. Each new Stack Tranche is sized to the units above the Target at its own price, and one under the venue's minimum is not placed. Each read, the first after a restart included, cancels a resting one whose fill would take the held units below the Target, lowest price first (`src/trading/scrumming/sizing.py, in sales_within_target`).
 
 Now: a filled Stack rung takes its units off the bot's lots in the booking that lowers its holdings. It takes them as a sale does, from the lot bought at the highest price first, so the lots and the holdings stay equal and the next buy is not refused for a gap between them (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
 

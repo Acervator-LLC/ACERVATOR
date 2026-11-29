@@ -130,7 +130,7 @@ Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scru
 
 Now: every filled buy ladders the units it bought above its fill, the first buy, a hedge, a Manual Fire and a calibrating fold among them. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
 
-Now: a scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and it opens no Stack Tranche; only a buy opens them. No automatic sale takes the held units below the Target. A new Stack Tranche is placed only while its fill leaves them at or above it, and each read cancels a resting one whose fill would not, lowest price first, before any other order goes out (`src/trading/scrumming/sizing.py, in units_above_target`).
+Now: a scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and it opens no Stack Tranche; only a buy opens them. No automatic sale takes the held units below the Target. Each new Stack Tranche is sized to the units above the Target at its own price, one under the venue's minimum is not placed, and each read cancels a resting one whose fill would cross the Target, lowest price first, before any other order goes out (`src/trading/scrumming/sizing.py, in units_above_target`).
 
 Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Manual Fire, Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
 

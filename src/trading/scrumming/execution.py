@@ -2497,9 +2497,7 @@ class ExecutionEngineMixin:
         from .sizing import sized_units, units_above_target
 
         sell_amount = sized_units(
-            units_above_target(
-                venue_units, self._anchor_target_balance, price, _qrate
-            ),
+            units_above_target(venue_units, self._anchor_target_balance, price, _qrate),
             FRACTIONAL_UNITS,
         )
         sell_amount = min(sell_amount, venue_units)
@@ -2899,7 +2897,9 @@ class ExecutionEngineMixin:
         _own_tranches = {
             str(t.get("order_id"))
             for t in self._stack_tranches
-            if isinstance(t, dict) and t.get("status") == "pending" and t.get("order_id")
+            if isinstance(t, dict)
+            and t.get("status") == "pending"
+            and t.get("order_id")
         }
         try:
             _open_sells = [
