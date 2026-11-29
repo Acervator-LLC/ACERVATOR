@@ -18,13 +18,13 @@ from .main_tabs import privacy_dot_surface as dot_surface
 from .main_tabs import header_strip_surface as header
 from .main_tabs import spendable_profits_surface as surface
 from .react_history_panel import STYLE_SOURCE_ASSETS, page_html
-from .widgets.spendable_profits import SpendableProfitsWidget, _HAS_QT
+from .widgets.spendable_profits import _HAS_QT
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtCore import QSize
-    from PySide6.QtWidgets import QVBoxLayout
+    from PySide6.QtWidgets import QFrame, QVBoxLayout
 
     _HAS_WEBENGINE = True
 except ImportError:
@@ -68,15 +68,15 @@ PAGE_STYLE = (
 
 STRIP_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{STRIP_ROOT_ID}"></div>'
 
-#: The JS expression reading the eight amounts the browser drew.
+#: The JS expression reading every amount the browser drew.
 VALUE_TEXTS_JS = (
-    "Array.from(document.querySelectorAll('[data-part=\"column-value\"]'))"
+    "Array.from(document.querySelectorAll('[data-part=\"line-value\"]'))"
     ".map(function (n) { return n.textContent; })"
 )
 
-#: The JS expression reading the eight dot glyphs the browser drew.
+#: The JS expression reading every dot glyph the browser drew.
 DOT_GLYPHS_JS = (
-    "Array.from(document.querySelectorAll('[data-part=\"column-dot\"]'))"
+    "Array.from(document.querySelectorAll('[data-part=\"segment-dot\"]'))"
     ".map(function (n) { return n.textContent; })"
 )
 
@@ -160,12 +160,16 @@ if _HAS_QT and _HAS_WEBENGINE:
             if message.startswith(CALL_PREFIX):
                 self._owner.dot_pressed(press_field(message[len(CALL_PREFIX) :]))
 
-    class SpendableProfitsReact(SpendableProfitsWidget):
-        """The eight KPI columns and their dots, drawn by React.
+    class SpendableProfitsReact(QFrame):
+        """The KPI columns and their dots, drawn by React.
 
         ``update_profits`` and ``refresh_privacy_dots`` are the two calls
         the main window makes, and both redraw the page.
         """
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self._setup_ui()
 
         def sizeHint(self) -> "QSize":
             """The room every KPI column needs, which the page cannot report."""
@@ -233,7 +237,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             return True
 
         def values(self, callback: Callable[[Any], None]) -> bool:
-            """Run ``VALUE_TEXTS_JS`` and hand the eight amounts to ``callback``.
+            """Run ``VALUE_TEXTS_JS`` and hand every amount to ``callback``.
 
             Returns False and calls nothing while the page is not ready.
             """
@@ -243,7 +247,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             return True
 
         def glyphs(self, callback: Callable[[Any], None]) -> bool:
-            """Run ``DOT_GLYPHS_JS`` and hand the eight glyphs to ``callback``.
+            """Run ``DOT_GLYPHS_JS`` and hand every glyph to ``callback``.
 
             Returns False and calls nothing while the page is not ready.
             """

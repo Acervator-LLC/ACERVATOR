@@ -31,29 +31,26 @@ TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]
 
 Overtaken, quoted whole: "TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]".
 
-True today: `TOP_ROW_STRETCH` holds eight shares, `[6, 1, 1, 1, 1, 1, 1, 0]`, and
-is not written out. `header_strip_surface.py` builds it from `KPI_COLUMNS` and
-`COUNTER_CARDS` — one share per money column the strip holds, `COUNTER_STRETCH`
-for each card, and `CLASS_GROUP_STRETCH` for the class square. Six columns and
-six cards answer the six, the six ones and the nought, so the list carries one
-share per `TOP_ROW_ORDER` slot by construction. The ACCUMULATED card is the
-sixth, added after this page was written.
+True today: `TOP_ROW_STRETCH` holds two shares, `[1, 1]`. The row has two
+halves: the money strip, and the grey counters panel with the class square
+beside it. One share each draws the halves equal, so the gap between them
+sits at the window's centre.
 
-Each of the six also carries a floor, the width its own whole amounts need, so
-a long figure is never cut.
+Both halves carry one floor, `half_floor_w`, the wider of the money strip's
+whole amounts and the grey panel's segments with the square beside them. So
+the two halves stay equal at every window wide enough to hold them.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
 
 ```python
-card.setMinimumWidth(surface.slot_natural_w(slot))
+counters_half.setMinimumWidth(surface.slot_floor_w(surface.COUNTERS_SLOT))
 ```
 
 Overtaken, quoted whole: "The first six divide the whole row between them, at
 three shares for the money strip and one for each card."
 
-True today: the money strip's three shares come out below its own floor at every
-window up to about 1950 pixels wide, so it draws at that floor and the five cards
-take the whole surplus between them.
+True today: the money strip takes the left half of the row. Its columns span
+the width they held beside six separate cards, so the room right of AMMO is empty.
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the number the React page sets on the same slot, and the surface serves
@@ -362,28 +359,27 @@ Five cards close the row, and each one counts a single thing.
 
 Overtaken, quoted whole: "Five cards close the row, and each one counts a single thing."
 
-True today: six panels of one size follow the money strip. The first holds three
-lines: Scrummed, Folded and Accumulated, in that order. Each line's caption and
-figure sit level with one row of the Market Sector buttons. The next two panels
-are empty. Trades, Bots and Errors each keep a card of their own. See
+True today: one grey panel of six segments follows the money strip. The first
+segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
+next two segments are empty. Trades, Bots and Errors each hold one line. Each
+caption sits on the row above its figure, and one privacy dot sits under each
+segment that shows figures. See
 [06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
 
-`src/gui/main_tabs/header_strip_surface.py` — `LINE_PANELS`
+`src/gui/main_tabs/header_strip_surface.py` — `COUNTER_SEGMENTS`
 
 ```python
-LINE_PANELS = (
-    {
-        "key": "totals",
-        "slot": "scrummed",
-        "lines": ("scrummed", "folded", "accumulated"),
-    },
-    {"key": "zone", "slot": "accumulated", "lines": ()},
-    {"key": "cycles", "slot": "folded", "lines": ()},
+COUNTER_SEGMENTS = (
+    {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
+    {"key": "zone", "lines": ()},
+    {"key": "cycles", "lines": ()},
+    {"key": "trades", "lines": ("trades",)},
+    {"key": "bots", "lines": ("bots",)},
+    {"key": "errors", "lines": ("errors",)},
 )
 ```
 
-Each panel keeps the place name the row and its width budget already used, so
-the row's eight places keep their floors and shares.
+The Errors segment is the one you can click, anywhere inside it.
 
 Errors is the one card you can click. Arming it takes one call, and the click
 opens the rolling error buffer with its Reset button.
@@ -471,33 +467,33 @@ top_row.addWidget(
 
 ## Privacy
 
-Every field on the strip carries its own privacy dot. Attaching one registers
-the field, and from then on the card draws its value through the mask.
+Every field on the strip draws through a privacy dot. Attaching one registers
+the field, and from then on the line draws its value through the mask.
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
 ```python
-self._stat_scrummed.attach_privacy_dot("counter.scrummed")
-self._stat_folded.attach_privacy_dot("counter.folded")
-self._stat_trades.attach_privacy_dot("counter.trades")
-self._stat_bots.attach_privacy_dot("counter.bots")
-self._stat_errors.attach_privacy_dot("counter.errors")
+                # set_value renders through mask_or once the dot is attached.
+                line.attach_privacy_dot(model["field_id"])
+                self._stat_cards[key] = line
 ```
 
 The registry behind those field ids is shared. Hide a field here and the same
 field hides on the Bot Swarm tab, because both surfaces ask the one registry.
 
-Every dot in the row, the money strip's six included, centres on one height,
-8 pixels above its panel's inner bottom edge and below the third line. The
-three line dots sit side by side in the first panel, Scrummed at the left.
-Each card keeps the room its dot took, so its caption and its amount stay
-where they were.
+Every dot in the row, the money strip's six included, sits on the seventh row
+of its panel, under its segment's text. One dot serves Scrummed, Folded and
+Accumulated: the store holds those three field ids as one group, so a press
+masks or shows all three, and a saved state that differs between them loads
+masked.
 
-`src/gui/widgets/dashboard_stat_card.py` — `place_dot`
+`src/core/privacy_mask_registry.py` — `PrivacyMaskRegistry.is_masked`
 
 ```python
-centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
-dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
+return any(
+    bool(self._mask_state.get(member, False))
+    for member in mask_group(field_id)
+)
 ```
 
 `src/core/privacy_mask_registry.py` — `mask_or`

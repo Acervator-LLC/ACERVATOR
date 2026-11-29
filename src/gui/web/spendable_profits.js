@@ -21,6 +21,7 @@
   var CALL_NAMES = "call_names";
   var CALLS = "calls";
   var METHOD_FIELD = "method";
+  var GRID = "grid";
 
   var DECLARED_FIELDS = [
     ACTIONS,
@@ -32,6 +33,7 @@
     COLUMN_COUNT,
     FIELD_IDS,
     FRAME,
+    GRID,
     ITEMS,
     ITEM_COUNT,
     LAYOUT,
@@ -73,25 +75,11 @@
   ];
 
   var FRAME_SHAPE = "frame_shape";
-  var MARGINS = "margins_px";
-  var SPACING = "spacing_px";
-  var COLUMN_MARGINS = "column_margins_px";
-  var RULE_W = "rule_w_px";
-  var COLUMN_SPACING = "column_spacing_px";
-  var DOT_ALIGN = "dot_align";
-  var COLUMN_ALIGN = "column_align";
-  var COLUMN_STRETCH = "column_stretch";
-  var ALIGN = "align";
-  var DOT_CENTRE_FROM_BOTTOM_PX = "dot_centre_from_bottom_px";
-  var ABSOLUTE = "absolute";
   var RELATIVE = "relative";
-  var LIFT_HALF = "translateY(-50%)";
-  var BELOW_FULL = "calc(100% - ";
-  var BOTTOM_SIDE = 3;
+  var FULL = "100%";
 
   var KIND = "kind";
   var COLUMN = "column";
-  var PIXELS = "px";
   var LAYOUT_KIND = "layout";
   var SPACING_KIND = "spacing";
   var SEPARATOR_KIND = "separator";
@@ -114,23 +102,21 @@
   var HOST_CLASS = "acervator-profits";
   var FRAME_PART = "frame";
   var STYLE_PART = "frame-style";
-  var COLUMN_PART = "column";
-  var LABEL_PART = "column-label";
-  var VALUE_PART = "column-value";
   var FIT = "fit";
-  var FIT_ATTR = "data-fit";
-  var FIT_ON = "1";
-  var VALUE_FONT_PX = "value_font_px";
-  var VALUE_FONT_MIN_PX = "value_font_min_px";
-  var DOT_PART = "column-dot";
-  var SEPARATOR_PART = "separator";
-  var SPACER_PART = "spacer";
-  var STRETCH_PART = "stretch";
+
+  // The parts `acervatorHeader.placeSegments` positions inside the frame.
+  var SEGMENT_PART = "segment";
+  var SEGMENT_RULE_PART = "segment-rule";
+  var LINE_PART = "line";
+  var LINE_LABEL_PART = "line-label";
+  var LINE_VALUE_PART = "line-value";
+  var SEGMENT_DOT_PART = "segment-dot";
 
   var PART_ATTR = "data-part";
   var KEY_ATTR = "data-key";
   var FIELD_ID_ATTR = "data-field-id";
   var SHAPE_ATTR = "data-frame-shape";
+  var MONEY_ATTR = "data-money";
 
   var EMPTY = "";
   var SPACE = " ";
@@ -148,7 +134,6 @@
   var PATH_SPLIT = ".";
   var TAG_OPEN = "<";
   var PERCENT = "%";
-  var PX_UNIT = "px";
   var VAR_OPEN = "var(--";
   var VAR_SPLIT = ", ";
   var VAR_CLOSE = ")";
@@ -159,22 +144,6 @@
   var GRADIENT_OPEN = "qlineargradient(";
   var LINEAR_OPEN = "linear-gradient(";
   var STOP_NAME = "stop";
-
-  var FLEX = "flex";
-  var ROW = "row";
-  var COLUMN_FLOW = "column";
-  var CENTRE = "center";
-  var FLEX_AUTO = "1 1 auto";
-  var NO_SHRINK = "0 0 auto";
-  var ZERO_WIDTH = "0";
-
-  var PADDING_SIDES = ["paddingLeft", "paddingTop", "paddingRight", "paddingBottom"];
-
-  // The two horizontal alignments the strip's layout numbers name.
-  var ALIGNMENT = {
-    "hcenter": { alignItems: CENTRE },
-    "vcenter": { alignSelf: CENTRE }
-  };
 
   // The published fields that must arrive as a bag, and those as a list.
   var BAG_FIELDS = [ACTIONS, FIELD_IDS, FRAME, LAYOUT, SEPARATOR, TIMERS];
@@ -506,7 +475,7 @@
           HOST_CLASS +
           PART_OPEN +
           QUOTE +
-          DOT_PART +
+          SEGMENT_DOT_PART +
           QUOTE +
           PART_CLOSE +
           COLON +
@@ -520,65 +489,6 @@
       .join(EMPTY);
   }
 
-  function length(value) {
-    if (value === null || value === undefined) {
-      return undefined;
-    }
-    return String(value) + PX_UNIT;
-  }
-
-  function marginStyle(layout, field) {
-    var style = {};
-    var margins = listField(layout, field);
-    PADDING_SIDES.forEach(function (side, at) {
-      if (at < margins.length) {
-        style[side] = length(margins[at]);
-      }
-    });
-    return style;
-  }
-
-  function boxStyle(layout, flow, marginField, spacingField) {
-    var style = marginStyle(layout, marginField);
-    style.display = FLEX;
-    style.flexDirection = flow;
-    if (owns(layout, spacingField)) {
-      style.gap = length(layout[spacingField]);
-    }
-    return style;
-  }
-
-  function withAlign(style, layout, field) {
-    var word = layout[field];
-    if (!owns(layout, field) || !owns(ALIGNMENT, word)) {
-      return style;
-    }
-    var aligned = ALIGNMENT[word];
-    Object.keys(aligned).forEach(function (name) {
-      style[name] = aligned[name];
-    });
-    return style;
-  }
-
-  // dotRowStyle centres a column's dot the published distance above the frame's
-  // inner bottom edge, which sits the frame's bottom margin below the column.
-  function dotRowStyle(style, layout) {
-    if (!owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
-      return style;
-    }
-    var margins = listField(layout, MARGINS);
-    var below = margins.length > BOTTOM_SIDE ? Number(margins[BOTTOM_SIDE]) || 0 : 0;
-    var lift = (Number(layout[DOT_CENTRE_FROM_BOTTOM_PX]) || 0) - below;
-    style.position = ABSOLUTE;
-    style.left = 0;
-    style.right = 0;
-    style.top = BELOW_FULL + String(lift) + PX_UNIT + ROUND_CLOSE;
-    style.transform = LIFT_HALF;
-    style.display = FLEX;
-    style.justifyContent = CENTRE;
-    return style;
-  }
-
   // privacy_dot.js draws the dot where the page loads it; header_strip.js
   // paints the bare glyph span otherwise.
   function dotSpan() {
@@ -590,57 +500,47 @@
     return api && api.PrivacyDot ? api.PrivacyDot : null;
   }
 
+  // Column draws one column as a header segment: its caption over its amount,
+  // and the cell its dot sits in, which `acervatorHeader.placeSegments` places.
   function Column(props) {
     var column = isPlainObject(props.column) ? props.column : {};
-    var layout = props.layout;
     var span = dotSpan();
-    var columnStyle = boxStyle(layout, COLUMN_FLOW, COLUMN_MARGINS, COLUMN_SPACING);
-    withAlign(columnStyle, layout, COLUMN_ALIGN);
-    // One share of the row each, so the eight columns sit at one pitch.
-    if (owns(layout, COLUMN_STRETCH)) {
-      columnStyle.flex = String(layout[COLUMN_STRETCH]);
-      columnStyle.minWidth = ZERO_WIDTH;
-    }
-    if (owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
-      columnStyle.position = RELATIVE;
-    }
-    var columnProps = {
-      className: HOST_CLASS,
-      style: columnStyle
-    };
-    columnProps[PART_ATTR] = COLUMN_PART;
-    columnProps[KEY_ATTR] = text(column[KEY]);
-    columnProps[FIELD_ID_ATTR] = text(column[FIELD_ID]);
+    var segmentProps = { className: HOST_CLASS };
+    segmentProps[PART_ATTR] = SEGMENT_PART;
+    segmentProps[KEY_ATTR] = text(column[KEY]);
+    segmentProps[FIELD_ID_ATTR] = text(column[FIELD_ID]);
+
+    var lineProps = { className: HOST_CLASS };
+    lineProps[PART_ATTR] = LINE_PART;
 
     var captionProps = {
       className: HOST_CLASS,
       style: styleOf(column[LABEL_STYLE]),
       title: label(column[LABEL_TOOLTIP])
     };
-    captionProps[PART_ATTR] = LABEL_PART;
+    captionProps[PART_ATTR] = LINE_LABEL_PART;
 
     var amountProps = {
       className: HOST_CLASS,
       style: styleOf(column[STYLE_SHEET]),
       title: label(column[TOOLTIP])
     };
-    amountProps[PART_ATTR] = VALUE_PART;
-    if (column[FIT] === true) {
-      amountProps[FIT_ATTR] = FIT_ON;
-    }
+    amountProps[PART_ATTR] = LINE_VALUE_PART;
+    amountProps[MONEY_ATTR] = text(column[FIT] === true);
 
     var dot = objectField(column, DOT);
-    var dotProps = {
-      className: HOST_CLASS,
-      style: withAlign(dotRowStyle({}, layout), layout, DOT_ALIGN)
-    };
-    dotProps[PART_ATTR] = DOT_PART;
+    var dotProps = { className: HOST_CLASS };
+    dotProps[PART_ATTR] = SEGMENT_DOT_PART;
 
     return element(
       "div",
-      columnProps,
-      element("div", captionProps, text(column[LABEL])),
-      element("div", amountProps, text(column[TEXT])),
+      segmentProps,
+      element(
+        "div",
+        lineProps,
+        element("div", captionProps, text(column[LABEL])),
+        element("div", amountProps, text(column[TEXT]))
+      ),
       element(
         "div",
         dotProps,
@@ -651,35 +551,13 @@
 
   function separatorNode(model, at) {
     var separator = objectField(model, SEPARATOR);
-    var layout = objectField(model, LAYOUT);
-    var style = styleOf(separator[STYLE_SHEET]);
-    withAlign(style, layout, ALIGN);
-    style.flex = NO_SHRINK;
-    style.width = length(layout[RULE_W]);
-    style.textAlign = "center";
-    var props = { key: SEPARATOR_PART + String(at), className: HOST_CLASS, style: style };
-    props[PART_ATTR] = SEPARATOR_PART;
+    var props = {
+      key: SEGMENT_RULE_PART + String(at),
+      className: HOST_CLASS,
+      style: styleOf(separator[STYLE_SHEET])
+    };
+    props[PART_ATTR] = SEGMENT_RULE_PART;
     return element("span", props, text(separator[TEXT]));
-  }
-
-  function spacerNode(item, at) {
-    var props = {
-      key: SPACER_PART + String(at),
-      className: HOST_CLASS,
-      style: { flex: NO_SHRINK, width: length(item[PIXELS]) }
-    };
-    props[PART_ATTR] = SPACER_PART;
-    return element("div", props, null);
-  }
-
-  function stretchNode(at) {
-    var props = {
-      key: STRETCH_PART + String(at),
-      className: HOST_CLASS,
-      style: { flex: FLEX_AUTO }
-    };
-    props[PART_ATTR] = STRETCH_PART;
-    return element("div", props, null);
   }
 
   function columnByName(model, name) {
@@ -692,19 +570,14 @@
     return found;
   }
 
+  // A spacing or stretch item takes no node: `placeSegments` holds each
+  // column's room, and a rule's room holds its gap either side.
   function itemNode(model, item, at) {
-    var layout = objectField(model, LAYOUT);
     if (!isPlainObject(item)) {
       return null;
     }
     if (item[KIND] === SEPARATOR_KIND) {
       return separatorNode(model, at);
-    }
-    if (item[KIND] === SPACING_KIND) {
-      return spacerNode(item, at);
-    }
-    if (item[KIND] === STRETCH_KIND) {
-      return stretchNode(at);
     }
     if (item[KIND] !== LAYOUT_KIND) {
       return null;
@@ -714,9 +587,8 @@
       return null;
     }
     return element(Column, {
-      key: COLUMN_PART + String(at),
-      column: column,
-      layout: layout
+      key: SEGMENT_PART + String(at),
+      column: column
     });
   }
 
@@ -725,13 +597,10 @@
     if (!isPlainObject(model)) {
       return null;
     }
-    var layout = objectField(model, LAYOUT);
     var frame = objectField(model, FRAME);
     var style = styleOf(frame[STYLE_SHEET]);
-    var box = boxStyle(layout, ROW, MARGINS, SPACING);
-    Object.keys(box).forEach(function (name) {
-      style[name] = box[name];
-    });
+    style.position = RELATIVE;
+    style.height = FULL;
     var frameProps = { className: HOST_CLASS, style: style };
     frameProps[PART_ATTR] = FRAME_PART;
     frameProps[SHAPE_ATTR] = text(frame[FRAME_SHAPE]);
@@ -1133,40 +1002,25 @@
     return found;
   }
 
-  // `flushSync` makes the document current before `draw` returns.
-  // A money amount wider than its column's share is drawn a step smaller,
-  // down to `value_font_min_px`, so a whole figure is never cut.
-  function fitValues(target, model) {
-    var layout = objectField(model, LAYOUT);
-    var declared = Number(layout[VALUE_FONT_PX]);
-    var floor = Number(layout[VALUE_FONT_MIN_PX]);
-    if (!(declared > 0) || !(floor > 0) || floor > declared) {
+  // placeColumns puts every column, its text and its dot on the header grid,
+  // through `acervatorHeader.placeSegments` and the strip's own `kpiPlacer`.
+  function placeColumns(target, model) {
+    var api = global.acervatorHeader;
+    var frameNode = target.querySelector(PART_OPEN + QUOTE + FRAME_PART + QUOTE + PART_CLOSE);
+    if (!api || typeof api.placeSegments !== "function" || !frameNode) {
       return 0;
     }
-    var shrunk = 0;
-    var marked = '[' + FIT_ATTR + '="' + FIT_ON + '"]';
-    var nodes = target.querySelectorAll(marked);
-    Array.prototype.forEach.call(nodes, function (node) {
-      var room = node.parentNode === null ? 0 : node.parentNode.clientWidth;
-      var size = declared;
-      node.style.fontSize = String(size) + PX_UNIT;
-      while (size > floor && room > 0 && node.scrollWidth > room) {
-        size -= 1;
-        node.style.fontSize = String(size) + PX_UNIT;
-      }
-      if (size !== declared) {
-        shrunk += 1;
-      }
-    });
-    return shrunk;
+    var grid = objectField(model, GRID);
+    return api.placeSegments(frameNode, grid, api.kpiPlacer(grid));
   }
 
+  // `flushSync` makes the document current before `draw` returns.
   function draw(target, node, model) {
     var root = rootFor(target);
     global.ReactDOM.flushSync(function () {
       root.render(node);
     });
-    fitValues(target, model);
+    placeColumns(target, model);
     return target;
   }
 

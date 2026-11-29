@@ -19,7 +19,8 @@
   var CARD_LABEL_PROPERTY = "card_label_property";
   var CARD_VALUE_PROPERTY = "card_value_property";
   var COUNTERS = "counters";
-  var LINE_PANELS = "line_panels";
+  var COUNTER_SEGMENTS = "counter_segments";
+  var GRID = "grid";
   var MODE_BUTTON = "mode_button";
   var ACTIONS = "actions";
 
@@ -32,9 +33,10 @@
     CARD_VALUE_PROPERTY,
     CARD_VALUE_STYLE,
     CENTRAL_LAYOUT,
+    COUNTER_SEGMENTS,
     COUNTERS,
+    GRID,
     ISOLATED_TABS,
-    LINE_PANELS,
     MODE_BUTTON,
     SPENDABLE,
     TOP_ROW,
@@ -43,14 +45,44 @@
     WIDTH_BUDGET
   ];
 
-  // One LINE_PANELS entry: the place it takes and the counters it draws as lines.
-  var SLOT = "slot";
+  // The right half of the top row, and the grey counters panel inside it.
+  var COUNTERS_SLOT = "counters";
+  var COUNTERS_HALF_PART = "counters-half";
+  var COUNTERS_PANEL_PART = "counters-panel";
+  var COUNTERS_PANEL_CLASS = "acervator-header-counters";
   var LINES = "lines";
-  var LINES_PANEL_CLASS = "acervator-header-lines";
-  var LINES_PANEL_PART = "lines-panel";
-  var RELATIVE = "relative";
-  var CARD_LINES_PARAM = "lines";
+  var SEGMENTS_PARAM = "segments";
   var CARD_TOOLTIP_PARAM = "tooltip";
+  var MONEY_PARAM = "money";
+  var MONEY_FORMAT = ",.2f";
+
+  // The numbers `header_strip_surface.panel_grid` publishes.
+  var GRID_ROWS = "rows";
+  var GRID_DOT_ROW = "dot_row";
+  var GRID_BORDER = "border_px";
+  var GRID_INSET = "inset_px";
+  var GRID_RULE = "rule_px";
+  var GRID_GAP = "gap_px";
+  var GRID_GROUP_SIDE = "group_side_px";
+  var GRID_KPI_COLUMNS = "kpi_columns";
+  var GRID_KPI_NATURAL = "kpi_natural_w";
+  var GRID_SPENDABLE_FLOOR = "spendable_floor_w";
+  var GRID_SEGMENTS = "counter_segments";
+  var GRID_MONEY_W = "money_w";
+  var GRID_VALUE_PX = "value_font_px";
+  var GRID_VALUE_MIN_PX = "value_font_min_px";
+
+  // The parts every segmented panel draws, which `placeSegments` positions.
+  var SEGMENT_PART = "segment";
+  var SEGMENT_RULE_PART = "segment-rule";
+  var LINE_PART = "line";
+  var LINE_LABEL_PART = "line-label";
+  var LINE_VALUE_PART = "line-value";
+  var SEGMENT_DOT_PART = "segment-dot";
+  var MONEY_ATTR = "data-money";
+  var PLACED_FLAG = "__acervatorPlaced";
+  var FONTS_FLAG = "__acervatorFontsPlaced";
+  var FONTS_LOADED_EVENT = "loadingdone";
 
   var KEY = "key";
   var LABEL = "label";
@@ -63,17 +95,13 @@
   var INITIAL_STYLE = "initial_style";
   var LABEL_STYLE = "label_style";
   var CLICKABLE = "clickable";
-  var CURSOR = "cursor";
-  var SOURCE_KEY = "source_key";
   var FORMAT = "format";
   var COLUMNS = "columns";
   var LAYOUT = "layout";
   var MARGINS = "margins_px";
   var SPACING = "spacing_px";
   var CHILD_STRETCH = "child_stretch";
-  var COLUMN_SPACING_PX = "column_spacing_px";
   var FRAME_SHAPE = "frame_shape";
-  var LABEL_ALIGN = "label_align";
   var MINIMUM_WIDTH = "minimum_width_px";
   var GROUP_SPACING = "group_spacing_px";
   var CHECKED = "checked";
@@ -85,7 +113,7 @@
   var MODE_PARAM_FIELD = "mode_param";
   var SIDE = "side_px";
   var SEGMENT_HEIGHT = "segment_height_px";
-  var GRID_ROWS = "grid_rows";
+  var GRID_ROWS_FIELD = "grid_rows";
   var GRID_COLUMNS = "grid_columns";
   var SEGMENT_ROW = "row";
   var SEGMENT_COLUMN = "grid_column";
@@ -132,24 +160,17 @@
     "paddingBottom"
   ];
 
-  // Each alignment word the surface publishes, as CSS paints it.
-  var ALIGNMENT = {
-    hcenter: { alignItems: "center" },
-    vcenter: { alignItems: "center" },
-    "hcenter|top": { alignItems: "center", justifyContent: "flex-start" },
-    "hcenter|bottom": { alignItems: "center", justifyContent: "flex-end" }
-  };
-
-  var CURSOR_BY_NAME = { arrow: "default", pointing_hand: "pointer" };
-
   var ROW = "row";
   var COLUMN = "column";
   var FLEX = "flex";
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var NO_WRAP = "nowrap";
+  var CENTRE = "center";
 
   var STRIP_CLASS = "acervator-header-strip";
   var TOP_ROW_CLASS = "acervator-header-top-row";
   var SPENDABLE_CLASS = "acervator-header-spendable";
-  var CARD_CLASS = "acervator-header-card";
   var DOT_CLASS = "acervator-header-dot";
   var MODE_CLASS = "acervator-header-mode";
   var MODE_GROUP_CLASS = "acervator-header-class-group";
@@ -158,7 +179,6 @@
   var STRIP_PART = "strip";
   var TOP_ROW_PART = "top-row";
   var DOT_PART = "privacy-dot";
-  var COUNTER_PART = "counter";
   var MODE_BUTTON_PART = "mode-button";
 
   var SPENDABLE_MODULE = "spendable_profits";
@@ -166,7 +186,7 @@
   var STAT_CARD_API = "acervatorStatCard";
   var LOAD_SPENDABLE = "acervatorLoadProfits";
 
-  // The request one card is built from, on the stat card surface's own terms.
+  // The request one line is built from, on the stat card surface's own terms.
   var CARD_LABEL_PARAM = "label";
   var CARD_VALUE_PARAM = "value";
   var CARD_FIELD_ID_PARAM = "field_id";
@@ -176,18 +196,12 @@
   var CHILD_ATTR = "data-child-module";
   var COLUMNS_ATTR = "data-columns";
   var SLOT_ATTR = "data-slot";
-  var KEY_ATTR = "data-key";
   var FIELD_ID_ATTR = "data-field-id";
   var MASKED_ATTR = "data-masked";
-  var CLICKABLE_ATTR = "data-clickable";
   var ACTION_ATTR = "data-action";
   var FRAME_SHAPE_ATTR = "data-frame-shape";
   var MODE_ATTR = "data-mode";
   var CLASS_ATTR = "data-asset-class";
-  var FORMAT_ATTR = "data-format";
-  var SOURCE_KEY_ATTR = "data-source-key";
-  var LABEL_PROPERTY_ATTR = "data-label-property";
-  var VALUE_PROPERTY_ATTR = "data-value-property";
   var WINDOW_TITLE_ATTR = "data-window-title";
   var DECLARED_SLOTS_ATTR = "data-declared-slots";
   var HELD_SLOTS_ATTR = "data-held-slots";
@@ -197,7 +211,6 @@
   var SELECT_IS = "=\"";
   var SELECT_CLOSE = "\"]";
 
-  var ERRORS_ACTION = "errors.clicked";
   var MODE_ACTION = "mode_button.clicked";
 
   var held = null;
@@ -437,18 +450,6 @@
     return style;
   }
 
-  function withAlign(style, layout, field) {
-    var word = layout[field];
-    if (!owns(layout, field) || !owns(ALIGNMENT, word)) {
-      return style;
-    }
-    var aligned = ALIGNMENT[word];
-    Object.keys(aligned).forEach(function (name) {
-      style[name] = aligned[name];
-    });
-    return style;
-  }
-
   function stretchOf(layout, at) {
     var stretch = listField(layout, CHILD_STRETCH);
     return at < stretch.length ? stretch[at] : undefined;
@@ -473,9 +474,342 @@
     return style;
   }
 
-  function cursorOf(card) {
-    var name = card[CURSOR];
-    return owns(CURSOR_BY_NAME, name) ? CURSOR_BY_NAME[name] : undefined;
+  // -- the header panels' grid, the arithmetic header_strip_surface holds --
+
+  function gridNumber(grid, name) {
+    var read = Number(isPlainObject(grid) ? grid[name] : NaN);
+    return isFinite(read) ? read : 0;
+  }
+
+  // panelRows answers the grid's rows of equal height inside the border, as
+  // (top, bottom) pairs in the panel's own pixels.
+  function panelRows(height, grid) {
+    var count = Math.max(gridNumber(grid, GRID_ROWS), 1);
+    var border = gridNumber(grid, GRID_BORDER);
+    var inner = Math.max(Number(height) - 2 * border, 0);
+    var edges = [];
+    for (var at = 0; at <= count; at++) {
+      edges.push(border + Math.round((inner * at) / count));
+    }
+    var rows = [];
+    for (var row = 0; row < count; row++) {
+      rows.push([edges[row], edges[row + 1]]);
+    }
+    return rows;
+  }
+
+  // lineRows answers each of `count` lines' caption row and figure row,
+  // centred in the text rows above the dot row.
+  function lineRows(count, grid) {
+    var text = Math.max(gridNumber(grid, GRID_ROWS) - 1, 0);
+    var half = Math.floor(text / 2);
+    var kept = Math.max(0, Math.min(Number(count) || 0, half));
+    var first = half - kept;
+    var pairs = [];
+    for (var at = 0; at < kept; at++) {
+      pairs.push([first + 2 * at, first + 2 * at + 1]);
+    }
+    return pairs;
+  }
+
+  function anchorRoom(rowWidth, grid) {
+    var gaps = (gridNumber(grid, GRID_SEGMENTS) + 1) * gridNumber(grid, GRID_GAP);
+    return rowWidth - gridNumber(grid, GRID_GROUP_SIDE) - gaps;
+  }
+
+  function kpiSpan(rowWidth, grid) {
+    return Math.max(gridNumber(grid, GRID_KPI_NATURAL), anchorRoom(rowWidth, grid) / 2);
+  }
+
+  function halfWidth(rowWidth, grid) {
+    var half = (rowWidth - gridNumber(grid, GRID_GAP)) / 2;
+    return Math.max(gridNumber(grid, GRID_SPENDABLE_FLOOR), half);
+  }
+
+  // kpiPlaces answers each money strip column's (left, right) and each
+  // rule's centre, in the strip's own pixels.
+  function kpiPlaces(panelWidth, grid) {
+    var rowWidth = 2 * panelWidth + gridNumber(grid, GRID_GAP);
+    var span = kpiSpan(rowWidth, grid);
+    var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
+    var inset = gridNumber(grid, GRID_INSET);
+    var rule = gridNumber(grid, GRID_RULE);
+    var width = (span - 2 * inset - (count - 1) * rule) / count;
+    var columns = [];
+    var rules = [];
+    for (var at = 0; at < count; at++) {
+      var left = inset + at * (width + rule);
+      columns.push([left, left + width]);
+      if (at > 0) {
+        rules.push(left - rule / 2);
+      }
+    }
+    return { columns: columns, rules: rules };
+  }
+
+  // counterAnchors answers each counter segment's place, as (left, right) in
+  // the grey panel's own pixels: equal shares of the room right of the money
+  // strip's columns.
+  function counterAnchors(panelWidth, grid) {
+    var gap = gridNumber(grid, GRID_GAP);
+    var beside = panelWidth + gap + gridNumber(grid, GRID_GROUP_SIDE);
+    var rowWidth = 2 * beside + gap;
+    var span = kpiSpan(rowWidth, grid);
+    var count = Math.max(gridNumber(grid, GRID_SEGMENTS), 1);
+    var share = (anchorRoom(rowWidth, grid) - span) / count;
+    var origin = span - halfWidth(rowWidth, grid);
+    var anchors = [];
+    for (var at = 0; at < count; at++) {
+      var left = origin + at * (share + gap);
+      anchors.push([left, left + share]);
+    }
+    return anchors;
+  }
+
+  // counterPlaces moves each rule from the middle of the gap between two
+  // anchors by the least distance that gives every segment its `needs` entry.
+  function counterPlaces(panelWidth, grid, needs) {
+    var anchors = counterAnchors(panelWidth, grid);
+    var half = gridNumber(grid, GRID_RULE) / 2;
+    var leftEdge = gridNumber(grid, GRID_INSET);
+    var rightEdge = panelWidth - gridNumber(grid, GRID_INSET);
+    var rules = [];
+    for (var at = 1; at < anchors.length; at++) {
+      rules.push((anchors[at - 1][1] + anchors[at][0]) / 2);
+    }
+    var last = rules.length - 1;
+    rules.forEach(function (_rule, at) {
+      var start = at === 0 ? leftEdge : rules[at - 1] + half;
+      rules[at] = Math.max(rules[at], start + (Number(needs[at]) || 0) + half);
+    });
+    for (var back = last; back >= 0; back--) {
+      var end = back === last ? rightEdge : rules[back + 1] - half;
+      rules[back] = Math.min(rules[back], end - (Number(needs[back + 1]) || 0) - half);
+    }
+    var segments = [];
+    for (var seg = 0; seg < anchors.length; seg++) {
+      var left = seg === 0 ? leftEdge : rules[seg - 1] + half;
+      var right = seg === last + 1 ? rightEdge : rules[seg] - half;
+      segments.push([left, right]);
+    }
+    return {
+      segments: segments,
+      rules: rules,
+      anchors: anchors.map(function (one) {
+        return (one[0] + one[1]) / 2;
+      })
+    };
+  }
+
+  // textCentre moves `anchor` the least distance that keeps a text `box`
+  // wide inside `segment`; a text wider than the segment centres on it.
+  function textCentre(anchor, box, segment) {
+    var left = segment[0];
+    var right = segment[1];
+    if (box >= right - left) {
+      return (left + right) / 2;
+    }
+    return Math.min(Math.max(anchor, left + box / 2), right - box / 2);
+  }
+
+  function partNodes(scope, part) {
+    return Array.prototype.slice.call(
+      scope.querySelectorAll(SELECT_OPEN + PART_ATTR + SELECT_IS + part + SELECT_CLOSE)
+    );
+  }
+
+  function ownParts(scope, part) {
+    return partNodes(scope, part).filter(function (node) {
+      return node.parentNode === scope;
+    });
+  }
+
+  // naturalWidth answers the width one node's text draws at on one line.
+  function naturalWidth(node) {
+    if (!node) {
+      return 0;
+    }
+    node.style.width = "auto";
+    node.style.whiteSpace = NO_WRAP;
+    var box = node.getBoundingClientRect();
+    return box.width;
+  }
+
+  function fitFigure(node, grid, room) {
+    var top = gridNumber(grid, GRID_VALUE_PX);
+    var floor = node.getAttribute(MONEY_ATTR) === "true" ? gridNumber(grid, GRID_VALUE_MIN_PX) : top;
+    var size = top;
+    node.style.fontSize = String(size) + PX;
+    while (size > floor && naturalWidth(node) > room) {
+      size -= 1;
+      node.style.fontSize = String(size) + PX;
+    }
+    return size;
+  }
+
+  // segmentBox answers one segment node's widest caption, and its text box:
+  // that caption and its figures, a money figure at `money_w`.
+  function segmentBox(segment, grid) {
+    var caption = 0;
+    var box = 0;
+    partNodes(segment, LINE_LABEL_PART).forEach(function (node) {
+      caption = Math.max(caption, naturalWidth(node));
+    });
+    partNodes(segment, LINE_VALUE_PART).forEach(function (node) {
+      var money = node.getAttribute(MONEY_ATTR) === "true";
+      node.style.fontSize = String(gridNumber(grid, GRID_VALUE_PX)) + PX;
+      box = Math.max(box, money ? gridNumber(grid, GRID_MONEY_W) : naturalWidth(node));
+    });
+    return { caption: caption, box: Math.max(box, caption) };
+  }
+
+  function placeAt(node, left, top, width, height) {
+    node.style.position = ABSOLUTE;
+    node.style.margin = "0";
+    node.style.left = String(left) + PX;
+    node.style.top = String(top) + PX;
+    node.style.width = String(Math.max(width, 0)) + PX;
+    node.style.height = String(Math.max(height, 0)) + PX;
+  }
+
+  function centreText(node) {
+    node.style.display = FLEX;
+    node.style.alignItems = CENTRE;
+    node.style.justifyContent = CENTRE;
+    node.style.whiteSpace = NO_WRAP;
+    node.style.overflow = "visible";
+  }
+
+  // placeSegments puts every segment, line, dot and rule of one panel frame
+  // where `placer` says, on `panelRows`. `placer(width, segments)` answers
+  // rooms, centres and rules in the panel's own pixels.
+  function placeSegments(frame, grid, placer) {
+    if (!frame || typeof frame.querySelectorAll !== "function") {
+      return 0;
+    }
+    var border = gridNumber(grid, GRID_BORDER);
+    var height = frame.offsetHeight;
+    var rows = panelRows(height, grid);
+    var dotRow = Math.min(gridNumber(grid, GRID_DOT_ROW), rows.length - 1);
+    var segments = ownParts(frame, SEGMENT_PART);
+    var places = placer(frame.offsetWidth, segments);
+    segments.forEach(function (segment, at) {
+      var room = places.rooms[at] || [0, 0];
+      var centre = places.centres[at] - room[0];
+      var width = room[1] - room[0];
+      var half = Math.max(Math.min(centre, width - centre), 0);
+      placeAt(segment, room[0] - border, 0, width, height - 2 * border);
+      var lines = ownParts(segment, LINE_PART);
+      var pairs = lineRows(lines.length, grid);
+      lines.forEach(function (line, which) {
+        var pair = pairs[which];
+        if (!pair) {
+          return;
+        }
+        var caption = ownParts(line, LINE_LABEL_PART)[0];
+        var figure = ownParts(line, LINE_VALUE_PART)[0];
+        var top = rows[pair[0]][0] - border;
+        var bottom = rows[pair[1]][1] - border;
+        placeAt(line, centre - half, top, 2 * half, bottom - top);
+        if (caption) {
+          centreText(caption);
+          placeAt(caption, 0, 0, 2 * half, rows[pair[0]][1] - rows[pair[0]][0]);
+        }
+        if (figure) {
+          centreText(figure);
+          fitFigure(figure, grid, 2 * half);
+          placeAt(figure, 0, rows[pair[1]][0] - rows[pair[0]][0], 2 * half,
+            rows[pair[1]][1] - rows[pair[1]][0]);
+        }
+      });
+      ownParts(segment, SEGMENT_DOT_PART).forEach(function (dot) {
+        centreText(dot);
+        placeAt(dot, centre - half, rows[dotRow][0] - border, 2 * half,
+          rows[dotRow][1] - rows[dotRow][0]);
+      });
+    });
+    ownParts(frame, SEGMENT_RULE_PART).forEach(function (rule, at) {
+      var x = places.rules[at];
+      var width = gridNumber(grid, GRID_RULE);
+      centreText(rule);
+      placeAt(rule, x - width / 2 - border, 0, width, height - 2 * border);
+    });
+    if (!frame[PLACED_FLAG] && typeof global.ResizeObserver === "function") {
+      frame[PLACED_FLAG] = new global.ResizeObserver(function () {
+        placeSegments(frame, grid, placer);
+      });
+      frame[PLACED_FLAG].observe(frame);
+    }
+    var fonts = global.document && global.document.fonts;
+    if (!frame[FONTS_FLAG] && fonts && typeof fonts.addEventListener === "function") {
+      frame[FONTS_FLAG] = function () {
+        placeSegments(frame, grid, placer);
+      };
+      fonts.addEventListener(FONTS_LOADED_EVENT, frame[FONTS_FLAG]);
+    }
+    return segments.length;
+  }
+
+  // kpiPlacer answers `placeSegments` the money strip's columns.
+  function kpiPlacer(grid) {
+    return function (width) {
+      var placed = kpiPlaces(width, grid);
+      return {
+        rooms: placed.columns,
+        centres: placed.columns.map(function (one) {
+          return (one[0] + one[1]) / 2;
+        }),
+        rules: placed.rules
+      };
+    };
+  }
+
+  // segmentNeeds answers each grey segment's text room in a panel `panelWidth`
+  // wide: its floor, never under its box, and where the panel is short of
+  // every floor, each floor above its box gives the shortfall back in
+  // proportion.
+  function segmentNeeds(panelWidth, grid, floors, boxes) {
+    var wanted = boxes.map(function (box, at) {
+      return Math.max(Number(floors[at]) || 0, box);
+    });
+    var rules = Math.max(wanted.length - 1, 0) * gridNumber(grid, GRID_RULE);
+    var short = wanted.reduce(function (sum, one) {
+      return sum + one;
+    }, 0) + rules + 2 * gridNumber(grid, GRID_INSET) - panelWidth;
+    var spare = wanted.map(function (one, at) {
+      return one - boxes[at];
+    });
+    var held = spare.reduce(function (sum, one) {
+      return sum + one;
+    }, 0);
+    if (short <= 0 || held <= 0) {
+      return wanted;
+    }
+    var share = Math.min(short, held) / held;
+    return wanted.map(function (one, at) {
+      return one - spare[at] * share;
+    });
+  }
+
+  // counterPlacer answers `placeSegments` the grey panel's segments, each at
+  // its `segmentNeeds` room, so every caption keeps its one line.
+  function counterPlacer(grid, floors) {
+    return function (width, segments) {
+      var boxes = segments.map(function (segment) {
+        return segmentBox(segment, grid);
+      });
+      var needs = segmentNeeds(width, grid, floors, boxes.map(function (one) {
+        return one.box;
+      }));
+      var placed = counterPlaces(width, grid, needs);
+      return {
+        rooms: placed.segments,
+        centres: placed.segments.map(function (room, at) {
+          return textCentre(placed.anchors[at], boxes[at].box, room);
+        }),
+        rules: placed.rules
+      };
+    };
   }
 
   // -- the components --------------------------------------------------
@@ -500,64 +834,18 @@
     return element("span", dotProps, text(dot[TEXT]));
   }
 
-  // The space renderSpendable draws spendable_profits.js into.
+  // The space renderSpendable draws spendable_profits.js into. It draws no
+  // frame of its own, so the strip's frame fills the whole left half.
   function SpendablePanel(props) {
     var model = isPlainObject(props.spendable) ? props.spendable : {};
     var layout = objectField(model, LAYOUT);
-    var style = styleOf(model[STYLE_SHEET]);
-    var box = boxStyle(layout, ROW, MARGINS, SPACING);
-    Object.keys(box).forEach(function (name) {
-      style[name] = box[name];
-    });
-    if (owns(layout, COLUMN_SPACING_PX)) {
-      style.gap = length(layout[COLUMN_SPACING_PX]);
-    }
-    withStretch(style, props.stretch, props.floor);
+    var style = { position: RELATIVE };
+    withShare(withStretch(style, props.stretch, props.floor), props.basis);
     var panelProps = { className: SPENDABLE_CLASS, style: style };
     panelProps[PART_ATTR] = SPENDABLE;
     panelProps[SLOT_ATTR] = SPENDABLE;
     panelProps[FRAME_SHAPE_ATTR] = text(layout[FRAME_SHAPE]);
     panelProps[COLUMNS_ATTR] = String(listField(model, COLUMNS).length);
-    return element("div", panelProps, null);
-  }
-
-  // The space mountCounters draws one dashboard_stat_card.js card into.
-  function CounterCard(props) {
-    var model = props.model;
-    var card = props.card;
-    var layout = objectField(model, CARD_LAYOUT);
-    var style = boxStyle(layout, COLUMN, MARGINS, SPACING);
-    withAlign(style, layout, LABEL_ALIGN);
-    style.cursor = cursorOf(card);
-    withStretch(style, props.stretch, props.floor);
-    var cardProps = { className: CARD_CLASS, style: style, title: label(card[TOOLTIP]) };
-    cardProps[PART_ATTR] = COUNTER_PART;
-    cardProps[SLOT_ATTR] = text(card[KEY]);
-    cardProps[KEY_ATTR] = text(card[KEY]);
-    cardProps[FIELD_ID_ATTR] = text(card[FIELD_ID]);
-    cardProps[FORMAT_ATTR] = text(card[FORMAT]);
-    cardProps[SOURCE_KEY_ATTR] = text(card[SOURCE_KEY]);
-    cardProps[CLICKABLE_ATTR] = text(card[CLICKABLE]);
-    cardProps[FRAME_SHAPE_ATTR] = text(layout[FRAME_SHAPE]);
-    cardProps[LABEL_PROPERTY_ATTR] = text(model[CARD_LABEL_PROPERTY]);
-    cardProps[VALUE_PROPERTY_ATTR] = text(model[CARD_VALUE_PROPERTY]);
-    if (card[CLICKABLE] === true) {
-      cardProps[ACTION_ATTR] = text(objectField(model, ACTIONS)[ERRORS_ACTION]);
-    }
-    return element("div", cardProps, null);
-  }
-
-  // The space mountPanels draws one dashboard_stat_card.js lines panel into, on
-  // the box a CounterCard space takes, so both share the row alike.
-  function LinesPanel(props) {
-    var panel = props.panel;
-    var style = boxStyle(objectField(props.model, CARD_LAYOUT), COLUMN, MARGINS, SPACING);
-    style.position = RELATIVE;
-    withStretch(style, props.stretch, props.floor);
-    var panelProps = { className: LINES_PANEL_CLASS, style: style };
-    panelProps[PART_ATTR] = LINES_PANEL_PART;
-    panelProps[SLOT_ATTR] = text(panel[SLOT]);
-    panelProps[KEY_ATTR] = text(panel[KEY]);
     return element("div", panelProps, null);
   }
 
@@ -647,7 +935,7 @@
         cell(model[MINIMUM_WIDTH])
       ),
       gridTemplateRows: tracks(
-        cell(model[GRID_ROWS], 1),
+        cell(model[GRID_ROWS_FIELD], 1),
         cell(model[SEGMENT_HEIGHT])
       ),
       width: side,
@@ -667,39 +955,54 @@
       role: "group",
       "aria-label": GROUP_LABEL
     };
-    groupProps[SLOT_ATTR] = MODE_BUTTON;
+    groupProps[PART_ATTR] = MODE_BUTTON_PART + "-group";
     groupProps[MODE_ATTR] = text(model[MODE]);
     groupProps[WINDOW_TITLE_ATTR] = text(model[WINDOW_TITLE]);
     groupProps[ACTION_ATTR] = action;
     return element("div", groupProps, buttons);
   }
 
-  function counterFor(model, slot) {
+  // The right half of the top row: the space mountCounterPanel draws the grey
+  // counters panel into, then the class group square against the row's edge.
+  function CountersHalf(props) {
+    var model = props.model;
+    var gap = length(objectField(model, TOP_ROW)[SPACING]);
+    var style = { display: FLEX, flexDirection: ROW, gap: gap, alignItems: "stretch" };
+    withShare(withStretch(style, props.stretch, props.floor), props.basis);
+    var halfProps = { style: style };
+    halfProps[PART_ATTR] = COUNTERS_HALF_PART;
+    halfProps[SLOT_ATTR] = COUNTERS_SLOT;
+    var panelProps = {
+      className: COUNTERS_PANEL_CLASS,
+      style: { flex: "1 1 0", minWidth: 0, position: RELATIVE }
+    };
+    panelProps[PART_ATTR] = COUNTERS_PANEL_PART;
+    return element(
+      "div",
+      halfProps,
+      element("div", panelProps, null),
+      element(ModeButton, {
+        button: model[MODE_BUTTON],
+        actions: objectField(model, ACTIONS)
+      })
+    );
+  }
+
+  function counterFor(model, key) {
     var found;
     listField(model, COUNTERS).forEach(function (card) {
-      if (isPlainObject(card) && card[KEY] === slot) {
+      if (isPlainObject(card) && card[KEY] === key) {
         found = card;
       }
     });
     return found;
   }
 
-  // The LINE_PANELS entry that takes `slot`, which wins over a counter of that name.
-  function panelFor(model, slot) {
-    var found;
-    listField(model, LINE_PANELS).forEach(function (panel) {
-      if (isPlainObject(panel) && panel[SLOT] === slot) {
-        found = panel;
-      }
-    });
-    return found;
-  }
-
-  // Whether a LINE_PANELS entry draws the counter `key` as one of its lines.
+  // Whether a COUNTER_SEGMENTS entry draws the counter `key` as one of its lines.
   function drawnAsLine(model, key) {
     var found = false;
-    listField(model, LINE_PANELS).forEach(function (panel) {
-      listField(panel, LINES).forEach(function (line) {
+    listField(model, COUNTER_SEGMENTS).forEach(function (segment) {
+      listField(segment, LINES).forEach(function (line) {
         if (line === key) {
           found = true;
         }
@@ -713,56 +1016,60 @@
     return owns(floors, slot) ? floors[slot] : undefined;
   }
 
+  // shareBasis answers one slot's width as its stretch share of the row less
+  // the gaps, so equal shares draw equal slots whatever each slot's own frame.
+  function shareBasis(model, at) {
+    var layout = objectField(model, TOP_ROW);
+    var stretch = listField(layout, CHILD_STRETCH);
+    var total = stretch.reduce(function (sum, one) {
+      return sum + (Number(one) || 0);
+    }, 0);
+    var own = Number(stretch[at]) || 0;
+    if (!(total > 0) || !(own > 0)) {
+      return undefined;
+    }
+    var gaps = Math.max(listField(model, TOP_ROW_ORDER).length - 1, 0) *
+      (Number(layout[SPACING]) || 0);
+    return "calc((100% - " + String(gaps) + PX + ") * " + String(own / total) + ")";
+  }
+
+  function withShare(style, basis) {
+    if (basis !== undefined) {
+      style.flexGrow = 0;
+      style.flexShrink = 0;
+      style.flexBasis = basis;
+    }
+    return style;
+  }
+
   function slotNode(model, slot, at) {
     var stretch = stretchOf(objectField(model, TOP_ROW), at);
     var floor = floorOf(model, slot);
+    var basis = shareBasis(model, at);
     if (slot === SPENDABLE) {
       return element(SpendablePanel, {
         key: slot,
         spendable: model[SPENDABLE],
         stretch: stretch,
-        floor: floor
+        floor: floor,
+        basis: basis
       });
     }
-    if (slot === MODE_BUTTON) {
-      return element(ModeButton, {
-        key: slot,
-        button: model[MODE_BUTTON],
-        actions: objectField(model, ACTIONS),
-        stretch: stretch
-      });
-    }
-    var panel = panelFor(model, slot);
-    if (panel !== undefined) {
-      return element(LinesPanel, {
+    if (slot === COUNTERS_SLOT) {
+      return element(CountersHalf, {
         key: slot,
         model: model,
-        panel: panel,
         stretch: stretch,
-        floor: floor
+        floor: floor,
+        basis: basis
       });
     }
-    var card = counterFor(model, slot);
-    if (card === undefined) {
-      return null;
-    }
-    return element(CounterCard, {
-      key: slot,
-      model: model,
-      card: card,
-      stretch: stretch,
-      floor: floor
-    });
+    return null;
   }
 
   function drawnSlots(model) {
     return listField(model, TOP_ROW_ORDER).filter(function (slot) {
-      return (
-        slot === SPENDABLE ||
-        slot === MODE_BUTTON ||
-        panelFor(model, slot) !== undefined ||
-        counterFor(model, slot) !== undefined
-      );
+      return slot === SPENDABLE || slot === COUNTERS_SLOT;
     });
   }
 
@@ -859,8 +1166,8 @@
     });
   }
 
+  // Every counter must be a line of a COUNTER_SEGMENTS entry, or it draws nowhere.
   function checkCounters(model) {
-    var order = listField(model, TOP_ROW_ORDER);
     listField(model, COUNTERS).forEach(function (card, at) {
       if (!isPlainObject(card)) {
         headerFaults.push(
@@ -870,13 +1177,7 @@
       }
       var where = COUNTER_AT + String(card[KEY]);
       checkAgainstDefault(where, card, TEXT, INITIAL_TEXT);
-      var slotted = drawnAsLine(model, card[KEY]);
-      order.forEach(function (slot) {
-        if (slot === card[KEY] && panelFor(model, slot) === undefined) {
-          slotted = true;
-        }
-      });
-      if (!slotted) {
+      if (!drawnAsLine(model, card[KEY])) {
         headerFaults.push(fault(where, KEY, UNSLOTTED_FAULT, null));
       }
     });
@@ -886,12 +1187,7 @@
     var order = listField(model, TOP_ROW_ORDER);
     var stretch = listField(objectField(model, TOP_ROW), CHILD_STRETCH);
     order.forEach(function (slot) {
-      if (
-        slot !== SPENDABLE &&
-        slot !== MODE_BUTTON &&
-        panelFor(model, slot) === undefined &&
-        counterFor(model, slot) === undefined
-      ) {
+      if (slot !== SPENDABLE && slot !== COUNTERS_SLOT) {
         headerFaults.push(fault(TOP_ROW_ORDER, slot, MISSING_FAULT, null));
       }
     });
@@ -906,19 +1202,13 @@
     }).length;
   }
 
-  function counterSlots(model) {
-    return listField(model, TOP_ROW_ORDER).filter(function (slot) {
-      return slot !== SPENDABLE && slot !== MODE_BUTTON;
-    });
-  }
-
   function report() {
     var model = held.model;
     return {
       declared: {
         fields: DECLARED_FIELDS.length,
         slots: listField(model, TOP_ROW_ORDER).length,
-        counters: counterSlots(model).length
+        segments: listField(model, COUNTER_SEGMENTS).length
       },
       held: {
         fields: heldFieldCount(),
@@ -1040,6 +1330,14 @@
     return list(COUNTERS);
   }
 
+  function counterSegments() {
+    return list(COUNTER_SEGMENTS);
+  }
+
+  function grid() {
+    return bag(GRID);
+  }
+
   function modeButton() {
     return bag(MODE_BUTTON);
   }
@@ -1132,15 +1430,11 @@
     return target;
   }
 
-  function spaceNamed(target, part, key) {
+  function spaceNamed(target, part) {
     if (!target || typeof target.querySelector !== "function") {
       return null;
     }
-    var selector = SELECT_OPEN + PART_ATTR + SELECT_IS + part + SELECT_CLOSE;
-    if (key !== undefined) {
-      selector += SELECT_OPEN + KEY_ATTR + SELECT_IS + key + SELECT_CLOSE;
-    }
-    return target.querySelector(selector);
+    return target.querySelector(SELECT_OPEN + PART_ATTR + SELECT_IS + part + SELECT_CLOSE);
   }
 
   // Draws spendable_profits.js into the SPENDABLE space. The panel host does
@@ -1164,99 +1458,64 @@
     });
   }
 
-  // One counter as the label, value, field_id and clickable a card is built from.
-  function cardRequest(card) {
+  // One counter as the label, value, field_id, tooltip and money flag a line is built from.
+  function lineRequest(card) {
     var asked = {};
     asked[CARD_LABEL_PARAM] = text(card[LABEL]);
     asked[CARD_VALUE_PARAM] = text(card[TEXT]);
     if (text(card[FIELD_ID]) !== undefined) {
       asked[CARD_FIELD_ID_PARAM] = text(card[FIELD_ID]);
     }
-    asked[CARD_CLICKABLE_PARAM] = card[CLICKABLE] === true;
-    return asked;
-  }
-
-  // Draws one dashboard_stat_card.js card into each COUNTERS space.
-  function mountCounters(target, model) {
-    var api = global[STAT_CARD_API];
-    var reachable =
-      Boolean(global.acervator) && typeof global.acervator.call === "function";
-    if (!api || typeof api.renderCard !== "function" || !reachable) {
-      return Promise.resolve([]);
-    }
-    var drawn = [];
-    var chain = Promise.resolve();
-    listField(model, COUNTERS).forEach(function (card) {
-      var space = spaceNamed(target, COUNTER_PART, text(card[KEY]));
-      if (space === null) {
-        return;
-      }
-      chain = chain
-        .then(function () {
-          return global.acervator.call(api.method, cardRequest(card));
-        })
-        .then(function (built) {
-          space.setAttribute(CHILD_ATTR, STAT_CARD_MODULE);
-          api.renderCard(space, built);
-          drawn.push(text(card[KEY]));
-        });
-    });
-    return chain.then(function () {
-      return drawn;
-    });
-  }
-
-  // One counter as the label, value, field_id and tooltip a line is built from.
-  function lineRequest(card) {
-    var asked = cardRequest(card);
     asked[CARD_TOOLTIP_PARAM] = text(card[TOOLTIP]);
+    asked[MONEY_PARAM] = card[FORMAT] === MONEY_FORMAT;
     return asked;
   }
 
-  // Draws one dashboard_stat_card.js lines panel into each LINE_PANELS space.
-  function mountPanels(target, model) {
+  // One COUNTER_SEGMENTS entry as the key, lines and press its segment is built from.
+  function segmentRequest(model, segment) {
+    var lines = listField(segment, LINES).map(function (key) {
+      var card = counterFor(model, key);
+      return lineRequest(isPlainObject(card) ? card : {});
+    });
+    var asked = {};
+    asked[KEY] = text(segment[KEY]);
+    asked[LINES] = lines;
+    asked[CARD_CLICKABLE_PARAM] = lines.length > 0 && listField(segment, LINES).some(
+      function (key) {
+        var card = counterFor(model, key);
+        return isPlainObject(card) && card[CLICKABLE] === true;
+      }
+    );
+    return asked;
+  }
+
+  // Draws one dashboard_stat_card.js counters panel into the COUNTERS space.
+  function mountCounterPanel(target, model) {
     var api = global[STAT_CARD_API];
     var reachable =
       Boolean(global.acervator) && typeof global.acervator.call === "function";
-    if (!api || typeof api.renderLines !== "function" || !reachable) {
+    var space = spaceNamed(target, COUNTERS_PANEL_PART);
+    if (!api || typeof api.renderSegments !== "function" || !reachable || space === null) {
       return Promise.resolve([]);
     }
-    var drawn = [];
-    var chain = Promise.resolve();
-    listField(model, LINE_PANELS).forEach(function (panel) {
-      var space = spaceNamed(target, LINES_PANEL_PART, text(panel[KEY]));
-      if (space === null) {
-        return;
-      }
-      var asked = {};
-      asked[CARD_LINES_PARAM] = listField(panel, LINES).map(function (key) {
-        var card = counterFor(model, key);
-        return lineRequest(isPlainObject(card) ? card : {});
-      });
-      chain = chain
-        .then(function () {
-          return global.acervator.call(api.method, asked);
-        })
-        .then(function (built) {
-          space.setAttribute(CHILD_ATTR, STAT_CARD_MODULE);
-          api.renderLines(space, built);
-          drawn.push(text(panel[KEY]));
-        });
+    var asked = {};
+    asked[SEGMENTS_PARAM] = listField(model, COUNTER_SEGMENTS).map(function (segment) {
+      return segmentRequest(model, segment);
     });
-    return chain.then(function () {
-      return drawn;
+    return global.acervator.call(api.method, asked).then(function (built) {
+      space.setAttribute(CHILD_ATTR, STAT_CARD_MODULE);
+      api.renderSegments(space, built);
+      return [COUNTERS_SLOT];
     });
   }
 
-  // mountSpendable, mountCounters and mountPanels, run together.
+  // mountSpendable and mountCounterPanel, run together.
   function mountChildren(target, model) {
-    return Promise.all([
-      mountSpendable(target),
-      mountCounters(target, model),
-      mountPanels(target, model)
-    ]).then(function (drawn) {
-      return drawn;
-    });
+    return Promise.all([mountSpendable(target), mountCounterPanel(target, model)]).then(
+      function (drawn) {
+        return drawn;
+      }
+    );
   }
 
   function renderStrip(target, model) {
@@ -1302,8 +1561,7 @@
     method: METHOD,
     Strip: Strip,
     SpendablePanel: SpendablePanel,
-    CounterCard: CounterCard,
-    LinesPanel: LinesPanel,
+    CountersHalf: CountersHalf,
     ModeButton: ModeButton,
     PrivacyDot: PrivacyDot,
     centralLayout: centralLayout,
@@ -1322,6 +1580,8 @@
     cardValueProperty: cardValueProperty,
     counters: counters,
     counter: counter,
+    counterSegments: counterSegments,
+    grid: grid,
     modeButton: modeButton,
     actions: actions,
     declaredFields: declaredFields,
@@ -1333,14 +1593,22 @@
     faults: faults,
     loadError: loadError,
     isLoaded: isLoaded,
+    panelRows: panelRows,
+    lineRows: lineRows,
+    kpiPlaces: kpiPlaces,
+    counterAnchors: counterAnchors,
+    counterPlaces: counterPlaces,
+    textCentre: textCentre,
+    placeSegments: placeSegments,
+    kpiPlacer: kpiPlacer,
+    counterPlacer: counterPlacer,
     renderStrip: renderStrip,
     renderSpendable: renderSpendable,
     mountSpendable: mountSpendable,
-    mountCounters: mountCounters,
-    mountPanels: mountPanels,
+    mountCounterPanel: mountCounterPanel,
     mountChildren: mountChildren,
-    cardRequest: cardRequest,
     lineRequest: lineRequest,
+    segmentRequest: segmentRequest,
     modePressed: modePressed,
     redraw: redraw,
     forget: forget

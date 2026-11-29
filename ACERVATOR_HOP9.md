@@ -559,13 +559,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). Next is row 9, the
   exchange tab arrows, then row 7. Do not work on PoA or the Quint Wallet beyond the
   two tabs.
-- **#1866, the header row's panels. Rows 1 and 2 are built.** One panel holds
-  Scrummed, Folded and Accumulated as three lines, each level with one Market
-  Sector row, and the two places after it hold empty panels
-  (`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`). Every privacy
-  dot in the row sits on one lower height
-  (`src/gui/widgets/dashboard_stat_card.py, in place_dot`). Rows 3 to 6 are
-  not built.
+- **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
+  equal halves, so the gap between the panels sits at the window's centre: the
+  money strip, then one grey panel of six segments and the class group square
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Both
+  panels share seven rows of equal height, each caption on the row above its
+  figure, and one privacy dot per segment on the seventh
+  (`src/gui/main_tabs/header_strip_surface.py, in panel_rows`). The dot under
+  Scrummed, Folded and Accumulated masks all three
+  (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 to 6 are not
+  built; ZONE and CYCLES fill the two empty segments.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
