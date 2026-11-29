@@ -565,6 +565,38 @@ Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._re
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
 
+SCRUMMED, FOLDED and ACCUMULATED share one panel, one line each, in that order. Each line holds its caption at the left and its figure at the right. The line's text sits level with one row of the Market Sector buttons. The two panels after it are empty and keep their size. Every round dot in the row sits on one height, below the third line. Each line keeps its own figure, mouse-over and dot.
+
+`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`
+
+```python
+LINE_PANELS = (
+    {
+        "key": "totals",
+        "slot": "scrummed",
+        "lines": ("scrummed", "folded", "accumulated"),
+    },
+    {"key": "zone", "slot": "accumulated", "lines": ()},
+    {"key": "cycles", "slot": "folded", "lines": ()},
+)
+```
+
+The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels. Where the two still cannot share one row, the caption moves above its figure, and the figure stays level with its button row.
+
+`src/gui/widgets/dashboard_stat_card.py, in place_dot`
+
+```python
+def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
+    """Centre ``dot`` on ``centre_x``, ``DOT_CENTRE_FROM_BOTTOM_PX`` above ``panel``'s inner bottom edge."""
+    size = dot.sizeHint()
+    dot.resize(size)
+    centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
+    dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
+    dot.raise_()
+```
+
+Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each figure sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions move above their figures, and every caption and figure stays whole.
+
 ### The asset class group
 
 One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Futures / Perps. A press retitles the window, moves the Live layer and filters the tabs again (`src/gui/main_tabs/header_strip.py, in HeaderStripMixin.select_asset_class`). A class with no venue draws Get Started and a greyed button that says so (`src/gui/main_tabs/asset_class_surface.py, in class_state`).

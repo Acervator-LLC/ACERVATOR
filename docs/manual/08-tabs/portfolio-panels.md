@@ -360,6 +360,31 @@ Five cards close the row, and each one counts a single thing.
 | Bots | Bots in the RUNNING state |
 | Errors | Errors across every bot since the last reset |
 
+Overtaken, quoted whole: "Five cards close the row, and each one counts a single thing."
+
+True today: six panels of one size follow the money strip. The first holds three
+lines: Scrummed, Folded and Accumulated, in that order. Each line's caption and
+figure sit level with one row of the Market Sector buttons. The next two panels
+are empty. Trades, Bots and Errors each keep a card of their own. See
+[06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
+
+`src/gui/main_tabs/header_strip_surface.py` — `LINE_PANELS`
+
+```python
+LINE_PANELS = (
+    {
+        "key": "totals",
+        "slot": "scrummed",
+        "lines": ("scrummed", "folded", "accumulated"),
+    },
+    {"key": "zone", "slot": "accumulated", "lines": ()},
+    {"key": "cycles", "slot": "folded", "lines": ()},
+)
+```
+
+Each panel keeps the place name the row and its width budget already used, so
+the row's eight places keep their floors and shares.
+
 Errors is the one card you can click. Arming it takes one call, and the click
 opens the rolling error buffer with its Reset button.
 
@@ -461,6 +486,19 @@ self._stat_errors.attach_privacy_dot("counter.errors")
 
 The registry behind those field ids is shared. Hide a field here and the same
 field hides on the Bot Swarm tab, because both surfaces ask the one registry.
+
+Every dot in the row, the money strip's six included, centres on one height,
+8 pixels above its panel's inner bottom edge and below the third line. The
+three line dots sit side by side in the first panel, Scrummed at the left.
+Each card keeps the room its dot took, so its caption and its amount stay
+where they were.
+
+`src/gui/widgets/dashboard_stat_card.py` — `place_dot`
+
+```python
+centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
+dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
+```
 
 `src/core/privacy_mask_registry.py` — `mask_or`
 

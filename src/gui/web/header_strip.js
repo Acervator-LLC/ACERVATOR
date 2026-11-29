@@ -19,6 +19,7 @@
   var CARD_LABEL_PROPERTY = "card_label_property";
   var CARD_VALUE_PROPERTY = "card_value_property";
   var COUNTERS = "counters";
+  var LINE_PANELS = "line_panels";
   var MODE_BUTTON = "mode_button";
   var ACTIONS = "actions";
 
@@ -33,6 +34,7 @@
     CENTRAL_LAYOUT,
     COUNTERS,
     ISOLATED_TABS,
+    LINE_PANELS,
     MODE_BUTTON,
     SPENDABLE,
     TOP_ROW,
@@ -40,6 +42,15 @@
     VISIBLE,
     WIDTH_BUDGET
   ];
+
+  // One LINE_PANELS entry: the place it takes and the counters it draws as lines.
+  var SLOT = "slot";
+  var LINES = "lines";
+  var LINES_PANEL_CLASS = "acervator-header-lines";
+  var LINES_PANEL_PART = "lines-panel";
+  var RELATIVE = "relative";
+  var CARD_LINES_PARAM = "lines";
+  var CARD_TOOLTIP_PARAM = "tooltip";
 
   var KEY = "key";
   var LABEL = "label";
@@ -536,6 +547,20 @@
     return element("div", cardProps, null);
   }
 
+  // The space mountPanels draws one dashboard_stat_card.js lines panel into, on
+  // the box a CounterCard space takes, so both share the row alike.
+  function LinesPanel(props) {
+    var panel = props.panel;
+    var style = boxStyle(objectField(props.model, CARD_LAYOUT), COLUMN, MARGINS, SPACING);
+    style.position = RELATIVE;
+    withStretch(style, props.stretch, props.floor);
+    var panelProps = { className: LINES_PANEL_CLASS, style: style };
+    panelProps[PART_ATTR] = LINES_PANEL_PART;
+    panelProps[SLOT_ATTR] = text(panel[SLOT]);
+    panelProps[KEY_ATTR] = text(panel[KEY]);
+    return element("div", panelProps, null);
+  }
+
   // Asks METHOD for the wing NEXT_MODE names, then redraws.
   function modePressed(button, askedClass) {
     if (!global.acervator || typeof global.acervator.call !== "function") {
@@ -659,6 +684,30 @@
     return found;
   }
 
+  // The LINE_PANELS entry that takes `slot`, which wins over a counter of that name.
+  function panelFor(model, slot) {
+    var found;
+    listField(model, LINE_PANELS).forEach(function (panel) {
+      if (isPlainObject(panel) && panel[SLOT] === slot) {
+        found = panel;
+      }
+    });
+    return found;
+  }
+
+  // Whether a LINE_PANELS entry draws the counter `key` as one of its lines.
+  function drawnAsLine(model, key) {
+    var found = false;
+    listField(model, LINE_PANELS).forEach(function (panel) {
+      listField(panel, LINES).forEach(function (line) {
+        if (line === key) {
+          found = true;
+        }
+      });
+    });
+    return found;
+  }
+
   function floorOf(model, slot) {
     var floors = objectField(objectField(model, WIDTH_BUDGET), BUDGET_SLOTS);
     return owns(floors, slot) ? floors[slot] : undefined;
@@ -683,6 +732,16 @@
         stretch: stretch
       });
     }
+    var panel = panelFor(model, slot);
+    if (panel !== undefined) {
+      return element(LinesPanel, {
+        key: slot,
+        model: model,
+        panel: panel,
+        stretch: stretch,
+        floor: floor
+      });
+    }
     var card = counterFor(model, slot);
     if (card === undefined) {
       return null;
@@ -701,6 +760,7 @@
       return (
         slot === SPENDABLE ||
         slot === MODE_BUTTON ||
+        panelFor(model, slot) !== undefined ||
         counterFor(model, slot) !== undefined
       );
     });
@@ -810,9 +870,9 @@
       }
       var where = COUNTER_AT + String(card[KEY]);
       checkAgainstDefault(where, card, TEXT, INITIAL_TEXT);
-      var slotted = false;
+      var slotted = drawnAsLine(model, card[KEY]);
       order.forEach(function (slot) {
-        if (slot === card[KEY]) {
+        if (slot === card[KEY] && panelFor(model, slot) === undefined) {
           slotted = true;
         }
       });
@@ -829,6 +889,7 @@
       if (
         slot !== SPENDABLE &&
         slot !== MODE_BUTTON &&
+        panelFor(model, slot) === undefined &&
         counterFor(model, slot) === undefined
       ) {
         headerFaults.push(fault(TOP_ROW_ORDER, slot, MISSING_FAULT, null));
@@ -1145,11 +1206,54 @@
     });
   }
 
-  // mountSpendable and mountCounters, run together.
+  // One counter as the label, value, field_id and tooltip a line is built from.
+  function lineRequest(card) {
+    var asked = cardRequest(card);
+    asked[CARD_TOOLTIP_PARAM] = text(card[TOOLTIP]);
+    return asked;
+  }
+
+  // Draws one dashboard_stat_card.js lines panel into each LINE_PANELS space.
+  function mountPanels(target, model) {
+    var api = global[STAT_CARD_API];
+    var reachable =
+      Boolean(global.acervator) && typeof global.acervator.call === "function";
+    if (!api || typeof api.renderLines !== "function" || !reachable) {
+      return Promise.resolve([]);
+    }
+    var drawn = [];
+    var chain = Promise.resolve();
+    listField(model, LINE_PANELS).forEach(function (panel) {
+      var space = spaceNamed(target, LINES_PANEL_PART, text(panel[KEY]));
+      if (space === null) {
+        return;
+      }
+      var asked = {};
+      asked[CARD_LINES_PARAM] = listField(panel, LINES).map(function (key) {
+        var card = counterFor(model, key);
+        return lineRequest(isPlainObject(card) ? card : {});
+      });
+      chain = chain
+        .then(function () {
+          return global.acervator.call(api.method, asked);
+        })
+        .then(function (built) {
+          space.setAttribute(CHILD_ATTR, STAT_CARD_MODULE);
+          api.renderLines(space, built);
+          drawn.push(text(panel[KEY]));
+        });
+    });
+    return chain.then(function () {
+      return drawn;
+    });
+  }
+
+  // mountSpendable, mountCounters and mountPanels, run together.
   function mountChildren(target, model) {
     return Promise.all([
       mountSpendable(target),
-      mountCounters(target, model)
+      mountCounters(target, model),
+      mountPanels(target, model)
     ]).then(function (drawn) {
       return drawn;
     });
@@ -1199,6 +1303,7 @@
     Strip: Strip,
     SpendablePanel: SpendablePanel,
     CounterCard: CounterCard,
+    LinesPanel: LinesPanel,
     ModeButton: ModeButton,
     PrivacyDot: PrivacyDot,
     centralLayout: centralLayout,
@@ -1232,8 +1337,10 @@
     renderSpendable: renderSpendable,
     mountSpendable: mountSpendable,
     mountCounters: mountCounters,
+    mountPanels: mountPanels,
     mountChildren: mountChildren,
     cardRequest: cardRequest,
+    lineRequest: lineRequest,
     modePressed: modePressed,
     redraw: redraw,
     forget: forget
