@@ -28,7 +28,9 @@ METHOD = "fleet_menu.state"
 LOGGER_NAME = "acervator.gui"
 
 WINDOW_TITLE = "New Fleet"
-ACCESSIBLE_DESCRIPTION = "Creates one bot per checked target asset, each from one Preset."
+ACCESSIBLE_DESCRIPTION = (
+    "Creates one bot per checked target asset, each from one Preset."
+)
 MINIMUM_SIZE_PX = (640, 560)
 OPENING_SIZE_PX = (900, 720)
 
@@ -53,9 +55,7 @@ MATRIX_COLUMNS = 6
 MATRIX_HEIGHT_PX = 320
 
 TARGET_FORMAT = "{value:.2f}"
-TARGET_REFUSED_FORMAT = (
-    "Target Balance takes a number from {low:,.0f} to {high:,.0f} dollars, not {entered!r}."
-)
+TARGET_REFUSED_FORMAT = "Target Balance takes a number from {low:,.0f} to {high:,.0f} dollars, not {entered!r}."
 NO_CHECK_TEXT = "Check at least one target asset."
 NO_PRESET_TEXT = "No Preset is saved, so no batch can be made."
 RUNNING_TEXT = "A batch is on its way."
@@ -159,7 +159,10 @@ class FleetMenuModel:
     ) -> None:
         self.exchange_id = str(exchange_id or "")
         self.exchange_name = str(exchange_name or self.exchange_id.capitalize())
-        venue = {EXCHANGE_ID_KEY: self.exchange_id, EXCHANGE_DISPLAY_KEY: self.exchange_name}
+        venue = {
+            EXCHANGE_ID_KEY: self.exchange_id,
+            EXCHANGE_DISPLAY_KEY: self.exchange_name,
+        }
         self.wizard = BotWizardModel(
             exchanges=[venue], defaults=defaults, markets=markets, sector=sector
         )
@@ -214,14 +217,20 @@ class FleetMenuModel:
 
     def shown(self) -> list:
         """The ``listed`` markets the matrix draws: untargeted ones, or all with ``show_targeted``."""
-        return [one for one in self.listed() if self.show_targeted or not one["targeted"]]
+        return [
+            one for one in self.listed() if self.show_targeted or not one["targeted"]
+        ]
 
     def empty_text(self) -> str:
         """The wizard's no-market line while ``listed`` holds nothing, else empty."""
         for _label, asset in self.wizard.target_items:
             if asset != NO_PAIRS_DATA:
                 return NO_ASSET_TEXT
-        return self.wizard.target_items[0][0] if self.wizard.target_items else NO_ASSET_TEXT
+        return (
+            self.wizard.target_items[0][0]
+            if self.wizard.target_items
+            else NO_ASSET_TEXT
+        )
 
     def _keep_shown_checks(self) -> None:
         """Drop each check ``shown`` no longer draws, so ``checked`` never holds a hidden market."""
@@ -365,13 +374,17 @@ class FleetMenuModel:
         """Name ``market`` made as ``bot_id`` under ``MADE_FORMAT``, and add its asset to ``traded``."""
         self.made.append([market["symbol"], bot_id])
         self.traded = self.traded | {str(market["asset"]).upper()}
-        self.outcome_lines.append(MADE_FORMAT.format(asset=market["label"], bot_id=bot_id))
+        self.outcome_lines.append(
+            MADE_FORMAT.format(asset=market["label"], bot_id=bot_id)
+        )
         self.tell_checking()
 
     def record_refused(self, market: dict, reason: str) -> None:
         """Name ``market`` refused with ``reason`` under ``REFUSED_FORMAT``."""
         self.refused.append([market["symbol"], reason])
-        self.outcome_lines.append(REFUSED_FORMAT.format(asset=market["label"], reason=reason))
+        self.outcome_lines.append(
+            REFUSED_FORMAT.format(asset=market["label"], reason=reason)
+        )
         self.tell_checking()
 
     def finish(self) -> None:
@@ -427,7 +440,11 @@ def build_view_model(model: FleetMenuModel) -> dict:
                 "checked": one["symbol"] in model.checked,
                 "targeted": one["targeted"],
                 "tooltip": one["reason"]
-                or (TARGETED_TIP_FORMAT.format(asset=one["asset"]) if one["targeted"] else ""),
+                or (
+                    TARGETED_TIP_FORMAT.format(asset=one["asset"])
+                    if one["targeted"]
+                    else ""
+                ),
             }
             for one in shown
         ],

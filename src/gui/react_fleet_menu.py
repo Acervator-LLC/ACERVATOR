@@ -87,12 +87,16 @@ HOST_SCRIPT = """(function (global) {
 
 def dialog_html(theme: object = None) -> str:
     """The whole menu page as one string, through ``page_html``, with no network fetch."""
-    return page_html((STYLE_ASSET,), MENU_SCRIPT_ASSETS, MENU_BODY, theme, (HOST_SCRIPT,))
+    return page_html(
+        (STYLE_ASSET,), MENU_SCRIPT_ASSETS, MENU_BODY, theme, (HOST_SCRIPT,)
+    )
 
 
 def open_script(model: dict) -> str:
     """The one JS statement handing ``model`` to ``acervatorFleetMenuOpen``."""
-    return "window.acervatorFleetMenuOpen(" + json.dumps(model, ensure_ascii=True) + ");"
+    return (
+        "window.acervatorFleetMenuOpen(" + json.dumps(model, ensure_ascii=True) + ");"
+    )
 
 
 def answer_script(call_id: int, model: dict) -> str:
@@ -130,7 +134,9 @@ if _HAS_WEBENGINE:
             super().__init__(owner)
             self._owner = owner
 
-        def javaScriptConsoleMessage(self, level, message, line, source) -> None:  # noqa: N802
+        def javaScriptConsoleMessage(
+            self, level, message, line, source
+        ) -> None:  # noqa: N802
             """Hand one ``CALL_PREFIX`` line to the owner and log every other line."""
             del source
             if message.startswith(CALL_PREFIX):

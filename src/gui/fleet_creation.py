@@ -20,7 +20,9 @@ WARNED_SEPARATOR = "; "
 MENU_CLOSED_ENDS_BATCH = "the menu closed"
 REFUSED_LOG_FORMAT = "New Fleet on {venue}: {line}"
 SUMMARY_LOG_FORMAT = "New Fleet on {venue}: {summary}"
-SAVE_FAILED_LOG = "New Fleet: the made bots were not saved now (%s: %s); the next save writes them"
+SAVE_FAILED_LOG = (
+    "New Fleet: the made bots were not saved now (%s: %s); the next save writes them"
+)
 
 
 def phantom_load_refusal(exchange_id: str, config: dict) -> str:
@@ -39,7 +41,9 @@ def phantom_load_refusal(exchange_id: str, config: dict) -> str:
         return ""
     if allowed:
         return ""
-    return API_WARNING_FORMAT.format(count=len(chosen), exchange=exchange_id, reason=reason)
+    return API_WARNING_FORMAT.format(
+        count=len(chosen), exchange=exchange_id, reason=reason
+    )
 
 
 class FleetBatch:
@@ -129,8 +133,12 @@ class FleetBatch:
             symbol = market["symbol"]
             self._ask(
                 CHECK_DOING_FORMAT.format(symbol=symbol),
-                lambda: market_check(venue, symbol, target),
-                lambda result, held=market, made=config: self._checked(held, made, result),
+                lambda held=venue, named=symbol, figure=target: market_check(
+                    held, named, figure
+                ),
+                lambda result, held=market, made=config: self._checked(
+                    held, made, result
+                ),
                 lambda exc, held=market: self._check_failed(held, exc),
             )
             return
@@ -184,7 +192,9 @@ class FleetBatch:
         if self.wait is not None:
             self.wait.end()
         while self.at < len(self.markets):
-            self._refuse(self.markets[self.at], NOT_REACHED_FORMAT.format(reason=reason))
+            self._refuse(
+                self.markets[self.at], NOT_REACHED_FORMAT.format(reason=reason)
+            )
         self._finish()
 
     def _finish(self) -> None:
@@ -258,7 +268,7 @@ class FleetCreationMixin:
         try:
             menu_class = surface_class(FLEET_MENU)
         except Exception as exc:
-            logger.warning("React fleet menu unavailable: %s", exc)
+            logger.warning("React fleet menu did not import, so Qt draws it: %s", exc)
             from .fleet_menu import FleetMenuDialog
 
             menu_class = FleetMenuDialog

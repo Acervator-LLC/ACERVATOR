@@ -5599,7 +5599,9 @@ if _HAS_QT:
 
             except Exception as exc:
                 if made:
-                    logger.warning("Bot %s is made; a notice of it failed: %s", made, exc)
+                    logger.warning(
+                        "Bot %s is made; a notice of it failed: %s", made, exc
+                    )
                     return made, ""
                 self._status_log.log(f"Failed to create bot: {exc}", "error")
                 logger.error("Bot creation failed: %s", exc)

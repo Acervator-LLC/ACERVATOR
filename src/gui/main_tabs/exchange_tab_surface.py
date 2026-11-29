@@ -90,7 +90,9 @@ ADD_FLEET_LABEL = "+Fleet"
 #: The add-bot words the Paper and Sim venue pages draw.
 NEW_BOT_LABEL = "+ New Bot"
 ADD_BOT_TOOLTIP = "Opens the Bot Wizard on this venue, which builds one new bot."
-ADD_FLEET_TOOLTIP = "Opens the fleet menu on this venue, which builds one bot per checked asset."
+ADD_FLEET_TOOLTIP = (
+    "Opens the fleet menu on this venue, which builds one bot per checked asset."
+)
 ADD_BOT_ACCENT = True
 #: The sheet ``add_button_style`` fills with one sector's ``CLASS_ACCENTS`` colour.
 ADD_BUTTON_STYLE_FORMAT = (

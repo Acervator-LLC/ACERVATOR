@@ -181,6 +181,7 @@
       labelProps,
       element("input", {
         type: "checkbox",
+        "aria-label": props.words,
         checked: props.checked,
         disabled: props.disabled,
         onChange: function (event) {
@@ -201,6 +202,7 @@
       cellProps,
       element("input", {
         type: "checkbox",
+        "aria-label": text(entry.label),
         checked: entry.checked === true,
         disabled: props.disabled,
         onChange: function (event) {

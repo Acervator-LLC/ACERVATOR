@@ -98,7 +98,9 @@ if _HAS_QT:
             self._outcomes = QListWidget()
             self._outcomes.setAccessibleName("Fleet menu outcomes")
             self._outcomes.setWordWrap(True)
-            self._outcomes.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            self._outcomes.setHorizontalScrollBarPolicy(
+                Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            )
             layout.addWidget(self._outcomes)
 
             buttons = QHBoxLayout()
@@ -156,9 +158,13 @@ if _HAS_QT:
                 if entry["tooltip"]:
                     set_description(box, entry["tooltip"])
                 box.toggled.connect(
-                    lambda ticked, symbol=entry["symbol"]: self._asset_toggled(symbol, ticked)
+                    lambda ticked, symbol=entry["symbol"]: self._asset_toggled(
+                        symbol, ticked
+                    )
                 )
-                grid.addWidget(box, at // payload["matrix_columns"], at % payload["matrix_columns"])
+                grid.addWidget(
+                    box, at // payload["matrix_columns"], at % payload["matrix_columns"]
+                )
                 self._matrix_boxes[entry["symbol"]] = box
             if not entries:
                 grid.addWidget(QLabel(payload["empty_text"]), 0, 0)

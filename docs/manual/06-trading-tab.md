@@ -671,7 +671,7 @@ def add_button_style(asset_class: Any) -> str:
 
 Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
 
-Now: +Fleet sits right of +Bot, at the size and in the sheet and sector colour +Bot has, in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab`, `src/gui/web/exchange_tab.js, in AddFleetButton`). A press opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
+Now: +Fleet sits right of +Bot in the sheet and sector colour +Bot has, in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab`, `src/gui/web/exchange_tab.js, in AddPair`). +Bot and +Fleet share one width and one height, the width the wider label needs, so neither label is cut. A press opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
 
 ```python
 self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
@@ -680,6 +680,12 @@ self._add_fleet_btn.setStyleSheet(add_sheet)
 if on_new_fleet:
     self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
 header.addWidget(self._add_fleet_btn)
+pair_width = max(
+    self._add_bot_btn.sizeHint().width(),
+    self._add_fleet_btn.sizeHint().width(),
+)
+for pair_button in (self._add_bot_btn, self._add_fleet_btn):
+    pair_button.setMinimumWidth(pair_width)
 ```
 
 | Control | What it does and what it reads |

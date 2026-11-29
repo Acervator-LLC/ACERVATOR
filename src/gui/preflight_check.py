@@ -55,7 +55,9 @@ class LoadedVenue:
     markets: dict
 
 
-def _failed(exchange_id: str, symbol: str, message: str, start: float) -> PreflightResult:
+def _failed(
+    exchange_id: str, symbol: str, message: str, start: float
+) -> PreflightResult:
     """A failed ``PreflightResult`` carrying ``message`` and the milliseconds since ``start``."""
     return PreflightResult(
         success=False,
@@ -237,7 +239,9 @@ def check_symbol(
 
     try:
         if getattr(ccxt, exchange_id, None) is None:
-            return _failed(exchange_id, symbol, unknown_venue_message(exchange_id), start)
+            return _failed(
+                exchange_id, symbol, unknown_venue_message(exchange_id), start
+            )
         # Step 1: load markets (public endpoint, no auth required)
         venue = load_venue(exchange_id, api_key, api_secret, passphrase)
     except Exception as exc:

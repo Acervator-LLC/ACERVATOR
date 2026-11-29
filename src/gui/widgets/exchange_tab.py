@@ -120,6 +120,12 @@ if _HAS_QT:
             if on_new_fleet:
                 self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
             header.addWidget(self._add_fleet_btn)
+            pair_width = max(
+                self._add_bot_btn.sizeHint().width(),
+                self._add_fleet_btn.sizeHint().width(),
+            )
+            for pair_button in (self._add_bot_btn, self._add_fleet_btn):
+                pair_button.setMinimumWidth(pair_width)
             layout.addLayout(header)
 
             self._pull_rate_lbl = QLabel("Next data pull: — ")

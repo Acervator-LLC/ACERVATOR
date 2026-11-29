@@ -388,6 +388,10 @@
   var ADD_EXCHANGE_PART = "add-exchange-button";
   var ADD_BOT_PART = "add-bot-button";
   var ADD_FLEET_PART = "add-fleet-button";
+  var ADD_PAIR_PART = "add-pair";
+  var INLINE_GRID = "inline-grid";
+  var ONE_SHARE = "1fr";
+  var PAIR_GAP = "6px";
   var PULL_RATE_PART = "pull-rate";
   var POOL_STOPPED_PART = "pool-stopped";
   var ACCESS_WAIT_PART = "access-wait";
@@ -852,8 +856,26 @@
       rowProps,
       middle,
       element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model }),
-      element(AddBotButton, { key: ADD_BOT_PART, model: model }),
-      element(AddFleetButton, { key: ADD_FLEET_PART, model: model })
+      element(AddPair, { key: ADD_PAIR_PART, model: model })
+    );
+  }
+
+  // +Bot and +Fleet share one column width, the wider of the two.
+  function AddPair(props) {
+    var pairProps = {
+      style: {
+        display: INLINE_GRID,
+        gridAutoFlow: COLUMN,
+        gridAutoColumns: ONE_SHARE,
+        columnGap: PAIR_GAP
+      }
+    };
+    pairProps[PART_ATTR] = ADD_PAIR_PART;
+    return element(
+      DIV_TAG,
+      pairProps,
+      element(AddBotButton, { key: ADD_BOT_PART, model: props.model }),
+      element(AddFleetButton, { key: ADD_FLEET_PART, model: props.model })
     );
   }
 
