@@ -127,17 +127,6 @@ _UNKNOWN_CAUSE_TEXT = (
 )
 
 
-def _selector_entry_text(status: dict) -> str:
-    """One bot's selector entry from its status, in ``SELECTOR_ITEM_FORMAT``,
-    the format ``selector_items`` writes for the React page."""
-    bot_id = str(status.get("bot_id", ""))
-    return ivp.SELECTOR_ITEM_FORMAT.format(
-        symbol=status.get("symbol", ivp.DEFAULT_SYMBOL_TEXT),
-        short_id=bot_id[: ivp.SELECTOR_ID_PREFIX_LEN],
-        state=status.get("state", ivp.DEFAULT_STATE_TEXT),
-    )
-
-
 def _money(value: object) -> str:
     """Format a USD figure for an operator-facing sentence."""
     try:
@@ -865,8 +854,7 @@ if _HAS_QT:
             When masked, every combo item's display text becomes
             ``****`` while its bot_id userData stays intact (so
             selection still works). When unmasked, items are restored
-            to ``"{symbol} [{bot_id_prefix}] ({state})"`` using the
-            cached display strings.
+            to the ``ivp.selector_labels`` words cached on first sight.
             """
             try:
                 reg = get_privacy_mask_registry()
@@ -1097,10 +1085,13 @@ if _HAS_QT:
             accumulation_bots = [
                 s for s in bot_statuses if s.get("mode", "").lower() in _accum_names
             ]
-            new_entries = [
-                (s.get("bot_id", ""), _selector_entry_text(s))
-                for s in accumulation_bots
-            ]
+            new_entries = list(
+                zip(
+                    [s.get("bot_id", "") for s in accumulation_bots],
+                    ivp.selector_labels(accumulation_bots),
+                    strict=True,
+                )
+            )
 
             # Only rebuild dropdown if an entry's id or text actually changed
             if new_entries == self._last_bot_entries:

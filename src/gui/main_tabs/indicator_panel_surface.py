@@ -577,11 +577,9 @@ BUS_TOPICS = [BOT_SELECTED_TOPIC]
 SELECTOR_PLACEHOLDER_TEXT = "(select a bot)"
 SELECTOR_PLACEHOLDER_VALUE = ""
 SELECTOR_EMPTY_TEXT = "(no accumulation bots)"
-SELECTOR_ITEM_FORMAT = "{symbol} [{short_id}] ({state})"
-SELECTOR_ID_PREFIX_LEN = 8
+SELECTOR_REPEAT_FORMAT = "{symbol} #{rank}"
 ACCUMULATION_MODES = ("accumulation", "scrumming")
 DEFAULT_SYMBOL_TEXT = "???"
-DEFAULT_STATE_TEXT = "idle"
 DEFAULT_TA_TIMEFRAME = "1h"
 
 PRIVACY_FIELD_ID = "ivp.bot_selector"
@@ -1398,34 +1396,47 @@ class ConfidenceBarsModel:
         }
 
 
+def selector_labels(bot_statuses: list) -> list:
+    """Each status's selector words in list order: its symbol, then ``SELECTOR_REPEAT_FORMAT`` from the symbol's second bot."""
+    ranks: dict = {}
+    taken: set = set()
+    labels: list = []
+    for status in bot_statuses:
+        symbol = str(status.get("symbol") or DEFAULT_SYMBOL_TEXT)
+        rank = ranks.get(symbol, 0) + 1
+        label = symbol if rank == 1 else SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        while label in taken:
+            rank += 1
+            label = SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        ranks[symbol] = rank
+        taken.add(label)
+        labels.append(label)
+    return labels
+
+
 def selector_items(bot_statuses: list) -> list:
     """The bot dropdown's entries, accumulation bots only.
 
     "accumulation" is the operator's word and "scrumming" is the mode
     enum's; both name the same bot and both are kept.
     """
-    items: list = []
-    for status in bot_statuses or []:
-        if not isinstance(status, dict):
-            continue
-        mode = str(status.get("mode", EMPTY_TEXT)).lower()
-        if mode not in ACCUMULATION_MODES:
-            continue
-        bot_id = str(status.get("bot_id", EMPTY_TEXT))
-        items.append(
-            {
-                "text": SELECTOR_ITEM_FORMAT.format(
-                    symbol=status.get("symbol", DEFAULT_SYMBOL_TEXT),
-                    short_id=bot_id[:SELECTOR_ID_PREFIX_LEN],
-                    state=status.get("state", DEFAULT_STATE_TEXT),
-                ),
-                "value": bot_id,
-                "ta_timeframe": str(
-                    status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME)
-                    or DEFAULT_TA_TIMEFRAME
-                ),
-            }
-        )
+    accumulation = [
+        status
+        for status in bot_statuses or []
+        if isinstance(status, dict)
+        and str(status.get("mode", EMPTY_TEXT)).lower() in ACCUMULATION_MODES
+    ]
+    items: list = [
+        {
+            "text": label,
+            "value": str(status.get("bot_id", EMPTY_TEXT)),
+            "ta_timeframe": str(
+                status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME)
+                or DEFAULT_TA_TIMEFRAME
+            ),
+        }
+        for status, label in zip(accumulation, selector_labels(accumulation), strict=True)
+    ]
     if not items:
         return [{"text": SELECTOR_EMPTY_TEXT, "value": SELECTOR_PLACEHOLDER_VALUE}]
     return items

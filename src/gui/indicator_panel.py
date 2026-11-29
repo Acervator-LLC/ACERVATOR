@@ -817,6 +817,7 @@ if _HAS_QT:
             self._pillar_specs: list = ivp.collated_pillars({})
             self._last_bot_ids: list[str] = []
             self._bot_timeframes: dict[str, str] = {}  # bot_id → ta_timeframe
+            self._bot_symbols: dict[str, str] = {}
             # TA snapshot directory; None until set_ta_state_dir()
             # injects the live StateManager path.
             self._ta_state_dir: Path | None = None
@@ -1166,8 +1167,7 @@ if _HAS_QT:
             When masked, every combo item's display text becomes
             ``****`` while its bot_id userData stays intact (so
             selection still works). When unmasked, items are restored
-            to ``"{symbol} [{bot_id_prefix}] ({state})"`` using the
-            cached display strings.
+            to the ``ivp.selector_labels`` words cached on first sight.
             """
             try:
                 reg = get_privacy_mask_registry()
@@ -1637,14 +1637,7 @@ if _HAS_QT:
                     len(summary.signals),
                     ta_tf,
                 )
-                # currentText() returns the masked "****" text; pull
-                # the raw display from the cached userData role instead.
-                cur_idx = self._bot_selector.currentIndex()
-                raw_text = (
-                    self._bot_selector.itemData(cur_idx, Qt.UserRole + 1)
-                    or self._bot_selector.currentText()
-                )
-                sym_text = str(raw_text).split(" [")[0] or "SIM"
+                sym_text = self._bot_symbols.get(bid) or "SIM"
                 tf_data = {
                     "bullish": summary.bullish_count,
                     "bearish": summary.bearish_count,
@@ -1736,13 +1729,12 @@ if _HAS_QT:
             self._bot_selector.clear()
             if not accumulation_bots:
                 self._bot_selector.addItem("(no accumulation bots)", "")
-            for s in accumulation_bots:
+            labels = ivp.selector_labels(accumulation_bots)
+            for s, label in zip(accumulation_bots, labels, strict=True):
                 bid = s.get("bot_id", "")
-                sym = s.get("symbol", "???")
-                state = s.get("state", "idle")
-                ta_tf = s.get("ta_timeframe", "1h")
-                self._bot_timeframes[bid] = ta_tf
-                self._bot_selector.addItem(f"{sym} [{bid[:8]}] ({state})", bid)
+                self._bot_timeframes[bid] = s.get("ta_timeframe", "1h")
+                self._bot_symbols[bid] = str(s.get("symbol") or ivp.DEFAULT_SYMBOL_TEXT)
+                self._bot_selector.addItem(label, bid)
             # Restore previous selection or auto-select first
             idx = self._bot_selector.findData(current)
             if idx >= 0:

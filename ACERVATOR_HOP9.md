@@ -497,7 +497,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timing row and the Bot selector with its arrows, in every panel of both
   builds; each Timing message has short words for the row and full words for
   its tooltip, and text wider than its part wraps instead of being cut
-  (`src/gui/widgets/header_parts.py, in HeaderParts`).
+  (`src/gui/widgets/header_parts.py, in HeaderParts`). Row 17 is built: each
+  Bot selector entry is its bot's pair alone, and a pair's later bots read
+  "#2", "#3" in the order the bot list holds them
+  (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
