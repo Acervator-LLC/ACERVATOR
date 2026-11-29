@@ -28,8 +28,8 @@ from .. import design_system as ds
 
 METHOD = "dashboard_stat_card.state"
 
-#: The request field naming each line of a lines panel.
-LINES_PARAM = "lines"
+#: The request field naming each segment of the grey counters panel.
+SEGMENTS_PARAM = "segments"
 
 DEFAULT_VALUE = "---"
 EMPTY_TEXT = ""
@@ -359,8 +359,8 @@ def build_view_model(model: StatCardModel) -> dict:
     }
 
 
-def line_view(model: StatCardModel) -> dict:
-    """One line of a lines panel: its caption, its figure, its dot and its tooltip."""
+def line_view(model: StatCardModel, money: Any = True) -> dict:
+    """One line of a segment: its caption, its figure, whether it is money, and its tooltip."""
     return {
         "label": {
             "text": model.label_text,
@@ -373,18 +373,32 @@ def line_view(model: StatCardModel) -> dict:
             "property": VALUE_PROPERTY,
             "default_text": DEFAULT_VALUE,
         },
-        "dot": model.dot,
+        "money": bool(money),
         "tooltip": model.tooltip,
         "privacy": {"field_id": model.field_id, "raw_value": model.raw_value},
     }
 
 
-def build_lines_view_model(lines: Any) -> dict:
-    """A lines panel as one serialisable dict, one ``line_view`` per ``StatCardModel``."""
+def segment_view(segment: dict) -> dict:
+    """One segment of the grey panel: its key, its ``line_view`` list, its one dot and its press."""
+    lines = list(segment.get("lines") or [])
+    money = list(segment.get("money") or [True] * len(lines))
+    return {
+        "key": str(segment.get("key", "")),
+        "lines": [line_view(line, held) for line, held in zip(lines, money)],
+        "dot": segment.get("dot"),
+        "clickable": bool(segment.get("clickable", False)),
+        "tooltip": built_text(segment.get("tooltip"), "tooltip"),
+    }
+
+
+def build_segments_view_model(segments: Any) -> dict:
+    """The grey panel as one serialisable dict: its frame, ``panel_grid`` and one ``segment_view`` per segment."""
     return {
         "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
-        "layout": header.lines_layout(),
-        "lines": [line_view(model) for model in lines],
+        "grid": header.panel_grid(),
+        "separator": header.SEPARATOR,
+        "segments": [segment_view(one) for one in segments],
         "method": METHOD,
     }
 
@@ -399,17 +413,35 @@ def line_model(asked: Any) -> StatCardModel:
     return line
 
 
+def segment_model(asked: Any) -> dict:
+    """One segment from a request's ``key``, ``lines`` and ``clickable``: the dot is its first line's."""
+    held = asked if isinstance(asked, dict) else {}
+    asked_lines = [
+        one if isinstance(one, dict) else {} for one in held.get("lines") or []
+    ]
+    lines = [line_model(one) for one in asked_lines]
+    field_ids = [line.field_id for line in lines if line.field_id is not None]
+    return {
+        "key": held.get("key", ""),
+        "lines": lines,
+        "money": [bool(one.get("money", True)) for one in asked_lines],
+        "dot": privacy_dot(field_ids[0]) if field_ids else None,
+        "clickable": bool(held.get("clickable", False)),
+        "tooltip": held.get("tooltip"),
+    }
+
+
 def view_model(params: dict) -> dict:
-    """Bridge handler for ``dashboard_stat_card.state``: a ``LINES_PARAM`` request
-    answers ``build_lines_view_model``, and any other builds one card.
+    """Bridge handler for ``dashboard_stat_card.state``: a ``SEGMENTS_PARAM`` request
+    answers ``build_segments_view_model``, and any other builds one card.
 
     The card takes ``label`` and ``value``, a dot for a named ``field_id``, and
     clicking or a dot repaint when the request asks.
     """
     asked = params or {}
-    lines = asked.get(LINES_PARAM)
-    if isinstance(lines, list):
-        return build_lines_view_model([line_model(one) for one in lines])
+    segments = asked.get(SEGMENTS_PARAM)
+    if isinstance(segments, list):
+        return build_segments_view_model([segment_model(one) for one in segments])
     card = StatCardModel(asked.get("label"), asked.get("value", DEFAULT_VALUE))
     field_id = asked.get("field_id")
     if field_id is not None:

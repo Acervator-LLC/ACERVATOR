@@ -388,6 +388,7 @@ if _HAS_WEBENGINE:
             on_fleet_cmd=None,
             asset_class=None,
             on_add_exchange=None,
+            on_new_fleet=None,
         ) -> None:
             """Build the venue's three surface models from the window's wiring."""
             super().__init__(parent)
@@ -399,6 +400,7 @@ if _HAS_WEBENGINE:
                 exchange_id,
                 exchange_name,
                 on_new_bot=on_new_bot,
+                on_new_fleet=on_new_fleet,
                 on_bot_clicked=on_bot_clicked,
                 on_bot_cmd=on_bot_cmd,
                 on_fleet_cmd=on_fleet_cmd,
@@ -554,6 +556,11 @@ if _HAS_WEBENGINE:
         def new_bot(self, _pressed: Any = True) -> None:
             """Run ``ADD_BOT_LABEL`` through ``ExchangeTabModel.on_new_bot_clicked``."""
             surface.drive(self._screen, {surface.NEW_BOT_PARAM: True})
+            self._publish()
+
+        def new_fleet(self, _pressed: Any = True) -> None:
+            """Run ``ADD_FLEET_LABEL`` through ``ExchangeTabModel.on_new_fleet_clicked``."""
+            surface.drive(self._screen, {surface.NEW_FLEET_PARAM: True})
             self._publish()
 
         def add_exchange(self, _pressed: Any = True) -> None:

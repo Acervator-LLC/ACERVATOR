@@ -14,6 +14,8 @@ from ..main_tabs.exchange_tab_surface import (
     ADD_BOT_LABEL,
     ADD_BOT_TOOLTIP,
     ADD_EXCHANGE_LABEL,
+    ADD_FLEET_LABEL,
+    ADD_FLEET_TOOLTIP,
     COMMAND_BUTTONS,
     COMMAND_TOOLTIPS,
     DANGER_COMMAND_LABEL,
@@ -69,6 +71,7 @@ if _HAS_QT:
             on_fleet_cmd=None,
             asset_class=None,
             on_add_exchange=None,
+            on_new_fleet=None,
         ):
             super().__init__(parent)
             self.setAccessibleName(f"{exchange_name} layer")
@@ -111,6 +114,18 @@ if _HAS_QT:
             if on_new_bot:
                 self._add_bot_btn.clicked.connect(lambda: on_new_bot(exchange_id))
             header.addWidget(self._add_bot_btn)
+            self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
+            set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
+            self._add_fleet_btn.setStyleSheet(add_sheet)
+            if on_new_fleet:
+                self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
+            header.addWidget(self._add_fleet_btn)
+            pair_width = max(
+                self._add_bot_btn.sizeHint().width(),
+                self._add_fleet_btn.sizeHint().width(),
+            )
+            for pair_button in (self._add_bot_btn, self._add_fleet_btn):
+                pair_button.setMinimumWidth(pair_width)
             layout.addLayout(header)
 
             self._pull_rate_lbl = QLabel("Next data pull: — ")

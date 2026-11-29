@@ -533,7 +533,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`), and an open
   Detail window reads it again each bot tick
   (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._reread_hold`).
-- **#1859, + New Fleet. Rows 2 and 3 are built.** A Preset holds one value for
+- **#1859, + New Fleet. Rows 1 to 5 and 8 are built.** A Preset holds one value for
   each of 58 bot settings and the sector its bots trade in, and the store saves
   and reads it by name in its own file under the state root
   (`src/trading/bot_presets.py, in PresetStore`). Ekthelius's Prototyping
@@ -544,7 +544,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   lots and tranches as none
   (`src/trading/bot_container.py, in saved_record_sizes`). While such a record
   stays in the fleet file, the sibling dollar sum reads none.
-  Nothing on screen reads a Preset yet; rows 1 and 4 to 7 are not built.
+  "+Fleet" sits right of "+Bot" in its size, sheet and sector colour in both
+  builds, and opens the fleet menu: Base Currency, Target Balance, Preset, the
+  "Show targeted assets" box and the asset matrix, which leaves out each asset a
+  fleet bot trades while the box is off
+  (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel`). Create runs
+  each checked market through the wizard's checks, one market read of the venue
+  and `_create_from_config`, names each refusal in the menu, and saves the fleet
+  once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
 - **#1865, the Live tab's tab bar and launch layout. Rows 1 to 6, 8 and 10 are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
@@ -560,13 +567,23 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). Next is row 9, the
   exchange tab arrows, then row 7. Do not work on PoA or the Quint Wallet beyond the
   two tabs.
-- **#1866, the header row's panels. Rows 1 and 2 are built.** One panel holds
-  Scrummed, Folded and Accumulated as three lines, each level with one Market
-  Sector row, and the two places after it hold empty panels
-  (`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`). Every privacy
-  dot in the row sits on one lower height
-  (`src/gui/widgets/dashboard_stat_card.py, in place_dot`). Rows 3 to 6 are
-  not built.
+- **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
+  equal halves, so the gap between the panels sits at the window's centre: the
+  money strip, then one grey panel of six segments and the class group square
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Both
+  panels share seven rows of equal height, each caption on the row above its
+  figure, and one privacy dot per segment on the seventh
+  (`src/gui/main_tabs/header_strip_surface.py, in panel_rows`). The dot under
+  Scrummed, Folded and Accumulated masks all three
+  (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 to 6 are not
+  built; ZONE and CYCLES fill the two empty segments.
+- **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
+  answers, for each session, whether a market is open and when it next opens
+  and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
+  holidays to 2028 and every early close live in `src/stocks/market_hours.py`,
+  and a dated contract's window comes off its record
+  (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
+  not built, so no bot sleeps yet.
 - The rest of the queue: read each body.
 
 ---

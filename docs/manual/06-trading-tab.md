@@ -565,37 +565,53 @@ Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._re
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
 
-SCRUMMED, FOLDED and ACCUMULATED share one panel, one line each, in that order. Each line holds its caption at the left and its figure at the right. The line's text sits level with one row of the Market Sector buttons. The two panels after it are empty and keep their size. Every round dot in the row sits on one height, below the third line. Each line keeps its own figure, mouse-over and dot.
+The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so the room right of AMMO stays empty.
 
-`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`
+`src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
 ```python
-LINE_PANELS = (
-    {
-        "key": "totals",
-        "slot": "scrummed",
-        "lines": ("scrummed", "folded", "accumulated"),
-    },
-    {"key": "zone", "slot": "accumulated", "lines": ()},
-    {"key": "cycles", "slot": "folded", "lines": ()},
+TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
+TOP_ROW_STRETCH = [1, 1]
+```
+
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. The two empty segments wait for ZONE and CYCLES.
+
+`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
+
+```python
+COUNTER_SEGMENTS = (
+    {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
+    {"key": "zone", "lines": ()},
+    {"key": "cycles", "lines": ()},
+    {"key": "trades", "lines": ("trades",)},
+    {"key": "bots", "lines": ("bots",)},
+    {"key": "errors", "lines": ("errors",)},
 )
 ```
 
-The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels. Where the two still cannot share one row, the caption moves above its figure, and the figure stays level with its button row.
+Both panels divide their height inside the border into seven rows of equal height. Each caption sits on the row above its figure. SCRUMMED, FOLDED and ACCUMULATED use rows 1 to 6, in that order. Every segment with one figure, in both panels, uses rows 3 and 4. Row 7 holds one privacy dot for each segment that shows figures.
 
-`src/gui/widgets/dashboard_stat_card.py, in place_dot`
+`src/gui/main_tabs/header_strip_surface.py, in panel_rows`
 
 ```python
-def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
-    """Centre ``dot`` on ``centre_x``, ``DOT_CENTRE_FROM_BOTTOM_PX`` above ``panel``'s inner bottom edge."""
-    size = dot.sizeHint()
-    dot.resize(size)
-    centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
-    dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
-    dot.raise_()
+def panel_rows(height: Any) -> list:
+    inner = max(int(height) - 2 * PANEL_FRAME_BORDER_PX, 0)
+    edges = [
+        PANEL_FRAME_BORDER_PX + round(inner * at / PANEL_ROWS)
+        for at in range(PANEL_ROWS + 1)
+    ]
+    return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
 ```
 
-Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each figure sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions move above their figures, and every caption and figure stays whole.
+Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked.
+
+`src/core/privacy_mask_registry.py, in MASK_GROUPS`
+
+```python
+MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+```
+
+Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
 
 ### The asset class group
 
@@ -653,7 +669,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the row under the exchange tabs reads, left to right, the news line, +Exchange and +Bot. The news line starts at the data pool line's left margin and fills the row up to +Exchange. Both buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the row under the exchange tabs reads, left to right, the news line, +Exchange, +Bot and +Fleet. The news line starts at the data pool line's left margin and fills the row up to +Exchange. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -671,9 +687,22 @@ def add_button_style(asset_class: Any) -> str:
 
 Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
 
-The +Fleet label and its sheet exist, and no button draws them yet.
+Now: +Fleet sits right of +Bot in the sheet and sector colour +Bot has, in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab`, `src/gui/web/exchange_tab.js, in AddPair`). +Bot and +Fleet share one width and one height, the width the wider label needs, so neither label is cut. A press opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
 
-In development.
+```python
+self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
+set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
+self._add_fleet_btn.setStyleSheet(add_sheet)
+if on_new_fleet:
+    self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
+header.addWidget(self._add_fleet_btn)
+pair_width = max(
+    self._add_bot_btn.sizeHint().width(),
+    self._add_fleet_btn.sizeHint().width(),
+)
+for pair_button in (self._add_bot_btn, self._add_fleet_btn):
+    pair_button.setMinimumWidth(pair_width)
+```
 
 | Control | What it does and what it reads |
 | --- | --- |
@@ -681,10 +710,59 @@ In development.
 | +Exchange | Sits left of +Bot in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
 | +Bot | Sits right of +Exchange in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
+| +Fleet | Sits right of +Bot in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
 | News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/crypto_news_ticker.py, in open_story` |
+
+### The fleet menu
+
+Now: +Fleet opens one menu over the venue it was pressed on. Its fields stand in this order: Base Currency, Target Balance, Preset, the "Show targeted assets" box, and the asset matrix (`src/gui/main_tabs/fleet_menu_surface.py, in FIELD_ORDER`). The Qt build draws it with widgets and the React build draws it in a page, and both read one model.
+
+```python
+FIELD_ORDER = ("base", "target_balance", "preset", "show_targeted", "matrix")
+```
+
+Now: the Base Currency list and the asset matrix are the New Bot wizard's own lists for that venue and sector, read from the venue's recorded markets (`src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.filter_assets`). While the box is off, the matrix leaves out each asset a Scrumming bot of the fleet trades, on any venue and in any Base Currency. The box is off at each open, and a tick lists every asset again. A Base Currency the venue quotes no market in draws the wizard's no-market line.
+
+```python
+def shown(self) -> list:
+    """The ``listed`` markets the matrix draws: untargeted ones, or all with ``show_targeted``."""
+    return [one for one in self.listed() if self.show_targeted or not one["targeted"]]
+```
+
+Now: Target Balance takes a figure from 1 to 1,000,000 dollars, the span of the wizard's own box. Zero, a negative figure, an empty entry, NaN and an infinite figure turn Create off, and the line under the matrix names the refusal (`src/gui/main_tabs/fleet_menu_surface.py, in entered_figure`).
+
+Now: Create takes the checked markets one at a time, in matrix order, and names each one made or refused in the menu (`src/gui/fleet_creation.py, in FleetBatch`). A market first meets the wizard's own checks: a readable Preset in the Scrumming mode, a sector that offers its Scrumming variant, and no refusal from the wizard's market rule. A refused market is skipped, and the rest of the batch goes on.
+
+Now: the pre-flight check then reads each symbol from one market read of the venue (`src/gui/preflight_check.py, in market_check`). A failed check, a pre-flight warning and the phantom call-load warning each refuse the market, because a batch asks no Yes or No for one market. A market that passes is made idle through the wizard's own creation step (`src/gui/main_window.py, in MainWindow._create_from_config`). The fleet file is written once when the batch ends with a bot made.
+
+```python
+if not result.success:
+    self._refuse(market, result.message)
+elif result.warnings:
+    self._refuse(market, WARNED_SEPARATOR.join(result.warnings))
+else:
+    from ..exchange.api_logger import get_api_log
+
+    bot_id, refusal = self.window._create_from_config(
+        config, self.model.exchange_id, get_api_log()
+    )
+```
+
+Now: while a batch is on its way, a second +Fleet or +Bot press writes one Activity Log line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
+
+Now: each bot takes every setting of the Preset, the menu's venue, Base Currency, asset and Target Balance, and the tab's sector. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+
+```python
+ta = str(config["ta_timeframe"])
+held_ta = snapped_timeframe(self.exchange_id, ta) or ta
+config["phantom_timeframes"] = phantom_kept(
+    config["phantom_timeframes"], held_ta, offered
+)
+return with_new_bot_weights(config)
+```
 
 ### The bot tables
 
@@ -777,6 +855,39 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
 | A cancel | Always sent, because it carries no price. `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
+
+### A market's hours
+
+Each market a bot trades carries a session, and the session sets the hours the market is open. One place answers for every session: whether the market is open at a moment, when it next opens, and when it next closes (`src/trading/scrumming/sizing.py, in session_open`).
+
+| Session | Open | Next open and next close | Where the hours come from |
+| --- | --- | --- | --- |
+| Continuous | At every moment | None. The market does not close. | The venue's own words for Alpaca, tastytrade and Webull crypto. A Coinbase spot pair or perpetual, whose record holds no window. `src/trading/scrumming/sizing.py, in CITED_VENUE_SESSIONS` |
+| US equity | 9:30 to 16:00 Eastern, Monday to Friday. Closed on an NYSE holiday. On an NYSE early-close day the market closes at 13:00, and the after-hours window at 17:00. | The next regular open and the next regular close. `src/stocks/market_hours.py, in next_regular_open` | NYSE's own calendar for 2026 to 2028, and ICE's notices for 2025. `src/stocks/market_hours.py, in US_MARKET_HOLIDAYS` |
+| A dated contract | From the record's open time to its close time, and closed inside its maintenance span | The record's open time, or the end of its maintenance, while still ahead. The start of its maintenance, or the record's close time. | The venue's product record. `src/exchange/ccxt_connector.py, in market_session_window` |
+| No session | Not known | None | Nothing names the hours. The futures sectors of five venues hold no session, because each venue sets hours per contract. Fidelity's crypto and metal desks hold none, because their hours fit neither session. |
+
+A moment that is not a number, or is not finite, answers "not known". It is never read as open. The NYSE calendar runs to the end of 2028, so a later holiday is not held.
+
+The order path reads this place at the last moment before an order leaves. A US equity order outside the regular session is held, and the next tick decides again. A paper order and a back-test order are held the same way. A bot does not yet sleep when its market closes.
+
+```python
+# src/trading/scrumming/sizing.py, in outside_session
+def outside_session(session: Optional[str], moment_s: Any) -> bool:
+    return session == SESSION_US_EQUITY and session_open(session, moment_s) is False
+```
+
+| Session | Source |
+| --- | --- |
+| US equity, 2026 to 2028 | https://www.nyse.com/markets/hours-calendars |
+| US equity, 2025 | https://ir.theice.com/press/news-details/2022/NYSE-Group-Announces-2023-2024-and-2025-Holiday-and-Early-Closings-Calendar/default.aspx |
+| US equity, the closure of 9 January 2025 | https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx |
+| A dated contract | https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/products/get-product |
+| Continuous, Alpaca crypto | https://docs.alpaca.markets/docs/crypto-trading |
+| Continuous, tastytrade crypto | https://tastytrade.com/crypto/ |
+| Continuous, Webull crypto | https://developer.webull.com/apis/docs/trade-api/crypto/ |
+| No session, Webull futures | https://developer.webull.com/apis/docs/trade-api/futures |
+| No session, E*TRADE futures | https://us.etrade.com/what-we-offer/investment-choices/futures |
 
 ### The command bar
 
@@ -929,7 +1040,7 @@ The wizard's title reads Create Auto Trader. The Qt build draws `BotCreationWiza
 | Back, Next, Cancel | Back returns one page and keeps your entries. Cancel closes the wizard and makes no bot. `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.go_back` |
 | Finish | Closes the wizard and builds the bot, which waits IDLE until Start. `src/gui/main_window.py, in MainWindow._create_bot` |
 | A market no bot can trade | Finish keeps the wizard open and names why no built variant trades that market. `src/gui/bot_wizard.py, in BotCreationWizard.accept` |
-| Pre-flight check | Scrumming only, after Finish. A missing venue, a missing symbol or a failed market read stops creation, and a failed price read does not. An inactive market, or a target under 3x the minimum cost, asks Yes or No. The check runs off the window's thread, and the status bar says what it waits for. No answer in 332.2 seconds stops creation as a failed market read. A second New Bot while it waits writes one line, and closing the window while it waits creates no bot. `src/gui/preflight_check.py, in check_symbol` |
+| Pre-flight check | Scrumming only, after Finish. A missing venue, a missing symbol or a failed market read stops creation, and a failed price read does not. An inactive market, or a target under 3x the minimum cost, asks Yes or No. The check runs off the window's thread, and the status bar says what it waits for. No answer in 332.2 seconds stops creation as a failed market read. A second New Bot while it waits writes one line, and closing the window while it waits creates no bot. +Fleet runs the same market check on each market of a batch, from one market read. `src/gui/preflight_check.py, in check_symbol`, `src/gui/preflight_check.py, in market_check` |
 | Parent check | Extractor only, after Finish. It stops creation unless exactly one Scrumming Bot holds the base currency. `src/gui/main_window.py, in MainWindow._refuse_extractor_without_parent` |
 
 ### Trading Mode page
@@ -1077,7 +1188,7 @@ Now: the store keeps each saved Preset by name in one file in the home folder, a
 
 Now: Ekthelius's Prototyping Baseline is never saved. Each read counts the settings of the bots the app has loaded, and each setting takes the value most of them hold (`src/trading/bot_presets.py, in baseline_preset`). On a tie, the app's own default wins when it is one of the tied values, and otherwise the value of the bot loaded first wins. A setting no bot holds a value for takes the app's own default. A change made on a running bot's Settings tab shows at the next read.
 
-Now: no screen reads a Preset yet. The + New Fleet button and its menu are not built.
+Now: the fleet menu lists Ekthelius's Prototyping Baseline first and then each saved Preset by name, and Create reads the one it shows (`src/gui/fleet_creation.py, in FleetCreationMixin._fleet_menu`). See [The fleet menu](#the-fleet-menu).
 
 ```python
 BASELINE_NAME = "Ekthelius's Prototyping Baseline"

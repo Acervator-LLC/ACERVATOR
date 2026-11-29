@@ -1,7 +1,7 @@
 """exchange_tab_surface.py -- one per-exchange screen and everything on it.
 
 Describes the screen the operator sees for one exchange. It holds a
-news strip, the "+Exchange" and "+Bot" buttons in its sector's colour, a
+news strip, the "+Exchange", "+Bot" and "+Fleet" buttons in its sector's colour, a
 data-pool freshness line, two bot
 tables with a heading each, and a command bar of five buttons: Start,
 Pause, Stop, Restart and Delete. Four of the five take an all-bots form
@@ -90,6 +90,9 @@ ADD_FLEET_LABEL = "+Fleet"
 #: The add-bot words the Paper and Sim venue pages draw.
 NEW_BOT_LABEL = "+ New Bot"
 ADD_BOT_TOOLTIP = "Opens the Bot Wizard on this venue, which builds one new bot."
+ADD_FLEET_TOOLTIP = (
+    "Opens the fleet menu on this venue, which builds one bot per checked asset."
+)
 ADD_BOT_ACCENT = True
 #: The sheet ``add_button_style`` fills with one sector's ``CLASS_ACCENTS`` colour.
 ADD_BUTTON_STYLE_FORMAT = (
@@ -321,6 +324,7 @@ PULL_RATE_PARAM = "pull_rate"
 COMMAND_PARAM = "command"
 SHIFT_PARAM = "shift_held"
 NEW_BOT_PARAM = "new_bot"
+NEW_FLEET_PARAM = "new_fleet"
 ADD_EXCHANGE_PARAM = "add_exchange"
 CLOSE_BOT_WIZARD_PARAM = "close_bot_wizard"
 PRIVACY_PARAM = "privacy"
@@ -329,6 +333,7 @@ ACTIONS = {
     "privacy_clicked": "on_global_privacy_clicked",
     "add_exchange_clicked": "on_add_exchange_clicked",
     "add_bot_clicked": "on_new_bot_clicked",
+    "add_fleet_clicked": "on_new_fleet_clicked",
     "bot_wizard_closed": "close_bot_wizard",
     "pull_rate_timeout": "update_pull_rate_label",
     "scrum_selection_changed": "on_scrum_selection_changed",
@@ -356,6 +361,7 @@ BOT_OPENED = "bot.opened"
 SIBLING_CLEARED = "sibling.cleared"
 SCRUM_BOT_HELD = "scrum.held"
 NEW_BOT_ASKED = "bot.new"
+NEW_FLEET_ASKED = "fleet.new"
 ADD_EXCHANGE_ASKED = "exchange.add"
 BOT_WIZARD_CLOSED = "wizard.closed"
 PRIVACY_FLIPPED = "privacy.flipped"
@@ -782,6 +788,7 @@ class ExchangeTabModel:
         rate_reader=None,
         asset_class=None,
         on_add_exchange=None,
+        on_new_fleet=None,
     ) -> None:
         from .asset_class_surface import normalise
 
@@ -790,6 +797,8 @@ class ExchangeTabModel:
         self.asset_class = normalise(asset_class)
         self.on_add_exchange = on_add_exchange
         self.add_exchange_asks: list = []
+        self.on_new_fleet = on_new_fleet
+        self.new_fleet_asks: list = []
         self.on_new_bot = on_new_bot
         self.on_bot_clicked = on_bot_clicked
         self.on_bot_cmd = on_bot_cmd
@@ -854,6 +863,14 @@ class ExchangeTabModel:
         self.new_bot_asks.append(self.exchange_id)
         self.calls.append([NEW_BOT_ASKED, self.exchange_id])
         self.bot_wizard = self.on_new_bot(self.exchange_id)
+
+    def on_new_fleet_clicked(self) -> None:
+        """Ask the window, through ``on_new_fleet``, for the fleet menu on this exchange."""
+        if not self.on_new_fleet:
+            return
+        self.new_fleet_asks.append(self.exchange_id)
+        self.calls.append([NEW_FLEET_ASKED, self.exchange_id])
+        self.on_new_fleet(self.exchange_id)
 
     def on_add_exchange_clicked(self) -> None:
         """Ask the window, through ``on_add_exchange``, to add a venue of ``asset_class``."""
@@ -1312,6 +1329,10 @@ def build_view_model(model: ExchangeTabModel) -> dict:
         "add_bot_label": ADD_BOT_LABEL,
         "add_bot_tooltip": ADD_BOT_TOOLTIP,
         "add_bot_accent": ADD_BOT_ACCENT,
+        "add_fleet_label": ADD_FLEET_LABEL,
+        "add_fleet_tooltip": ADD_FLEET_TOOLTIP,
+        "new_fleet_asks": list(model.new_fleet_asks),
+        "new_fleet_param": NEW_FLEET_PARAM,
         "new_bot_asks": list(model.new_bot_asks),
         "bot_wizard_module": BOT_WIZARD_MODULE,
         "bot_wizard_open": model.bot_wizard is not None,
@@ -1436,6 +1457,8 @@ def drive(model: ExchangeTabModel, params: dict) -> dict:
         model.cmd(params[COMMAND_PARAM], bool(params.get(SHIFT_PARAM, False)))
     if params.get(NEW_BOT_PARAM, False):
         model.on_new_bot_clicked()
+    if params.get(NEW_FLEET_PARAM, False):
+        model.on_new_fleet_clicked()
     if params.get(ADD_EXCHANGE_PARAM, False):
         model.on_add_exchange_clicked()
     if params.get(CLOSE_BOT_WIZARD_PARAM, False):

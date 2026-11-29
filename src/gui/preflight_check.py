@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional
 
 from ..exchange.ccxt_connector import (
     CCXT_DECIMAL_PLACES,
@@ -46,68 +46,71 @@ class PreflightResult:
     warnings: list = field(default_factory=list)
 
 
-def check_symbol(
+@dataclass
+class LoadedVenue:
+    """One venue's ccxt ``exchange`` and the ``markets`` map its ``load_markets`` answered."""
+
+    exchange_id: str
+    exchange: Any
+    markets: dict
+
+
+def _failed(
+    exchange_id: str, symbol: str, message: str, start: float
+) -> PreflightResult:
+    """A failed ``PreflightResult`` carrying ``message`` and the milliseconds since ``start``."""
+    return PreflightResult(
+        success=False,
+        exchange_id=exchange_id,
+        symbol=symbol,
+        message=message,
+        elapsed_ms=(time.monotonic() - start) * 1000,
+    )
+
+
+def unknown_venue_message(exchange_id: str) -> str:
+    """The refusal ``check_symbol`` names for an ``exchange_id`` ccxt does not hold."""
+    return (
+        f"Exchange '{exchange_id}' not recognized by CCXT. "
+        f"Check spelling (e.g. 'coinbase', 'binance')."
+    )
+
+
+def load_venue(
     exchange_id: str,
-    symbol: str,
-    target_balance: float,
     api_key: Optional[str] = None,
     api_secret: Optional[str] = None,
     passphrase: Optional[str] = None,
+) -> LoadedVenue:
+    """Build ``exchange_id``'s ccxt exchange and run ``load_markets`` once; raises ``LookupError`` for an unknown id."""
+    import ccxt  # sync CCXT
+
+    exchange_class = getattr(ccxt, exchange_id, None)
+    if exchange_class is None:
+        raise LookupError(unknown_venue_message(exchange_id))
+    cfg = {"enableRateLimit": True, "timeout": 15000}
+    if api_key:
+        cfg["apiKey"] = api_key
+    if api_secret:
+        cfg["secret"] = api_secret
+    if passphrase:
+        cfg["password"] = passphrase
+    exch = exchange_class(cfg)
+    return LoadedVenue(exchange_id, exch, exch.load_markets())
+
+
+def market_check(
+    venue: LoadedVenue,
+    symbol: str,
+    target_balance: float,
+    start: Optional[float] = None,
 ) -> PreflightResult:
-    """Verify a (exchange, symbol) pair is tradeable at the target balance.
-
-    Args:
-        exchange_id: "coinbase", "binance", etc.
-        symbol: "RAVE/USD", "BTC/USDT", etc.
-        target_balance: operator's intended trading capital (quote units)
-        api_key/api_secret/passphrase: OPTIONAL — public markets data
-            works without authentication on most exchanges. If provided,
-            an authenticated ticker fetch runs as a connectivity sanity
-            check.
-
-    Returns PreflightResult with success flag + diagnostic details.
-    """
-    start = time.monotonic()
-
+    """The pre-flight verdict on ``symbol`` read from ``venue``'s loaded markets and one ticker read."""
+    began = time.monotonic() if start is None else start
+    exchange_id = venue.exchange_id
+    markets = venue.markets
+    exch = venue.exchange
     try:
-        import ccxt  # sync CCXT
-    except ImportError:
-        return PreflightResult(
-            success=False,
-            exchange_id=exchange_id,
-            symbol=symbol,
-            message="CCXT library not available. Install with: pip install ccxt",
-            elapsed_ms=(time.monotonic() - start) * 1000,
-        )
-
-    try:
-        ExchCls = getattr(ccxt, exchange_id, None)
-        if ExchCls is None:
-            return PreflightResult(
-                success=False,
-                exchange_id=exchange_id,
-                symbol=symbol,
-                message=(
-                    f"Exchange '{exchange_id}' not recognized by CCXT. "
-                    f"Check spelling (e.g. 'coinbase', 'binance')."
-                ),
-                elapsed_ms=(time.monotonic() - start) * 1000,
-            )
-
-        # Build config — credentials optional
-        cfg = {"enableRateLimit": True, "timeout": 15000}
-        if api_key:
-            cfg["apiKey"] = api_key
-        if api_secret:
-            cfg["secret"] = api_secret
-        if passphrase:
-            cfg["password"] = passphrase
-
-        exch = ExchCls(cfg)
-
-        # Step 1: load markets (public endpoint, no auth required)
-        markets = exch.load_markets()
-
         if symbol not in markets:
             # Attempt casing / separator variations
             alternatives = [
@@ -118,26 +121,20 @@ def check_symbol(
             ]
             hit = next((a for a in alternatives if a in markets), None)
             if hit is not None:
-                return PreflightResult(
-                    success=False,
-                    exchange_id=exchange_id,
-                    symbol=symbol,
-                    message=(
-                        f"Symbol '{symbol}' not found but '{hit}' exists. "
-                        f"Use the exact casing/format listed by the exchange."
-                    ),
-                    elapsed_ms=(time.monotonic() - start) * 1000,
+                return _failed(
+                    exchange_id,
+                    symbol,
+                    f"Symbol '{symbol}' not found but '{hit}' exists. "
+                    f"Use the exact casing/format listed by the exchange.",
+                    began,
                 )
-            return PreflightResult(
-                success=False,
-                exchange_id=exchange_id,
-                symbol=symbol,
-                message=(
-                    f"Symbol '{symbol}' is not listed on "
-                    f"{exchange_id.capitalize()}. Check the asset is "
-                    f"actively traded on this exchange."
-                ),
-                elapsed_ms=(time.monotonic() - start) * 1000,
+            return _failed(
+                exchange_id,
+                symbol,
+                f"Symbol '{symbol}' is not listed on "
+                f"{exchange_id.capitalize()}. Check the asset is "
+                f"actively traded on this exchange.",
+                began,
             )
 
         market = markets[symbol]
@@ -178,7 +175,7 @@ def check_symbol(
                 f"Target balance ${target_balance:.2f} is less than 3x min-order-cost "
                 f"(${min_cost:.2f}). Bot may only place a handful of trades."
             )
-        elapsed = (time.monotonic() - start) * 1000
+        elapsed = (time.monotonic() - began) * 1000
 
         return PreflightResult(
             success=True,
@@ -198,15 +195,64 @@ def check_symbol(
         )
 
     except Exception as exc:
-        elapsed = (time.monotonic() - start) * 1000
         logger.error("Preflight check failed: %s", exc)
-        return PreflightResult(
-            success=False,
-            exchange_id=exchange_id,
-            symbol=symbol,
-            message=f"Pre-flight check failed: {type(exc).__name__}: {exc}",
-            elapsed_ms=elapsed,
+        return _failed(
+            exchange_id,
+            symbol,
+            f"Pre-flight check failed: {type(exc).__name__}: {exc}",
+            began,
         )
+
+
+def check_symbol(
+    exchange_id: str,
+    symbol: str,
+    target_balance: float,
+    api_key: Optional[str] = None,
+    api_secret: Optional[str] = None,
+    passphrase: Optional[str] = None,
+) -> PreflightResult:
+    """Verify a (exchange, symbol) pair is tradeable at the target balance.
+
+    Args:
+        exchange_id: "coinbase", "binance", etc.
+        symbol: "RAVE/USD", "BTC/USDT", etc.
+        target_balance: operator's intended trading capital (quote units)
+        api_key/api_secret/passphrase: OPTIONAL — public markets data
+            works without authentication on most exchanges. If provided,
+            an authenticated ticker fetch runs as a connectivity sanity
+            check.
+
+    Returns PreflightResult with success flag + diagnostic details.
+    """
+    start = time.monotonic()
+
+    try:
+        import ccxt  # sync CCXT
+    except ImportError:
+        return _failed(
+            exchange_id,
+            symbol,
+            "CCXT library not available. Install with: pip install ccxt",
+            start,
+        )
+
+    try:
+        if getattr(ccxt, exchange_id, None) is None:
+            return _failed(
+                exchange_id, symbol, unknown_venue_message(exchange_id), start
+            )
+        # Step 1: load markets (public endpoint, no auth required)
+        venue = load_venue(exchange_id, api_key, api_secret, passphrase)
+    except Exception as exc:
+        logger.error("Preflight check failed: %s", exc)
+        return _failed(
+            exchange_id,
+            symbol,
+            f"Pre-flight check failed: {type(exc).__name__}: {exc}",
+            start,
+        )
+    return market_check(venue, symbol, target_balance, start)
 
 
 def format_result_for_user(result: PreflightResult) -> str:

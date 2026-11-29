@@ -177,20 +177,25 @@ The five cards are Scrummed, Folded, Trades, Bots and Errors. One aggregate
 call fills every field on the strip once a tick, which keeps two cards from
 disagreeing about the same fleet.
 
-Today six panels of one size follow the left columns. The first holds
-Scrummed, Folded and Accumulated as three lines, each level with one row of the
-Market Sector buttons. The next two are empty, and Trades, Bots and Errors
-follow. Every privacy dot in the row sits on one height, below the third line.
+Today the left columns fill the left half of the row. The right half holds one
+grey panel of six segments, then the class group square. The first segment
+holds Scrummed, Folded and Accumulated, the next two are empty, and Trades,
+Bots and Errors follow. Both panels share seven rows of equal height, and every
+privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
 ```python
-            if slot in panels:
-                widget = lines_class()
-                for key in panels[slot]["lines"]:
-                    model = cards[key]
-                    line = widget.add_line(model["label"], model["initial_text"])
+        for declared in surface.COUNTER_SEGMENTS:
+            segment = panel.add_segment(declared["key"])
+            for key in declared["lines"]:
+                model = cards[key]
+                line = segment.add_line(
+                    model["label"],
+                    model["initial_text"],
+                    money=model["format"] == surface.MONEY_FORMAT,
+                )
 ```
 
 `src/gui/main_window.py` — `_refresh_dashboard`
@@ -1363,6 +1368,7 @@ rather than typed.
 | `src/gui/bot_wizard.py` | `bot_wizard.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/buy_confirmation_dialog.py` | `buy_confirmation.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/crypto_news_ticker.py` | `crypto_news_ticker.js` | yes | yes | yes | - | yes | shell | in scope |
+| `src/gui/fleet_menu.py` | `fleet_menu.js` | yes | yes | yes | - | - | yes | in scope |
 | `src/gui/history_qt_table.py` | no | - | no | no | no | - | no | React side |
 | `src/gui/history_tab.py` | `history_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/indicator_panel.py` | `indicator_panel.js` | yes | yes | yes | yes | yes | shell | in scope |
@@ -1441,17 +1447,17 @@ The table holds no row for the two Paper Trader hosts. The Qt host
 and the React host were removed together, and the Paper tab is drawn in Qt by
 `src/gui/paper/paper_trading_tab.py, in PaperTradingTab` today.
 
-Totals across the 76 rows above, measured on 28 November 2026:
+Totals across the 77 rows above, measured on 28 November 2026:
 
 ```
-React module             57
-Uses React               55
-Bridge                   66
-Manifest                 56
+React module             58
+Uses React               56
+Bridge                   67
+Manifest                 57
 Registers in Electron    23
 Ships in the build       52
-RENDERS                  42
-RENDERS, in scope        34 of 41
+RENDERS                  43
+RENDERS, in scope        35 of 42
 out of scope             35
 ```
 
