@@ -80,6 +80,8 @@ def mask_group(field_id: str) -> tuple[str, ...]:
         if field_id in group:
             return group
     return (field_id,)
+
+
 PRIVACY_FIELD_IDS = ALL_FIELD_IDS
 if len(ALL_FIELD_IDS) != 21:
     raise RuntimeError(

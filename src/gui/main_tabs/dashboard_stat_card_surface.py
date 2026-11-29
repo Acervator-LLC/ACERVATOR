@@ -416,7 +416,9 @@ def line_model(asked: Any) -> StatCardModel:
 def segment_model(asked: Any) -> dict:
     """One segment from a request's ``key``, ``lines`` and ``clickable``: the dot is its first line's."""
     held = asked if isinstance(asked, dict) else {}
-    asked_lines = [one if isinstance(one, dict) else {} for one in held.get("lines") or []]
+    asked_lines = [
+        one if isinstance(one, dict) else {} for one in held.get("lines") or []
+    ]
     lines = [line_model(one) for one in asked_lines]
     field_ids = [line.field_id for line in lines if line.field_id is not None]
     return {

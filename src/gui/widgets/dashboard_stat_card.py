@@ -365,7 +365,9 @@ if _HAS_QT:
                 self._grid.addWidget(held, above, 0, 2, 1)
             return line
 
-        def attach_privacy_dot(self, field_id: str, on_toggle: Any = None) -> "PrivacyDot":
+        def attach_privacy_dot(
+            self, field_id: str, on_toggle: Any = None
+        ) -> "PrivacyDot":
             """The column's one ``PrivacyDot``, built for ``field_id`` on the first call.
 
             A press runs ``on_toggle``, or ``redraw`` where none is given.
@@ -520,6 +522,8 @@ if _HAS_QT:
             rooms = pixel_rooms(placed["segments"])
             centres = [
                 text_centre(anchor, segment.box_w(), room)
-                for segment, anchor, room in zip(self._segments, placed["anchors"], rooms)
+                for segment, anchor, room in zip(
+                    self._segments, placed["anchors"], rooms
+                )
             ]
             return rooms, centres, rooms[-1][1]

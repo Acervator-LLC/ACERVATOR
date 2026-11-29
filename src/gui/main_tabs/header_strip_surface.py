@@ -771,7 +771,9 @@ def kpi_places(panel_w: Any) -> dict:
     count = len(KPI_COLUMNS)
     rules = (count - 1) * SEGMENT_RULE_PX
     column_w = (span - 2 * PANEL_TEXT_INSET_PX - rules) / count
-    lefts = [PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)]
+    lefts = [
+        PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)
+    ]
     return {
         "columns": [(left, left + column_w) for left in lefts],
         "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]],
@@ -844,7 +846,10 @@ def segment_needs(panel_w: Any, floors: list, boxes: list) -> list:
 
 def pixel_rooms(rooms: list) -> list:
     """Each (left, right) room on whole pixels, every edge rounded half up, so a room keeps its width."""
-    return [(int((float(left) + 0.5) // 1), int((float(right) + 0.5) // 1)) for left, right in rooms]
+    return [
+        (int((float(left) + 0.5) // 1), int((float(right) + 0.5) // 1))
+        for left, right in rooms
+    ]
 
 
 def text_centre(anchor: Any, box_w: Any, segment: Any) -> float:
