@@ -127,17 +127,6 @@ _UNKNOWN_CAUSE_TEXT = (
 )
 
 
-def _selector_entry_text(status: dict) -> str:
-    """One bot's selector entry from its status, in ``SELECTOR_ITEM_FORMAT``,
-    the format ``selector_items`` writes for the React page."""
-    bot_id = str(status.get("bot_id", ""))
-    return ivp.SELECTOR_ITEM_FORMAT.format(
-        symbol=status.get("symbol", ivp.DEFAULT_SYMBOL_TEXT),
-        short_id=bot_id[: ivp.SELECTOR_ID_PREFIX_LEN],
-        state=status.get("state", ivp.DEFAULT_STATE_TEXT),
-    )
-
-
 def _money(value: object) -> str:
     """Format a USD figure for an operator-facing sentence."""
     try:
@@ -626,40 +615,40 @@ if _HAS_QT:
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(2)
 
-            header = QHBoxLayout()
-            self._header_row = header
-            header.setContentsMargins(4, 2, 4, 2)
+            from ..widgets.header_parts import HeaderParts, WrappedComboBox
+            from ..widgets.zone_timing_row import ZoneTimingRow
+
+            self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
+            self._header_parts = self._header.parts()
+            self._header_row: QHBoxLayout = self._header.layout()
             self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
             self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
-            header.addWidget(self._title)
-
-            from PySide6.QtWidgets import QComboBox
-
-            from ..widgets.zone_timing_row import ZoneTimingRow
+            self._header.seat("title", self._title)
 
             self._timing: dict | None = None
             self._timing_row = ZoneTimingRow(self)
             self._timing_row.draw(ivp.timing_payload(None, ""))
-            header.addWidget(self._timing_row)
+            self._header.seat("timing", self._timing_row)
 
-            header.addStretch()
-
-            header.addWidget(QLabel("Bot:"))
-            self._bot_selector = QComboBox()
+            self._bot_label = QLabel(ivp.BOT_LABEL_TEXT)
+            self._bot_label.setStyleSheet(ivp.BOT_LABEL_STYLE_SHEET)
+            self._header.seat("selector", self._bot_label)
+            self._bot_selector = WrappedComboBox(
+                ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+            )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]
             )
-            self._bot_selector.setMinimumWidth(ivp.HEADER["selector_minimum_width_px"])
-            self._bot_selector.setMaximumWidth(ivp.HEADER["selector_maximum_width_px"])
+            self._bot_selector.setStyleSheet(ivp.SELECTOR_STYLE_SHEET)
             self._bot_selector.addItem("(select a bot)", "")
             self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)
-            header.addWidget(self._bot_selector)
+            self._header.seat("selector", self._bot_selector, 1)
             self._privacy_dot = _IVPPrivacyDot(
                 "ivp.bot_selector", on_toggle=self._apply_privacy_mask
             )
-            header.addWidget(self._privacy_dot)
-            layout.addLayout(header)
+            self._header.seat("selector", self._privacy_dot)
+            layout.addWidget(self._header)
 
             # Amber staleness banner, shown only for a stored reading.
             self._staleness_label = QLabel("")
@@ -865,8 +854,7 @@ if _HAS_QT:
             When masked, every combo item's display text becomes
             ``****`` while its bot_id userData stays intact (so
             selection still works). When unmasked, items are restored
-            to ``"{symbol} [{bot_id_prefix}] ({state})"`` using the
-            cached display strings.
+            to the ``ivp.selector_labels`` words cached on first sight.
             """
             try:
                 reg = get_privacy_mask_registry()
@@ -894,7 +882,7 @@ if _HAS_QT:
             self._apply_privacy_mask()
 
         def header_row(self) -> QHBoxLayout:
-            """The header layout holding ``_title``, ``_bot_selector`` and ``_privacy_dot``."""
+            """The header's outer layout, around its three parts."""
             return self._header_row
 
         def show_timing(self, bot_id: str, state) -> dict:
@@ -1093,10 +1081,13 @@ if _HAS_QT:
             accumulation_bots = [
                 s for s in bot_statuses if s.get("mode", "").lower() in _accum_names
             ]
-            new_entries = [
-                (s.get("bot_id", ""), _selector_entry_text(s))
-                for s in accumulation_bots
-            ]
+            new_entries = list(
+                zip(
+                    [s.get("bot_id", "") for s in accumulation_bots],
+                    ivp.selector_labels(accumulation_bots),
+                    strict=True,
+                )
+            )
 
             # Only rebuild dropdown if an entry's id or text actually changed
             if new_entries == self._last_bot_entries:

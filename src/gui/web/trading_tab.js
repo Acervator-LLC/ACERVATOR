@@ -269,6 +269,8 @@
   // The step from one pane to the one the handle between them moves.
   var STEP = Number(true);
   var ZERO = Number(EMPTY);
+  var FLOOR_ATTR = "data-floor-px";
+  var FLOOR_SELECTOR = "[" + FLOOR_ATTR + "]";
 
   var held = null;
   var tradingFaults = [];
@@ -587,9 +589,15 @@
       };
     }, [onFirstEdge]);
 
+    // The wider of the declared floor and the floor the pane's content draws
+    // in `data-floor-px`, as Qt's splitter stops at the pane's own minimum.
     function floorAt(at) {
       var value = Number(floors[at]);
-      return value > ZERO ? value : ZERO;
+      var declared = value > ZERO ? value : ZERO;
+      var pane = panes.current[at];
+      var asking = pane ? pane.querySelector(FLOOR_SELECTOR) : null;
+      var asked = asking ? Number(asking.getAttribute(FLOOR_ATTR)) : ZERO;
+      return Math.max(declared, asked > ZERO ? asked : ZERO);
     }
 
     function grab(at) {

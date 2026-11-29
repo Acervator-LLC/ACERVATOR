@@ -379,6 +379,16 @@
   // The step from one pane to the one the handle between them moves.
   var STEP = Number(true);
   var ZERO = Number(EMPTY);
+  var FLOOR_ATTR = "data-floor-px";
+  var FLOOR_SELECTOR = "[" + FLOOR_ATTR + "]";
+
+  // The floor a pane's content draws in `data-floor-px`, as Qt's splitter
+  // stops at the pane's own minimum; zero where the content names none.
+  function contentFloor(pane) {
+    var asking = pane ? pane.querySelector(FLOOR_SELECTOR) : null;
+    var asked = asking ? Number(asking.getAttribute(FLOOR_ATTR)) : ZERO;
+    return asked > ZERO ? asked : ZERO;
+  }
   // The tab index that takes a mode button out of the focus chain, Qt's NoFocus.
   var NOT_FOCUSABLE = ZERO - STEP;
   var FOCUS_ATTR = "data-focus-policy";
@@ -696,11 +706,13 @@
         var firstSize = across ? firstBox.width : firstBox.height;
         var nextSize = across ? nextBox.width : nextBox.height;
         var lowest = model[CHILDREN_COLLAPSIBLE] === false ? model[HANDLE_WIDTH] : ZERO;
+        var firstLeast = Math.max(lowest, contentFloor(first));
+        var nextLeast = Math.max(lowest, contentFloor(next));
 
         function move(moved) {
           var now = across ? moved.clientX : moved.clientY;
           var shift = now - startAt;
-          var taken = Math.min(Math.max(shift, lowest - firstSize), nextSize - lowest);
+          var taken = Math.min(Math.max(shift, firstLeast - firstSize), nextSize - nextLeast);
           var drawn = sizes.slice();
           drawn[at] = firstSize + taken;
           drawn[at + STEP] = nextSize - taken;

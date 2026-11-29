@@ -27,17 +27,35 @@ from dataclasses import asdict, is_dataclass
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...trading import vote_boost as zone
 from ...trading.gate_chain import (
+    ADXTrendSuppressionGate,
     BBProximityGate,
     CircuitBreakerGate,
     DeltaPositiveGate,
+    EfficiencyRatioRegimeGate,
     HTFDeferGate,
     HysteresisGate,
     IntervalGate,
     MidlineGate,
     SmartCeilingGate,
+    TADirectionGate,
     TargetFiresGate,
     TranchesQueuedGate,
+    TrendHoldGate,
+    ZoneTimingGate,
+    ZScoreExtremityGate,
 )
+
+#: The row's short name and the tooltip's full name of each gate the zone releases, and of zone timing.
+ZONE_GATE_WORDS = {
+    TADirectionGate("scrum").name: ("TA gate", "the TA gate"),
+    TADirectionGate("fold").name: ("TA gate", "the TA gate"),
+    TrendHoldGate.name: ("trend hold", "trend hold"),
+    ADXTrendSuppressionGate.name: ("ADX", "ADX"),
+    EfficiencyRatioRegimeGate.name: ("KER", "the efficiency ratio"),
+    ZScoreExtremityGate.name: ("ZSc", "the z-score"),
+    ZoneTimingGate("scrum").name: ("zone timing", "zone timing"),
+    ZoneTimingGate("fold").name: ("zone timing", "zone timing"),
+}
 
 from .. import design_system as ds
 from ..descriptions import INDICATOR_PANEL_DESCRIPTIONS, fitted
@@ -88,11 +106,32 @@ CONTAINER = {
     ],
 }
 
+#: The header's parts, left to right; each takes an even share of the header's width.
+HEADER_PART_ORDER = ["title", "timing", "selector"]
+HEADER_PART_STRETCH = [1, 1, 1]
+HEADER_PART_ALIGNMENT = {"title": "left", "timing": "center", "selector": "right"}
+HEADER_TEXT_FONT_PX = 10
+HEADER_ACCESSIBLE_NAME = "TA-IVP Header"
+SELECTOR_ACCESSIBLE_NAME = "TA-IVP Bot Selector"
+SELECTOR_SIDE_PADDING_PX = 6
+SELECTOR_DROP_WIDTH_PX = 16
+SELECTOR_STYLE_SHEET = (
+    f"QComboBox {{ padding-left: {SELECTOR_SIDE_PADDING_PX}px; "
+    f"padding-right: {SELECTOR_SIDE_PADDING_PX}px; }}"
+    f"QComboBox::drop-down {{ width: {SELECTOR_DROP_WIDTH_PX}px; }}"
+)
+BOT_LABEL_STYLE_SHEET = f"font-size: {HEADER_TEXT_FONT_PX}px;"
+BOT_LABEL_TEXT = "Bot:"
+
 HEADER = {
     "margins_px": [4, 2, 4, 2],
-    "bot_label_text": "Bot:",
-    "selector_minimum_width_px": 120,
-    "selector_maximum_width_px": 160,
+    "spacing_px": CONTAINER["spacing_px"],
+    "parts": list(HEADER_PART_ORDER),
+    "part_stretch": list(HEADER_PART_STRETCH),
+    "part_alignments": dict(HEADER_PART_ALIGNMENT),
+    "part_spacing_px": CONTAINER["spacing_px"],
+    "bot_label_text": BOT_LABEL_TEXT,
+    "text_font_px": HEADER_TEXT_FONT_PX,
     "title_font_px": TITLE_FONT_PX,
     "selector_tooltip": INDICATOR_PANEL_DESCRIPTIONS["bot_selector"],
 }
@@ -152,31 +191,39 @@ def arrows_payload() -> dict:
 TIMING_KIND = "ZoneTimingRow"
 TIMING_ACCESSIBLE_NAME = "TA-IVP Timing Row"
 TIMING_TITLE_TEXT = "Timing"
-TIMING_FORMAT = "{title}: {words}"
+TIMING_FORMAT = "{title}: {words}."
 TIMING_NO_READING_STATE = "no reading"
 TIMING_NO_READING_TEXT = "no reading yet"
-TIMING_FONT_PX = 10
+TIMING_FONT_PX = HEADER_TEXT_FONT_PX
 TIMING_SPACING_PX = 4
 TIMING_BAR_WIDTH_PX = 48
 TIMING_BAR_HEIGHT_PX = 8
 TIMING_SIDE_TEXT = {zone.SCRUM_SIDE: "Scrum", zone.FOLD_SIDE: "Fold"}
+#: Each outside reason's short words for the row, then its full words for the tooltip.
 TIMING_OUTSIDE_TEXT = {
-    zone.ZONE_OFF_SIDE: "outside the zone",
-    zone.ZONE_UNDER_INTERVAL: "outside the zone, the Target Delta is under the interval",
-    zone.ZONE_NOT_READ: "outside the zone, no zone test on the last read",
+    zone.ZONE_OFF_SIDE: ("outside the zone", "outside the zone"),
+    zone.ZONE_UNDER_INTERVAL: (
+        "outside, under the interval",
+        "outside the zone, the Target Delta is under the interval",
+    ),
+    zone.ZONE_NOT_READ: (
+        "outside, not read",
+        "outside the zone, no zone test on the last read",
+    ),
 }
+#: Each in-zone state's short words for the row, then its full words for the tooltip.
 TIMING_STATE_FORMATS = {
-    zone.ZONE_WAITING: "{side} waiting, the vote reads deeper",
-    zone.ZONE_TRADE_NOW: "{side} trade now",
-    zone.ZONE_LATE_TURN: "{side} late turn",
-    zone.ZONE_HELD: "{side} held by {hold}",
+    zone.ZONE_WAITING: ("{side} waiting", "{side} waiting, the vote reads deeper"),
+    zone.ZONE_TRADE_NOW: ("{side} trade now", "{side} trade now"),
+    zone.ZONE_LATE_TURN: ("{side} late turn", "{side} late turn"),
+    zone.ZONE_HELD: ("{side} held by {hold}", "{side} held by {hold}"),
 }
-TIMING_GAP_FORMAT = "gap {gap:+.1%}"
+TIMING_HELD_ALONE_FORMATS = ("{side} held", "{side} held")
+TIMING_GAP_FORMAT = "{gap:+.1%}"
 TIMING_TOOLTIP_FORMAT = (
     "Line {line:.4f} x{scale:.2f}, boost {boost:.4f}: bar {bar:.4f}. "
     "Vote {direction} {confidence:.4f}, gap {gap:.4f}."
 )
-TIMING_HOLD_TOOLTIP_FORMAT = " Held by {words}."
 TIMING_NO_VOTE_TEXT = "NONE"
 TIMING_OUTSIDE_TOOLTIP = (
     "No zone visit on this read; the row fills inside BB Tolerance "
@@ -184,24 +231,46 @@ TIMING_OUTSIDE_TOOLTIP = (
 )
 TIMING_NO_READING_TOOLTIP = "No zone reading for this bot yet."
 
-#: The words ``timing_payload`` names each holding gate by.
+#: The row's short name and the tooltip's full name of each holding gate ``timing_payload`` names.
 HOLD_WORDS = {
-    HysteresisGate("scrum").name: "Minimum Opposing Trade Distance",
-    HysteresisGate("fold").name: "Minimum Opposing Trade Distance",
-    CircuitBreakerGate("scrum").name: "Circuit Breaker",
-    CircuitBreakerGate("fold").name: "Circuit Breaker",
-    TranchesQueuedGate.name: "a queued tranche",
-    SmartCeilingGate.name: "Position Ceiling",
-    MidlineGate("scrum").name: "the phantom lock",
-    MidlineGate("fold").name: "the phantom lock",
-    HTFDeferGate("scrum").name: "the higher-timeframe defer",
-    HTFDeferGate("fold").name: "the higher-timeframe defer",
-    IntervalGate.name: "Scrumming Interval",
-    DeltaPositiveGate.name: "the Target Delta's side",
-    BBProximityGate("scrum").name: "BB Tolerance",
-    BBProximityGate("fold").name: "BB Tolerance",
-    TargetFiresGate.name: "the ramp",
+    HysteresisGate("scrum").name: ("MOTD", "Minimum Opposing Trade Distance"),
+    HysteresisGate("fold").name: ("MOTD", "Minimum Opposing Trade Distance"),
+    CircuitBreakerGate("scrum").name: ("CB", "Circuit Breaker"),
+    CircuitBreakerGate("fold").name: ("CB", "Circuit Breaker"),
+    TranchesQueuedGate.name: ("tranche", "a queued tranche"),
+    SmartCeilingGate.name: ("Ceiling", "Position Ceiling"),
+    MidlineGate("scrum").name: ("phantom", "the phantom lock"),
+    MidlineGate("fold").name: ("phantom", "the phantom lock"),
+    HTFDeferGate("scrum").name: ("HTF", "the higher-timeframe defer"),
+    HTFDeferGate("fold").name: ("HTF", "the higher-timeframe defer"),
+    IntervalGate.name: ("Interval", "Opposing Trade Interval"),
+    DeltaPositiveGate.name: ("Target Delta", "the Target Delta's side"),
+    BBProximityGate("scrum").name: ("BB Tolerance", "BB Tolerance"),
+    BBProximityGate("fold").name: ("BB Tolerance", "BB Tolerance"),
+    TargetFiresGate.name: ("ramp", "the ramp"),
+    **ZONE_GATE_WORDS,
 }
+
+
+def timing_words(held: dict) -> tuple[str, str]:
+    """The short words the row draws for ``held``, a zone state's fields, and the full words its tooltip gives."""
+    if not held:
+        return TIMING_NO_READING_TEXT, TIMING_NO_READING_TEXT
+    state = str(held.get("state", TIMING_NO_READING_STATE))
+    if state not in TIMING_STATE_FORMATS:
+        reason = str(held.get("reason", zone.ZONE_NOT_READ))
+        return TIMING_OUTSIDE_TEXT.get(reason, (reason, reason))
+    side = str(held.get("side", EMPTY_TEXT))
+    named = TIMING_SIDE_TEXT.get(side, side)
+    hold = str(held.get("hold", EMPTY_TEXT))
+    formats = TIMING_STATE_FORMATS[state]
+    if state == zone.ZONE_HELD and not hold:
+        formats = TIMING_HELD_ALONE_FORMATS
+    short, full = HOLD_WORDS.get(hold, (hold, hold))
+    return (
+        formats[0].format(side=named, hold=short),
+        formats[1].format(side=named, hold=full),
+    )
 
 
 def timing_reading(bot_id: Any, state: Any) -> Optional[dict]:
@@ -245,29 +314,21 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
         for name, value in read.items()
     }
     hold = str(held.get("hold", EMPTY_TEXT))
-    hold_words = HOLD_WORDS.get(hold, hold)
+    words, full = timing_words(held)
+    said = TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=full)
     if not held:
-        words = TIMING_NO_READING_TEXT
-        tooltip = TIMING_NO_READING_TOOLTIP
+        tooltip = fitted(said, " " + TIMING_NO_READING_TOOLTIP)
         gap_text = EMPTY_TEXT
     elif state in TIMING_STATE_FORMATS:
-        words = TIMING_STATE_FORMATS[state].format(
-            side=TIMING_SIDE_TEXT.get(side, side), hold=hold_words
-        )
-        tooltip = TIMING_TOOLTIP_FORMAT.format(
+        figures_text = TIMING_TOOLTIP_FORMAT.format(
             scale=1.0 + figures["boost"],
             direction=str(held.get("direction") or TIMING_NO_VOTE_TEXT),
             **figures,
         )
-        if state == zone.ZONE_HELD:
-            tooltip = fitted(
-                tooltip, TIMING_HOLD_TOOLTIP_FORMAT.format(words=hold_words)
-            )
+        tooltip = fitted(said, " " + figures_text)
         gap_text = TIMING_GAP_FORMAT.format(gap=figures["gap"])
     else:
-        reason = str(held.get("reason", zone.ZONE_NOT_READ))
-        words = TIMING_OUTSIDE_TEXT.get(reason, reason)
-        tooltip = TIMING_OUTSIDE_TOOLTIP
+        tooltip = fitted(said, " " + TIMING_OUTSIDE_TOOLTIP)
         gap_text = EMPTY_TEXT
     fraction = timing_fraction(figures["gap"], figures["bar"]) if held else 0.0
     color = {
@@ -283,7 +344,8 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
         "state": state,
         "side": side,
         "hold": hold,
-        "text": TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=words),
+        "text": words,
+        "full_text": full,
         "gap_text": gap_text,
         "tooltip": tooltip,
         "fraction": fraction,
@@ -515,11 +577,9 @@ BUS_TOPICS = [BOT_SELECTED_TOPIC]
 SELECTOR_PLACEHOLDER_TEXT = "(select a bot)"
 SELECTOR_PLACEHOLDER_VALUE = ""
 SELECTOR_EMPTY_TEXT = "(no accumulation bots)"
-SELECTOR_ITEM_FORMAT = "{symbol} [{short_id}] ({state})"
-SELECTOR_ID_PREFIX_LEN = 8
+SELECTOR_REPEAT_FORMAT = "{symbol} #{rank}"
 ACCUMULATION_MODES = ("accumulation", "scrumming")
 DEFAULT_SYMBOL_TEXT = "???"
-DEFAULT_STATE_TEXT = "idle"
 DEFAULT_TA_TIMEFRAME = "1h"
 
 PRIVACY_FIELD_ID = "ivp.bot_selector"
@@ -1336,34 +1396,52 @@ class ConfidenceBarsModel:
         }
 
 
+def selector_labels(bot_statuses: list) -> list:
+    """Each status's selector words in list order: its symbol, then ``SELECTOR_REPEAT_FORMAT`` from the symbol's second bot."""
+    ranks: dict = {}
+    taken: set = set()
+    labels: list = []
+    for status in bot_statuses:
+        symbol = str(status.get("symbol") or DEFAULT_SYMBOL_TEXT)
+        rank = ranks.get(symbol, 0) + 1
+        label = (
+            symbol
+            if rank == 1
+            else SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        )
+        while label in taken:
+            rank += 1
+            label = SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        ranks[symbol] = rank
+        taken.add(label)
+        labels.append(label)
+    return labels
+
+
 def selector_items(bot_statuses: list) -> list:
     """The bot dropdown's entries, accumulation bots only.
 
     "accumulation" is the operator's word and "scrumming" is the mode
     enum's; both name the same bot and both are kept.
     """
-    items: list = []
-    for status in bot_statuses or []:
-        if not isinstance(status, dict):
-            continue
-        mode = str(status.get("mode", EMPTY_TEXT)).lower()
-        if mode not in ACCUMULATION_MODES:
-            continue
-        bot_id = str(status.get("bot_id", EMPTY_TEXT))
-        items.append(
-            {
-                "text": SELECTOR_ITEM_FORMAT.format(
-                    symbol=status.get("symbol", DEFAULT_SYMBOL_TEXT),
-                    short_id=bot_id[:SELECTOR_ID_PREFIX_LEN],
-                    state=status.get("state", DEFAULT_STATE_TEXT),
-                ),
-                "value": bot_id,
-                "ta_timeframe": str(
-                    status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME)
-                    or DEFAULT_TA_TIMEFRAME
-                ),
-            }
+    accumulation = [
+        status
+        for status in bot_statuses or []
+        if isinstance(status, dict)
+        and str(status.get("mode", EMPTY_TEXT)).lower() in ACCUMULATION_MODES
+    ]
+    items: list = [
+        {
+            "text": label,
+            "value": str(status.get("bot_id", EMPTY_TEXT)),
+            "ta_timeframe": str(
+                status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME) or DEFAULT_TA_TIMEFRAME
+            ),
+        }
+        for status, label in zip(
+            accumulation, selector_labels(accumulation), strict=True
         )
+    ]
     if not items:
         return [{"text": SELECTOR_EMPTY_TEXT, "value": SELECTOR_PLACEHOLDER_VALUE}]
     return items
