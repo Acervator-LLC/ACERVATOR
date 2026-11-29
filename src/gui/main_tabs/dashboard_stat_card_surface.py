@@ -28,6 +28,9 @@ from .. import design_system as ds
 
 METHOD = "dashboard_stat_card.state"
 
+#: The request field naming each line of a lines panel.
+LINES_PARAM = "lines"
+
 DEFAULT_VALUE = "---"
 EMPTY_TEXT = ""
 
@@ -319,6 +322,7 @@ def build_view_model(model: StatCardModel) -> dict:
             "label_leading_stretch": LABEL_LEADING_STRETCH,
             "label_trailing_stretch": LABEL_TRAILING_STRETCH,
             "dot_align": DOT_ALIGN,
+            "dot_centre_from_bottom_px": header.DOT_CENTRE_FROM_BOTTOM_PX,
         },
         "label": {
             "text": model.label_text,
@@ -355,14 +359,57 @@ def build_view_model(model: StatCardModel) -> dict:
     }
 
 
-def view_model(params: dict) -> dict:
-    """Bridge handler for ``dashboard_stat_card.state``.
+def line_view(model: StatCardModel) -> dict:
+    """One line of a lines panel: its caption, its figure, its dot and its tooltip."""
+    return {
+        "label": {
+            "text": model.label_text,
+            "style_sheet": LABEL_STYLE,
+            "property": LABEL_PROPERTY,
+        },
+        "value": {
+            "text": model.value_text,
+            "style_sheet": VALUE_STYLE,
+            "property": VALUE_PROPERTY,
+            "default_text": DEFAULT_VALUE,
+        },
+        "dot": model.dot,
+        "tooltip": model.tooltip,
+        "privacy": {"field_id": model.field_id, "raw_value": model.raw_value},
+    }
 
-    Builds one card from ``label`` and ``value``, attaches a dot when the
-    request names a ``field_id``, turns clicking on when it asks, and
-    repaints the dot when it asks.
+
+def build_lines_view_model(lines: Any) -> dict:
+    """A lines panel as one serialisable dict, one ``line_view`` per ``StatCardModel``."""
+    return {
+        "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
+        "layout": header.lines_layout(),
+        "lines": [line_view(model) for model in lines],
+        "method": METHOD,
+    }
+
+
+def line_model(asked: Any) -> StatCardModel:
+    """One line from a request's ``label``, ``value``, ``field_id`` and ``tooltip``."""
+    held = asked if isinstance(asked, dict) else {}
+    line = StatCardModel(held.get("label"), held.get("value", DEFAULT_VALUE))
+    if held.get("field_id") is not None:
+        line.attach_privacy_dot(held["field_id"])
+    line.tooltip = built_text(held.get("tooltip"), "tooltip")
+    return line
+
+
+def view_model(params: dict) -> dict:
+    """Bridge handler for ``dashboard_stat_card.state``: a ``LINES_PARAM`` request
+    answers ``build_lines_view_model``, and any other builds one card.
+
+    The card takes ``label`` and ``value``, a dot for a named ``field_id``, and
+    clicking or a dot repaint when the request asks.
     """
     asked = params or {}
+    lines = asked.get(LINES_PARAM)
+    if isinstance(lines, list):
+        return build_lines_view_model([line_model(one) for one in lines])
     card = StatCardModel(asked.get("label"), asked.get("value", DEFAULT_VALUE))
     field_id = asked.get("field_id")
     if field_id is not None:

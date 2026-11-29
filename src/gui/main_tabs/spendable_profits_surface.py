@@ -369,6 +369,7 @@ def build_view_model(model: Optional[SpendableProfitsModel] = None) -> dict:
             "trailing_stretch": TRAILING_STRETCH,
             "value_font_px": header.VALUE_FONT_PX,
             "value_font_min_px": header.VALUE_FONT_MIN_PX,
+            "dot_centre_from_bottom_px": header.DOT_CENTRE_FROM_BOTTOM_PX,
         },
         "separator": {
             "text": SEPARATOR_TEXT,

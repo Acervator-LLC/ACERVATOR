@@ -63,6 +63,7 @@ PAGE_STYLE = (
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--bg);color:var(--text)}"
     f"#{STRIP_ROOT_ID}{{height:100%}}"
+    '[data-part="frame"]{height:100%}'
 )
 
 STRIP_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{STRIP_ROOT_ID}"></div>'

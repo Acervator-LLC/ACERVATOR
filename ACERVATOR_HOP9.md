@@ -537,6 +537,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the eleven tabs share the width up to the vertical bar in both builds
   (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Next is row 6, the
   add buttons. Do not work on PoA or the Quint Wallet beyond the two tabs.
+- **#1866, the header row's panels. Rows 1 and 2 are built.** One panel holds
+  Scrummed, Folded and Accumulated as three lines, each level with one Market
+  Sector row, and the two places after it hold empty panels
+  (`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`). Every privacy
+  dot in the row sits on one lower height
+  (`src/gui/widgets/dashboard_stat_card.py, in place_dot`). Rows 3 to 6 are
+  not built.
 - The rest of the queue: read each body.
 
 ---

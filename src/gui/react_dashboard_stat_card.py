@@ -1,10 +1,10 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""One header stat card drawn by React inside ``QWebEngineView``.
+"""One header stat card, and one header lines panel, drawn by React inside ``QWebEngineView``.
 
 ``StatCardReact`` answers the ``set_value``, ``attach_privacy_dot``,
 ``refresh_privacy_dot`` and ``set_clickable`` calls ``StatCard`` answers and
-writes them into ``StatCardModel``. A press on the card emits the inherited
-``clicked`` signal; a press on its dot runs ``PrivacyDotModel.clicked``.
+writes them into ``StatCardModel``. ``StatLinesCardReact`` draws one
+``StatLineReact`` per line, and a press on a dot runs ``PrivacyDotModel.clicked``.
 """
 
 from __future__ import annotations
@@ -17,13 +17,13 @@ from .main_tabs import dashboard_stat_card_surface as surface
 from .main_tabs import header_strip_surface as header
 from .main_tabs import privacy_dot_surface as dot_surface
 from .react_history_panel import STYLE_SOURCE_ASSETS, page_html
-from .widgets.dashboard_stat_card import StatCard, _HAS_QT
+from .widgets.dashboard_stat_card import StatCard, StatLine, StatLinesCard, _HAS_QT
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtCore import QSize
-    from PySide6.QtWidgets import QVBoxLayout
+    from PySide6.QtCore import QEvent, QSize
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
 
     from .tooltips import set_description
 
@@ -43,7 +43,12 @@ CARD_METHOD = "dashboard_stat_card.clicked"
 #: The element ``dashboard_stat_card.js`` draws the card into.
 CARD_ROOT_ID = "stat-card-root"
 
+#: The element ``dashboard_stat_card.js`` draws a lines panel into.
+LINES_ROOT_ID = "stat-lines-root"
+
 ACCESSIBLE_NAME = "React Stat Card"
+
+LINES_ACCESSIBLE_NAME = "React Header lines panel"
 
 #: The width one card asks for. The page inside a ``QWebEngineView``
 #: reports none, so the header row would otherwise draw it at its floor.
@@ -66,11 +71,13 @@ PAGE_STYLE = (
     "*{margin:0;padding:0;box-sizing:border-box}"
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--bg);color:var(--text)}"
-    f"#{CARD_ROOT_ID}{{height:100%}}"
-    '[data-part="card"]{height:100%;background:var(--btn-bg)}'
+    f"#{CARD_ROOT_ID},#{LINES_ROOT_ID}{{height:100%}}"
+    '[data-part="card"],[data-part="lines"]{height:100%;background:var(--btn-bg)}'
 )
 
 CARD_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{CARD_ROOT_ID}"></div>'
+
+LINES_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{LINES_ROOT_ID}"></div>'
 
 #: The JS expression reading the caption the browser drew.
 LABEL_TEXT_JS = "document.querySelector('[data-part=\"label\"]').textContent"
@@ -117,12 +124,22 @@ HOST_SCRIPT = """(function (global) {
       ) !== null
     );
   };
+
+  global.acervatorStatLinesDraw = function (model) {
+    return (
+      global.acervatorStatCard.renderLines(
+        document.getElementById("%(lines_root)s"),
+        model
+      ) !== null
+    );
+  };
 })(window);""" % {
     "call": CALL_PREFIX,
     "card": CARD_METHOD,
     "dot": dot_surface.METHOD,
     "part": "data-part",
     "root": CARD_ROOT_ID,
+    "lines_root": LINES_ROOT_ID,
 }
 
 
@@ -131,9 +148,21 @@ def card_html(theme: object = None) -> str:
     return page_html((), CARD_SCRIPT_ASSETS, CARD_BODY, theme, (HOST_SCRIPT,))
 
 
+def lines_html(theme: object = None) -> str:
+    """The whole lines panel page as one string, with no network fetch."""
+    return page_html((), CARD_SCRIPT_ASSETS, LINES_BODY, theme, (HOST_SCRIPT,))
+
+
 def draw_script(model: dict) -> str:
     """The one JS statement that hands ``model`` to the page."""
     return "window.acervatorStatCardDraw(" + json.dumps(model, ensure_ascii=True) + ");"
+
+
+def lines_draw_script(model: dict) -> str:
+    """The one JS statement that hands a lines panel ``model`` to the page."""
+    return (
+        "window.acervatorStatLinesDraw(" + json.dumps(model, ensure_ascii=True) + ");"
+    )
 
 
 def press_asked(payload: str) -> tuple:
@@ -282,3 +311,126 @@ if _HAS_QT and _HAS_WEBENGINE:
                 logger.warning("React stat card page failed to load")
                 return
             self._push()
+
+    class StatLineReact(StatLine):
+        """One ``StatLinesCardReact`` line, held as a ``StatCardModel`` its panel's page draws.
+
+        It answers the ``StatLine`` calls and draws no Qt text of its own.
+        """
+
+        def _setup_ui(self, label: str, value: str) -> None:
+            """Hold the line in ``_model`` and keep this widget hidden."""
+            self._model = surface.StatCardModel(label, value)
+            self._dot: Optional[dot_surface.PrivacyDotModel] = None
+            self.hide()
+
+        def _draw(self) -> None:
+            """Write ``_raw_value`` into ``_model`` through its mask and redraw the page."""
+            self._model.set_value(self._raw_value)
+            self._panel.redraw()
+
+        def resizeEvent(self, event) -> None:
+            """Take the resize without fitting, since the page fits each line."""
+            QWidget.resizeEvent(self, event)
+
+        def event(self, event) -> bool:
+            """Redraw the page when ``set_description`` changes this line's tooltip."""
+            handled = super().event(event)
+            if event.type() == QEvent.ToolTipChange and getattr(self, "_panel", None):
+                self._panel.redraw()
+            return handled
+
+        def attach_privacy_dot(self, field_id: str) -> Any:
+            """Put a dot for ``field_id`` in ``_model`` and redraw the page."""
+            if self._dot is None:
+                self._privacy_field_id = field_id
+                self._model.attach_privacy_dot(field_id)
+                self._dot = dot_surface.PrivacyDotModel(
+                    field_id, on_toggle=self._model.dot_clicked
+                )
+            self._panel.redraw()
+            return self._dot
+
+        def refresh_privacy_dot(self) -> None:
+            """Repaint the dot and render the figure again from ``_model``."""
+            if self._dot is not None:
+                self._dot.refresh()
+            self._model.refresh_privacy_dot()
+            self._panel.redraw()
+
+        def press_dot(self, field_id: Any) -> bool:
+            """Click this line's dot when ``field_id`` names it; False for any other field."""
+            if self._dot is None or field_id != self._dot.field_id():
+                return False
+            self._dot.clicked()
+            return True
+
+        def card_model(self) -> Any:
+            """``_model`` carrying the tooltip ``set_description`` gave this line."""
+            self._model.tooltip = self.toolTip()
+            return self._model
+
+    class StatLinesCardReact(StatLinesCard):
+        """A header lines panel drawn by React, one ``StatLineReact`` per line.
+
+        ``add_line`` returns the line the header strip calls, and ``pressed`` answers a dot press.
+        """
+
+        def sizeHint(self) -> "QSize":
+            """The room ``StatCardReact`` asks for, so the row shares its width as before."""
+            return QSize(CARD_WIDTH_PX, CARD_HEIGHT_PX)
+
+        def _setup_ui(self) -> None:
+            """Build the one web view the whole panel is drawn in."""
+            self._page_ready = False
+            self.setAccessibleName(LINES_ACCESSIBLE_NAME)
+            self.setMinimumHeight(CARD_HEIGHT_PX)
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.setSpacing(0)
+            self._web = QWebEngineView(self)
+            self._web_page = StatCardPage(self)
+            self._web.setPage(self._web_page)
+            self._web.loadFinished.connect(self._on_load_finished)
+            self._web.setHtml(lines_html())
+            layout.addWidget(self._web, 1)
+
+        @property
+        def page_ready(self) -> bool:
+            """True once ``_on_load_finished`` has seen a successful load."""
+            return self._page_ready
+
+        def add_line(self, label: str, value: str) -> "StatLine":
+            """Hold a ``StatLineReact`` for ``label`` as the next line and redraw."""
+            line = StatLineReact(label, value, self, parent=self)
+            self._lines.append(line)
+            self.redraw()
+            return line
+
+        def model(self) -> dict:
+            """The whole panel as one payload the page is drawn from."""
+            return surface.build_lines_view_model(
+                [line.card_model() for line in self._lines]
+            )
+
+        def redraw(self) -> None:
+            """Hand ``model`` to the page once it has loaded."""
+            if getattr(self, "_page_ready", False):
+                self._web.page().runJavaScript(lines_draw_script(self.model()))
+
+        def pressed(self, method: str, field_id: Any) -> bool:
+            """Answer a dot press the page reports, and redraw; False for any other press."""
+            if method != dot_surface.METHOD:
+                return False
+            for line in self._lines:
+                if line.press_dot(field_id):
+                    self.redraw()
+                    return True
+            return False
+
+        def _on_load_finished(self, ok: bool) -> None:
+            self._page_ready = bool(ok)
+            if not ok:
+                logger.warning("React lines panel page failed to load")
+                return
+            self.redraw()
