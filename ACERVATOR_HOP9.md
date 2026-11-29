@@ -492,7 +492,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   The Live tick, a new bot's first buy read, the Paper tick and the Simulator
   walk each store that state, and
   the panel draws it for the selected bot alone
-  (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`).
+  (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`). Row 15
+  is built: the header splits its width into three even parts, the title, the
+  Timing row and the Bot selector with its arrows, in every panel of both
+  builds; each Timing message has short words for the row and full words for
+  its tooltip, and text wider than its part wraps instead of being cut
+  (`src/gui/widgets/header_parts.py, in HeaderParts`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
