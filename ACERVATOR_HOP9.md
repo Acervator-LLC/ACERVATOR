@@ -521,7 +521,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   by his #1440 ruling. Its wallet check counts the trading fee, and the holds
   that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).
   Row 3, the hold named on the bot's row, is not built.
-- **#1859, + New Fleet. Rows 2 and 3 are built.** A Preset holds one value for
+- **#1859, + New Fleet. Rows 1 to 5 and 8 are built.** A Preset holds one value for
   each of 58 bot settings and the sector its bots trade in, and the store saves
   and reads it by name in its own file under the state root
   (`src/trading/bot_presets.py, in PresetStore`). Ekthelius's Prototyping
@@ -532,7 +532,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   lots and tranches as none
   (`src/trading/bot_container.py, in saved_record_sizes`). While such a record
   stays in the fleet file, the sibling dollar sum reads none.
-  Nothing on screen reads a Preset yet; rows 1 and 4 to 7 are not built.
+  "+Fleet" sits right of "+Bot" in its size, sheet and sector colour in both
+  builds, and opens the fleet menu: Base Currency, Target Balance, Preset, the
+  "Show targeted assets" box and the asset matrix, which leaves out each asset a
+  fleet bot trades while the box is off
+  (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel`). Create runs
+  each checked market through the wizard's checks, one market read of the venue
+  and `_create_from_config`, names each refusal in the menu, and saves the fleet
+  once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
 - **#1865, the Live tab's tab bar and launch layout. Rows 1 to 6, 8 and 10 are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
