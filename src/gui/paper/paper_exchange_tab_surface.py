@@ -1,7 +1,7 @@
 """One Paper venue page's view model, forked from ``exchange_tab_surface``.
 
 ``build_view_model`` is Live's ``exchange_tab_surface.build_view_model`` under
-``METHOD``, with Privacy Mode kept where Live draws it, the news-ticker fields
+``METHOD``, with Privacy Mode kept at the header row's left end, the news-ticker fields
 not carried, and the data-pool text and timer not carried, ``DATA_POOL_ROW_TEXT``
 holding the row at Live's height. ``screen`` builds the venue's
 ``ExchangeTabModel`` with no news factory and no pool reader, and ``drive``
@@ -72,7 +72,7 @@ def build_view_model(model: live.ExchangeTabModel) -> dict:
         "privacy_focus_policy": live.PRIVACY_FOCUS_POLICY,
         "privacy_focusable": live.PRIVACY_FOCUSABLE,
         "header_stretch": model.header_stretch,
-        "add_bot_label": live.ADD_BOT_LABEL,
+        "add_bot_label": live.NEW_BOT_LABEL,
         "add_bot_tooltip": live.ADD_BOT_TOOLTIP,
         "add_bot_accent": live.ADD_BOT_ACCENT,
         "new_bot_asks": list(model.new_bot_asks),
