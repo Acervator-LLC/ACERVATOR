@@ -3,10 +3,10 @@
 ``PaperTradingTab`` is ``TradingTabMixin._build_trading_tab`` from
 ``src/gui/main_tabs/trading_tab.py`` as a widget of its own: the exchange layer
 stack, the forked ``PaperIndicatorVotingPanel``, and the Activity Log and API
-Interaction Log spools, in Live's four splitters at Live's sizes; the corner
-Live gives ``＋ Add Crypto Exchange`` holds ``tab_surface.corner_buttons`` —
-Add Exchange, Import Live Fleet and Start Paper Run at Live's corner-button
-width — and the Get Started card holds the same three, each reaching
+Interaction Log spools, in Live's four splitters at Live's sizes; each layer's
+corner holds ``tab_surface.corner_buttons`` — Add Exchange, Import Live Fleet
+and Start Paper Run, each at least ``ADD_BUTTON_MIN_WIDTH_PX`` wide — and the
+Get Started card holds the same three, each reaching
 ``_way_in``. Add Exchange reads its text, its tooltip and whether it can act
 from ``asset_class_surface`` over the active asset class, ``set_asset_class``
 relabels it through ``_retitle_add_exchange``, and its press seats a venue of
@@ -592,8 +592,8 @@ class PaperTradingTab(QWidget):
             page_layout.setContentsMargins(0, 0, 0, 0)
 
             tab_w = QTabWidget()
-            # The corner Live gives its add button holds Add Exchange and the
-            # two ways in, each seat read from tab_surface.corner_buttons.
+            # The layer's corner holds Add Exchange and the two ways in, each
+            # seat read from tab_surface.corner_buttons.
             corner = QWidget()
             corner_row = QHBoxLayout(corner)
             corner_row.setContentsMargins(0, 0, 0, 0)

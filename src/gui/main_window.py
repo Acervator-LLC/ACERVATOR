@@ -161,10 +161,10 @@ CONNECTION_WANTED_FORMAT = (
 FLEET_SEQUENCE_TOPIC = "bot_manager.start_all_progress"
 
 #: What the status log carries when no configured venue serves the active class,
-#: so New Bot never opens a wizard with an empty venue list.
+#: so +Bot never opens a wizard with an empty venue list.
 NO_MATCHING_VENUE_LOG = (
     "No configured venue serves this asset class. "
-    "Add one from this class's Add Exchange button first."
+    "Add one from this class's +Exchange button first."
 )
 
 
@@ -204,6 +204,7 @@ try:
     from .main_tabs.history_tab import HistoryTabMixin
     from .main_tabs.market_inspector_tab import MarketInspectorTabMixin
     from .main_tabs.paper_trader_tab import PaperTraderTabMixin
+    from .main_tabs.privacy_slot import PrivacySlotMixin
     from .main_tabs.retired_tabs import RetiredTabsMixin
     from .main_tabs.simulator_tab import SimulatorTabMixin
     from .main_tabs.system_status_tab import SystemStatusTabMixin
@@ -309,6 +310,7 @@ if _HAS_QT:
         HistoryTabMixin,
         MarketInspectorTabMixin,
         PaperTraderTabMixin,
+        PrivacySlotMixin,
         RetiredTabsMixin,
         SimulatorTabMixin,
         SystemStatusTabMixin,
@@ -514,6 +516,7 @@ if _HAS_QT:
             self._main_tabs.tabBar().tabMoved.connect(self._on_main_tab_moved)
 
             main_layout.addWidget(self._main_tabs, 1)
+            self._build_privacy_slot()
             self._apply_asset_class()
 
         def _add_inactive_tabs(self) -> None:
@@ -571,6 +574,7 @@ if _HAS_QT:
                     tab_name_exc,
                 )
                 return
+            self._show_privacy_slot(tab_name)
             isolated_tabs = set(ISOLATED_TABS)
             container = getattr(self, "_header_strip_container", None)
             if container is not None:
@@ -1117,7 +1121,11 @@ if _HAS_QT:
                 ]
 
         def refresh_all_privacy_widgets(self) -> None:
-            """Call every privacy refresh hook on the cards, tabs and panels."""
+            """Call every privacy refresh hook on the slot button, cards, tabs and panels."""
+            try:
+                self._restyle_privacy_slot()
+            except Exception as slot_exc:
+                logger.debug("privacy slot restyle failed: %s", slot_exc)
             try:
                 if (
                     hasattr(self, "_spendable_widget")
@@ -1137,8 +1145,8 @@ if _HAS_QT:
                     logger.debug("stat card privacy refresh failed: %s", card_exc)
             try:
                 for tab in getattr(self, "_exchange_tabs", {}).values():
-                    if hasattr(tab, "_refresh_privacy_mode_btn_style"):
-                        tab._refresh_privacy_mode_btn_style()
+                    if hasattr(tab, "refresh_privacy_dots"):
+                        tab.refresh_privacy_dots()
                     try:
                         if self._bot_manager and hasattr(tab, "exchange_id"):
                             tab.update_bots(self._venue_statuses(tab.exchange_id))
@@ -1870,6 +1878,7 @@ if _HAS_QT:
 
         def add_exchange_tab(self, exchange_id: str, display_name: str) -> None:
             """Seat one exchange tab on every layer the sector map serves it under."""
+            from .main_tabs.settings_dialog_surface import LIVE_EXCHANGE_ROW_ROUTE
             from .variant_surface import EXCHANGE, surface_class
 
             layers = getattr(self, "_class_layers", None) or {}
@@ -1914,6 +1923,10 @@ if _HAS_QT:
                     on_bot_fire=self._on_bot_fire,
                     status_log=self._status_log,
                     on_bot_selected=self._on_bot_row_selected,
+                    asset_class=name,
+                    on_add_exchange=partial(
+                        self._add_exchange, LIVE_EXCHANGE_ROW_ROUTE
+                    ),
                 )
                 set_description(
                     target_widget,
@@ -5172,7 +5185,7 @@ if _HAS_QT:
             The React wizard draws the market list from the payload alone, so the
             rows the local recording holds for the active asset class are passed
             in; the Qt wizard fetches its own and ignores them. Both are handed
-            the sector, so each opens on the layer New Bot was pressed on.
+            the sector, so each opens on the layer +Bot was pressed on.
             """
             import inspect
 
@@ -5210,7 +5223,7 @@ if _HAS_QT:
             _log.record(
                 exchange=exchange_id or "app",
                 action="BOT_WIZARD_OPEN",
-                reason="User clicked +New Bot",
+                reason="User clicked +Bot",
                 result="Opening wizard...",
                 level="info",
                 data_usage="Wizard will fetch available markets from exchange API for asset selection",

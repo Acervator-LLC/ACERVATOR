@@ -25,7 +25,6 @@ from ..widgets.status_log import StatusLog
 from .main_window_surface import LIVE_TAB, NARROWEST_TAB_SPAN_PX
 from .settings_dialog_surface import (
     GET_STARTED_ROUTE,
-    LIVE_CORNER_ROUTE,
     REACT_LIVE_ROUTE,
 )
 from .trading_tab_surface import (
@@ -231,12 +230,6 @@ class TradingTabMixin:
             page_layout.setContentsMargins(0, 0, 0, 0)
 
             tab_w = QTabWidget()
-            add_btn = QPushButton(acs.add_exchange_label(asset_class))
-            add_btn.setMinimumWidth(140)
-            set_description(add_btn, acs.add_exchange_tooltip(asset_class))
-            add_btn.clicked.connect(lambda: self._add_exchange(LIVE_CORNER_ROUTE))
-            self._add_exchange_buttons.append(add_btn)
-            tab_w.setCornerWidget(add_btn)
 
             # Empty state placeholder
             placeholder = QWidget()

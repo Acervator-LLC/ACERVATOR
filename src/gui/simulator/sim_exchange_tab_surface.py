@@ -111,7 +111,7 @@ def build_view_model(
         "active_mode": active_mode,
         "mode_buttons": mode_buttons(active_mode),
         "header_stretch": model.header_stretch,
-        "add_bot_label": live.ADD_BOT_LABEL,
+        "add_bot_label": live.NEW_BOT_LABEL,
         "add_bot_tooltip": live.ADD_BOT_TOOLTIP,
         "add_bot_accent": live.ADD_BOT_ACCENT,
         "new_bot_asks": list(model.new_bot_asks),

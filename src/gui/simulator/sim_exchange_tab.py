@@ -1,9 +1,9 @@
 """One per-exchange tab holding the Simulator's Scrumming and Extractor bot tables.
 
 A fork of ``src/gui/widgets/exchange_tab.py`` ``ExchangeTab`` under the
-Simulator's name. The header row holds the three mode buttons where Live draws
-Privacy Mode and the news line, then ``+ New Bot`` where Live draws it; the
-data-pool row keeps Live's height and holds nothing. A mode button's press
+Simulator's name. The header row holds the three mode buttons at its left end,
+a stretch, then ``+ New Bot`` at its right end; the data-pool row keeps Live's
+height and holds nothing. A mode button's press
 reaches ``on_mode``, the tab's ``set_mode``; the tab holds the run mode and
 calls ``show_mode`` on every seated page, which writes
 ``sim_exchange_tab_surface.mode_style`` on each button, Live's Privacy-Mode
@@ -79,8 +79,8 @@ if _HAS_QT:
             # Not displayed here; the QTabWidget tab label carries the name.
             self._exchange_name = exchange_name
             header = QHBoxLayout()
-            # The mode buttons sit where Live draws Privacy Mode and the news
-            # line; a press reaches on_mode, and show_mode draws the sheets.
+            # The mode buttons sit at the row's left end; a press reaches
+            # on_mode, and show_mode draws the sheets.
             self._mode_buttons: dict[str, QPushButton] = {}
             for mode_key in MODES:
                 mode_btn = QPushButton(MODE_TEXT[mode_key])

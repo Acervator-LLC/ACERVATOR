@@ -178,6 +178,13 @@ _HOST_SOURCE = """(function (global) {
     return global.acervatorTabBar.setWidths(widths || []);
   };
 
+  global.acervatorMainWindowSetPrivacy = function (model) {
+    model.onPress = function () {
+      report({ privacy: true });
+    };
+    return global.acervatorMainWindow.setPrivacy(model);
+  };
+
   global.acervatorMainWindowSelect = function (name) {
     global.acervatorTabBar.select(name);
     return global.acervatorTabBar.selected();
@@ -279,6 +286,55 @@ def select_script(label: Optional[str]) -> str:
     )
 
 
+def css_style(sheet: str) -> dict:
+    """The base block of the Qt ``sheet`` as React style keys, so the bar page paints its colours."""
+    body = sheet.split("{", 1)[-1].split("}", 1)[0]
+    found: dict = {}
+    for one in body.split(";"):
+        name, _, value = one.partition(":")
+        words = name.strip().split("-")
+        if words[0] and value.strip():
+            found[words[0] + "".join(word.title() for word in words[1:])] = (
+                value.strip()
+            )
+    return found
+
+
+def privacy_slot_view(
+    masked: bool, shown: bool, span: Optional[tuple], bar_right_x: Optional[int]
+) -> dict:
+    """The Privacy Mode button the bar page draws: its words, colours, width and right margin.
+
+    ``span`` is the window x range the button covers, and ``bar_right_x`` the bar's own right edge.
+    """
+    from .main_tabs.exchange_tab_surface import (
+        PRIVACY_SLOT_TOOLTIP,
+        privacy_slot_label,
+        privacy_style,
+    )
+
+    placed = span is not None and bar_right_x is not None
+    left, right = span if span is not None else (0, 0)
+    return {
+        "shown": bool(shown and placed),
+        "label": privacy_slot_label(masked),
+        "title": PRIVACY_SLOT_TOOLTIP,
+        "masked": bool(masked),
+        "style": css_style(privacy_style(masked)),
+        "width_px": max(0, int(right) - int(left)),
+        "margin_right_px": max(0, int(bar_right_x or 0) - int(right)) if placed else 0,
+    }
+
+
+def privacy_script(view: dict) -> str:
+    """The one JS statement that hands the bar page its Privacy Mode button."""
+    return (
+        "window.acervatorMainWindowSetPrivacy("
+        + json.dumps(view, ensure_ascii=True)
+        + ");"
+    )
+
+
 #: The JS expression that reads back the labels the browser drew, in order.
 LABELS_JS = "window.acervatorMainWindowLabels()"
 
@@ -318,6 +374,10 @@ if _HAS_WEBENGINE:
             self._web: Any = None
             self._page_ready = False
             self._tab_edge_x: Optional[int] = None
+            self._privacy_press: Any = None
+            self._privacy_masked = False
+            self._privacy_shown = False
+            self._privacy_span: Optional[tuple] = None
             self._layout = QVBoxLayout(self)
             self._layout.setContentsMargins(0, 0, 0, 0)
             self._layout.setSpacing(0)
@@ -441,6 +501,46 @@ if _HAS_WEBENGINE:
             left = self.mapTo(self.window(), QPoint(0, 0)).x()
             return tab_widths(self._tab_edge_x - left, len(self.shown_labels()))
 
+        def set_privacy_press(self, press: Any) -> None:
+            """Run ``press`` at each press of the bar page's Privacy Mode button."""
+            self._privacy_press = press
+
+        def set_privacy_masked(self, masked: bool) -> None:
+            """Draw the Privacy Mode button for ``masked``."""
+            self._privacy_masked = bool(masked)
+            self._push_privacy()
+
+        def privacy_label(self) -> str:
+            """The words ``privacy_view`` hands the Privacy Mode button."""
+            return str(self.privacy_view()["label"])
+
+        def set_privacy_shown(self, shown: bool) -> None:
+            """Show or hide the Privacy Mode button at the bar's right end."""
+            self._privacy_shown = bool(shown)
+            self._push_privacy()
+
+        def set_privacy_slot(self, left_x: int, right_x: int) -> None:
+            """Put the Privacy Mode button from ``left_x`` to ``right_x``, in window pixels."""
+            self._privacy_span = (int(left_x), int(right_x))
+            self._push_privacy()
+
+        def privacy_view(self) -> dict:
+            """``privacy_slot_view`` for the held state, measured against the bar's right edge."""
+            right = None
+            if self._web is not None:
+                right = self._web.mapTo(self.window(), QPoint(self._web.width(), 0)).x()
+            return privacy_slot_view(
+                self._privacy_masked, self._privacy_shown, self._privacy_span, right
+            )
+
+        def resizeEvent(self, event) -> None:
+            """Move the Privacy Mode button with the bar's new right edge."""
+            super().resizeEvent(event)
+            self._push_privacy()
+
+        def _push_privacy(self) -> None:
+            self._run(privacy_script(self.privacy_view()))
+
         @property
         def page_ready(self) -> bool:
             """True once ``_on_load_finished`` has seen a successful load."""
@@ -469,7 +569,7 @@ if _HAS_WEBENGINE:
             self._layout.insertWidget(0, self._web)
 
         def run_action(self, payload: str) -> None:
-            """Apply one press the bar reported: a tab, or a dropped tab.
+            """Apply one press the bar reported: a tab, a dropped tab, or Privacy Mode.
 
             A press on a tab ``isTabEnabled`` refuses, or a drag of one, changes nothing.
             """
@@ -477,6 +577,10 @@ if _HAS_WEBENGINE:
                 request = json.loads(payload)
             except ValueError:
                 logger.warning("The tab bar sent an action that is not JSON")
+                return
+            if request.get("privacy"):
+                if callable(self._privacy_press):
+                    self._privacy_press()
                 return
             name = request.get("tab")
             if name is not None:
@@ -521,3 +625,4 @@ if _HAS_WEBENGINE:
                 logger.warning("The React main window tab bar failed to load")
                 return
             self._push_tabs()
+            self._push_privacy()

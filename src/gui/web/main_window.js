@@ -12,14 +12,20 @@
 // draggable buttons and is told the index a tab was dropped on. A name in
 // `inactive` draws a button marked `aria-disabled` that no press selects or drags.
 // A number in `widths` sets the button at that position to that many pixels.
+// `setPrivacy` hands the bar the Privacy Mode button the Qt window places at
+// the row's right end; the Electron shell hands it none.
 
 "use strict";
 
 (function (global) {
   var TAB_ATTRIBUTE = "data-tab";
   var SELECTED_ATTRIBUTE = "data-selected";
+  var PART_ATTRIBUTE = "data-part";
   var SELECTED_ARIA = "aria-selected";
   var DISABLED_ARIA = "aria-disabled";
+  var PRESSED_ARIA = "aria-pressed";
+  var PRIVACY_PART = "privacy-button";
+  var PRIVACY_KEY = "privacy";
   var OUT_OF_TAB_ORDER = -1;
   var DRAG_TYPE = "text/plain";
   var SUFFIX = "_tab";
@@ -28,11 +34,14 @@
   var FUNCTION_KIND = "function";
   var STRING_KIND = "string";
   var NUMBER_KIND = "number";
+  var OBJECT_KIND = "object";
   var PX = "px";
   var NO_FLEX = "none";
+  var AUTO = "auto";
 
   var roots = [];
   var dragging = null;
+  var privacy = null;
 
   function label(name) {
     var text = String(name);
@@ -103,6 +112,36 @@
     return element("button", made, props.text);
   }
 
+  // The colours come from the window's payload; the width and the right margin
+  // hold the button under the Market Sector square, which the window measures.
+  function PrivacyButton(props) {
+    var model = props.model;
+    var style = {};
+    var given = model.style && typeof model.style === OBJECT_KIND ? model.style : {};
+    Object.keys(given).forEach(function (name) {
+      style[name] = given[name];
+    });
+    style.flex = NO_FLEX;
+    style.marginLeft = AUTO;
+    style.marginRight = String(model.margin_right_px) + PX;
+    style.width = String(model.width_px) + PX;
+    var made = {
+      type: "button",
+      style: style,
+      title: model.title,
+      "aria-label": model.label,
+      tabIndex: OUT_OF_TAB_ORDER,
+      onClick: function () {
+        if (typeof model.onPress === FUNCTION_KIND) {
+          model.onPress();
+        }
+      }
+    };
+    made[PART_ATTRIBUTE] = PRIVACY_PART;
+    made[PRESSED_ARIA] = model.masked ? "true" : "false";
+    return element("button", made, model.label);
+  }
+
   function textFor(name, given) {
     return given && typeof given[name] === "string" ? given[name] : label(name);
   }
@@ -131,6 +170,9 @@
         })
       );
     }
+    if (privacy !== null && privacy.shown === true) {
+      made.push(element(PrivacyButton, { key: PRIVACY_KEY, model: privacy }));
+    }
     return element(global.React.Fragment, null, made);
   }
 
@@ -138,12 +180,12 @@
     var found;
     roots.forEach(function (pair) {
       if (pair.node === target) {
-        found = pair.root;
+        found = pair;
       }
     });
     if (found === undefined) {
-      found = global.ReactDOM.createRoot(target);
-      roots.push({ node: target, root: found });
+      found = { node: target, root: global.ReactDOM.createRoot(target), model: {} };
+      roots.push(found);
     }
     return found;
   }
@@ -152,14 +194,10 @@
     return null;
   }
 
-  // flushSync so the buttons are on the page when this returns.
-  function renderTabBar(target, model) {
-    if (!target) {
-      return null;
-    }
-    var root = rootFor(target);
+  function draw(pair) {
+    var model = pair.model;
     global.ReactDOM.flushSync(function () {
-      root.render(
+      pair.root.render(
         element(TabBar, {
           names: Array.isArray(model.names) ? model.names : [],
           labels: model.labels,
@@ -173,7 +211,24 @@
         })
       );
     });
+  }
+
+  // flushSync so the buttons are on the page when this returns.
+  function renderTabBar(target, model) {
+    if (!target) {
+      return null;
+    }
+    var pair = rootFor(target);
+    pair.model = model;
+    draw(pair);
     return target;
+  }
+
+  // The Privacy Mode button every drawn bar carries from now on, or none for null.
+  function setPrivacy(model) {
+    privacy = model && typeof model === OBJECT_KIND ? model : null;
+    roots.forEach(draw);
+    return privacy;
   }
 
   function forget() {
@@ -190,7 +245,9 @@
     label: label,
     TabBar: TabBar,
     TabButton: TabButton,
+    PrivacyButton: PrivacyButton,
     renderTabBar: renderTabBar,
+    setPrivacy: setPrivacy,
     forget: forget
   };
 })(window);

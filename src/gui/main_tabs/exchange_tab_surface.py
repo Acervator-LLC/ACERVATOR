@@ -1,8 +1,8 @@
 """exchange_tab_surface.py -- one per-exchange screen and everything on it.
 
 Describes the screen the operator sees for one exchange. It holds a
-Privacy Mode button that hides or shows every masked value at once, a
-news strip, a "+ New Bot" button, a data-pool freshness line, two bot
+news strip, the "+Exchange" and "+Bot" buttons in its sector's colour, a
+data-pool freshness line, two bot
 tables with a heading each, and a command bar of five buttons: Start,
 Pause, Stop, Restart and Delete. Four of the five take an all-bots form
 from ``FLEET_COMMANDS`` while SHIFT is held, and reach ``on_fleet_cmd``.
@@ -47,6 +47,17 @@ PRIVACY_TOOLTIP = (
     "Masks every registered field at once, for screen sharing. Each field's own "
     "dot still works when this is OFF."
 )
+#: The shorter words the main tab row's slot draws, which fit the sector square's width in the button's own type.
+PRIVACY_SLOT_LABEL_ON = "Privacy: On"
+PRIVACY_SLOT_LABEL_OFF = "Privacy: Off"
+PRIVACY_SLOT_TOOLTIP = f"Privacy Mode. {PRIVACY_TOOLTIP}"
+
+
+def privacy_slot_label(all_masked: bool) -> str:
+    """The words on the slot's Privacy Mode button for one register state."""
+    return PRIVACY_SLOT_LABEL_ON if all_masked else PRIVACY_SLOT_LABEL_OFF
+
+
 PRIVACY_STYLE_ON = (
     "QPushButton { "
     f"  background-color: {ds.STATE_ENGAGED_DIM}; color: {ds.TEXT_MAX}; "
@@ -61,6 +72,10 @@ PRIVACY_STYLE_OFF = (
     f"  border: 1px solid {ds.TEXT_PLACEHOLDER}; border-radius: 4px; "
     "}"
 )
+PRIVACY_UNREAD_LOG = (
+    "the mask register could not be read (%s: %s); Privacy Mode reads OFF, the "
+    "declared reading for an unreachable register"
+)
 PRIVACY_FOCUS_POLICY = "NoFocus"
 # NoFocus is a word with no meaning outside Qt, so PRIVACY_FOCUSABLE answers it.
 PRIVACY_FOCUSABLE = False
@@ -69,9 +84,18 @@ NEWS_TICKER_STRETCH = 1
 NEWS_TICKER_FAILED_LOG = "news ticker failed to initialise: %s"
 NEWS_TICKER_MODULE = "crypto_news_ticker"
 
-ADD_BOT_LABEL = "+ New Bot"
+ADD_EXCHANGE_LABEL = "+Exchange"
+ADD_BOT_LABEL = "+Bot"
+ADD_FLEET_LABEL = "+Fleet"
+#: The add-bot words the Paper and Sim venue pages draw.
+NEW_BOT_LABEL = "+ New Bot"
 ADD_BOT_TOOLTIP = "Opens the Bot Wizard on this venue, which builds one new bot."
 ADD_BOT_ACCENT = True
+#: The sheet ``add_button_style`` fills with one sector's ``CLASS_ACCENTS`` colour.
+ADD_BUTTON_STYLE_FORMAT = (
+    "QPushButton {{ background-color: {fill}; color: {text}; border: none; "
+    "font-weight: bold; }} QPushButton:hover {{ color: {hover}; }}"
+)
 BOT_WIZARD_MODULE = "bot_wizard"
 BOT_WIZARD_STRETCH = 1
 
@@ -297,11 +321,13 @@ PULL_RATE_PARAM = "pull_rate"
 COMMAND_PARAM = "command"
 SHIFT_PARAM = "shift_held"
 NEW_BOT_PARAM = "new_bot"
+ADD_EXCHANGE_PARAM = "add_exchange"
 CLOSE_BOT_WIZARD_PARAM = "close_bot_wizard"
 PRIVACY_PARAM = "privacy"
 
 ACTIONS = {
     "privacy_clicked": "on_global_privacy_clicked",
+    "add_exchange_clicked": "on_add_exchange_clicked",
     "add_bot_clicked": "on_new_bot_clicked",
     "bot_wizard_closed": "close_bot_wizard",
     "pull_rate_timeout": "update_pull_rate_label",
@@ -330,6 +356,7 @@ BOT_OPENED = "bot.opened"
 SIBLING_CLEARED = "sibling.cleared"
 SCRUM_BOT_HELD = "scrum.held"
 NEW_BOT_ASKED = "bot.new"
+ADD_EXCHANGE_ASKED = "exchange.add"
 BOT_WIZARD_CLOSED = "wizard.closed"
 PRIVACY_FLIPPED = "privacy.flipped"
 PRIVACY_UNREADABLE = "privacy.unreadable"
@@ -402,6 +429,29 @@ def privacy_label(all_masked: bool) -> str:
 def privacy_style(all_masked: bool) -> str:
     """The colours on the Privacy Mode button for one register state."""
     return PRIVACY_STYLE_ON if all_masked else PRIVACY_STYLE_OFF
+
+
+def all_fields_masked() -> bool:
+    """True while the privacy register masks every field it knows, False when it cannot be read."""
+    try:
+        registry = get_privacy_mask_registry()
+        return all(
+            registry.is_masked(field_id) for field_id in registry.known_field_ids()
+        )
+    except Exception as exc:
+        logger.warning(PRIVACY_UNREAD_LOG, type(exc).__name__, exc)
+        return False
+
+
+def add_button_style(asset_class: Any) -> str:
+    """The "+Exchange", "+Bot" and "+Fleet" sheet, filled with ``asset_class``'s ``CLASS_ACCENTS`` colour."""
+    from .asset_class_surface import accent
+
+    return ADD_BUTTON_STYLE_FORMAT.format(
+        fill=accent(asset_class),
+        text=ds.SURFACE_0,
+        hover=ds.TEXT_MAX,
+    )
 
 
 def hit_rate_pct(hits: float, fetches: float) -> float:
@@ -486,7 +536,7 @@ def access_offer_words(exchange_name: str, bot_ids: Any) -> str:
 
 
 def pull_rate_text(summary: dict) -> str:
-    """The data-pool line under the "+ New Bot" button, for one pool report."""
+    """The data-pool line under the venue row, for one pool report."""
     tick = summary["ticker_slots"]
     ohlcv = summary["ohlcv_slots"]
     bal = summary.get("balance_slots", NO_SLOTS)
@@ -730,9 +780,16 @@ class ExchangeTabModel:
         window_refresh=None,
         on_fleet_cmd=None,
         rate_reader=None,
+        asset_class=None,
+        on_add_exchange=None,
     ) -> None:
+        from .asset_class_surface import normalise
+
         self.exchange_id = exchange_id
         self.exchange_name = exchange_name
+        self.asset_class = normalise(asset_class)
+        self.on_add_exchange = on_add_exchange
+        self.add_exchange_asks: list = []
         self.on_new_bot = on_new_bot
         self.on_bot_clicked = on_bot_clicked
         self.on_bot_cmd = on_bot_cmd
@@ -769,11 +826,7 @@ class ExchangeTabModel:
         self.calls.append([TAB_BUILT, exchange_id])
 
     def build_news_ticker(self) -> None:
-        """Put the news strip between the Privacy button and "+ New Bot".
-
-        A strip that cannot be built leaves plain space in its place, so
-        the two buttons keep their positions.
-        """
+        """Put the news strip ahead of ``ADD_EXCHANGE_LABEL`` and ``ADD_BOT_LABEL``, or plain space when it cannot be built."""
         if self.news_ticker_factory is None:
             self.header_stretch = True
             self.calls.append([HEADER_STRETCH_ADDED])
@@ -801,6 +854,14 @@ class ExchangeTabModel:
         self.new_bot_asks.append(self.exchange_id)
         self.calls.append([NEW_BOT_ASKED, self.exchange_id])
         self.bot_wizard = self.on_new_bot(self.exchange_id)
+
+    def on_add_exchange_clicked(self) -> None:
+        """Ask the window, through ``on_add_exchange``, to add a venue of ``asset_class``."""
+        if not self.on_add_exchange:
+            return
+        self.add_exchange_asks.append(self.asset_class)
+        self.calls.append([ADD_EXCHANGE_ASKED, self.asset_class])
+        self.on_add_exchange()
 
     def close_bot_wizard(self) -> None:
         """Drop the wizard, so the screen keeps no space for it."""
@@ -1116,14 +1177,8 @@ class ExchangeTabModel:
             self.calls.append([WINDOW_UNREACHABLE])
 
     def refresh_privacy_mode_btn_style(self) -> None:
-        """Rewrite the Privacy Mode button from the register's own answer."""
-        try:
-            registry = get_privacy_mask_registry()
-            all_masked = all(
-                registry.is_masked(field_id) for field_id in registry.known_field_ids()
-            )
-        except Exception:
-            all_masked = False
+        """Rewrite the Privacy Mode button from ``all_fields_masked``."""
+        all_masked = all_fields_masked()
         self.privacy_label_text = privacy_label(all_masked)
         self.privacy_style_sheet = privacy_style(all_masked)
         self.calls.append([PRIVACY_RESTYLED, all_masked])
@@ -1225,6 +1280,8 @@ def table_view(table: HostedTableModel) -> dict:
 
 def build_view_model(model: ExchangeTabModel) -> dict:
     """Return the whole surface state as one serialisable dict."""
+    from .asset_class_surface import add_exchange_enabled, add_exchange_tooltip
+
     return {
         "method": METHOD,
         "accessible_name": ACCESSIBLE_NAME,
@@ -1245,6 +1302,13 @@ def build_view_model(model: ExchangeTabModel) -> dict:
         "news_ticker_built": model.news_ticker is not None,
         "news_ticker_started": model.news_ticker_started,
         "header_stretch": model.header_stretch,
+        "asset_class": model.asset_class,
+        "add_button_style": add_button_style(model.asset_class),
+        "add_exchange_label": ADD_EXCHANGE_LABEL,
+        "add_exchange_tooltip": add_exchange_tooltip(model.asset_class),
+        "add_exchange_enabled": add_exchange_enabled(model.asset_class),
+        "add_exchange_asks": list(model.add_exchange_asks),
+        "add_exchange_param": ADD_EXCHANGE_PARAM,
         "add_bot_label": ADD_BOT_LABEL,
         "add_bot_tooltip": ADD_BOT_TOOLTIP,
         "add_bot_accent": ADD_BOT_ACCENT,
@@ -1372,6 +1436,8 @@ def drive(model: ExchangeTabModel, params: dict) -> dict:
         model.cmd(params[COMMAND_PARAM], bool(params.get(SHIFT_PARAM, False)))
     if params.get(NEW_BOT_PARAM, False):
         model.on_new_bot_clicked()
+    if params.get(ADD_EXCHANGE_PARAM, False):
+        model.on_add_exchange_clicked()
     if params.get(CLOSE_BOT_WIZARD_PARAM, False):
         model.close_bot_wizard()
     if params.get(PRIVACY_PARAM, False):
