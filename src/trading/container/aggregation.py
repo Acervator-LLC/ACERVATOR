@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from typing import Any, Optional
 
 from ...exchange.idempotency import get_idempotency_layer
@@ -24,6 +25,13 @@ from .config import (
 )
 
 logger = logging.getLogger("acervator.bot")
+
+
+def local_day_start_s(now_s: float) -> float:
+    """Unix seconds of 00:00 on ``now_s``'s date, in the time zone ``time.localtime`` reads from the system clock."""
+    held = time.localtime(now_s)
+    return time.mktime((held.tm_year, held.tm_mon, held.tm_mday, 0, 0, 0, 0, 0, -1))
+
 
 #: The published total every bot's ``accrued_growth_usd`` feeds.
 ACCRUED_TOTAL = "total_accrued_usd"
@@ -87,6 +95,7 @@ STATS_TOTALS = tuple(
         + (
             "total_realised_pnl",
             "total_trades",
+            "trades_today",
             "total_errors_lifetime",
             "total_realized_exchange",
             "total_unrealized_exchange",
@@ -765,6 +774,48 @@ class FleetAggregationMixin:
         if state == BotState.ERROR:
             carry["errored"] += 1
 
+    @staticmethod
+    def _bot_trades_today(
+        bot: Any, day_start_s: float, totals: FleetTotals
+    ) -> Optional[int]:
+        """``bot.trades_since(day_start_s)`` admitted by ``totals``; None after marking ``trades_today``."""
+        reader = getattr(bot, "trades_since", None)
+        if not callable(reader):
+            return 0
+        try:
+            counted = reader(day_start_s)
+        except (AttributeError, TypeError, ValueError) as exc:
+            totals.unreadable.add("trades_today")
+            logger.warning(
+                "Fleet totals: bot %s's orders since 00:00 could not be counted "
+                "(%s: %s). Trades Per Day is marked unreadable.",
+                getattr(bot, "bot_id", "?"),
+                type(exc).__name__,
+                exc,
+            )
+            return None
+        return totals.count(counted, "trades_today")
+
+    def newest_fill(self) -> tuple:
+        """The newest ``stats.last_trade_time`` any bot in ``_bots`` holds and that bot's
+        asset class, or ``(None, "")`` while no bot holds a fill."""
+        newest: Optional[float] = None
+        holder: Any = None
+        for bot in list(self._bots.values()):
+            try:
+                stamped = as_finite_float(getattr(bot.stats, "last_trade_time", None))
+            except AttributeError:
+                continue
+            if (
+                stamped is not None
+                and stamped > 0
+                and (newest is None or stamped > newest)
+            ):
+                newest, holder = stamped, bot
+        if holder is None:
+            return (None, "")
+        return (newest, holder._asset_class(holder.config.symbol))
+
     def _add_bot_stats(
         self, bot: Any, stats: Any, totals: FleetTotals, carry: dict
     ) -> None:
@@ -793,6 +844,9 @@ class FleetAggregationMixin:
         trades = totals.count(getattr(stats, "total_trades", 0), "total_trades")
         if trades is not None:
             carry["trades"] += trades
+        today = self._bot_trades_today(bot, carry["day_start_s"], totals)
+        if today is not None:
+            carry["trades_today"] += today
         errors = totals.count(
             getattr(stats, "total_errors", 0), "total_errors_lifetime"
         )
@@ -861,6 +915,8 @@ class FleetAggregationMixin:
         carry: dict = {
             "pnl": 0.0,
             "trades": 0,
+            "trades_today": 0,
+            "day_start_s": local_day_start_s(time.time()),
             "running": 0,
             "errored": 0,
             "scrummed": 0.0,
@@ -907,6 +963,7 @@ class FleetAggregationMixin:
 
         ammo = fleet_ammo(carry["ammo_readings"])
         total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
+        last_trade_time, last_trade_class = self.newest_fill()
         unreadable_totals = sorted(totals.unreadable)
         self._log_unreadable_totals(unreadable_totals)
         return {
@@ -947,6 +1004,10 @@ class FleetAggregationMixin:
             "bots_scrum_territory": ammo["bots_scrum_territory"],
             "bots_fold_territory": ammo["bots_fold_territory"],
             "total_trades": total_trades,
+            # The header strip's Trades segment draws these three beside TOTAL TRADES.
+            "trades_today": carry["trades_today"],
+            "last_trade_time": last_trade_time,
+            "last_trade_class": last_trade_class,
             # Falls back to the platform-run accumulator when the YTD sum
             # is zero, so a fresh install is not blank.
             "total_scrummed_usd": round(

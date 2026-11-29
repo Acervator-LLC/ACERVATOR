@@ -44,7 +44,8 @@ class YtdTally:
     """
 
     seen_ids: set
-    order_keys: set
+    # Each counted order key to its first fill's unix seconds.
+    order_keys: dict
     usd: list
     order_units: dict
     quote_to_usd: float
@@ -80,6 +81,7 @@ class ReconciliationEngineMixin:
     _get_ticker: Callable[..., Any]
     _main_lots: list[dict]
     _order_asked_units: Callable[..., float]
+    _order_first_fill_s: dict
     _quote_to_usd: float
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_fee: Callable[..., None]
@@ -444,7 +446,7 @@ class ReconciliationEngineMixin:
 
     @staticmethod
     def _ytd_fill_row(trade: Any, fill_key: Any, order_key: tuple) -> tuple:
-        """One fill as the walk accounts it: its keys and the venue's own amount, price and side.
+        """One fill as the walk accounts it: its keys and the venue's own amount, price, side and time.
 
         The venue's figures are carried unconverted, so a replayed row and a
         freshly read one reach ``_ytd_tally_fill`` in the same form and a row
@@ -456,13 +458,14 @@ class ReconciliationEngineMixin:
             getattr(trade, "amount", 0),
             getattr(trade, "price", 0),
             getattr(trade, "side", None),
+            getattr(trade, "timestamp", 0),
         )
 
     def _ytd_tally_fill(
         self,
         row: tuple,
         seen_ids: set,
-        order_keys: set,
+        order_keys: dict,
         scrum_fold_usd: list,
         quote_to_usd: float,
         order_units: Optional[dict] = None,
@@ -471,18 +474,25 @@ class ReconciliationEngineMixin:
 
         A fill key already in ``seen_ids`` is the same fill read twice and
         changes nothing. Otherwise the fill joins ``seen_ids``, its order key
-        joins ``order_keys``, its amount joins that key in ``order_units``, and
-        ``amount * price * quote_to_usd`` is added to
+        joins ``order_keys`` holding the earliest fill time read for it (0.0 for
+        a time that is not a finite number), its amount joins that key in
+        ``order_units``, and ``amount * price * quote_to_usd`` is added to
         index 0 of ``scrum_fold_usd`` for a sale and index 1 for a buy. A
         replayed row and a freshly read one take this one path, so the dollar
         figures depend on the order of the fills and not on which windows were
         read this walk.
         """
-        _fill_key, _order_key, _amount, _price, _side = row
+        _fill_key, _order_key, _amount, _price, _side, _time = row
         if _fill_key in seen_ids:
             return False
         seen_ids.add(_fill_key)
-        order_keys.add(_order_key)
+        try:
+            _at = float(_time or 0.0)
+        except (TypeError, ValueError):
+            _at = 0.0
+        if not math.isfinite(_at):
+            _at = 0.0
+        order_keys[_order_key] = min(order_keys.get(_order_key, _at), _at)
         try:
             _usd = float(_amount or 0) * float(_price or 0) * quote_to_usd
             if order_units is not None:
@@ -635,7 +645,7 @@ class ReconciliationEngineMixin:
         _replayed, _cursor = self._ytd_resume_point(_now)
         _read_from = _cursor
         _seen_ids: set = set()
-        _order_keys: set = set()
+        _order_keys: dict = {}
         _every_window_whole = True
         _requests = 0
         _scrum_fold_usd = [0.0, 0.0]
@@ -749,6 +759,7 @@ class ReconciliationEngineMixin:
             self.stats.ytd_scrummed_usd = YTD_USD_NO_READING
             self.stats.ytd_folded_usd = YTD_USD_NO_READING
             self._ytd_tally = None
+            self._order_first_fill_s = {}
             return None
         self.stats.exchange_trade_count = _order_count
         self.stats.exchange_fill_count = _fill_count
@@ -1265,6 +1276,11 @@ class ReconciliationEngineMixin:
         self._join_fill_history(fill, order_id, filled)
         self._join_open_order(order_id, fill.side.lower(), fill.symbol, rests)
 
+    def _order_first_fills(self) -> dict:
+        """``_ytd_tally.order_keys`` once a whole walk has landed, else ``_order_first_fill_s``."""
+        tally = self._ytd_tally
+        return self._order_first_fill_s if tally is None else tally.order_keys
+
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
         """Tally the part of ``fill`` ``_ytd_tally`` lacks, and write that tally's trade
         count and YTD dollars.
@@ -1277,7 +1293,7 @@ class ReconciliationEngineMixin:
         units = unread_units(fill.amount, filled, tally.order_units.get(order_key, 0.0))
         if units > FILL_DUST_UNITS:
             self._ytd_tally_fill(
-                (fill_key, order_key, units, fill.price, fill.side),
+                (fill_key, order_key, units, fill.price, fill.side, time.time()),
                 tally.seen_ids,
                 tally.order_keys,
                 tally.usd,
