@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any, Optional
 
 from ...core.privacy_mask_registry import (
@@ -9,6 +10,7 @@ from ...core.privacy_mask_registry import (
     get_privacy_mask_registry,
     mask_or,
 )
+from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.config import (
     CASH_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
@@ -24,7 +26,7 @@ from ...trading.target_bands import (
 )
 
 from .. import design_system as ds
-from ..color_alpha import css_colours
+from ..color_alpha import css_colours, rgba
 from . import (
     asset_class_surface,
     class_filter_surface,
@@ -39,6 +41,49 @@ EMPTY_TEXT = _ABSENT_TEXT
 MONEY_PREFIX = "$"
 MONEY_FORMAT = ",.2f"
 COUNT_FORMAT = "str"
+
+#: The format a ``COUNTER_CARDS`` entry names to draw ``timer_text`` of its figure.
+TIMER_FORMAT = "timer"
+
+
+def timer_text(last_s: Any, now_s: Any = None) -> str:
+    """Whole hours, minutes and seconds from ``last_s`` to ``now_s``, or ``EMPTY_TEXT`` with no fill on record.
+
+    A ``now_s`` of None reads ``time.time``.
+    """
+    held = as_finite_float(last_s)
+    if held is None or held <= 0:
+        return EMPTY_TEXT
+    now = time.time() if now_s is None else float(now_s)
+    elapsed = max(int(now - held), 0)
+    hours, within = divmod(elapsed, SECONDS_PER_MINUTE * MINUTES_PER_HOUR)
+    minutes, seconds = divmod(within, SECONDS_PER_MINUTE)
+    return f"{hours}:{minutes:02d}:{seconds:02d}"
+
+
+def timer_skin(sector: Any) -> str:
+    """The Trading Timer figure's flash: ``asset_class_surface.accent`` of ``sector`` on its pressed button's tint."""
+    tint = asset_class_surface.accent(sector)
+    shade = rgba(tint, asset_class_surface.CHECKED_TINT_ALPHA)
+    return f"color: {tint}; background: {shade};"
+
+
+def timer_cell(last_s: Any, sector: Any, now_s: Any = None, seen_s: Any = None) -> dict:
+    """The Trading Timer's ``text``, its flash ``skin``, and the newest fill time ``seen`` after this draw.
+
+    ``skin`` is ``timer_skin`` only while ``last_s`` is newer than ``seen_s``,
+    and a ``seen_s`` of None is a first draw, which never flashes.
+    """
+    held = as_finite_float(last_s)
+    shown = held if held is not None and held > 0 else 0.0
+    seen = as_finite_float(seen_s)
+    newer = seen is not None and shown > seen
+    return {
+        "text": timer_text(last_s, now_s),
+        "skin": timer_skin(sector) if newer else "",
+        "seen": shown if seen is None else max(shown, seen),
+    }
+
 
 #: ``CASH_CURRENCIES`` as the SPENDABLE caption's hover text names them.
 CASH_CURRENCY_NAMES = " and ".join(CASH_CURRENCIES)
@@ -419,6 +464,17 @@ TRADES_TOOLTIP = (
     "Orders filled for every bot this year, one per order. A bot the exchange "
     "has not fully answered counts nothing."
 )
+TRADES_TODAY_TOOLTIP = (
+    "Orders filled for every bot since 00:00 on this computer's clock, in its "
+    "own time zone, one per order."
+)
+TIMER_TOOLTIP = (
+    "Time since the newest verified fill on any venue, counting each second. "
+    "It flashes in the colour of that fill's Market Sector."
+)
+
+#: The ``COUNTER_CARDS`` key of the Trading Timer line, which ``timer_cell`` draws each tick.
+TIMER_KEY = "trading_timer"
 BOTS_TOOLTIP = "Bots currently in RUNNING state (actively trading)."
 ERRORS_TOOLTIP = "Errors across all bots since the last reset."
 ERRORS_CLICK_TOOLTIP = "Press to open the Error Log, where Reset clears them."
@@ -468,8 +524,19 @@ COUNTER_CARDS = (
         "format": MONEY_FORMAT,
     },
     {
+        "key": "trades_today",
+        "label": "TRADES PER DAY",
+        "initial_text": "0",
+        "tooltip": TRADES_TODAY_TOOLTIP,
+        "field_id": "counter.trades",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "trades_today",
+        "format": COUNT_FORMAT,
+    },
+    {
         "key": "trades",
-        "label": "TRADES",
+        "label": "TOTAL TRADES",
         "initial_text": "0",
         "tooltip": TRADES_TOOLTIP,
         "field_id": "counter.trades",
@@ -477,6 +544,17 @@ COUNTER_CARDS = (
         "cursor": "arrow",
         "source_key": "total_trades",
         "format": COUNT_FORMAT,
+    },
+    {
+        "key": TIMER_KEY,
+        "label": "TRADING TIMER",
+        "initial_text": EMPTY_TEXT,
+        "tooltip": TIMER_TOOLTIP,
+        "field_id": "counter.trades",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "last_trade_time",
+        "format": TIMER_FORMAT,
     },
     {
         "key": "bots",
@@ -508,7 +586,7 @@ COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ()},
     {"key": "cycles", "lines": ()},
-    {"key": "trades", "lines": ("trades",)},
+    {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
 )
@@ -955,14 +1033,16 @@ def exchange_count_text(value: Any) -> str:
     return count_text(value)
 
 
-def card_text(card: dict, raw: Any) -> str:
-    """Render one ``COUNTER_CARDS`` entry's value by the format it declares.
+def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
+    """Render one ``COUNTER_CARDS`` entry's value by the format it declares, ``now_s`` reaching ``timer_text``.
 
     Both renderers of the counter cards call this, so the Qt window and the
     React page cannot read one card by two rules.
     """
     if card["format"] == COUNT_FORMAT:
         return count_text(raw)
+    if card["format"] == TIMER_FORMAT:
+        return timer_text(raw, now_s)
     return money_text(raw)
 
 
@@ -1153,8 +1233,8 @@ def counter_amount(stats: Optional[dict], card: dict) -> Any:
     return aggregate_amount(stats, card["source_key"])
 
 
-def counter_cells(stats: Optional[dict]) -> dict:
-    """Every counter card's rendered value for one aggregate snapshot.
+def counter_cells(stats: Optional[dict], now_s: Any = None) -> dict:
+    """Every counter card's rendered value for one aggregate snapshot, timed at ``now_s``.
 
     Each ``COUNTER_CARDS`` entry is read through ``counter_amount`` and
     rendered on its own pass through ``card_text``, so one unreadable figure
@@ -1162,7 +1242,7 @@ def counter_cells(stats: Optional[dict]) -> dict:
     """
     return {
         card["key"]: mask_or(
-            card_text(card, counter_amount(stats, card)),
+            card_text(card, counter_amount(stats, card), now_s),
             card["field_id"],
         )
         for card in COUNTER_CARDS
@@ -1308,6 +1388,13 @@ def strip_visible(tab_name: Any) -> bool:
     return tab_name not in ISOLATED_TABS
 
 
+#: How often the Trading Timer counts up, one second.
+TIMER_TICK_MS = 1000
+
+#: The ``header.strip`` request field naming the newest fill time the page last drew.
+SEEN_PARAM = "seen_trade_time"
+
+
 def build_view_model(
     stats: Optional[dict] = None,
     exchange_count: int = 0,
@@ -1315,6 +1402,7 @@ def build_view_model(
     tab_name: Any = None,
     profits: Optional[dict] = None,
     statuses: Any = None,
+    seen_trade_time: Any = None,
 ) -> dict:
     """Return the whole strip state as one serialisable dict.
 
@@ -1327,7 +1415,14 @@ def build_view_model(
         profits_payload(stats, exchange_count, statuses) if profits is None else profits
     )
     cells = kpi_cells(payload)
-    values = counter_cells(stats)
+    now = time.time()
+    values = counter_cells(stats, now)
+    timer = timer_cell(
+        aggregate_amount(stats, "last_trade_time"),
+        aggregate_amount(stats, "last_trade_class"),
+        now,
+        seen_trade_time,
+    )
     strip = {
         "central_layout": CENTRAL_LAYOUT,
         "top_row": TOP_ROW,
@@ -1358,6 +1453,7 @@ def build_view_model(
             {
                 **card,
                 "text": values[card["key"]],
+                "value_skin": timer["skin"] if card["key"] == TIMER_KEY else "",
                 "dot": privacy_dot(card["field_id"]),
             }
             for card in COUNTER_CARDS
@@ -1369,6 +1465,11 @@ def build_view_model(
         "grid": panel_grid(),
         "mode_button": mode_card(mode),
         "actions": dict(ACTIONS),
+        "tick": {
+            "interval_ms": TIMER_TICK_MS,
+            "param": SEEN_PARAM,
+            "seen": timer["seen"],
+        },
     }
     return css_colours(strip)
 
@@ -1380,6 +1481,7 @@ def view_model(params: dict) -> dict:
         exchange_count=int(params.get(EXCHANGE_COUNT_PARAM) or 0),
         mode=params.get(MODE_PARAM, DEFAULT_MODE),
         tab_name=params.get("tab_name"),
+        seen_trade_time=params.get(SEEN_PARAM),
         profits=params.get("profits"),
         statuses=params.get(STATUSES_PARAM),
     )

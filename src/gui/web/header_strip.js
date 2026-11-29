@@ -24,6 +24,17 @@
   var MODE_BUTTON = "mode_button";
   var ACTIONS = "actions";
 
+  // How often the page asks METHOD again, the field it names the newest fill
+  // it drew in, and that fill's time, as the surface's `tick` block carries them.
+  var TICK = "tick";
+  var TICK_INTERVAL = "interval_ms";
+  var TICK_PARAM = "param";
+  var TICK_SEEN = "seen";
+
+  // A counter's flash skin, and the line request field it reaches the panel in.
+  var VALUE_SKIN = "value_skin";
+  var CARD_VALUE_SKIN_PARAM = "value_skin";
+
   var DECLARED_FIELDS = [
     ACTIONS,
     CARD_LABEL_PROPERTY,
@@ -39,6 +50,7 @@
     ISOLATED_TABS,
     MODE_BUTTON,
     SPENDABLE,
+    TICK,
     TOP_ROW,
     TOP_ROW_ORDER,
     VISIBLE,
@@ -218,6 +230,8 @@
   var loadFault = null;
   var asked = null;
   var roots = [];
+  var ticking = null;
+  var ticked = null;
 
   function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -1468,6 +1482,7 @@
     }
     asked[CARD_TOOLTIP_PARAM] = text(card[TOOLTIP]);
     asked[MONEY_PARAM] = card[FORMAT] === MONEY_FORMAT;
+    asked[CARD_VALUE_SKIN_PARAM] = typeof card[VALUE_SKIN] === "string" ? card[VALUE_SKIN] : EMPTY;
     return asked;
   }
 
@@ -1518,6 +1533,57 @@
     );
   }
 
+  // The METHOD request one tick sends: the held model's wing, and the newest
+  // fill time it drew under the field its `tick` block names.
+  function tickRequest(model) {
+    var tick = objectField(model, TICK);
+    var button = objectField(model, MODE_BUTTON);
+    var asked = {};
+    if (text(button[MODE_PARAM_FIELD]) !== undefined && text(button[MODE]) !== undefined) {
+      asked[text(button[MODE_PARAM_FIELD])] = text(button[MODE]);
+    }
+    if (text(tick[TICK_PARAM]) !== undefined) {
+      asked[text(tick[TICK_PARAM])] = tick[TICK_SEEN];
+    }
+    return asked;
+  }
+
+  // Asks METHOD once more from the model last drawn, and draws the counters
+  // panel again into every host, so the Trading Timer counts up and flashes
+  // from the surface's own figures.
+  function tickOnce() {
+    var reachable =
+      Boolean(global.acervator) && typeof global.acervator.call === "function";
+    if (!isPlainObject(ticked) || !reachable) {
+      return Promise.resolve(null);
+    }
+    return global.acervator.call(METHOD, tickRequest(ticked)).then(function (model) {
+      if (!isPlainObject(model)) {
+        return null;
+      }
+      setHeader(model);
+      ticked = model;
+      roots.forEach(function (pair) {
+        mountCounterPanel(pair.node, model);
+      });
+      return model;
+    });
+  }
+
+  // Holds `model` as the one the next tick asks from, and starts one tickOnce
+  // interval per page, at the `tick` block's interval.
+  function startTick(model) {
+    if (isPlainObject(model)) {
+      ticked = model;
+    }
+    var interval = Number(objectField(model, TICK)[TICK_INTERVAL]) || 0;
+    if (ticking !== null || interval <= 0 || typeof global.setInterval !== "function") {
+      return ticking;
+    }
+    ticking = global.setInterval(tickOnce, interval);
+    return ticking;
+  }
+
   function renderStrip(target, model) {
     var payload = model;
     if (!isPlainObject(payload)) {
@@ -1525,6 +1591,7 @@
     }
     var shown = draw(target, element(Strip, { model: payload }));
     mountChildren(target, payload);
+    startTick(payload);
     return shown;
   }
 
@@ -1541,6 +1608,11 @@
     headerFaults = [];
     loadFault = null;
     asked = null;
+    if (ticking !== null && typeof global.clearInterval === "function") {
+      global.clearInterval(ticking);
+    }
+    ticking = null;
+    ticked = null;
   }
 
   // The shell draws this strip by its module name; the host reads that name
@@ -1609,6 +1681,8 @@
     mountChildren: mountChildren,
     lineRequest: lineRequest,
     segmentRequest: segmentRequest,
+    tickRequest: tickRequest,
+    tick: tickOnce,
     modePressed: modePressed,
     redraw: redraw,
     forget: forget

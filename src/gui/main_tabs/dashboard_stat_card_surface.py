@@ -31,6 +31,9 @@ METHOD = "dashboard_stat_card.state"
 #: The request field naming each segment of the grey counters panel.
 SEGMENTS_PARAM = "segments"
 
+#: The line request field carrying its figure's flash skin, empty while it draws plain.
+VALUE_SKIN_PARAM = "value_skin"
+
 DEFAULT_VALUE = "---"
 EMPTY_TEXT = ""
 
@@ -218,7 +221,14 @@ class StatCardModel:
         self.is_clickable: bool = False
         self.cursor: str = DEFAULT_CURSOR
         self.clicks: int = 0
-        self.calls: list = []
+        self.value_skin: str = EMPTY_TEXT
+        from collections import deque
+
+        self.calls: deque = deque(maxlen=len(CALL_NAMES))
+
+    def set_value_skin(self, skin: Any) -> None:
+        """Hold ``skin`` as the figure's colour and ground, or the plain ``VALUE_STYLE`` while it is empty."""
+        self.value_skin = built_text(skin, "value skin")
 
     def set_value(self, value: Any) -> None:
         """Render one amount, through the mask when a dot is attached."""
@@ -369,7 +379,11 @@ def line_view(model: StatCardModel, money: Any = True) -> dict:
         },
         "value": {
             "text": model.value_text,
-            "style_sheet": VALUE_STYLE,
+            "style_sheet": (
+                f"{model.value_skin} {header.VALUE_FONT}"
+                if model.value_skin
+                else VALUE_STYLE
+            ),
             "property": VALUE_PROPERTY,
             "default_text": DEFAULT_VALUE,
         },
@@ -393,23 +407,29 @@ def segment_view(segment: dict) -> dict:
 
 
 def build_segments_view_model(segments: Any) -> dict:
-    """The grey panel as one serialisable dict: its frame, ``panel_grid`` and one ``segment_view`` per segment."""
+    """The grey panel as one serialisable dict: its frame, ``panel_grid`` and one ``segment_view`` per segment.
+
+    ``css_colours`` writes each figure skin's Qt alpha byte as the share a browser reads.
+    """
+    from ..color_alpha import css_colours
+
     return {
         "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
         "grid": header.panel_grid(),
         "separator": header.SEPARATOR,
-        "segments": [segment_view(one) for one in segments],
+        "segments": css_colours([segment_view(one) for one in segments]),
         "method": METHOD,
     }
 
 
 def line_model(asked: Any) -> StatCardModel:
-    """One line from a request's ``label``, ``value``, ``field_id`` and ``tooltip``."""
+    """One line from a request's ``label``, ``value``, ``field_id``, ``tooltip`` and ``VALUE_SKIN_PARAM``."""
     held = asked if isinstance(asked, dict) else {}
     line = StatCardModel(held.get("label"), held.get("value", DEFAULT_VALUE))
     if held.get("field_id") is not None:
         line.attach_privacy_dot(held["field_id"])
     line.tooltip = built_text(held.get("tooltip"), "tooltip")
+    line.set_value_skin(held.get(VALUE_SKIN_PARAM))
     return line
 
 

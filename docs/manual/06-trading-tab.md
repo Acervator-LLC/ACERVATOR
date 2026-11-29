@@ -548,7 +548,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO, which reads the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO, which reads the active class, and EXCH, which reads the active layer.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -560,7 +560,9 @@ Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._re
 | AMMO | Whole-dollar distance from target. Green when more bots sit above target, red when more sit below. `src/gui/main_tabs/header_strip_surface.py, in sector_ammo` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
-| TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
+| TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
+| TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
+| TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
@@ -583,7 +585,7 @@ COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ()},
     {"key": "cycles", "lines": ()},
-    {"key": "trades", "lines": ("trades",)},
+    {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
 )
@@ -609,6 +611,22 @@ Every caption draws on one line, at 10 pixels and weight 600. Every figure draws
 
 ```python
 MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+```
+
+The Trades segment holds TRADES PER DAY, TOTAL TRADES and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES PER DAY counts the orders whose first fill is at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
+
+`src/gui/main_tabs/header_strip_surface.py, in timer_cell`
+
+```python
+held = as_finite_float(last_s)
+shown = held if held is not None and held > 0 else 0.0
+seen = as_finite_float(seen_s)
+newer = seen is not None and shown > seen
+return {
+    "text": timer_text(last_s, now_s),
+    "skin": timer_skin(sector) if newer else "",
+    "seen": shown if seen is None else max(shown, seen),
+}
 ```
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.

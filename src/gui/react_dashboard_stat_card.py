@@ -356,6 +356,11 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._model.set_value(value)
             self._segment.redraw()
 
+        def set_value_skin(self, skin: str) -> None:
+            """Write ``skin`` into ``_model`` as the figure's colour and ground, and redraw the page."""
+            self._model.set_value_skin(skin)
+            self._segment.redraw()
+
         def attach_privacy_dot(self, field_id: str) -> Any:
             """Mask this line under ``field_id``, through the one dot its segment holds."""
             self._model.attach_privacy_dot(field_id)

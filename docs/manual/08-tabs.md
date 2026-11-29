@@ -184,6 +184,10 @@ Bots and Errors follow. Both panels share seven rows of equal height, and every
 privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
 
+The Trades segment holds three lines: Trades Per Day, Total Trades and Trading
+Timer. Its one privacy dot masks all three, and the timer counts up each second
+from the newest verified fill.
+
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
 ```python

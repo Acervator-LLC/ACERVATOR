@@ -309,6 +309,10 @@ if _HAS_QT:
             self._raw_value = str(value)
             self.draw()
 
+        def set_value_skin(self, skin: str) -> None:
+            """Paint the figure in ``skin``, or in ``ds.PRIMARY`` while ``skin`` is empty."""
+            self._value.set_skin(skin or f"color: {ds.PRIMARY};")
+
         def attach_privacy_dot(self, field_id: str) -> "PrivacyDot":
             """Mask the figure under ``field_id``, through the one dot its segment holds."""
             self._field_id = field_id
