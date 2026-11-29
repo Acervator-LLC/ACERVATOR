@@ -574,6 +574,8 @@ class ScrummingBot(
         self._last_trade_side: Optional[str] = None
         self._first_buy_made: bool = False
         self._first_buy_held_exit: str = ""
+        self._first_buy_hold_exit: str = ""
+        self._first_buy_hold_at_entry: bool = False
 
         self._hyst_armed_fold_side: bool = False
         self._hyst_armed_scrum_side: bool = False
@@ -3297,12 +3299,14 @@ class ScrummingBot(
                 current_value,
                 _cartridge_pct,
             )
+            self._keep_first_buy_hold(_entry_exit, at_entry=True)
             if _entry_exit:
                 if ticker.last > 0 and _entry_exit != ENTRY_NO_FILL_EXIT:
                     self.stats.position_value = current_value
                 self._emit_gate_decision_at_quiet_tick(_entry_exit)
             return
 
+        self._leave_first_buy_entry()
         self.stats.position_value = current_value
 
         try:
