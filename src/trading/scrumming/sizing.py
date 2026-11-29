@@ -835,7 +835,7 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # does not publish.
     (CLASS_STOCKS, "tastytrade"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "tastytrade"): SESSION_CONTINUOUS,
-    # webull holds six rows and every one is the venue's own published hours.
+    # webull holds two rows and both are the venue's own published hours.
     # An equity order carries a required ``support_trading_session`` whose own
     # enum holds three words -- "NIGHT: Only supports night trading. ALL:
     # Include extended trading hours. CORE: Only support regular trading hours"
@@ -849,19 +849,14 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # the stocks it marks, and ``session_unit_rule`` already answers whole
     # shares outside regular hours for every US equity session.
     # crypto is continuous: "Crypto trading is available 24 hours a day, 7 days
-    # a week." The four futures sectors are continuous too, and here the venue
-    # states it in words that fit: "Futures markets are open virtually 24 hours
-    # a day, 6 days a week", and its own served table reads 18:00 to 17:00 ET on
-    # all 22 contracts. One stop interrupts crypto and it is a maintenance
-    # window and not a session: "A daily maintenance window occurs from 4:55 PM
-    # to 5:10 PM ET".
+    # a week." One stop interrupts crypto and it is a maintenance window and not
+    # a session: "A daily maintenance window occurs from 4:55 PM to 5:10 PM ET".
+    # The four futures sectors hold no row. The venue's own futures page reads
+    # "Futures markets are open virtually 24 hours a day, 6 days a week" and
+    # "each product has its own specific trading hours", which is neither word.
     (CLASS_STOCKS, "webull"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "webull"): SESSION_CONTINUOUS,
-    (CLASS_COMMODITIES, "webull"): SESSION_CONTINUOUS,
-    (CLASS_FOREX, "webull"): SESSION_CONTINUOUS,
-    (CLASS_INDICES, "webull"): SESSION_CONTINUOUS,
-    (CLASS_FUTURES_PERPS, "webull"): SESSION_CONTINUOUS,
-    # etrade holds six rows and every one is the venue's own published hours.
+    # etrade holds four rows and every one is the venue's own published hours.
     # Four sectors reach an order as a listed security and carry the US equity
     # session, whose extended windows its own Disclosure Library names: "the
     # Pre-Market Session (Monday through Friday 4:00 a.m. to 9:30 a.m. ET), the
@@ -883,17 +878,15 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # Twenty-two fund shares do trade a continuous session and
     # ``etrade_connector.OVERNIGHT_SYMBOLS`` holds them, which the recording
     # carries per market ahead of this row.
-    # forex and futures_perps are continuous: both sectors' products are
-    # contracts on its own futures table, and that page states the hours itself
+    # forex and futures_perps hold no row: both sectors' products are contracts
+    # on its own futures table, and that page states hours that fit neither word
     # -- "all other futures markets are available through the E*TRADE platform
     # nearly 24 hours a day, six days a week (Sunday 5 p.m. CT to Friday 4 p.m.
-    # CT)" -- with its own CME Equity Index contracts named as trading 24/6.
+    # CT)" -- with hours set per contract.
     (CLASS_STOCKS, "etrade"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "etrade"): SESSION_US_EQUITY,
     (CLASS_COMMODITIES, "etrade"): SESSION_US_EQUITY,
     (CLASS_INDICES, "etrade"): SESSION_US_EQUITY,
-    (CLASS_FOREX, "etrade"): SESSION_CONTINUOUS,
-    (CLASS_FUTURES_PERPS, "etrade"): SESSION_CONTINUOUS,
     # Fidelity publishes three different sets of hours and only one of them
     # matches a word ``SESSIONS_DECLARED`` holds, so it holds two rows and two
     # sectors hold none. stocks and indices are ``SESSION_US_EQUITY`` and both
@@ -1566,21 +1559,173 @@ def spend_leaving_held_usd(spend_usd: float, left_usd: float, fee_pct: float) ->
     return min(spend_usd, max(0.0, left_usd) / (1.0 + fee_pct / 100.0))
 
 
-def outside_session(session: Optional[str], moment_s: Any) -> bool:
-    """True only where ``session`` names a session taking no order at
-    ``moment_s``, epoch seconds; an unpublished session holds nothing."""
+@dataclass(frozen=True)
+class SessionWindow:
+    """One dated contract's trading window off its own product record, epoch
+    seconds: open from ``opens_s`` to ``closes_s``, closed from
+    ``paused_from_s`` to ``paused_until_s``."""
+
+    opens_s: float
+    closes_s: float
+    paused_from_s: Optional[float] = None
+    paused_until_s: Optional[float] = None
+
+
+def session_moment(moment_s: Any) -> Optional[float]:
+    """``moment_s`` as epoch seconds, and None for anything but a finite int or
+    float."""
+    if type(moment_s) not in (int, float):
+        return None
+    held = float(moment_s)
+    if not math.isfinite(held):
+        return None
+    return held
+
+
+def session_window(
+    opens_s: Any,
+    closes_s: Any,
+    paused_from_s: Any = None,
+    paused_until_s: Any = None,
+) -> Optional[SessionWindow]:
+    """The ``SessionWindow`` from ``opens_s`` to ``closes_s``, and None unless
+    ``session_moment`` reads both and ``opens_s`` comes first.
+
+    A pause outside the window is dropped, a pause covering one end moves that
+    end, and a pause covering both leaves no window.
+    """
+    opens, closes = session_moment(opens_s), session_moment(closes_s)
+    if opens is None or closes is None or opens >= closes:
+        return None
+    start, end = session_moment(paused_from_s), session_moment(paused_until_s)
+    if start is None or end is None or start >= end:
+        return SessionWindow(opens, closes)
+    if end <= opens or start >= closes:
+        return SessionWindow(opens, closes)
+    if start <= opens and end >= closes:
+        return None
+    if start <= opens:
+        return SessionWindow(end, closes)
+    if end >= closes:
+        return SessionWindow(opens, start)
+    return SessionWindow(opens, closes, start, end)
+
+
+def _window_paused(window: SessionWindow, moment: float) -> bool:
+    """True while ``moment`` sits inside ``window``'s pause."""
+    start, end = window.paused_from_s, window.paused_until_s
+    return start is not None and end is not None and start <= moment < end
+
+
+def _window_open(window: SessionWindow, moment: float) -> bool:
+    """True while ``moment`` sits inside ``window`` and outside its pause."""
+    if not window.opens_s <= moment < window.closes_s:
+        return False
+    return not _window_paused(window, moment)
+
+
+def _window_next_open(window: SessionWindow, moment: float) -> Optional[float]:
+    """The moment ``window`` next opens after ``moment``, and None where the
+    record names no later open."""
+    if moment < window.opens_s:
+        return window.opens_s
+    if _window_paused(window, moment):
+        return window.paused_until_s
+    return None
+
+
+def _window_next_close(window: SessionWindow, moment: float) -> Optional[float]:
+    """The moment ``window`` next closes after ``moment``, and None once it has
+    closed."""
+    if moment >= window.closes_s:
+        return None
+    start = window.paused_from_s
+    if start is not None and moment < start:
+        return start
+    return window.closes_s
+
+
+def session_open(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[bool]:
+    """Whether a market on ``session`` is open at ``moment_s``, epoch seconds,
+    with ``window`` answering first where given.
+
+    ``SESSION_CONTINUOUS`` is open at every moment, ``SESSION_US_EQUITY`` reads
+    ``accepts_order``, and None answers any other session and a moment
+    ``session_moment`` refuses.
+    """
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_open(window, moment)
+    if session == SESSION_CONTINUOUS:
+        return True
     if session != SESSION_US_EQUITY:
-        return False
-    if type(moment_s) not in (int, float) or not math.isfinite(float(moment_s)):
-        return False
+        return None
     try:
-        return not accepts_order(float(moment_s))
+        return accepts_order(moment)
     except (OSError, OverflowError, ValueError):
-        return False
+        return None
 
 
-# ``MarketSession`` decides this and not ``outside_session``: a venue takes a
-# whole-unit order in windows where ``accepts_order`` refuses an order.
+def session_next_open(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[float]:
+    """The epoch second a market on ``session`` next opens after ``moment_s``,
+    with ``window`` answering first where given.
+
+    ``SESSION_US_EQUITY`` reads ``market_hours.next_regular_open``, and None
+    answers ``SESSION_CONTINUOUS``, every other session and a refused moment.
+    """
+    from ...stocks.market_hours import next_regular_open
+
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_next_open(window, moment)
+    if session != SESSION_US_EQUITY:
+        return None
+    try:
+        return next_regular_open(moment)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def session_next_close(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[float]:
+    """The epoch second a market on ``session`` next closes after ``moment_s``,
+    with ``window`` answering first where given.
+
+    ``SESSION_US_EQUITY`` reads ``market_hours.next_regular_close``, and None
+    answers ``SESSION_CONTINUOUS``, every other session and a refused moment.
+    """
+    from ...stocks.market_hours import next_regular_close
+
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_next_close(window, moment)
+    if session != SESSION_US_EQUITY:
+        return None
+    try:
+        return next_regular_close(moment)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def outside_session(session: Optional[str], moment_s: Any) -> bool:
+    """True only where ``session`` is ``SESSION_US_EQUITY`` and ``session_open``
+    reads it closed at ``moment_s``; every other session holds nothing."""
+    return session == SESSION_US_EQUITY and session_open(session, moment_s) is False
+
+
+# ``MarketSession`` decides this and not ``session_open``: a venue takes a
+# whole-unit order in the pre-market and after-hours windows ``session_at`` names.
 def session_unit_rule(session: Optional[str], moment_s: Any) -> Optional[str]:
     """``WHOLE_UNITS`` while ``session`` takes a whole unit alone at
     ``moment_s``, epoch seconds, and None at every other moment.
@@ -1590,10 +1735,11 @@ def session_unit_rule(session: Optional[str], moment_s: Any) -> Optional[str]:
     """
     if session != SESSION_US_EQUITY:
         return None
-    if type(moment_s) not in (int, float) or not math.isfinite(float(moment_s)):
+    moment = session_moment(moment_s)
+    if moment is None:
         return None
     try:
-        regular = session_at(float(moment_s)) == MarketSession.REGULAR
+        regular = session_at(moment) == MarketSession.REGULAR
     except (OSError, OverflowError, ValueError):
         return None
     return None if regular else WHOLE_UNITS
@@ -3958,6 +4104,7 @@ __all__ = [
     "SESSION_CONTINUOUS",
     "SESSION_REFUSES_SHAPES_FORMAT",
     "SESSION_US_EQUITY",
+    "SessionWindow",
     "SETTLEMENT_DAY_SECONDS",
     "SETTLE_LEG",
     "SHAPE_CASH_AMOUNT",
@@ -4042,9 +4189,14 @@ __all__ = [
     "sector_variant",
     "scrumming_interval_usd",
     "session_for",
+    "session_moment",
+    "session_next_close",
+    "session_next_open",
+    "session_open",
     "session_size_shapes",
     "session_order_types",
     "session_unit_rule",
+    "session_window",
     "settle_fold_plan",
     "shape_unit_rule",
     "shapes_named",

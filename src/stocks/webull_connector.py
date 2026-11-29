@@ -783,19 +783,21 @@ def asset_order_types(asset: Any) -> Optional[str]:
 
 def asset_session(asset: Any) -> Optional[str]:
     """``SESSION_US_EQUITY`` for an equity record, ``SESSION_CONTINUOUS`` for a
-    crypto record and for a contract record, and None where ``asset_sector``
+    crypto record, and None for a contract record and where ``asset_sector``
     names no sector.
 
     The venue answers all three itself: a US equity order carries a
     ``support_trading_session``, "Crypto trading is available 24 hours a day, 7
-    days a week", and "Futures markets are open virtually 24 hours a day, 6 days
-    a week".
+    days a week", and a contract keeps "its own specific trading hours".
     """
     if asset_sector(asset) is None:
         return None
-    if instrument_word(asset) == "EQUITY":
+    word = instrument_word(asset)
+    if word == "EQUITY":
         return SESSION_US_EQUITY
-    return SESSION_CONTINUOUS
+    if word == "CRYPTO":
+        return SESSION_CONTINUOUS
+    return None
 
 
 def asset_rules(asset: Any) -> MarketRules:
