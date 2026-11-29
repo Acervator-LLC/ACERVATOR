@@ -1765,7 +1765,7 @@ _GEOMETRY_CALIBRATION_GOOD = "2ffe9682"
 
 #: The squash merge on `current` carrying the reference header row in `src` and
 #: `harness_fixtures`, which every clone reaches.
-_GEOMETRY_REFERENCE_COMMIT = "60bab216d2a35908ae041f304cc2e15b6450e7bb"
+_GEOMETRY_REFERENCE_COMMIT = "fd78b9f8b91e657516f9797e216025a7fdd03d0a"
 
 #: The scripts the React header page loads, in load order.
 _HEADER_ROW_ASSETS: tuple[str, ...] = (
