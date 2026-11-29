@@ -30,7 +30,7 @@ from ..otd_math import (
     DistanceSettingUnreadable,
     fold_rebuy_factor_from_pct,
 )
-from ..stack_math import LADDER_STOPPED, rung_is_pending, rung_open_units
+from ..stack_math import LADDER_STOPPED, rung_is_pending
 from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
@@ -53,7 +53,6 @@ from .sizing import (
     ENTRY_BUY,
     EVENT_ID_KEY,
     EXCESS_SALE,
-    FRACTIONAL_UNITS,
     SIDE_BUY,
     WHOLE_UNITS,
     cartridge_reached,
@@ -68,7 +67,6 @@ from .sizing import (
     repeated_fold_decision,
     tranche_short_at_fill,
     routed_share_pct,
-    scrum_units,
     spend_leaving_held_usd,
     target_delta_usd,
     tranche_rebuy_price,
@@ -110,37 +108,6 @@ ENTRY_NO_FILL_EXIT = "initial-entry(no-fill)"
 
 #: The ``_first_buy_line_is_new`` key of a ``_first_buy_read`` that cleared.
 FIRST_BUY_CLEARED = "first-buy(cleared)"
-
-
-def resting_rungs(rungs: Any) -> list[dict]:
-    """The records of ``rungs`` that ``rung_is_pending`` admits."""
-    return [
-        rung for rung in rungs or () if isinstance(rung, dict) and rung_is_pending(rung)
-    ]
-
-
-def rung_units(rungs: list[dict]) -> float:
-    """Summed ``rung_open_units`` of ``rungs``, the units their venue orders still rest."""
-    return math.fsum(rung_open_units(rung) for rung in rungs)
-
-
-def rung_floor_units(rules: Any, price: float) -> Optional[float]:
-    """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
-    from decimal import ROUND_CEILING, Decimal
-
-    smallest = rules.smallest_amount
-    cost = rules.min_cost
-    if smallest is None or cost is None or not math.isfinite(cost) or cost <= 0.0:
-        return smallest
-    if not math.isfinite(price) or price <= 0.0:
-        return smallest
-    cost_floor_units = Decimal(repr(float(cost))) / Decimal(repr(float(price)))
-    increment = rules.amount_increment
-    if increment is not None and math.isfinite(increment) and increment > 0.0:
-        step = Decimal(repr(float(increment)))
-        steps = (cost_floor_units / step).to_integral_value(rounding=ROUND_CEILING)
-        cost_floor_units = steps * step
-    return max(float(smallest), float(cost_floor_units))
 
 
 @dataclass(frozen=True)
@@ -232,7 +199,8 @@ class TickPhaseMixin:
     _last_trade_side: Optional[str]
     _main_lots: list[dict]
     _manual_fire_pending: bool
-    _open_stack_from_scrum: Callable[..., Any]
+    _clear_room_for_sale: Callable[..., Any]
+    _open_fold_stack: Callable[..., Any]
     _pending_wire_credits: float
     _phantom_gate_logged: bool
     _phantom_mgr: Any
@@ -250,7 +218,10 @@ class TickPhaseMixin:
     _refuse_unreadable_distance: Callable[..., None]
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
+    _resting_sales: Callable[..., list]
+    _resting_units_under: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., float]
+    _sale_room_units: Callable[..., float]
     _scrum_target_mode: str
     _scrum_target_side: Optional[str]
     _settle_fold_plan: Callable[..., Any]
@@ -917,6 +888,7 @@ class TickPhaseMixin:
                 amount=held,
                 price=None,
                 watch=_watch,
+                below_target="expiry close",
             )
         except Exception as exc:
             self._expiry_close_sent_units = 0.0
@@ -1682,8 +1654,16 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell or ladder the authorised Target Delta, less the units its ``resting_rungs`` already hold."""
-        scrum_asset = scrum_units(delta, ticker.last, FRACTIONAL_UNITS)
+        """Sell ``_sale_room_units`` at ``ticker.last`` as one sale that re-zeroes the Target Delta and opens no Stack Tranche."""
+        from .sizing import units_above_target
+
+        price = float(ticker.last)
+        scrum_asset = units_above_target(
+            self._current_holdings,
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
         try:
             self._emit_trade_fire_snapshot(
                 "scrum",
@@ -1700,21 +1680,18 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        stacked = bool(getattr(self.config, "stack_mode", False))
-        standing = resting_rungs(self._stack_tranches) if stacked else []
-        resting = rung_units(standing)
-        unrested = scrum_asset - resting if stacked else scrum_asset
-        if standing and unrested <= 0.0:
+        resting = self._resting_units_under(price)
+        unrested = self._sale_room_units(price)
+        if resting > 0.0 and unrested <= 0.0:
             if self._refusal_is_new("scrum_rungs_resting", ticker.last):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"SCRUM RESTING: {len(standing)} Stack rung(s) holding "
-                        f"{resting:.8f} units already rest against the Target "
-                        f"Delta's {scrum_asset:.8f} units at "
-                        f"${float(ticker.last):.8f}. No rung is added; a fill or "
-                        f"a cancel moves them."
+                        f"SCRUM RESTING: sales resting at or under "
+                        f"${price:.8f} hold {resting:.8f} units against the "
+                        f"{scrum_asset:.8f} units above the Target. No sale is "
+                        f"added; a fill or a cancel moves them."
                     ),
                 )
             return
@@ -1734,11 +1711,7 @@ class TickPhaseMixin:
             _below_min_amt_sc = _min_amt_sc is not None and _scrum_notional_usd < (
                 _min_amt_sc * float(ticker.last)
             )
-            _rung_floor_sc = (
-                rung_floor_units(_rules_sc, float(ticker.last)) if standing else None
-            )
-            _below_rung_sc = _rung_floor_sc is not None and unrested < _rung_floor_sc
-            if _below_min_cost_sc or _below_min_amt_sc or _below_rung_sc:
+            if _below_min_cost_sc or _below_min_amt_sc:
                 _scrum_skipped_below_min = True
                 import time as _t_sc
 
@@ -1755,13 +1728,9 @@ class TickPhaseMixin:
                         _reason_parts.append(
                             f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
                         )
-                    if _below_rung_sc:
-                        _reason_parts.append(
-                            f"amount {unrested:.8f} < smallest rung {_rung_floor_sc:.8f}"
-                        )
                     _rested_note = (
-                        f" {resting:.8f} of them already rest in Stack rungs, "
-                        f"so {unrested:.8f} remain to place."
+                        f" {resting:.8f} of them already rest in sales at or "
+                        f"under this price, so {unrested:.8f} remain to sell."
                         if resting > 0.0
                         else ""
                     )
@@ -1791,55 +1760,41 @@ class TickPhaseMixin:
 
         if _scrum_skipped_below_min:
             sell_fill = None
+        elif not await self._clear_room_for_sale(price, unrested):
+            if self._refusal_is_new("scrum_cancel_refused", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"SCRUM HELD (cancel refused): a resting sale whose fill "
+                        f"after this sale of {unrested:.8f} units would take the "
+                        f"held units below the Target could not be cancelled. "
+                        f"Nothing is sold until the next read books what the "
+                        f"venue reports."
+                    ),
+                )
+            return
         else:
-            watch = self.order_watch(ticker)
-            opened = 0
-            if stacked and unrested > 0 and ticker.last and ticker.last > 0:
-                opened = await self._open_stack_from_scrum(
-                    scrum_price=float(ticker.last),
-                    scrum_size=float(unrested),
-                    summary=summary,
-                    watch=watch,
-                )
-                placed = rung_units(resting_rungs(self._stack_tranches)) - resting
-                if placed > 0.0:
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"SCRUM PLACED: Stack rungs take {placed:.8f} units "
-                            f"from ${float(ticker.last):.8f}; with the "
-                            f"{resting:.8f} units already resting they hold "
-                            f"{resting + placed:.8f} of the Target Delta's "
-                            f"{scrum_asset:.8f} units. Nothing is sold yet, so no "
-                            f"fold tranche is queued."
-                        ),
-                    )
-                    return
-            sell_fill = (
-                None
-                if opened
-                else await self._execute_sell(
-                    unrested,
-                    ticker.last,
-                    summary,
-                    label="SCRUM",
-                    decision=EXCESS_SALE,
-                    watch=watch,
-                    booker="_book_scrum_fill",
-                    booking={
-                        "scrum_asset": float(unrested),
-                        "current_value": float(current_value),
-                        "delta_pct": float(delta_pct),
-                        "direction": str(eff_direction.name),
-                        "confidence": float(eff_confidence),
-                        "conf_floor": float(_eff_conf_floor),
-                        "position_boost": float(position_boost),
-                        "bb_pos": float(bb_pos),
-                        "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
-                        "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
-                    },
-                )
+            sell_fill = await self._execute_sell(
+                unrested,
+                ticker.last,
+                summary,
+                label="SCRUM",
+                decision=EXCESS_SALE,
+                watch=self.order_watch(ticker),
+                booker="_book_scrum_fill",
+                booking={
+                    "scrum_asset": float(unrested),
+                    "current_value": float(current_value),
+                    "delta_pct": float(delta_pct),
+                    "direction": str(eff_direction.name),
+                    "confidence": float(eff_confidence),
+                    "conf_floor": float(_eff_conf_floor),
+                    "position_boost": float(position_boost),
+                    "bb_pos": float(bb_pos),
+                    "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
+                    "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
+                },
             )
         if sell_fill is None or sell_fill <= 0:
             if not _scrum_skipped_below_min and self._refusal_is_new(
@@ -2279,8 +2234,7 @@ class TickPhaseMixin:
                         f"FOLD BLOCKED by position ceiling: "
                         f"current ${_ceiling_pos_usd:.2f} "
                         f">= ceiling ${self.position_ceiling_usd:.2f} "
-                        f"({_ratio*100:.1f}% of ceiling). "
-                        f"Scrum still allowed."
+                        f"({_ratio*100:.1f}% of ceiling)."
                     ),
                 )
                 _eligible = []
@@ -2833,6 +2787,9 @@ class TickPhaseMixin:
             self._hold_dist_sets(price, otd_pct)
             return
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
+        dist_asset = min(dist_asset, self._sale_room_units(price))
+        if dist_asset > 0 and not await self._clear_room_for_sale(price, dist_asset):
+            return
         if dist_asset > 0:
             dist_fill = await self._execute_sell(
                 dist_asset,
@@ -2867,7 +2824,7 @@ class TickPhaseMixin:
                 )
 
     async def _ladder_dist_sets(self, price: float, summary: Any, watch: Any) -> bool:
-        """Open one ``_open_stack_from_scrum`` ladder per untried set, anchored no
+        """Open one ``_open_fold_stack`` ladder per untried set, anchored no
         lower than its fold price, and drop each set a rung now holds. True where
         ``LADDER_STOPPED`` ended the walk, which leaves that set untried."""
         laddered: set[int] = set()
@@ -2877,12 +2834,12 @@ class TickPhaseMixin:
                 continue
             fold_price = float(record[DIST_FOLD_PRICE_KEY])
             before = len(self._stack_tranches)
-            opened = await self._open_stack_from_scrum(
-                scrum_price=max(price, fold_price),
-                scrum_size=float(record[DIST_UNITS_KEY]),
-                summary=summary,
+            opened = await self._open_fold_stack(
+                base_price=max(price, fold_price),
+                units=float(record[DIST_UNITS_KEY]),
                 origin="dist",
                 floor_ref_price=fold_price,
+                summary=summary,
                 watch=watch,
             )
             if opened == LADDER_STOPPED:

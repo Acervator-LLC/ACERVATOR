@@ -1427,6 +1427,7 @@ class ExecutionEngineMixin:
                 price=None,
                 purpose=decision_purpose(EXCESS_SALE),
                 watch=_watch,
+                below_target="Manual Fire",
             )
 
             if order is None:
@@ -2493,10 +2494,13 @@ class ExecutionEngineMixin:
         if excess_usd <= 0:
             return True
 
-        sell_amount = (
-            scrum_units(excess_usd, price * _qrate, FRACTIONAL_UNITS)
-            if (price * _qrate) > 0
-            else 0.0
+        from .sizing import sized_units, units_above_target
+
+        sell_amount = sized_units(
+            units_above_target(
+                venue_units, self._anchor_target_balance, price, _qrate
+            ),
+            FRACTIONAL_UNITS,
         )
         sell_amount = min(sell_amount, venue_units)
         if sell_amount <= 0:
@@ -2554,6 +2558,7 @@ class ExecutionEngineMixin:
             price=None,
             purpose=decision_purpose(decision),
             watch=watch,
+            below_target="Detonation",
         )
 
         if order is None:
@@ -2891,18 +2896,25 @@ class ExecutionEngineMixin:
                     ),
                 )
             return None
+        _own_tranches = {
+            str(t.get("order_id"))
+            for t in self._stack_tranches
+            if isinstance(t, dict) and t.get("status") == "pending" and t.get("order_id")
+        }
         try:
             _open_sells = [
                 o
                 for o in (_open or [])
                 if getattr(o, "side", None) == OrderSide.SELL
                 and getattr(o, "symbol", None) == self.config.symbol
+                and str(getattr(o, "id", "")) not in _own_tranches
             ]
         except Exception:
             _open_sells = [
                 o
                 for o in (_open or [])
                 if getattr(o, "symbol", None) == self.config.symbol
+                and str(getattr(o, "id", "")) not in _own_tranches
             ]
         if _open_sells:
             _ids = ", ".join(str(getattr(o, "id", "?")) for o in _open_sells[:3])

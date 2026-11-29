@@ -2446,9 +2446,82 @@ def sized_units(units: float, rule: str) -> float:
 
 
 def scrum_units(delta_usd: float, price: float, rule: str) -> float:
-    """The units a scrum sells: ``delta_usd`` at ``price``, sized under
+    """The units a Manual Fire sale takes: ``delta_usd`` at ``price``, sized under
     ``rule``."""
     return sized_units(abs(delta_usd) / price, rule)
+
+
+#: Units a sale may pass ``units_above_target`` by and still read as inside it.
+SALE_ROOM_TOLERANCE_UNITS = 1e-9
+
+#: The ``origin`` of a Stack Tranche a buy opened: a fold's ladder or its distribution set.
+FOLD_STACK_ORIGINS = ("fold", "dist")
+
+#: The bookers of a held sale ``units_above_target`` sizes.
+AUTOMATIC_SALE_BOOKERS = ("_book_scrum_fill", "_book_dist_fill", "_book_stack_spend")
+
+#: The reason a sale's venue cancel was sent with, kept on its record until the venue closes it.
+CANCEL_SENT_KEY = "cancel_sent"
+
+
+def units_above_target(
+    held_units: float, target_usd: float, price: float, quote_to_usd: float = 1.0
+) -> float:
+    """``held_units`` less ``target_usd`` priced at ``price`` and ``quote_to_usd``, never below 0."""
+    unit_usd = price * quote_to_usd
+    if not (math.isfinite(unit_usd) and unit_usd > 0.0):
+        return 0.0
+    if not (math.isfinite(held_units) and math.isfinite(target_usd)):
+        return 0.0
+    return max(0.0, held_units - target_usd / unit_usd)
+
+
+@dataclass(frozen=True)
+class RestingSale:
+    """One sale's ``price``, the ``units`` it can still sell, and the ``record`` it stands for."""
+
+    price: float
+    units: float
+    record: Any = None
+
+
+def sales_past_target(
+    sales: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> list[RestingSale]:
+    """Each of ``sales``, lowest ``price`` first, whose ``units`` pass ``units_above_target`` after the kept sales under it."""
+    past: list[RestingSale] = []
+    taken = 0.0
+    for sale in sorted(sales, key=lambda one: one.price):
+        room = units_above_target(
+            held_units - taken, target_usd, sale.price, quote_to_usd
+        )
+        if sale.units <= room + SALE_ROOM_TOLERANCE_UNITS:
+            taken += sale.units
+        else:
+            past.append(sale)
+    return past
+
+
+def rung_floor_units(rules: Any, price: float) -> Optional[float]:
+    """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
+    from decimal import ROUND_CEILING
+
+    smallest = rules.smallest_amount
+    cost = rules.min_cost
+    if smallest is None or cost is None or not math.isfinite(cost) or cost <= 0.0:
+        return smallest
+    if not math.isfinite(price) or price <= 0.0:
+        return smallest
+    cost_floor_units = Decimal(repr(float(cost))) / Decimal(repr(float(price)))
+    increment = rules.amount_increment
+    if increment is not None and math.isfinite(increment) and increment > 0.0:
+        step = Decimal(repr(float(increment)))
+        steps = (cost_floor_units / step).to_integral_value(rounding=ROUND_CEILING)
+        cost_floor_units = steps * step
+    return max(float(smallest), float(cost_floor_units))
 
 
 #: Which rule sized an order's amount: the market's own recorded rules, the
@@ -3295,7 +3368,7 @@ FOLD_AGE_KEY = "created_ts"
 """The stamp that dates a fold tranche, written by ``fold_tranche_records``."""
 
 STACK_AGE_KEY = "opened_ts"
-"""The stamp that dates a stack rung, written by ``_open_stack_from_scrum``."""
+"""The stamp that dates a stack rung, written by ``_open_fold_stack``."""
 
 
 def tranches_beyond_held_total(

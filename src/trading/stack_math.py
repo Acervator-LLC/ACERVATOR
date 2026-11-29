@@ -31,7 +31,7 @@ STACK_STATUS_PENDING = "pending"
 #: The units of a rung's venue order booked so far, and the venue fee booked with them.
 STACK_FILLED_KEY = "filled_amount"
 STACK_FILLED_FEE_KEY = "filled_fee"
-#: What ``_open_stack_from_scrum`` answers when ``order_refusal`` stopped it with no rung.
+#: What ``_open_fold_stack`` answers when ``order_refusal`` stopped it with no rung.
 LADDER_STOPPED = -1
 # The buy price a rung's units must clear by the opposing trade distance.
 STACK_FLOOR_REF_KEY = "floor_ref_price"

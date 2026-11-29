@@ -104,10 +104,10 @@ from .scrumming import (
 )
 from .scrumming.execution import SettledFillFee
 from .scrumming.shadow import REGIME_NONE, regime_of, shadow_units
-from .scrumming.sizing import SELF_DESTRUCT_SALE
+from .scrumming.sizing import SELF_DESTRUCT_SALE, rung_floor_units
 from .scrumming.snapshots import GATE_CHAIN_EXIT
 from .scrumming.snapshots import yes_no as _yes_no
-from .scrumming.tick_phases import ENTRY_NO_FILL_EXIT, rung_floor_units
+from .scrumming.tick_phases import ENTRY_NO_FILL_EXIT
 from .scrumming.fold_tranches import (
     _STRONG_TREND_CANDLES,
     _STRONG_TREND_MIN_BULL_CANDLES,
@@ -2491,6 +2491,7 @@ class ScrummingBot(
                 price=None,
                 purpose=decision_purpose(SELF_DESTRUCT_SALE),
                 watch=_watch,
+                below_target="Self Destruct",
             )
         except Exception as exc:
             _home = order_stayed_home(exc)
@@ -3541,7 +3542,9 @@ class ScrummingBot(
             ):
                 band_travel_triggered = True
 
-        trend_override = abs(delta) >= _interval_usd * 2.0 or band_travel_triggered
+        trend_override = delta > 0 and (
+            delta >= _interval_usd * 2.0 or band_travel_triggered
+        )
         _trend_hold_cleared_by = ""
         if trend_hold and trend_override:
             _trend_hold_cleared_by = (
@@ -4784,25 +4787,27 @@ class ScrummingBot(
         )
         return report
 
-    async def _open_stack_from_scrum(
+    async def _open_fold_stack(
         self,
-        scrum_price: float,
-        scrum_size: float,
+        base_price: float,
+        units: float,
+        origin: str,
+        floor_ref_price: float,
         summary: Optional[VotingSummary] = None,
-        origin: str = "scrum",
-        floor_ref_price: float = 0.0,
         watch: Optional[OrderWatch] = None,
     ) -> int:
-        """Split a SCRUM decision into Stack tranches instead of one immediate sell.
+        """Split the ``units`` a buy at ``base_price`` brought into Stack Tranches above it.
 
-        A ``floor_ref_price`` above zero is written on every rung as
-        ``STACK_FLOOR_REF_KEY``, and a new rung combines only with a standing rung
-        holding the same figure. ``watch`` names the prices the ladder stands on, the
-        bot's own last price where it is None.
+        ``origin`` names the buy, one of ``FOLD_STACK_ORIGINS``. ``floor_ref_price`` is
+        written on every rung as ``STACK_FLOOR_REF_KEY``, and a new rung combines only
+        with a standing rung holding the same figure. A new rung that
+        ``units_above_target`` does not admit beside every resting sale is not placed.
+        ``watch`` names the prices the ladder stands on, the bot's own last price where
+        it is None.
 
         Returns:
-            The number of tranches created (>=1), or ``LADDER_STOPPED`` when
-            ``order_refusal`` stopped it with none. Populates
+            The number of tranches created, 0 when none were, or ``LADDER_STOPPED``
+            when ``order_refusal`` stopped it with none. Populates
             ``self._stack_tranches`` and records ``origin`` on every tranche.
 
         """
@@ -4815,7 +4820,7 @@ class ScrummingBot(
                 bot_id=self.bot_id,
                 message=(
                     f"STACK STOPPED: the ladder from {origin} for "
-                    f"{float(scrum_size):.6f} units sent no rung: {_hold}. Its units "
+                    f"{float(units):.6f} units sent no rung: {_hold}. Its units "
                     f"stay in the position."
                 ),
             )
@@ -4858,12 +4863,12 @@ class ScrummingBot(
             return LADDER_STOPPED
         # Passed through unmasked: None is the venue publishing no size rule,
         # and split_scrum_into_tranches refuses an unknown floor.
-        min_order = rung_floor_units(_rules, float(scrum_price))
+        min_order = rung_floor_units(_rules, float(base_price))
 
         try:
             tranches = split_scrum_into_tranches(
-                scrum_price=scrum_price,
-                scrum_size=scrum_size,
+                scrum_price=base_price,
+                scrum_size=units,
                 n_target=n_target,
                 split_distance_pct=split_dist,
                 spacing_mode=spacing,
@@ -4897,7 +4902,7 @@ class ScrummingBot(
         )
 
         _event_id = opposing_event_id(f"STACK_{origin.upper()}", now)
-        _event_usd = float(scrum_size) * float(scrum_price)
+        _event_usd = float(units) * float(base_price)
         _fresh_rungs = [
             {
                 "index": t.index,
@@ -4905,7 +4910,7 @@ class ScrummingBot(
                 "size": t.size,
                 "status": "pending",
                 "opened_ts": now,
-                "opened_at_scrum_price": scrum_price,
+                "opened_at_scrum_price": base_price,
                 "origin": origin,
                 "order_id": None,
                 "visible": _visible,
@@ -4914,12 +4919,15 @@ class ScrummingBot(
                 "activated": False,
                 "activated_ts": 0.0,
                 EVENT_ID_KEY: _event_id,
-                EVENT_UNITS_KEY: float(scrum_size),
+                EVENT_UNITS_KEY: float(units),
                 EVENT_USD_KEY: _event_usd,
                 **({STACK_FLOOR_REF_KEY: _floor_ref} if _floor_ref > 0.0 else {}),
             }
             for t in tranches
         ]
+        _fresh_rungs = self._fresh_tranches_within_target(_fresh_rungs, origin)
+        if not _fresh_rungs:
+            return 0
         _fresh_rungs, _combined_n, _combined_size = merge_into_standing_rungs(
             [r for r in self._stack_tranches if rung_floor_ref(r) == _floor_ref],
             _fresh_rungs,
@@ -5006,18 +5014,239 @@ class ScrummingBot(
             message=(
                 f"STACK OPENED [{_mode_label}{_agg_label}] "
                 f"({len(_opened_rungs)} tranches) from {origin} @ "
-                f"${scrum_price:.8f}, size {scrum_size:.6f}. "
+                f"${base_price:.8f}, size {units:.6f}. "
                 f"Prices: "
                 f"{[f'${r[STACK_PRICE_KEY]:.8f}' for r in _opened_rungs[:5]]}"
                 f"{'…' if len(_opened_rungs) > 5 else ''}"
             ),
         )
-        # A rung combined into a standing one still took this sale's units, so
-        # the caller must not fall through to an undivided market sell.
+        # A rung combined into a standing one still holds these units.
         return len(_opened_rungs) + _combined_n
 
+    def _resting_sales(self) -> list:
+        """A ``RestingSale`` for each pending Stack Tranche and held automatic sale with units left and no cancel sent."""
+        from .scrumming.sizing import AUTOMATIC_SALE_BOOKERS, CANCEL_SENT_KEY, RestingSale
+        from .stack_math import rung_is_pending, rung_open_units
+
+        sales = []
+        for rung in self._stack_tranches:
+            if not isinstance(rung, dict) or not rung_is_pending(rung):
+                continue
+            units = rung_open_units(rung)
+            if units > 0.0 and not rung.get(CANCEL_SENT_KEY):
+                price = as_finite_float(rung.get("price")) or 0.0
+                sales.append(RestingSale(price, units, rung))
+        for held in self._resting_orders:
+            if str(held.get("side", "")).lower() != "sell":
+                continue
+            if held.get("booker") not in AUTOMATIC_SALE_BOOKERS:
+                continue
+            asked = as_finite_float(held.get("asked")) or 0.0
+            units = asked - (as_finite_float(held.get("booked")) or 0.0)
+            if units > 0.0 and not held.get(CANCEL_SENT_KEY):
+                price = as_finite_float(held.get("price")) or 0.0
+                sales.append(RestingSale(price, units, held))
+        return sales
+
+    def _fresh_tranches_within_target(self, fresh: list[dict], origin: str) -> list[dict]:
+        """The ``fresh`` Stack Tranches ``sales_past_target`` admits after every resting sale, with one line for those dropped."""
+        from .scrumming.sizing import RestingSale, sales_past_target
+
+        standing = math.fsum(sale.units for sale in self._resting_sales())
+        past = sales_past_target(
+            [RestingSale(float(r["price"]), float(r["size"]), r) for r in fresh],
+            self._current_holdings - standing,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+        if not past:
+            return fresh
+        dropped = {id(sale.record) for sale in past}
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"STACK TRANCHE NOT PLACED: {len(past)} of {len(fresh)} new Stack "
+                f"Tranche(s) from {origin} holding "
+                f"{math.fsum(sale.units for sale in past):.8f} units would take the "
+                f"held units below the Target at their prices, after the "
+                f"{standing:.8f} units already resting. Their units stay in the "
+                f"position."
+            ),
+        )
+        return [r for r in fresh if id(r) not in dropped]
+
+    async def guarded_place_order(
+        self,
+        symbol: str,
+        side: "OrderSide",
+        order_type: "OrderType",
+        amount: float,
+        price: Optional[float] = None,
+        purpose: str = "trade",
+        watch: Optional[OrderWatch] = None,
+        below_target: str = "",
+    ) -> Any:
+        """``BotContainer.guarded_place_order``, answering None for a sale ``_sale_target_refusal`` refuses, unless ``below_target`` names its event."""
+        if side == OrderSide.SELL and not below_target:
+            refusal = self._sale_target_refusal(amount, price)
+            if refusal:
+                self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
+                return None
+        return await super().guarded_place_order(
+            symbol,
+            side,
+            order_type,
+            amount,
+            price=price,
+            purpose=purpose,
+            watch=watch,
+        )
+
+    def _resting_units_under(self, price: float) -> float:
+        """The units the ``_resting_sales`` holding a venue order at or under ``price`` can still sell."""
+        return math.fsum(
+            sale.units
+            for sale in self._resting_sales()
+            if sale.price <= price and sale.record.get("order_id")
+        )
+
+    def _sale_room_units(self, price: float) -> float:
+        """``units_above_target`` at ``price`` after ``_resting_units_under`` it: the units an automatic sale there may take."""
+        from .scrumming.sizing import units_above_target
+
+        return units_above_target(
+            self._current_holdings - self._resting_units_under(price),
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
+
+    def _sale_target_refusal(self, amount: Any, price: Optional[float]) -> str:
+        """The SALE REFUSED line for ``amount`` at ``price`` past ``_sale_room_units``, else empty."""
+        from .scrumming.sizing import SALE_ROOM_TOLERANCE_UNITS
+
+        units = as_finite_float(amount)
+        if units is None or units <= 0.0:
+            return ""
+        at = as_finite_float(price) or as_finite_float(self.stats.current_price) or 0.0
+        room = self._sale_room_units(at)
+        if units <= room + SALE_ROOM_TOLERANCE_UNITS:
+            return ""
+        return (
+            f"SALE REFUSED (Target Balance): SELL {self.config.symbol} {units:.8f} "
+            f"at ${at:.8f} would take the held units below the Target. "
+            f"{room:.8f} units stand above it at that price after the "
+            f"{self._resting_units_under(at):.8f} units resting at or under it. "
+            f"Nothing is sent."
+        )
+
+    def _sales_to_cancel(self) -> list:
+        """Each resting sale a sale opened, and each ``sales_past_target`` names, paired with why it is cancelled."""
+        from .scrumming.sizing import FOLD_STACK_ORIGINS, sales_past_target
+
+        sales = self._resting_sales()
+        unanswered = [
+            sale
+            for sale in sales
+            if "booker" not in sale.record
+            and sale.record.get("origin") not in FOLD_STACK_ORIGINS
+        ]
+        skipped = {id(sale) for sale in unanswered}
+        past = sales_past_target(
+            [sale for sale in sales if id(sale) not in skipped],
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+        return [
+            (sale, "a sale opened it, and only a buy opens a Stack Tranche")
+            for sale in unanswered
+        ] + [
+            (
+                sale,
+                f"its fill at ${sale.price:.8f} would take the held units below the "
+                f"Target",
+            )
+            for sale in past
+        ]
+
+    async def _clear_room_for_sale(self, price: float, units: float) -> bool:
+        """Cancel each resting sale ``sales_past_target`` names once ``units`` sell at ``price``; False where the venue refused one."""
+        from .scrumming.sizing import RestingSale, sales_past_target
+
+        past = sales_past_target(
+            self._resting_sales() + [RestingSale(price, units)],
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+        cancels = [
+            (
+                sale,
+                f"its fill at ${sale.price:.8f}, after a sale of {units:.8f} units at "
+                f"${price:.8f}, would take the held units below the Target",
+            )
+            for sale in past
+            if sale.record is not None
+        ]
+        return not cancels or await self._cancel_sales(cancels) == 0
+
+    @order_turn
+    async def _cancel_sales(self, cancels: list) -> int:
+        """Cancel each ``(RestingSale, reason)`` of ``cancels``, lowest price first, through ``exchange.cancel_order``; answer how many were refused."""
+        from .scrumming.sizing import CANCEL_SENT_KEY
+
+        refused = 0
+        for sale, reason in sorted(cancels, key=lambda pair: pair[0].price):
+            record = sale.record
+            name = (
+                "HELD SALE"
+                if "booker" in record
+                else f"STACK TRANCHE {record.get('index')}"
+            )
+            oid = str(record.get("order_id") or "")
+            if not oid:
+                record["status"] = "cancelled"
+                record["cancel_reason"] = reason
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{name} CANCELLED: {sale.units:.8f} units at "
+                        f"${sale.price:.8f}, because {reason}. Its units stay in "
+                        f"the position."
+                    ),
+                )
+                continue
+            try:
+                await self.exchange.cancel_order(oid, self.config.symbol)
+            except Exception as exc:
+                refused += 1
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{name} CANCEL REFUSED: order {oid} at ${sale.price:.8f} "
+                        f"({type(exc).__name__}: {exc}). The next read books what "
+                        f"the venue reports."
+                    ),
+                )
+                continue
+            record[CANCEL_SENT_KEY] = reason
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"{name} CANCEL SENT: order {oid}, {sale.units:.8f} units at "
+                    f"${sale.price:.8f}, because {reason}. The next read books "
+                    f"what it filled."
+                ),
+            )
+        return refused
+
     async def _reconcile_resting_orders(self) -> int:
-        """``BotContainer._reconcile_resting_orders``, then ``_reconcile_stack_tranches_visible``, raising the first ``HeldOrderUnread`` after both."""
+        """``BotContainer._reconcile_resting_orders`` and ``_reconcile_stack_tranches_visible``, then ``_cancel_sales``, raising the first ``HeldOrderUnread`` last."""
         from .bot_container import HeldOrderUnread
 
         booked = 0
@@ -5030,6 +5259,7 @@ class ScrummingBot(
                 booked += await read()
             except HeldOrderUnread as exc:
                 unread.append(exc)
+        await self._cancel_sales(self._sales_to_cancel())
         if unread:
             raise unread[0]
         return booked
@@ -5043,8 +5273,6 @@ class ScrummingBot(
             order_status_text,
         )
 
-        if self._invisible or not getattr(self.config, "stack_mode", False):
-            return 0
         pending_visible = [
             t
             for t in self._stack_tranches
@@ -5165,11 +5393,13 @@ class ScrummingBot(
     def _close_rung(self, rung: dict, body: object) -> None:
         """Mark ``rung`` filled where its ``STACK_FILLED_KEY`` holds units, else cancelled, once the venue closed its order."""
         from .bot_container import FILL_DUST_UNITS, order_status_text
+        from .scrumming.sizing import CANCEL_SENT_KEY
         from .stack_math import STACK_FILLED_KEY
 
         filled = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
         size = as_finite_float(rung.get("size")) or 0.0
         oid = rung.get("order_id")
+        cause = str(rung.get(CANCEL_SENT_KEY) or "")
         self._note_open_order(str(oid or ""), "sell", self.config.symbol, False)
         if filled > FILL_DUST_UNITS:
             rung["status"] = "filled"
@@ -5181,16 +5411,22 @@ class ScrummingBot(
                         f"STACK TRANCHE {rung['index']} CLOSED [VISIBLE]: the venue "
                         f"ended order {oid} with {filled:.6f} of {size:.6f} filled. "
                         f"The rest stays in the position."
+                        + (f" This bot cancelled it, because {cause}." if cause else "")
                     ),
                 )
             return
         rung["status"] = "cancelled"
-        rung["cancel_reason"] = f"exchange status={order_status_text(body)!r}, filled=0"
+        rung["cancel_reason"] = (
+            cause or f"exchange status={order_status_text(body)!r}, filled=0"
+        )
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"STACK TRANCHE {rung['index']} CANCELLED "
+                f"STACK TRANCHE {rung['index']} CANCELLED by this bot (order {oid} "
+                f"closed with 0 fill), because {cause}."
+                if cause
+                else f"STACK TRANCHE {rung['index']} CANCELLED "
                 f"externally (order {oid} closed with 0 fill)"
             ),
         )
@@ -5516,7 +5752,7 @@ class ScrummingBot(
         rung keeps ``fold_price`` as its floor reference, and ``_fold_piece_laddered``
         reads True only when this fill opened a ladder. A ``buy_ladder_refusal`` writes
         one ``FOLD STACK NOT OPENED`` line, and every other fill that opens none gets
-        its line from ``_open_stack_from_scrum``.
+        its line from ``_open_fold_stack``.
 
         Returns:
             How many Stack tranches were created, 0 when none were.
@@ -5543,12 +5779,12 @@ class ScrummingBot(
             )
             return 0
         try:
-            opened = await self._open_stack_from_scrum(
-                scrum_price=float(fold_price),
-                scrum_size=ladder_size,
-                summary=summary,
+            opened = await self._open_fold_stack(
+                base_price=float(fold_price),
+                units=ladder_size,
                 origin="fold",
                 floor_ref_price=float(fold_price),
+                summary=summary,
                 watch=self.exit_watch(),
             )
         except Exception as _spawn_exc:
