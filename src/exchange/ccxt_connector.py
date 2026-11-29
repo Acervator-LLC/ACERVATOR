@@ -1341,6 +1341,15 @@ QUOTE_VOLUME_KEY = "approximate_quote_24h_volume"
 #: nothing on a spot pair and a perpetual.
 SESSION_DETAILS_KEY = "fcm_trading_session_details"
 
+#: The RFC3339 fields ``SESSION_DETAILS_KEY`` names a window's open and close
+#: under, and its ``maintenance`` record's start and end, on Coinbase's own
+#: Get Product schema.
+SESSION_OPEN_KEY = "open_time"
+SESSION_CLOSE_KEY = "close_time"
+SESSION_MAINTENANCE_KEY = "maintenance"
+MAINTENANCE_START_KEY = "start_time"
+MAINTENANCE_END_KEY = "end_time"
+
 #: The keys a market record publishes its clearing venue under, one name per
 #: venue that publishes one. Read over every market record of the fourteen wired
 #: venues that answered a credential-free call at ``VENUE_MEASUREMENT_DATE``:
@@ -1635,24 +1644,20 @@ def equity_trades_outside_regular(market: Any) -> bool:
 
 
 def market_session(market: Any) -> Optional[str]:
-    """The session name one loaded market record publishes.
+    """The session name one loaded market record publishes, and None where the
+    record names no hours.
 
     ``SESSION_US_EQUITY`` for an ``EQUITY_MARKET_TYPE`` product and for a
     ``STOCK_MARKET_KEY`` record ``equity_trades_outside_regular`` reads False
-    for, and ``SESSION_CONTINUOUS`` for every other ``STOCK_MARKET_KEY`` record
-    and where ``SESSION_DETAILS_KEY`` holds no window. None where the record
-    carries neither key and None where ``SESSION_DETAILS_KEY`` holds a daily
-    window, which neither name states.
+    for, ``SESSION_CONTINUOUS`` where ``SESSION_DETAILS_KEY`` holds no window,
+    and None for every other ``STOCK_MARKET_KEY`` record, for a record carrying
+    neither key and for a window ``market_session_window`` reads.
     """
     from ..trading.scrumming.sizing import SESSION_CONTINUOUS, SESSION_US_EQUITY
 
     held = market or {}
     if held.get(STOCK_MARKET_KEY):
-        return (
-            SESSION_CONTINUOUS
-            if equity_trades_outside_regular(held)
-            else SESSION_US_EQUITY
-        )
+        return None if equity_trades_outside_regular(held) else SESSION_US_EQUITY
     if str(held.get("type") or "").lower() == EQUITY_MARKET_TYPE:
         return SESSION_US_EQUITY
     raw = held.get("info") or {}
@@ -1661,6 +1666,52 @@ def market_session(market: Any) -> Optional[str]:
     if isinstance(raw.get(SESSION_DETAILS_KEY), dict):
         return None
     return SESSION_CONTINUOUS
+
+
+def rfc3339_seconds(raw: Any) -> Optional[float]:
+    """Epoch seconds of one RFC3339 timestamp string carrying its offset, and
+    None for any other value."""
+    from datetime import datetime
+
+    if type(raw) is not str or not raw.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    try:
+        return parsed.timestamp()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def market_session_window(market: Any) -> Any:
+    """The ``sizing.SessionWindow`` ``SESSION_DETAILS_KEY`` publishes on one
+    dated contract's record, off ``SESSION_OPEN_KEY``, ``SESSION_CLOSE_KEY`` and
+    its ``SESSION_MAINTENANCE_KEY`` record.
+
+    None where the record holds no such mapping and where ``session_window``
+    refuses its times.
+    """
+    from ..trading.scrumming.sizing import session_window
+
+    raw = (market or {}).get("info") or {}
+    if not isinstance(raw, dict):
+        return None
+    details = raw.get(SESSION_DETAILS_KEY)
+    if not isinstance(details, dict):
+        return None
+    pause = details.get(SESSION_MAINTENANCE_KEY)
+    if not isinstance(pause, dict):
+        pause = {}
+    return session_window(
+        rfc3339_seconds(details.get(SESSION_OPEN_KEY)),
+        rfc3339_seconds(details.get(SESSION_CLOSE_KEY)),
+        rfc3339_seconds(pause.get(MAINTENANCE_START_KEY)),
+        rfc3339_seconds(pause.get(MAINTENANCE_END_KEY)),
+    )
 
 
 def market_clearing_venue(market: Any) -> Optional[str]:
@@ -2813,8 +2864,12 @@ class CCXTConnector(ExchangeInterface):
                         duration=_dur_elapsed,
                         context={"symbols": len(symbols)},
                     )
-                except Exception:  # noqa: BLE001,S110
-                    pass
+                except OSError as exc:
+                    logger.warning(
+                        "TradeHistorian: the scan_complete signal was not "
+                        "written: %s",
+                        exc,
+                    )
             except Exception as e:
                 logger.error("TradeHistorian: scan failed: %s", e)
         finally:

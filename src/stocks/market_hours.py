@@ -1,8 +1,8 @@
 """
 market_hours.py — Stock market hours awareness.
 
-Tracks NYSE/NASDAQ trading sessions, pre-market, after-hours,
-and US market holidays. Provides schedule-aware bot control.
+Holds the NYSE and Nasdaq sessions, holidays and early closes, and answers the
+US equity session at a moment, its next regular open and its next regular close.
 """
 
 from __future__ import annotations
@@ -16,18 +16,20 @@ logger = logging.getLogger("acervator.stocks.hours")
 
 
 class MarketSession(Enum):
-    PRE_MARKET = "pre_market"  # 4:00 AM - 9:30 AM ET
-    REGULAR = "regular"  # 9:30 AM - 4:00 PM ET
-    AFTER_HOURS = "after_hours"  # 4:00 PM - 8:00 PM ET
-    CLOSED = "closed"  # 8:00 PM - 4:00 AM ET
+    PRE_MARKET = "pre_market"
+    REGULAR = "regular"
+    AFTER_HOURS = "after_hours"
+    CLOSED = "closed"
     WEEKEND = "weekend"
     HOLIDAY = "holiday"
 
 
-# US market holidays (approximate — some shift for weekends)
-US_MARKET_HOLIDAYS_2025_2026 = {
+#: The weekdays NYSE closes, from its own calendar for 2026 to 2028 and ICE's
+#: notices for 2025.
+US_MARKET_HOLIDAYS = {
     # 2025
     date(2025, 1, 1): "New Year's Day",
+    date(2025, 1, 9): "National Day of Mourning",
     date(2025, 1, 20): "MLK Day",
     date(2025, 2, 17): "Presidents' Day",
     date(2025, 4, 18): "Good Friday",
@@ -48,13 +50,55 @@ US_MARKET_HOLIDAYS_2025_2026 = {
     date(2026, 9, 7): "Labor Day",
     date(2026, 11, 26): "Thanksgiving",
     date(2026, 12, 25): "Christmas",
+    # 2027
+    date(2027, 1, 1): "New Year's Day",
+    date(2027, 1, 18): "MLK Day",
+    date(2027, 2, 15): "Presidents' Day",
+    date(2027, 3, 26): "Good Friday",
+    date(2027, 5, 31): "Memorial Day",
+    date(2027, 6, 18): "Juneteenth (observed)",
+    date(2027, 7, 5): "Independence Day (observed)",
+    date(2027, 9, 6): "Labor Day",
+    date(2027, 11, 25): "Thanksgiving",
+    date(2027, 12, 24): "Christmas (observed)",
+    # 2028
+    date(2028, 1, 17): "MLK Day",
+    date(2028, 2, 21): "Presidents' Day",
+    date(2028, 4, 14): "Good Friday",
+    date(2028, 5, 29): "Memorial Day",
+    date(2028, 6, 19): "Juneteenth",
+    date(2028, 7, 4): "Independence Day",
+    date(2028, 9, 4): "Labor Day",
+    date(2028, 11, 23): "Thanksgiving",
+    date(2028, 12, 25): "Christmas",
 }
+
+#: The days NYSE's core session closes at ``EARLY_REGULAR_CLOSE`` and its late
+#: sessions at ``EARLY_AFTER_HOURS_CLOSE``, from the same calendar and notices.
+US_MARKET_EARLY_CLOSES = frozenset(
+    {
+        date(2025, 7, 3),
+        date(2025, 11, 28),
+        date(2025, 12, 24),
+        date(2026, 11, 27),
+        date(2026, 12, 24),
+        date(2027, 11, 26),
+        date(2028, 7, 3),
+        date(2028, 11, 24),
+    }
+)
 
 # Session times in ET (Eastern Time)
 PRE_MARKET_OPEN = dt_time(4, 0)
 REGULAR_OPEN = dt_time(9, 30)
 REGULAR_CLOSE = dt_time(16, 0)
 AFTER_HOURS_CLOSE = dt_time(20, 0)
+EARLY_REGULAR_CLOSE = dt_time(13, 0)
+EARLY_AFTER_HOURS_CLOSE = dt_time(17, 0)
+
+#: More days than any run of NYSE closures in ``US_MARKET_HOLIDAYS``, weekends
+#: included.
+CLOSED_DAYS_LIMIT = 10
 
 #: Eastern Time's two offsets from UTC, standard and daylight.
 ET_STANDARD_OFFSET_HOURS = -5
@@ -99,20 +143,60 @@ def eastern_at(moment_s: float) -> datetime:
     return utc + timedelta(hours=et_offset_hours(utc))
 
 
+def epoch_of_eastern(et: datetime) -> float:
+    """Epoch seconds of naive Eastern Time ``et``, by the rule ``eastern_at``
+    reads."""
+    standard_utc = et - timedelta(hours=ET_STANDARD_OFFSET_HOURS)
+    utc = et - timedelta(hours=et_offset_hours(standard_utc))
+    return utc.replace(tzinfo=timezone.utc).timestamp()
+
+
+def trading_day(day: date) -> bool:
+    """True when ``day`` is a weekday ``US_MARKET_HOLIDAYS`` does not hold."""
+    return day.weekday() < 5 and day not in US_MARKET_HOLIDAYS
+
+
+def regular_close_on(day: date) -> dt_time:
+    """The time the regular session closes on ``day``: ``EARLY_REGULAR_CLOSE``
+    on a ``US_MARKET_EARLY_CLOSES`` day, else ``REGULAR_CLOSE``."""
+    if day in US_MARKET_EARLY_CLOSES:
+        return EARLY_REGULAR_CLOSE
+    return REGULAR_CLOSE
+
+
+def after_hours_close_on(day: date) -> dt_time:
+    """The time the after-hours session closes on ``day``:
+    ``EARLY_AFTER_HOURS_CLOSE`` on a ``US_MARKET_EARLY_CLOSES`` day, else
+    ``AFTER_HOURS_CLOSE``."""
+    if day in US_MARKET_EARLY_CLOSES:
+        return EARLY_AFTER_HOURS_CLOSE
+    return AFTER_HOURS_CLOSE
+
+
+def next_trading_day(day: date) -> date:
+    """The first ``trading_day`` after ``day``; ValueError past
+    ``CLOSED_DAYS_LIMIT`` days."""
+    for ahead in range(1, CLOSED_DAYS_LIMIT + 1):
+        later = day + timedelta(days=ahead)
+        if trading_day(later):
+            return later
+    raise ValueError(f"no trading day within {CLOSED_DAYS_LIMIT} days of {day}")
+
+
 def session_of(et: datetime) -> MarketSession:
     """The ``MarketSession`` Eastern Time ``et`` falls in."""
     if et.weekday() >= 5:  # Saturday or Sunday
         return MarketSession.WEEKEND
-    if et.date() in US_MARKET_HOLIDAYS_2025_2026:
+    if et.date() in US_MARKET_HOLIDAYS:
         return MarketSession.HOLIDAY
     t = et.time()
     if t < PRE_MARKET_OPEN:
         return MarketSession.CLOSED
     if t < REGULAR_OPEN:
         return MarketSession.PRE_MARKET
-    if t < REGULAR_CLOSE:
+    if t < regular_close_on(et.date()):
         return MarketSession.REGULAR
-    if t < AFTER_HOURS_CLOSE:
+    if t < after_hours_close_on(et.date()):
         return MarketSession.AFTER_HOURS
     return MarketSession.CLOSED
 
@@ -127,6 +211,32 @@ def accepts_order(moment_s: float) -> bool:
     """True when US equity venues take an order at ``moment_s``: the regular
     session only, with pre-market and after-hours excluded."""
     return session_at(moment_s) == MarketSession.REGULAR
+
+
+def next_regular_open(moment_s: float) -> float:
+    """Epoch seconds of the first ``REGULAR_OPEN`` after ``moment_s`` on a
+    ``trading_day``."""
+    et = eastern_at(moment_s)
+    day = et.date()
+    if not (trading_day(day) and et.time() < REGULAR_OPEN):
+        day = next_trading_day(day)
+    return epoch_of_eastern(datetime.combine(day, REGULAR_OPEN))
+
+
+def next_regular_close(moment_s: float) -> float:
+    """Epoch seconds of the first ``regular_close_on`` time after ``moment_s``
+    on a ``trading_day``."""
+    et = eastern_at(moment_s)
+    day = et.date()
+    if not (trading_day(day) and et.time() < regular_close_on(day)):
+        day = next_trading_day(day)
+    return epoch_of_eastern(datetime.combine(day, regular_close_on(day)))
+
+
+def clock_text(t: dt_time) -> str:
+    """``t`` as the twelve-hour ``h:mm`` ``MarketHours.get_status_string``
+    prints."""
+    return f"{(t.hour - 1) % 12 + 1}:{t.minute:02d}"
 
 
 class MarketHours:
@@ -175,14 +285,19 @@ class MarketHours:
 
         # If market is currently open or not yet open today
         if et.weekday() < 5:  # Weekday
-            today_open = et.replace(hour=9, minute=30, second=0, microsecond=0)
-            if et < today_open and et.date() not in US_MARKET_HOLIDAYS_2025_2026:
+            today_open = et.replace(
+                hour=REGULAR_OPEN.hour,
+                minute=REGULAR_OPEN.minute,
+                second=0,
+                microsecond=0,
+            )
+            if et < today_open and et.date() not in US_MARKET_HOLIDAYS:
                 return today_open
 
         # Find next trading day
         check = et.date() + timedelta(days=1)
-        for _ in range(10):  # Max 10 days ahead
-            if check.weekday() < 5 and check not in US_MARKET_HOLIDAYS_2025_2026:
+        for _ in range(CLOSED_DAYS_LIMIT):
+            if trading_day(check):
                 return datetime.combine(check, REGULAR_OPEN)
             check += timedelta(days=1)
 
@@ -194,14 +309,18 @@ class MarketHours:
             dt = datetime.now()
         et = self._to_eastern(dt)
 
-        if et.weekday() < 5 and et.date() not in US_MARKET_HOLIDAYS_2025_2026:
-            today_close = et.replace(hour=16, minute=0, second=0, microsecond=0)
+        if trading_day(et.date()):
+            close = regular_close_on(et.date())
+            today_close = et.replace(
+                hour=close.hour, minute=close.minute, second=0, microsecond=0
+            )
             if et < today_close:
                 return today_close
 
         # Next trading day close
         nxt = self.next_open(dt)
-        return nxt.replace(hour=16, minute=0)
+        close = regular_close_on(nxt.date())
+        return nxt.replace(hour=close.hour, minute=close.minute)
 
     def time_to_open(self, dt: datetime = None) -> Optional[timedelta]:
         """Time remaining until market opens. None if already open."""
@@ -219,19 +338,28 @@ class MarketHours:
         if dt is None:
             dt = datetime.now()
         et = self._to_eastern(dt)
-        close = et.replace(hour=16, minute=0, second=0)
-        return close - et
+        close = regular_close_on(et.date())
+        return et.replace(hour=close.hour, minute=close.minute, second=0) - et
 
     def get_status_string(self, dt: datetime = None) -> str:
         """Get human-readable market status."""
         session = self.get_session(dt)
         names = {
-            MarketSession.PRE_MARKET: "Pre-Market (4:00-9:30 ET)",
-            MarketSession.REGULAR: "Market Open (9:30-4:00 ET)",
-            MarketSession.AFTER_HOURS: "After Hours (4:00-8:00 ET)",
+            MarketSession.PRE_MARKET: (
+                f"Pre-Market ({clock_text(PRE_MARKET_OPEN)}-"
+                f"{clock_text(REGULAR_OPEN)} ET)"
+            ),
+            MarketSession.REGULAR: (
+                f"Market Open ({clock_text(REGULAR_OPEN)}-"
+                f"{clock_text(REGULAR_CLOSE)} ET)"
+            ),
+            MarketSession.AFTER_HOURS: (
+                f"After Hours ({clock_text(REGULAR_CLOSE)}-"
+                f"{clock_text(AFTER_HOURS_CLOSE)} ET)"
+            ),
             MarketSession.CLOSED: "Market Closed",
             MarketSession.WEEKEND: "Weekend — Market Closed",
-            MarketSession.HOLIDAY: f"Holiday — {US_MARKET_HOLIDAYS_2025_2026.get(self._to_eastern(dt or datetime.now()).date(), 'Market Closed')}",
+            MarketSession.HOLIDAY: f"Holiday — {US_MARKET_HOLIDAYS.get(self._to_eastern(dt or datetime.now()).date(), 'Market Closed')}",
         }
         status = names.get(session, "Unknown")
 

@@ -202,17 +202,14 @@ PRODUCT_WINDOWS: dict[str, tuple] = {
     "precious_metal": (METAL_ORDER_HOUR_OPEN, METAL_ORDER_HOUR_CLOSE),
 }
 
-#: The three equity windows Fidelity publishes, in Eastern hours. Its own FAQ
-#: gives the two extended ones: "Orders for the premarket session can be placed
-#: from 7:00 a.m. to 9:28 a.m. ET. Orders in the after-hours session can be
-#: placed from 4:00 p.m. to 8:00 p.m. ET." The premarket opens three hours later
-#: than ``market_hours.PRE_MARKET_OPEN``, so this venue's own boundary is read
-#: and not the shared one.
+#: The premarket window Fidelity publishes, in Eastern hours. Its own FAQ gives
+#: the two extended ones: "Orders for the premarket session can be placed from
+#: 7:00 a.m. to 9:28 a.m. ET. Orders in the after-hours session can be placed
+#: from 4:00 p.m. to 8:00 p.m. ET." The premarket opens three hours later than
+#: ``market_hours.PRE_MARKET_OPEN``, so this venue's own boundary is read and not
+#: the shared one; ``market_hours`` holds the regular and after-hours windows.
 EQUITY_PREMARKET_HOUR_OPEN = 7.0
 EQUITY_PREMARKET_HOUR_CLOSE = 9.0 + 28.0 / 60.0
-EQUITY_REGULAR_HOUR_OPEN = 9.5
-EQUITY_REGULAR_HOUR_CLOSE = 16.0
-EQUITY_AFTERHOURS_HOUR_CLOSE = 20.0
 
 #: The session word ``equity_session`` answers, one per window Fidelity
 #: publishes. ``SESSION_CLOSED`` is every hour outside all three.
@@ -310,25 +307,26 @@ def asset_sector(asset: Any) -> Optional[str]:
 
 def equity_session(moment_s: Any) -> str:
     """The window Fidelity accepts an equity order in at ``moment_s``, epoch
-    seconds, read off its own three published boundaries.
+    seconds, with ``market_hours.session_at`` naming the regular and after-hours
+    windows and its own two boundaries naming the premarket.
 
-    ``SESSION_CLOSED`` for every weekend, holiday and hour outside all three,
-    with ``market_hours.session_at`` answering the first two.
+    ``SESSION_CLOSED`` for every weekend, holiday and hour outside all three.
     """
     from .market_hours import MarketSession, session_at
 
     if type(moment_s) not in (int, float) or not math.isfinite(float(moment_s)):
         return SESSION_CLOSED
-    if session_at(float(moment_s)) in (MarketSession.WEEKEND, MarketSession.HOLIDAY):
+    held = session_at(float(moment_s))
+    if held is MarketSession.REGULAR:
+        return SESSION_REGULAR
+    if held is MarketSession.AFTER_HOURS:
+        return SESSION_AFTER_HOURS
+    if held is not MarketSession.PRE_MARKET:
         return SESSION_CLOSED
     eastern = eastern_at(float(moment_s))
     hour = eastern.hour + eastern.minute / 60.0 + eastern.second / 3600.0
     if EQUITY_PREMARKET_HOUR_OPEN <= hour < EQUITY_PREMARKET_HOUR_CLOSE:
         return SESSION_PREMARKET
-    if EQUITY_REGULAR_HOUR_OPEN <= hour < EQUITY_REGULAR_HOUR_CLOSE:
-        return SESSION_REGULAR
-    if EQUITY_REGULAR_HOUR_CLOSE <= hour < EQUITY_AFTERHOURS_HOUR_CLOSE:
-        return SESSION_AFTER_HOURS
     return SESSION_CLOSED
 
 
@@ -598,14 +596,11 @@ __all__ = [
     "CRYPTO_ORDER_USD_MIN",
     "CRYPTO_QUOTE",
     "CRYPTO_SYMBOL_SEPARATOR",
-    "EQUITY_AFTERHOURS_HOUR_CLOSE",
     "EQUITY_AMOUNT_INCREMENT",
     "EQUITY_ORDER_USD_MIN",
     "EQUITY_PREMARKET_HOUR_CLOSE",
     "EQUITY_PREMARKET_HOUR_OPEN",
     "EQUITY_QUANTITY_DECIMALS",
-    "EQUITY_REGULAR_HOUR_CLOSE",
-    "EQUITY_REGULAR_HOUR_OPEN",
     "EQUITY_SETTLEMENT_DAYS",
     "METAL_AMOUNT_INCREMENT",
     "METAL_ORDER_HOUR_CLOSE",
