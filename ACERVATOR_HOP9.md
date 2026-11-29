@@ -505,6 +505,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Bot selector entry is its bot's pair alone, and a pair's later bots read
   "#2", "#3" in the order the bot list holds them
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
+  Where a React panel is narrower than its three parts side by side, the
+  parts stack in one column, so after a fleet import in a 1024-pixel window
+  the Bot selector and its arrows stay in view
+  (`src/gui/web/indicator_panel.js, in headerColumns`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
