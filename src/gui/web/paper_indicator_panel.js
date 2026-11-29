@@ -420,7 +420,11 @@
   function Title(props) {
     var head = objectField(props.model, HEADER);
     var titleProps = {
-      style: { fontWeight: NORMAL, fontSize: length(head.title_font_px) }
+      style: {
+        fontWeight: NORMAL,
+        fontSize: length(head.title_font_px),
+        whiteSpace: NO_WRAP
+      }
     };
     titleProps[PART_ATTR] = TITLE_PART;
     return element(SPAN_TAG, titleProps, text(props.model[TITLE_TEXT]));
@@ -431,22 +435,26 @@
   var TIMING_TRACK_PART = "indicator-timing-track";
   var TIMING_FILL_PART = "indicator-timing-fill";
   var TIMING_GAP_PART = "indicator-timing-gap";
+  var TIMING_GAUGE_PART = "indicator-timing-gauge";
   var NO_SHRINK = 0;
   var NO_WRAP = "nowrap";
-  var ELLIPSIS = "ellipsis";
+  var WRAP = "wrap";
+  var ANYWHERE = "anywhere";
   var FULL_HEIGHT = "100%";
 
-  // The Timing row: timing_payload's words, its gap bar and its gap figure,
-  // under one tooltip, in the colour its state draws in.
+  // The Timing row: timing_payload's words, then its gap bar and gap figure,
+  // under one tooltip, in the colour its state draws in. Where the part is
+  // narrower than all three, the bar and figure move under the words.
   function TimingRow(props) {
     var row = objectField(props.model, TIMING);
     var rowProps = {
       style: {
         display: FLEX,
+        flexWrap: WRAP,
         alignItems: CENTER,
+        justifyContent: CENTER,
         gap: length(row.spacing_px),
         minWidth: ZERO,
-        flexShrink: FULL,
         fontSize: length(row.font_px),
         color: text(row.text_color)
       }
@@ -459,10 +467,9 @@
     var wordsProps = {
       key: TIMING_TEXT_PART,
       style: {
-        minWidth: ZERO,
-        overflow: HIDDEN,
-        whiteSpace: NO_WRAP,
-        textOverflow: ELLIPSIS
+        minWidth: ONE_LETTER,
+        whiteSpace: NORMAL,
+        overflowWrap: ANYWHERE
       }
     };
     wordsProps[PART_ATTR] = TIMING_TEXT_PART;
@@ -489,10 +496,22 @@
       style: { flexShrink: NO_SHRINK, whiteSpace: NO_WRAP }
     };
     gapProps[PART_ATTR] = TIMING_GAP_PART;
+    var gaugeProps = {
+      key: TIMING_GAUGE_PART,
+      style: {
+        display: FLEX,
+        alignItems: CENTER,
+        gap: length(row.spacing_px),
+        flexShrink: NO_SHRINK
+      }
+    };
+    gaugeProps[PART_ATTR] = TIMING_GAUGE_PART;
     return element(DIV_TAG, rowProps, [
       element(SPAN_TAG, wordsProps, text(row[TEXT])),
-      element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null)),
-      element(SPAN_TAG, gapProps, text(row.gap_text))
+      element(DIV_TAG, gaugeProps, [
+        element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null)),
+        element(SPAN_TAG, gapProps, text(row.gap_text))
+      ])
     ]);
   }
 
@@ -532,8 +551,42 @@
     return element(BUTTON_TAG, dotProps, null);
   }
 
+  var SELECT_BOX_PART = "indicator-bot-select-box";
+  var SELECT_TEXT_PART = "indicator-bot-text";
+  var HEADER_SECTION_PART = "indicator-header-part";
+  var FLOOR_ATTR = "data-floor-px";
+  var EVEN_COLUMN = "minmax(0, 1fr)";
+  var MIN_CONTENT = "min-content";
+  var JUSTIFY = { left: "flex-start", center: CENTER, right: "flex-end" };
+  var GROW = "1 1 0";
+  var ONE_CELL = "1 / 1";
+  var INLINE_SIZE = "inline-size";
+  var NO_POINTER = "none";
+  var FACE_BACKGROUND = "var(--SURFACE_INPUT, var(--bg))";
+  var FACE_INSET_PX = 1;
+  var FACE_ARROW_ROOM_PX = 18;
+  var FACE_TEXT_LEFT_PX = 4;
+  var ONE_LETTER = "2em";
+
+  // The words the closed selector shows: the chosen bot's, else the first entry's.
+  function shownText(model) {
+    var entries = listField(model, SELECTOR);
+    var chosen = text(model[SELECTED_BOT_ID]);
+    var shown = entries.length ? text(entries[0][TEXT]) : EMPTY;
+    entries.forEach(function (one) {
+      if (text(one[VALUE]) === chosen) {
+        shown = text(one[TEXT]);
+      }
+    });
+    return shown;
+  }
+
+  // The select and the chosen bot's words share one grid cell: the select
+  // keeps its own height and arrow, and the words, at the header's text size,
+  // cover its own text and wrap where the cell is narrower than them.
   function BotSelector(props) {
     var model = props.model;
+    var head = objectField(model, HEADER);
     var drawn = listField(model, SELECTOR).map(function (one, at) {
       return element(
         OPTION_TAG,
@@ -542,48 +595,135 @@
       );
     });
     var selectProps = {
+      key: SELECTOR_PART,
       value: text(model[SELECTED_BOT_ID]),
       onChange: props.onSelect,
       style: {
-        minWidth: length(objectField(model, HEADER).selector_minimum_width_px),
-        maxWidth: length(objectField(model, HEADER).selector_maximum_width_px)
+        gridArea: ONE_CELL,
+        width: FULL_HEIGHT,
+        minWidth: ZERO,
+        contain: INLINE_SIZE
       }
     };
     selectProps[PART_ATTR] = SELECTOR_PART;
     selectProps[SLOT_ATTR] = SELECTOR_PART;
-    selectProps.title = label(objectField(model, HEADER).selector_tooltip);
-    return element(SELECT_TAG, selectProps, drawn);
+    selectProps.title = label(head.selector_tooltip);
+    var boxProps = {
+      style: { display: GRID, flex: GROW, minWidth: ZERO }
+    };
+    boxProps[PART_ATTR] = SELECT_BOX_PART;
+    var textProps = {
+      key: SELECT_TEXT_PART,
+      style: {
+        gridArea: ONE_CELL,
+        alignSelf: CENTER,
+        zIndex: FULL,
+        pointerEvents: NO_POINTER,
+        minWidth: ONE_LETTER,
+        margin: [FACE_INSET_PX, FACE_ARROW_ROOM_PX, FACE_INSET_PX, FACE_INSET_PX].map(length).join(SPACE),
+        paddingLeft: length(FACE_TEXT_LEFT_PX),
+        background: FACE_BACKGROUND,
+        fontSize: length(head.text_font_px),
+        whiteSpace: NORMAL,
+        overflowWrap: ANYWHERE
+      }
+    };
+    textProps[PART_ATTR] = SELECT_TEXT_PART;
+    return element(DIV_TAG, boxProps, [
+      element(SELECT_TAG, selectProps, drawn),
+      element(SPAN_TAG, textProps, shownText(model))
+    ]);
   }
 
-  // Title, TimingRow, a spacer, then BotSelector and PrivacyDot in the right corner.
+  // The narrowest the header draws with every part at the widest part's own
+  // floor, read off the drawn parts; the splitter beside the panel stops there.
+  function headerFloor(node) {
+    if (!node) {
+      return 0;
+    }
+    var parts = node.querySelectorAll("[" + PART_ATTR + "=\"" + HEADER_SECTION_PART + "\"]");
+    var widest = 0;
+    Array.prototype.forEach.call(parts, function (part) {
+      var held = part.style.width;
+      part.style.width = MIN_CONTENT;
+      widest = Math.max(widest, part.getBoundingClientRect().width);
+      part.style.width = held;
+    });
+    var drawn = global.getComputedStyle(node);
+    var sides = parseFloat(drawn.paddingLeft) + parseFloat(drawn.paddingRight);
+    var gaps = parseFloat(drawn.columnGap) * Math.max(0, parts.length - 1);
+    return Math.ceil(sides + gaps + widest * parts.length);
+  }
+
+  // One part of the header: its widgets in a row, placed as HEADER's
+  // part_alignments names, never wider than the part's even share.
+  function HeaderPart(props) {
+    var head = objectField(props.model, HEADER);
+    var placed = objectField(head, "part_alignments")[props.name];
+    var partProps = {
+      style: {
+        display: FLEX,
+        alignItems: CENTER,
+        justifyContent: JUSTIFY[placed] || CENTER,
+        gap: length(head.part_spacing_px),
+        minWidth: ZERO
+      }
+    };
+    partProps[PART_ATTR] = HEADER_SECTION_PART;
+    partProps[SLOT_ATTR] = props.name;
+    return element(DIV_TAG, partProps, props.children);
+  }
+
+  // The title, the Timing row and the Bot: label with its selector and dot,
+  // each in an even share of the width HEADER's parts list names.
   function HeaderRow(props) {
     var model = props.model;
     var head = objectField(model, HEADER);
-    // The QHBoxLayout spaces its label, its selector and its dot apart; the
-    // panel's own spacing_px is the only spacing the payload declares.
-    var style = boxStyle(
-      head[MARGINS_PX], objectField(model, CONTAINER)[SPACING_PX], ROW
-    );
+    var holder = global.React.useRef(null);
+    var floorState = global.React.useState(0);
+    var floor = floorState[0];
+    var setFloor = floorState[1];
+    global.React.useLayoutEffect(function () {
+      var measured = headerFloor(holder.current);
+      if (measured !== floor) {
+        setFloor(measured);
+      }
+    });
+    var names = listField(head, "parts");
+    var style = boxStyle(head[MARGINS_PX], head[SPACING_PX], ROW);
+    style.display = GRID;
+    style.gridTemplateColumns = names.map(function () {
+      return EVEN_COLUMN;
+    }).join(SPACE);
     style.alignItems = CENTER;
-    var headProps = { style: style };
+    style.minWidth = length(floor);
+    var headProps = { style: style, ref: holder };
     headProps[PART_ATTR] = HEADER_PART;
-    var spacer = element(DIV_TAG, { key: PANEL_PART, style: { flex: FULL } }, null);
-    return element(DIV_TAG, headProps, [
-      element(Title, { key: TITLE_PART, model: model }),
-      element(TimingRow, { key: TIMING_PART, model: model }),
-      spacer,
-      element(SPAN_TAG, { key: HEADER_PART }, text(head.bot_label_text)),
-      element(BotSelector, {
-        key: SELECTOR_PART,
-        model: model,
-        onSelect: props.onSelect
-      }),
-      element(PrivacyDot, {
-        key: DOT_PART,
-        model: model,
-        onToggle: props.onToggle
-      })
-    ]);
+    headProps[FLOOR_ATTR] = String(floor);
+    var botLabel = {
+      key: HEADER_PART,
+      style: { fontSize: length(head.text_font_px), whiteSpace: NO_WRAP }
+    };
+    var seated = {
+      title: [element(Title, { key: TITLE_PART, model: model })],
+      timing: [element(TimingRow, { key: TIMING_PART, model: model })],
+      selector: [
+        element(SPAN_TAG, botLabel, text(head.bot_label_text)),
+        element(BotSelector, {
+          key: SELECTOR_PART,
+          model: model,
+          onSelect: props.onSelect
+        }),
+        element(PrivacyDot, {
+          key: DOT_PART,
+          model: model,
+          onToggle: props.onToggle
+        })
+      ]
+    };
+    return element(DIV_TAG, headProps, names.map(function (name) {
+      return element(HeaderPart, { key: name, name: name, model: model }, seated[name] || []);
+    }));
   }
 
   // The font, size, padding and radius Qt declares. The colour and the

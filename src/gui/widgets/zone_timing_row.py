@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 try:
-    from PySide6.QtWidgets import QFrame, QHBoxLayout, QWidget
+    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
 
     _HAS_QT = True
 except ImportError:
@@ -12,33 +12,38 @@ except ImportError:
 
 if _HAS_QT:
     from ..tooltips import set_description
-    from .eliding_label import ElidingLabel
+    from .header_parts import CentredFlow, WrappedLabel
 
     TRACK_NAME = "timing-track"
     FILL_NAME = "timing-fill"
 
     class ZoneTimingRow(QWidget):
-        """Draws one ``indicator_panel_surface.timing_payload``: its words, its gap bar and its gap figure."""
+        """Draws one ``timing_payload``: its words, then its gap bar and figure, which flow under the words when narrow."""
 
         def __init__(self, parent=None):
             super().__init__(parent)
-            self._layout = QHBoxLayout(self)
-            self._layout.setContentsMargins(0, 0, 0, 0)
-            self._words = ElidingLabel("")
-            self._track = QFrame(self)
+            self._layout = CentredFlow(self)
+            self._words = WrappedLabel("", self)
+            self._gauge = QWidget(self)
+            self._gauge_row = QHBoxLayout(self._gauge)
+            self._gauge_row.setContentsMargins(0, 0, 0, 0)
+            self._track = QFrame(self._gauge)
             self._track.setObjectName(TRACK_NAME)
             self._fill = QFrame(self._track)
             self._fill.setObjectName(FILL_NAME)
-            self._gap = ElidingLabel("")
-            self._layout.addWidget(self._words, 1)
-            self._layout.addWidget(self._track)
-            self._layout.addWidget(self._gap)
+            self._gap = QLabel("", self._gauge)
+            self._gauge_row.addWidget(self._track)
+            self._gauge_row.addWidget(self._gap)
+            self._layout.addWidget(self._words)
+            self._layout.addWidget(self._gauge)
             self._row: dict = {}
 
         def draw(self, row: dict) -> None:
             """Show ``row``'s words, fill, gap figure, colours, tooltip and accessible name."""
             self._row = dict(row)
-            self._layout.setSpacing(int(row["spacing_px"]))
+            spacing = int(row["spacing_px"])
+            self._layout.setSpacing(spacing)
+            self._gauge_row.setSpacing(spacing)
             text_sheet = f"color: {row['text_color']}; font-size: {row['font_px']}px;"
             self._words.setStyleSheet(text_sheet)
             self._words.setText(str(row["text"]))
@@ -56,12 +61,14 @@ if _HAS_QT:
             )
             set_description(self, str(row["tooltip"]))
             self.setAccessibleName(str(row["accessible_name"]))
+            self._layout.invalidate()
+            self.updateGeometry()
 
         def reading(self) -> dict:
             """The words, the gap figure, the fill and track widths and the tooltip this row draws."""
             return {
-                "text": self._words.fullText(),
-                "gap_text": self._gap.fullText(),
+                "text": self._words.text(),
+                "gap_text": self._gap.text(),
                 "fill_px": self._fill.width(),
                 "bar_width_px": self._track.width(),
                 "tooltip": self.toolTip(),

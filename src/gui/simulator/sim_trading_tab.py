@@ -1507,7 +1507,7 @@ class SimTradingTab(QWidget):
         self._last_flip_rect: Optional[dict] = None
         # At the header's left edge, before the title: the same seat the
         # replay layer's header gives it, so the way back is where the way in was.
-        self._indicator_panel.header_row().insertWidget(
+        self._indicator_panel.title_part().insertWidget(
             FLIP_SEAT_INDEX, self._flip_button
         )
         self._layer_stack = QStackedWidget()
@@ -2366,11 +2366,11 @@ class SimTradingTab(QWidget):
         # One button, seated first on whichever layer is showing, so the way
         # back is never hidden with the panel and sits where the way in sat.
         if self._layer == surface.LAYER_PLAYBACK:
-            self._indicator_panel.header_row().removeWidget(self._flip_button)
+            self._indicator_panel.title_part().removeWidget(self._flip_button)
             self._chart_header.insertWidget(FLIP_SEAT_INDEX, self._flip_button)
         else:
             self._chart_header.removeWidget(self._flip_button)
-            self._indicator_panel.header_row().insertWidget(
+            self._indicator_panel.title_part().insertWidget(
                 FLIP_SEAT_INDEX, self._flip_button
             )
         self._layer_stack.setCurrentIndex(surface.LAYERS.index(self._layer))
