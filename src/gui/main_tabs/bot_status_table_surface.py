@@ -1017,11 +1017,14 @@ def venue_refusal_of(status: Any) -> Any:
 
 
 def measured_units_of(status: Any) -> float:
-    """The ``ammo_units`` count over ``holdings_of`` and ``venue_units_of``.
+    """``holdings_of``, the count Current Position Value prices; ``ammo_reading``
+    and ``ammo_sort_value`` measure the Ammo figure from it."""
+    return holdings_of(status)
 
-    ``ammo_reading``, ``ammo_sort_value`` and ``BotStatusTableModel._ammo_cell``
-    all measure this one count.
-    """
+
+def venue_reading_of(status: Any) -> float:
+    """The ``ammo_units`` pick over ``holdings_of`` and ``venue_units_of``, the
+    exchange's last count that ``manual_fire_dispute`` compares with holdings."""
     return ammo_units(holdings_of(status), venue_units_of(status))[0]
 
 
@@ -1065,7 +1068,7 @@ def manual_fire_dispute(
     if not reading.get("two_reads", False):
         return None
     bot_units = holdings_of(status)
-    venue_units = measured_units_of(status)
+    venue_units = venue_reading_of(status)
     bot_usd = priced_position(bot_units, price, quote_rate)
     venue_usd = priced_position(venue_units, price, quote_rate)
     gap = abs(venue_usd - bot_usd)
@@ -1669,13 +1672,8 @@ class BotStatusTableModel:
         venue_refusal=None,
         lot_units=None,
     ) -> dict:
-        """The Ammo cell, computed from a fresh price wherever one exists.
-
-        ``venue_units`` reaches ``TableCellsModel.ammo_cell``, which measures
-        the distance from it rather than from ``holdings`` wherever it holds a
-        reading, and ``venue_refusal`` is what makes that cell mark the reading
-        as held.
-        """
+        """The Ammo cell ``TableCellsModel.ammo_cell`` measures from ``holdings``, the
+        count ``position_value_cell`` prices, with ``venue_units`` in its tooltip."""
         stats_pv = float(stats.get("position_value", NO_TARGET_VALUE))
         return self.cells.ammo_cell(
             stats_pv,
