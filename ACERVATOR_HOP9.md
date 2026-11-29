@@ -520,7 +520,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Inside the zone the first entry asks no three agreeing indicators of its own,
   by his #1440 ruling. Its wallet check counts the trading fee, and the holds
   that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).
-  Row 3, the hold named on the bot's row, is not built.
+  Row 3 is built: while a hold stands, the Symbol cell's mouse-over and the
+  Detail window's hold line name it in the words one table keeps
+  (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`), and an open
+  Detail window reads it again each bot tick
+  (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._reread_hold`).
 - **#1859, + New Fleet. Rows 2 and 3 are built.** A Preset holds one value for
   each of 58 bot settings and the sector its bots trade in, and the store saves
   and reads it by name in its own file under the state root
