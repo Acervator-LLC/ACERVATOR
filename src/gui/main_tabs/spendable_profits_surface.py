@@ -29,12 +29,7 @@ MONEY_FORMAT = header.MONEY_FORMAT
 ALPHA_SCALE = 255
 
 FRAME_SHAPE = "StyledPanel"
-FRAME_STYLE = (
-    "SpendableProfitsWidget { "
-    "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
-    "    stop:0 rgba(0,40,30,200), stop:1 rgba(0,60,45,200)); "
-    "  border: 1px solid rgba(0,255,180,80); border-radius: 4px; }"
-)
+FRAME_STYLE = header.SPENDABLE_STYLE
 
 OUTER_MARGINS_PX = (
     header.SPENDABLE_SIDE_MARGIN_PX,
@@ -376,6 +371,7 @@ def build_view_model(model: Optional[SpendableProfitsModel] = None) -> dict:
             "style_sheet": SEPARATOR_STYLE,
             "align": SEPARATOR_ALIGN,
         },
+        "grid": header.panel_grid(),
         "items": items,
         "item_count": len(items),
         "order": list(COLUMN_ORDER),

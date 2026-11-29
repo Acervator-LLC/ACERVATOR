@@ -73,17 +73,18 @@ CLASS_GROUP_SLOT = "mode_button"
 #: shrinks to the square and the square sits against the row's right edge.
 CLASS_GROUP_STRETCH = 0
 
-#: The share one counter card takes of the spare width.
+#: The share the grey counter panel takes of the spare width.
 COUNTER_STRETCH = 1
 
 #: The window's own tuple, so a tab renamed there renames here too.
 ISOLATED_TABS = main_window_surface.ISOLATED_TABS
 
+#: The money strip's frame: its gradient and border, and no padding, so its rows fill it.
 SPENDABLE_STYLE = (
     "SpendableProfitsWidget { "
     "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
     "    stop:0 rgba(0,40,30,200), stop:1 rgba(0,60,45,200)); "
-    "  border: 1px solid rgba(0,255,180,80); border-radius: 4px; }"
+    "  border: 1px solid rgba(0,255,180,80); border-radius: 4px; padding: 0px; }"
 )
 
 #: What the theme's ``QFrame[frameShape="6"]`` rule insets on each side of a
@@ -343,20 +344,25 @@ CARD_FRAME_SIDE_PX = 0
 #: other StyledPanel keep the theme's padding and no slot's width moves.
 CARD_STYLE = f"StatCard {{ padding: {PANEL_FRAME_PAD_PX}px {CARD_FRAME_SIDE_PX}px; }}"
 
-#: How far every privacy dot in the row centres above its panel's inner bottom edge.
+#: How far a ``StatCard`` privacy dot centres above its card's inner bottom edge.
 DOT_CENTRE_FROM_BOTTOM_PX = 8
 
-#: What a lines panel leaves either side of each line, inside its border.
-LINE_SIDE_MARGIN_PX = 4
+#: The rows each header panel divides its height into, inside its border: six
+#: text rows, then the row every privacy dot of the panel centres on.
+PANEL_ROWS = 7
 
-#: The gap one line leaves between its caption and its figure.
-LINE_GAP_PX = 3
+#: The rows a caption and its figure draw on, above ``DOT_ROW``.
+TEXT_ROWS = PANEL_ROWS - 1
 
-#: The gap between a caption and the figure stacked under it, where one row cannot hold both.
-LINE_STACK_GAP_PX = 2
+#: The row every privacy dot of a header panel centres on, counted from 0.
+DOT_ROW = PANEL_ROWS - 1
 
-#: A lines panel's own frame: the theme's border, and no padding over its rows.
-LINES_STYLE = "StatLinesCard { padding: 0px; }"
+#: What a segment's text keeps from its panel's outer edge on either side: the
+#: theme frame's inset and the strip's own side margin.
+PANEL_TEXT_INSET_PX = PANEL_FRAME_INSET_PX + SPENDABLE_SIDE_MARGIN_PX
+
+#: The room one rule takes between two segments: the rule and its gap either side.
+SEGMENT_RULE_PX = SPENDABLE_RULE_W_PX + 2 * SPENDABLE_COLUMN_GAP_PX
 
 #: What a card's own frame and margins take off the room its text has.
 COUNTER_TEXT_PAD = 2 * (
@@ -373,11 +379,9 @@ COUNTER_NATURAL_W = 144
 #: width less what its frame and margins take.
 COUNTER_TEXT_W = COUNTER_NATURAL_W - COUNTER_TEXT_PAD
 
-#: The narrowest one counter card draws at, held at the width the row draws it
-#: at: raising this floor moves every counter slot. ``MONEY_CELL_MIN_W`` plus
+#: The narrowest one counter card draws at. ``MONEY_CELL_MIN_W`` plus
 #: ``COUNTER_TEXT_PAD`` reads 22 px narrower, so a card at this floor holds
-#: ``WIDEST_AMOUNT`` whole, and ``CARD_FRAME_SIDE_PX`` is what gives it that
-#: room rather than a wider floor.
+#: ``WIDEST_AMOUNT`` whole.
 COUNTER_MIN_W = 88
 
 CARD_LAYOUT = {
@@ -498,48 +502,27 @@ COUNTER_CARDS = (
     },
 )
 
-#: The panels that draw one line per ``COUNTER_CARDS`` key they name, in row
-#: order. A panel naming no key draws an empty frame.
-#: ``slot`` is the ``TOP_ROW_ORDER`` name of the place the panel takes.
-LINE_PANELS = (
-    {
-        "key": "totals",
-        "slot": "scrummed",
-        "lines": ("scrummed", "folded", "accumulated"),
-    },
-    {"key": "zone", "slot": "accumulated", "lines": ()},
-    {"key": "cycles", "slot": "folded", "lines": ()},
+#: The grey panel's segments, left to right. Each names the ``COUNTER_CARDS``
+#: keys it draws as lines, caption over figure; a segment naming none is empty.
+COUNTER_SEGMENTS = (
+    {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
+    {"key": "zone", "lines": ()},
+    {"key": "cycles", "lines": ()},
+    {"key": "trades", "lines": ("trades",)},
+    {"key": "bots", "lines": ("bots",)},
+    {"key": "errors", "lines": ("errors",)},
 )
 
-#: Every ``COUNTER_CARDS`` key a ``LINE_PANELS`` entry draws as one of its lines.
-LINE_KEYS = tuple(key for panel in LINE_PANELS for key in panel["lines"])
+#: The right half of the top row: the grey panel of ``COUNTER_SEGMENTS``, then
+#: the class group square against the row's right edge.
+COUNTERS_SLOT = "counters"
 
-#: The places the ``LINE_PANELS`` take, in row order.
-PANEL_SLOTS = tuple(panel["slot"] for panel in LINE_PANELS)
+#: The top row's two halves, in the order the row adds them.
+TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 
-#: The ``COUNTER_CARDS`` keys that draw as a card of their own, in row order.
-CARD_SLOTS = tuple(
-    card["key"] for card in COUNTER_CARDS if card["key"] not in LINE_KEYS
-)
-
-#: The slot names the top row gives a declared floor, in row order: every
-#: ``PANEL_SLOTS`` name, then every ``CARD_SLOTS`` name. The class group is not
-#: here; ``asset_class_surface.group_side_px`` answers it, because the group's
-#: floor grows with the class count.
-COUNTER_SLOTS = PANEL_SLOTS + CARD_SLOTS
-
-#: Every slot of the top row, in the order the row adds them.
-TOP_ROW_ORDER = [SPENDABLE_SLOT, *COUNTER_SLOTS, CLASS_GROUP_SLOT]
-
-#: The share of the spare width each ``TOP_ROW_ORDER`` slot takes. The strip
-#: takes one share per column it holds and a card takes one, so every money
-#: cell of the row grows at one pitch and a column or a card added to its own
-#: declaration changes no other slot's share.
-TOP_ROW_STRETCH = [
-    len(KPI_COLUMNS),
-    *([COUNTER_STRETCH] * len(COUNTER_SLOTS)),
-    CLASS_GROUP_STRETCH,
-]
+#: One share each, so the two halves draw equal and their edge sits at the
+#: row's centre.
+TOP_ROW_STRETCH = [1, 1]
 
 TOP_ROW = {
     "margins_px": [0, 0, 0, 0],
@@ -606,31 +589,39 @@ ACTIONS = {
 }
 
 
-def line_rows() -> int:
-    """The rows a lines panel shares its height between, one per Market Sector row.
+def panel_rows(height: Any) -> list:
+    """``PANEL_ROWS`` (top, bottom) pairs of equal height inside ``PANEL_FRAME_BORDER_PX``."""
+    inner = max(int(height) - 2 * PANEL_FRAME_BORDER_PX, 0)
+    edges = [
+        PANEL_FRAME_BORDER_PX + round(inner * at / PANEL_ROWS)
+        for at in range(PANEL_ROWS + 1)
+    ]
+    return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
 
-    ``asset_class_surface.grid_shape`` answers the group's rows, and a panel
-    naming more lines than that gets one row per line.
-    """
-    rows, _columns = asset_class_surface.grid_shape()
-    named = max((len(panel["lines"]) for panel in LINE_PANELS), default=0)
-    return max(int(rows), named)
+
+def line_rows(count: Any) -> list:
+    """The caption row and figure row of each of ``count`` lines, centred in ``TEXT_ROWS``."""
+    held = max(0, min(int(count), TEXT_ROWS // 2))
+    first = TEXT_ROWS // 2 - held
+    return [(first + 2 * at, first + 2 * at + 1) for at in range(held)]
 
 
-def lines_layout() -> dict:
-    """The numbers both hosts place a lines panel's rows, text and dots from."""
-    return {
-        "rows": line_rows(),
-        "side_margin_px": LINE_SIDE_MARGIN_PX,
-        "gap_px": LINE_GAP_PX,
-        "stack_gap_px": LINE_STACK_GAP_PX,
-        "frame_border_px": PANEL_FRAME_BORDER_PX,
-        "dot_centre_from_bottom_px": DOT_CENTRE_FROM_BOTTOM_PX,
-        "label_font_px": LABEL_FONT_PX,
-        "label_font_min_px": LABEL_FONT_MIN_PX,
-        "value_font_px": VALUE_FONT_PX,
-        "value_font_min_px": VALUE_FONT_MIN_PX,
-    }
+def segment_holds_money(segment: dict) -> bool:
+    """Whether a ``COUNTER_SEGMENTS`` entry draws a ``MONEY_FORMAT`` line."""
+    formats = {card["key"]: card["format"] for card in COUNTER_CARDS}
+    return any(formats.get(key) == MONEY_FORMAT for key in segment["lines"])
+
+
+def segment_floor_w(segment: dict) -> int:
+    """The least text room a segment gets: ``KPI_COLUMN_W`` where it draws money, else ``MONEY_CELL_MIN_W``."""
+    return KPI_COLUMN_W if segment_holds_money(segment) else MONEY_CELL_MIN_W
+
+
+def counters_floor_w() -> int:
+    """The narrowest the grey panel draws: each ``segment_floor_w``, the rules between and its inset."""
+    floors = sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS)
+    rules = max(len(COUNTER_SEGMENTS) - 1, 0) * SEGMENT_RULE_PX
+    return floors + rules + 2 * PANEL_TEXT_INSET_PX
 
 
 def spendable_rules_w() -> int:
@@ -670,14 +661,11 @@ def spendable_min_w() -> int:
 def slot_natural_w(slot: Any) -> int:
     """The width one slot draws at where the row can afford it.
 
-    ``react_dashboard_stat_card`` and ``react_spendable_profits`` read
-    ``COUNTER_NATURAL_W`` and ``spendable_natural_w`` for their own sizeHint.
+    ``react_spendable_profits`` reads ``spendable_natural_w`` for its own sizeHint.
     """
     name = str(slot or "")
     if name == SPENDABLE_SLOT:
         return spendable_natural_w()
-    if name in COUNTER_SLOTS:
-        return COUNTER_NATURAL_W
     return slot_min_w(name)
 
 
@@ -690,7 +678,7 @@ def slot_stretch(slot: Any) -> int:
 
 
 def slot_min_w(slot: Any) -> int:
-    """The narrowest one ``TOP_ROW_ORDER`` slot draws at.
+    """The narrowest one slot's own content draws at.
 
     Every slot declares a floor, so ``top_row_min_w`` never reads the width
     of the text a slot happens to hold.
@@ -700,22 +688,25 @@ def slot_min_w(slot: Any) -> int:
         return spendable_min_w()
     if name == CLASS_GROUP_SLOT:
         return asset_class_surface.group_side_px()
-    if name in COUNTER_SLOTS:
-        return COUNTER_MIN_W
+    if name == COUNTERS_SLOT:
+        return counters_floor_w() + TOP_ROW_SPACING_PX + slot_min_w(CLASS_GROUP_SLOT)
     return 0
 
 
-def slot_floor_w(slot: Any) -> int:
-    """The width both hosts floor one ``TOP_ROW_ORDER`` slot at.
+def half_floor_w() -> int:
+    """The floor both ``TOP_ROW_ORDER`` halves share, so they draw equal at every width.
 
-    The spendable strip floors at ``slot_natural_w`` and every other slot at
-    ``slot_min_w``: the page gives a stretching slot no basis but its floor, so
-    a strip floored at ``spendable_min_w`` draws narrower there than the Qt row
-    draws it.
+    The wider of ``spendable_natural_w`` and the ``COUNTERS_SLOT`` half's own
+    ``slot_min_w``.
     """
+    return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+
+
+def slot_floor_w(slot: Any) -> int:
+    """The width both hosts floor one slot at: ``half_floor_w`` for each half."""
     name = str(slot or "")
-    if name == SPENDABLE_SLOT:
-        return slot_natural_w(name)
+    if name in TOP_ROW_ORDER:
+        return half_floor_w()
     return slot_min_w(name)
 
 
@@ -735,6 +726,160 @@ def top_row_min_w() -> int:
 def window_min_w() -> int:
     """The narrowest the main window draws at, as ``top_row_min_w`` sets it."""
     return top_row_min_w() + 2 * CENTRAL_SIDE_MARGIN_PX
+
+
+def spendable_w_at(row_w: Any) -> float:
+    """The money strip's width in a top row ``row_w`` wide.
+
+    Its right edge sits half a ``TOP_ROW_SPACING_PX`` left of the row's centre,
+    and never narrower than its ``slot_floor_w``.
+    """
+    half = (float(row_w) - TOP_ROW_SPACING_PX) / 2
+    return max(float(slot_floor_w(SPENDABLE_SLOT)), half)
+
+
+def row_w_from(slot: Any, panel_w: Any) -> float:
+    """The top row's width when the ``slot`` panel is ``panel_w`` wide, by ``spendable_w_at``."""
+    width = float(panel_w)
+    if str(slot or "") == SPENDABLE_SLOT:
+        return 2 * width + TOP_ROW_SPACING_PX
+    beside = width + TOP_ROW_SPACING_PX + asset_class_surface.group_side_px()
+    return 2 * beside + TOP_ROW_SPACING_PX
+
+
+def anchor_room(row_w: Any) -> float:
+    """The width the row's text places share in a row ``row_w`` wide.
+
+    The row less the class group and a ``TOP_ROW_SPACING_PX`` between each two
+    of the money strip, every ``COUNTER_SEGMENTS`` place and the class group.
+    """
+    gaps = (len(COUNTER_SEGMENTS) + 1) * TOP_ROW_SPACING_PX
+    return float(row_w) - asset_class_surface.group_side_px() - gaps
+
+
+def kpi_span_w(row_w: Any) -> float:
+    """The width the ``KPI_COLUMNS`` span from the money strip's left edge.
+
+    Half the ``anchor_room``, and never under ``spendable_natural_w``.
+    """
+    return max(float(spendable_natural_w()), anchor_room(row_w) / 2)
+
+
+def kpi_places(panel_w: Any) -> dict:
+    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre, in the strip's own pixels."""
+    span = kpi_span_w(row_w_from(SPENDABLE_SLOT, panel_w))
+    count = len(KPI_COLUMNS)
+    rules = (count - 1) * SEGMENT_RULE_PX
+    column_w = (span - 2 * PANEL_TEXT_INSET_PX - rules) / count
+    lefts = [PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)]
+    return {
+        "columns": [(left, left + column_w) for left in lefts],
+        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]],
+    }
+
+
+def counter_anchors(panel_w: Any) -> list:
+    """Each ``COUNTER_SEGMENTS`` place as (left, right), in the grey panel's own pixels.
+
+    Equal shares of the ``anchor_room`` right of ``kpi_span_w``, a
+    ``TOP_ROW_SPACING_PX`` apart.
+    """
+    row_w = row_w_from(COUNTERS_SLOT, panel_w)
+    span = kpi_span_w(row_w)
+    count = len(COUNTER_SEGMENTS)
+    share = (anchor_room(row_w) - span) / count
+    origin = span - spendable_w_at(row_w)
+    step = share + TOP_ROW_SPACING_PX
+    return [(origin + at * step, origin + at * step + share) for at in range(count)]
+
+
+def counter_places(panel_w: Any, needs: Optional[list] = None) -> dict:
+    """Each segment's text room, each rule's centre and each place's centre, in the grey panel's own pixels.
+
+    A rule starts midway between two ``counter_anchors`` and moves the least
+    distance that gives every segment its ``needs`` entry.
+    """
+    anchors = counter_anchors(panel_w)
+    held = (
+        [float(one) for one in needs]
+        if needs is not None
+        else [float(segment_floor_w(one)) for one in COUNTER_SEGMENTS]
+    )
+    half = SEGMENT_RULE_PX / 2
+    left_edge = float(PANEL_TEXT_INSET_PX)
+    right_edge = float(panel_w) - PANEL_TEXT_INSET_PX
+    rules = [(anchors[at - 1][1] + anchors[at][0]) / 2 for at in range(1, len(anchors))]
+    last = len(rules) - 1
+    for at in range(len(rules)):
+        start = left_edge if at == 0 else rules[at - 1] + half
+        rules[at] = max(rules[at], start + held[at] + half)
+    for at in range(last, -1, -1):
+        end = right_edge if at == last else rules[at + 1] - half
+        rules[at] = min(rules[at], end - held[at + 1] - half)
+    lefts = [left_edge] + [rule + half for rule in rules]
+    rights = [rule - half for rule in rules] + [right_edge]
+    return {
+        "segments": list(zip(lefts, rights)),
+        "rules": rules,
+        "anchors": [(left + right) / 2 for left, right in anchors],
+    }
+
+
+def segment_needs(panel_w: Any, floors: list, boxes: list) -> list:
+    """Each segment's text room in a grey panel ``panel_w`` wide: its floor, and never under its box.
+
+    Where the panel is short of every floor, each segment's floor above its
+    box gives the shortfall back, in proportion, so every box keeps its width.
+    """
+    wanted = [max(float(floor), float(box)) for floor, box in zip(floors, boxes)]
+    rules = max(len(wanted) - 1, 0) * SEGMENT_RULE_PX
+    short = sum(wanted) + rules + 2 * PANEL_TEXT_INSET_PX - float(panel_w)
+    spare = [one - float(box) for one, box in zip(wanted, boxes)]
+    held = sum(spare)
+    if short <= 0 or held <= 0:
+        return wanted
+    share = min(short, held) / held
+    return [one - room * share for one, room in zip(wanted, spare)]
+
+
+def pixel_rooms(rooms: list) -> list:
+    """Each (left, right) room on whole pixels, every edge rounded half up, so a room keeps its width."""
+    return [(int((float(left) + 0.5) // 1), int((float(right) + 0.5) // 1)) for left, right in rooms]
+
+
+def text_centre(anchor: Any, box_w: Any, segment: Any) -> float:
+    """``anchor`` moved the least distance that keeps a text ``box_w`` wide inside ``segment``.
+
+    A text wider than ``segment`` centres on it.
+    """
+    left, right = float(segment[0]), float(segment[1])
+    width = float(box_w)
+    if width >= right - left:
+        return (left + right) / 2
+    return min(max(float(anchor), left + width / 2), right - width / 2)
+
+
+def panel_grid() -> dict:
+    """The numbers every renderer places a header panel's rows, segments, text and dots from."""
+    return {
+        "rows": PANEL_ROWS,
+        "dot_row": DOT_ROW,
+        "border_px": PANEL_FRAME_BORDER_PX,
+        "inset_px": PANEL_TEXT_INSET_PX,
+        "rule_px": SEGMENT_RULE_PX,
+        "rule_w_px": SPENDABLE_RULE_W_PX,
+        "gap_px": TOP_ROW_SPACING_PX,
+        "group_side_px": asset_class_surface.group_side_px(),
+        "kpi_columns": len(KPI_COLUMNS),
+        "kpi_natural_w": spendable_natural_w(),
+        "spendable_floor_w": slot_floor_w(SPENDABLE_SLOT),
+        "counter_segments": len(COUNTER_SEGMENTS),
+        "money_w": KPI_COLUMN_W,
+        "segment_floor_w": MONEY_CELL_MIN_W,
+        "label_font_px": LABEL_FONT_PX,
+        "value_font_px": VALUE_FONT_PX,
+        "value_font_min_px": VALUE_FONT_MIN_PX,
+    }
 
 
 def width_budget() -> dict:
@@ -894,17 +1039,16 @@ def is_masked(field_id: Any) -> bool:
 def privacy_dot(field_id: str, masked: Optional[bool] = None) -> dict:
     """The glyph, tooltip, skin and press behaviour one privacy dot carries.
 
-    ``flat``, ``focus_policy`` and ``cursor_shape`` come from
+    ``flat``, ``focus_policy``, ``cursor_shape`` and the tooltip come from
     ``privacy_dot_surface``, which is where the Qt ``PrivacyDot`` reads them.
     """
     hidden = is_masked(field_id) if masked is None else bool(masked)
     glyph = DOT_MASKED_GLYPH if hidden else DOT_REVEALED_GLYPH
-    state = "MASKED. Click to reveal." if hidden else "REVEALED. Click to mask."
     return {
         "field_id": field_id,
         "masked": hidden,
         "text": glyph,
-        "tooltip": f"{field_id}: {state}",
+        "tooltip": privacy_dot_surface.tooltip(field_id, hidden),
         "style_sheet": DOT_STYLE,
         "flat": privacy_dot_surface.FLAT,
         "focus_policy": privacy_dot_surface.FOCUS_POLICY,
@@ -1213,12 +1357,11 @@ def build_view_model(
             }
             for card in COUNTER_CARDS
         ],
-        "line_panels": [
-            {"key": panel["key"], "slot": panel["slot"], "lines": list(panel["lines"])}
-            for panel in LINE_PANELS
+        "counter_segments": [
+            {"key": segment["key"], "lines": list(segment["lines"])}
+            for segment in COUNTER_SEGMENTS
         ],
-        "lines_layout": lines_layout(),
-        "dot_centre_from_bottom_px": DOT_CENTRE_FROM_BOTTOM_PX,
+        "grid": panel_grid(),
         "mode_button": mode_card(mode),
         "actions": dict(ACTIONS),
     }

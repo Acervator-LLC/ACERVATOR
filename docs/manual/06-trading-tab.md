@@ -565,37 +565,53 @@ Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._re
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
 
-SCRUMMED, FOLDED and ACCUMULATED share one panel, one line each, in that order. Each line holds its caption at the left and its figure at the right. The line's text sits level with one row of the Market Sector buttons. The two panels after it are empty and keep their size. Every round dot in the row sits on one height, below the third line. Each line keeps its own figure, mouse-over and dot.
+The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so the room right of AMMO stays empty.
 
-`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`
+`src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
 ```python
-LINE_PANELS = (
-    {
-        "key": "totals",
-        "slot": "scrummed",
-        "lines": ("scrummed", "folded", "accumulated"),
-    },
-    {"key": "zone", "slot": "accumulated", "lines": ()},
-    {"key": "cycles", "slot": "folded", "lines": ()},
+TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
+TOP_ROW_STRETCH = [1, 1]
+```
+
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. The two empty segments wait for ZONE and CYCLES.
+
+`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
+
+```python
+COUNTER_SEGMENTS = (
+    {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
+    {"key": "zone", "lines": ()},
+    {"key": "cycles", "lines": ()},
+    {"key": "trades", "lines": ("trades",)},
+    {"key": "bots", "lines": ("bots",)},
+    {"key": "errors", "lines": ("errors",)},
 )
 ```
 
-The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels. Where the two still cannot share one row, the caption moves above its figure, and the figure stays level with its button row.
+Both panels divide their height inside the border into seven rows of equal height. Each caption sits on the row above its figure. SCRUMMED, FOLDED and ACCUMULATED use rows 1 to 6, in that order. Every segment with one figure, in both panels, uses rows 3 and 4. Row 7 holds one privacy dot for each segment that shows figures.
 
-`src/gui/widgets/dashboard_stat_card.py, in place_dot`
+`src/gui/main_tabs/header_strip_surface.py, in panel_rows`
 
 ```python
-def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
-    """Centre ``dot`` on ``centre_x``, ``DOT_CENTRE_FROM_BOTTOM_PX`` above ``panel``'s inner bottom edge."""
-    size = dot.sizeHint()
-    dot.resize(size)
-    centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
-    dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
-    dot.raise_()
+def panel_rows(height: Any) -> list:
+    inner = max(int(height) - 2 * PANEL_FRAME_BORDER_PX, 0)
+    edges = [
+        PANEL_FRAME_BORDER_PX + round(inner * at / PANEL_ROWS)
+        for at in range(PANEL_ROWS + 1)
+    ]
+    return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
 ```
 
-Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each figure sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions move above their figures, and every caption and figure stays whole.
+Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked.
+
+`src/core/privacy_mask_registry.py, in MASK_GROUPS`
+
+```python
+MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+```
+
+Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
 
 ### The asset class group
 

@@ -177,20 +177,25 @@ The five cards are Scrummed, Folded, Trades, Bots and Errors. One aggregate
 call fills every field on the strip once a tick, which keeps two cards from
 disagreeing about the same fleet.
 
-Today six panels of one size follow the left columns. The first holds
-Scrummed, Folded and Accumulated as three lines, each level with one row of the
-Market Sector buttons. The next two are empty, and Trades, Bots and Errors
-follow. Every privacy dot in the row sits on one height, below the third line.
+Today the left columns fill the left half of the row. The right half holds one
+grey panel of six segments, then the class group square. The first segment
+holds Scrummed, Folded and Accumulated, the next two are empty, and Trades,
+Bots and Errors follow. Both panels share seven rows of equal height, and every
+privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
 ```python
-            if slot in panels:
-                widget = lines_class()
-                for key in panels[slot]["lines"]:
-                    model = cards[key]
-                    line = widget.add_line(model["label"], model["initial_text"])
+        for declared in surface.COUNTER_SEGMENTS:
+            segment = panel.add_segment(declared["key"])
+            for key in declared["lines"]:
+                model = cards[key]
+                line = segment.add_line(
+                    model["label"],
+                    model["initial_text"],
+                    money=model["format"] == surface.MONEY_FORMAT,
+                )
 ```
 
 `src/gui/main_window.py` — `_refresh_dashboard`
