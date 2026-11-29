@@ -1404,7 +1404,11 @@ def selector_labels(bot_statuses: list) -> list:
     for status in bot_statuses:
         symbol = str(status.get("symbol") or DEFAULT_SYMBOL_TEXT)
         rank = ranks.get(symbol, 0) + 1
-        label = symbol if rank == 1 else SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        label = (
+            symbol
+            if rank == 1
+            else SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
+        )
         while label in taken:
             rank += 1
             label = SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
@@ -1431,11 +1435,12 @@ def selector_items(bot_statuses: list) -> list:
             "text": label,
             "value": str(status.get("bot_id", EMPTY_TEXT)),
             "ta_timeframe": str(
-                status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME)
-                or DEFAULT_TA_TIMEFRAME
+                status.get("ta_timeframe", DEFAULT_TA_TIMEFRAME) or DEFAULT_TA_TIMEFRAME
             ),
         }
-        for status, label in zip(accumulation, selector_labels(accumulation), strict=True)
+        for status, label in zip(
+            accumulation, selector_labels(accumulation), strict=True
+        )
     ]
     if not items:
         return [{"text": SELECTOR_EMPTY_TEXT, "value": SELECTOR_PLACEHOLDER_VALUE}]

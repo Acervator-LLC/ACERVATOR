@@ -107,7 +107,9 @@ if _HAS_QT:
 
         def sizeHint(self) -> QSize:
             """The whole text on one line, at the width the text layout itself needs."""
-            return QSize(text_width(self._text, self.font()), self.fontMetrics().height())
+            return QSize(
+                text_width(self._text, self.font()), self.fontMetrics().height()
+            )
 
         def minimumSizeHint(self) -> QSize:
             """One character wide, so the part decides the width and the text wraps."""
@@ -304,9 +306,11 @@ if _HAS_QT:
             top = rect.y()
             for line in self._lines(rect.width()):
                 heights = [
-                    item.heightForWidth(wide)
-                    if item.hasHeightForWidth()
-                    else item.sizeHint().height()
+                    (
+                        item.heightForWidth(wide)
+                        if item.hasHeightForWidth()
+                        else item.sizeHint().height()
+                    )
                     for item, wide in line
                 ]
                 tall = max(heights)
@@ -314,7 +318,9 @@ if _HAS_QT:
                 left = rect.x() + max(0, (rect.width() - used) // 2)
                 for (item, wide), high in zip(line, heights, strict=True):
                     if place:
-                        item.setGeometry(QRect(left, top + (tall - high) // 2, wide, high))
+                        item.setGeometry(
+                            QRect(left, top + (tall - high) // 2, wide, high)
+                        )
                     left += wide + gap
                 top += tall + gap
             return max(0, top - gap - rect.y())
@@ -334,7 +340,9 @@ if _HAS_QT:
             for name, share in zip(self._order, shares, strict=True):
                 part = QWidget(self)
                 part.setAccessibleName(f"{accessible_name} {name}")
-                part.setSizePolicy(QSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred))
+                part.setSizePolicy(
+                    QSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+                )
                 seat = QHBoxLayout(part)
                 seat.setContentsMargins(0, 0, 0, 0)
                 seat.setSpacing(int(header["part_spacing_px"]))
