@@ -1865,7 +1865,7 @@ Now: Shadow Tranches are listed on the bot's Stack Tranches tab, each with SHADO
 
 Now: on a bot with Stack Mode on, every filled buy opens a Stack ladder above its fill from the units it bought: a fold, a tranche Fire, the first buy, a hedge buy, a Manual Fire, a calibrating fold and a lost buy the holdings audit books. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
 
-Now: a scrum read counts the units of every pending Stack rung, whichever sale or buy opened it, against its Target Delta and rests rungs only for the rest. A ladder that has not filled is booked as placed, with one SCRUM PLACED line, and a later read whose resting rungs already hold the Target Delta adds none and writes SCRUM RESTING (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
+Now: only a buy opens Stack Tranches. A scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and opens none. Each new Stack Tranche is sized to the units above the Target at its own price, and one under the venue's minimum is not placed. Each read, the first after a restart included, cancels a resting one whose fill would take the held units below the Target, lowest price first (`src/trading/scrumming/sizing.py, in sales_within_target`).
 
 Now: a filled Stack rung takes its units off the bot's lots in the booking that lowers its holdings. It takes them as a sale does, from the lot bought at the highest price first, so the lots and the holdings stay equal and the next buy is not refused for a gap between them (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
 
@@ -2187,7 +2187,7 @@ distribution phase and the operator's Manual Fire. All three now call this one
 function. The second value it returns is the units a sale sold that no lot
 covered, and each site writes a FOLD ALIGNMENT SHORT line naming that figure.
 
-`src/trading/scrumming_bot.py`, in `_open_stack_from_scrum`, is the one place a
+`src/trading/scrumming_bot.py`, in `_open_fold_stack`, is the one place a
 stack tranche is built, and it writes the same three fields from the fold fill
 that spawned the ladder.
 
@@ -2227,11 +2227,11 @@ sized against a guess.
 
 `src/trading/stack_math.py`, in `split_scrum_into_tranches`, refuses a minimum
 that is not a positive finite number, and `src/trading/scrumming_bot.py`, in
-`_open_stack_from_scrum`, passes the venue's own figure through unmasked so an
-absent rule arrives as the absence it is. The scrum still sells as one undivided
-order; only the split is refused.
+`_open_fold_stack`, passes the venue's own figure through unmasked so an
+absent rule arrives as the absence it is. The fold's units stay in the position;
+only the split is refused.
 
-Now: every piece must also reach the venue's minimum order cost at the ladder's own base price, so a small ladder holds fewer and larger pieces. While rungs rest, a scrum whose rest of the Target Delta is under one such piece adds none and writes SCRUM HELD (`src/trading/scrumming/tick_phases.py, in rung_floor_units`).
+Now: every piece must also reach the venue's minimum order cost at the ladder's own base price, so a small ladder holds fewer and larger pieces (`src/trading/scrumming/sizing.py, in rung_floor_units`).
 
 **The signature in the code block at the head of this entry is overtaken.** It is
 not edited and not removed. It read:
@@ -2487,14 +2487,14 @@ sell never reaches the book. Neither has units left to deliver.
 So the sweep measures the stack queue on its pending rungs alone, and it retires
 only pending rungs. A filled or cancelled rung stays in the queue, and the log
 line counts how many stood outside the stack total. The sell for each rung, and
-the `opened_ts` stamp the ordering reads, come from `_open_stack_from_scrum`; the
+the `opened_ts` stamp the ordering reads, come from `_open_fold_stack`; the
 ladder arithmetic the clause names places nothing.
 
 ```
 src/trading/stack_math.py, in rung_is_pending                          the one reading of a pending rung
 src/trading/stack_math.py, in _rung_is_order_free                      reads rung_is_pending
 src/trading/scrumming/fold_tranches.py, in retire_tranches_above_held  measures and retires those rungs only
-src/trading/scrumming_bot.py, in _open_stack_from_scrum                places each rung's sell, writes opened_ts
+src/trading/scrumming_bot.py, in _open_fold_stack                      places each rung's sell, writes opened_ts
 ```
 
 `src/trading/stack_math.py` — `rung_is_pending`

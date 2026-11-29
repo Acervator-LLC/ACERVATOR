@@ -124,13 +124,15 @@ The venue's answer to that id first takes back what those audits moved on their 
 
 Aggressive Trading - Trades are priced so that they fill immediately. Trading like this is a bit like guerilla warfare. In and out before anyone notices.
 
-Now: only Stack tranches in Order Book mode change, each going out as an immediate-or-cancel limit at its ladder price, and every other order ignores this box (`src/trading/scrumming_bot.py, in ScrummingBot._open_stack_from_scrum`).
+Now: only Stack tranches in Order Book mode change, each going out as an immediate-or-cancel limit at its ladder price, and every other order ignores this box (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
 
 Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. This forms the “upside” of the organic ladder structure whereas Fold Tranches form its “downside”.
 
-Now: a scrum sells through a rising ladder of Stack Tranches, and every filled buy ladders the units it bought above its fill, the first buy, a hedge, a Manual Fire and a calibrating fold among them. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
+Now: every filled buy ladders the units it bought above its fill, the first buy, a hedge, a Manual Fire and a calibrating fold among them. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
 
-Now: a scrum rests rungs only for the units of its Target Delta that no pending Stack rung already holds, and the bot log names them in one SCRUM PLACED line. A read whose resting rungs already hold the Target Delta adds none and writes SCRUM RESTING, so no read rests a second ladder beside them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
+Now: a scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and it opens no Stack Tranche; only a buy opens them. No automatic sale takes the held units below the Target. Each new Stack Tranche is sized to the units above the Target at its own price, one under the venue's minimum is not placed, and each read cancels a resting one whose fill would cross the Target, lowest price first, before any other order goes out (`src/trading/scrumming/sizing.py, in units_above_target`).
+
+Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Manual Fire, Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
 
 Now: a filled Stack rung takes its units off the bot's lots in the same booking that lowers its holdings, in Order Book mode and in Internal mode, so the next buy's Layer 1 check reads the two in step (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_stack_tranches_visible`).
 
@@ -142,7 +144,7 @@ Now: Split Distance sets the percent gap between Stack tranches while Stack Mode
 
 Tranche Spread - This allows a given Scrum or Fold to divide its result X# of times across multiple incremented (as dictated by Split Distance) positions.
 
-Now: no Tranche Spread row exists; Stack Mode splits a scrum across rising prices, and a fold buy goes out as one order (`src/trading/stack_math.py, in split_scrum_into_tranches`).
+Now: no Tranche Spread row exists; Stack Mode splits a buy's units across rising prices, and a scrum goes out as one order (`src/trading/stack_math.py, in split_scrum_into_tranches`).
 
 Tranche Count - This can also be referred to as Spread Count. It determines how pieces a given Scrum or Fold is split into and distributed across incremented tranches as opposed to just one.
 
@@ -1085,8 +1087,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Row | What it does and what it reads |
 | --- | --- |
 | Order Visibility (Order Book) | Order Book sends limit orders and rests tranches on the book. Internal sends market orders and tracks tranches in the app. Reads `visibility`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell` |
-| Aggressive Trading (off) | Sends Stack tranches in Order Book mode as immediate-or-cancel limits. A tranche above the market cancels unfilled. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_stack_from_scrum` |
-| Stack Mode (on) | Turns a scrum into a rising sell ladder, and ladders a fold's bought units too. Every filled buy ladders its units, the first buy, a hedge, a Manual Fire and a calibrating fold among them, and a buy that opens no ladder writes why to the bot log. A scrum ladders only the units its Target Delta names past the rungs already resting. Reads `stack_mode`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum` and `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
+| Aggressive Trading (off) | Sends Stack tranches in Order Book mode as immediate-or-cancel limits. A tranche above the market cancels unfilled. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack` |
+| Stack Mode (on) | Ladders a buy's units above its fill. Every filled buy ladders its units, the first buy, a hedge, a Manual Fire and a calibrating fold among them, and a buy that opens no ladder writes why to the bot log. A scrum sells as one order and opens no ladder. Reads `stack_mode`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum` and `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
 | Split Distance (0.1 to 20%, 1%) | Sets the percent gap between tranches. Reads `split_distance`. `src/trading/stack_math.py, in ladder_offsets_pct` |
 | Tranche Count (2 to 20, 3) | Sets the tranches a ladder aims for. Fewer appear under the venue minimum, or where two prices merge within 0.1%. Reads `stack_tranche_count_target`. `src/trading/stack_math.py, in split_scrum_into_tranches` |
 | Spacing (Linear) | Picks the multipliers: Linear, Quadratic or Exponential. Reads `stack_spacing_mode`. `src/trading/stack_math.py, in level_multipliers` |

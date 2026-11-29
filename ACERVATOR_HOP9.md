@@ -431,7 +431,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5 and 9 to 11 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5 and 9 to 12 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, and a buy that opens none writes one bot log
   line naming why
@@ -440,10 +440,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Accumulation where Original cost stood, and each Stack Tranche row shows it
   after Age, in both builds of the Live, Paper and Simulator windows
   (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`).
-  A scrum rests rungs only for the units of its Target Delta that no pending
-  rung holds, writes SCRUM PLACED in place of SCRUM ABORTED, and a later read
-  rests no second ladder beside them
+  Only a buy opens Stack Tranches: a scrum sells the units above the Target as
+  one sale and opens none
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
+  No automatic sale takes a bot below its Target. One rule sizes every automatic
+  sale, the order door refuses one past it, and each read cancels a resting
+  Stack Tranche whose fill would cross it, lowest price first
+  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Manual
+  Fire, Self Destruct and the expiry close pass the door as before.
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
   (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
