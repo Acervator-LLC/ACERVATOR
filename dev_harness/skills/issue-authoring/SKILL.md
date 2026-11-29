@@ -111,7 +111,7 @@ caught it.
 ## <Recommendations, labelled as the author's own>
 ```
 
-## The four rules
+## The five rules
 
 **1. Every row carries an anchor that exists.** A path, a symbol, a constant. Verify each one on disk before it ships. A cited path that does not exist is what the documentation archetype's hallucination rule catches, and a body full of them teaches the next unit to cite things that are not there.
 
@@ -129,6 +129,8 @@ A concept blocked on an unset figure names that figure here and nowhere else. A 
 **3. Build order follows the domain's natural layering, not the order of work.** Find how the field itself layers a system of this kind and use that. For a game: identity and currency, the body, the world, the non-combat verbs, combat, classes and abilities, groups, content, endgame, presentation. The order a team happened to build in is history and belongs in the comments.
 
 **4. Name the structural doublings.** Two currencies, two clocks, two grids, one list serving two ladders. Each doubling forces every rule above it to be stated twice and is a live source of unset figures. Collapsing one removes more open questions than building anything new. This section is usually the most useful thing in a body.
+
+**5. Every row traces to the operator's sentence that states it.** His words live in the comments, so the row's six answers quote the sentence of his that states the behaviour the row builds, and name the comment or manual page that holds it. A row whose behaviour no sentence of his states, or whose wording came from what the code does today, is not dispatched; it goes to him as one line. Measured on #1836, 2026-11-29: row 9 built a sale's Stack Tranches from a sentence that never stated it, and they sold a live bot below its Target Balance. See `ground-to-issue-and-manual`, "A citation grounds only the behaviour it states".
 
 ## What never appears in a body
 
