@@ -942,6 +942,7 @@ if _HAS_WEBENGINE:
             (scrum_surface.FIRE_PARAM, "fire_bot"),
             (scrum_surface.DETAIL_PARAM, "open_detail"),
             (venue_surface.NEW_BOT_PARAM, "new_bot"),
+            (venue_surface.NEW_FLEET_PARAM, "new_fleet"),
             (venue_surface.ADD_EXCHANGE_PARAM, "add_exchange"),
         )
 

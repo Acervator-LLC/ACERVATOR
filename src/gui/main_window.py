@@ -301,11 +301,14 @@ if _HAS_QT:
         )
         return 1
 
+    from .fleet_creation import FleetCreationMixin
+
     class MainWindow(
         ClassFilterTabMixin,
         BotSwarmTabMixin,
         ChartsTabMixin,
         ConsoleTabMixin,
+        FleetCreationMixin,
         HeaderStripMixin,
         HistoryTabMixin,
         MarketInspectorTabMixin,
@@ -1917,6 +1920,7 @@ if _HAS_QT:
                     exchange_id,
                     display_name,
                     on_new_bot=self._create_bot,
+                    on_new_fleet=self._create_fleet,
                     on_bot_clicked=self._on_bot_clicked,
                     on_bot_cmd=partial(self._on_bot_command, route=command_route),
                     on_fleet_cmd=self._global_bot_cmd,
@@ -5286,9 +5290,14 @@ if _HAS_QT:
                 )
 
         def _held_preflight(self):
-            """The pre-flight ``VenueWait`` on its way, or None."""
-            held = getattr(self, "_preflight_wait", None)
-            return held if held is not None and held.on_way else None
+            """The pre-flight ``VenueWait`` or the ``FleetBatch`` on its way, or None."""
+            for held in (
+                getattr(self, "_preflight_wait", None),
+                getattr(self, "_fleet_batch", None),
+            ):
+                if held is not None and held.on_way:
+                    return held
+            return None
 
         def _wait_for_preflight(self) -> None:
             """Run a local event loop until ``_held_preflight`` answers None, so the bot it builds exists."""
@@ -5313,9 +5322,13 @@ if _HAS_QT:
             look.deleteLater()
 
         def _end_preflight(self, reason: str) -> None:
-            """End the pre-flight check on its way, logging ``ended_line`` and ``NO_BOT_CREATED``."""
+            """End the pre-flight check or ``FleetBatch`` on its way, logging ``ended_line``, with ``NO_BOT_CREATED`` for a check."""
             held = self._held_preflight()
             if held is None:
+                return
+            if held is getattr(self, "_fleet_batch", None):
+                held.end(reason)
+                self._status_log.log(held.ended_line(reason), "warning")
                 return
             held.end()
             self._status_log.log(
@@ -5445,8 +5458,11 @@ if _HAS_QT:
                 )
             self._create_from_config(config, exchange_id, _log)
 
-        def _create_from_config(self, config: dict, exchange_id: str, _log) -> None:
-            """Build and register the bot the wizard's *config* names."""
+        def _create_from_config(
+            self, config: dict, exchange_id: str, _log
+        ) -> tuple[str, str]:
+            """Build and register the bot *config* names, answering ``(bot_id, "")`` or ``("", refusal)``."""
+            made = ""
             try:
                 from ..trading.bot_container import BotMode
 
@@ -5472,7 +5488,7 @@ if _HAS_QT:
                     self._status_log.log(msg, "error")
                     self._spool.notify(msg, "error")
                     logger.error("Bot creation rejected: %s", _bc_err)
-                    return
+                    return "", msg
 
                 _mode_violations = bot_config.validate_mode_shape()
                 if _mode_violations:
@@ -5494,7 +5510,7 @@ if _HAS_QT:
                         bot_config.base_currency, bot_config.exchange_id
                     )
                 ):
-                    return
+                    return "", "Extractor needs a parent bot"
 
                 from ..trading.scrumming_bot import ScrummingBot
 
@@ -5515,8 +5531,14 @@ if _HAS_QT:
                     )
 
                 if self._bot_manager:
+                    # unregister drops a bot that register raised on after holding it.
+                    try:
+                        _reg_result = self._bot_manager.register(bot)
+                    except Exception:
+                        if self._bot_manager.get_bot(bot.bot_id) is not None:
+                            self._bot_manager.unregister(bot.bot_id)
+                        raise
                     # `register` may return a bool or a (granted, reason) tuple.
-                    _reg_result = self._bot_manager.register(bot)
                     if isinstance(_reg_result, tuple):
                         _granted, _refuse_reason = _reg_result
                     else:
@@ -5533,7 +5555,8 @@ if _HAS_QT:
                                 "bot refusal message not shown in status log: %s",
                                 refusal_log_exc,
                             )
-                        return
+                        return "", _msg
+                made = bot.bot_id
 
                 if bot_config.mode == BotMode.SCRUMMING:
                     try:
@@ -5575,6 +5598,11 @@ if _HAS_QT:
                 get_sound_engine().play_state_change()
 
             except Exception as exc:
+                if made:
+                    logger.warning(
+                        "Bot %s is made; a notice of it failed: %s", made, exc
+                    )
+                    return made, ""
                 self._status_log.log(f"Failed to create bot: {exc}", "error")
                 logger.error("Bot creation failed: %s", exc)
                 _log.record(
@@ -5585,6 +5613,8 @@ if _HAS_QT:
                     level="error",
                     data_usage="Bot was not created. Check error details above.",
                 )
+                return "", f"Failed to create bot: {exc}"
+            return made, ""
 
         def _stored_accent(self) -> object:
             """The accent field the store holds, None when there is no store."""
