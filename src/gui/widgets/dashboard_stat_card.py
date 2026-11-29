@@ -229,6 +229,13 @@ if _HAS_QT:
                 self.clicked.emit()
             super().mousePressEvent(event)
 
+    class PanelRoom(QWidget):
+        """A room in a header panel that paints nothing, so the panel's own fill shows through it."""
+
+        def __init__(self, name: str, parent: Any = None):
+            super().__init__(parent)
+            self.setAccessibleName(str(name))
+
     def _row_cell(widget: Any) -> Any:
         """``widget`` set to take its grid row's share of the height and no more."""
         widget.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
@@ -336,8 +343,9 @@ if _HAS_QT:
             self._grid.setVerticalSpacing(0)
             for row in range(PANEL_ROWS):
                 self._grid.setRowStretch(row, 1)
-            self._dot_row = _row_cell(QWidget(self))
-            self._dot_row.setAccessibleName(f"Header column {self._key} privacy row")
+            self._dot_row = _row_cell(
+                PanelRoom(f"Header column {self._key} privacy row", self)
+            )
             self._dot_box = QHBoxLayout(self._dot_row)
             self._dot_box.setSizeConstraint(QLayout.SetNoConstraint)
             self._dot_box.setContentsMargins(0, 0, 0, 0)
@@ -439,8 +447,9 @@ if _HAS_QT:
             side = PANEL_TEXT_INSET_PX - PANEL_FRAME_BORDER_PX
             self._row.setContentsMargins(side, 0, side, 0)
             self._row.setSpacing(0)
-            self._trailing = _row_cell(QWidget(self))
-            self._trailing.setAccessibleName("Header panel room past the last column")
+            self._trailing = _row_cell(
+                PanelRoom("Header panel room past the last column", self)
+            )
             self._row.addWidget(self._trailing, 0)
 
         def add_segment(self, key: str) -> "StatSegment":
