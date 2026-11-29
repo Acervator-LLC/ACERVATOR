@@ -26,6 +26,9 @@ except ImportError:
 #: A line width no header text reaches, so ``text_width`` measures the text on one line.
 UNBOUNDED_LINE_PX = 1_000_000.0
 
+#: The combo face's border plus one pixel, kept clear above and below its words.
+FACE_INSET_PX = 2
+
 if _HAS_QT:
     ALIGNMENTS = {
         "left": Qt.AlignLeft,
@@ -148,7 +151,7 @@ if _HAS_QT:
             self.setSizeAdjustPolicy(
                 QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
             )
-            self.setMinimumContentsLength(1)
+            self.setMinimumContentsLength(2)
             policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
             policy.setHeightForWidth(True)
             self.setSizePolicy(policy)
@@ -183,14 +186,20 @@ if _HAS_QT:
             field = self._field(wide, super().sizeHint().height())
             return wrapped_lines(self.currentText(), self.face_font(), field.width())
 
+        def text_area(self) -> QRect:
+            """Where the face draws its words: the style's text field across, the box inside its border down."""
+            field = self._field(self.width(), self.height())
+            tall = max(0, self.height() - 2 * FACE_INSET_PX)
+            return QRect(field.x(), FACE_INSET_PX, field.width(), tall)
+
         def hasHeightForWidth(self) -> bool:
-            """True: the face grows a line for each line its text wraps onto."""
+            """True: the face grows once its lines no longer fit the box's own height."""
             return True
 
         def heightForWidth(self, width: int) -> int:
-            """The one-line box's own height plus one face line for each further line."""
-            extra = len(self.lines(width)) - 1
-            return super().sizeHint().height() + extra * line_height(self.face_font())
+            """The box's own height, or the height its lines need inside its border where that is taller."""
+            needed = len(self.lines(width)) * line_height(self.face_font())
+            return max(super().sizeHint().height(), needed + 2 * FACE_INSET_PX)
 
         def paintEvent(self, _event) -> None:
             """Draw the frame and the arrow through the style, then each text line in the field."""
@@ -203,7 +212,7 @@ if _HAS_QT:
             if self.currentText() != self._laid_text:
                 self._laid_text = self.currentText()
                 self.updateGeometry()
-            field = self._field(self.width(), self.height())
+            field = self.text_area()
             face = self.face_font()
             lines = wrapped_lines(self.currentText(), face, field.width())
             line_px = line_height(face)

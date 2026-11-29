@@ -581,7 +581,7 @@
   var FACE_INSET_PX = 1;
   var FACE_ARROW_ROOM_PX = 18;
   var FACE_TEXT_LEFT_PX = 4;
-  var ONE_LETTER = "1em";
+  var ONE_LETTER = "2em";
 
   // The words the closed selector shows: the chosen bot's, else the first entry's.
   function shownText(model) {
