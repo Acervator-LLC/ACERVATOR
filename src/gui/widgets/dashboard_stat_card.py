@@ -1,8 +1,8 @@
-"""``StatCard`` and ``StatLinesCard``, the header panels of the crypto main window.
+"""``StatCard``, and the segmented header panels of the crypto main window.
 
-``StatCard`` draws one caption over one figure, and ``StatLinesCard`` one
-``StatLine`` per Market Sector row. ``attach_privacy_dot`` makes ``set_value``
-render through ``mask_or``, and ``place_dot`` sets every dot's height.
+``StatCard`` draws one caption over one figure. ``SegmentedPanel`` holds one
+``StatSegment`` per column, each on ``PANEL_ROWS`` rows of equal height, and
+``CounterPanel`` is the grey panel of ``COUNTER_SEGMENTS``.
 """
 
 from __future__ import annotations
@@ -15,25 +15,36 @@ from .. import design_system as ds
 from ..main_tabs.header_strip_surface import (
     CARD_SIDE_MARGIN_PX,
     CARD_STYLE,
-    COUNTER_MIN_W,
+    COUNTER_SEGMENTS,
     DOT_CENTRE_FROM_BOTTOM_PX,
+    DOT_ROW,
+    LABEL_FONT,
     LABEL_FONT_MIN_PX,
     LABEL_FONT_PX,
-    LINE_GAP_PX,
-    LINE_SIDE_MARGIN_PX,
-    LINE_STACK_GAP_PX,
-    LINES_STYLE,
     PANEL_FRAME_BORDER_PX,
+    PANEL_ROWS,
+    PANEL_TEXT_INSET_PX,
+    SEGMENT_RULE_PX,
+    SEPARATOR_STYLE,
     VALUE_FONT_MIN_PX,
     VALUE_FONT_PX,
+    counter_places,
+    counters_floor_w,
     line_rows,
+    money_cell_w,
+    pixel_rooms,
+    segment_floor_w,
+    segment_needs,
+    text_centre,
 )
 
 try:
     from PySide6.QtWidgets import (
-        QBoxLayout,
         QFrame,
+        QGridLayout,
         QHBoxLayout,
+        QLabel,
+        QLayout,
         QSizePolicy,
         QVBoxLayout,
         QWidget,
@@ -59,24 +70,11 @@ def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
     dot.raise_()
 
 
-def _need(label: Any, size_px: int) -> int:
-    """The width ``label`` asks for at ``size_px``: its text's bounding box and its own margins."""
-    margins = label.contentsMargins()
-    return (
-        label.boundsAt(size_px) + margins.left() + margins.right() + 2 * label.margin()
-    )
+#: The text a rule between two columns of a ``SegmentedPanel`` draws.
+RULE_TEXT = "|"
 
-
-def _largest(label: Any, top: int, floor: int, room: int) -> int:
-    """The largest size from ``top`` down to ``floor`` whose ``_need`` fits ``room``."""
-    for size_px in range(top, floor - 1, -1):
-        if _need(label, size_px) <= room:
-            return size_px
-    return floor
-
-
-#: The widest a layout lets a widget draw, which a fixed width is cleared back to.
-_ANY_WIDTH = 16777215
+#: The panel's own frame: the theme's border, and no padding, so the rows fill it.
+SEGMENTED_STYLE = "SegmentedPanel { padding: 0px; }"
 
 
 if _HAS_QT:
@@ -231,214 +229,310 @@ if _HAS_QT:
                 self.clicked.emit()
             super().mousePressEvent(event)
 
-    class LineSlot(QWidget):
-        """One ``StatLinesCard`` row, holding a ``StatLine`` or nothing.
+    class PanelRoom(QWidget):
+        """A room in a header panel that paints nothing, so the panel's own fill shows through it."""
 
-        Its ``Ignored`` height shares the panel equally between rows, and grows nothing.
-        """
-
-        def __init__(self, parent=None):
+        def __init__(self, name: str, parent: Any = None):
             super().__init__(parent)
-            self.setAccessibleName("Header line row")
-            self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
-            held = QHBoxLayout(self)
-            held.setContentsMargins(0, 0, 0, 0)
+            self.setAccessibleName(str(name))
+
+    def _row_cell(widget: Any) -> Any:
+        """``widget`` set to take its grid row's share of the height and no more."""
+        widget.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        return widget
 
     class StatLine(QWidget):
-        """One ``StatLinesCard`` line: the caption at the left and its figure at the right.
+        """One caption on the row above its figure, in one ``StatSegment``.
 
-        ``_fit`` stacks the caption over the figure where one row cannot hold both whole.
+        ``set_value`` draws the figure through ``mask_or`` once ``attach_privacy_dot`` names its field.
         """
 
-        def __init__(self, label: str, value: str, panel: Any, parent=None):
-            super().__init__(parent)
-            self._panel = panel
-            self._privacy_dot: Optional[PrivacyDot] = None
-            self._privacy_field_id: Optional[str] = None
+        def __init__(
+            self,
+            label: str,
+            value: str,
+            segment: Any,
+            money: bool = True,
+            caption_colour: str = ds.MAIN_CAPTION,
+        ):
+            super().__init__(segment)
+            self._segment = segment
+            self._money = bool(money)
+            self._field_id: Optional[str] = None
             self._raw_value: str = str(value)
-            self._stacked = False
             self.setAccessibleName(str(label))
-            self._setup_ui(label, value)
-
-        def _setup_ui(self, label: str, value: str) -> None:
-            """Build the caption and the figure in one ``QBoxLayout`` that ``_fit`` turns."""
-            self._box = QBoxLayout(QBoxLayout.LeftToRight, self)
-            self._box.setContentsMargins(LINE_SIDE_MARGIN_PX, 0, LINE_SIDE_MARGIN_PX, 0)
-            self._label = FittedLabel(
-                label, LABEL_FONT_PX, LABEL_FONT_MIN_PX, weight="600"
-            )
-            self._label.setProperty("muted", True)
-            self._label.set_skin(f"color: {ds.MAIN_CAPTION};")
-            self._value = FittedLabel(value, VALUE_FONT_PX, VALUE_FONT_MIN_PX)
-            self._value.setProperty("heading", True)
+            self._caption = _row_cell(QLabel(str(label), self))
+            self._caption.setTextFormat(Qt.PlainText)
+            self._caption.setAlignment(Qt.AlignCenter)
+            self._caption.setStyleSheet(f"color: {caption_colour}; {LABEL_FONT}")
+            floor = VALUE_FONT_MIN_PX if self._money else VALUE_FONT_PX
+            self._value = _row_cell(FittedLabel(str(value), VALUE_FONT_PX, floor, self))
+            self._value.setAlignment(Qt.AlignCenter)
             self._value.set_skin(f"color: {ds.PRIMARY};")
-            self._box.addWidget(self._label, 1)
-            self._box.addWidget(self._value, 0)
+            rows = QVBoxLayout(self)
+            rows.setContentsMargins(0, 0, 0, 0)
+            rows.setSpacing(0)
+            rows.addWidget(self._caption, 1)
+            rows.addWidget(self._value, 1)
 
-        def _sizes(self, width: int) -> tuple:
-            """The caption size, the figure size and whether the pair stacks, in a line ``width`` wide.
+        def caption(self) -> "QLabel":
+            """The caption label, drawn on one line in ``LABEL_FONT``."""
+            return self._caption
 
-            The figure shrinks to ``VALUE_FONT_MIN_PX`` first, then the caption to ``LABEL_FONT_MIN_PX``.
-            """
-            caption, figure = self._label, self._value
-            room = max(width - 2 * LINE_SIDE_MARGIN_PX, 0)
-            whole = _need(caption, LABEL_FONT_PX)
-            value_px = _largest(
-                figure, VALUE_FONT_PX, VALUE_FONT_MIN_PX, room - LINE_GAP_PX - whole
-            )
-            figure_w = _need(figure, value_px)
-            label_px = _largest(
-                caption, LABEL_FONT_PX, LABEL_FONT_MIN_PX, room - LINE_GAP_PX - figure_w
-            )
-            if figure_w + LINE_GAP_PX + _need(caption, label_px) <= room:
-                return label_px, value_px, False
-            # A stacked caption draws at its floor, so it fits above a centred figure.
-            return (
-                LABEL_FONT_MIN_PX,
-                _largest(figure, VALUE_FONT_PX, VALUE_FONT_MIN_PX, width),
-                True,
-            )
+        def figure(self) -> "FittedLabel":
+            """The figure label ``set_value`` draws into."""
+            return self._value
 
-        def _fit(self) -> None:
-            """Size the caption and the figure through ``_sizes``, then lay them side by side or stacked."""
-            label_px, value_px, self._stacked = self._sizes(self.width())
-            self._label.setSizes(label_px, label_px)
-            self._value.setSizes(value_px, value_px)
-            if self._stacked:
-                self._stack()
+        def caption_w(self) -> int:
+            """The width the caption label asks for to draw its whole text on one line."""
+            self._caption.ensurePolished()
+            return self._caption.sizeHint().width()
+
+        def box_w(self) -> int:
+            """The width this line's text needs: its caption, and ``money_cell_w`` or its count."""
+            if self._money:
+                figure = money_cell_w(VALUE_FONT_PX)
             else:
-                self._box.setDirection(QBoxLayout.LeftToRight)
-                self._box.setSpacing(LINE_GAP_PX)
-                self._box.setStretch(0, 1)
-                self._box.setContentsMargins(
-                    LINE_SIDE_MARGIN_PX, 0, LINE_SIDE_MARGIN_PX, 0
-                )
-                for label in (self._label, self._value):
-                    label.setMinimumHeight(0)
-                    label.setMaximumHeight(_ANY_WIDTH)
-                self._label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-                self._value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                self._value.setFixedWidth(_need(self._value, value_px))
-            # The new widths take hold now, not on the next layout pass.
-            self._box.activate()
+                figure = self._value.sizeHint().width()
+            return max(self.caption_w(), figure)
 
-        def _stack(self) -> None:
-            """Centre the figure on the line's centre row, the caption ``LINE_STACK_GAP_PX`` above it, both across the line."""
-            above = self._label.sizeHint().height()
-            below = self._value.sizeHint().height()
-            top = max(self.height() // 2 - below // 2 - LINE_STACK_GAP_PX - above, 0)
-            bottom = max(self.height() - top - above - LINE_STACK_GAP_PX - below, 0)
-            self._box.setDirection(QBoxLayout.TopToBottom)
-            self._box.setSpacing(LINE_STACK_GAP_PX)
-            self._box.setStretch(0, 0)
-            self._box.setContentsMargins(0, top, 0, bottom)
-            self._label.setFixedHeight(above)
-            self._value.setFixedHeight(below)
-            self._label.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
-            self._value.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
-            self._value.setMinimumWidth(0)
-            self._value.setMaximumWidth(_ANY_WIDTH)
-
-        def _draw(self) -> None:
-            """Draw ``_raw_value`` through ``mask_or`` once a field is attached, then ``_fit``."""
-            if self._privacy_field_id:
-                self._value.setText(mask_or(self._raw_value, self._privacy_field_id))
+        def draw(self) -> None:
+            """Draw ``_raw_value``, through ``mask_or`` once a field is attached, then ``text_changed``."""
+            if self._field_id:
+                self._value.setText(mask_or(self._raw_value, self._field_id))
             else:
                 self._value.setText(self._raw_value)
-            self._fit()
+            self._segment.text_changed()
 
         def set_value(self, value: str) -> None:
             """Show ``value`` and keep it in ``_raw_value``."""
             self._raw_value = str(value)
-            self._draw()
+            self.draw()
 
         def attach_privacy_dot(self, field_id: str) -> "PrivacyDot":
-            """Give the line a ``PrivacyDot`` for ``field_id`` on ``_panel``'s dot row.
-
-            A second call returns the dot already attached.
-            """
-            if self._privacy_dot is not None:
-                return self._privacy_dot
-            self._privacy_field_id = field_id
-            dot = PrivacyDot(field_id, on_toggle=self._draw, parent=self._panel)
-            self._privacy_dot = dot
-            self._panel.add_dot(dot)
-            self._draw()
+            """Mask the figure under ``field_id``, through the one dot its segment holds."""
+            self._field_id = field_id
+            dot = self._segment.attach_privacy_dot(field_id)
+            self.draw()
             return dot
 
         def refresh_privacy_dot(self) -> None:
-            """Repaint the ``PrivacyDot`` and draw ``_raw_value`` again."""
-            if self._privacy_dot is not None:
-                self._privacy_dot.refresh()
-            self._draw()
+            """Repaint the segment's dot and draw every line of the segment again."""
+            self._segment.refresh_privacy_dot()
 
-        def resizeEvent(self, event) -> None:
-            """Fit the caption and the figure to the line's new width."""
-            super().resizeEvent(event)
-            self._fit()
+    class StatSegment(QWidget):
+        """One column of a ``SegmentedPanel`` on ``PANEL_ROWS`` equal rows: its lines and one dot.
 
-        def showEvent(self, event) -> None:
-            """Fit again once shown, when the style sheet's fonts have taken hold."""
-            super().showEvent(event)
-            self._fit()
+        ``set_span`` sets the margins that centre the lines and the dot where ``text_centre`` says.
+        """
 
-        def event(self, event) -> bool:
-            """Fit again after a ``LayoutRequest``, which a label's changed font posts."""
-            handled = super().event(event)
-            if event.type() == event.Type.LayoutRequest:
-                self._fit()
-            return handled
+        clicked = Signal()
 
-    class StatLinesCard(QFrame):
-        """One header panel sharing its height between ``line_rows`` rows, a ``StatLine`` in each.
+        def __init__(self, key: str, panel: Any):
+            super().__init__(panel)
+            self._key = str(key)
+            self._lines: list = []
+            self._dot: Optional[PrivacyDot] = None
+            self._is_clickable = False
+            self.setAccessibleName(f"Header column {self._key}")
+            self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+            self._grid = QGridLayout(self)
+            self._grid.setSizeConstraint(QLayout.SetNoConstraint)
+            self._grid.setContentsMargins(0, 0, 0, 0)
+            self._grid.setHorizontalSpacing(0)
+            self._grid.setVerticalSpacing(0)
+            for row in range(PANEL_ROWS):
+                self._grid.setRowStretch(row, 1)
+            self._dot_row = _row_cell(
+                PanelRoom(f"Header column {self._key} privacy row", self)
+            )
+            self._dot_box = QHBoxLayout(self._dot_row)
+            self._dot_box.setSizeConstraint(QLayout.SetNoConstraint)
+            self._dot_box.setContentsMargins(0, 0, 0, 0)
+            self._grid.addWidget(self._dot_row, DOT_ROW, 0)
 
-        ``add_line`` fills the next row, and ``place_dot`` puts each line's dot on the row's dot height.
+        def key(self) -> str:
+            """The ``COUNTER_SEGMENTS`` or ``KPI_COLUMNS`` key this column draws."""
+            return self._key
+
+        def lines(self) -> list:
+            """Every ``StatLine`` this column holds, top to bottom."""
+            return list(self._lines)
+
+        def privacy_dot(self) -> Optional["PrivacyDot"]:
+            """The one ``PrivacyDot`` this column holds, or None."""
+            return self._dot
+
+        def add_line(self, label: str, value: str, **style: Any) -> "StatLine":
+            """Hold a new ``StatLine`` for ``label``, every line on its ``line_rows`` pair."""
+            line = _row_cell(StatLine(label, value, self, **style))
+            self._lines.append(line)
+            for held in self._lines:
+                self._grid.removeWidget(held)
+            for held, (above, _below) in zip(self._lines, line_rows(len(self._lines))):
+                self._grid.addWidget(held, above, 0, 2, 1)
+            return line
+
+        def attach_privacy_dot(
+            self, field_id: str, on_toggle: Any = None
+        ) -> "PrivacyDot":
+            """The column's one ``PrivacyDot``, built for ``field_id`` on the first call.
+
+            A press runs ``on_toggle``, or ``redraw`` where none is given.
+            """
+            if self._dot is None:
+                self._dot = PrivacyDot(
+                    field_id, on_toggle=on_toggle or self.redraw, parent=self._dot_row
+                )
+                self._dot_box.addWidget(self._dot, 0, Qt.AlignCenter)
+            return self._dot
+
+        def redraw(self) -> None:
+            """Draw every line's figure again through its mask."""
+            for line in self._lines:
+                line.draw()
+
+        def refresh_privacy_dot(self) -> None:
+            """Repaint the dot from the registry, then ``redraw``."""
+            if self._dot is not None:
+                self._dot.refresh()
+            self.redraw()
+
+        def box_w(self) -> int:
+            """The width the widest line's text needs, or 0 for an empty column."""
+            return max((line.box_w() for line in self._lines), default=0)
+
+        def text_changed(self) -> None:
+            """Run the shown panel's ``lay_out`` again, so a figure's new width gets its room."""
+            panel = self.parentWidget()
+            lay_out = getattr(panel, "lay_out", None)
+            if callable(lay_out) and panel.isVisible():
+                lay_out()
+
+        def set_span(self, width: int, centre: float) -> None:
+            """Margin the column ``width`` wide so its text and dot centre on ``centre``."""
+            local = min(max(float(centre), 0.0), float(width))
+            half = min(local, width - local)
+            left = round(local - half)
+            right = width - round(local + half)
+            self._grid.setContentsMargins(left, 0, right, 0)
+
+        def set_clickable(self, clickable: bool) -> None:
+            """Arm or disarm the column's ``clicked`` and its pointer cursor."""
+            self._is_clickable = bool(clickable)
+            if self._is_clickable:
+                self.setCursor(Qt.PointingHandCursor)
+            else:
+                self.unsetCursor()
+
+        def mousePressEvent(self, event: QMouseEvent) -> None:
+            """Emit ``clicked`` on a left press while the column is clickable."""
+            if self._is_clickable and event.button() == Qt.LeftButton:
+                self.clicked.emit()
+            super().mousePressEvent(event)
+
+    class SegmentedPanel(QFrame):
+        """A header panel of ``StatSegment`` columns, a rule between two, on ``PANEL_ROWS`` rows.
+
+        ``_places`` answers each column's width, its text centre and the room past the last column.
         """
 
         def __init__(self, parent=None):
             super().__init__(parent)
-            self._lines: list = []
-            self._dots: list = []
-            self._rows: list = []
-            self.setAccessibleName("Header lines panel")
-            self._setup_ui()
-
-        def _setup_ui(self) -> None:
-            """Build the frame and one ``LineSlot`` per ``line_rows``, each an equal share of the height."""
+            self._segments: list = []
             self.setFrameShape(QFrame.StyledPanel)
-            self.setStyleSheet(LINES_STYLE)
-            column = QVBoxLayout(self)
-            column.setContentsMargins(0, 0, 0, 0)
-            column.setSpacing(0)
-            for _row in range(line_rows()):
-                holder = LineSlot(self)
-                column.addWidget(holder)
-                self._rows.append(holder)
+            self.setStyleSheet(SEGMENTED_STYLE)
+            self._row = QHBoxLayout(self)
+            self._row.setSizeConstraint(QLayout.SetNoConstraint)
+            side = PANEL_TEXT_INSET_PX - PANEL_FRAME_BORDER_PX
+            self._row.setContentsMargins(side, 0, side, 0)
+            self._row.setSpacing(0)
+            self._trailing = _row_cell(
+                PanelRoom("Header panel room past the last column", self)
+            )
+            self._row.addWidget(self._trailing, 0)
 
-        def sizeHint(self) -> "QSize":
-            """``COUNTER_MIN_W`` wide, so the row shares its width as it did between cards."""
-            return QSize(COUNTER_MIN_W, super().sizeHint().height())
+        def add_segment(self, key: str) -> "StatSegment":
+            """Hold a new ``StatSegment`` right of the ones held, a rule between."""
+            at = self._row.indexOf(self._trailing)
+            if self._segments:
+                rule = QLabel(RULE_TEXT, self)
+                rule.setAccessibleName("Header column rule")
+                rule.setAlignment(Qt.AlignCenter)
+                rule.setStyleSheet(SEPARATOR_STYLE)
+                rule.setFixedWidth(SEGMENT_RULE_PX)
+                rule.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Ignored)
+                self._row.insertWidget(at, rule, 0)
+                at += 1
+            segment = StatSegment(key, self)
+            self._row.insertWidget(at, segment, 1)
+            self._segments.append(segment)
+            return segment
 
-        def add_line(self, label: str, value: str) -> "StatLine":
-            """Put a ``StatLine`` for ``label`` in the next empty row and return it."""
-            line = StatLine(label, value, self)
-            self._rows[len(self._lines)].layout().addWidget(line)
-            self._lines.append(line)
-            return line
+        def segments(self) -> list:
+            """Every ``StatSegment`` this panel holds, left to right."""
+            return list(self._segments)
 
-        def add_dot(self, dot: Any) -> None:
-            """Hold ``dot`` on the row's dot height, right of every dot added before it."""
-            self._dots.append(dot)
-            self._place_dots()
+        def _places(self, width: int) -> tuple:
+            """At ``width``: each column's (left, right), its text centre, and the last column's right edge."""
+            raise NotImplementedError
 
-        def _place_dots(self) -> None:
-            """Space ``_dots`` evenly across the inner width, in the order added."""
-            inner = self.width() - 2 * PANEL_FRAME_BORDER_PX
-            for at, dot in enumerate(self._dots):
-                share = (at + 0.5) / len(self._dots)
-                place_dot(dot, self, PANEL_FRAME_BORDER_PX + inner * share)
+        def lay_out(self) -> None:
+            """Share the row between the columns as ``_places`` says, and centre each one's text."""
+            if not self._segments:
+                return
+            width = self.width()
+            rooms, centres, end = self._places(width)
+            edges = [round(left) for left, _right in rooms]
+            for at, (segment, centre) in enumerate(zip(self._segments, centres)):
+                span = max(round(rooms[at][1]) - edges[at], 1)
+                self._row.setStretch(self._row.indexOf(segment), span)
+                segment.set_span(span, centre - edges[at])
+            past = max(round(width - PANEL_TEXT_INSET_PX - end), 0)
+            self._row.setStretch(self._row.indexOf(self._trailing), past)
+            self._row.invalidate()
 
         def resizeEvent(self, event) -> None:
-            """Hold every dot on the row's dot height through ``_place_dots``."""
+            """``lay_out`` at the new width."""
             super().resizeEvent(event)
-            self._place_dots()
+            self.lay_out()
+
+        def showEvent(self, event) -> None:
+            """``lay_out`` once shown, when the style sheets' fonts have taken hold."""
+            super().showEvent(event)
+            self.lay_out()
+
+    class CounterPanel(SegmentedPanel):
+        """The grey header panel: one ``StatSegment`` per ``COUNTER_SEGMENTS`` entry.
+
+        ``counter_places`` shares its width, and ``text_centre`` places each column's text.
+        """
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self.setAccessibleName("Header counters panel")
+
+        def sizeHint(self) -> "QSize":
+            """``counters_floor_w`` wide, so the row shares its width from that floor."""
+            return QSize(counters_floor_w(), super().sizeHint().height())
+
+        def _needs(self, width: int) -> list:
+            """Each column's ``segment_needs`` at ``width``, from its ``segment_floor_w`` and its ``box_w``."""
+            floors = {one["key"]: segment_floor_w(one) for one in COUNTER_SEGMENTS}
+            return segment_needs(
+                width,
+                [floors.get(segment.key(), 0) for segment in self._segments],
+                [segment.box_w() for segment in self._segments],
+            )
+
+        def _places(self, width: int) -> tuple:
+            """``counter_places`` at ``width`` on whole pixels, and each column's ``text_centre``."""
+            placed = counter_places(width, self._needs(width))
+            rooms = pixel_rooms(placed["segments"])
+            centres = [
+                text_centre(anchor, segment.box_w(), room)
+                for segment, anchor, room in zip(
+                    self._segments, placed["anchors"], rooms
+                )
+            ]
+            return rooms, centres, rooms[-1][1]

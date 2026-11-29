@@ -1,4 +1,4 @@
-/* React news strip chrome: the page ground and the one-line strip
+/* React news strip chrome: the page ground and the two-line strip
  * `crypto_news_ticker.js` shows a story in. The headline carries its own
  * `color`, cursor and padding on a `style` attribute from the Python
  * payload, so no rule here may set a colour on it.
@@ -40,12 +40,11 @@ body {
   border-radius: 3px;
 }
 
-/* QLabel: one story on one line, clipped rather than wrapped to a second. */
+/* QLabel: one story on at most two lines; its own style attribute wraps the
+ * words and ends a story too long for two lines in an ellipsis. */
 .acervator-news-ticker-line[data-part="headline"] {
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .acervator-news-ticker-line[data-part="headline"]:focus-visible {

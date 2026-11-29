@@ -18,8 +18,8 @@ venue stack and the way-in row draw; a venue page's mode button or the card's
 reaches ``set_mode``, which moves ``FleetSource.set_mode``, draws the active
 sheet on every seated page through ``SimExchangeTab.show_mode`` and on the
 card's mode row, and fires ``fleet_changed``, so the venues, the rows and the
-way-ins redraw from that mode's fleet. The corner Live gives ``＋ Add Crypto
-Exchange`` holds nothing; a way-in row above each layer's exchange tab bar
+way-ins redraw from that mode's fleet. Each layer's tab corner holds
+nothing; a way-in row above each layer's exchange tab bar
 holds Clear Fleet then the two way-in buttons the run mode offers then Start
 Run while a fleet is held, from ``way_in_buttons``, and is hidden with nothing
 held; the Get Started card holds the three mode buttons from
@@ -612,7 +612,7 @@ class SimTradingTab(QWidget):
     def _draw_way_ins(self) -> None:
         """Draw ``way_in_buttons`` on each layer's way-in row above the exchange
         tab bar, Clear Fleet then the run mode's two way-ins then Start Run
-        while a fleet is held, at Live's corner-button size, the row hidden
+        while a fleet is held, at each row's minimum size, the row hidden
         with nothing held; and ``placeholder_way_in_buttons`` on each layer's
         Get Started card between its mode row and its hint, Clear Fleet leading
         while a fleet is held, replacing the buttons drawn before; the card's
@@ -1397,7 +1397,7 @@ class SimTradingTab(QWidget):
             tab_w = QTabWidget()
             # The way-in row above the tab bar holds Clear Fleet, the run
             # mode's two way-ins and Start Run, drawn by _draw_way_ins; the
-            # corner Live gives + Add Crypto Exchange holds nothing.
+            # tab corner holds nothing.
             way_in_row_widget = QWidget()
             way_in_row = QHBoxLayout(way_in_row_widget)
             way_in_row.setContentsMargins(*tab_surface.WAY_IN_ROW_LAYOUT["margins_px"])

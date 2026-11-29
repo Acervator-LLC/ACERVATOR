@@ -1154,7 +1154,7 @@ The Product Manual PDF rebuild is owed for this page.
 
 ## 2026-10-28 - #1374 - a sealed fleet makes no new bot
 
-While the saved fleet is sealed, New Bot and Adopt make no bot. Each press puts
+While the saved fleet is sealed, New Bot, +Fleet and Adopt make no bot. Each press puts
 one box over the window and one line in the Console, and nothing opens and
 nothing is written. A bot made then could not be saved, so it would trade with
 no record that the next launch could load.
@@ -1175,8 +1175,10 @@ def _create_bot(self, exchange_id="", defaults_override=None):
 
 | the press | how it reaches the stop |
 | --- | --- |
-| + New Bot, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `in _create_bot` |
-| + New Bot, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_bot` hands it to `in _create_bot` |
+| +Bot, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `in _create_bot` |
+| +Bot, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_bot` hands it to `in _create_bot` |
+| +Fleet, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`, which asks the stop before its menu opens |
+| +Fleet, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_fleet` hands it to the same `_create_fleet` |
 | Adopt, both builds | `in _adopt_topology_proposal` asks the stop before its confirm box and before its wire snapshot |
 
 These are the only presses that make a live bot. The restore at launch and the

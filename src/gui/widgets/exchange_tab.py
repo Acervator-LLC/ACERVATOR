@@ -4,22 +4,28 @@ from __future__ import annotations
 
 import logging
 
-from ...core.privacy_mask_registry import get_privacy_mask_registry
-
 from .. import design_system as ds
+from ..main_tabs.asset_class_surface import (
+    add_exchange_enabled,
+    add_exchange_tooltip,
+    normalise,
+)
 from ..main_tabs.exchange_tab_surface import (
+    ADD_BOT_LABEL,
     ADD_BOT_TOOLTIP,
+    ADD_EXCHANGE_LABEL,
+    ADD_FLEET_LABEL,
+    ADD_FLEET_TOOLTIP,
     COMMAND_BUTTONS,
     COMMAND_TOOLTIPS,
     DANGER_COMMAND_LABEL,
     EXTRACTOR_TABLE_STRETCH,
     FLEET_COMMANDS,
     POOL_STOPPED_TOOLTIP,
-    PRIVACY_TOOLTIP,
     PULL_RATE_TOOLTIP,
     SCRUM_TABLE_STRETCH,
+    add_button_style,
     cleared_words,
-    flip_privacy_masks,
     pool_stopped_words,
     pull_rate_text,
     shift_held_after_key,
@@ -63,10 +69,14 @@ if _HAS_QT:
             parent=None,
             on_bot_selected=None,
             on_fleet_cmd=None,
+            asset_class=None,
+            on_add_exchange=None,
+            on_new_fleet=None,
         ):
             super().__init__(parent)
             self.setAccessibleName(f"{exchange_name} layer")
             self.exchange_id = exchange_id
+            self.asset_class = normalise(asset_class)
             self._status_log = status_log
             self._on_bot_cmd = on_bot_cmd
             self._on_fleet_cmd = on_fleet_cmd
@@ -78,12 +88,6 @@ if _HAS_QT:
             # Not displayed here; the QTabWidget tab label carries the name.
             self._exchange_name = exchange_name
             header = QHBoxLayout()
-            self._privacy_mode_btn = QPushButton("Privacy Mode: OFF")
-            set_description(self._privacy_mode_btn, PRIVACY_TOOLTIP)
-            self._privacy_mode_btn.setFocusPolicy(Qt.NoFocus)
-            self._privacy_mode_btn.clicked.connect(self._on_global_privacy_clicked)
-            self._refresh_privacy_mode_btn_style()
-            header.addWidget(self._privacy_mode_btn)
             # Hourly RSS refresh across 10 feeds, 15 s per headline.
             try:
                 from ..crypto_news_ticker import CryptoNewsTicker
@@ -94,12 +98,34 @@ if _HAS_QT:
             except Exception as _news_exc:
                 logger.debug("news ticker failed to initialise: %s", _news_exc)
                 header.addStretch()
-            self._add_bot_btn = QPushButton("+ New Bot")
+            add_sheet = add_button_style(self.asset_class)
+            self._add_exchange_btn = QPushButton(ADD_EXCHANGE_LABEL)
+            set_description(
+                self._add_exchange_btn, add_exchange_tooltip(self.asset_class)
+            )
+            self._add_exchange_btn.setEnabled(add_exchange_enabled(self.asset_class))
+            self._add_exchange_btn.setStyleSheet(add_sheet)
+            if on_add_exchange:
+                self._add_exchange_btn.clicked.connect(lambda: on_add_exchange())
+            header.addWidget(self._add_exchange_btn)
+            self._add_bot_btn = QPushButton(ADD_BOT_LABEL)
             set_description(self._add_bot_btn, ADD_BOT_TOOLTIP)
-            self._add_bot_btn.setProperty("accent", True)
+            self._add_bot_btn.setStyleSheet(add_sheet)
             if on_new_bot:
                 self._add_bot_btn.clicked.connect(lambda: on_new_bot(exchange_id))
             header.addWidget(self._add_bot_btn)
+            self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
+            set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
+            self._add_fleet_btn.setStyleSheet(add_sheet)
+            if on_new_fleet:
+                self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
+            header.addWidget(self._add_fleet_btn)
+            pair_width = max(
+                self._add_bot_btn.sizeHint().width(),
+                self._add_fleet_btn.sizeHint().width(),
+            )
+            for pair_button in (self._add_bot_btn, self._add_fleet_btn):
+                pair_button.setMinimumWidth(pair_width)
             layout.addLayout(header)
 
             self._pull_rate_lbl = QLabel("Next data pull: — ")
@@ -265,7 +291,7 @@ if _HAS_QT:
             super().closeEvent(event)
 
         def _update_pull_rate_label(self) -> None:
-            """Update the data-pull countdown under +New Bot.
+            """Update the data-pull countdown under ``_add_bot_btn``.
 
             Reads MarketDataPool.pull_rate_summary() and shows either
             the seconds until the next expected pull, or the coalesced-
@@ -528,138 +554,6 @@ if _HAS_QT:
                     pin_exc,
                 )
 
-        def _on_global_privacy_clicked(self) -> None:
-            """Flip every registered privacy mask in one shot.
-
-            The registry's set_all() persists to settings.json so the
-            new state survives a Qt restart. After flipping, we walk
-            the main window and refresh every dot + value-render
-            consumer so the change is immediately visible.
-            """
-            try:
-                any_revealed = flip_privacy_masks()
-            except Exception as flip_exc:
-                logger.warning(
-                    "Privacy Mode click did nothing: the mask register could "
-                    "not be read or written (%s: %s); every field keeps the "
-                    "state it already had",
-                    type(flip_exc).__name__,
-                    flip_exc,
-                )
-                return
-            # set_all swallows its persist errors, so a half-applied flip
-            # raises nothing. The tooltip says 18 fields; there are 19.
-            try:
-                from src.core.signal_contract import emit as _ex_emit
-
-                _reg = get_privacy_mask_registry()
-                _ids = _reg.known_field_ids()
-                _state = _reg.to_dict()
-                _applied = sum(
-                    1
-                    for _fid in _ids
-                    if bool(_state.get(_fid, False)) is bool(any_revealed)
-                )
-                _ex_emit(
-                    "exchange.15.004.postcondition.privacy_applied_to_every_field",
-                    actual=_applied,
-                    expected=len(_ids),
-                    context={
-                        "exchange": self.exchange_id,
-                        "masking": bool(any_revealed),
-                        "fields_declared": len(_ids),
-                        "fields_left_behind": len(_ids) - _applied,
-                    },
-                )
-            except Exception as pin_exc:
-                logger.debug(
-                    "the privacy_applied_to_every_field pin did not emit (%s: "
-                    "%s); the flip is written and the pin reports nothing for "
-                    "it",
-                    type(pin_exc).__name__,
-                    pin_exc,
-                )
-            self._refresh_privacy_mode_btn_style()
-            # expected reads to_dict(), not is_masked(): a pin on is_masked
-            # goes silent on the exact fault that mislabels the button.
-            try:
-                from src.core.signal_contract import emit as _ex_emit
-
-                _reg = get_privacy_mask_registry()
-                _shown_on = "ON" in self._privacy_mode_btn.text()
-                _ids = _reg.known_field_ids()
-                _state = _reg.to_dict()
-                _all_masked = all(bool(_state.get(_fid, False)) for _fid in _ids)
-                _ex_emit(
-                    "exchange.15.005.postcondition.privacy_button_matches_registry",
-                    actual=_shown_on,
-                    expected=_all_masked,
-                    context={
-                        "exchange": self.exchange_id,
-                        "masking": bool(any_revealed),
-                        "fields_declared": len(_ids),
-                    },
-                )
-            except Exception as pin_exc:
-                logger.debug(
-                    "the privacy_button_matches_registry pin did not emit "
-                    "(%s: %s); the button carries whatever word the style "
-                    "refresh gave it and the pin reports nothing for it",
-                    type(pin_exc).__name__,
-                    pin_exc,
-                )
-            try:
-                root = self.window()
-                if hasattr(root, "refresh_all_privacy_widgets"):
-                    root.refresh_all_privacy_widgets()
-            except Exception as repaint_exc:
-                logger.warning(
-                    "the mask flip was written but the window-wide repaint "
-                    "failed (%s: %s); dots and figures on the other tabs draw "
-                    "the state from before the flip until the next refresh",
-                    type(repaint_exc).__name__,
-                    repaint_exc,
-                )
-
-        def _refresh_privacy_mode_btn_style(self) -> None:
-            """ON (all fields masked) = green; OFF = muted.
-
-            The bot table's own dots re-read the register here, so the
-            Privacy Mode button and the dots under the labels agree. The
-            constructor calls this before it builds the table, and that
-            table paints its own dots when it is built.
-            """
-            table = getattr(self, "_bot_table", None)
-            if table is not None:
-                table.refresh_privacy_dots()
-            try:
-                reg = get_privacy_mask_registry()
-                all_masked = all(reg.is_masked(fid) for fid in reg.known_field_ids())
-            except Exception as read_exc:
-                logger.warning(
-                    "the mask register could not be read (%s: %s); the button "
-                    "draws Privacy Mode: OFF, which is the declared reading "
-                    "for an unreachable register and not a measured state",
-                    type(read_exc).__name__,
-                    read_exc,
-                )
-                all_masked = False
-            if all_masked:
-                self._privacy_mode_btn.setText("Privacy Mode: ON")
-                self._privacy_mode_btn.setStyleSheet(
-                    "QPushButton { "
-                    f"  background-color: {ds.STATE_ENGAGED_DIM}; "
-                    f"color: {ds.TEXT_MAX}; "
-                    "  font-weight: bold; padding: 4px 12px; "
-                    f"  border: 1px solid {ds.STATE_ARMED}; border-radius: 4px; "
-                    "}"
-                )
-            else:
-                self._privacy_mode_btn.setText("Privacy Mode: OFF")
-                self._privacy_mode_btn.setStyleSheet(
-                    "QPushButton { "
-                    f"  background-color: transparent; color: {ds.TEXT_MED}; "
-                    "  font-weight: bold; padding: 4px 12px; "
-                    f"  border: 1px solid {ds.TEXT_PLACEHOLDER}; border-radius: 4px; "
-                    "}"
-                )
+        def refresh_privacy_dots(self) -> None:
+            """Repaint ``_bot_table``'s privacy dots from the mask register."""
+            self._bot_table.refresh_privacy_dots()

@@ -1,7 +1,7 @@
 """crypto_news_ticker_surface.py -- the news strip in the exchange header.
 
-Describes the strip the operator sees between the Privacy Mode button
-and the "+ New Bot" button. It holds one line of text that shows one
+Describes the strip the operator sees ahead of the "+Exchange" button. It
+holds at most two lines of text that show one
 story at a time, changes story every 15 seconds, refetches every hour,
 pauses while the pointer rests on it, and opens the story in the
 default browser when it is clicked.
@@ -106,6 +106,11 @@ LABEL_STYLE = "color: #cfe6ff; font-size: 11px;"
 LABEL_CURSOR = "PointingHandCursor"
 LABEL_TEXT_FLAGS = "TextSelectableByMouse"
 LABEL_STRETCH = 1
+#: The most lines one headline takes; a longer one ends its last line in ``ELLIPSIS``.
+MAX_LINES = 2
+#: The React headline's line height, as a multiple of its own font size.
+LINE_HEIGHT = 1.3
+ELLIPSIS = "…"
 LAYOUT_MARGINS = (6, 2, 6, 2)
 LAYOUT_SPACING = 6
 POSITION_FORMAT = "[{position}/{total}] "
@@ -286,6 +291,16 @@ def parse_ts(raw: str) -> float:
     return NO_TIMESTAMP
 
 
+def capped_title(title: str) -> str:
+    """``title`` stripped, and over ``TITLE_MAX_CHARS`` cut at its last word that fits, ending in ``ELLIPSIS``; both builds' ``parse_rss`` use it."""
+    whole = title.strip()
+    if len(whole) <= TITLE_MAX_CHARS:
+        return whole
+    room = whole[: TITLE_MAX_CHARS - len(ELLIPSIS) + 1]
+    words = room.rsplit(maxsplit=1)[0] if " " in room else room[:-1]
+    return words.rstrip() + ELLIPSIS
+
+
 def parse_rss(xml_bytes: bytes, source: NewsSource, limit: int = PARSE_LIMIT) -> list:
     """The stories in one feed body, at most `limit` of them.
 
@@ -326,7 +341,7 @@ def parse_rss(xml_bytes: bytes, source: NewsSource, limit: int = PARSE_LIMIT) ->
         if title and link:
             found.append(
                 NewsHeadline(
-                    title=title.strip()[:TITLE_MAX_CHARS],
+                    title=capped_title(title),
                     url=link.strip(),
                     source=source,
                     published_ts=published_ts,
@@ -931,6 +946,8 @@ def build_view_model(model: CryptoNewsTickerModel) -> dict:
         "label_cursor": LABEL_CURSOR,
         "label_text_flags": LABEL_TEXT_FLAGS,
         "label_stretch": LABEL_STRETCH,
+        "max_lines": MAX_LINES,
+        "line_height": LINE_HEIGHT,
         "layout_margins": list(LAYOUT_MARGINS),
         "layout_spacing": LAYOUT_SPACING,
         "initial_text": INITIAL_TEXT,

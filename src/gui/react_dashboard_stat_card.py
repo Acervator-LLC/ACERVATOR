@@ -1,10 +1,10 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""One header stat card, and one header lines panel, drawn by React inside ``QWebEngineView``.
+"""One header stat card, and the grey header counters panel, drawn by React inside ``QWebEngineView``.
 
 ``StatCardReact`` answers the ``set_value``, ``attach_privacy_dot``,
 ``refresh_privacy_dot`` and ``set_clickable`` calls ``StatCard`` answers and
-writes them into ``StatCardModel``. ``StatLinesCardReact`` draws one
-``StatLineReact`` per line, and a press on a dot runs ``PrivacyDotModel.clicked``.
+writes them into ``StatCardModel``. ``CounterPanelReact`` holds one
+``StatSegmentReact`` per segment, and a press on a dot runs ``PrivacyDotModel.clicked``.
 """
 
 from __future__ import annotations
@@ -17,13 +17,13 @@ from .main_tabs import dashboard_stat_card_surface as surface
 from .main_tabs import header_strip_surface as header
 from .main_tabs import privacy_dot_surface as dot_surface
 from .react_history_panel import STYLE_SOURCE_ASSETS, page_html
-from .widgets.dashboard_stat_card import StatCard, StatLine, StatLinesCard, _HAS_QT
+from .widgets.dashboard_stat_card import StatCard, _HAS_QT
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtCore import QEvent, QSize
-    from PySide6.QtWidgets import QVBoxLayout, QWidget
+    from PySide6.QtCore import QEvent, QSize, Signal
+    from PySide6.QtWidgets import QFrame, QVBoxLayout, QWidget
 
     from .tooltips import set_description
 
@@ -40,15 +40,18 @@ CALL_PREFIX = "acervator-call:"
 #: The method name the page reports a press of the card itself under.
 CARD_METHOD = "dashboard_stat_card.clicked"
 
+#: The method name the page reports a press of a clickable segment under.
+SEGMENT_METHOD = "dashboard_stat_card.segment_clicked"
+
 #: The element ``dashboard_stat_card.js`` draws the card into.
 CARD_ROOT_ID = "stat-card-root"
 
-#: The element ``dashboard_stat_card.js`` draws a lines panel into.
-LINES_ROOT_ID = "stat-lines-root"
+#: The element ``dashboard_stat_card.js`` draws the counters panel into.
+SEGMENTS_ROOT_ID = "stat-segments-root"
 
 ACCESSIBLE_NAME = "React Stat Card"
 
-LINES_ACCESSIBLE_NAME = "React Header lines panel"
+SEGMENTS_ACCESSIBLE_NAME = "React Header counters panel"
 
 #: The width one card asks for. The page inside a ``QWebEngineView``
 #: reports none, so the header row would otherwise draw it at its floor.
@@ -71,13 +74,15 @@ PAGE_STYLE = (
     "*{margin:0;padding:0;box-sizing:border-box}"
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--bg);color:var(--text)}"
-    f"#{CARD_ROOT_ID},#{LINES_ROOT_ID}{{height:100%}}"
-    '[data-part="card"],[data-part="lines"]{height:100%;background:var(--btn-bg)}'
+    f"#{CARD_ROOT_ID},#{SEGMENTS_ROOT_ID}{{height:100%}}"
+    '[data-part="card"],[data-part="segments"]{height:100%;background:var(--btn-bg)}'
 )
 
 CARD_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{CARD_ROOT_ID}"></div>'
 
-LINES_BODY = "<style>" + PAGE_STYLE + "</style>" + f'<div id="{LINES_ROOT_ID}"></div>'
+SEGMENTS_BODY = (
+    "<style>" + PAGE_STYLE + "</style>" + f'<div id="{SEGMENTS_ROOT_ID}"></div>'
+)
 
 #: The JS expression reading the caption the browser drew.
 LABEL_TEXT_JS = "document.querySelector('[data-part=\"label\"]').textContent"
@@ -106,6 +111,10 @@ HOST_SCRIPT = """(function (global) {
           });
           return;
         }
+        if (part === "segment" && at.getAttribute("data-clickable") === "true") {
+          global.acervator.call("%(segment)s", { key: at.getAttribute("data-key") });
+          return;
+        }
         if (part === "card") {
           global.acervator.call("%(card)s", {});
           return;
@@ -125,10 +134,10 @@ HOST_SCRIPT = """(function (global) {
     );
   };
 
-  global.acervatorStatLinesDraw = function (model) {
+  global.acervatorStatSegmentsDraw = function (model) {
     return (
-      global.acervatorStatCard.renderLines(
-        document.getElementById("%(lines_root)s"),
+      global.acervatorStatCard.renderSegments(
+        document.getElementById("%(segments_root)s"),
         model
       ) !== null
     );
@@ -136,10 +145,11 @@ HOST_SCRIPT = """(function (global) {
 })(window);""" % {
     "call": CALL_PREFIX,
     "card": CARD_METHOD,
+    "segment": SEGMENT_METHOD,
     "dot": dot_surface.METHOD,
     "part": "data-part",
     "root": CARD_ROOT_ID,
-    "lines_root": LINES_ROOT_ID,
+    "segments_root": SEGMENTS_ROOT_ID,
 }
 
 
@@ -148,9 +158,9 @@ def card_html(theme: object = None) -> str:
     return page_html((), CARD_SCRIPT_ASSETS, CARD_BODY, theme, (HOST_SCRIPT,))
 
 
-def lines_html(theme: object = None) -> str:
-    """The whole lines panel page as one string, with no network fetch."""
-    return page_html((), CARD_SCRIPT_ASSETS, LINES_BODY, theme, (HOST_SCRIPT,))
+def segments_html(theme: object = None) -> str:
+    """The whole counters panel page as one string, with no network fetch."""
+    return page_html((), CARD_SCRIPT_ASSETS, SEGMENTS_BODY, theme, (HOST_SCRIPT,))
 
 
 def draw_script(model: dict) -> str:
@@ -158,22 +168,24 @@ def draw_script(model: dict) -> str:
     return "window.acervatorStatCardDraw(" + json.dumps(model, ensure_ascii=True) + ");"
 
 
-def lines_draw_script(model: dict) -> str:
-    """The one JS statement that hands a lines panel ``model`` to the page."""
+def segments_draw_script(model: dict) -> str:
+    """The one JS statement that hands a counters panel ``model`` to the page."""
     return (
-        "window.acervatorStatLinesDraw(" + json.dumps(model, ensure_ascii=True) + ");"
+        "window.acervatorStatSegmentsDraw("
+        + json.dumps(model, ensure_ascii=True)
+        + ");"
     )
 
 
 def press_asked(payload: str) -> tuple:
-    """The method and the ``field_id`` a ``CALL_PREFIX`` console line asks for."""
+    """The method, the ``field_id`` and the segment ``key`` a ``CALL_PREFIX`` console line asks for."""
     try:
         asked = json.loads(payload)
     except ValueError:
-        return ("", None)
+        return ("", None, None)
     params = asked.get("params")
-    field_id = params.get("field_id") if isinstance(params, dict) else None
-    return (str(asked.get("method") or ""), field_id)
+    held = params if isinstance(params, dict) else {}
+    return (str(asked.get("method") or ""), held.get("field_id"), held.get("key"))
 
 
 if _HAS_QT and _HAS_WEBENGINE:
@@ -262,11 +274,12 @@ if _HAS_QT and _HAS_WEBENGINE:
             super().setToolTip(self._model.tooltip)
             self._push()
 
-        def pressed(self, method: str, field_id: Any) -> bool:
+        def pressed(self, method: str, field_id: Any, key: Any = None) -> bool:
             """Answer one press the page reports, and redraw the card.
 
             A press the page names no handler for answers False.
             """
+            del key
             if method == CARD_METHOD:
                 if self._model.is_clickable:
                     self._model.mouse_pressed(surface.LEFT_BUTTON)
@@ -312,78 +325,170 @@ if _HAS_QT and _HAS_WEBENGINE:
                 return
             self._push()
 
-    class StatLineReact(StatLine):
-        """One ``StatLinesCardReact`` line, held as a ``StatCardModel`` its panel's page draws.
+    class StatLineReact(QWidget):
+        """One line of a ``StatSegmentReact``, held as a ``StatCardModel`` its panel's page draws.
 
-        It answers the ``StatLine`` calls and draws no Qt text of its own.
+        It answers the ``StatLine`` calls the header strip and the window make, and stays hidden.
         """
 
-        def _setup_ui(self, label: str, value: str) -> None:
-            """Hold the line in ``_model`` and keep this widget hidden."""
+        def __init__(
+            self,
+            label: str,
+            value: str,
+            segment: Any,
+            money: bool = True,
+            caption_colour: Any = None,
+        ):
+            super().__init__(segment)
+            del caption_colour
+            self._segment = segment
+            self._money = bool(money)
             self._model = surface.StatCardModel(label, value)
-            self._dot: Optional[dot_surface.PrivacyDotModel] = None
+            self.setAccessibleName(str(label))
             self.hide()
 
-        def _draw(self) -> None:
-            """Write ``_raw_value`` into ``_model`` through its mask and redraw the page."""
-            self._model.set_value(self._raw_value)
-            self._panel.redraw()
+        def money(self) -> bool:
+            """Whether this line draws money, which shrinks to keep its digits."""
+            return self._money
 
-        def resizeEvent(self, event) -> None:
-            """Take the resize without fitting, since the page fits each line."""
-            QWidget.resizeEvent(self, event)
-
-        def event(self, event) -> bool:
-            """Redraw the page when ``set_description`` changes this line's tooltip."""
-            handled = super().event(event)
-            if event.type() == QEvent.ToolTipChange and getattr(self, "_panel", None):
-                self._panel.redraw()
-            return handled
+        def set_value(self, value: str) -> None:
+            """Write ``value`` into ``_model`` through its mask and redraw the page."""
+            self._model.set_value(value)
+            self._segment.redraw()
 
         def attach_privacy_dot(self, field_id: str) -> Any:
-            """Put a dot for ``field_id`` in ``_model`` and redraw the page."""
-            if self._dot is None:
-                self._privacy_field_id = field_id
-                self._model.attach_privacy_dot(field_id)
-                self._dot = dot_surface.PrivacyDotModel(
-                    field_id, on_toggle=self._model.dot_clicked
-                )
-            self._panel.redraw()
-            return self._dot
+            """Mask this line under ``field_id``, through the one dot its segment holds."""
+            self._model.attach_privacy_dot(field_id)
+            dot = self._segment.attach_privacy_dot(field_id)
+            self._segment.redraw()
+            return dot
+
+        def remask(self) -> None:
+            """Render the figure again through its mask, after the segment's dot moved."""
+            self._model.dot_toggled()
 
         def refresh_privacy_dot(self) -> None:
-            """Repaint the dot and render the figure again from ``_model``."""
-            if self._dot is not None:
-                self._dot.refresh()
-            self._model.refresh_privacy_dot()
-            self._panel.redraw()
-
-        def press_dot(self, field_id: Any) -> bool:
-            """Click this line's dot when ``field_id`` names it; False for any other field."""
-            if self._dot is None or field_id != self._dot.field_id():
-                return False
-            self._dot.clicked()
-            return True
+            """Repaint the segment's dot and render every line of it again."""
+            self._segment.refresh_privacy_dot()
 
         def card_model(self) -> Any:
             """``_model`` carrying the tooltip ``set_description`` gave this line."""
             self._model.tooltip = self.toolTip()
             return self._model
 
-    class StatLinesCardReact(StatLinesCard):
-        """A header lines panel drawn by React, one ``StatLineReact`` per line.
+        def event(self, event) -> bool:
+            """Redraw the page when ``set_description`` changes this line's tooltip."""
+            handled = super().event(event)
+            if event.type() == QEvent.ToolTipChange and getattr(self, "_segment", None):
+                self._segment.redraw()
+            return handled
 
-        ``add_line`` returns the line the header strip calls, and ``pressed`` answers a dot press.
+    class StatSegmentReact(QWidget):
+        """One segment of ``CounterPanelReact``: its ``StatLineReact`` list and one ``PrivacyDotModel``.
+
+        It answers the ``StatSegment`` calls and stays hidden, while the page draws it.
         """
 
-        def sizeHint(self) -> "QSize":
-            """The room ``StatCardReact`` asks for, so the row shares its width as before."""
-            return QSize(CARD_WIDTH_PX, CARD_HEIGHT_PX)
+        clicked = Signal()
 
-        def _setup_ui(self) -> None:
-            """Build the one web view the whole panel is drawn in."""
+        def __init__(self, key: str, panel: Any):
+            super().__init__(panel)
+            self._key = str(key)
+            self._panel = panel
+            self._lines: list = []
+            self._dot: Optional[dot_surface.PrivacyDotModel] = None
+            self._is_clickable = False
+            self.setAccessibleName(f"Header column {self._key}")
+            self.hide()
+
+        def key(self) -> str:
+            """The ``COUNTER_SEGMENTS`` key this segment draws."""
+            return self._key
+
+        def lines(self) -> list:
+            """Every ``StatLineReact`` this segment holds, top to bottom."""
+            return list(self._lines)
+
+        def privacy_dot(self) -> Optional["dot_surface.PrivacyDotModel"]:
+            """The one ``PrivacyDotModel`` this segment holds, or None."""
+            return self._dot
+
+        def add_line(self, label: str, value: str, **style: Any) -> "StatLineReact":
+            """Hold a new ``StatLineReact`` for ``label`` under the lines already held."""
+            line = StatLineReact(label, value, self, **style)
+            self._lines.append(line)
+            self.redraw()
+            return line
+
+        def attach_privacy_dot(self, field_id: str, on_toggle: Any = None) -> Any:
+            """The segment's one ``PrivacyDotModel``, built for ``field_id`` on the first call."""
+            if self._dot is None:
+                self._dot = dot_surface.PrivacyDotModel(
+                    field_id, on_toggle=on_toggle or self._remask
+                )
+            return self._dot
+
+        def _remask(self) -> None:
+            """Render every line through its mask again, then redraw the page."""
+            for line in self._lines:
+                line.remask()
+            self.redraw()
+
+        def redraw(self) -> None:
+            """Hand the panel's model to its page."""
+            self._panel.redraw()
+
+        def refresh_privacy_dot(self) -> None:
+            """Repaint the dot from the registry, then render every line again."""
+            if self._dot is not None:
+                self._dot.refresh()
+            self._remask()
+
+        def set_clickable(self, clickable: bool) -> None:
+            """Arm or disarm the segment's press on the page."""
+            self._is_clickable = bool(clickable)
+            self.redraw()
+
+        def press(self) -> bool:
+            """Emit ``clicked`` for a press the page reports, while clickable."""
+            if not self._is_clickable:
+                return False
+            self.clicked.emit()
+            return True
+
+        def press_dot(self, field_id: Any) -> bool:
+            """Click the segment's dot when ``field_id`` names it; False for any other field."""
+            if self._dot is None or field_id != self._dot.field_id():
+                return False
+            self._dot.clicked()
+            return True
+
+        def view(self) -> dict:
+            """The ``segment_view`` input: key, line models, money flags, dot, press and tooltip."""
+            return {
+                "key": self._key,
+                "lines": [line.card_model() for line in self._lines],
+                "money": [line.money() for line in self._lines],
+                "dot": (
+                    dot_surface.build_view_model(self._dot)
+                    if self._dot is not None
+                    else None
+                ),
+                "clickable": self._is_clickable,
+                "tooltip": self.toolTip(),
+            }
+
+    class CounterPanelReact(QFrame):
+        """The grey header counters panel drawn by React, one ``StatSegmentReact`` per segment.
+
+        ``add_segment`` returns the segment the header strip fills, and ``pressed`` answers the page.
+        """
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self._segments: list = []
             self._page_ready = False
-            self.setAccessibleName(LINES_ACCESSIBLE_NAME)
+            self.setAccessibleName(SEGMENTS_ACCESSIBLE_NAME)
             self.setMinimumHeight(CARD_HEIGHT_PX)
             layout = QVBoxLayout(self)
             layout.setContentsMargins(0, 0, 0, 0)
@@ -392,45 +497,57 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._web_page = StatCardPage(self)
             self._web.setPage(self._web_page)
             self._web.loadFinished.connect(self._on_load_finished)
-            self._web.setHtml(lines_html())
+            self._web.setHtml(segments_html())
             layout.addWidget(self._web, 1)
+
+        def sizeHint(self) -> "QSize":
+            """``counters_floor_w`` wide, the room the page cannot report."""
+            return QSize(header.counters_floor_w(), CARD_HEIGHT_PX)
 
         @property
         def page_ready(self) -> bool:
             """True once ``_on_load_finished`` has seen a successful load."""
             return self._page_ready
 
-        def add_line(self, label: str, value: str) -> "StatLine":
-            """Hold a ``StatLineReact`` for ``label`` as the next line and redraw."""
-            line = StatLineReact(label, value, self, parent=self)
-            self._lines.append(line)
+        def add_segment(self, key: str) -> "StatSegmentReact":
+            """Hold a new ``StatSegmentReact`` right of the ones held."""
+            segment = StatSegmentReact(key, self)
+            self._segments.append(segment)
             self.redraw()
-            return line
+            return segment
+
+        def segments(self) -> list:
+            """Every ``StatSegmentReact`` this panel holds, left to right."""
+            return list(self._segments)
 
         def model(self) -> dict:
             """The whole panel as one payload the page is drawn from."""
-            return surface.build_lines_view_model(
-                [line.card_model() for line in self._lines]
+            return surface.build_segments_view_model(
+                [segment.view() for segment in self._segments]
             )
 
         def redraw(self) -> None:
             """Hand ``model`` to the page once it has loaded."""
             if getattr(self, "_page_ready", False):
-                self._web.page().runJavaScript(lines_draw_script(self.model()))
+                self._web.page().runJavaScript(segments_draw_script(self.model()))
 
-        def pressed(self, method: str, field_id: Any) -> bool:
-            """Answer a dot press the page reports, and redraw; False for any other press."""
+        def pressed(self, method: str, field_id: Any, key: Any = None) -> bool:
+            """Answer a dot or segment press the page reports; False for any other press."""
+            if method == SEGMENT_METHOD:
+                for segment in self._segments:
+                    if segment.key() == key:
+                        return segment.press()
+                return False
             if method != dot_surface.METHOD:
                 return False
-            for line in self._lines:
-                if line.press_dot(field_id):
-                    self.redraw()
+            for segment in self._segments:
+                if segment.press_dot(field_id):
                     return True
             return False
 
         def _on_load_finished(self, ok: bool) -> None:
             self._page_ready = bool(ok)
             if not ok:
-                logger.warning("React lines panel page failed to load")
+                logger.warning("React counters panel page failed to load")
                 return
             self.redraw()

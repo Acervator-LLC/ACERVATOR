@@ -2255,6 +2255,10 @@ a daily window on the record               no name recorded
 no session field on the record             no name recorded
 ```
 
+The window itself is read off the same record, and the one place that answers a
+market's hours answers from it
+(`src/exchange/ccxt_connector.py, in market_session_window`).
+
 ### An absent rule and a rule of zero are different facts
 
 A rule the venue did not publish is recorded as absent. A rule it published as
@@ -8881,8 +8885,9 @@ protected by the Securities Investor Protection Corporation (SIPC)."
 - **`CITED_UNIT_RULES`** gains **6** rows: crypto fractional at the eight decimal
   places the order schema publishes, and stocks, commodities, forex, indices and
   futures_perps whole.
-- **`CITED_VENUE_SESSIONS`** gains **6** rows: stocks `us_equity`, and the other
-  five `continuous`.
+- **`CITED_VENUE_SESSIONS`** gains **2** rows: stocks `us_equity`, and crypto
+  `continuous`. The four futures sectors hold none, because each contract keeps
+  its own hours.
 - **`CITED_VENUE_ORDER_TYPES`** gains **6** rows, all `market and limit`. Crypto
   takes the shortest published list of the three products and a market order is
   still on it.
@@ -9400,7 +9405,7 @@ been seen.
 | table | etrade rows | why |
 | --- | --- | --- |
 | `CITED_UNIT_RULES` | 6 | every sector whole, and the equity reason is a side and not a size |
-| `CITED_VENUE_SESSIONS` | 6 | four equity sectors on the US equity session, forex and futures_perps continuous on the venue's own 24/6 table |
+| `CITED_VENUE_SESSIONS` | 4 | four equity sectors on the US equity session; forex and futures_perps hold none, because the venue's own 24/6 table sets hours per contract |
 | `CITED_VENUE_ORDER_TYPES` | 4 | the four sectors `securityType EQ` reaches; forex and futures_perps hold no row |
 | `CITED_CASH_MARKET_BUY` | 0 | the DOLLAR shape belongs to the mutual fund, and an equity order carries QUANTITY |
 | `CITED_VENUE_SETTLEMENT` | 0 | the agreement defines the moment and names no day count |

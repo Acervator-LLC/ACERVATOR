@@ -807,8 +807,10 @@ if _HAS_QT:
                     shown = shown_state(status)
                     color = self.STATE_COLORS.get(shown, QColor(ds.TEXT_HIGH))
                     item.setForeground(color)
+                    from ..main_tabs.bot_status_table_surface import symbol_tooltip
+
                     set_description(
-                        item, held_tooltip(mode_tooltip(mode, shown), status)
+                        item, symbol_tooltip(mode_tooltip(mode, shown), status)
                     )
                     # UserRole carries (exchange_id, raw_symbol) for _on_cell_clicked.
                     try:

@@ -195,6 +195,8 @@ class TickPhaseMixin:
     _expiry_close_sent_units: float
     _expiry_start_s: float
     _first_buy_held_exit: str
+    _first_buy_hold_at_entry: bool
+    _first_buy_hold_exit: str
     _first_buy_made: bool
     _fold_cycle_cap_consumed: float
     _fold_diag_last_blocker_set: str
@@ -1014,11 +1016,17 @@ class TickPhaseMixin:
     ) -> Optional[FirstBuyRead]:
         """The refusal no tape lifts: no price, a contract ``expiry_close_decision``
         closes, or every ``indicator_weights`` figure at zero."""
+        from ..gate_vocabulary import (
+            FIRST_BUY_CONTRACT_CLOSING,
+            FIRST_BUY_NO_PRICE,
+            FIRST_BUY_NO_WEIGHTS,
+        )
+
         if not ticker.last or ticker.last <= 0:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: the ticker holds no price, so no "
                 f"{self._entry_buy_word()} is read. Retrying next tick.",
-                "initial-entry(no-price)",
+                FIRST_BUY_NO_PRICE,
                 standing=True,
             )
         try:
@@ -1033,7 +1041,7 @@ class TickPhaseMixin:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: {symbol} closes for this bot in "
                 f"{closing['days_left']:.2f} days, so nothing buys this contract.",
-                "initial-entry(contract-closing)",
+                FIRST_BUY_CONTRACT_CLOSING,
                 standing=True,
             )
         weights = self._voting_engine.indicator_weights
@@ -1043,7 +1051,7 @@ class TickPhaseMixin:
                 f"{len(weights)} TA Indicator weights on this bot are zero, so it "
                 f"has no vote and makes no {self._entry_buy_word()}. Press Save on "
                 f"the TA Indicators page of Settings to give it your weights.",
-                "initial-entry(no-weights)",
+                FIRST_BUY_NO_WEIGHTS,
                 standing=True,
             )
         return None
@@ -1081,6 +1089,14 @@ class TickPhaseMixin:
     ) -> FirstBuyRead:
         """The band and the fold side of ``_zone_read`` a buy at ``current_value``
         clears, read by ``_first_buy_clears`` and ``_tick_initial_entry`` alike."""
+        from ..gate_vocabulary import (
+            FIRST_BUY_BAND_UNREAD,
+            FIRST_BUY_CANDLES_UNREAD,
+            FIRST_BUY_DISTANCE,
+            FIRST_BUY_SHORT_CANDLES,
+            FIRST_BUY_ZONE_TIMING,
+        )
+
         standing = await self._first_buy_standing(ticker, symbol)
         if standing is not None:
             return standing
@@ -1092,7 +1108,7 @@ class TickPhaseMixin:
                     f"{self.config.ta_timeframe}, and the vote needs "
                     f"{MIN_CANDLES_FOR_TA}. No {self._entry_buy_word()} until it "
                     f"can vote.",
-                    "initial-entry(short-candles)",
+                    FIRST_BUY_SHORT_CANDLES,
                     standing=True,
                 )
             parsed = candles_from_raw(candles)
@@ -1103,7 +1119,7 @@ class TickPhaseMixin:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: candles could not be read "
                 f"({type(exc).__name__}: {exc}). Retrying next tick.",
-                "initial-entry(candles-unread)",
+                FIRST_BUY_CANDLES_UNREAD,
                 standing=True,
             )
         self._last_summary = summary
@@ -1132,7 +1148,7 @@ class TickPhaseMixin:
                 f"INITIAL ENTRY BLOCKED: BB data not yet "
                 f"computable — need proper band formation "
                 f"before entry. Price=${ticker.last:.8f}",
-                "initial-entry(band-unread)",
+                FIRST_BUY_BAND_UNREAD,
             )
 
         price = ticker.last
@@ -1148,7 +1164,7 @@ class TickPhaseMixin:
                 f"lower band. Price=${price:.8f} "
                 f"(lower=${band.lower:.8f}, "
                 f"mid=${mid:.8f})",
-                "initial-entry(distance)",
+                FIRST_BUY_DISTANCE,
             )
 
         if zone.fold_deeper:
@@ -1158,7 +1174,7 @@ class TickPhaseMixin:
                 f"{self._zone_vote_text(summary, zone.fold.bar)}, so the "
                 f"{self._entry_buy_word()} waits for the turn. "
                 f"BB OK (pos={bb_pos:.2f}, dist={dist_down:.0%}).",
-                "initial-entry(zone-timing)",
+                FIRST_BUY_ZONE_TIMING,
                 summary=summary,
             )
 
@@ -1222,6 +1238,24 @@ class TickPhaseMixin:
             return fresh
         return not repeat
 
+    def first_buy_hold(self) -> str:
+        """``first_buy_hold_words`` of ``_first_buy_hold_exit``, empty once ``_first_buy_made`` is set."""
+        from ..gate_vocabulary import first_buy_hold_words
+
+        if self._first_buy_made:
+            return ""
+        return first_buy_hold_words(self._first_buy_hold_exit)
+
+    def _keep_first_buy_hold(self, tick_exit: str, at_entry: bool) -> None:
+        """Keep ``tick_exit`` as ``_first_buy_hold_exit``, empty for ``ENTRY_NO_FILL_EXIT``; ``at_entry`` marks ``_tick_initial_entry``'s."""
+        self._first_buy_hold_exit = "" if tick_exit == ENTRY_NO_FILL_EXIT else tick_exit
+        self._first_buy_hold_at_entry = at_entry
+
+    def _leave_first_buy_entry(self) -> None:
+        """Drop the hold ``_tick_initial_entry`` kept, at a tick whose position reads not empty."""
+        if self._first_buy_hold_at_entry:
+            self._keep_first_buy_hold("", at_entry=False)
+
     async def _first_buy_clears(
         self, ticker: Any, symbol: str, current_value: float, cartridge_pct: float
     ) -> bool:
@@ -1231,6 +1265,7 @@ class TickPhaseMixin:
         if self._first_buy_made:
             return True
         read = await self._first_buy_read(ticker, symbol, current_value, cartridge_pct)
+        self._keep_first_buy_hold(read.tick_exit, at_entry=False)
         terms = self._first_buy_terms(read, cartridge_pct)
         if not read.refusal:
             if self._first_buy_line_is_new(FIRST_BUY_CLEARED, ticker.last):
@@ -1288,6 +1323,16 @@ class TickPhaseMixin:
                 ),
             )
 
+        from ..gate_vocabulary import (
+            FIRST_BUY_CLAIMS_UNREAD,
+            FIRST_BUY_GUARD_A,
+            FIRST_BUY_GUARD_B,
+            FIRST_BUY_OVER_ALLOCATION,
+            FIRST_BUY_POSITION_CEILING,
+            FIRST_BUY_WALLET_SHORT,
+            FIRST_BUY_WALLET_UNREAD,
+        )
+
         if _fresh_units is not None:
             _qrate = float(self._quote_to_usd or 1.0)
             _attributed_units = sum(
@@ -1310,7 +1355,7 @@ class TickPhaseMixin:
                         f"Clear saved state manually before restart."
                     ),
                 )
-                return "initial-entry(guard-a)"
+                return FIRST_BUY_GUARD_A
 
             _value_threshold = max(
                 self._target_balance * 0.25, max(self._target_balance * 0.01, 1.0)
@@ -1329,7 +1374,7 @@ class TickPhaseMixin:
                         f"position instead of initial entry."
                     ),
                 )
-                return "initial-entry(guard-b)"
+                return FIRST_BUY_GUARD_B
 
             if getattr(self.config, "position_ceiling_enabled", False):
                 try:
@@ -1357,7 +1402,7 @@ class TickPhaseMixin:
                                 f"Refusing buy."
                             ),
                         )
-                        return "initial-entry(position-ceiling)"
+                        return FIRST_BUY_POSITION_CEILING
                 except (TypeError, ValueError, AttributeError) as _sup:
                     logger.debug(
                         "suppressed in %s: %s: %s",
@@ -1378,7 +1423,7 @@ class TickPhaseMixin:
                     f"fetch raised ({_qb_exc}). Retrying next tick."
                 ),
             )
-            return "initial-entry(wallet-unread)"
+            return FIRST_BUY_WALLET_UNREAD
 
         _sibling_claims = self._sum_sibling_base_currency_claims()
         if _sibling_claims is None:
@@ -1398,7 +1443,7 @@ class TickPhaseMixin:
                         f"already claimed. Retrying next tick."
                     ),
                 )
-            return "initial-entry(claims-unread)"
+            return FIRST_BUY_CLAIMS_UNREAD
 
         _quote_free = _quote_free_raw - _sibling_claims
         if _quote_free < 0:
@@ -1422,7 +1467,7 @@ class TickPhaseMixin:
                         f"pause a sibling bot to release its claim."
                     ),
                 )
-            return "initial-entry(over-allocation)"
+            return FIRST_BUY_OVER_ALLOCATION
 
         buy_cost = max(0.0, -target_delta_usd(current_value, self._target_balance))
         fee_pct = self._fee_pct_read() or 0.0
@@ -1452,7 +1497,7 @@ class TickPhaseMixin:
                         f"${current_value:.2f})"
                     ),
                 )
-            return "initial-entry(wallet-short)"
+            return FIRST_BUY_WALLET_SHORT
         self._underfunded_log_counter = 0
 
         if read.refusal:

@@ -161,10 +161,10 @@ CONNECTION_WANTED_FORMAT = (
 FLEET_SEQUENCE_TOPIC = "bot_manager.start_all_progress"
 
 #: What the status log carries when no configured venue serves the active class,
-#: so New Bot never opens a wizard with an empty venue list.
+#: so +Bot never opens a wizard with an empty venue list.
 NO_MATCHING_VENUE_LOG = (
     "No configured venue serves this asset class. "
-    "Add one from this class's Add Exchange button first."
+    "Add one from this class's +Exchange button first."
 )
 
 
@@ -204,6 +204,7 @@ try:
     from .main_tabs.history_tab import HistoryTabMixin
     from .main_tabs.market_inspector_tab import MarketInspectorTabMixin
     from .main_tabs.paper_trader_tab import PaperTraderTabMixin
+    from .main_tabs.privacy_slot import PrivacySlotMixin
     from .main_tabs.retired_tabs import RetiredTabsMixin
     from .main_tabs.simulator_tab import SimulatorTabMixin
     from .main_tabs.system_status_tab import SystemStatusTabMixin
@@ -300,15 +301,19 @@ if _HAS_QT:
         )
         return 1
 
+    from .fleet_creation import FleetCreationMixin
+
     class MainWindow(
         ClassFilterTabMixin,
         BotSwarmTabMixin,
         ChartsTabMixin,
         ConsoleTabMixin,
+        FleetCreationMixin,
         HeaderStripMixin,
         HistoryTabMixin,
         MarketInspectorTabMixin,
         PaperTraderTabMixin,
+        PrivacySlotMixin,
         RetiredTabsMixin,
         SimulatorTabMixin,
         SystemStatusTabMixin,
@@ -514,6 +519,7 @@ if _HAS_QT:
             self._main_tabs.tabBar().tabMoved.connect(self._on_main_tab_moved)
 
             main_layout.addWidget(self._main_tabs, 1)
+            self._build_privacy_slot()
             self._apply_asset_class()
 
         def _add_inactive_tabs(self) -> None:
@@ -571,6 +577,7 @@ if _HAS_QT:
                     tab_name_exc,
                 )
                 return
+            self._show_privacy_slot(tab_name)
             isolated_tabs = set(ISOLATED_TABS)
             container = getattr(self, "_header_strip_container", None)
             if container is not None:
@@ -1117,7 +1124,11 @@ if _HAS_QT:
                 ]
 
         def refresh_all_privacy_widgets(self) -> None:
-            """Call every privacy refresh hook on the cards, tabs and panels."""
+            """Call every privacy refresh hook on the slot button, cards, tabs and panels."""
+            try:
+                self._restyle_privacy_slot()
+            except Exception as slot_exc:
+                logger.debug("privacy slot restyle failed: %s", slot_exc)
             try:
                 if (
                     hasattr(self, "_spendable_widget")
@@ -1137,8 +1148,8 @@ if _HAS_QT:
                     logger.debug("stat card privacy refresh failed: %s", card_exc)
             try:
                 for tab in getattr(self, "_exchange_tabs", {}).values():
-                    if hasattr(tab, "_refresh_privacy_mode_btn_style"):
-                        tab._refresh_privacy_mode_btn_style()
+                    if hasattr(tab, "refresh_privacy_dots"):
+                        tab.refresh_privacy_dots()
                     try:
                         if self._bot_manager and hasattr(tab, "exchange_id"):
                             tab.update_bots(self._venue_statuses(tab.exchange_id))
@@ -1870,6 +1881,7 @@ if _HAS_QT:
 
         def add_exchange_tab(self, exchange_id: str, display_name: str) -> None:
             """Seat one exchange tab on every layer the sector map serves it under."""
+            from .main_tabs.settings_dialog_surface import LIVE_EXCHANGE_ROW_ROUTE
             from .variant_surface import EXCHANGE, surface_class
 
             layers = getattr(self, "_class_layers", None) or {}
@@ -1908,12 +1920,17 @@ if _HAS_QT:
                     exchange_id,
                     display_name,
                     on_new_bot=self._create_bot,
+                    on_new_fleet=self._create_fleet,
                     on_bot_clicked=self._on_bot_clicked,
                     on_bot_cmd=partial(self._on_bot_command, route=command_route),
                     on_fleet_cmd=self._global_bot_cmd,
                     on_bot_fire=self._on_bot_fire,
                     status_log=self._status_log,
                     on_bot_selected=self._on_bot_row_selected,
+                    asset_class=name,
+                    on_add_exchange=partial(
+                        self._add_exchange, LIVE_EXCHANGE_ROW_ROUTE
+                    ),
                 )
                 set_description(
                     target_widget,
@@ -5172,7 +5189,7 @@ if _HAS_QT:
             The React wizard draws the market list from the payload alone, so the
             rows the local recording holds for the active asset class are passed
             in; the Qt wizard fetches its own and ignores them. Both are handed
-            the sector, so each opens on the layer New Bot was pressed on.
+            the sector, so each opens on the layer +Bot was pressed on.
             """
             import inspect
 
@@ -5210,7 +5227,7 @@ if _HAS_QT:
             _log.record(
                 exchange=exchange_id or "app",
                 action="BOT_WIZARD_OPEN",
-                reason="User clicked +New Bot",
+                reason="User clicked +Bot",
                 result="Opening wizard...",
                 level="info",
                 data_usage="Wizard will fetch available markets from exchange API for asset selection",
@@ -5273,9 +5290,14 @@ if _HAS_QT:
                 )
 
         def _held_preflight(self):
-            """The pre-flight ``VenueWait`` on its way, or None."""
-            held = getattr(self, "_preflight_wait", None)
-            return held if held is not None and held.on_way else None
+            """The pre-flight ``VenueWait`` or the ``FleetBatch`` on its way, or None."""
+            for held in (
+                getattr(self, "_preflight_wait", None),
+                getattr(self, "_fleet_batch", None),
+            ):
+                if held is not None and held.on_way:
+                    return held
+            return None
 
         def _wait_for_preflight(self) -> None:
             """Run a local event loop until ``_held_preflight`` answers None, so the bot it builds exists."""
@@ -5300,9 +5322,13 @@ if _HAS_QT:
             look.deleteLater()
 
         def _end_preflight(self, reason: str) -> None:
-            """End the pre-flight check on its way, logging ``ended_line`` and ``NO_BOT_CREATED``."""
+            """End the pre-flight check or ``FleetBatch`` on its way, logging ``ended_line``, with ``NO_BOT_CREATED`` for a check."""
             held = self._held_preflight()
             if held is None:
+                return
+            if held is getattr(self, "_fleet_batch", None):
+                held.end(reason)
+                self._status_log.log(held.ended_line(reason), "warning")
                 return
             held.end()
             self._status_log.log(
@@ -5432,8 +5458,11 @@ if _HAS_QT:
                 )
             self._create_from_config(config, exchange_id, _log)
 
-        def _create_from_config(self, config: dict, exchange_id: str, _log) -> None:
-            """Build and register the bot the wizard's *config* names."""
+        def _create_from_config(
+            self, config: dict, exchange_id: str, _log
+        ) -> tuple[str, str]:
+            """Build and register the bot *config* names, answering ``(bot_id, "")`` or ``("", refusal)``."""
+            made = ""
             try:
                 from ..trading.bot_container import BotMode
 
@@ -5459,7 +5488,7 @@ if _HAS_QT:
                     self._status_log.log(msg, "error")
                     self._spool.notify(msg, "error")
                     logger.error("Bot creation rejected: %s", _bc_err)
-                    return
+                    return "", msg
 
                 _mode_violations = bot_config.validate_mode_shape()
                 if _mode_violations:
@@ -5481,7 +5510,7 @@ if _HAS_QT:
                         bot_config.base_currency, bot_config.exchange_id
                     )
                 ):
-                    return
+                    return "", "Extractor needs a parent bot"
 
                 from ..trading.scrumming_bot import ScrummingBot
 
@@ -5502,8 +5531,14 @@ if _HAS_QT:
                     )
 
                 if self._bot_manager:
+                    # unregister drops a bot that register raised on after holding it.
+                    try:
+                        _reg_result = self._bot_manager.register(bot)
+                    except Exception:
+                        if self._bot_manager.get_bot(bot.bot_id) is not None:
+                            self._bot_manager.unregister(bot.bot_id)
+                        raise
                     # `register` may return a bool or a (granted, reason) tuple.
-                    _reg_result = self._bot_manager.register(bot)
                     if isinstance(_reg_result, tuple):
                         _granted, _refuse_reason = _reg_result
                     else:
@@ -5520,7 +5555,8 @@ if _HAS_QT:
                                 "bot refusal message not shown in status log: %s",
                                 refusal_log_exc,
                             )
-                        return
+                        return "", _msg
+                made = bot.bot_id
 
                 if bot_config.mode == BotMode.SCRUMMING:
                     try:
@@ -5562,6 +5598,11 @@ if _HAS_QT:
                 get_sound_engine().play_state_change()
 
             except Exception as exc:
+                if made:
+                    logger.warning(
+                        "Bot %s is made; a notice of it failed: %s", made, exc
+                    )
+                    return made, ""
                 self._status_log.log(f"Failed to create bot: {exc}", "error")
                 logger.error("Bot creation failed: %s", exc)
                 _log.record(
@@ -5572,6 +5613,8 @@ if _HAS_QT:
                     level="error",
                     data_usage="Bot was not created. Check error details above.",
                 )
+                return "", f"Failed to create bot: {exc}"
+            return made, ""
 
         def _stored_accent(self) -> object:
             """The accent field the store holds, None when there is no store."""

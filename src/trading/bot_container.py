@@ -275,6 +275,10 @@ class BotContainer:
         answers its pause and its stop."""
         return ""
 
+    def first_buy_hold(self) -> str:
+        """Why the first buy waits, empty while none waits; ``TickPhaseMixin`` answers a Scrumming bot's."""
+        return ""
+
     def note_price(self, ticker: Ticker) -> None:
         """Keep ``ticker.last`` above zero as ``stats.current_price`` with the moment it
         was read, unless a later read is held."""
@@ -1967,6 +1971,7 @@ class BotContainer:
             "bot_id": self.bot_id,
             "state": self.state.value,
             "hold_reason": self.order_hold_reason(),
+            "first_buy_hold": self.first_buy_hold(),
             "exchange": self.config.exchange_id,
             "symbol": self.config.symbol,
             "asset_class": self._asset_class(self.config.symbol),

@@ -1,9 +1,9 @@
 /* The parts the Simulator's page adds to Live's trading_tab.css and
- * exchange_tab.css, in the chrome Live gives its corner add button. Every
- * colour is Live's token; the Simulator colour distinction is not here. */
+ * exchange_tab.css: the corner way-in buttons and the Get Started way-ins.
+ * Every colour is Live's token; the Simulator colour distinction is not here. */
 
-/* The corner widget of one layer: the three way-in buttons where Live draws
- * its add button, placed as that button is placed. */
+/* The corner widget of one layer: the three way-in buttons at the right end
+ * of the venue tab row. */
 [data-part="corner"] {
   align-self: center;
   margin: 0 2px 3px 8px;

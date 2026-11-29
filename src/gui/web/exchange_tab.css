@@ -1,8 +1,8 @@
 /* React exchange page chrome: the page ground, the header row, the two bot
  * table spaces `bot_status_table.js` and `extractor_bot_table.js` draw into,
- * and the command bar under them. The Privacy Mode button, the freshness
- * line and the two section labels carry their own `style` attribute from the
- * Python payload, so no rule here may set a colour on one.
+ * and the command bar under them. The three add buttons, the freshness line
+ * and the two section labels carry their own `style` attribute from the
+ * Python payload, which outranks any colour a rule here sets on one.
  */
 * {
   margin: 0;
@@ -43,12 +43,13 @@ body {
   gap: 6px;
 }
 
-/* QFrame around the strip crypto_news_ticker.js fills. */
+/* QFrame around the strip crypto_news_ticker.js fills; the strip keeps its
+ * own inner margin, so the frame adds none. */
 [data-part="news-ticker"] {
   min-width: 0;
   border: 1px solid var(--OUTLINE, var(--border));
   border-radius: 3px;
-  padding: 2px 6px;
+  padding: 0;
 }
 
 button.acervator-exchange-tab {
@@ -61,9 +62,11 @@ button.acervator-exchange-tab:focus-visible {
   outline: 1px solid var(--OUTLINE_STRONG, var(--accent));
 }
 
-/* QPushButton: the payload marks this button accent and paints none of it,
- * so the sheet gives it the body text colour a button does not inherit. */
-[data-part="add-bot-button"] {
+/* QPushButton: each add button's own style attribute paints its fill and its
+ * words in the page's sector colour, so this sets only the box around them. */
+[data-part="add-exchange-button"],
+[data-part="add-bot-button"],
+[data-part="add-fleet-button"] {
   background: var(--SURFACE_2, var(--btn-bg));
   color: var(--TEXT_HIGH, var(--text));
   border: 1px solid var(--OUTLINE, var(--border));
@@ -71,14 +74,29 @@ button.acervator-exchange-tab:focus-visible {
   padding: 4px 12px;
 }
 
-[data-part="add-bot-button"][data-accent="true"] {
+[data-part="add-bot-button"][data-accent="true"],
+[data-part="add-fleet-button"][data-accent="true"] {
   color: var(--PRIMARY, var(--accent));
   border-color: var(--PRIMARY, var(--accent));
   font-weight: bold;
 }
 
-[data-part="add-bot-button"]:hover {
+[data-part="add-bot-button"]:hover,
+[data-part="add-fleet-button"]:hover {
   background: var(--SURFACE_3, var(--btn-bg));
+}
+
+/* A button in its sector's colour lightens under the pointer, because its own
+ * style attribute holds its ground. */
+[data-part="add-exchange-button"][data-sector]:hover,
+[data-part="add-bot-button"][data-sector]:hover,
+[data-part="add-fleet-button"][data-sector]:hover {
+  filter: brightness(1.15);
+}
+
+[data-part="add-exchange-button"]:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* QLabel: the freshness line keeps its own colour and size from the payload,

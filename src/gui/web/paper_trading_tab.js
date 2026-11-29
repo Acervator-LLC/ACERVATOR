@@ -691,7 +691,7 @@
     return askTrading(params);
   }
 
-  // One corner button at Live's corner-button width; a press asks the way in.
+  // One corner button at the payload's minimum width; a press asks the way in.
   function CornerButton(props) {
     var model = props.button;
     var style = { minWidth: length(model[MINIMUM_WIDTH]) };
@@ -716,7 +716,7 @@
     return element(BUTTON_TAG, buttonProps, text(model[TEXT]));
   }
 
-  // The corner Live gives its add button: the payload's buttons in one row.
+  // The layer's corner: the payload's buttons in one row.
   function CornerButtons(props) {
     var listed = listField(props.layer, CORNER_BUTTONS);
     var rowProps = { style: { display: FLEX, flexDirection: ROW, flex: FLEX_NONE } };
