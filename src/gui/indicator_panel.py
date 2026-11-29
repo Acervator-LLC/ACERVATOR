@@ -846,51 +846,49 @@ if _HAS_QT:
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(2)
 
-            header = QHBoxLayout()
-            header.setContentsMargins(*ivp.HEADER["margins_px"])
+            from .widgets.header_parts import HeaderParts, WrappedComboBox
+            from .widgets.zone_timing_row import ZoneTimingRow
+
+            self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
+            self._header_parts = self._header.parts()
             self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
             self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
-            header.addWidget(self._title)
-
-            from PySide6.QtWidgets import QComboBox
-
-            from .widgets.zone_timing_row import ZoneTimingRow
+            self._header.seat("title", self._title)
 
             self._timing: dict | None = None
             self._timing_row = ZoneTimingRow(self)
             self._timing_row.draw(ivp.timing_payload(None, ""))
-            header.addWidget(self._timing_row)
+            self._header.seat("timing", self._timing_row)
 
-            header.addStretch()
-
+            selector_part: QHBoxLayout = self._header.part("selector")
             self._prev_bot_btn = self._build_bot_arrow(
                 ivp.PREV_BOT_TEXT,
                 ivp.PREV_BOT_TOOLTIP,
                 ivp.STEP_BACK,
             )
-            header.addWidget(self._prev_bot_btn)
-            self._bot_selector = QComboBox()
+            selector_part.addWidget(self._prev_bot_btn, 0, Qt.AlignVCenter)
+            self._bot_selector = WrappedComboBox(
+                ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+            )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]
             )
-            self._bot_selector.setMinimumWidth(ivp.HEADER["selector_minimum_width_px"])
-            self._bot_selector.setMaximumWidth(ivp.HEADER["selector_maximum_width_px"])
+            self._bot_selector.setStyleSheet(ivp.SELECTOR_STYLE_SHEET)
             self._bot_selector.addItem(ivp.SELECTOR_PLACEHOLDER_TEXT, "")
             self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)
-            header.addWidget(self._bot_selector)
+            selector_part.addWidget(self._bot_selector, 1, Qt.AlignVCenter)
             self._next_bot_btn = self._build_bot_arrow(
                 ivp.NEXT_BOT_TEXT,
                 ivp.NEXT_BOT_TOOLTIP,
                 ivp.STEP_ON,
             )
-            header.addWidget(self._next_bot_btn)
+            selector_part.addWidget(self._next_bot_btn, 0, Qt.AlignVCenter)
             self._privacy_dot = PrivacyDot(
                 ivp.PRIVACY_FIELD_ID, on_toggle=self._apply_privacy_mask
             )
-            header.addWidget(self._privacy_dot)
-            header.addStretch()
-            layout.addLayout(header)
+            selector_part.addWidget(self._privacy_dot, 0, Qt.AlignVCenter)
+            layout.addWidget(self._header)
             self._refresh_bot_arrows()
 
             # OVERTAKEN: "Amber staleness banner, shown only for a stored reading."
