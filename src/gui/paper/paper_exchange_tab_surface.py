@@ -72,7 +72,7 @@ def build_view_model(model: live.ExchangeTabModel) -> dict:
         "privacy_focus_policy": live.PRIVACY_FOCUS_POLICY,
         "privacy_focusable": live.PRIVACY_FOCUSABLE,
         "header_stretch": model.header_stretch,
-        "add_bot_label": live.ADD_BOT_LABEL,
+        "add_bot_label": live.NEW_BOT_LABEL,
         "add_bot_tooltip": live.ADD_BOT_TOOLTIP,
         "add_bot_accent": live.ADD_BOT_ACCENT,
         "new_bot_asks": list(model.new_bot_asks),

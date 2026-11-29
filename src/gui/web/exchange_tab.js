@@ -8,6 +8,13 @@
   var ADD_BOT_ACCENT = "add_bot_accent";
   var ADD_BOT_LABEL = "add_bot_label";
   var ADD_BOT_TOOLTIP = "add_bot_tooltip";
+  var ADD_BUTTON_STYLE = "add_button_style";
+  var ADD_EXCHANGE_ASKS = "add_exchange_asks";
+  var ADD_EXCHANGE_ENABLED = "add_exchange_enabled";
+  var ADD_EXCHANGE_LABEL = "add_exchange_label";
+  var ADD_EXCHANGE_PARAM = "add_exchange_param";
+  var ADD_EXCHANGE_TOOLTIP = "add_exchange_tooltip";
+  var ASSET_CLASS = "asset_class";
   var BOT_IDS = "bot_ids";
   var COMMAND_BUTTONS = "command_buttons";
   var COMMAND_TOOLTIPS = "command_tooltips";
@@ -87,7 +94,7 @@
   var TIMERS = "timers";
   var TIMER_DELAYS_MS = "timer_delays_ms";
 
-  var PRIVACY_CLICKED = "privacy_clicked";
+  var ADD_EXCHANGE_CLICKED = "add_exchange_clicked";
   var ADD_BOT_CLICKED = "add_bot_clicked";
   var BOT_WIZARD_CLOSED = "bot_wizard_closed";
   var PULL_RATE_TIMEOUT = "pull_rate_timeout";
@@ -104,6 +111,13 @@
     ACTIONS,
     ADD_BOT_ACCENT,
     ADD_BOT_LABEL,
+    ADD_BUTTON_STYLE,
+    ADD_EXCHANGE_ASKS,
+    ADD_EXCHANGE_ENABLED,
+    ADD_EXCHANGE_LABEL,
+    ADD_EXCHANGE_PARAM,
+    ADD_EXCHANGE_TOOLTIP,
+    ASSET_CLASS,
     "bot_opens",
     "bus_topics",
     "calls",
@@ -226,6 +240,7 @@
   ];
 
   var DECLARED_LISTS = [
+    ADD_EXCHANGE_ASKS,
     "bot_opens",
     "bus_topics",
     "calls",
@@ -267,6 +282,7 @@
 
   var SHEET_FIELDS = [
     ACCESS_WAIT_STYLE,
+    ADD_BUTTON_STYLE,
     EXTRACTOR_SECTION_STYLE,
     PRIVACY_STYLE,
     PRIVACY_STYLE_OFF,
@@ -280,6 +296,7 @@
   var WORD_FIELDS = [
     ACCESS_WAIT_TEXT,
     ADD_BOT_LABEL,
+    ADD_EXCHANGE_LABEL,
     EXCHANGE_NAME,
     EXTRACTOR_SECTION_LABEL,
     PRIVACY_LABEL,
@@ -355,9 +372,9 @@
 
   var TAB_PART = "exchange-tab";
   var HEADER_PART = "header-row";
-  var PRIVACY_PART = "privacy-button";
   var NEWS_TICKER_PART = "news-ticker";
   var STRETCH_PART = "header-stretch";
+  var ADD_EXCHANGE_PART = "add-exchange-button";
   var ADD_BOT_PART = "add-bot-button";
   var PULL_RATE_PART = "pull-rate";
   var POOL_STOPPED_PART = "pool-stopped";
@@ -400,12 +417,10 @@
   var VISIBLE_ATTR = "data-visible";
   var ACCENT_ATTR = "data-accent";
   var DANGER_ATTR = "data-danger";
-  var MASKED_ATTR = "data-masked";
-  var FOCUS_ATTR = "data-focus-policy";
+  var SECTOR_ATTR = "data-sector";
   var INTERVAL_ATTR = "data-interval-ms";
   var EXCHANGE_ATTR = "data-exchange";
   var ARIA_LABEL = "aria-label";
-  var ARIA_PRESSED = "aria-pressed";
 
   var SELECT_OPEN = "[";
   var SELECT_IS = "=\"";
@@ -413,8 +428,6 @@
 
   var ZERO = Number(EMPTY);
   var STEP = Number(true);
-  // NOT_FOCUSABLE is the tab index Qt's NoFocus policy leaves a button with.
-  var NOT_FOCUSABLE = ZERO - STEP;
 
   var held = null;
   var exchangeFaults = [];
@@ -652,9 +665,12 @@
     return held === null ? {} : held.model;
   }
 
-  function flipPrivacy() {
+  function askAddExchange() {
     var model = heldModel();
-    return dispatch(actionNamed(model, PRIVACY_CLICKED), request(model, PRIVACY_PARAM, true));
+    return dispatch(
+      actionNamed(model, ADD_EXCHANGE_CLICKED),
+      request(model, ADD_EXCHANGE_PARAM, true)
+    );
   }
 
   function askNewBot() {
@@ -714,26 +730,6 @@
     return model[PRIVACY_LABEL] === model[PRIVACY_LABEL_ON];
   }
 
-  function PrivacyButton(props) {
-    var model = props.model;
-    var buttonProps = {
-      className: TAB_CLASS,
-      style: styleOf(model[PRIVACY_STYLE]),
-      type: BUTTON_TYPE,
-      title: label(model[PRIVACY_TOOLTIP]),
-      onClick: flipPrivacy
-    };
-    if (model[PRIVACY_FOCUSABLE] === false) {
-      buttonProps.tabIndex = NOT_FOCUSABLE;
-    }
-    buttonProps[PART_ATTR] = PRIVACY_PART;
-    buttonProps[ACTION_ATTR] = text(actionNamed(model, PRIVACY_CLICKED));
-    buttonProps[MASKED_ATTR] = text(masking(model));
-    buttonProps[FOCUS_ATTR] = text(model[PRIVACY_FOCUS_POLICY]);
-    buttonProps[ARIA_PRESSED] = text(masking(model));
-    return element(BUTTON_TAG, buttonProps, text(model[PRIVACY_LABEL]));
-  }
-
   // The strip crypto_news_ticker fills; this screen draws none of it.
   function NewsTickerSpace(props) {
     var spaceProps = {
@@ -751,17 +747,41 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
+  // Both add buttons fill with the colour the payload's sheet names for the
+  // page's own sector.
+  function AddExchangeButton(props) {
+    var model = props.model;
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: styleOf(model[ADD_BUTTON_STYLE]),
+      type: BUTTON_TYPE,
+      disabled: model[ADD_EXCHANGE_ENABLED] === false,
+      onClick: askAddExchange
+    };
+    buttonProps.title = label(model[ADD_EXCHANGE_TOOLTIP]);
+    buttonProps[PART_ATTR] = ADD_EXCHANGE_PART;
+    buttonProps[ACTION_ATTR] = text(actionNamed(model, ADD_EXCHANGE_CLICKED));
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
+    return element(BUTTON_TAG, buttonProps, text(model[ADD_EXCHANGE_LABEL]));
+  }
+
   function AddBotButton(props) {
     var model = props.model;
-    var buttonProps = { className: TAB_CLASS, type: BUTTON_TYPE, onClick: askNewBot };
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: styleOf(model[ADD_BUTTON_STYLE]),
+      type: BUTTON_TYPE,
+      onClick: askNewBot
+    };
     buttonProps.title = label(model[ADD_BOT_TOOLTIP]);
     buttonProps[PART_ATTR] = ADD_BOT_PART;
     buttonProps[ACTION_ATTR] = text(actionNamed(model, ADD_BOT_CLICKED));
     buttonProps[ACCENT_ATTR] = text(model[ADD_BOT_ACCENT]);
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
     return element(BUTTON_TAG, buttonProps, text(model[ADD_BOT_LABEL]));
   }
 
-  // The space bot_wizard fills after "+ New Bot"; this screen draws none of it.
+  // The space bot_wizard fills after the add-bot press; this screen draws none of it.
   function BotWizardSpace(props) {
     var spaceProps = {
       style: { flex: text(props.model[BOT_WIZARD_STRETCH]), overflow: AUTO }
@@ -782,8 +802,8 @@
     return element(
       DIV_TAG,
       rowProps,
-      element(PrivacyButton, { key: PRIVACY_PART, model: model }),
       middle,
+      element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model }),
       element(AddBotButton, { key: ADD_BOT_PART, model: model })
     );
   }
@@ -1635,7 +1655,7 @@
     method: METHOD,
     Tab: Tab,
     Header: Header,
-    PrivacyButton: PrivacyButton,
+    AddExchangeButton: AddExchangeButton,
     AddBotButton: AddBotButton,
     NewsTickerSpace: NewsTickerSpace,
     PullRate: PullRate,
@@ -1657,7 +1677,7 @@
     actions: actions,
     action: action,
     requestFor: requestFor,
-    flipPrivacy: flipPrivacy,
+    askAddExchange: askAddExchange,
     askNewBot: askNewBot,
     sendCommand: sendCommand,
     selectScrumRow: selectScrumRow,
