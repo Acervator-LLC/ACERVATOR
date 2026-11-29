@@ -432,6 +432,10 @@ class HeaderStripMixin:
         # _on_main_tab_changed hides _header_strip_container on the Simulator tab.
         self._header_strip_container = QWidget()
         self._header_strip_container.setLayout(top_row)
+        # The panels' seven-row grids grow; the row keeps its square's height.
+        self._header_strip_container.setSizePolicy(
+            QSizePolicy.Preferred, QSizePolicy.Fixed
+        )
         main_layout.addWidget(self._header_strip_container)
 
         return main_layout
