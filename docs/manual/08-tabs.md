@@ -1368,6 +1368,7 @@ rather than typed.
 | `src/gui/bot_wizard.py` | `bot_wizard.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/buy_confirmation_dialog.py` | `buy_confirmation.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/crypto_news_ticker.py` | `crypto_news_ticker.js` | yes | yes | yes | - | yes | shell | in scope |
+| `src/gui/fleet_menu.py` | `fleet_menu.js` | yes | yes | yes | - | - | yes | in scope |
 | `src/gui/history_qt_table.py` | no | - | no | no | no | - | no | React side |
 | `src/gui/history_tab.py` | `history_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/indicator_panel.py` | `indicator_panel.js` | yes | yes | yes | yes | yes | shell | in scope |
@@ -1446,17 +1447,17 @@ The table holds no row for the two Paper Trader hosts. The Qt host
 and the React host were removed together, and the Paper tab is drawn in Qt by
 `src/gui/paper/paper_trading_tab.py, in PaperTradingTab` today.
 
-Totals across the 76 rows above, measured on 28 November 2026:
+Totals across the 77 rows above, measured on 28 November 2026:
 
 ```
-React module             57
-Uses React               55
-Bridge                   66
-Manifest                 56
+React module             58
+Uses React               56
+Bridge                   67
+Manifest                 57
 Registers in Electron    23
 Ships in the build       52
-RENDERS                  42
-RENDERS, in scope        34 of 41
+RENDERS                  43
+RENDERS, in scope        35 of 42
 out of scope             35
 ```
 

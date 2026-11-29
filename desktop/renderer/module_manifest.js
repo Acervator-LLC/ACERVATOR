@@ -93,4 +93,5 @@ window.ACERVATOR_MODULES = [
   "class_note.js",
   "fleet_unlock.js",
   "splash_screen.js",
+  "fleet_menu.js",
 ];
