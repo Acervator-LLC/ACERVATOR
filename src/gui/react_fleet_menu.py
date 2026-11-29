@@ -134,9 +134,7 @@ if _HAS_WEBENGINE:
             super().__init__(owner)
             self._owner = owner
 
-        def javaScriptConsoleMessage(
-            self, level, message, line, source
-        ) -> None:  # noqa: N802
+        def javaScriptConsoleMessage(self, level, message, line, source) -> None:
             """Hand one ``CALL_PREFIX`` line to the owner and log every other line."""
             del source
             if message.startswith(CALL_PREFIX):
