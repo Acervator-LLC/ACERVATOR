@@ -82,6 +82,12 @@
   var COLUMN_ALIGN = "column_align";
   var COLUMN_STRETCH = "column_stretch";
   var ALIGN = "align";
+  var DOT_CENTRE_FROM_BOTTOM_PX = "dot_centre_from_bottom_px";
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var LIFT_HALF = "translateY(-50%)";
+  var BELOW_FULL = "calc(100% - ";
+  var BOTTOM_SIDE = 3;
 
   var KIND = "kind";
   var COLUMN = "column";
@@ -554,6 +560,25 @@
     return style;
   }
 
+  // dotRowStyle centres a column's dot the published distance above the frame's
+  // inner bottom edge, which sits the frame's bottom margin below the column.
+  function dotRowStyle(style, layout) {
+    if (!owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
+      return style;
+    }
+    var margins = listField(layout, MARGINS);
+    var below = margins.length > BOTTOM_SIDE ? Number(margins[BOTTOM_SIDE]) || 0 : 0;
+    var lift = (Number(layout[DOT_CENTRE_FROM_BOTTOM_PX]) || 0) - below;
+    style.position = ABSOLUTE;
+    style.left = 0;
+    style.right = 0;
+    style.top = BELOW_FULL + String(lift) + PX_UNIT + ROUND_CLOSE;
+    style.transform = LIFT_HALF;
+    style.display = FLEX;
+    style.justifyContent = CENTRE;
+    return style;
+  }
+
   // privacy_dot.js draws the dot where the page loads it; header_strip.js
   // paints the bare glyph span otherwise.
   function dotSpan() {
@@ -575,6 +600,9 @@
     if (owns(layout, COLUMN_STRETCH)) {
       columnStyle.flex = String(layout[COLUMN_STRETCH]);
       columnStyle.minWidth = ZERO_WIDTH;
+    }
+    if (owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
+      columnStyle.position = RELATIVE;
     }
     var columnProps = {
       className: HOST_CLASS,
@@ -602,7 +630,10 @@
     }
 
     var dot = objectField(column, DOT);
-    var dotProps = { className: HOST_CLASS, style: withAlign({}, layout, DOT_ALIGN) };
+    var dotProps = {
+      className: HOST_CLASS,
+      style: withAlign(dotRowStyle({}, layout), layout, DOT_ALIGN)
+    };
     dotProps[PART_ATTR] = DOT_PART;
 
     return element(

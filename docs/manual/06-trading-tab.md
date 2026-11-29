@@ -520,6 +520,8 @@ often it runs and what sets that rate.
 | The market list | The market rules | Once for each start | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
 | The trade history scan | The history analysis of each bot | Once for each bot after a connect. It runs off the worker, so the pill does not count it | `src/core/trade_historian.py, in TradeHistorian._fetch_sync` |
 
+Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
+
 The shared account read runs each 5 seconds, in every second turn of the shared reads.
 A balance lives 10 seconds in the store, so each balance stays at half its lifetime, as
 each price does. A balance with no answer yet is read in the next turn. A fill still
@@ -562,6 +564,38 @@ Every figure repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._re
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
+
+SCRUMMED, FOLDED and ACCUMULATED share one panel, one line each, in that order. Each line holds its caption at the left and its figure at the right. The line's text sits level with one row of the Market Sector buttons. The two panels after it are empty and keep their size. Every round dot in the row sits on one height, below the third line. Each line keeps its own figure, mouse-over and dot.
+
+`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`
+
+```python
+LINE_PANELS = (
+    {
+        "key": "totals",
+        "slot": "scrummed",
+        "lines": ("scrummed", "folded", "accumulated"),
+    },
+    {"key": "zone", "slot": "accumulated", "lines": ()},
+    {"key": "cycles", "slot": "folded", "lines": ()},
+)
+```
+
+The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels. Where the two still cannot share one row, the caption moves above its figure, and the figure stays level with its button row.
+
+`src/gui/widgets/dashboard_stat_card.py, in place_dot`
+
+```python
+def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
+    """Centre ``dot`` on ``centre_x``, ``DOT_CENTRE_FROM_BOTTOM_PX`` above ``panel``'s inner bottom edge."""
+    size = dot.sizeHint()
+    dot.resize(size)
+    centre_y = panel.height() - PANEL_FRAME_BORDER_PX - DOT_CENTRE_FROM_BOTTOM_PX
+    dot.move(round(centre_x - size.width() / 2), round(centre_y - size.height() / 2))
+    dot.raise_()
+```
+
+Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each figure sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions move above their figures, and every caption and figure stays whole.
 
 ### The asset class group
 
@@ -1063,6 +1097,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Bot Swarm | Read-only: wires, lifetime totals, pending credits and recent transfers. Wires change on the main Swarm tab. `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
+
+Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 
 Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from a sale the size of the scrumming interval; No names why it carries nothing: its share is under the $0.01 floor, its target trades another wallet, or no bot with that id is in the fleet (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 

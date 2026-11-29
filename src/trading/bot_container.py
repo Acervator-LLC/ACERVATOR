@@ -498,11 +498,7 @@ class BotContainer:
             else:
                 self.stats.total_sells += 1
         self.stats.last_trade_time = time.time()
-        rests = (
-            order is not None
-            and order_status_text(order) not in CLOSED_ORDER_STATUSES
-            and self._order_asked_units(order, filled) - filled > FILL_DUST_UNITS
-        )
+        rests = self._order_rests(order, filled, filled)
         order_id = fill.venue_order_id
         self._write_clock_figures(fill, order_id, filled, rests)
         for sibling in self._symbol_siblings(fill.symbol):
@@ -531,6 +527,35 @@ class BotContainer:
         """Add ``fill`` to the readings the exchange walk holds; this base class holds
         none.
         """
+        return
+
+    def _order_rests(self, order: object, filled: float, requested: float) -> bool:
+        """True while ``order`` reads open and asks more than ``FILL_DUST_UNITS`` past ``filled``."""
+        return (
+            order is not None
+            and order_status_text(order) not in CLOSED_ORDER_STATUSES
+            and self._order_asked_units(order, requested) - filled > FILL_DUST_UNITS
+        )
+
+    def _note_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Call ``_join_open_order`` on this bot and on each bot ``_symbol_siblings`` names."""
+        for bot in (self, *self._symbol_siblings(symbol)):
+            try:
+                bot._join_open_order(order_id, side, symbol, rests)
+            except Exception:
+                logger.exception(
+                    "Bot %s open-order count for order %s raised, and the order "
+                    "stands as the venue answered it",
+                    bot.bot_id,
+                    order_id,
+                )
+
+    def _join_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Move an open-order count where ``order_id`` starts or stops resting; this base class keeps none."""
         return
 
     def _count_trade_volume(
@@ -621,14 +646,15 @@ class BotContainer:
         ``booker`` names, called with ``context``.
         """
         last = self._last_settled_order or order
-        if order_status_text(last) in CLOSED_ORDER_STATUSES:
-            return None
         asked = self._order_asked_units(last, self._order_asked_units(order, 0.0))
-        unfilled = asked - float(booked_units or 0.0)
-        if unfilled <= FILL_DUST_UNITS:
-            return None
+        booked = float(booked_units or 0.0)
         order_id = str(getattr(order, "id", "") or "")
         symbol = str(getattr(order, "symbol", "") or self.config.symbol)
+        rests = self._order_rests(last, booked, asked)
+        self._note_open_order(order_id, side, symbol, rests)
+        if not rests:
+            return None
+        unfilled = asked - booked
         if not order_id:
             self._bus.emit(
                 "bot.log",
@@ -641,7 +667,6 @@ class BotContainer:
                 ),
             )
             return None
-        booked = float(booked_units or 0.0)
         record = {
             "order_id": order_id,
             "symbol": symbol,
@@ -863,6 +888,12 @@ class BotContainer:
         """
         self._resting_orders = [r for r in self._resting_orders if r is not record]
         self._resting_sources.pop(record["order_id"], None)
+        self._note_open_order(
+            str(record["order_id"]),
+            str(record.get("side") or ""),
+            str(record.get("symbol") or self.config.symbol),
+            False,
+        )
         side = held_order_side(record)
         booked = float(record.get("booked", 0.0) or 0.0)
         if booked <= FILL_DUST_UNITS:
@@ -1700,6 +1731,12 @@ class BotContainer:
         # A create reply can name no amount, and _hold_resting_order reads this one.
         if finite_reading(order.amount) <= 0.0:
             order.amount = float(amount)
+        self._note_open_order(
+            str(getattr(order, "id", "") or ""),
+            "buy" if side == OrderSide.BUY else "sell",
+            symbol,
+            self._order_rests(order, finite_reading(order.filled), float(amount)),
+        )
         return order
 
     def _audit_next_tick(self) -> None:

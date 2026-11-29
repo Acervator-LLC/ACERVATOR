@@ -113,6 +113,19 @@ def _stat_card_class() -> type:
     return surface_class(DASHBOARD_STAT_CARD)
 
 
+def _stat_lines_card_class() -> type:
+    """The lines panel class the running variant draws, by the stat card's own switch."""
+    from ..variant_surface import DASHBOARD_STAT_CARD, draws_react
+
+    if draws_react(DASHBOARD_STAT_CARD):
+        from ..react_dashboard_stat_card import StatLinesCardReact
+
+        return StatLinesCardReact
+    from ..widgets.dashboard_stat_card import StatLinesCard
+
+    return StatLinesCard
+
+
 class HeaderStripMixin:
     """``HeaderStripMixin`` owns the header strip widgets.
 
@@ -150,8 +163,10 @@ class HeaderStripMixin:
     _class_group_widget: Any
     _asset_class: str
 
-    # _build_header_strip fills this, one card per COUNTER_CARDS entry.
+    # _build_header_strip fills these: one card or line per COUNTER_CARDS
+    # entry, and one lines panel per LINE_PANELS entry.
     _stat_cards: dict
+    _stat_panels: dict
 
     def _build_class_group(self) -> QWidget:
         """Build the one square the asset classes segment, on the header top row.
@@ -371,22 +386,37 @@ class HeaderStripMixin:
             stretch=surface.slot_stretch(surface.SPENDABLE_SLOT),
         )
 
-        # One card per COUNTER_CARDS entry, in that order, so a caption or a
+        # One panel per COUNTER_SLOTS name, in that order, so a caption or a
         # tooltip is spelled in the declaration and nowhere else.
         card_class = _stat_card_class()
+        lines_class = _stat_lines_card_class()
+        cards = {model["key"]: model for model in surface.COUNTER_CARDS}
+        panels = {panel["slot"]: panel for panel in surface.LINE_PANELS}
         self._stat_cards = {}
-        for model in surface.COUNTER_CARDS:
-            card = card_class(model["label"], model["initial_text"])
-            set_description(card, model["tooltip"])
-            if model["clickable"]:
-                # The declaration's tooltip already carries the click line.
-                card.set_clickable(True)
-                card.clicked.connect(self._show_error_log_dialog)
-            # set_value renders through mask_or once a dot is attached.
-            card.attach_privacy_dot(model["field_id"])
-            card.setMinimumWidth(surface.slot_floor_w(model["key"]))
-            top_row.addWidget(card, stretch=surface.slot_stretch(model["key"]))
-            self._stat_cards[model["key"]] = card
+        self._stat_panels = {}
+        for slot in surface.COUNTER_SLOTS:
+            if slot in panels:
+                widget = lines_class()
+                for key in panels[slot]["lines"]:
+                    model = cards[key]
+                    line = widget.add_line(model["label"], model["initial_text"])
+                    set_description(line, model["tooltip"])
+                    line.attach_privacy_dot(model["field_id"])
+                    self._stat_cards[key] = line
+                self._stat_panels[panels[slot]["key"]] = widget
+            else:
+                model = cards[slot]
+                widget = card_class(model["label"], model["initial_text"])
+                set_description(widget, model["tooltip"])
+                if model["clickable"]:
+                    # The declaration's tooltip already carries the click line.
+                    widget.set_clickable(True)
+                    widget.clicked.connect(self._show_error_log_dialog)
+                # set_value renders through mask_or once a dot is attached.
+                widget.attach_privacy_dot(model["field_id"])
+                self._stat_cards[slot] = widget
+            widget.setMinimumWidth(surface.slot_floor_w(slot))
+            top_row.addWidget(widget, stretch=surface.slot_stretch(slot))
 
         # The square's slot takes no stretch, so it shrinks to the square and
         # the square draws against the row's right edge.

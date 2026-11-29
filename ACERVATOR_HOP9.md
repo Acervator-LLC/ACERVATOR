@@ -499,15 +499,20 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   both trees, in `dist` and in Releases (`src/_version.py, in utc_moment`).
   Commit 67c22c94 reads 20261128.0330 where it read 20261127.1930. A build made
   before the change keeps the number it was given.
-- **#1486, every figure a fill moves, at the fill. Rows 11 and 12 are built.**
+- **#1486, every figure a fill moves, at the fill. Rows 11 to 13 are built.**
   When the exchange confirms a fill, the units the Ammo cell reads move in the
   same step as the bot's held units, on every fill path, a sale's included
   (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). A
   sale's one exchange read follows its booking
   (`in ExecutionEngineMixin._read_venue_after_sale`). A Stack Mode buy writes
   Trades and its other figures before its rungs go out, and is announced once
-  after them (`in ExecutionEngineMixin._book_then_ladder`). Every row of the
-  body is built.
+  after them (`in ExecutionEngineMixin._book_then_ladder`). An order the
+  exchange accepts and leaves resting moves its side's open-order count at that
+  answer, and a fill or a held-order read that finds it closed moves it back
+  (`src/trading/bot_container.py, in BotContainer._note_open_order`). The
+  browser Status tab draws its rows once a walk has landed
+  (`src/gui/react_bot_live_settings.py, in tab_payload`). Every row of the body
+  is built.
 - **#1861, a new bot's first buy. Rows 1, 2 and 4 are built.** Inside BB
   Tolerance of the lower band the first buy waits only while zone timing reads
   price going deeper, and buys its Target Delta otherwise, through the zone read
@@ -537,6 +542,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the eleven tabs share the width up to the vertical bar in both builds
   (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Next is row 6, the
   add buttons. Do not work on PoA or the Quint Wallet beyond the two tabs.
+- **#1866, the header row's panels. Rows 1 and 2 are built.** One panel holds
+  Scrummed, Folded and Accumulated as three lines, each level with one Market
+  Sector row, and the two places after it hold empty panels
+  (`src/gui/main_tabs/header_strip_surface.py, in LINE_PANELS`). Every privacy
+  dot in the row sits on one lower height
+  (`src/gui/widgets/dashboard_stat_card.py, in place_dot`). Rows 3 to 6 are
+  not built.
 - The rest of the queue: read each body.
 
 ---
