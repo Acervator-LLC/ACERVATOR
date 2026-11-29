@@ -677,11 +677,14 @@
     return size;
   }
 
-  // lineFlow sets one line side by side or stacked, the caption over the figure.
+  // lineFlow sets one line side by side inside its side margins, or stacked across the line, caption over figure.
   function lineFlow(row, caption, amount, stacked, layout) {
+    var side = pxOf(stacked ? 0 : layout[SIDE_MARGIN_PX]);
     row.setAttribute(LINE_MODE_ATTR, stacked ? STACKED : SIDE_BY_SIDE);
     row.style.flexDirection = stacked ? COLUMN : ROW;
     row.style.justifyContent = stacked ? CENTRE : EMPTY;
+    row.style.paddingLeft = side;
+    row.style.paddingRight = side;
     row.style.gap = pxOf(stacked ? layout[STACK_GAP_PX] : layout[GAP_PX]);
     caption.style.flex = stacked ? FLEX_NONE : FLEX_FILL;
     caption.style.maxWidth = stacked ? FULL : EMPTY;

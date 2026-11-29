@@ -275,12 +275,13 @@ if _HAS_QT:
             self._box.addWidget(self._label, 1)
             self._box.addWidget(self._value, 0)
 
-        def _sizes(self, room: int) -> tuple:
-            """The caption size, the figure size and whether the pair stacks, for ``room``.
+        def _sizes(self, width: int) -> tuple:
+            """The caption size, the figure size and whether the pair stacks, in a line ``width`` wide.
 
             The figure shrinks to ``VALUE_FONT_MIN_PX`` first, then the caption to ``LABEL_FONT_MIN_PX``.
             """
             caption, figure = self._label, self._value
+            room = max(width - 2 * LINE_SIDE_MARGIN_PX, 0)
             whole = _need(caption, LABEL_FONT_PX)
             value_px = _largest(
                 figure, VALUE_FONT_PX, VALUE_FONT_MIN_PX, room - LINE_GAP_PX - whole
@@ -294,14 +295,13 @@ if _HAS_QT:
             # A stacked caption draws at its floor, so it fits above a centred figure.
             return (
                 LABEL_FONT_MIN_PX,
-                _largest(figure, VALUE_FONT_PX, VALUE_FONT_MIN_PX, room),
+                _largest(figure, VALUE_FONT_PX, VALUE_FONT_MIN_PX, width),
                 True,
             )
 
         def _fit(self) -> None:
             """Size the caption and the figure through ``_sizes``, then lay them side by side or stacked."""
-            room = max(self.width() - 2 * LINE_SIDE_MARGIN_PX, 0)
-            label_px, value_px, self._stacked = self._sizes(room)
+            label_px, value_px, self._stacked = self._sizes(self.width())
             self._label.setSizes(label_px, label_px)
             self._value.setSizes(value_px, value_px)
             if self._stacked:
@@ -323,7 +323,7 @@ if _HAS_QT:
             self._box.activate()
 
         def _stack(self) -> None:
-            """Centre the figure on the line's centre row, and put the caption ``LINE_STACK_GAP_PX`` above it."""
+            """Centre the figure on the line's centre row, the caption ``LINE_STACK_GAP_PX`` above it, both across the line."""
             above = self._label.sizeHint().height()
             below = self._value.sizeHint().height()
             top = max(self.height() // 2 - below // 2 - LINE_STACK_GAP_PX - above, 0)
@@ -331,9 +331,7 @@ if _HAS_QT:
             self._box.setDirection(QBoxLayout.TopToBottom)
             self._box.setSpacing(LINE_STACK_GAP_PX)
             self._box.setStretch(0, 0)
-            self._box.setContentsMargins(
-                LINE_SIDE_MARGIN_PX, top, LINE_SIDE_MARGIN_PX, bottom
-            )
+            self._box.setContentsMargins(0, top, 0, bottom)
             self._label.setFixedHeight(above)
             self._value.setFixedHeight(below)
             self._label.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
