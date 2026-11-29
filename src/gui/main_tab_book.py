@@ -15,8 +15,8 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QTabBar, QTabWidget, QWidget
 
 from .main_tabs.exchange_tab_surface import (
-    PRIVACY_TOOLTIP,
-    privacy_label,
+    PRIVACY_SLOT_TOOLTIP,
+    privacy_slot_label,
     privacy_style,
 )
 from .main_tabs.main_window_surface import MAIN_TAB_STYLE, tab_widths
@@ -77,11 +77,11 @@ class PrivacySlot(QWidget):
         self.setAccessibleName(PRIVACY_SLOT_NAME)
         self._span: Optional[tuple] = None
         self._width_px = 0
-        self.button = QPushButton(privacy_label(False), self)
+        self.button = QPushButton(privacy_slot_label(False), self)
         self.button.setAccessibleName(PRIVACY_BUTTON_NAME)
         self.button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.button.setStyleSheet(privacy_style(False))
-        set_description(self.button, PRIVACY_TOOLTIP)
+        set_description(self.button, PRIVACY_SLOT_TOOLTIP)
         self._row = QHBoxLayout(self)
         self._row.setContentsMargins(0, 0, 0, 0)
         self._row.setSpacing(0)
@@ -102,8 +102,8 @@ class PrivacySlot(QWidget):
         return QSize(self._width_px, natural.height()) if self._width_px else natural
 
     def show_masked(self, masked: bool) -> None:
-        """Draw ``privacy_label`` and ``privacy_style`` for ``masked`` on ``button``."""
-        self.button.setText(privacy_label(masked))
+        """Draw ``privacy_slot_label`` and ``privacy_style`` for ``masked`` on ``button``."""
+        self.button.setText(privacy_slot_label(masked))
         self.button.setStyleSheet(privacy_style(masked))
 
     def moveEvent(self, event) -> None:

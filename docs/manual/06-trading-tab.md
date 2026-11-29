@@ -601,7 +601,7 @@ Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 b
 
 One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Futures / Perps. A press retitles the window, moves the Live layer and filters the tabs again (`src/gui/main_tabs/header_strip.py, in HeaderStripMixin.select_asset_class`). A class with no venue draws Get Started and a greyed button that says so (`src/gui/main_tabs/asset_class_surface.py, in class_state`).
 
-The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown. A press masks every registered field, or shows them all again when all are masked, and the button reads ON only when all are masked (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`). Both builds place it from the square's edges.
+The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown. A press masks every registered field, or shows them all again when all are masked (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`). The button reads Privacy: On only when all are masked, and Privacy: Off otherwise, and its mouse-over starts with Privacy Mode (`src/gui/main_tabs/exchange_tab_surface.py, in privacy_slot_label`). Both builds place it from the square's edges.
 
 `src/gui/main_tabs/privacy_slot.py`, in `PrivacySlotMixin`
 
@@ -617,7 +617,7 @@ The Privacy Mode button sits under the square, level with the main tabs, and spa
         self._main_tabs.set_privacy_shown(tab_name == LIVE_TAB)
 ```
 
-Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
+Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, its words fit with room to spare, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
 
 ### The tab row
 

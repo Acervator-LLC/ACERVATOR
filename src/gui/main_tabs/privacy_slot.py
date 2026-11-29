@@ -16,7 +16,7 @@ from ..main_tab_book import HandleEdgeFollower
 from .exchange_tab_surface import (
     PIN_PRIVACY_APPLIED,
     PIN_PRIVACY_BUTTON,
-    PRIVACY_LABEL_ON,
+    PRIVACY_SLOT_LABEL_ON,
     all_fields_masked,
     flip_privacy_masks,
 )
@@ -110,7 +110,7 @@ class PrivacySlotMixin:
             )
 
     def _emit_privacy_button(self, any_revealed: bool) -> None:
-        """Emit ``PIN_PRIVACY_BUTTON``: whether the button reads ``PRIVACY_LABEL_ON`` against the register."""
+        """Emit ``PIN_PRIVACY_BUTTON``: whether the button reads ``PRIVACY_SLOT_LABEL_ON`` against the register."""
         try:
             from ...core.privacy_mask_registry import get_privacy_mask_registry
             from ...core.signal_contract import emit
@@ -120,7 +120,7 @@ class PrivacySlotMixin:
             state = registry.to_dict()
             emit(
                 PIN_PRIVACY_BUTTON,
-                actual=self._main_tabs.privacy_label() == PRIVACY_LABEL_ON,
+                actual=self._main_tabs.privacy_label() == PRIVACY_SLOT_LABEL_ON,
                 expected=all(
                     bool(state.get(field_id, False)) for field_id in field_ids
                 ),

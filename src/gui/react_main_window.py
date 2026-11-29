@@ -308,8 +308,8 @@ def privacy_slot_view(
     ``span`` is the window x range the button covers, and ``bar_right_x`` the bar's own right edge.
     """
     from .main_tabs.exchange_tab_surface import (
-        PRIVACY_TOOLTIP,
-        privacy_label,
+        PRIVACY_SLOT_TOOLTIP,
+        privacy_slot_label,
         privacy_style,
     )
 
@@ -317,8 +317,8 @@ def privacy_slot_view(
     left, right = span if span is not None else (0, 0)
     return {
         "shown": bool(shown and placed),
-        "label": privacy_label(masked),
-        "title": PRIVACY_TOOLTIP,
+        "label": privacy_slot_label(masked),
+        "title": PRIVACY_SLOT_TOOLTIP,
         "masked": bool(masked),
         "style": css_style(privacy_style(masked)),
         "width_px": max(0, int(right) - int(left)),

@@ -47,6 +47,17 @@ PRIVACY_TOOLTIP = (
     "Masks every registered field at once, for screen sharing. Each field's own "
     "dot still works when this is OFF."
 )
+#: The shorter words the main tab row's slot draws, which fit the sector square's width in the button's own type.
+PRIVACY_SLOT_LABEL_ON = "Privacy: On"
+PRIVACY_SLOT_LABEL_OFF = "Privacy: Off"
+PRIVACY_SLOT_TOOLTIP = f"Privacy Mode. {PRIVACY_TOOLTIP}"
+
+
+def privacy_slot_label(all_masked: bool) -> str:
+    """The words on the slot's Privacy Mode button for one register state."""
+    return PRIVACY_SLOT_LABEL_ON if all_masked else PRIVACY_SLOT_LABEL_OFF
+
+
 PRIVACY_STYLE_ON = (
     "QPushButton { "
     f"  background-color: {ds.STATE_ENGAGED_DIM}; color: {ds.TEXT_MAX}; "
