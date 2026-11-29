@@ -175,6 +175,12 @@
   var ROWS = "rows";
   var SIDE_MARGIN_PX = "side_margin_px";
   var GAP_PX = "gap_px";
+  var STACK_GAP_PX = "stack_gap_px";
+  var LINE_MODE_ATTR = "data-line-mode";
+  var STACKED = "stacked";
+  var SIDE_BY_SIDE = "side-by-side";
+  var FLEX_NONE = "none";
+  var FLEX_FILL = "1 1 auto";
   var LABEL_FONT_PX = "label_font_px";
   var LABEL_FONT_MIN_PX = "label_font_min_px";
   var VALUE_FONT_PX = "value_font_px";
@@ -557,10 +563,11 @@
       title: titleOf(line[TOOLTIP])
     };
     rowProps[PART_ATTR] = LINE_PART;
+    rowProps[LINE_MODE_ATTR] = SIDE_BY_SIDE;
     rowProps[FIELD_ID_ATTR] = text(objectField(line, PRIVACY)[FIELD_ID]);
 
     var captionStyle = asLabel(styleOf(caption[STYLE_SHEET]));
-    captionStyle.flex = "1 1 auto";
+    captionStyle.flex = FLEX_FILL;
     captionStyle.minWidth = 0;
     captionStyle.textOverflow = ELLIPSIS;
     var captionProps = { className: LABEL_CLASS, style: captionStyle };
@@ -655,7 +662,41 @@
     );
   }
 
-  // fitLines shrinks each figure, then each caption, while the caption overflows beside it.
+  function overflows(node) {
+    return node.scrollWidth > node.clientWidth;
+  }
+
+  // shrinkToFit steps one node's type down from `top` to `floor` while it overflows.
+  function shrinkToFit(node, top, floor) {
+    var size = top;
+    node.style.fontSize = pxOf(size);
+    while (size > floor && overflows(node)) {
+      size -= 1;
+      node.style.fontSize = pxOf(size);
+    }
+    return size;
+  }
+
+  // lineFlow sets one line side by side or stacked, the caption over the figure.
+  function lineFlow(row, caption, amount, stacked, layout) {
+    row.setAttribute(LINE_MODE_ATTR, stacked ? STACKED : SIDE_BY_SIDE);
+    row.style.flexDirection = stacked ? COLUMN : ROW;
+    row.style.justifyContent = stacked ? CENTRE : EMPTY;
+    row.style.gap = pxOf(stacked ? layout[STACK_GAP_PX] : layout[GAP_PX]);
+    caption.style.flex = stacked ? FLEX_NONE : FLEX_FILL;
+    caption.style.maxWidth = stacked ? FULL : EMPTY;
+    amount.style.maxWidth = stacked ? FULL : EMPTY;
+    row.style.paddingBottom = EMPTY;
+  }
+
+  // centreFigure lifts a stacked line's content box by the caption and its gap,
+  // so the figure, not the pair, centres on the line's row.
+  function centreFigure(row, caption, layout) {
+    row.style.paddingBottom = pxOf(caption.offsetHeight + (Number(layout[STACK_GAP_PX]) || 0));
+  }
+
+  // fitLines shrinks each figure, then each caption, while the caption overflows beside
+  // it, and stacks the pair where both floors still overflow.
   function fitLines(target, model) {
     var layout = objectField(model, LAYOUT);
     var valueTop = Number(layout[VALUE_FONT_PX]);
@@ -667,7 +708,7 @@
     if (!usable || !target || typeof target.querySelectorAll !== "function") {
       return 0;
     }
-    var shrunk = 0;
+    var stacked = 0;
     var rows = target.querySelectorAll(partSelector(LINE_PART));
     Array.prototype.forEach.call(rows, function (row) {
       var caption = row.querySelector(partSelector(LINE_LABEL_PART));
@@ -675,23 +716,25 @@
       if (caption === null || amount === null) {
         return;
       }
-      var value = valueTop;
-      var label = labelTop;
-      amount.style.fontSize = pxOf(value);
-      caption.style.fontSize = pxOf(label);
-      while (value > valueFloor && caption.scrollWidth > caption.clientWidth) {
+      lineFlow(row, caption, amount, false, layout);
+      caption.style.fontSize = pxOf(labelTop);
+      var value = shrinkToFit(amount, valueTop, valueTop);
+      while (value > valueFloor && overflows(caption)) {
         value -= 1;
         amount.style.fontSize = pxOf(value);
       }
-      while (label > labelFloor && caption.scrollWidth > caption.clientWidth) {
-        label -= 1;
-        caption.style.fontSize = pxOf(label);
+      shrinkToFit(caption, labelTop, labelFloor);
+      if (!overflows(caption)) {
+        return;
       }
-      if (value !== valueTop || label !== labelTop) {
-        shrunk += 1;
-      }
+      lineFlow(row, caption, amount, true, layout);
+      // A stacked caption draws at its floor, so it fits above a centred figure.
+      shrinkToFit(caption, labelFloor, labelFloor);
+      shrinkToFit(amount, valueTop, valueFloor);
+      centreFigure(row, caption, layout);
+      stacked += 1;
     });
-    return shrunk;
+    return stacked;
   }
 
   // firstLineDot answers the first line dot of a lines model, for its hover rule.

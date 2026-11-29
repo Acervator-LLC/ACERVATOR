@@ -579,7 +579,7 @@ LINE_PANELS = (
 )
 ```
 
-The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels, and then shortens.
+The panel shares its height between the rows of the Market Sector buttons, so each line centres on one button row. Every dot centres 8 pixels above its panel's inner bottom edge. When a line is too narrow, the figure draws smaller first, down to 10 pixels. Then the caption draws smaller, down to 8 pixels. Where the two still cannot share one row, the caption moves above its figure, and the figure stays level with its button row.
 
 `src/gui/widgets/dashboard_stat_card.py, in place_dot`
 
@@ -593,7 +593,7 @@ def place_dot(dot: Any, panel: Any, centre_x: float) -> None:
     dot.raise_()
 ```
 
-Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each line sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions shorten, and every figure stays whole.
+Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 by 900: each figure sits within 1 pixel of its button row, and no panel changed size. At 1400 by 900, some captions move above their figures, and every caption and figure stays whole.
 
 ### The asset class group
 

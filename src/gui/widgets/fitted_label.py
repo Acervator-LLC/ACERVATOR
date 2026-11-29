@@ -56,9 +56,23 @@ if _HAS_QT:
             """The pixel size the text draws at where the width allows it."""
             return self._declared_px
 
-        def advanceAt(self, size_px) -> int:
-            """The width the whole text draws at ``size_px``, through ``_advance_at``."""
-            return self._advance_at(size_px)
+        def boundsAt(self, size_px) -> int:
+            """The width ``QLabel.sizeHint`` reads for the whole text at ``size_px``: its bounding box."""
+            box = self._metrics_at(size_px).boundingRect(
+                0, 0, 4096, 4096, int(Qt.AlignLeft | Qt.TextSingleLine), self.fullText()
+            )
+            return box.width()
+
+        def setSizes(self, declared_px, floor_px) -> None:
+            """Draw from ``declared_px`` down to ``floor_px``, and ask for ``declared_px``'s room."""
+            if (int(declared_px), int(floor_px)) == (self._declared_px, self._floor_px):
+                return
+            self._declared_px = int(declared_px)
+            self._floor_px = int(floor_px)
+            # QLabel.setText keeps its cached size hint for an unchanged text.
+            super(ElidingLabel, self).setText("")
+            self._draw()
+            self.updateGeometry()
 
         def sizeHint(self) -> "QSize":
             """The room the whole text needs at ``_declared_px``, and that size's

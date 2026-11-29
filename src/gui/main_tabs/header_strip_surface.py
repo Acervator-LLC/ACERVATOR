@@ -352,6 +352,9 @@ LINE_SIDE_MARGIN_PX = 4
 #: The gap one line leaves between its caption and its figure.
 LINE_GAP_PX = 3
 
+#: The gap between a caption and the figure stacked under it, where one row cannot hold both.
+LINE_STACK_GAP_PX = 2
+
 #: A lines panel's own frame: the theme's border, and no padding over its rows.
 LINES_STYLE = "StatLinesCard { padding: 0px; }"
 
@@ -620,6 +623,7 @@ def lines_layout() -> dict:
         "rows": line_rows(),
         "side_margin_px": LINE_SIDE_MARGIN_PX,
         "gap_px": LINE_GAP_PX,
+        "stack_gap_px": LINE_STACK_GAP_PX,
         "frame_border_px": PANEL_FRAME_BORDER_PX,
         "dot_centre_from_bottom_px": DOT_CENTRE_FROM_BOTTOM_PX,
         "label_font_px": LABEL_FONT_PX,

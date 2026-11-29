@@ -547,10 +547,13 @@
     return element("div", cardProps, null);
   }
 
-  // The space mountPanels draws one dashboard_stat_card.js lines panel into.
+  // The space mountPanels draws one dashboard_stat_card.js lines panel into, on
+  // the box a CounterCard space takes, so both share the row alike.
   function LinesPanel(props) {
     var panel = props.panel;
-    var style = withStretch({ position: RELATIVE }, props.stretch, props.floor);
+    var style = boxStyle(objectField(props.model, CARD_LAYOUT), COLUMN, MARGINS, SPACING);
+    style.position = RELATIVE;
+    withStretch(style, props.stretch, props.floor);
     var panelProps = { className: LINES_PANEL_CLASS, style: style };
     panelProps[PART_ATTR] = LINES_PANEL_PART;
     panelProps[SLOT_ATTR] = text(panel[SLOT]);
@@ -733,6 +736,7 @@
     if (panel !== undefined) {
       return element(LinesPanel, {
         key: slot,
+        model: model,
         panel: panel,
         stretch: stretch,
         floor: floor
