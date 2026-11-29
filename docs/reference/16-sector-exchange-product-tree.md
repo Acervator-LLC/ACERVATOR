@@ -928,6 +928,8 @@ daily trading window, because neither session name the sizing path knows — the
 United States equity session and the continuous session — describes a daily
 window. The field is blank by that rule rather than by a miss, and no third
 session name exists because nothing would read it.
+`ccxt_connector.market_session_window` reads the window off the same record, and
+`sizing.session_open` answers from it.
 
 ### The clearing venue decides tradability, not the sector
 
