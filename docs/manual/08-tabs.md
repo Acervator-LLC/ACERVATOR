@@ -3805,6 +3805,7 @@ The readings above stand as written. This table gives what each one reads now.
 | "the browser build appends a privacy line of ten instead." | No heading carries a privacy line. The dot under the label carries the privacy state. |
 | "SETTINGS_TAB_DESCRIPTIONS        50 controls" and the rows under it | The declaration table in this section gives the current counts. |
 | "set_description calls in src           1      100" | 717 calls, and 19 direct calls are left in `src/gui`. |
+| "The Position Value cell says that Ammo uses the exchange's count, and gives that count." | The Position Value cell gives the exchange's count where it differs from the bot's. Ammo prices the bot's count, as Position Value does. |
 
 The padded heads take their sentence from
 `src/gui/main_tabs/indicator_panel_surface.py, in column_tooltips`. A heading's

@@ -511,9 +511,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   both trees, in `dist` and in Releases (`src/_version.py, in utc_moment`).
   Commit 67c22c94 reads 20261128.0330 where it read 20261127.1930. A build made
   before the change keeps the number it was given.
-- **#1486, every figure a fill moves, at the fill. Rows 11 to 13 are built.**
-  When the exchange confirms a fill, the units the Ammo cell reads move in the
-  same step as the bot's held units, on every fill path, a sale's included
+- **#1486, every figure a fill moves, at the fill. Rows 11 to 14 are built.**
+  The Ammo cell is Current Position Value less the Target, from the bot's held
+  units, in both builds
+  (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`), so
+  a balance reading reaches it only through the holdings audit and the start-up
+  read. A fill moves those units on every fill path, a sale's included
   (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). A
   sale's one exchange read follows its booking
   (`in ExecutionEngineMixin._read_venue_after_sale`). A Stack Mode buy writes

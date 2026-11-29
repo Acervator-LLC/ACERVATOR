@@ -73,17 +73,8 @@ def ammo_target(live_target_balance: Any, configured_target_balance: Any) -> flo
 
 
 def ammo_units(holdings: float, venue_units: Any) -> tuple:
-    """The units an Ammo reading measures from, and whether the venue gave them.
-
-    Prefers ``venue_units`` — the audited venue reading, already net of the
-    sibling bots on the asset, which
-    ``reconciliation._claimable_exchange_units`` subtracts — over the bot's own
-    attributed ``holdings``. The exchange is the authority on what is held, and
-    an attributed count below the venue inverts the sign ``target_delta`` and
-    ``target_territory`` answer. Returns ``(holdings, False)`` when the reading
-    is absent, not finite or not above zero, which the Ammo cell marks in its
-    tooltip. Reads no venue: the figure is already in memory.
-    """
+    """The exchange's last count, ``venue_units``, and whether one is held, else
+    ``(holdings, False)``; the Ammo tooltip compares it with ``holdings``."""
     try:
         reading = float(venue_units)
     except (TypeError, ValueError):
