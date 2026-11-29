@@ -707,6 +707,16 @@ Now: when the exchange confirms a fill, the units the Ammo cell reads move in th
 
 Now: when the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before the first rung of its ladder goes out, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the rungs, and names the rungs it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
+Now: while a new bot's first buy waits, the mouse-over of its Symbol cell has one more line that names the hold. The line under the header of its Detail window names it too, and an open Detail window reads it again at each bot tick. The words change at the tick the hold changes. They clear at the tick the first buy goes out, at the tick the position stops reading empty, and at the tick the first buy reads made. The Symbol cell keeps its state colour (`src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip`).
+
+`src/gui/main_tabs/bot_status_table_surface.py` — `symbol_tooltip`
+
+```python
+held = held_tooltip(tooltip, status)
+line = first_buy_line(first_buy_hold_of(status))
+return held + TOOLTIP_LINE_GAP + line if line else held
+```
+
 | Extractor Bots column | What it shows and what it reads |
 | --- | --- |
 | Bot ID | The bot's id. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
