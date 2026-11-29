@@ -178,6 +178,8 @@ def parse_rss(
             "crypto_news_ticker: %s feed did not parse: %s", source.name, _malformed
         )
         return []
+    from .main_tabs.crypto_news_ticker_surface import capped_title
+
     out: list[NewsHeadline] = []
     for item in root.iter():
         _tag = _localname(item.tag)
@@ -197,7 +199,7 @@ def parse_rss(
         if title and link:
             out.append(
                 NewsHeadline(
-                    title=title.strip()[:220],
+                    title=capped_title(title),
                     url=link.strip(),
                     source=source,
                     published_ts=pub_ts,
@@ -502,6 +504,45 @@ if _HAS_QT:
                 ):
                     _thread.quit()
 
+    def fitted_lines(text: str, font, width: int) -> str:
+        """``text`` broken at words into at most ``MAX_LINES`` lines ``width`` pixels wide, the last ending in ``ELLIPSIS`` when cut.
+
+        ``CryptoNewsTicker._fit_label`` draws the answer, so no line reaches past ``width``.
+        """
+        from PySide6.QtGui import QFontMetrics, QTextLayout, QTextOption
+
+        from .main_tabs.crypto_news_ticker_surface import ELLIPSIS, MAX_LINES
+
+        if width <= 0 or not text:
+            return text
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout = QTextLayout(text, font)
+        layout.setTextOption(option)
+        layout.beginLayout()
+        spans = []
+        line = layout.createLine()
+        while line.isValid():
+            line.setLineWidth(width)
+            spans.append((line.textStart(), line.textLength()))
+            line = layout.createLine()
+        layout.endLayout()
+        lines = [text[start : start + length].rstrip() for start, length in spans]
+        if len(lines) <= MAX_LINES:
+            return "\n".join(lines)
+        metrics = QFontMetrics(font)
+        words = text[spans[MAX_LINES - 1][0] :].split()
+        while words and metrics.horizontalAdvance(" ".join(words) + ELLIPSIS) > width:
+            words.pop()
+        last = (
+            " ".join(words) + ELLIPSIS
+            if words
+            else metrics.elidedText(
+                lines[MAX_LINES - 1], Qt.TextElideMode.ElideRight, width
+            )
+        )
+        return "\n".join(lines[: MAX_LINES - 1] + [last])
+
     class CryptoNewsTicker(QWidget):
         """Header-strip cycling news ticker.
 
@@ -525,7 +566,12 @@ if _HAS_QT:
             hb.setContentsMargins(6, 2, 6, 2)
             hb.setSpacing(6)
 
-            self._label = QLabel("Fetching crypto news…")
+            from PySide6.QtWidgets import QSizePolicy
+
+            from .main_tabs.crypto_news_ticker_surface import MAX_LINES
+
+            self._shown_text = "Fetching crypto news…"
+            self._label = QLabel(self._shown_text)
             # A headline is words from one of the ten NEWS_SOURCES, so the
             # label draws them as characters and resolves no address.
             self._label.setTextFormat(Qt.PlainText)
@@ -533,6 +579,13 @@ if _HAS_QT:
             self._label.setCursor(QCursor(Qt.PointingHandCursor))
             self._label.setStyleSheet("color: #cfe6ff; font-size: 11px;")
             self._label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            # The layout alone sets the width, which _fit_label breaks the words to.
+            self._label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            self._label.ensurePolished()
+            metrics = self._label.fontMetrics()
+            self._label.setFixedHeight(
+                (MAX_LINES - 1) * metrics.lineSpacing() + metrics.height()
+            )
             self._label.installEventFilter(self)
             hb.addWidget(self._label, stretch=1)
 
@@ -588,12 +641,27 @@ if _HAS_QT:
                 self._last_refresh_ts = time.time()
                 self._render_current()
             else:
-                self._label.setText("(no crypto news feeds reachable)")
+                self._show("(no crypto news feeds reachable)")
 
         def _on_fetch_failed(self, msg: str) -> None:
             logger.debug("crypto_news_ticker fetch failed: %s", msg)
             if not self._headlines:
-                self._label.setText("(crypto news feeds unavailable)")
+                self._show("(crypto news feeds unavailable)")
+
+        def _show(self, text: str) -> None:
+            """Hold ``text`` as ``_shown_text`` and draw it through ``_fit_label``."""
+            self._shown_text = text
+            self._fit_label()
+
+        def _fit_label(self) -> None:
+            """Draw ``_shown_text`` on ``_label`` as ``fitted_lines`` breaks it to the label's width."""
+            self._label.setText(
+                fitted_lines(
+                    self._shown_text,
+                    self._label.font(),
+                    self._label.contentsRect().width(),
+                )
+            )
 
         def _advance(self) -> None:
             if self._paused or not self._headlines:
@@ -606,7 +674,7 @@ if _HAS_QT:
                 return
             h = self._headlines[self._index]
             _prefix = f"[{self._index + 1}/{len(self._headlines)}] "
-            self._label.setText(_prefix + h.display_text())
+            self._show(_prefix + h.display_text())
             address, refused = opening_address(h.url)
             set_description(self._label, hover_text(h.source.name, address, refused))
 
@@ -663,7 +731,10 @@ if _HAS_QT:
         def eventFilter(self, watched, event) -> bool:
             if watched is self._label:
                 et = event.type()
-                # QEvent.Enter = 10, Leave = 11, MouseButtonRelease = 3
+                # QEvent.Enter = 10, Leave = 11, MouseButtonRelease = 3, Resize = 14
+                if et == 14:
+                    self._fit_label()
+                    return False
                 if et == 10:
                     self._paused = True
                     return False
