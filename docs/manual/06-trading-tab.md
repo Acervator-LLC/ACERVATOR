@@ -504,7 +504,7 @@ often it runs and what sets that rate.
 | Call | What it feeds | How often it runs | What sets the rate |
 | --- | --- | --- | --- |
 | The shared price read | Each bot's stored price, its decisions and the Current Position Value cell | Each 2.5 seconds | Half of a price's 5 seconds in the store. `src/trading/bot_container.py, in TICKER_REFRESH_INTERVAL_S` |
-| The shared account read | Each bot's stored balance, its holdings audit and the Ammo cell | Each 5 seconds, in every second turn of the shared reads | Half of a balance's 10 seconds in the store. `src/exchange/data_pool.py, in ACCOUNT_READ_PERIOD_S` |
+| The shared account read | Each bot's stored balance and its holdings audit | Each 5 seconds, in every second turn of the shared reads | Half of a balance's 10 seconds in the store. `src/exchange/data_pool.py, in ACCOUNT_READ_PERIOD_S` |
 | A balance read at a buy | The position check before a buy | Once for each buy attempt | `src/trading/buy_safety.py, in verify_buy_safe_or_refuse` |
 | Open orders before a buy | The refusal of a second buy while one is open | Once for each buy attempt | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy` |
 | The order book at an order | The spread check of a buy or a sale | Once for each buy or sale attempt | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_spread_pct` |
@@ -796,12 +796,14 @@ On the Scrumming table, a press on a row draws that bot on the Indicator Voting 
 | Trades | The bot's trade count. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row` |
 | Target | The balance the bot returns to: the grown target, else the Target Balance. `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
 | Target A15, Target A14 | The target restated in that asset, with its 24-hour drift. Blank when the asset is that market, a dash when the pair is unlisted, and pending until the rate arrives. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
-| Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It reads the exchange's units where it has them, else the bot's. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
+| Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It is Current Position Value less the Target, from the same units. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
 | Fire | One press on one bot. The next section covers it. While the hard breaker holds, a press is refused and keeps nothing, so press it again after Reset All Breakers. On a bot no tick runs, it is refused the same way, so press it again after Start. `src/trading/bot_container.py, in BotManager.force_fire`. On a price past its age limit the tick drops the press, so press it again once a fresh price is in. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Detail button | Opens the bot settings window and selects the row. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
 | Round header dots | Hides that column behind asterisks. Filled shows and hollow hides. Target's three columns share one field, as do Position Value and Ammo. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 
 Now: when the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
+
+Now: the Ammo cell is Current Position Value less the Target, from the units that cell prices, in both builds. A balance reading moves those units only through the holdings audit and the start-up read, so a reading that still holds the units from before a sale cannot put the old figure back in the cell. Stop and Start leave the figure as it is. With no exchange price, Current Position Value is blank and the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
 
 Now: when the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before the first rung of its ladder goes out, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the rungs, and names the rungs it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
