@@ -566,6 +566,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   dot in the row sits on one lower height
   (`src/gui/widgets/dashboard_stat_card.py, in place_dot`). Rows 3 to 6 are
   not built.
+- **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
+  answers, for each session, whether a market is open and when it next opens
+  and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
+  holidays to 2028 and every early close live in `src/stocks/market_hours.py`,
+  and a dated contract's window comes off its record
+  (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
+  not built, so no bot sleeps yet.
 - The rest of the queue: read each body.
 
 ---

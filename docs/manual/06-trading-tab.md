@@ -840,6 +840,39 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
 | A cancel | Always sent, because it carries no price. `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
 
+### A market's hours
+
+Each market a bot trades carries a session, and the session sets the hours the market is open. One place answers for every session: whether the market is open at a moment, when it next opens, and when it next closes (`src/trading/scrumming/sizing.py, in session_open`).
+
+| Session | Open | Next open and next close | Where the hours come from |
+| --- | --- | --- | --- |
+| Continuous | At every moment | None. The market does not close. | The venue's own words for Alpaca, tastytrade and Webull crypto. A Coinbase spot pair or perpetual, whose record holds no window. `src/trading/scrumming/sizing.py, in CITED_VENUE_SESSIONS` |
+| US equity | 9:30 to 16:00 Eastern, Monday to Friday. Closed on an NYSE holiday. On an NYSE early-close day the market closes at 13:00, and the after-hours window at 17:00. | The next regular open and the next regular close. `src/stocks/market_hours.py, in next_regular_open` | NYSE's own calendar for 2026 to 2028, and ICE's notices for 2025. `src/stocks/market_hours.py, in US_MARKET_HOLIDAYS` |
+| A dated contract | From the record's open time to its close time, and closed inside its maintenance span | The record's open time, or the end of its maintenance, while still ahead. The start of its maintenance, or the record's close time. | The venue's product record. `src/exchange/ccxt_connector.py, in market_session_window` |
+| No session | Not known | None | Nothing names the hours. The futures sectors of five venues hold no session, because each venue sets hours per contract. Fidelity's crypto and metal desks hold none, because their hours fit neither session. |
+
+A moment that is not a number, or is not finite, answers "not known". It is never read as open. The NYSE calendar runs to the end of 2028, so a later holiday is not held.
+
+The order path reads this place at the last moment before an order leaves. A US equity order outside the regular session is held, and the next tick decides again. A paper order and a back-test order are held the same way. A bot does not yet sleep when its market closes.
+
+```python
+# src/trading/scrumming/sizing.py, in outside_session
+def outside_session(session: Optional[str], moment_s: Any) -> bool:
+    return session == SESSION_US_EQUITY and session_open(session, moment_s) is False
+```
+
+| Session | Source |
+| --- | --- |
+| US equity, 2026 to 2028 | https://www.nyse.com/markets/hours-calendars |
+| US equity, 2025 | https://ir.theice.com/press/news-details/2022/NYSE-Group-Announces-2023-2024-and-2025-Holiday-and-Early-Closings-Calendar/default.aspx |
+| US equity, the closure of 9 January 2025 | https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx |
+| A dated contract | https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/products/get-product |
+| Continuous, Alpaca crypto | https://docs.alpaca.markets/docs/crypto-trading |
+| Continuous, tastytrade crypto | https://tastytrade.com/crypto/ |
+| Continuous, Webull crypto | https://developer.webull.com/apis/docs/trade-api/crypto/ |
+| No session, Webull futures | https://developer.webull.com/apis/docs/trade-api/futures |
+| No session, E*TRADE futures | https://us.etrade.com/what-we-offer/investment-choices/futures |
+
 ### The command bar
 
 Each command acts on the selected row. With no row selected it logs "Select a bot first." Hold SHIFT for the all-bots form.
