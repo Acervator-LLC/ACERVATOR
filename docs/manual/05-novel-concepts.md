@@ -354,6 +354,18 @@ Now: a read that clears on the first entry writes INITIAL ENTRY, zone timing
 reads price slipping, and names the vote against the zone timing bar. A read
 inside the zone that waits writes that zone timing reads price going deeper.
 
+Now: while a hold stands, the bot's row names it as well as the log. Each of
+the 15 holds has one exit and one line of words, in one table. The bot keeps the
+exit of the hold that stands, and its status carries the words for that exit
+(`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
+
+`src/trading/gate_vocabulary.py` — `FIRST_BUY_HOLD_WORDS`
+
+```python
+FIRST_BUY_ZONE_TIMING: "zone timing reads price going deeper",
+FIRST_BUY_WALLET_SHORT: "the wallet cannot pay the Target Delta and its fee",
+```
+
 When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in
 its log. The line says what decided it: the saved record, or, where the record
 saves no such field, its fills, tranches and holding.

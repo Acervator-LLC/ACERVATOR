@@ -197,6 +197,9 @@ HELD_LINE_FORMAT = "HELD: {reason}."
 HELD_TIP_FORMAT = HELD_LINE_FORMAT + "\n{tooltip}"
 #: What ``shown_state`` answers for a bot whose ``HOLD_REASON_KEY`` names a hold.
 STATE_HELD = "held"
+#: The ``BotContainer.get_status`` key naming why a bot's first buy waits.
+FIRST_BUY_HOLD_KEY = "first_buy_hold"
+FIRST_BUY_LINE_FORMAT = "FIRST BUY WAITS: {words}."
 
 SKIP_LOG_FORMAT = (
     "BotStatusTable.update_bots received non-scrumming "
@@ -681,6 +684,23 @@ def held_tooltip(tooltip: Any, status: Any) -> str:
     if not tooltip:
         return HELD_LINE_FORMAT.format(reason=hold)
     return HELD_TIP_FORMAT.format(reason=hold, tooltip=tooltip)
+
+
+def first_buy_hold_of(status: Any) -> str:
+    """Why a bot's first buy waits, read off ``BotContainer.get_status``."""
+    return str(status.get(FIRST_BUY_HOLD_KEY) or EMPTY_TEXT)
+
+
+def first_buy_line(words: Any) -> str:
+    """``FIRST_BUY_LINE_FORMAT`` over ``words``, empty while no first-buy hold stands."""
+    return FIRST_BUY_LINE_FORMAT.format(words=words) if words else EMPTY_TEXT
+
+
+def symbol_tooltip(tooltip: Any, status: Any) -> str:
+    """``held_tooltip`` of ``tooltip``, then ``first_buy_line`` of ``first_buy_hold_of`` on its own line."""
+    held = held_tooltip(tooltip, status)
+    line = first_buy_line(first_buy_hold_of(status))
+    return held + TOOLTIP_LINE_GAP + line if line else held
 
 
 def base_asset_of(symbol: Any) -> str:
@@ -1684,7 +1704,7 @@ class BotStatusTableModel:
             return cell(text)
         shown = shown_state(status) or state
         found = cell(
-            text, state_color(shown), held_tooltip(mode_tooltip(mode, shown), status)
+            text, state_color(shown), symbol_tooltip(mode_tooltip(mode, shown), status)
         )
         try:
             url = chart_url(exchange_id, status.get("symbol", EMPTY_TEXT) or EMPTY_TEXT)
