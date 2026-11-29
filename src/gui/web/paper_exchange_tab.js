@@ -1,6 +1,6 @@
 // One per-exchange screen of the Paper tab, drawn from the payload METHOD
-// names. Forked from exchange_tab.js: Privacy Mode stays where Live draws
-// it, plain space stands where Live draws the news line, and the data-pool
+// names. Forked from exchange_tab.js: Privacy Mode stays at the row's left
+// end, plain space stands where Live draws the news line, and the data-pool
 // row keeps Live's height with no timer.
 (function (global) {
   "use strict";

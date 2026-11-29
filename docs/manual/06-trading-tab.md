@@ -94,7 +94,7 @@ When the +New Bot button is pressed, the above window appears. Currently there a
 
 options (this will be change to Strategies). We are only interested in the Scrumming Bot at this point.
 
-Now: the first page offers two options on the Crypto class, and every other class offers only its own Scrumming option (`src/gui/main_tabs/bot_wizard_surface.py, in mode_offer`).
+Now: the button reads +Bot (`src/gui/main_tabs/exchange_tab_surface.py, in ADD_BOT_LABEL`). The first page offers two options on the Crypto class, and every other class offers only its own Scrumming option (`src/gui/main_tabs/bot_wizard_surface.py, in mode_offer`).
 
 ![The wizard's asset page: exchange, base currency and target asset.](p17-i0.png)
 
@@ -462,7 +462,7 @@ Now: this spool lists each API entry with its reason, endpoint, result, the venu
 
 ### Add Crypto Exchange Button (to be changed - Add Exchange)
 
-Now: the button reads + Add, the active class name, then Exchange or Broker, and the Exchange menu item reads Add Exchange (`src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`).
+Now: on each venue's row the button reads +Exchange, left of +Bot, in the colour of the Market Sector the tab shows (`src/gui/main_tabs/exchange_tab_surface.py, in ADD_EXCHANGE_LABEL`). The Get Started card's button still reads + Add, the active class name, then Exchange or Broker, and the Exchange menu item reads Add Exchange (`src/gui/main_tabs/asset_class_surface.py, in add_exchange_label`).
 
 While the initial set up of Acervator requires at least one valid exchange API, additional exchanges can be added and have their own bot swarms. The current upper operational limit of Acervator is unknown. Multi-exchange testing has yet to be attempted as of 8/25/26 with API compatibility work pending. This button also currently opens the Settings Panel but on the incorrect ‘User’ Tab when it should be ‘Exchanges’.
 
@@ -601,6 +601,24 @@ Read in both builds at 1536 by 958 at 125 percent, at 1920 by 1197 and at 1400 b
 
 One square holds six segments: Crypto, Stock, Commodities, Forex, Indices and Futures / Perps. A press retitles the window, moves the Live layer and filters the tabs again (`src/gui/main_tabs/header_strip.py, in HeaderStripMixin.select_asset_class`). A class with no venue draws Get Started and a greyed button that says so (`src/gui/main_tabs/asset_class_surface.py, in class_state`).
 
+The Privacy Mode button sits under the square, level with the main tabs, and spans the square's width. It shows while the Live tab is shown. A press masks every registered field, or shows them all again when all are masked, and the button reads ON only when all are masked (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._on_privacy_slot_pressed`). Both builds place it from the square's edges.
+
+`src/gui/main_tabs/privacy_slot.py`, in `PrivacySlotMixin`
+
+```python
+    def _place_privacy_slot(self, _left_x: Any = None) -> None:
+        """Hand ``_main_tabs`` the sector square's left and right edges, in window pixels."""
+        square = self._class_group_widget
+        left = square.mapTo(square.window(), QPoint(0, 0)).x()
+        self._main_tabs.set_privacy_slot(left, left + square.width())
+
+    def _show_privacy_slot(self, tab_name: str) -> None:
+        """Show the Privacy Mode button while ``tab_name`` is ``LIVE_TAB``, and hide it otherwise."""
+        self._main_tabs.set_privacy_shown(tab_name == LIVE_TAB)
+```
+
+Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
+
 ### The tab row
 
 | Tab | What it does | Follows the class | Page |
@@ -635,17 +653,38 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
+On each venue page, the row under the exchange tabs reads, left to right, the news line, +Exchange and +Bot. The news line starts at the data pool line's left margin and fills the row up to +Exchange. Both buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+
+`src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
+
+```python
+def add_button_style(asset_class: Any) -> str:
+    """The "+Exchange", "+Bot" and "+Fleet" sheet, filled with ``asset_class``'s ``CLASS_ACCENTS`` colour."""
+    from .asset_class_surface import accent
+
+    return ADD_BUTTON_STYLE_FORMAT.format(
+        fill=accent(asset_class),
+        text=ds.SURFACE_0,
+        hover=ds.TEXT_MAX,
+    )
+```
+
+Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
+
+The +Fleet label and its sheet exist, and no button draws them yet.
+
+In development.
+
 | Control | What it does and what it reads |
 | --- | --- |
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
-| Add Exchange corner button | Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
+| +Exchange | Sits left of +Bot in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
-| Privacy Mode | Masks all registered fields, or shows them again when all are masked. It reads ON only when all are masked. `src/gui/main_tabs/exchange_tab_surface.py, in flip_privacy_masks` |
-| + New Bot | Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
+| +Bot | Sits right of +Exchange in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
-| News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in open_story` |
+| News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/crypto_news_ticker.py, in open_story` |
 
 ### The bot tables
 

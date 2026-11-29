@@ -53,24 +53,6 @@
   border-color: var(--PRIMARY, var(--accent));
 }
 
-/* QTabWidget's corner widget: plain chrome beside the tabs. The card's own
- * button below it is drawn in the layer accent by the payload, which is
- * what tells the two apart. */
-[data-part="add-button"] {
-  align-self: center;
-  margin: 0 2px 3px 8px;
-  background: var(--SURFACE_2, var(--btn-bg));
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 2px 10px;
-  font: inherit;
-}
-
-[data-part="add-button"]:hover {
-  border-color: var(--PRIMARY, var(--accent));
-}
-
 /* `exchange_tab.js` sizes its own page against its host, so the body it draws
  * into is a column its pane gives one height. */
 [data-part="tab-body"] {

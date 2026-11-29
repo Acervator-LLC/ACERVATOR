@@ -294,7 +294,9 @@ def css_style(sheet: str) -> dict:
         name, _, value = one.partition(":")
         words = name.strip().split("-")
         if words[0] and value.strip():
-            found[words[0] + "".join(word.title() for word in words[1:])] = value.strip()
+            found[words[0] + "".join(word.title() for word in words[1:])] = (
+                value.strip()
+            )
     return found
 
 
@@ -531,7 +533,7 @@ if _HAS_WEBENGINE:
                 self._privacy_masked, self._privacy_shown, self._privacy_span, right
             )
 
-        def resizeEvent(self, event) -> None:  # noqa: N802 - the QWidget name
+        def resizeEvent(self, event) -> None:
             """Move the Privacy Mode button with the bar's new right edge."""
             super().resizeEvent(event)
             self._push_privacy()

@@ -791,9 +791,20 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
+  // The row starts at the page's left edge, so the feed's words start at the
+  // data pool line's margin whatever padding the host page gives this part.
   function Header(props) {
     var model = props.model;
-    var rowProps = { style: { display: FLEX, flexDirection: ROW, alignItems: CENTER } };
+    var rowProps = {
+      style: {
+        display: FLEX,
+        flexDirection: ROW,
+        alignItems: CENTER,
+        paddingTop: ZERO,
+        paddingBottom: ZERO,
+        paddingLeft: ZERO
+      }
+    };
     rowProps[PART_ATTR] = HEADER_PART;
     var middle =
       model[NEWS_TICKER_BUILT] === true

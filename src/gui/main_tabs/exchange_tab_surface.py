@@ -424,7 +424,9 @@ def all_fields_masked() -> bool:
     """True while the privacy register masks every field it knows, False when it cannot be read."""
     try:
         registry = get_privacy_mask_registry()
-        return all(registry.is_masked(field_id) for field_id in registry.known_field_ids())
+        return all(
+            registry.is_masked(field_id) for field_id in registry.known_field_ids()
+        )
     except Exception as exc:
         logger.warning(PRIVACY_UNREAD_LOG, type(exc).__name__, exc)
         return False

@@ -2,8 +2,8 @@
 
 ``build_view_model`` is Live's ``trading_tab_surface.build_view_model`` under
 ``METHOD``, with each layer's corner holding ``corner_buttons``, Import Live
-Fleet and Start Paper Run at Live's corner-button size in place of the add
-button, and the Get Started card carrying the same two under
+Fleet and Start Paper Run at least ``live.ADD_BUTTON_MIN_WIDTH_PX`` wide in
+place of the add button, and the Get Started card carrying the same two under
 ``placeholder_title_text`` and ``placeholder_hint_text``; the watchdog and the
 API-log listener are not carried in the payload. ``PaperTradingTabState`` owns
 the ``ApiPauseBuffer`` and ``ApiLogPane`` the React host reads and the venues
@@ -74,8 +74,8 @@ RUN_TOOLTIPS = {
     STOP_RUN_ACTION: "Stops the paper run. The paper bots keep their records.",
 }
 
-#: The two corner buttons, in order, each ``(action, text)``: the corner Live
-#: gives ``＋ Add Crypto Exchange`` holds them at Live's corner-button width.
+#: The two corner buttons, in order, each ``(action, text)`` and at least
+#: ``live.ADD_BUTTON_MIN_WIDTH_PX`` wide.
 CORNER_BUTTONS = (
     (IMPORT_LIVE_FLEET_ACTION, IMPORT_LIVE_FLEET_TEXT),
     (START_RUN_ACTION, START_RUN_TEXT),

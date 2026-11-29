@@ -96,7 +96,7 @@ class PrivacySlot(QWidget):
             self.updateGeometry()
         self._fit()
 
-    def sizeHint(self) -> QSize:  # noqa: N802 - Qt name
+    def sizeHint(self) -> QSize:
         """``_width_px`` wide once placed, so the tab book seats this corner flush with its right edge."""
         natural = super().sizeHint()
         return QSize(self._width_px, natural.height()) if self._width_px else natural
@@ -106,12 +106,12 @@ class PrivacySlot(QWidget):
         self.button.setText(privacy_label(masked))
         self.button.setStyleSheet(privacy_style(masked))
 
-    def moveEvent(self, event) -> None:  # noqa: N802 - Qt name
+    def moveEvent(self, event) -> None:
         """Refit ``button`` after the tab book moves this corner."""
         super().moveEvent(event)
         self._fit()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt name
+    def resizeEvent(self, event) -> None:
         """Refit ``button`` after the tab book resizes this corner."""
         super().resizeEvent(event)
         self._fit()
@@ -167,7 +167,7 @@ class MainTabBook(QTabWidget):
         self._privacy_span = (int(left_x), int(right_x))
         self._fit_privacy()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt name
+    def resizeEvent(self, event) -> None:
         """Refit the Privacy Mode corner to the new right edge."""
         super().resizeEvent(event)
         self._fit_privacy()

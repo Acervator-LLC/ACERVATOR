@@ -1,7 +1,7 @@
 """One Paper venue page's view model, forked from ``exchange_tab_surface``.
 
 ``build_view_model`` is Live's ``exchange_tab_surface.build_view_model`` under
-``METHOD``, with Privacy Mode kept where Live draws it, the news-ticker fields
+``METHOD``, with Privacy Mode kept at the header row's left end, the news-ticker fields
 not carried, and the data-pool text and timer not carried, ``DATA_POOL_ROW_TEXT``
 holding the row at Live's height. ``screen`` builds the venue's
 ``ExchangeTabModel`` with no news factory and no pool reader, and ``drive``

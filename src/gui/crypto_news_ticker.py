@@ -178,6 +178,8 @@ def parse_rss(
             "crypto_news_ticker: %s feed did not parse: %s", source.name, _malformed
         )
         return []
+    from .main_tabs.crypto_news_ticker_surface import capped_title
+
     out: list[NewsHeadline] = []
     for item in root.iter():
         _tag = _localname(item.tag)
@@ -197,7 +199,7 @@ def parse_rss(
         if title and link:
             out.append(
                 NewsHeadline(
-                    title=title.strip()[:220],
+                    title=capped_title(title),
                     url=link.strip(),
                     source=source,
                     published_ts=pub_ts,
@@ -535,7 +537,9 @@ if _HAS_QT:
         last = (
             " ".join(words) + ELLIPSIS
             if words
-            else metrics.elidedText(lines[MAX_LINES - 1], Qt.TextElideMode.ElideRight, width)
+            else metrics.elidedText(
+                lines[MAX_LINES - 1], Qt.TextElideMode.ElideRight, width
+            )
         )
         return "\n".join(lines[: MAX_LINES - 1] + [last])
 

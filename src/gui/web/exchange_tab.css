@@ -43,12 +43,6 @@ body {
   gap: 6px;
 }
 
-/* The venue row starts at the page's left edge, so the feed's words start at
- * the data pool line's margin whatever padding another page gives the part. */
-.acervator-exchange-tab[data-part="exchange-tab"] > [data-part="header-row"] {
-  padding-left: 0;
-}
-
 /* QFrame around the strip crypto_news_ticker.js fills; the strip keeps its
  * own inner margin, so the frame adds none. */
 [data-part="news-ticker"] {
@@ -85,8 +79,14 @@ button.acervator-exchange-tab:focus-visible {
   font-weight: bold;
 }
 
-[data-part="add-exchange-button"]:hover,
 [data-part="add-bot-button"]:hover {
+  background: var(--SURFACE_3, var(--btn-bg));
+}
+
+/* A button in its sector's colour lightens under the pointer, because its own
+ * style attribute holds its ground. */
+[data-part="add-exchange-button"][data-sector]:hover,
+[data-part="add-bot-button"][data-sector]:hover {
   filter: brightness(1.15);
 }
 

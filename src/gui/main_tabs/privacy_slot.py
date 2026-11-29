@@ -121,7 +121,9 @@ class PrivacySlotMixin:
             emit(
                 PIN_PRIVACY_BUTTON,
                 actual=self._main_tabs.privacy_label() == PRIVACY_LABEL_ON,
-                expected=all(bool(state.get(field_id, False)) for field_id in field_ids),
+                expected=all(
+                    bool(state.get(field_id, False)) for field_id in field_ids
+                ),
                 context={
                     "place": PRIVACY_SLOT_PLACE,
                     "masking": bool(any_revealed),
