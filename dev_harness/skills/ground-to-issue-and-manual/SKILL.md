@@ -100,6 +100,35 @@ running program did instead. **Never route around it.** Work done against a
 private belief about the tree is work nobody can check, and it is unauthorized
 however correct it turns out to be.
 
+## A citation grounds only the behaviour it states
+
+**Quote his sentence that states the behaviour being built.** A sentence that
+names the subject and states something else is not a ground. Reading a behaviour
+into it is an inference, and an inference passes every check that asks only
+whether the cited line exists.
+
+Measured on #1836, 2026-11-29. Row 9's "why" quoted "Stack Mode enables Stack
+Tranches which operate on the Sell or Scrum side" and built a sale's Stack
+Tranches. Section 11 of `docs/manual/05-novel-concepts.md` states "Stack Tranches
+spawn after a Fold (Buy) occurs". The sale's Stack Tranches sold a live bot far
+below its Target Balance, and he shut his build down.
+
+**A row describes his design, never the code's present behaviour.** A row the
+referee writes from what the code does today is a description, and a unit that
+grounds to it builds the code's past forward. Measured the same day: row 9's
+wording came from `ScrummingBot._open_stack_from_scrum`, not from his words.
+
+Before a row or a brief goes out, ask of each quoted sentence:
+
+```
+does this sentence state the behaviour this row builds,
+or am I reading the behaviour into it?
+```
+
+When the answer is the second, the row is not dispatched. Where no sentence of
+his states the behaviour, or two of his sentences disagree, the row goes to him
+as one line inside its issue.
+
 ## Falsification
 
 This skill is wrong if a unit needs a rule that exists in no skill, no issue and
