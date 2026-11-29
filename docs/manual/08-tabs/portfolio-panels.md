@@ -361,7 +361,8 @@ Overtaken, quoted whole: "Five cards close the row, and each one counts a single
 
 True today: one grey panel of six segments follows the money strip. The first
 segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
-next two segments are empty. Trades, Bots and Errors each hold one line. Each
+next two segments are empty. Trades holds three lines: Trades Per Day, Total
+Trades and Trading Timer. Bots and Errors each hold one line. Each
 caption sits on the row above its figure, and one privacy dot sits under each
 segment that shows figures. See
 [06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
@@ -373,7 +374,7 @@ COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ()},
     {"key": "cycles", "lines": ()},
-    {"key": "trades", "lines": ("trades",)},
+    {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
 )

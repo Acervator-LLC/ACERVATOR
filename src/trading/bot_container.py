@@ -258,6 +258,8 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
+        # Each order _write_fill_figures counted, keyed as _ytd_tally keys it, to its first fill's time.
+        self._order_first_fill_s: dict[tuple, float] = {}
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual fire hook; the base implementation does nothing."""
@@ -495,15 +497,22 @@ class BotContainer:
         order = self._last_settled_order
         units = float(fill.amount)
         filled = max(order_filled_and_average(order)[0], units)
+        now = time.time()
+        order_id = fill.venue_order_id
         if filled - units <= FILL_DUST_UNITS:
             self.stats.total_trades += 1
             if fill.side == FILL_BUY:
                 self.stats.total_buys += 1
             else:
                 self.stats.total_sells += 1
-        self.stats.last_trade_time = time.time()
+            order_key = (
+                ("order", order_id)
+                if order_id
+                else ("piece", len(self._order_first_fill_s))
+            )
+            self._order_first_fill_s.setdefault(order_key, now)
+        self.stats.last_trade_time = now
         rests = self._order_rests(order, filled, filled)
-        order_id = fill.venue_order_id
         self._write_clock_figures(fill, order_id, filled, rests)
         for sibling in self._symbol_siblings(fill.symbol):
             sibling._join_walk_readings(fill, order_id, filled, rests)
@@ -516,6 +525,14 @@ class BotContainer:
         return [
             bot for bot in lookup(self.config.exchange_id, symbol) if bot is not self
         ]
+
+    def _order_first_fills(self) -> dict:
+        """Each order ``stats.total_trades`` counts, to its first fill's unix seconds."""
+        return self._order_first_fill_s
+
+    def trades_since(self, start_s: float) -> int:
+        """How many orders ``_order_first_fills`` holds whose first fill is at or after ``start_s``."""
+        return sum(1 for at in self._order_first_fills().values() if at >= start_s)
 
     def _write_clock_figures(
         self, fill: SettledFill, order_id: str, filled: float, rests: bool

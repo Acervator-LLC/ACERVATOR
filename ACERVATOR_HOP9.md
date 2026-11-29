@@ -575,8 +575,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   figure, and one privacy dot per segment on the seventh
   (`src/gui/main_tabs/header_strip_surface.py, in panel_rows`). The dot under
   Scrummed, Folded and Accumulated masks all three
-  (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 to 6 are not
-  built; ZONE and CYCLES fill the two empty segments.
+  (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 and 4 are
+  built: the Trades segment holds Trades Per Day, Total Trades and Trading
+  Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
+  timer_cell`), from the fleet figures
+  (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
+  are not built; ZONE and CYCLES fill the two empty segments.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

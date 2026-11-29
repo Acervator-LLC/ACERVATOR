@@ -1051,6 +1051,43 @@ if _HAS_QT:
             self._timer = QTimer(self)
             self._timer.timeout.connect(self._refresh_dashboard)
             self._timer.start(2000)
+            self._setup_trading_timer()
+
+        def _setup_trading_timer(self) -> None:
+            """Run ``_tick_trading_timer`` every ``TIMER_TICK_MS`` on a precise ``QTimer``."""
+            self._timer_seen: Optional[float] = None
+            self._trading_timer = QTimer(self)
+            self._trading_timer.setTimerType(Qt.PreciseTimer)
+            self._trading_timer.timeout.connect(self._tick_trading_timer)
+            self._trading_timer.start(header_strip_surface.TIMER_TICK_MS)
+
+        def _tick_trading_timer(self) -> None:
+            """Draw the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
+
+            ``_timer_seen`` holds the newest fill time drawn, so the figure flashes once per newer fill.
+            """
+            line = (getattr(self, "_stat_cards", None) or {}).get(
+                header_strip_surface.TIMER_KEY
+            )
+            if line is None:
+                return
+            last_s, sector = self._trading_timer_fill()
+            cell = header_strip_surface.timer_cell(
+                last_s, sector, time.time(), getattr(self, "_timer_seen", None)
+            )
+            self._timer_seen = cell["seen"]
+            line.set_value_skin(cell["skin"])
+            line.set_value(cell["text"])
+
+        def _trading_timer_fill(self) -> tuple:
+            """The live fleet's ``newest_fill``, or ``(None, "")`` with Sim or Paper in front or no fleet."""
+            if self._header_strip_reads_sim() or self._header_strip_reads_paper():
+                return (None, "")
+            reader = getattr(self._bot_manager, "newest_fill", None)
+            found = reader() if callable(reader) else None
+            if not isinstance(found, tuple) or len(found) != 2:
+                return (None, "")
+            return (found[0], found[1])
 
         def _setup_pulse(self) -> None:
             """Animate accent widgets with QGraphicsOpacityEffect on an 80 ms timer."""
@@ -1483,9 +1520,11 @@ if _HAS_QT:
             unreadable figure costs one cell, and a total the fleet could not
             sum whole and a key the fleet never published both draw the dash.
             ``statuses`` names the fleet's rows and scopes the AMMO column to
-            the sector in front.
+            the sector in front. ``_tick_trading_timer`` alone draws ``TIMER_KEY``.
             """
             for model in header_strip_surface.COUNTER_CARDS:
+                if model["key"] == header_strip_surface.TIMER_KEY:
+                    continue
                 self._stat_cards[model["key"]].set_value(
                     self._strip_cell_text(
                         model,
