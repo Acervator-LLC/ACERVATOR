@@ -520,6 +520,8 @@ often it runs and what sets that rate.
 | The market list | The market rules | Once for each start | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
 | The trade history scan | The history analysis of each bot | Once for each bot after a connect. It runs off the worker, so the pill does not count it | `src/core/trade_historian.py, in TradeHistorian._fetch_sync` |
 
+Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
+
 The shared account read runs each 5 seconds, in every second turn of the shared reads.
 A balance lives 10 seconds in the store, so each balance stays at half its lifetime, as
 each price does. A balance with no answer yet is read in the next turn. A fill still
@@ -1095,6 +1097,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Bot Swarm | Read-only: wires, lifetime totals, pending credits and recent transfers. Wires change on the main Swarm tab. `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
+
+Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 
 Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from a sale the size of the scrumming interval; No names why it carries nothing: its share is under the $0.01 floor, its target trades another wallet, or no bot with that id is in the fleet (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 

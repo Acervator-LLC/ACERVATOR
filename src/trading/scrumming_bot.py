@@ -5166,6 +5166,7 @@ class ScrummingBot(
         filled = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
         size = as_finite_float(rung.get("size")) or 0.0
         oid = rung.get("order_id")
+        self._note_open_order(str(oid or ""), "sell", self.config.symbol, False)
         if filled > FILL_DUST_UNITS:
             rung["status"] = "filled"
             if size - filled > FILL_DUST_UNITS:

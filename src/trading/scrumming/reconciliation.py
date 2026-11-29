@@ -1263,7 +1263,7 @@ class ReconciliationEngineMixin:
             return
         self._join_ytd_tally(fill, order_id, filled)
         self._join_fill_history(fill, order_id, filled)
-        self._join_open_orders(fill, order_id, rests)
+        self._join_open_order(order_id, fill.side.lower(), fill.symbol, rests)
 
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
         """Tally the part of ``fill`` ``_ytd_tally`` lacks, and write that tally's trade
@@ -1334,15 +1334,22 @@ class ReconciliationEngineMixin:
             self.stats.avg_entry_exchange = float(health.avg_entry)
             self.stats.cost_basis_total_exchange = float(health.cost_basis_total_usd)
 
-    def _join_open_orders(self, fill: SettledFill, order_id: str, rests: bool) -> None:
-        """Move ``stats.active_buy_orders`` or ``active_sell_orders`` by one where ``fill``
-        opens or closes an order.
+    def _join_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Move ``stats.active_buy_orders`` or ``active_sell_orders`` by one where ``order_id``
+        enters or leaves ``_open_order_sides``.
         """
         sides = self._open_order_sides
-        if sides is None or not order_id or (order_id in sides) == rests:
+        if (
+            sides is None
+            or not order_id
+            or symbol != self.config.symbol
+            or (order_id in sides) == rests
+        ):
             return
         if rests:
-            side = sides[order_id] = fill.side.lower()
+            sides[order_id] = side
             step = 1
         else:
             side = sides.pop(order_id)

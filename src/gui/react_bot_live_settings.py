@@ -413,9 +413,10 @@ def tab_payload(
         module = importlib.import_module("src.gui.main_tabs." + module_name)
         model_class = getattr(module, MODEL_BY_SURFACE[module_name])
         builder = module.build_view_model
-        model = model_class(bot)
-        if hasattr(model, "now"):
-            model.now = now_ts
+        if "now" in inspect.signature(model_class).parameters:
+            model = model_class(bot, now=now_ts)
+        else:
+            model = model_class(bot)
         if "build_now" in inspect.signature(builder).parameters:
             if shape is None:
                 return builder(model, build_now=True)
