@@ -303,8 +303,8 @@ REWIRE_RATE_STEP = 10.0**-REWIRE_RATE_DECIMALS
 REWIRE_UNIT_LABELS = ("Hours", "Days", "Weeks", "Months")
 REWIRE_METHOD_LABELS = ("Highest to lowest profit", "Lowest to highest profit")
 REWIRE_COUNT_TOOLTIP = (
-    "How many hours, days, weeks or months each pass reads back, and how often "
-    "a pass runs. Never below 1 hour."
+    "The hours, days, weeks or months each pass reads back, and the wait "
+    "between passes. Never below 1 hour."
 )
 REWIRE_UNIT_TOOLTIP = "The unit of the time frame. A month is a calendar month."
 REWIRE_RATE_TOOLTIP = (
@@ -316,8 +316,8 @@ REWIRE_METHOD_TOOLTIP = (
     "lowest to the highest."
 )
 REWIRE_SWITCH_TOOLTIP = (
-    "On runs a pass now and once per time frame. Off stops the passes and "
-    "leaves Dynamic ReWire's wires as they are."
+    "On runs a pass now, then once per time frame. Off stops passes and keeps "
+    "Dynamic ReWire's wires."
 )
 REWIRE_GROUP_MARGINS = (6, 6, 6, 6)
 REWIRE_GROUP_SPACING = 4
