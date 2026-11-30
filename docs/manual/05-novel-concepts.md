@@ -1918,6 +1918,18 @@ Now: a filled Stack rung takes its units off the bot's lots in the booking that 
 
 Now: a rung's record holds the size the venue rests, and each piece of its fill is booked once, as the venue reports it. A scrum read counts a pending rung by the units it still rests, its size less the units already filled (`src/trading/stack_math.py, in rung_open_units`).
 
+**The words "every filled buy opens a Stack ladder above its fill from the units it bought" in the first Now line above are overtaken.** They are not edited and not removed.
+
+Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persists, and the next trade that would open a tranche on its side opens none. A fold writes on each Fold Tranche it leaves that it left it, and the next sale grows the one with the highest sale price by that sale's profit against the fold. A scrum writes the same on each Stack Tranche it leaves, and the next buy grows the lowest-priced Internal-mode one by that scrum's profit against the buy, in units. A side's tranches so hold no more than the budget they were opened from and the profits added (`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`).
+
+`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`
+
+```python
+    return sale_surplus_usd(
+        proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
+    )
+```
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
@@ -2249,6 +2261,8 @@ what the events that produced it acquired, from
 `compose_event_alignment_row`. The row draws red while the standing size passes
 what was produced.
 
+Now: the units a later buy's profit added to a Stack Tranche count as produced, so the row reads a grown Stack Tranche as aligned (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_event_alignment_row`).
+
 ### Marked units above held units, and what produces it
 
 Driven on hand-built tranches with no venue reached, three scrums in a row at one
@@ -2411,6 +2425,8 @@ sale dollars / (units x sale rate)  =  1 - trading fee / 100
 ```
 
 Now: a record that a wired sale queues carries the share the wire took, and the relation reads its dollars against units times price less the fee and that share. A record holding fewer dollars than that stays queued, because it waits until its dollars restore its units, so the sweep keeps both (`src/trading/scrumming/sizing.py, in unaligned_fold_tranches`).
+
+Now: the dollars a later sale's profit added to a Fold Tranche sit apart from its own sale dollars, so the relation reads its dollars less the wired-in dollars and that profit, and the sweep keeps a grown record (`src/trading/scrumming/sizing.py, in tranche_sale_usd`).
 
 `src/trading/scrumming/sizing.py`, in `unproduced_fold_amount`, reads that and
 answers why no sale produced a record's amount, or nothing where one could.
