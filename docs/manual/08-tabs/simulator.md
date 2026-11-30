@@ -142,6 +142,8 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 | Privacy dot | The Qt build masks the selector text as Live's does, and its dot shows the state by colour where Live's shows a glyph. On the React page the press reaches nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel._apply_privacy_mask`, `src/gui/web/sim_indicator_panel.js, in renderPanel` |
 | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER, RSI, Net, Conf, Locks line | Nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel` |
 
+Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.

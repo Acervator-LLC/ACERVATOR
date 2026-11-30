@@ -1322,6 +1322,26 @@ Now: the Timing row's vote, its confidence and its bar are the vote the zone tim
 
 **The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held by band pace, as a later fold does, and the mouse-over reads the band moving past its normal pace, a large candle (`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
 
+**The words "such as Scrum held by MOTD", "such as Scrum held by Minimum Opposing Trade Distance" and "The bar is the vote's confidence over the waiting bar, as a share of the room above that bar, and it is empty when the trade fires" in the Timing row above are overtaken.** They are not edited and not removed.
+
+Now: the Timing row names the phase the bot's last read stands in, in the strategy's terms, and gives each phase its own bar: MOTD + BBEx, Zone Approach and Zone Travel. The figure after the bars is the percent of the phase the row names (`src/trading/zone_phase.py, in zone_phase`).
+
+| Phase | 0% | 100% | Colour |
+| --- | --- | --- | --- |
+| MOTD + BBEx | the standing tranche's price | the Minimum Opposing Trade Distance from that price, with its BB Extension where the local band lies past that distance | red until price meets it, green once it does |
+| Zone Approach | the band's midline | the zone's edge, where BB Tolerance first reads the zone | grey |
+| Zone Travel | the zone's edge | the band price, touched or breached | amber while the read waits, green when the trade fires, red while a gate holds it |
+
+Now: with no tranche standing, the row starts at Zone Approach. Where the zone's edge falls inside MOTD + BBEx, the Zone Approach bar does not show. On the fold side the tranche is a standing Fold Tranche, at the price of the sale that made it. On the scrum side it is a pending Stack Tranche, at the price of the buy that opened it. Where several stand, the row reads the one whose MOTD + BBEx price comes first (`src/trading/zone_phase.py, in standing_reference`).
+
+Now: inside the zone, the words add what the read did, in short words: waiting, trade now, late turn, or the short name of the gate that holds it. At the band, Zone Travel reads 100%, and the words name trade now, or band pace while a large candle holds the trade. The mouse-over opens with the side and the full words, such as Scrum Zone Travel, held by Minimum Opposing Trade Distance, then gives each bar's percent. A figure of three digits draws one pixel smaller (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`).
+
+```python
+PHASE_MOTD: str = "MOTD + BBEx"
+PHASE_APPROACH: str = "Zone Approach"
+PHASE_TRAVEL: str = "Zone Travel"
+```
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard

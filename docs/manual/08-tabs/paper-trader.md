@@ -803,6 +803,11 @@ the state the selected bot's newest Paper tick acted on
 tick arms no Minimum Opposing Trade Distance and takes no late turn, so neither
 state draws there.
 
+Now: the Timing row names the phase in the strategy's terms, as Live's does,
+each phase with its own bar. A Paper tick arms no Minimum Opposing Trade
+Distance, so the row starts at Zone Approach, and reads the band and the price
+its zone test read (`src/trading/zone_phase.py, in state_zone_phase`).
+
 Three positions differ from Live by ruling, the ruling unit 7 of issue #117
 made for the Simulator. The corner Live gives `＋ Add Crypto Exchange` holds
 Import Live Fleet and Start Paper Run, each at Live's corner-button width. The

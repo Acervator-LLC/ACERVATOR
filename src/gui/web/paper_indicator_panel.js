@@ -435,17 +435,43 @@
   var TIMING_TEXT_PART = "indicator-timing-text";
   var TIMING_TRACK_PART = "indicator-timing-track";
   var TIMING_FILL_PART = "indicator-timing-fill";
-  var TIMING_GAP_PART = "indicator-timing-gap";
+  var TIMING_FIGURE_PART = "indicator-timing-figure";
+  var TIMING_BARS_PART = "indicator-timing-bars";
   var TIMING_GAUGE_PART = "indicator-timing-gauge";
+  var TIMING_BARS = "bars";
   var NO_SHRINK = 0;
   var NO_WRAP = "nowrap";
   var WRAP = "wrap";
   var ANYWHERE = "anywhere";
   var FULL_HEIGHT = "100%";
 
-  // The Timing row: timing_payload's words, then its gap bar and gap figure,
-  // under one tooltip, in the colour its state draws in. Where the part is
-  // narrower than all three, the bar and figure move under the words.
+  // One phase bar of the Timing row: its track, and its fill in its own colour.
+  function timingBar(row, bar, at) {
+    var trackProps = {
+      key: TIMING_TRACK_PART + at,
+      style: {
+        width: length(row.bar_width_px),
+        height: length(row.bar_height_px),
+        flexShrink: NO_SHRINK,
+        backgroundColor: text(row.track_color)
+      }
+    };
+    trackProps[PART_ATTR] = TIMING_TRACK_PART;
+    trackProps[ARIA_LABEL] = label(bar.accessible_name);
+    var fillProps = {
+      style: {
+        width: text(bar.fill_percent) + PERCENT,
+        height: FULL_HEIGHT,
+        backgroundColor: text(bar.color)
+      }
+    };
+    fillProps[PART_ATTR] = TIMING_FILL_PART;
+    return element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null));
+  }
+
+  // The Timing row: timing_payload's words, then one bar for each phase it
+  // shows and the phase figure, under one tooltip. Where the part is narrower
+  // than all three, the bars and figure move under the words.
   function TimingRow(props) {
     var row = objectField(props.model, TIMING);
     var rowProps = {
@@ -474,29 +500,20 @@
       }
     };
     wordsProps[PART_ATTR] = TIMING_TEXT_PART;
-    var trackProps = {
-      key: TIMING_TRACK_PART,
+    var barsProps = {
+      key: TIMING_BARS_PART,
+      style: { display: FLEX, gap: length(row.bar_gap_px), flexShrink: NO_SHRINK }
+    };
+    barsProps[PART_ATTR] = TIMING_BARS_PART;
+    var figureProps = {
+      key: TIMING_FIGURE_PART,
       style: {
-        width: length(row.bar_width_px),
-        height: length(row.bar_height_px),
         flexShrink: NO_SHRINK,
-        backgroundColor: text(row.track_color)
+        whiteSpace: NO_WRAP,
+        fontSize: length(row.figure_font_px)
       }
     };
-    trackProps[PART_ATTR] = TIMING_TRACK_PART;
-    var fillProps = {
-      style: {
-        width: text(row.fill_percent) + PERCENT,
-        height: FULL_HEIGHT,
-        backgroundColor: text(row.bar_color)
-      }
-    };
-    fillProps[PART_ATTR] = TIMING_FILL_PART;
-    var gapProps = {
-      key: TIMING_GAP_PART,
-      style: { flexShrink: NO_SHRINK, whiteSpace: NO_WRAP }
-    };
-    gapProps[PART_ATTR] = TIMING_GAP_PART;
+    figureProps[PART_ATTR] = TIMING_FIGURE_PART;
     var gaugeProps = {
       key: TIMING_GAUGE_PART,
       style: {
@@ -507,11 +524,14 @@
       }
     };
     gaugeProps[PART_ATTR] = TIMING_GAUGE_PART;
+    var bars = listField(row, TIMING_BARS).map(function (bar, at) {
+      return timingBar(row, bar, at);
+    });
     return element(DIV_TAG, rowProps, [
       element(SPAN_TAG, wordsProps, text(row[TEXT])),
       element(DIV_TAG, gaugeProps, [
-        element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null)),
-        element(SPAN_TAG, gapProps, text(row.gap_text))
+        element(DIV_TAG, barsProps, bars),
+        element(SPAN_TAG, figureProps, text(row.figure_text))
       ])
     ]);
   }
