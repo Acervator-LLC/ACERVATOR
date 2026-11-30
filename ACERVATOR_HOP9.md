@@ -461,6 +461,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   booked once, by the held-order read that the tick, the drift check, the
   start-up read and the boot handshake all run first
   (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
+  Row 16 is done as well. A fold from the tick pays the Fold Tranches its price
+  reaches, a scrum spends the Internal-mode Stack Tranches at or under its price,
+  and only Surplus grows the Target, under Max Target Growth %
+  (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
+  still grows by the gain on the units it pays back, because its size holds that
+  growth.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

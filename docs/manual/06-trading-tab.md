@@ -86,6 +86,10 @@ Now: a scrum fires the Target Delta, and so does a calibrating fold inside the z
 
 Now: a scrum fires the Target Delta, and so does every fold the gate chain arms. The fold buys the whole Target Delta once it is past the Scrumming Interval, whatever Fold Tranches are queued, and they stay queued unchanged. Only the Position Ceiling taper sizes it down (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
+**The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: the fold pays each queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
 Fold - To buy an amount for an investment position that allows it to return to its initial price level. This also drives Compounding Growth based on Local Volatility and is restricted by the Maximum Growth Per Cycle setting which has been set to a conservative 1% globally for Acervator’s live test and development run.
@@ -95,6 +99,19 @@ Now: each fold spends queued tranche dollars whose rebuy price the market has re
 **The first sentence of the Now line above is overtaken.** It is not edited and not removed.
 
 Now: a fold buys the whole Target Delta. Queued Fold Tranches neither hold it nor size it, and they stay queued unchanged, so a fold from the tick pays no Fold Tranche back and grows no Target (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
+**The words "and they stay queued unchanged, so a fold from the tick pays no Fold Tranche back and grows no Target" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: a fold from the tick spends the dollars of each queued Fold Tranche its price reaches, at its own fill price. What those dollars hold past the fold's cost and fee is Surplus, and only Surplus grows the Target, under Max Target Growth %. A fold that reaches no Fold Tranche grows no Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+
+`src/trading/scrumming/sizing.py, in gain_after_fees_usd`
+
+```python
+    fee = as_finite_float(buy_fee_pct)
+    if fee is None:
+        return 0.0
+    return max(0.0, dollars_usd - restore_cost_usd(units, price, fee))
+```
 
 Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
@@ -150,6 +167,8 @@ Now: a filled Stack rung takes its units off the bot's lots in the same booking 
 
 Now: each Stack rung records the size the venue rests after the market's size step, and books each piece of its fill once, when the venue first reports it. The holdings audit, the start-up read and the boot handshake book those pieces before they read the balance, and they adopt nothing while an order cannot be read (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
 
+Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first, by the units it sells. A Stack Tranche the sale spends in full reads filled. One it spends in part keeps its open units, and the next read cancels them where their fill would take the held units below the Target. An Order Book Stack Tranche fills on the venue, and the scrum sells around it (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
+
 Split Distance - This setting determines the spacing between tranches if Tranche Spread (not available yet) is being used.
 
 Now: Split Distance sets the percent gap between Stack tranches while Stack Mode is on, and no Tranche Spread row exists (`src/trading/stack_math.py, in ladder_offsets_pct`).
@@ -181,6 +200,10 @@ Now: a scrum needs this share of target as Target Delta, and after a fold this i
 **The clause above on a fold rebuy is overtaken for the live bot.** It is not edited and not removed.
 
 Now: a fold from the tick pays no Fold Tranche back, so Band Travel sets no live fold. A fold needs the Target Delta past this interval, and after a scrum the Minimum Opposing Trade Distance still holds it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
+
+**The words "a fold from the tick pays no Fold Tranche back, so Band Travel sets no live fold" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: a fold from the tick pays each queued Fold Tranche whose rebuy price, this interval plus the fee and Band Travel under its sale price, its price reaches. The interval and the Minimum Opposing Trade Distance still decide whether it fires (`src/trading/scrumming/sizing.py, in eligible_fold_tranches`).
 
 BB Tolerance - Determines the minimum distance of the Bollinger Band extent price action must be in order for a trade action to occur.
 
@@ -215,6 +238,10 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 }
 ```
 
+**The words "and the Stack Tranches stay queued" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+Now: the armed scrum spends the Internal-mode Stack Tranches at or under its price, as the Stack Mode lines say (`src/trading/stack_math.py, in sale_rung_spend`).
+
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
 BB Proximity Boost - Raises the bar for waiting inside the zone as price nears the band edge.
@@ -235,6 +262,8 @@ Target Balance - This is the intended starting and locked value for the investme
 
 Now: Target Balance is the starting value and the anchor; fold surplus grows the live target above it, and Apply Changes can move both (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`).
 
+Now: only Surplus grows the live Target. Surplus is the dollars of the Fold Tranches a fold reaches, less the fold's cost and fee at its own price. Surplus past the room that Max Target Growth % leaves in a cycle waits as standing surplus (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Tranche Fire spends its tranche's own dollars, so it leaves Surplus only when it fills under its order price by more than the fee. A Manual Fire buy still grows the Target by the gain on the units it pays back, because its order is sized to land on that growth (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+
 Max Entry Price - If the new bot does not detect the requisite amount (as dictated by Target Balance) of the Target Asset, this price threshold sets a limit at which it will attempt to perform the initiating Fold.
 
 Now: every fold, hedge and entry buy refuses above this price; sells and a bot row's Fire never read it, and 0 means no ceiling (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
@@ -250,6 +279,18 @@ Now: the distance adds the larger of this box and the highest fee the venue has 
 Max Target Growth % - This determines the maximum amount of growth the Target Balance can increase in a given Market Cycle with a cycle being a Fold / Scrum / Fold sequence. Essentially any Fold preceded by a Scrum will be allowed to Fold an amount of profit back in and, if Surplus remains after the Target Delta is re-zero’d, it can be used to increase Target Balance up to this hard limit for that cycle. This is the organic compounding mechanic.
 
 Now: a cycle ends at a plain scrum fill or at the opposite band extreme; this figure caps target growth and each fold order, and only a fold spends wire credits (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`).
+
+**The words "and each fold order" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: this figure caps only the Surplus that grows the Target in one cycle. A fold from the tick buys the whole Target Delta, and Surplus past the cap waits as standing surplus until the next growth in a cycle with room adds it (`src/trading/scrumming/sizing.py, in target_growth_applied`).
+
+`src/trading/scrumming/sizing.py, in target_growth_applied`
+
+```python
+    available = surplus + standing
+    applied = min(available, room)
+    return applied, max(0.0, available - applied)
+```
 
 Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this does not interfere with normal Target Delta re-zeroing and is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.
 
@@ -357,6 +398,10 @@ Now: at this share of Target Balance the bot reads ten times as often and Cartri
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
 
 Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
+
+**The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: that FOLD pays each queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
 
@@ -1221,6 +1266,10 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Unit lines under this group | Name the market's unit rule. A whole-unit market adds its minimum, interval and position notes. `src/gui/main_tabs/bot_wizard_surface.py, in unit_notes` |
 
 **The Scrum Fold Ratio row above is overtaken.** It is not edited and not removed. No screen offers the row now, and a sale's tranche keeps every unit it sold (`src/trading/scrumming/sizing.py, in fold_tranche_records`).
+
+**The words "and the size of each fold order" and "and stops folds" in the Max Target Growth % row above are overtaken.** They are not edited and not removed.
+
+Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle, and 0% freezes the Target. No fold reads it, so a fold still buys the whole Target Delta (`src/trading/scrumming/sizing.py, in target_growth_applied`).
 
 ### Advanced Scrumming rows
 

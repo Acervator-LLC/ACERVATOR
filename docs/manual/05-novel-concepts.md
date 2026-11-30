@@ -20,6 +20,8 @@ Now: a buy-back waits for this distance, wired or not, because a wire takes only
 
 Now: a buy-back waits for this distance, wired or not, because a wire takes only a share of what a sale leaves past buying its units back at this distance with the buy fee, and a tranche whose own dollars cannot restore its units at this distance waits until they can (`src/trading/scrumming/sizing.py, in sale_surplus_usd` and `tranche_rebuy_price`).
 
+Now: a fold spends the dollars of each queued Fold Tranche its price reaches, at its own price. What those dollars hold past the cost of the fold, fee included, is Surplus, and only Surplus grows the Target Balance, up to the Maximum Target Growth Per Cycle (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+
 The harvest-fold method itself was manually executed and tested on a multiple cryptocurrency pairs throughout 2023~2026 but it has always been the aspiration to automate it and have it executed at a high rate of frequency with the operating theory that this approach to investment, being a hybrid a HODL and active trading, creates frontline area of support for whatever markets in which it participates long term. It does this by maintaining and, utilizing as directed, all earned profits. It turns any user into an active participant and liquidity provider.
 
 After entering the space full time in 2017, I immediately began to parse and breakdown how price charts were being interpreted. This also allowed me to perform ever deeper introspections on my own response to how my mind was responding to the value of my portfolio fluctuating. I did myself absolutely no psychological favors in this pursuit but, as you will see, I had plenty of reasons to take this reckless approach. By this point, my undiagnosed and untreated military injuries had worn me down to the point where I realized I was running out of time to continue working as normal. I had, by then, been walking a torsioned pelvis for 17 years that had seized in place and, by 2020, would be causing enough pain to induce panic attacks. I could have joined the pill-mill club but I declined. In combination with the pain, the forced TA self-training, physical job, and broken marriage, I also assembled an entire GPU-based mining farm…alone. I had some business partners but their participation was basically nonexistent. The VA was providing no support and would not until 2022. The Navy and Pentagon had spit in my face by sending me PDBR paperwork that they had no intention of ever honoring no matter what I wrote down. My family more or less remained ignorant of all my turmoil while I kept the paychecks coming. So really the story of Acervator’s and Harvest-Fold is one of betrayal to a degree that allowed me to see through things more clearly than would otherwise have been possible. It has been invented out of necessity and it is my intuition that Acervator can become that necessary tool for other people as well.
@@ -334,6 +336,12 @@ Now: once the read clears, a bot under target buys the whole Target Delta as
 one FOLD whatever Fold Tranches are queued, when the Target Delta is past the
 Scrumming Interval and the read inside the lower zone reads price slipping. The
 Fold Tranches stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
+
+**The sentence "The Fold Tranches stay queued unchanged" in the Now line above is
+overtaken.** It is not edited and not removed.
+
+Now: that FOLD pays each queued Fold Tranche whose rebuy price its price reaches,
+and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
@@ -1398,6 +1406,8 @@ The Bot Swarm, which is how I presented the concept to Claude, is my version of 
 
 Now: only a fold spends wire credits, under the Maximum Target Growth Per Cycle, and a tranche whose own sale dollars are spent or sold ends and returns its credit to the pool for a later tranche (`src/trading/scrumming/wire_routing.py, in _return_wire_credits_to_pool`).
 
+Now: a fold from the tick spends the wire credits of each Fold Tranche it pays, in the same share as that tranche's dollars, so a credit counts in that fold's Surplus (`src/trading/scrumming/sizing.py, in settle_fold_plan`).
+
 In combination with the Market Inspector, the Bot Swarm can receive and deploy groups of pre-configured and pre-connected bot clusters that immediately begin participating in the market. This layer, along with future portfolio-level algorithms, will enable the fully automated and persistent execution of complex trading strategies from a single terminal window.
 
 **Functional.** The wire manager holds the topology and one ledger for each bot.
@@ -1476,6 +1486,8 @@ if units <= 0.0 or price <= 0.0:
     return 0.0
 return gain_after_fees_usd(proceeds, units, price, buy_fee_pct)
 ```
+
+Now: the share a wire takes is a share of the sale's surplus, not of Surplus. A sale's surplus prices the buy-back at the Minimum Opposing Trade Distance before any fold happens. Surplus is what a Fold Tranche still holds after a fold re-zeroes the Target Delta at its own price, and only Surplus grows the Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
 Now: a bot's wires together carry at most 100% of its surplus, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it stores the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A set saved past 100% before this check still loads, and each sale scales every share by 100 divided by the total, so the wires carry the whole surplus and no more (`src/trading/smart_wire.py, in scaled_wire_pct`).
 
@@ -1818,6 +1830,10 @@ a Stack Mode bot a plain scrum sale is the sale that can mark a row (`src/tradin
 
 Now: every fold from the tick is a calibrating fold. It buys the whole Target
 Delta while Fold Tranches are queued, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
+**The words "and it spends none of them" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: that fold pays each queued Fold Tranche whose rebuy price its price reaches, a marked one among them. A marked Fold Tranche it pays sends no units to a Shadow Tranche, because the fold buys only the Target Delta (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
 
 A self-destruct or an
 expiry close returns every row to the lots first, so that exit sells them
@@ -2314,6 +2330,22 @@ if floor_ref <= 0.0:
     return False
 try:
     floor = opposing_sale_price(floor_ref, self.opposing_trade_distance_pct())
+```
+
+**The two sentences of the Current reading above that begin "In Internal mode" and "It stays activated", and the code block under it, are overtaken.** They are not edited and not removed.
+
+Now: in Internal mode no rung is spent on its own, and no floor holds one back. Each settled piece of a scrum spends the pending rungs at or under its price, lowest price first, by the units it sells. The scrum's own gates decide whether it sells and how much (`src/trading/stack_math.py, in sale_rung_spend`).
+
+`src/trading/stack_math.py, in sale_rung_spend`
+
+```python
+    left = max(0.0, _record_float(units) or 0.0)
+    spend: list[tuple[dict, float]] = []
+    for rung in reached:
+        take = min(rung_open_units(rung), left)
+        spend.append((rung, take))
+        left -= take
+    return spend
 ```
 
 ### What this changes for a queue that is already aligned

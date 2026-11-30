@@ -504,6 +504,19 @@ Four methods carry the fold through, in this order.
 | `_plan_fold_consumption` | Builds the plan |
 | `_settle_fold_plan` | Books it |
 
+**The `_plan_fold_consumption` row in the table above is overtaken.** It is not
+edited and not removed.
+
+Now: a fold from the tick carries the fold through these four methods, in this
+order (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
+| Method | Step |
+| ------ | ---- |
+| `_fold_eligible_tranches` | Selects what may fold at the current price |
+| `_fold_discharge_order` | Fixes the order they discharge in |
+| `_reached_fold_plan` | Builds the plan from each tranche the fold's price reaches |
+| `_pay_reached_tranches` | Books the share of the plan the fill paid, through `_settle_fold_plan` |
+
 ### Merge, despawn, clear
 
 Three functions collapse or remove a tranche. No other code path does.
