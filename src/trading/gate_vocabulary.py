@@ -74,6 +74,9 @@ _BLOCKER_PREFIXES: tuple[tuple[str, str], ...] = (
     # ZoneTimingGate: the vote reads price going deeper into the zone.
     ("zone-timing", "TA"),
     ("zone_timing", "TA"),
+    # BandPaceGate: the band moves past its normal pace at a touch.
+    ("band-pace", "BB"),
+    ("band_pace", "BB"),
     ("CB-soft-trip", "CB"),
     ("CB-hard", "CB"),
     ("OTD-hyst", "OTD"),
@@ -259,6 +262,7 @@ FIRST_BUY_CANDLES_UNREAD = "initial-entry(candles-unread)"
 FIRST_BUY_BAND_UNREAD = "initial-entry(band-unread)"
 FIRST_BUY_DISTANCE = "initial-entry(distance)"
 FIRST_BUY_ZONE_TIMING = "initial-entry(zone-timing)"
+FIRST_BUY_BAND_PACE = "initial-entry(band-pace)"
 FIRST_BUY_GUARD_A = "initial-entry(guard-a)"
 FIRST_BUY_GUARD_B = "initial-entry(guard-b)"
 FIRST_BUY_POSITION_CEILING = "initial-entry(position-ceiling)"
@@ -285,6 +289,7 @@ FIRST_BUY_HOLD_WORDS: dict[str, str] = {
     FIRST_BUY_BAND_UNREAD: "the Bollinger Band is not formed yet",
     FIRST_BUY_DISTANCE: "price is not inside BB Tolerance of the lower band",
     FIRST_BUY_ZONE_TIMING: "zone timing reads price going deeper",
+    FIRST_BUY_BAND_PACE: "the lower band moves past its normal pace, a large candle",
     FIRST_BUY_GUARD_A: "the saved state holds units that no lot records",
     FIRST_BUY_GUARD_B: "the position is not empty",
     FIRST_BUY_POSITION_CEILING: "the buy would pass the Position Ceiling",

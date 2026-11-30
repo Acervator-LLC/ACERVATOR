@@ -200,6 +200,11 @@ Each slider runs 0.00 to 2.00 and sets how far that indicator's vote counts. Sav
 | An Extractor | The start figures. `src/trading/extractor_bot.py, in ExtractorBot.__init__` |
 | A Market Inspector scan | The start figures. `src/trading/ata_spm.py, in evaluate` |
 
+**The words "it waits only while zone timing reads price going deeper" in the
+first-entry row above are overtaken at the band itself.** They are not edited
+and not removed. At the first read where price sits at or past the live lower
+band, the first entry buys whatever the vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+
 [07-indicators.md](../07-indicators.md) holds the indicator formulae.
 
 ### Settings > Phantom Bots

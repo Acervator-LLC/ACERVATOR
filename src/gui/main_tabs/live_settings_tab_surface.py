@@ -853,17 +853,6 @@ CONTROL_SPECS = (
         "suffix": " %",
     },
     {
-        "name": "bb_bullseye_check",
-        "kind": CHECK,
-        "group": ADVANCED_GROUP,
-        "row_label": NO_ROW_LABEL,
-        "text": "BB Bullseye Check",
-        "field": "bb_bullseye_check",
-        "reading": BOOL_READING,
-        "default": None,
-        "no_default": True,
-    },
-    {
         "name": "tranche_despawn_days",
         "kind": SPIN,
         "group": ADVANCED_GROUP,
