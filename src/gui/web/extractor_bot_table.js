@@ -334,6 +334,13 @@
   var DISC_LETTER_SHARE = 0.45;
   var FIXED = "fixed";
   var FULL = "100%";
+  var AUTO = "auto";
+  // exchange_tab.js sets one width a column, and their sum, on the Live list's space.
+  var COLUMN_WIDTH_VAR = "--acervator-column-";
+  var COLUMNS_WIDTH_VAR = "--acervator-columns-width";
+  var CSS_VAR_OPEN = "var(";
+  var CSS_VAR_SPLIT = ", ";
+  var CSS_VAR_CLOSE = ")";
   var COLLAPSE = "collapse";
   var NOWRAP = "nowrap";
   var HIDDEN = "hidden";
@@ -498,6 +505,11 @@
     return owns(widths, name) ? widths[name] : undefined;
   }
 
+  // The CSS value `name` holds on an ancestor, else `fallback`.
+  function cssVariable(name, fallback) {
+    return CSS_VAR_OPEN + name + CSS_VAR_SPLIT + fallback + CSS_VAR_CLOSE;
+  }
+
   function buttonOf(row, column) {
     var bag = objectField(row, BUTTONS);
     var name = String(column);
@@ -521,9 +533,10 @@
     var column = props.column;
     var style = { whiteSpace: NOWRAP, overflow: HIDDEN, textOverflow: ELLIPSIS };
     var width = fixedWidthOf(model, column);
-    if (width !== undefined) {
-      style.width = length(width);
-    }
+    style.width = cssVariable(
+      COLUMN_WIDTH_VAR + String(column),
+      width === undefined ? AUTO : length(width)
+    );
     var headProps = {
       className: TABLE_CLASS,
       style: style,
@@ -685,7 +698,7 @@
     var columns = columnOrder(model);
     var style = styleOf(model[TABLE_STYLE_SHEET]);
     style.tableLayout = FIXED;
-    style.width = FULL;
+    style.width = cssVariable(COLUMNS_WIDTH_VAR, FULL);
     style.borderCollapse = COLLAPSE;
     var tableProps = { id: props.id, className: TABLE_CLASS, style: style };
     tableProps[PART_ATTR] = TABLE_PART;

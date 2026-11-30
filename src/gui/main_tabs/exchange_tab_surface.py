@@ -97,8 +97,31 @@ ADD_BOT_ACCENT = True
 #: The sheet ``add_button_style`` fills with one sector's ``CLASS_ACCENTS`` colour.
 ADD_BUTTON_STYLE_FORMAT = (
     "QPushButton {{ background-color: {fill}; color: {text}; border: none; "
-    "font-weight: bold; }} QPushButton:hover {{ color: {hover}; }}"
+    "font-weight: bold; padding-left: 0px; padding-right: 0px; }} "
+    "QPushButton:hover {{ color: {hover}; }}"
 )
+#: The main tab places, counted back from the vertical bar, the add buttons' block fills.
+ADD_BLOCK_PLACES = 2
+#: The pixels each add button keeps clear inside its tab place, at each side.
+ADD_CELL_INSET_PX = 1
+#: The bot list columns each command button spans.
+COMMAND_SPAN_COLUMNS = 2
+#: The Live lists' Qt frame sheet: no left padding, no left border, no left corner radius.
+LIVE_LIST_STYLE = (
+    "QTableWidget { padding-left: 0px; border-left: none; "
+    "border-top-left-radius: 0px; border-bottom-left-radius: 0px; }"
+)
+SCRUM_RIGHTS = "scrum_rights"
+EXTRACTOR_RIGHTS = "extractor_rights"
+COMMAND_RIGHTS = "command_rights"
+BLOCK_LEFT = "block_left"
+ADD_PLACES = "add_places"
+ADD_INSET = "add_inset"
+ADD_WIDTH = "add_width"
+ADD_LEFTS = "add_lefts"
+ADD_EXCHANGE_KEY = "exchange"
+ADD_BOT_KEY = "bot"
+ADD_FLEET_KEY = "fleet"
 BOT_WIZARD_MODULE = "bot_wizard"
 BOT_WIZARD_STRETCH = 1
 
@@ -458,6 +481,45 @@ def add_button_style(asset_class: Any) -> str:
         text=ds.SURFACE_0,
         hover=ds.TEXT_MAX,
     )
+
+
+def spans(rights: Any, left: Any) -> list:
+    """Each width from ``left`` to the first of ``rights``, then from each of ``rights`` to the next."""
+    widths = []
+    start = left
+    for right in rights:
+        widths.append(right - start)
+        start = right
+    return widths
+
+
+def venue_layout(edges: Any) -> dict:
+    """Where the Live venue page's lists, command buttons and add buttons end, in the pixels of the main tabs' ``edges``."""
+    from .bot_status_table_surface import COLUMN_COUNT as scrum_columns
+    from .extractor_bot_table_surface import COLUMN_COUNT as extractor_columns
+
+    held = list(edges or [])
+    commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
+    if len(held) < max(scrum_columns, commands, ADD_BLOCK_PLACES) + 1:
+        return {}
+    block = held[-1 - ADD_BLOCK_PLACES :]
+    places = [right - left for left, right in zip(block, block[1:])]
+    return {
+        SCRUM_RIGHTS: held[1 : scrum_columns + 1],
+        EXTRACTOR_RIGHTS: held[1 : extractor_columns + 1],
+        COMMAND_RIGHTS: held[
+            COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+        ],
+        BLOCK_LEFT: block[0],
+        ADD_PLACES: places,
+        ADD_INSET: ADD_CELL_INSET_PX,
+        ADD_WIDTH: min(places) - 2 * ADD_CELL_INSET_PX,
+        ADD_LEFTS: {
+            ADD_EXCHANGE_KEY: block[0] + ADD_CELL_INSET_PX,
+            ADD_BOT_KEY: block[1] + ADD_CELL_INSET_PX,
+            ADD_FLEET_KEY: block[0] + ADD_CELL_INSET_PX,
+        },
+    }
 
 
 def hit_rate_pct(hits: float, fetches: float) -> float:

@@ -33,9 +33,11 @@ body {
   display: none !important;
 }
 
+/* The bot lists and the command bar start at the page's left edge; each
+ * other row keeps 6px. */
 .acervator-exchange-tab[data-part="exchange-tab"] {
   gap: 6px;
-  padding: 6px;
+  padding: 6px 6px 6px 0;
 }
 
 [data-part="header-row"] {
@@ -117,12 +119,13 @@ button.acervator-exchange-tab:focus-visible {
   flex: none;
 }
 
-/* QTableWidget: each bot table sits on the raised ground with one edge. */
+/* QTableWidget: each bot table sits on the raised ground, open on its left side. */
 [data-part="scrum-table"],
 [data-part="extractor-table"] {
   background: var(--SURFACE_1, var(--btn-bg));
   border: 1px solid var(--OUTLINE, var(--border));
-  border-radius: 3px;
+  border-left: none;
+  border-radius: 0 3px 3px 0;
 }
 
 /* The grid around the rows bot_status_table.js and extractor_bot_table.js
@@ -251,4 +254,16 @@ button.acervator-exchange-tab:focus-visible {
 [data-part="bot-wizard-page"]::-webkit-scrollbar-thumb {
   background: var(--OUTLINE, var(--border));
   border-radius: 5px;
+}
+
+/* The rows that keep the page's 6px left margin. */
+[data-part="exchange-tab"] > [data-part="pool-stopped"],
+[data-part="exchange-tab"] > [data-part="access-wait"],
+[data-part="exchange-tab"] > [data-part="scrum-section"],
+[data-part="exchange-tab"] > [data-part="extractor-section"],
+[data-part="exchange-tab"] > [data-part="bot-wizard-page"],
+[data-part="header-row"] > [data-part="news-ticker"],
+[data-part="header-row"] > [data-part="header-stretch"],
+[data-part="header-row"] > [data-part="pull-rate"] {
+  margin-left: 6px;
 }

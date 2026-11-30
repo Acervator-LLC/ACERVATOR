@@ -11,24 +11,37 @@ from ..main_tabs.asset_class_surface import (
     normalise,
 )
 from ..main_tabs.exchange_tab_surface import (
+    ADD_BOT_KEY,
     ADD_BOT_LABEL,
     ADD_BOT_TOOLTIP,
+    ADD_CELL_INSET_PX,
+    ADD_EXCHANGE_KEY,
     ADD_EXCHANGE_LABEL,
+    ADD_FLEET_KEY,
     ADD_FLEET_LABEL,
     ADD_FLEET_TOOLTIP,
+    ADD_LEFTS,
+    ADD_WIDTH,
+    BLOCK_LEFT,
     COMMAND_BUTTONS,
+    COMMAND_RIGHTS,
     COMMAND_TOOLTIPS,
     DANGER_COMMAND_LABEL,
+    EXTRACTOR_RIGHTS,
     EXTRACTOR_TABLE_STRETCH,
     FLEET_COMMANDS,
+    LIVE_LIST_STYLE,
     POOL_STOPPED_TOOLTIP,
     PULL_RATE_TOOLTIP,
+    SCRUM_RIGHTS,
     SCRUM_TABLE_STRETCH,
     add_button_style,
     cleared_words,
     pool_stopped_words,
     pull_rate_text,
     shift_held_after_key,
+    spans,
+    venue_layout,
 )
 
 logger = logging.getLogger("acervator.gui")
@@ -37,13 +50,14 @@ try:
     from PySide6.QtWidgets import (
         QApplication,
         QHBoxLayout,
+        QHeaderView,
         QLabel,
         QPushButton,
         QSizePolicy,
         QVBoxLayout,
         QWidget,
     )
-    from PySide6.QtCore import QEvent, Qt, QTimer
+    from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 
     from .bot_status_table import BotStatusTable
     from .extractor_bot_table import ExtractorBotTable
@@ -82,12 +96,18 @@ if _HAS_QT:
             self._on_fleet_cmd = on_fleet_cmd
             self._on_bot_selected = on_bot_selected
             self._cmd_buttons: dict = {}
+            self._tab_edges: list = []
+            self._placed: tuple = ()
+            self._sides: tuple = ()
+            self._inset_rows: list = []
+            self._list_rows: list = []
 
             layout = QVBoxLayout(self)
 
             # Not displayed here; the QTabWidget tab label carries the name.
             self._exchange_name = exchange_name
             header = QHBoxLayout()
+            header.setContentsMargins(0, 0, 0, 0)
             # Hourly RSS refresh across 10 feeds, 15 s per headline.
             try:
                 from ..crypto_news_ticker import CryptoNewsTicker
@@ -99,7 +119,7 @@ if _HAS_QT:
                 logger.debug("news ticker failed to initialise: %s", _news_exc)
                 header.addStretch()
             add_sheet = add_button_style(self.asset_class)
-            self._add_exchange_btn = QPushButton(ADD_EXCHANGE_LABEL)
+            self._add_exchange_btn = QPushButton(ADD_EXCHANGE_LABEL, self)
             set_description(
                 self._add_exchange_btn, add_exchange_tooltip(self.asset_class)
             )
@@ -107,25 +127,19 @@ if _HAS_QT:
             self._add_exchange_btn.setStyleSheet(add_sheet)
             if on_add_exchange:
                 self._add_exchange_btn.clicked.connect(lambda: on_add_exchange())
-            header.addWidget(self._add_exchange_btn)
-            self._add_bot_btn = QPushButton(ADD_BOT_LABEL)
+            self._add_bot_btn = QPushButton(ADD_BOT_LABEL, self)
             set_description(self._add_bot_btn, ADD_BOT_TOOLTIP)
             self._add_bot_btn.setStyleSheet(add_sheet)
             if on_new_bot:
                 self._add_bot_btn.clicked.connect(lambda: on_new_bot(exchange_id))
-            header.addWidget(self._add_bot_btn)
-            self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
+            self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL, self)
             set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
             self._add_fleet_btn.setStyleSheet(add_sheet)
             if on_new_fleet:
                 self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
-            header.addWidget(self._add_fleet_btn)
-            pair_width = max(
-                self._add_bot_btn.sizeHint().width(),
-                self._add_fleet_btn.sizeHint().width(),
-            )
-            for pair_button in (self._add_bot_btn, self._add_fleet_btn):
-                pair_button.setMinimumWidth(pair_width)
+            button_height = self._add_exchange_btn.sizeHint().height()
+            header.addStrut(button_height)
+            self._header_row = header
             layout.addLayout(header)
 
             self._pull_rate_lbl = QLabel("Next data pull: — ")
@@ -136,7 +150,11 @@ if _HAS_QT:
             # a QLabel with no vertical flag paints its words at the box's top.
             self._pull_rate_lbl.setAlignment(Qt.AlignLeft)
             set_description(self._pull_rate_lbl, PULL_RATE_TOOLTIP)
-            layout.addWidget(self._pull_rate_lbl)
+            self._pool_row = QHBoxLayout()
+            self._pool_row.setContentsMargins(0, 0, 0, 0)
+            self._pool_row.addStrut(button_height)
+            self._pool_row.addWidget(self._pull_rate_lbl)
+            layout.addLayout(self._pool_row)
 
             self._pool_stopped_lbl = QLabel("")
             self._pool_stopped_lbl.setWordWrap(True)
@@ -153,7 +171,7 @@ if _HAS_QT:
             )
             set_description(self._pool_stopped_lbl, POOL_STOPPED_TOOLTIP)
             self._pool_stopped_lbl.setVisible(False)
-            layout.addWidget(self._pool_stopped_lbl)
+            layout.addLayout(self._inset_row(self._pool_stopped_lbl, self._inset_rows))
 
             from ..main_tabs.exchange_tab_surface import (
                 ACCESS_WAIT_STYLE,
@@ -166,7 +184,7 @@ if _HAS_QT:
             self._access_wait_lbl.setStyleSheet(ACCESS_WAIT_STYLE)
             set_description(self._access_wait_lbl, ACCESS_WAIT_TOOLTIP)
             self._access_wait_lbl.setVisible(False)
-            layout.addWidget(self._access_wait_lbl)
+            layout.addLayout(self._inset_row(self._access_wait_lbl, self._inset_rows))
 
             self._pull_rate_timer = QTimer(self)
             self._pull_rate_timer.setInterval(1000)
@@ -180,7 +198,7 @@ if _HAS_QT:
                 f"font-size: 11px; color: {ds.TEXT_MED}; "
                 "font-weight: bold; padding: 6px 2px 2px 2px;"
             )
-            layout.addWidget(self._scrum_label)
+            layout.addLayout(self._inset_row(self._scrum_label, self._inset_rows))
 
             # Qt clearSelection() leaves currentRow() set, so
             # setCurrentCell(-1, -1) is needed to drop the visual focus.
@@ -200,16 +218,23 @@ if _HAS_QT:
             self._bot_table = BotStatusTable(
                 on_bot_clicked=_scrum_clicked, on_fire_clicked=on_bot_fire
             )
-            layout.addWidget(self._bot_table, SCRUM_TABLE_STRETCH)
+            self._bot_table.setStyleSheet(LIVE_LIST_STYLE)
+            layout.addLayout(
+                self._inset_row(self._bot_table, self._list_rows), SCRUM_TABLE_STRETCH
+            )
 
             self._extractor_label = QLabel("Extractor Bots")
             self._extractor_label.setStyleSheet(
                 f"font-size: 11px; color: {ds.TEXT_MED}; "
                 "font-weight: bold; padding: 10px 2px 2px 2px;"
             )
-            layout.addWidget(self._extractor_label)
+            layout.addLayout(self._inset_row(self._extractor_label, self._inset_rows))
             self._extractor_table = ExtractorBotTable(on_bot_clicked=_extractor_clicked)
-            layout.addWidget(self._extractor_table, EXTRACTOR_TABLE_STRETCH)
+            self._extractor_table.setStyleSheet(LIVE_LIST_STYLE)
+            layout.addLayout(
+                self._inset_row(self._extractor_table, self._list_rows),
+                EXTRACTOR_TABLE_STRETCH,
+            )
 
             # blockSignals stops the sibling's clear from re-entering here.
             def _on_scrum_selection_changed():
@@ -241,18 +266,127 @@ if _HAS_QT:
             self._extractor_label.setVisible(False)
             self._extractor_table.setVisible(False)
 
-            cmd_bar = QHBoxLayout()
+            self._cmd_bar = QHBoxLayout()
+            self._cmd_bar.setContentsMargins(0, 0, 0, 0)
+            self._cmd_bar.setSpacing(0)
             for label, cmd in COMMAND_BUTTONS:
                 btn = QPushButton(label)
                 set_description(btn, COMMAND_TOOLTIPS[cmd])
                 if label == DANGER_COMMAND_LABEL:
                     btn.setProperty("danger", True)
                 btn.clicked.connect(lambda _checked, c=cmd: self._cmd(c))
-                cmd_bar.addWidget(btn)
+                self._cmd_bar.addWidget(btn)
                 self._cmd_buttons[cmd] = btn
-            layout.addLayout(cmd_bar)
+            layout.addLayout(self._cmd_bar)
             QApplication.instance().installEventFilter(self)
             QApplication.instance().aboutToQuit.connect(self.stop_feeds)
+
+        @staticmethod
+        def _inset_row(widget, rows: list) -> QHBoxLayout:
+            """A row holding ``widget``, kept in ``rows`` for ``_fit_sides`` to give its margins."""
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(widget)
+            rows.append(row)
+            return row
+
+        def _fit_sides(self) -> bool:
+            """Move the layout's side margins onto each row but the lists and ``_cmd_bar``, once seated in a parent."""
+            if self._sides:
+                return True
+            if self.parentWidget() is None:
+                return False
+            layout = self.layout()
+            side = layout.contentsMargins()
+            self._sides = (side.left(), side.right())
+            layout.setContentsMargins(0, side.top(), 0, side.bottom())
+            for row in self._inset_rows:
+                row.setContentsMargins(side.left(), 0, side.right(), 0)
+            for row in self._list_rows + [self._cmd_bar]:
+                row.setContentsMargins(0, 0, side.right(), 0)
+            return True
+
+        def set_tab_edges(self, edges) -> None:
+            """Hold ``edges``, the main tabs' window x edges, and run ``_place_to_edges``."""
+            self._tab_edges = list(edges or [])
+            self._place_to_edges()
+
+        def resizeEvent(self, event) -> None:
+            """Run ``_place_to_edges`` at the page's new size."""
+            super().resizeEvent(event)
+            self._place_to_edges()
+
+        def showEvent(self, event) -> None:
+            """Run ``_place_to_edges`` once the page is laid out on show."""
+            super().showEvent(event)
+            self._place_to_edges()
+
+        def _place_to_edges(self) -> None:
+            """Fit the lists, the command bar and the add buttons to ``venue_layout`` of ``_tab_edges``."""
+            if not self._fit_sides():
+                return
+            origin = self.mapTo(self.window(), QPoint(0, 0)).x()
+            held = (tuple(self._tab_edges), origin, self.width(), self.height())
+            if held == self._placed:
+                return
+            self._placed = held
+            plan = venue_layout(self._tab_edges)
+            adds = (self._add_exchange_btn, self._add_bot_btn, self._add_fleet_btn)
+            if not plan:
+                width = max(button.sizeHint().width() for button in adds)
+                place = width + 2 * ADD_CELL_INSET_PX
+                block = self.width() - self._sides[1] - 2 * place
+                self._place_add_buttons(
+                    {
+                        ADD_EXCHANGE_KEY: block + ADD_CELL_INSET_PX,
+                        ADD_BOT_KEY: block + place + ADD_CELL_INSET_PX,
+                        ADD_FLEET_KEY: block + ADD_CELL_INSET_PX,
+                    },
+                    width,
+                    block,
+                )
+                return
+            self._fix_columns(self._bot_table, plan[SCRUM_RIGHTS])
+            self._fix_columns(self._extractor_table, plan[EXTRACTOR_RIGHTS])
+            commands = plan[COMMAND_RIGHTS]
+            for button, width in zip(
+                self._cmd_buttons.values(), spans(commands, origin)
+            ):
+                button.setFixedWidth(max(1, int(width)))
+            self._cmd_bar.setContentsMargins(
+                0, 0, max(0, origin + self.width() - int(commands[-1])), 0
+            )
+            self._place_add_buttons(
+                {name: x - origin for name, x in plan[ADD_LEFTS].items()},
+                plan[ADD_WIDTH],
+                plan[BLOCK_LEFT] - origin,
+            )
+
+        def _fix_columns(self, table, rights) -> None:
+            """Give ``table``'s columns fixed widths ending on ``rights``, from its viewport's window x."""
+            left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
+            header = table.horizontalHeader()
+            widths = spans(rights, left)[: table.columnCount()]
+            for column, width in enumerate(widths):
+                header.setSectionResizeMode(column, QHeaderView.Fixed)
+                table.setColumnWidth(column, max(1, int(width)))
+
+        def _place_add_buttons(self, lefts: dict, width, block) -> None:
+            """Seat the add buttons ``width`` wide at ``lefts``, and end the feed's two rows at ``block``."""
+            room = max(0, self.width() - int(block))
+            self._header_row.setContentsMargins(self._sides[0], 0, room, 0)
+            self._pool_row.setContentsMargins(self._sides[0], 0, room, 0)
+            self.layout().activate()
+            height = self._add_exchange_btn.sizeHint().height()
+            top_row = self._header_row.geometry()
+            pool_row = self._pool_row.geometry()
+            for button, name, row in (
+                (self._add_exchange_btn, ADD_EXCHANGE_KEY, top_row),
+                (self._add_bot_btn, ADD_BOT_KEY, top_row),
+                (self._add_fleet_btn, ADD_FLEET_KEY, pool_row),
+            ):
+                top = row.y() + max(0, (row.height() - height) // 2)
+                button.setGeometry(int(lefts[name]), top, int(width), height)
 
         def highlight_bot(self, bot_id: str) -> str:
             """Put the Scrumming table's highlight on the Voting Panel's bot.
@@ -291,7 +425,7 @@ if _HAS_QT:
             super().closeEvent(event)
 
         def _update_pull_rate_label(self) -> None:
-            """Update the data-pull countdown under ``_add_bot_btn``.
+            """Update the data-pull countdown ``_pull_rate_lbl`` draws beside ``_add_fleet_btn``.
 
             Reads MarketDataPool.pull_rate_summary() and shows either
             the seconds until the next expected pull, or the coalesced-

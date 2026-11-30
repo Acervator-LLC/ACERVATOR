@@ -348,6 +348,12 @@
   var STRETCH_MODE = "Stretch";
   var FIXED_TABLE_LAYOUT = "fixed";
   var FULL_WIDTH = "100%";
+  // exchange_tab.js sets one width a column, and their sum, on the Live list's space.
+  var COLUMN_WIDTH_VAR = "--acervator-column-";
+  var COLUMNS_WIDTH_VAR = "--acervator-columns-width";
+  var CSS_VAR_OPEN = "var(";
+  var CSS_VAR_SPLIT = ", ";
+  var CSS_VAR_CLOSE = ")";
 
   // The CSS spelling of the wrap the surface asks a header label for.
   var WRAP_WHITE_SPACE = "normal";
@@ -595,6 +601,11 @@
     return owns(widths, name) ? widths[name] : undefined;
   }
 
+  // The CSS value `name` holds on an ancestor, else `fallback`.
+  function cssVariable(name, fallback) {
+    return CSS_VAR_OPEN + name + CSS_VAR_SPLIT + fallback + CSS_VAR_CLOSE;
+  }
+
   // -- the components --------------------------------------------------
 
   function element() {
@@ -672,9 +683,10 @@
     var sortable = Boolean(header[SORTABLE]);
     var style = {};
     var width = fixedWidthOf(model, column);
-    if (width !== undefined) {
-      style.width = length(width);
-    }
+    style.width = cssVariable(
+      COLUMN_WIDTH_VAR + String(column),
+      width === undefined ? AUTO_SIZE : length(width)
+    );
     style.verticalAlign = HEADER_VERTICAL_ALIGN;
     style.padding = length(model[HEADER_CELL_PAD_PX]);
     style.position = RELATIVE_POSITION;
@@ -955,7 +967,7 @@
       // The CSS spelling of the Qt stretch: every column takes its own
       // share of the table, and a label wraps rather than widen it.
       tableStyle.tableLayout = FIXED_TABLE_LAYOUT;
-      tableStyle.width = FULL_WIDTH;
+      tableStyle.width = cssVariable(COLUMNS_WIDTH_VAR, FULL_WIDTH);
     }
     var tableProps = {
       id: props.id,
