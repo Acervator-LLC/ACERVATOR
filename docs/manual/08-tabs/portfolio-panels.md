@@ -46,11 +46,31 @@ the two halves stay equal at every window wide enough to hold them.
 counters_half.setMinimumWidth(surface.slot_floor_w(surface.COUNTERS_SLOT))
 ```
 
+Overtaken, quoted whole: "Both halves carry one floor, `half_floor_w`, the wider
+of the money strip's whole amounts and the grey panel's segments with the square
+beside them."
+
+True today: the money strip's share of that floor also holds QUINT, one rule and
+40 pixels for its caption past the six columns. The two halves still stay equal
+at every window wide enough to hold them.
+
+`src/gui/main_tabs/header_strip_surface.py` — `spendable_floor_w`
+
+```python
+return spendable_natural_w() + SEGMENT_RULE_PX + QUINT_TEXT_FLOOR_W
+```
+
 Overtaken, quoted whole: "The first six divide the whole row between them, at
 three shares for the money strip and one for each card."
 
 True today: the money strip takes the left half of the row. Its columns span
 the width they held beside six separate cards, so the room right of AMMO is empty.
+
+Overtaken, quoted whole: "Its columns span the width they held beside six
+separate cards, so the room right of AMMO is empty."
+
+True today: the six columns keep that span, and QUINT sits in the room right of
+AMMO, drawn inactive with no balance.
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the number the React page sets on the same slot, and the surface serves
@@ -96,6 +116,14 @@ Read off the real row on the Qt build, with the machine's own fonts, at a
 1920 pixel window: the money strip 866, each card 144 or 145, the square 148.
 At 1400 the strip reads 668, a card 90 or 91, and the square 148.
 
+Overtaken, quoted whole: "`top_row_min_w` adds up the same `slot_floor_w`, so
+the narrowest window the budget names is the narrowest the row can draw at —
+1428 pixels under the machine's own font."
+
+True today: `slot_floor_w` answers `half_floor_w` for both halves, and that floor
+holds the QUINT caption. The narrowest window is 1468 pixels under the machine's
+own font.
+
 ## Left: the spendable columns
 
 Five labelled columns fill the left half, divided by thin vertical rules.
@@ -132,6 +160,21 @@ same six, and `spendable_profits.py, in SpendableProfitsWidget._setup_ui` builds
 one column per entry of that list in place of the typed four. The name REALISED
 is spelled in neither file. P/L carries the only profit and loss figure the strip
 draws, and it is the unrealised figure the exchange answers.
+
+Overtaken, quoted whole: "True today: the strip draws six columns and REALISED
+is not one of them." and "`spendable_profits_surface.py, in COLUMNS` declares the
+same six".
+
+True today: the strip draws seven columns, the six `KPI_COLUMNS` declares and
+then QUINT, and REALISED is still not one of them. The AMMO column holds two
+lines, BUYERS and SELLERS. Both builds draw one column per entry of the same
+list.
+
+`src/gui/main_tabs/spendable_profits_surface.py` — `COLUMNS`
+
+```python
+COLUMNS = header.STRIP_COLUMNS
+```
 
 One payload draws all five. A value the payload leaves out draws an em dash
 rather than a zero, which keeps "no reading" and "a reading of nothing" apart.
@@ -477,6 +520,22 @@ the field, and from then on the line draws its value through the mask.
                 # set_value renders through mask_or once the dot is attached.
                 line.attach_privacy_dot(model["field_id"])
                 self._stat_cards[key] = line
+```
+
+Overtaken, quoted whole: "Every field on the strip draws through a privacy dot."
+
+True today: every field but QUINT draws through a privacy dot. QUINT reads no
+balance, so it holds no dot and nothing to mask.
+
+`src/gui/widgets/spendable_profits.py` — `SpendableProfitsWidget._setup_ui`
+
+```python
+if column["field_id"]:
+    self._privacy_dots.append(
+        segment.attach_privacy_dot(
+            column["field_id"], on_toggle=self._on_privacy_toggle
+        )
+    )
 ```
 
 The registry behind those field ids is shared. Hide a field here and the same
