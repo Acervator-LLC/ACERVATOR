@@ -7,6 +7,10 @@ three series from there.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
+from typing import Any
+
 from .types import (
     SignalDirection,
     Signal,
@@ -25,6 +29,19 @@ _INTERIOR_GAP = (
     "MACD line has an interior gap; _ema must return a "
     "leading run of None and nothing else"
 )
+
+
+def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
+    """True where ``details`` holds a histogram turning toward zero: rising below it for ``at_low``, else falling above it."""
+    hist = details.get("histogram")
+    prev = details.get("prev_histogram")
+    if not (isinstance(hist, (int, float)) and isinstance(prev, (int, float))):
+        return False
+    if not (math.isfinite(hist) and math.isfinite(prev)):
+        return False
+    if at_low:
+        return hist < 0.0 and hist > prev
+    return hist > 0.0 and hist < prev
 
 
 class MACD:
@@ -211,6 +228,7 @@ class MACD:
                 "macd_line": curr_macd,
                 "signal_line": curr_signal,
                 "histogram": curr_hist,
+                "prev_histogram": prev_hist,
                 "crossover": crossover,
                 "divergence": divergence,
             },

@@ -524,6 +524,11 @@ class VotingEngine:
         )
 
 
+def collate(signals: Sequence[Signal]) -> VotingSummary:
+    """``VotingEngine._aggregate`` of ``signals`` with no timeframe, the tally ``vote_boost.read_zone`` reads."""
+    return VotingEngine._aggregate(list(signals), "")
+
+
 def two_indicator_ceiling(signals: Sequence[Signal]) -> float:
     """``VotingEngine._aggregate`` confidence when the two heaviest unabstained
     ``signals`` agree fully and the rest read nothing."""

@@ -418,6 +418,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
+  - Row 19: the builder makes each evidence chart outside pyplot and clears it
+    once written, in `tools/build_product_manual.py, in _save`, so a full build
+    peaks at 1,158 MB against 3,968 MB before.
 - **#433, novel concepts.** Concept 1, hunger and satiety, is built with a per-bot
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
@@ -512,6 +515,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   parts stack in one column, so after a fleet import in a 1024-pixel window
   the Bot selector and its arrows stay in view
   (`src/gui/web/indicator_panel.js, in headerColumns`).
+  Row 16 is built: an armed fold buys the whole Target Delta past the
+  Scrumming Interval, whatever Fold Tranches are queued, and they stay queued
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`);
+  an armed scrum sells the Target Delta and activated Stack Tranches stay
+  queued; an armed fold that sends no order writes a gate row naming why
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
+  and the zone timing reads the TA-IVP as an early reversal radar
+  (`src/trading/vote_boost.py, in radar_signals`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -601,7 +612,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
-  are not built; ZONE and CYCLES fill the two empty segments.
+  are built: ZONE counts the running Scrumming bots by zone state
+  (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
+  fills into scrum and buy cycles at each walk and each verified fill
+  (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
+  CYCLE TIME, and the grey panel never draws narrower than its captions need
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`), so
+  the narrowest window is 1428 pixels under the machine's own font.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

@@ -821,6 +821,10 @@ paragraph stands: `FOLD HOLD (Position Ceiling)` is bounded by a counter of its
 own, and `SCRUM SERVED BY STACK` and `HEDGE REBALANCE` each follow an action
 that happened once.
 
+Now: the tick no longer writes `SCRUM SERVED BY STACK`. An armed scrum sells
+the Target Delta, and activated Stack Tranches stay queued
+(`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+
 ### What each line keys on
 
 A refusal has one reason. A state line reports a reading that moves on every
