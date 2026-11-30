@@ -67,7 +67,7 @@ def stack_projected_accumulation(rung: dict, reading: ProjectionReading) -> Proj
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
     if str(rung.get(STATUS_KEY)) == STATUS_CANCELLED:
         return Projection(reason=PROJECTED_CANCELLED)
-    size = as_finite_float(rung.get(SIZE_KEY))
+    size = tranche_size(rung)
     if size is None or size <= 0.0:
         return Projection(reason=PROJECTED_NO_SIZE)
     sale = rung_sale_price(rung)
@@ -423,6 +423,42 @@ def as_finite_float(value) -> Optional[float]:
     return admitted(value)
 
 
+def tranche_size(record: dict) -> Optional[float]:
+    """``record``'s ``SIZE_KEY`` plus the ``joined_units`` of the open orders joined to it, None where its own is unreadable."""
+    from ...trading.stack_math import joined_units
+
+    size = as_finite_float(record.get(SIZE_KEY, 0))
+    return None if size is None else size + joined_units(record)
+
+
+def pending_size_reading(tranches: list) -> tuple[float, int]:
+    """The summed ``SIZE_KEY`` of each pending order ``order_records`` names across ``tranches``, and how many held no readable size."""
+    from ...trading.stack_math import order_records
+
+    total = 0.0
+    unreadable = 0
+    for order in (
+        one
+        for tranche in tranches
+        if isinstance(tranche, dict)
+        for one in order_records(tranche)
+        if one.get(STATUS_KEY) == STATUS_PENDING
+    ):
+        size = as_finite_float(order.get(SIZE_KEY, 0))
+        if size is None:
+            unreadable += 1
+        else:
+            total += size
+    return total, unreadable
+
+
+def droppable_count(tranches: list) -> int:
+    """How many of ``tranches`` ``holds_live_order`` does not read: the ones ``clear_stack_tranches`` discards."""
+    from ...trading.stack_math import holds_live_order
+
+    return sum(1 for row in tranches if not holds_live_order(row))
+
+
 def compose_event_alignment_row(tranches: list) -> tuple:
     """``(text, style)`` for the alignment row: the standing size against what
     the events that produced it acquired, red while the first exceeds the
@@ -442,7 +478,7 @@ def compose_event_alignment_row(tranches: list) -> tuple:
         if not isinstance(record, dict):
             unnamed += 1
             continue
-        size = as_finite_float(record.get(SIZE_KEY, 0))
+        size = tranche_size(record)
         event_id = str(record.get(EVENT_ID_KEY, "") or "")
         event_units = as_finite_float(record.get(EVENT_UNITS_KEY))
         if size is None or not event_id or event_units is None:
@@ -712,12 +748,8 @@ class StackTranchesTabModel:
         return getattr(getattr(self.bot, "config", None), "symbol", "")
 
     def _droppable_of(self, tranches: list) -> tuple:
-        live = [
-            row
-            for row in tranches
-            if row.get(STATUS_KEY) == STATUS_PENDING and row.get(ORDER_ID_KEY)
-        ]
-        return (len(tranches) - len(live), len(live))
+        droppable = droppable_count(tranches)
+        return (droppable, len(tranches) - droppable)
 
     def build(self, now_ts: float):
         """Fill every row, button and line the tab shows.
@@ -744,12 +776,10 @@ class StackTranchesTabModel:
         self.state.filled_count = len(filled)
         self.state.cancelled_count = len(cancelled)
 
-        for row in pending:
-            size = as_finite_float(row.get(SIZE_KEY, 0))
-            if size is None:
-                self.state.pending_size_unreadable += 1
-            else:
-                self.state.pending_size_total += size
+        (
+            self.state.pending_size_total,
+            self.state.pending_size_unreadable,
+        ) = pending_size_reading(tranches)
 
         self._record(STEP_SUMMARY)
         self._add_row(PENDING_ROW_LABEL, COUNT_FORMAT.format(count=len(pending)))
@@ -796,13 +826,7 @@ class StackTranchesTabModel:
             self._add_row(SHADOW_ROW_LABEL, shadow_text)
 
         self._record(STEP_BUTTONS)
-        self.state.droppable = len(
-            [
-                row
-                for row in tranches
-                if not (row.get(STATUS_KEY) == STATUS_PENDING and row.get(ORDER_ID_KEY))
-            ]
-        )
+        self.state.droppable = droppable_count(tranches)
         self.state.clear_button_text = (
             CLEAR_BUTTON_COUNTED_FORMAT.format(droppable=self.state.droppable)
             if self.state.droppable
@@ -881,7 +905,7 @@ class StackTranchesTabModel:
             if price is not None
             else PRICE_REFUSED_FORMAT.format(dash=NO_VALUE)
         )
-        size = as_finite_float(row.get(SIZE_KEY, 0))
+        size = tranche_size(row)
         size_text = (
             SIZE_FORMAT.format(value=size)
             if size is not None

@@ -2535,6 +2535,38 @@ def sales_past_target(
     return [sale for sale, units in zip(sales, admitted) if units < sale.units]
 
 
+def growth_within_target(
+    sales: Sequence[RestingSale],
+    price: float,
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> float:
+    """The most units a new sale at ``price`` may hold while ``sales_within_target`` admits it and every sale of ``sales`` it admits now, never below 0."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    room_units = math.inf
+    taken = 0.0
+    passed = False
+    for index in sorted(range(len(sales)), key=lambda one: sales[one].price):
+        sale = sales[index]
+        if not passed and sale.price > price:
+            room_units = units_above_target(
+                held_units - taken, target_usd, price, quote_to_usd
+            )
+            passed = True
+        if passed and admitted[index] > 0.0:
+            above = units_above_target(
+                held_units - taken, target_usd, sale.price, quote_to_usd
+            )
+            room_units = min(room_units, above - sale.units)
+        taken += admitted[index]
+    if not passed:
+        room_units = units_above_target(
+            held_units - taken, target_usd, price, quote_to_usd
+        )
+    return max(0.0, room_units)
+
+
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:
     """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
     from decimal import ROUND_CEILING
@@ -3237,6 +3269,16 @@ def open_left_by(record: dict, order: str) -> Optional[dict]:
     if closed_by is None or (order and closed_by == order):
         return held
     return None
+
+
+def tranche_stands(record: dict) -> bool:
+    """True where an order of ``order_records`` of ``record`` has ``rung_open_units`` left and no ``CANCEL_SENT_KEY``."""
+    from ..stack_math import order_records, rung_open_units
+
+    return any(
+        rung_open_units(one) > 0.0 and not one.get(CANCEL_SENT_KEY)
+        for one in order_records(record)
+    )
 
 
 def left_by_price(left: dict) -> float:

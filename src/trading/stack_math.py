@@ -408,6 +408,38 @@ def rung_open_units(record: dict) -> float:
     return max(0.0, size - max(0.0, filled))
 
 
+JOINED_ORDERS_KEY = "joined_orders"
+"""The open orders added at a Stack Tranche's price, each holding units of cycle profit it grew by."""
+
+
+def joined_orders(record: dict) -> list[dict]:
+    """`record`'s `JOINED_ORDERS_KEY` entries that are dicts, empty where it holds none."""
+    held = record.get(JOINED_ORDERS_KEY)
+    return (
+        [one for one in held if isinstance(one, dict)] if isinstance(held, list) else []
+    )
+
+
+def order_records(record: dict) -> list[dict]:
+    """`record` followed by its `joined_orders`."""
+    return [record, *joined_orders(record)]
+
+
+def holds_live_order(record: dict) -> bool:
+    """True where one of `order_records` of `record` reads pending and holds a `STACK_ORDER_ID_KEY`."""
+    return any(
+        rung_is_pending(one) and bool(one.get(STACK_ORDER_ID_KEY))
+        for one in order_records(record)
+    )
+
+
+def joined_units(record: dict) -> float:
+    """The readable `STACK_SIZE_KEY` of each of `record`'s `joined_orders`, summed."""
+    return math.fsum(
+        _record_float(one.get(STACK_SIZE_KEY)) or 0.0 for one in joined_orders(record)
+    )
+
+
 SAME_PRICE_REL = 1e-9
 """The share of a sale's price within which ``sale_rung_spend`` reads a rung's price as reached."""
 

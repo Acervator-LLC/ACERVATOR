@@ -2980,12 +2980,14 @@ class ExecutionEngineMixin:
                     ),
                 )
             return None
+        from ..stack_math import order_records
+
         _own_tranches = {
             str(t.get("order_id"))
-            for t in self._stack_tranches
-            if isinstance(t, dict)
-            and t.get("status") == "pending"
-            and t.get("order_id")
+            for rung in self._stack_tranches
+            if isinstance(rung, dict)
+            for t in order_records(rung)
+            if t.get("status") == "pending" and t.get("order_id")
         }
         try:
             _open_sells = [
