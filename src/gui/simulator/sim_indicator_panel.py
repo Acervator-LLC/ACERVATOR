@@ -635,7 +635,10 @@ if _HAS_QT:
             self._bot_label.setStyleSheet(ivp.BOT_LABEL_STYLE_SHEET)
             self._header.seat("selector", self._bot_label)
             self._bot_selector = WrappedComboBox(
-                ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+                ivp.SELECTOR_ACCESSIBLE_NAME,
+                ivp.HEADER_TEXT_FONT_PX,
+                self,
+                text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
             )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]

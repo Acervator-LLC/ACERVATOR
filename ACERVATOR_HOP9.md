@@ -295,6 +295,11 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#117, the Simulator Tab's living issue.** Row 43 is built: comment
+  7269346154 measures each decision a Back Test walk takes against the code
+  Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
+  and read that comment first (`gh issue view 117`, the Status column).
+
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
   describes a wire's share through the Scrum Fold Ratio and the growth cap's room,
@@ -497,7 +502,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/ata_gate_scan.py, in side_zone`). No code reads Detect
   Threshold, Fire Threshold or BB Midline Gate. Row 11 is not this unit. Rows 2
   to 6 stay readings over the retained gate record. Row 14 is built: the panel's
-  title reads TA-IVP at 11 pixels, and a Timing row beside it shows the zone
+  title reads TA-IVP, and a Timing row beside it shows the zone
   state the bot's last read acted on (`src/trading/vote_boost.py, in zone_state`).
   The Live tick, a new bot's first buy read, the Paper tick and the Simulator
   walk each store that state, and
@@ -522,7 +527,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   queued; an armed fold that sends no order writes a gate row naming why
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
   and the zone timing reads the TA-IVP as an early reversal radar
-  (`src/trading/vote_boost.py, in radar_signals`).
+  (`src/trading/vote_boost.py, in radar_signals`). Row 19 is built: the
+  title draws at 12 pixels, larger than the header's other text, and each Bot
+  selector entry sits centred in its field, in the closed selector and in the
+  open list, in both builds
+  (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
+  The React selector draws no browser arrow, as the Qt one draws none, and the
+  React Sim pane stops at 347 pixels, where its flip button and the title fit.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in

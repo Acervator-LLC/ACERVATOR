@@ -433,6 +433,7 @@
       style: {
         fontWeight: NORMAL,
         fontSize: length(head.title_font_px),
+        lineHeight: length(head.title_line_px),
         whiteSpace: NO_WRAP
       }
     };
@@ -580,7 +581,9 @@
   var FACE_BACKGROUND = "var(--SURFACE_INPUT, var(--bg))";
   var FACE_INSET_PX = 1;
   var FACE_ARROW_ROOM_PX = 18;
-  var FACE_TEXT_LEFT_PX = 4;
+  var FACE_TEXT_SIDE_PX = 2;
+  var LIST_ENTRY_SIDE_PX = 2;
+  var NO_APPEARANCE = "none";
   var ONE_LETTER = "2em";
 
   // The words the closed selector shows: the chosen bot's, else the first entry's.
@@ -602,10 +605,11 @@
   function BotSelector(props) {
     var model = props.model;
     var head = objectField(model, HEADER);
+    var placed = text(head.selector_text_alignment);
     var drawn = listField(model, SELECTOR).map(function (one, at) {
       return element(
         OPTION_TAG,
-        { key: String(at), value: text(one[VALUE]) },
+        { key: String(at), value: text(one[VALUE]), style: { textAlign: placed } },
         text(one[TEXT])
       );
     });
@@ -617,7 +621,10 @@
         gridArea: ONE_CELL,
         width: FULL_HEIGHT,
         minWidth: ZERO,
-        contain: INLINE_SIZE
+        contain: INLINE_SIZE,
+        appearance: NO_APPEARANCE,
+        paddingLeft: length(LIST_ENTRY_SIDE_PX),
+        minHeight: length(head.selector_min_height_px)
       }
     };
     selectProps[PART_ATTR] = SELECTOR_PART;
@@ -636,7 +643,9 @@
         pointerEvents: NO_POINTER,
         minWidth: ONE_LETTER,
         margin: [FACE_INSET_PX, FACE_ARROW_ROOM_PX, FACE_INSET_PX, FACE_INSET_PX].map(length).join(SPACE),
-        paddingLeft: length(FACE_TEXT_LEFT_PX),
+        paddingLeft: length(FACE_TEXT_SIDE_PX),
+        paddingRight: length(FACE_TEXT_SIDE_PX),
+        textAlign: placed,
         background: FACE_BACKGROUND,
         fontSize: length(head.text_font_px),
         whiteSpace: NORMAL,
