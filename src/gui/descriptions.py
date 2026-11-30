@@ -38,7 +38,6 @@ PHANTOM_LOCK_DESCRIPTION = "Candles a higher-timeframe lock lasts. Nothing creat
 SETTINGS_TAB_DESCRIPTIONS = {
     "aggressive": "ON: engine buys and sells fire as Immediate-Or-Cancel limit orders at taker fee. OFF: maker orders. Manual Fire unaffected.",
     "band_travel": "Secondary harvest trigger: % of BB band width price must travel since last fold. 0 disables.",
-    "bb_bullseye_check": "A band touch within 0.5%, or a wick within 0.2%, counts as BB proximity and arms the BB priority skew.",
     "bb_tol": "How close to a Bollinger Band, in percent of price, price must sit to count as at that band.",
     "proximity_boost": "In the zone, raises the bar for waiting up to this % as price nears the band edge.",
     "cartridge_smart_ceiling": "Highest cartridge threshold Smart calibration may reach. Applies only when Smart Cartridge is ON. Default 30%.",
@@ -104,7 +103,6 @@ BOT_WIZARD_DESCRIPTIONS = {
     "alt_list": "The alt pairs that trade against this pool's base. The Extractor auto-scans the top-N of them by 24h volume.",
     "band_travel_pct": "Secondary harvest trigger: % of BB band width price must travel since last fold. 0 disables.",
     "base": "The currency this bot trades the target against. Choosing one filters the target list.",
-    "bb_bullseye_check": "A band touch within 0.5%, or a wick within 0.2%, counts as BB proximity and arms the BB priority skew.",
     "bb_tolerance": "Bollinger Band proximity tolerance, in percent of price, for the Landing Strip and the band gate.",
     "proximity_boost": "In the zone, raises the bar for waiting up to this % as price nears the band edge.",
     "cartridge_smart_ceiling": "Highest cartridge threshold Smart calibration may reach. Applies only when Smart Cartridge is ON. Default 30%.",

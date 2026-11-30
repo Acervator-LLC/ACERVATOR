@@ -41,10 +41,6 @@ STRIP_ROOT_ID = "spendable-profits-root"
 
 ACCESSIBLE_NAME = "React Spendable Profits"
 
-#: The width the strip asks for. The page inside a ``QWebEngineView``
-#: reports none, so the header row would otherwise draw it at its floor.
-STRIP_WIDTH_PX = header.spendable_natural_w()
-
 #: The height the strip asks for, matching the Qt columns it replaces.
 STRIP_HEIGHT_PX = 72
 
@@ -172,8 +168,8 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._setup_ui()
 
         def sizeHint(self) -> "QSize":
-            """The room every KPI column needs, which the page cannot report."""
-            return QSize(STRIP_WIDTH_PX, STRIP_HEIGHT_PX)
+            """The money strip's least width, ``spendable_floor_w``, which the page cannot report."""
+            return QSize(header.spendable_floor_w(), STRIP_HEIGHT_PX)
 
         def _setup_ui(self) -> None:
             """Build the one web view the whole strip is drawn in."""
@@ -183,6 +179,7 @@ if _HAS_QT and _HAS_WEBENGINE:
                     column["field_id"], on_toggle=self._model.privacy_toggled
                 )
                 for column in surface.COLUMNS
+                if column["field_id"]
             }
             self._page_ready = False
             self.setAccessibleName(ACCESSIBLE_NAME)

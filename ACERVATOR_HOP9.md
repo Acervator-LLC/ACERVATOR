@@ -533,7 +533,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   queued; an armed fold that sends no order writes a gate row naming why
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
   and the zone timing reads the TA-IVP as an early reversal radar
-  (`src/trading/vote_boost.py, in radar_signals`). Row 19 is built: the
+  (`src/trading/vote_boost.py, in radar_signals`). Row 18 is built: inside the
+  zone, the first read where price sits at or past the live band on the Target
+  Delta's side re-zeroes the whole Target Delta in one trade, a fold at the
+  lower band and a scrum at the upper band, whatever the vote reads
+  (`src/trading/band_touch.py, in touch_read`). A band edge that moved since the
+  last read past 4.58 times its normal pace holds the fire, every other hold
+  stays, and BB Bullseye Check is retired
+  (`src/trading/container/config.py, in _DEPRECATED_KWARGS`). Row 19 is built: the
   title draws at 12 pixels, larger than the header's other text, and each Bot
   selector entry sits centred in its field, in the closed selector and in the
   open list, in both builds
@@ -567,6 +574,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Tolerance of the lower band the first buy waits only while zone timing reads
   price going deeper, and buys its Target Delta otherwise, through the zone read
   the tick uses (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._zone_read`).
+  At or past the live lower band it buys whatever the vote reads
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
   Inside the zone the first entry asks no three agreeing indicators of its own,
   by his #1440 ruling. Its wallet check counts the trading fee, and the holds
   that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).
@@ -638,8 +647,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   fills into scrum and buy cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
-  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`), so
-  the narrowest window is 1428 pixels under the machine's own font.
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
+  7 and 8 are built: the AMMO column shows BUYERS in red and SELLERS in green,
+  which add up to the AMMO total
+  (`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`), and an inactive
+  QUINT field with no balance and no dot sits right of it
+  (`src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN`), past a rule as
+  wide as its own glyph (`src/gui/main_tabs/header_strip_surface.py, in
+  quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
+  own font. With Paper or Sim in front both read a dash, because the strip
+  gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

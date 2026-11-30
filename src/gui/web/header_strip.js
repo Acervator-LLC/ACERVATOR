@@ -74,6 +74,7 @@
   var GRID_BORDER = "border_px";
   var GRID_INSET = "inset_px";
   var GRID_RULE = "rule_px";
+  var GRID_QUINT_RULE = "quint_rule_px";
   var GRID_GAP = "gap_px";
   var GRID_GROUP_SIDE = "group_side_px";
   var GRID_KPI_COLUMNS = "kpi_columns";
@@ -541,25 +542,34 @@
     return Math.max(gridNumber(grid, GRID_SPENDABLE_FLOOR), half);
   }
 
-  // kpiPlaces answers each money strip column's (left, right) and each
-  // rule's centre, in the strip's own pixels.
+  // kpiPlaces answers each money strip column's (left, right), each rule's
+  // centre and each rule's width, in the strip's own pixels: the KPI columns
+  // share the span, and the last column runs from the quint_rule_px width
+  // past them to the text edge.
   function kpiPlaces(panelWidth, grid) {
     var rowWidth = 2 * panelWidth + gridNumber(grid, GRID_GAP);
     var span = kpiSpan(rowWidth, grid);
     var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
     var inset = gridNumber(grid, GRID_INSET);
     var rule = gridNumber(grid, GRID_RULE);
+    var lastRule = gridNumber(grid, GRID_QUINT_RULE) || rule;
     var width = (span - 2 * inset - (count - 1) * rule) / count;
     var columns = [];
     var rules = [];
+    var ruleWidths = [];
     for (var at = 0; at < count; at++) {
       var left = inset + at * (width + rule);
       columns.push([left, left + width]);
       if (at > 0) {
         rules.push(left - rule / 2);
+        ruleWidths.push(rule);
       }
     }
-    return { columns: columns, rules: rules };
+    var past = columns[count - 1][1] + lastRule;
+    rules.push(past - lastRule / 2);
+    ruleWidths.push(lastRule);
+    columns.push([past, Math.max(panelWidth - inset, past)]);
+    return { columns: columns, rules: rules, ruleWidths: ruleWidths };
   }
 
   // counterAnchors answers each counter segment's place, as (left, right) in
@@ -752,7 +762,7 @@
     });
     ownParts(frame, SEGMENT_RULE_PART).forEach(function (rule, at) {
       var x = places.rules[at];
-      var width = gridNumber(grid, GRID_RULE);
+      var width = (places.ruleWidths && places.ruleWidths[at]) || gridNumber(grid, GRID_RULE);
       centreText(rule);
       placeAt(rule, x - width / 2 - border, 0, width, height - 2 * border);
     });
@@ -781,7 +791,8 @@
         centres: placed.columns.map(function (one) {
           return (one[0] + one[1]) / 2;
         }),
-        rules: placed.rules
+        rules: placed.rules,
+        ruleWidths: placed.ruleWidths
       };
     };
   }
@@ -1180,11 +1191,16 @@
         );
         return;
       }
-      var where = COLUMN_AT + String(column[KEY]);
-      checkAgainstDefault(where, column, TEXT, INITIAL_TEXT);
-      checkAgainstDefault(where, column, STYLE_SHEET, INITIAL_STYLE);
-      checkSheet(where, STYLE_SHEET, column[STYLE_SHEET]);
-      checkSheet(where, LABEL_STYLE, column[LABEL_STYLE]);
+      listField(column, LINES).forEach(function (line) {
+        if (!isPlainObject(line)) {
+          return;
+        }
+        var where = COLUMN_AT + String(line[KEY]);
+        checkAgainstDefault(where, line, TEXT, INITIAL_TEXT);
+        checkAgainstDefault(where, line, STYLE_SHEET, INITIAL_STYLE);
+        checkSheet(where, STYLE_SHEET, line[STYLE_SHEET]);
+        checkSheet(where, LABEL_STYLE, line[LABEL_STYLE]);
+      });
     });
   }
 

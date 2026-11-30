@@ -201,9 +201,6 @@ class BotConfig:
     scrum_read_timeframe_unserved: str = ""
     # % of BB band width price must travel since the last fold; 0 is off.
     band_travel_pct: int = 70
-    # A band touch inside 0.5%, or a wick inside 0.2%, reads as the band edge
-    # for the BB Proximity boost.
-    bb_bullseye_check: bool = True
     # A separate USD reserve for buying sharp drawdowns.
     hedge_rebalance_active: bool = True
     # Hedge reserve in USD; not taken from target_balance.
@@ -473,7 +470,6 @@ _BOT_CONFIG_SCRUMMING_ONLY_FIELDS: frozenset = frozenset(
         "scrum_read_timeframe",
         "scrum_read_timeframe_unserved",
         "band_travel_pct",
-        "bb_bullseye_check",
         "hedge_rebalance_active",
         "hedge_balance",
         "circuit_breaker_soft_pct",
@@ -542,6 +538,7 @@ _DEPRECATED_KWARGS: frozenset = frozenset(
         "scrum_fire_pct",
         "bb_midline_gate",
         "scrum_read_rate_min",
+        "bb_bullseye_check",
     }
 )
 

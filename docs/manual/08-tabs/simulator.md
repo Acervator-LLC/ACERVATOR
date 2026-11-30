@@ -174,7 +174,8 @@ The strip reads the fleet of the mode in force and repaints as [Live's strip](..
 | LOCKED | Each bot's units at its own price, else its stored position value, summed. A dash until cash or positions read above zero, as on Live. `src/simulator/fleet_source.py, in aggregate_stats`, `src/gui/main_tabs/header_strip_surface.py, in profits_payload` |
 | MATURE | A dash until a held record carries a venue stamp. `src/simulator/fleet_source.py, in aggregate_stats` |
 | EXCH | Venues seated on the Crypto layer. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.exchange_count` |
-| AMMO | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| QUINT | A dash with no dot, as on Live, until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | The fleet's sum of this year's dollars, and the sum of lifetime dollars while that reads zero. A walk writes lifetime dollars. `src/simulator/fleet_source.py, in aggregate_stats` |
 | ACCUMULATED | A dash. The sim fleet publishes no such figure. `src/gui/main_tabs/header_strip_surface.py, in COUNTER_CARDS` |
 | TRADES | The sum over the held records. `src/simulator/fleet_source.py, in aggregate_stats` |
@@ -276,6 +277,8 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 | Chunk size (USD), Artillery size (USD), Watch list top-N, Watch list refresh, Exit %. See [Extractor rows](../06-trading-tab.md#extractor-rows) | Stored, and no run walks an Extractor. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_bots` |
 
 **The Scrum Fold Ratio named in the Max Entry Price row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a walk's sale still queues all its proceeds for buy-back (`src/simulator/back_test.py, in apply_scrum`).
+
+**The BB Bullseye Check named in the Read Rate row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 A Portfolio Battery walk reads the same rows of a held bot. A bot it generates walks on built-in values, and a non-crypto bot walks 1d, 1w and 1M whatever its TA Timeframe (`src/simulator/portfolio_battery.py, in generated_bot`, `src/simulator/portfolio_battery.py, in bot_timeframes`).
 

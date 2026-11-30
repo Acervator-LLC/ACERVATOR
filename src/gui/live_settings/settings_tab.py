@@ -876,16 +876,6 @@ class SettingsTabMixin:
         )
         af.addRow("Band Travel:", self._band_travel)
 
-        self._bb_bullseye_check = QCheckBox("BB Bullseye Check")
-        self._bb_bullseye_check.setChecked(bool(cfg.bb_bullseye_check))
-        set_description(
-            self._bb_bullseye_check, SETTINGS_TAB_DESCRIPTIONS["bb_bullseye_check"]
-        )
-        self._bb_bullseye_check.toggled.connect(
-            lambda v: self._mark_changed("bb_bullseye_check", v)
-        )
-        af.addRow(self._bb_bullseye_check)
-
         from ...trading.bot_container import despawn_threshold_days
         from ..main_tabs.live_settings_tab_surface import DESPAWN_FIELD
 

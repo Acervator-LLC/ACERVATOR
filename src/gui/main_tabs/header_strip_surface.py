@@ -17,13 +17,7 @@ from ...trading.container.config import (
     as_finite_float,
     as_whole_count,
 )
-from ...trading.target_bands import (
-    TERRITORY_AT_TARGET,
-    TERRITORY_FOLD,
-    TERRITORY_SCRUM,
-    ammo_target,
-    fleet_ammo,
-)
+from ...trading.target_bands import ammo_target, fleet_ammo
 
 from .. import design_system as ds
 from ..color_alpha import css_colours, rgba
@@ -96,12 +90,14 @@ def timer_cell(last_s: Any, sector: Any, now_s: Any = None, seen_s: Any = None) 
 #: ``CASH_CURRENCIES`` as the SPENDABLE caption's hover text names them.
 CASH_CURRENCY_NAMES = " and ".join(CASH_CURRENCIES)
 
-#: How one ``KPI_COLUMNS`` cell is rendered, named per column so no cell is
+#: How one ``KPI_LINES`` cell is rendered, named per line so no cell is
 #: drawn from its position in the declaration.
 RENDER_SPENDABLE = "spendable"
 RENDER_MONEY = "money"
 RENDER_COUNT = "count"
-RENDER_AMMO = "ammo"
+RENDER_BUYERS = "buyers"
+RENDER_SELLERS = "sellers"
+RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
 
 #: What the central layout leaves either side of the top row.
@@ -249,13 +245,31 @@ def fitted_value_px(advance_at: Any, room_px: Any) -> int:
     return VALUE_FONT_MIN_PX
 
 
-KPI_LABEL_STYLE = f"color: {ds.CARD_METRIC_LABEL}; {LABEL_FONT}"
-SPENDABLE_LABEL_STYLE = f"color: {ds.PRIMARY}; {LABEL_FONT}"
-VALUE_STYLE_DEFAULT = f"color: {ds.TEXT_NEUTRAL}; {VALUE_FONT}"
-VALUE_STYLE_HIGHLIGHT = f"color: {ds.SUCCESS}; {VALUE_FONT}"
-VALUE_STYLE_NEGATIVE = f"color: {ds.ERROR}; {VALUE_FONT}"
-VALUE_STYLE_MUTED = f"color: {ds.CARD_METRIC_LABEL}; {VALUE_FONT}"
-SEPARATOR_STYLE = f"color: {ds.MAIN_SEPARATOR}; font-size: 24px; margin: 0 2px;"
+def caption_style(colour: Any) -> str:
+    """A caption's style sheet: ``colour`` with ``LABEL_FONT``."""
+    return f"color: {colour}; {LABEL_FONT}"
+
+
+def value_style(skin: Any) -> str:
+    """A figure's style sheet: its colour ``skin`` with ``VALUE_FONT``."""
+    return f"{skin} {VALUE_FONT}"
+
+
+#: Each money strip figure's colour alone, the skin a Qt figure draws in.
+VALUE_SKIN_DEFAULT = f"color: {ds.TEXT_NEUTRAL};"
+VALUE_SKIN_HIGHLIGHT = f"color: {ds.SUCCESS};"
+VALUE_SKIN_NEGATIVE = f"color: {ds.ERROR};"
+VALUE_SKIN_MUTED = f"color: {ds.CARD_METRIC_LABEL};"
+VALUE_SKIN_INACTIVE = f"color: {ds.TEXT_DISABLED};"
+
+#: The rule glyph's size, and the margin either side of it.
+SEPARATOR_FONT_PX = 24
+SEPARATOR_MARGIN_PX = 2
+
+SEPARATOR_STYLE = (
+    f"color: {ds.MAIN_SEPARATOR}; font-size: {SEPARATOR_FONT_PX}px; "
+    f"margin: 0 {SEPARATOR_MARGIN_PX}px;"
+)
 
 SEPARATOR = {"text": "|", "style_sheet": SEPARATOR_STYLE}
 
@@ -276,17 +290,45 @@ SPENDABLE_BY_EXCHANGE = "spendable_by_exchange"
 #: What ``exchange_cash_lines`` writes for an exchange whose balance is not read yet.
 SPENDABLE_UNREAD_TEXT = "no balance read yet"
 
-AMMO_LABEL = "AMMO"
-AMMO_TOOLTIP = (
-    "Every bot's Target Delta summed, in whole dollars. Green when more bots sit "
-    "above target, red when more sit below."
-)
 AMMO_UNKNOWN_TOOLTIP = (
     "This fleet reports no Target Delta total, so nothing is shown for it."
 )
 
 #: The Ammo total's own format: whole dollars, with a thousands mark.
 AMMO_FORMAT = ",.0f"
+
+AMMO_BUYERS_LABEL = "BUYERS"
+AMMO_SELLERS_LABEL = "SELLERS"
+BUYERS_TOOLTIP = (
+    "Dollars the bots below their Target are short, added together, "
+    "in whole dollars."
+)
+SELLERS_TOOLTIP = (
+    "Dollars the bots above their Target hold over it, added together, "
+    "in whole dollars."
+)
+NO_BUYERS_TOOLTIP = "No bot sits below its Target."
+NO_SELLERS_TOOLTIP = "No bot sits above its Target."
+
+#: The ``fleet_ammo`` keys BUYERS and SELLERS read, in one answer.
+AMMO_KEYS = (
+    "total_target_delta_usd",
+    "buyers_short_usd",
+    "sellers_over_usd",
+    "buyer_bots",
+    "seller_bots",
+)
+
+#: The payload keys ``profits_payload`` fills for the AMMO column's two lines.
+AMMO_READ_KEY = "ammo_read"
+AMMO_BUYERS_KEY = "ammo_buyers"
+AMMO_SELLERS_KEY = "ammo_sellers"
+
+QUINT_LABEL = "QUINT"
+QUINT_TOOLTIP = (
+    "The Quint balance. This field is inactive and reads no balance until "
+    "the Quint chain and its token are live."
+)
 
 #: The P/L card's format: the venue's unrealised figure, signed, to the cent.
 PNL_FORMAT = "+,.2f"
@@ -302,74 +344,122 @@ ACCUMULATED_TOOLTIP = (
     "together."
 )
 
+
+def kpi_line(spec: dict) -> dict:
+    """One ``KPI_LINES`` entry: ``spec`` from ``EMPTY_TEXT``, with the style sheets its two colours draw."""
+    return {
+        **spec,
+        "initial_text": EMPTY_TEXT,
+        "label_style": caption_style(spec["caption_colour"]),
+        "initial_style": value_style(spec["initial_skin"]),
+    }
+
+
+#: Every caption and figure the money strip draws, one entry each.
+KPI_LINES = tuple(
+    kpi_line(spec)
+    for spec in (
+        {
+            "key": "spendable",
+            "label": "SPENDABLE",
+            "caption_colour": ds.PRIMARY,
+            "label_tooltip": SPENDABLE_TOOLTIP,
+            "initial_skin": VALUE_SKIN_MUTED,
+            "source_key": "spendable",
+            "render": RENDER_SPENDABLE,
+        },
+        {
+            "key": "pnl",
+            "label": "P/L",
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": PNL_TOOLTIP,
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": "unrealised",
+            "render": RENDER_PNL,
+        },
+        {
+            "key": "locked",
+            "label": "LOCKED",
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": "",
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": "locked",
+            "render": RENDER_MONEY,
+        },
+        {
+            "key": "mature",
+            "label": "MATURE",
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": "",
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": "mature",
+            "render": RENDER_MONEY,
+        },
+        {
+            "key": "exchanges",
+            "label": "EXCH",
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": "",
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": "exchange_count",
+            "render": RENDER_COUNT,
+        },
+        {
+            "key": AMMO_BUYERS_KEY,
+            "label": AMMO_BUYERS_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": BUYERS_TOOLTIP,
+            "initial_skin": VALUE_SKIN_NEGATIVE,
+            "source_key": AMMO_BUYERS_KEY,
+            "render": RENDER_BUYERS,
+        },
+        {
+            "key": AMMO_SELLERS_KEY,
+            "label": AMMO_SELLERS_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": SELLERS_TOOLTIP,
+            "initial_skin": VALUE_SKIN_HIGHLIGHT,
+            "source_key": AMMO_SELLERS_KEY,
+            "render": RENDER_SELLERS,
+        },
+        {
+            "key": "quint",
+            "label": QUINT_LABEL,
+            "caption_colour": ds.TEXT_DISABLED,
+            "label_tooltip": QUINT_TOOLTIP,
+            "initial_skin": VALUE_SKIN_INACTIVE,
+            "source_key": "quint",
+            "render": RENDER_INACTIVE,
+        },
+    )
+)
+
+#: The columns ``kpi_span_w`` shares, left to right: each names its ``KPI_LINES`` and its dot's field.
 KPI_COLUMNS = (
+    {"key": "spendable", "field_id": "kpi.spendable", "lines": ("spendable",)},
+    {"key": "pnl", "field_id": "kpi.pnl", "lines": ("pnl",)},
+    {"key": "locked", "field_id": "kpi.locked", "lines": ("locked",)},
+    {"key": "mature", "field_id": "kpi.mature", "lines": ("mature",)},
+    {"key": "exchanges", "field_id": "kpi.exch", "lines": ("exchanges",)},
     {
-        "key": "spendable",
-        "label": "SPENDABLE",
-        "label_style": SPENDABLE_LABEL_STYLE,
-        "label_tooltip": SPENDABLE_TOOLTIP,
-        "field_id": "kpi.spendable",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_MUTED,
-        "source_key": "spendable",
-        "render": RENDER_SPENDABLE,
-    },
-    {
-        "key": "pnl",
-        "label": "P/L",
-        "label_style": KPI_LABEL_STYLE,
-        "label_tooltip": PNL_TOOLTIP,
-        "field_id": "kpi.pnl",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "source_key": "unrealised",
-        "render": RENDER_PNL,
-    },
-    {
-        "key": "locked",
-        "label": "LOCKED",
-        "label_style": KPI_LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.locked",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "source_key": "locked",
-        "render": RENDER_MONEY,
-    },
-    {
-        "key": "mature",
-        "label": "MATURE",
-        "label_style": KPI_LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.mature",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "source_key": "mature",
-        "render": RENDER_MONEY,
-    },
-    {
-        "key": "exchanges",
-        "label": "EXCH",
-        "label_style": KPI_LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.exch",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "source_key": "exchange_count",
-        "render": RENDER_COUNT,
-    },
-    {
-        "key": "total_ammo",
-        "label": AMMO_LABEL,
-        "label_style": KPI_LABEL_STYLE,
-        "label_tooltip": AMMO_TOOLTIP,
+        "key": "ammo",
         "field_id": "kpi.ammo",
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_MUTED,
-        "source_key": "total_ammo",
-        "render": RENDER_AMMO,
+        "lines": (AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
     },
 )
+
+#: The column right of AMMO: QUINT, drawn inactive, with no field and no dot.
+QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
+
+#: Every column the money strip draws, ``QUINT_COLUMN`` in the room past ``KPI_COLUMNS``.
+STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
+
+
+def strip_lines(column: dict) -> list:
+    """The ``KPI_LINES`` entries one ``STRIP_COLUMNS`` column draws, top to bottom."""
+    held = {line["key"]: line for line in KPI_LINES}
+    return [held[key] for key in column["lines"]]
+
 
 #: What the Qt card leaves either side of its caption and its amount, inside the
 #: ``PANEL_FRAME_INSET_PX`` its own frame already holds them off the border by.
@@ -716,10 +806,7 @@ PROFITS_SOURCE_KEYS = (
     "total_unrealized_exchange",
     "total_mature_exchange",
     "bots_with_fresh_exchange_data",
-    "total_target_delta_usd",
-    "bots_scrum_territory",
-    "bots_fold_territory",
-)
+) + AMMO_KEYS
 
 #: `get_aggregate_stats` counts the bots the venue has answered for. At zero
 #: neither exchange figure is a reading, so both columns stay absent.
@@ -882,13 +969,39 @@ def slot_min_w(slot: Any) -> int:
     return 0
 
 
+#: The room the QUINT caption needs at ``LABEL_FONT_PX`` and weight 600, measured in DejaVu Serif Bold.
+QUINT_TEXT_FLOOR_W = 40
+
+
+def quint_rule_px() -> int:
+    """The rule left of ``QUINT_COLUMN``: the ``SEPARATOR`` text's bounding width at ``SEPARATOR_FONT_PX`` in the application font, and ``SEPARATOR_MARGIN_PX`` either side.
+
+    ``SEGMENT_RULE_PX`` while no ``QApplication`` runs.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.instance() is None:
+        return SEGMENT_RULE_PX
+    from PySide6.QtGui import QFont, QFontMetrics
+
+    font = QFont(QApplication.font())
+    font.setPixelSize(SEPARATOR_FONT_PX)
+    text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
+    return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
+
+
+def spendable_floor_w() -> int:
+    """The money strip's least width: ``spendable_natural_w``, ``quint_rule_px`` and ``QUINT_TEXT_FLOOR_W``."""
+    return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
+
+
 def half_floor_w() -> int:
     """The floor both ``TOP_ROW_ORDER`` halves share, so they draw equal at every width.
 
-    The wider of ``spendable_natural_w`` and the ``COUNTERS_SLOT`` half's own
+    The wider of ``spendable_floor_w`` and the ``COUNTERS_SLOT`` half's own
     ``slot_min_w``.
     """
-    return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+    return max(spendable_floor_w(), slot_min_w(COUNTERS_SLOT))
 
 
 def slot_floor_w(slot: Any) -> int:
@@ -955,7 +1068,10 @@ def kpi_span_w(row_w: Any) -> float:
 
 
 def kpi_places(panel_w: Any) -> dict:
-    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre, in the strip's own pixels."""
+    """Each ``STRIP_COLUMNS`` column's (left, right), each rule's centre and each rule's width, in the strip's own pixels.
+
+    The ``KPI_COLUMNS`` share ``kpi_span_w``, and ``QUINT_COLUMN`` runs from ``quint_rule_px`` past them to the text edge.
+    """
     span = kpi_span_w(row_w_from(SPENDABLE_SLOT, panel_w))
     count = len(KPI_COLUMNS)
     rules = (count - 1) * SEGMENT_RULE_PX
@@ -963,9 +1079,15 @@ def kpi_places(panel_w: Any) -> dict:
     lefts = [
         PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)
     ]
+    columns = [(left, left + column_w) for left in lefts]
+    quint_rule = quint_rule_px()
+    quint_left = columns[-1][1] + quint_rule
+    columns.append((quint_left, max(float(panel_w) - PANEL_TEXT_INSET_PX, quint_left)))
     return {
-        "columns": [(left, left + column_w) for left in lefts],
-        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]],
+        "columns": columns,
+        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]]
+        + [quint_left - quint_rule / 2],
+        "rule_widths": [SEGMENT_RULE_PX] * (count - 1) + [quint_rule],
     }
 
 
@@ -1061,6 +1183,7 @@ def panel_grid() -> dict:
         "border_px": PANEL_FRAME_BORDER_PX,
         "inset_px": PANEL_TEXT_INSET_PX,
         "rule_px": SEGMENT_RULE_PX,
+        "quint_rule_px": quint_rule_px(),
         "rule_w_px": SPENDABLE_RULE_W_PX,
         "gap_px": TOP_ROW_SPACING_PX,
         "group_side_px": asset_class_surface.group_side_px(),
@@ -1168,63 +1291,60 @@ def pnl_text(value: Any) -> str:
     return f"{MONEY_PREFIX}{amount:{PNL_FORMAT}}"
 
 
-def ammo_total_text(value: Any) -> str:
-    """Render the fleet Ammo total in whole dollars, or the empty marker.
-
-    ``AMMO_FORMAT`` drops the decimal part and the magnitude carries no sign;
-    ``AMMO_LEAN_STYLES`` colours the cell by which territory holds more bots.
-    """
-    amount = money_amount(value)
-    if amount is None:
-        return EMPTY_TEXT
-    return f"{MONEY_PREFIX}{abs(round(amount)):{AMMO_FORMAT}}"
-
-
-def ammo_lean(above: Any, below: Any) -> str:
-    """Which territory holds more bots, counted in bots and not in dollars.
-
-    Answers ``TERRITORY_AT_TARGET`` where neither count is the larger, which
-    is the one case the Ammo column draws in the strip's neutral text.
-    """
-    try:
-        scrum, fold = int(above or 0), int(below or 0)
-    except (TypeError, ValueError):
-        return TERRITORY_AT_TARGET
-    if scrum > fold:
-        return TERRITORY_SCRUM
-    if fold > scrum:
-        return TERRITORY_FOLD
-    return TERRITORY_AT_TARGET
-
-
-#: The value skin each ``ammo_lean`` answer draws the Ammo total in.
-AMMO_LEAN_STYLES = {
-    TERRITORY_SCRUM: VALUE_STYLE_HIGHLIGHT,
-    TERRITORY_FOLD: VALUE_STYLE_NEGATIVE,
-    TERRITORY_AT_TARGET: VALUE_STYLE_DEFAULT,
-}
-
-
-def ammo_cell(value: Any, lean: Any) -> dict:
-    """The AMMO column's text, skin and tooltip for one total and one lean."""
-    text = ammo_total_text(value)
-    if text == EMPTY_TEXT:
-        return {
-            "text": mask_or(EMPTY_TEXT, "kpi.ammo"),
-            "style_sheet": VALUE_STYLE_MUTED,
-            "tooltip": AMMO_UNKNOWN_TOOLTIP,
-        }
+def skinned(text: Any, skin: Any, tooltip: Any) -> dict:
+    """One money strip cell: ``text`` in ``skin``, the ``value_style`` a page draws, and ``tooltip``."""
     return {
-        "text": mask_or(text, "kpi.ammo"),
-        "style_sheet": AMMO_LEAN_STYLES[ammo_lean_key(lean)],
-        "tooltip": "",
+        "text": text,
+        "skin": skin,
+        "style_sheet": value_style(skin),
+        "tooltip": tooltip,
     }
 
 
-def ammo_lean_key(lean: Any) -> str:
-    """One ``AMMO_LEAN_STYLES`` key, defaulting to ``TERRITORY_AT_TARGET``."""
-    name = str(lean or "")
-    return name if name in AMMO_LEAN_STYLES else TERRITORY_AT_TARGET
+#: Each AMMO line's skin, and the tooltip its dash carries while no bot sits on its side.
+AMMO_SIDES = {
+    RENDER_BUYERS: (VALUE_SKIN_NEGATIVE, NO_BUYERS_TOOLTIP),
+    RENDER_SELLERS: (VALUE_SKIN_HIGHLIGHT, NO_SELLERS_TOOLTIP),
+}
+
+
+def ammo_side_cell(kind: Any, value: Any, read: Any, field_id: Any) -> dict:
+    """One ``AMMO_SIDES`` line: its whole dollars, or the dash with its empty tooltip or ``AMMO_UNKNOWN_TOOLTIP``."""
+    skin, empty_tooltip = AMMO_SIDES[kind]
+    if not read:
+        return skinned(EMPTY_TEXT, skin, AMMO_UNKNOWN_TOOLTIP)
+    dollars = whole_count(value)
+    if dollars is None:
+        return skinned(EMPTY_TEXT, skin, empty_tooltip)
+    text = f"{MONEY_PREFIX}{dollars:{AMMO_FORMAT}}"
+    return skinned(mask_or(text, field_id), skin, "")
+
+
+def ammo_sides(held: Any) -> Optional[tuple]:
+    """BUYERS and SELLERS in whole dollars from one ``fleet_ammo`` answer: None for a side with no bot, or None with no answer.
+
+    Each side keeps its whole dollars, and the dollars left to reach ``round`` of the total go one each to the larger fraction first.
+    """
+    data = held if isinstance(held, dict) else {}
+    total = money_amount(data.get("total_target_delta_usd"))
+    short = money_amount(data.get("buyers_short_usd"))
+    over = money_amount(data.get("sellers_over_usd"))
+    buyers = whole_count(data.get("buyer_bots"))
+    sellers = whole_count(data.get("seller_bots"))
+    if None in (total, short, over, buyers, sellers):
+        return None
+    dollars = (abs(float(short)), abs(float(over)))
+    bots = (buyers, sellers)
+    shares = [int(usd) if count else 0 for usd, count in zip(dollars, bots)]
+    left = abs(round(float(total))) - sum(shares)
+    larger_first = sorted(
+        (at for at, count in enumerate(bots) if count),
+        key=lambda at: dollars[at] - shares[at],
+        reverse=True,
+    )
+    for at in larger_first[: max(left, 0)]:
+        shares[at] += 1
+    return tuple(share if count else None for share, count in zip(shares, bots))
 
 
 def is_masked(field_id: Any) -> bool:
@@ -1280,62 +1400,71 @@ def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
     A drawn amount's tooltip is ``exchange_cash_lines`` of ``by_exchange``.
     """
     if value is None:
-        return {
-            "text": mask_or(EMPTY_TEXT, "kpi.spendable"),
-            "style_sheet": VALUE_STYLE_MUTED,
-            "tooltip": SPENDABLE_UNKNOWN_TOOLTIP,
-        }
+        return skinned(
+            mask_or(EMPTY_TEXT, "kpi.spendable"),
+            VALUE_SKIN_MUTED,
+            SPENDABLE_UNKNOWN_TOOLTIP,
+        )
     amount = money_amount(value)
     if amount is None:
-        return {
-            "text": mask_or(EMPTY_TEXT, "kpi.spendable"),
-            "style_sheet": VALUE_STYLE_MUTED,
-            "tooltip": UNREADABLE_TOOLTIP,
-        }
-    style = VALUE_STYLE_HIGHLIGHT if amount >= 0 else VALUE_STYLE_NEGATIVE
-    return {
-        "text": mask_or(money_text(amount), "kpi.spendable"),
-        "style_sheet": style,
-        "tooltip": exchange_cash_lines(by_exchange),
-    }
+        return skinned(
+            mask_or(EMPTY_TEXT, "kpi.spendable"), VALUE_SKIN_MUTED, UNREADABLE_TOOLTIP
+        )
+    skin = VALUE_SKIN_HIGHLIGHT if amount >= 0 else VALUE_SKIN_NEGATIVE
+    return skinned(
+        mask_or(money_text(amount), "kpi.spendable"),
+        skin,
+        exchange_cash_lines(by_exchange),
+    )
 
 
-def kpi_cell(column: dict, profits: Optional[dict]) -> dict:
-    """One ``KPI_COLUMNS`` cell's text, skin and tooltip, by its own ``render``.
+def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
+    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``.
 
-    ``RENDER_AMMO`` reads ``ammo_lean`` for its colour, ``RENDER_SPENDABLE`` reads
-    ``SPENDABLE_BY_EXCHANGE`` for its tooltip, and every other renderer reads the
-    column's own ``source_key`` alone.
+    ``AMMO_SIDES`` lines read ``AMMO_READ_KEY`` beside their figure, and ``RENDER_INACTIVE`` reads nothing.
     """
     data = profits if isinstance(profits, dict) else {}
-    raw = data.get(column["source_key"])
-    kind = column["render"]
-    field_id = column["field_id"]
+    raw = data.get(line["source_key"])
+    kind = line["render"]
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
-    if kind == RENDER_AMMO:
-        return ammo_cell(raw, data.get("ammo_lean"))
+    if kind in AMMO_SIDES:
+        return ammo_side_cell(kind, raw, data.get(AMMO_READ_KEY), field_id)
+    if kind == RENDER_INACTIVE:
+        return skinned(EMPTY_TEXT, VALUE_SKIN_INACTIVE, QUINT_TOOLTIP)
     if kind == RENDER_PNL:
-        return {
-            "text": mask_or(pnl_text(raw), field_id),
-            "style_sheet": VALUE_STYLE_DEFAULT,
-            "tooltip": "",
-        }
+        return skinned(mask_or(pnl_text(raw), field_id), VALUE_SKIN_DEFAULT, "")
     text = exchange_count_text(raw) if kind == RENDER_COUNT else money_text(raw)
-    return {
-        "text": mask_or(text, field_id),
-        "style_sheet": VALUE_STYLE_DEFAULT,
-        "tooltip": "",
-    }
+    return skinned(mask_or(text, field_id), VALUE_SKIN_DEFAULT, "")
 
 
 def kpi_cells(profits: Optional[dict]) -> dict:
-    """Every KPI cell the spendable panel shows for one payload.
+    """Every ``KPI_LINES`` cell the money strip shows for one payload, each masked under its column's field.
 
-    Walked from ``KPI_COLUMNS``, so ``kpi_cell`` builds nothing for a column
-    the strip does not draw and every column it draws carries a cell.
+    Walked from ``STRIP_COLUMNS``, so every line the strip draws carries a cell.
     """
-    return {column["key"]: kpi_cell(column, profits) for column in KPI_COLUMNS}
+    return {
+        line["key"]: kpi_cell(line, column["field_id"], profits)
+        for column in STRIP_COLUMNS
+        for line in strip_lines(column)
+    }
+
+
+def strip_column_views(cells: dict) -> list:
+    """Each ``STRIP_COLUMNS`` column with its lines' ``cells``, and the dot its field carries or None."""
+    views = []
+    for column in STRIP_COLUMNS:
+        field_id = column["field_id"]
+        views.append(
+            {
+                **column,
+                "lines": [
+                    {**line, **cells[line["key"]]} for line in strip_lines(column)
+                ],
+                "dot": privacy_dot(field_id) if field_id else None,
+            }
+        )
+    return views
 
 
 def counter_amount(stats: Optional[dict], card: dict) -> Any:
@@ -1403,30 +1532,15 @@ def sector_ammo(statuses: Any, sector: Any = None) -> Optional[dict]:
     return fleet_ammo(readings)
 
 
-def ammo_figures(stats: Optional[dict], statuses: Any = None) -> tuple:
-    """The AMMO column's total and its lean as one pair, scoped to the active
-    sector by ``sector_ammo`` wherever ``statuses`` names the fleet's rows.
+def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[tuple]:
+    """BUYERS and SELLERS by ``ammo_sides``, over ``sector_ammo`` of ``statuses`` wherever it names the fleet's rows.
 
-    A caller naming no rows reads the fleet-wide figures through
-    ``aggregate_amount``, and a sector refused by ``sector_ammo`` carries
-    ``None`` as its total so ``ammo_cell`` draws the dash.
+    A caller naming no rows reads the ``AMMO_KEYS`` the fleet published, through ``aggregate_amount``.
     """
     if statuses is not None:
-        scoped = sector_ammo(statuses)
-        if scoped is None:
-            return (None, TERRITORY_AT_TARGET)
-        return (
-            scoped["total_target_delta_usd"],
-            ammo_lean(scoped["bots_scrum_territory"], scoped["bots_fold_territory"]),
-        )
+        return ammo_sides(sector_ammo(statuses))
     data = stats if isinstance(stats, dict) else {}
-    return (
-        money_amount(aggregate_amount(data, "total_target_delta_usd")),
-        ammo_lean(
-            aggregate_amount(data, "bots_scrum_territory"),
-            aggregate_amount(data, "bots_fold_territory"),
-        ),
-    )
+    return ammo_sides({key: aggregate_amount(data, key) for key in AMMO_KEYS})
 
 
 def profits_payload(
@@ -1444,7 +1558,7 @@ def profits_payload(
     wallet_cash = money_amount(cash_published)
     position_value = money_amount(locked_published)
     known = (wallet_cash or 0.0) > 0 or (position_value or 0.0) > 0
-    total_ammo, lean = ammo_figures(data, statuses)
+    sides = ammo_figures(data, statuses)
     return {
         "spendable": cash_published if known else None,
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
@@ -1452,8 +1566,9 @@ def profits_payload(
         "unrealised": unrealised_amount(data),
         "mature": exchange_amount(data, "total_mature_exchange"),
         "exchange_count": whole_count(exchange_count),
-        "total_ammo": total_ammo,
-        "ammo_lean": lean,
+        AMMO_READ_KEY: sides is not None,
+        AMMO_BUYERS_KEY: None if sides is None else sides[0],
+        AMMO_SELLERS_KEY: None if sides is None else sides[1],
     }
 
 
@@ -1548,14 +1663,7 @@ def build_view_model(
             "style_sheet": SPENDABLE_STYLE,
             "layout": SPENDABLE_LAYOUT,
             "separator": SEPARATOR,
-            "columns": [
-                {
-                    **column,
-                    **cells[column["key"]],
-                    "dot": privacy_dot(column["field_id"]),
-                }
-                for column in KPI_COLUMNS
-            ],
+            "columns": strip_column_views(cells),
         },
         "card_layout": CARD_LAYOUT,
         "card_label_row": CARD_LABEL_ROW,

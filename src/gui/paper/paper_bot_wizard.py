@@ -622,13 +622,6 @@ if _HAS_QT:
             )
             af.addRow("Band Travel:", self._band_travel_pct)
 
-            self._bb_bullseye_check = QCheckBox("BB Bullseye Check")
-            self._bb_bullseye_check.setChecked(True)
-            set_description(
-                self._bb_bullseye_check, BOT_WIZARD_DESCRIPTIONS["bb_bullseye_check"]
-            )
-            af.addRow(self._bb_bullseye_check)
-
             groups.addWidget(self._adv_group)
 
             self._hedge_group = QGroupBox("Hedge Rebalance")
@@ -998,7 +991,6 @@ if _HAS_QT:
                         self._scrum_read_tf.currentData() or ""
                     ),
                     "band_travel_pct": self._band_travel_pct.value(),
-                    "bb_bullseye_check": self._bb_bullseye_check.isChecked(),
                     "hedge_rebalance_active": self._hedge_rebalance.isChecked(),
                     "hedge_balance": self._hedge_amount.value(),
                     "circuit_breaker_soft_pct": self._cb_soft_pct.value(),

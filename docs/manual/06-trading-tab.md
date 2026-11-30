@@ -211,6 +211,22 @@ Now: BB Tolerance sets how close to a band, as a percent of price, price must si
 
 Now: inside that zone the vote sets when the bot trades, never whether. The bot waits while the vote reads price going deeper, and trades the size that re-zeroes the Target Delta once it reads price slipping out (`src/trading/vote_boost.py, in zone_timing`).
 
+**The words "The bot waits while the vote reads price going deeper" in the Now line above are overtaken at the band itself.** They are not edited and not removed.
+
+Now: inside the zone the bot also reads the live band. This is the panel's own Bollinger Bands over the candles the bot holds, with the read price as the close of the forming candle, so the touch adds no venue read. At the first read where price sits at or past that band on the Target Delta's side, the bot re-zeroes the whole Target Delta in one trade, whatever the vote reads. It is a fold at the lower band and a scrum at the upper band (`src/trading/band_touch.py, in touch_read`).
+
+Now: a band that moves faster than its normal pace marks a large candle, and the bot holds the fire until a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The fire holds while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace. That figure is the cut that best split large candles from ordinary ones over 317,291 stored 5-minute touch steps (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`).
+
+`src/trading/band_touch.py, in touch_side`
+
+```python
+if delta > 0 and price >= band.upper:
+    return SCRUM_SIDE
+if delta < 0 and price <= band.lower:
+    return FOLD_SIDE
+return ""
+```
+
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
@@ -241,6 +257,17 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 **The words "and the Stack Tranches stay queued" in the Now line above this block are overtaken.** They are not edited and not removed.
 
 Now: the armed scrum spends the Internal-mode Stack Tranches at or under its price, as the Stack Mode lines say (`src/trading/stack_math.py, in sale_rung_spend`).
+
+Now: at the band, the touch passes those gates and the zone timing too, and each of their lights reads overridden by band_touch. The band-pace gate holds the touch while the band moves past its normal pace. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold it. The bot's log names each hold in one line (`src/trading/gate_chain.py, in GateChain.releases`).
+
+`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`
+
+```python
+TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
+    side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
+    for side in ("scrum", "fold")
+}
+```
 
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
@@ -355,6 +382,19 @@ BB Bullseye Check - If current price and Bollinger Band thresholds are equal, th
 
 Now: a close within 0.5% of the band, or a wick within 0.2%, reads as the band edge for BB Proximity Boost, and no trade doubles (`src/trading/vote_boost.py, in band_touch`).
 
+**The BB Bullseye Check passage above is overtaken.** It is not edited and not removed.
+
+Now: BB Bullseye Check is retired, so no settings page or wizard draws it. A saved bot that still holds it loads as if it held none, because the key is dropped before the bot is built (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
+Now: the touch it named always counts. A close within 0.5% of the band, or a wick within 0.2%, reads as the band edge for BB Proximity Boost on every bot. Price at or past the live band fires one trade that re-zeroes the Target Delta, as the BB Tolerance lines above describe (`src/trading/vote_boost.py, in zone_side_boost`).
+
+`src/trading/container/config.py, in _DEPRECATED_KWARGS`
+
+```python
+"scrum_read_rate_min",
+"bb_bullseye_check",
+```
+
 Wire Inflow Stack - To be re-evaluated.
 
 Now: no Wire Inflow Stack row or config field exists; incoming wire dollars spread evenly over open fold tranches, or park until a sale opens one (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`).
@@ -362,6 +402,8 @@ Now: no Wire Inflow Stack row or config field exists; incoming wire dollars spre
 Hedge Rebalance Active - Determines if Current Price drifting below Initial Entry Price will have a limited amount of funds that can be used to keep re-zeroing the Target Delta at key bearish thresholds or areas of possible reversal.
 
 Now: while ticked, the reserve reads no entry price and buys from 1% under target, past the interval or with a tranche queued, with band position under 0.40 and no bullish vote, and a bot that has made no first buy waits for the band and its own vote first (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+
+**The words "waits for the band and its own vote first" in the Now line above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band clears whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 Hedge Balance - Sets a limit on the amount of additional liquidity a given bot is allowed to absorb when Current Price drifts below Initial Entry Price.
 
@@ -388,6 +430,8 @@ Now: the count falls by one each time the shared candles show a new newest candl
 Max Cartridge Size - This is the maximum amount of deviation allowed for the Target Delta. At this threshold the bot is actively and aggressively looking for a trade opportunity.
 
 Now: at this share of Target Balance the bot fires a market rebalance past the band and vote gates, unless the opposing distance holds it or no queued tranche qualifies, and it spends only dollars no other bot's queued buy-backs or wire credits hold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`); a bot that has made no first buy waits for the band and its own vote first (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_clears`). A cartridge with no dollars it may spend sends nothing and writes one refusal line, and the tick goes on to the fold gates, so a fold still spends its own tranche (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). The unfilled dollars of another bot's resting fold left the free balance, so they count once (`src/trading/container/aggregation.py, in FleetAggregationMixin._one_sibling_hold`). A bot the restore did not load still holds every queued buy-back and wire credit its saved record names on that venue and wallet, and a saved record that cannot be read lets nothing spend (`src/trading/container/aggregation.py, in saved_record_hold`). A fold's balance check and every venue call of its rebalance wait their turn in the venue's call queue, and a full queue does not refuse them; a balance the venue does not confirm still refuses the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_cartridge_fire`). The wallet balance it reads is newer than the last fill any bot has seen on that venue, on spot and contract markets alike: a send, a re-read that finds a fill and a booked resting fill each end the stored balance of every currency the trade moves (`src/trading/bot_container.py, in BotContainer._invalidate_symbol_balances`). A balance read still in flight at that moment is read again (`src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_balance`).
+
+**The words "a bot that has made no first buy waits for the band and its own vote first" in the Now line above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band clears whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 Now: each piece another bot's resting sale has sold holds its dollars from the moment the venue reports the fill, before that bot books it. A resting sale with nothing sold holds nothing, and a venue that does not answer lets nothing spend (`src/trading/container/aggregation.py, in FleetAggregationMixin.read_sibling_held_usd`).
 
@@ -619,7 +663,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO, which reads the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -628,7 +672,9 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | LOCKED | Dollar value of all positions: holdings times price times the quote's dollar rate, summed. A dash until cash or positions read above zero. `src/trading/container/aggregation.py, in FleetAggregationMixin._bot_position_usd` |
 | MATURE | Position value above three times cost, summed, once an exchange answers. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_bot_stats` |
 | EXCH | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
-| AMMO | Whole-dollar distance from target. Green when more bots sit above target, red when more sit below. `src/gui/main_tabs/header_strip_surface.py, in sector_ammo` |
+| BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
+| SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
+| QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
@@ -644,13 +690,72 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
 
-The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so the room right of AMMO stays empty.
+The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so QUINT sits in the room right of AMMO.
 
 `src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
 ```python
 TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
+```
+
+The AMMO column holds two figures, each under its caption, and each caption is its word alone. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
+
+`src/trading/target_bands.py, in fleet_ammo`
+
+```python
+delta = target_delta(position_value, target_usd)
+total_usd += abs(delta)
+if delta < 0:
+    short_usd -= delta
+    buyer_bots += 1
+elif delta > 0:
+    over_usd += delta
+    seller_bots += 1
+```
+
+Each side keeps its whole dollars. The dollars still needed to reach the rounded total go one at a time to the side with the larger part of a dollar left, so the two figures always add up to the total.
+
+`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`
+
+```python
+shares = [int(usd) if count else 0 for usd, count in zip(dollars, bots)]
+left = abs(round(float(total))) - sum(shares)
+larger_first = sorted(
+    (at for at, count in enumerate(bots) if count),
+    key=lambda at: dollars[at] - shares[at],
+    reverse=True,
+)
+for at in larger_first[: max(left, 0)]:
+    shares[at] += 1
+```
+
+QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live.
+
+`src/gui/main_tabs/header_strip_surface.py, in STRIP_COLUMNS`
+
+```python
+QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
+STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
+```
+
+The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
+
+`src/gui/main_tabs/header_strip_surface.py, in quint_rule_px`
+
+```python
+font = QFont(QApplication.font())
+font.setPixelSize(SEPARATOR_FONT_PX)
+text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
+return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
+```
+
+The money strip's least width holds the six columns, the rule left of QUINT and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1452 pixels under the machine's own font.
+
+`src/gui/main_tabs/header_strip_surface.py, in spendable_floor_w`
+
+```python
+return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
 The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
@@ -689,6 +794,16 @@ def panel_rows(height: Any) -> list:
         for at in range(PANEL_ROWS + 1)
     ]
     return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
+```
+
+The AMMO column's two pairs use rows 2 to 5, BUYERS above SELLERS, on the same seven rows as the grey panel's text. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
+
+`src/gui/main_tabs/header_strip_surface.py, in line_rows`
+
+```python
+held = max(0, min(int(count), TEXT_ROWS // 2))
+first = TEXT_ROWS // 2 - held
+return [(first + 2 * at, first + 2 * at + 1) for at in range(held)]
 ```
 
 Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked.
@@ -749,7 +864,13 @@ if units > FILL_DUST_UNITS:
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
 
-Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide, the narrowest window now: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
+Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
+
+Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197, at 1468 pixels wide and at 1452 pixels wide, the narrowest window now, over five fleets: bots on both sides of their Target, all below it, all above it, all at it, and none. With Live in front, BUYERS plus SELLERS equals the AMMO figure each fleet read before, a dash counting as no dollars. Over 20,000 seeded fleets, the two figures add up to the AMMO figure every time, where rounding each side on its own misses it on 2,705. With the privacy mask on, each figure reads four asterisks and a dash stays a dash. Every caption draws whole on one line, each caption and figure sits within 1 pixel of its row, and no other caption or figure moves. In Segoe UI the QUINT caption needs 32 pixels, and its column holds 75 at 1920 and 40 at 1452.
+
+Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 and at the narrowest window, with every figure at its widest: no caption, dot or rule in the money strip asks more room than it holds. In DejaVu Sans at 1484 pixels, each of SPENDABLE, P/L, LOCKED and MATURE shrinks its widest figure, $999,999.99 or $-999,999.99, to fit its 90 pixels, as the fit rule draws it, and no figure is cut.
+
+With Paper or Sim in front, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 
 ### The asset class group
 
@@ -1222,6 +1343,8 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 Now: the Timing row's vote, its confidence and its bar are the vote the zone timing read, with each indicator's early reversal reading counted for the turn. The voter columns, Net and Comp keep each indicator's own vote (`src/trading/vote_boost.py, in zone_state`).
 
+**The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held by band pace, as a later fold does, and the mouse-over reads the band moving past its normal pace, a large candle (`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard
@@ -1302,6 +1425,8 @@ Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle,
 | Band Travel (0 to 100%, 70%) | Widens the fold distance by this share of band width, and lifts trend hold after that much travel. 0 is off. Reads `band_travel_pct`. `src/trading/otd_math.py, in band_extension_pct` |
 | BB Bullseye Check (on) | Counts a band touch within 0.5%, or a wick within 0.2%, as the band edge for BB Proximity Boost. Reads `bb_bullseye_check`. `src/trading/vote_boost.py, in band_touch` |
 
+**The BB Bullseye Check row above is overtaken.** It is not edited and not removed. No screen offers the row now, a saved bot that holds the key loads without it, and the touch it named always counts (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
 ### Hedge Rebalance rows
 
 | Row | What it does and what it reads |
@@ -1320,6 +1445,8 @@ Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle,
 | Cartridge Boost (0 to 500%, 0%) | Inside the zone, raises the bar for waiting by up to this share as the Target Delta grows toward Max Cartridge Size, the whole share from there. Reads `cartridge_boost_pct`. `src/trading/vote_boost.py, in cartridge_scale` |
 | Smart Cartridge (off) | Replaces that percent with the Bollinger range, floored at the interval. Reads `max_cartridge_smart`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_smart_cartridge_pct` |
 | Smart Ceiling (1 to 100%, 30%) | Caps the Smart Cartridge figure. Reads `max_cartridge_smart_ceiling_pct`. `src/trading/container/config.py, in smart_cartridge_ceiling_pct` |
+
+**The words "until the band and its own vote clear" in the Max Cartridge Size row above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band buys whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 ### Risk Controls rows
 
@@ -1386,6 +1513,8 @@ Each group shows only for a market that needs it.
 A Preset is a named set of bot settings. It holds one value for every bot setting except the venue, the Base Currency, the target asset, Target Balance, Max Entry Price and Min Entry Price. It also names the market sector its bots trade in.
 
 Now: the store keeps each saved Preset by name in one file in the home folder, and a save under a name it already holds replaces that Preset (`src/trading/bot_presets.py, in PresetStore.save`). A value outside the span or list that a running bot's Settings tab offers, or a value of another kind, is refused, and the file is not written. A read of a name the file does not hold answers that no such Preset is saved. A file that is not a Preset file is never written over.
+
+Now: a Preset saved while it held a retired setting, such as BB Bullseye Check, reads without that setting, as a saved bot does (`src/trading/bot_presets.py, in preset_from_entry`).
 
 Now: Ekthelius's Prototyping Baseline is never saved. Each read counts the settings of the bots the app has loaded, and each setting takes the value most of them hold (`src/trading/bot_presets.py, in baseline_preset`). On a tie, the app's own default wins when it is one of the tied values, and otherwise the value of the bot loaded first wins. A setting no bot holds a value for takes the app's own default. A change made on a running bot's Settings tab shows at the next read.
 
