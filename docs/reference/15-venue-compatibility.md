@@ -11064,3 +11064,68 @@ Rows carrying no sector: 0 of 2029. The five numeric rules are the minimum
 amount, the minimum cost, the amount step, the price step and the money step,
 and every row of every sector carries all five with its order types. Session is
 absent on all 91 contract rows and on 19 of the 21 commodity rows.
+
+## 2026-11-30 - open-order reads share one call, on every venue
+
+Reads of one venue's open orders that wait at the same moment share one call to
+it. Reads for one market share that market's call on every venue. Reads for
+different markets share one call that names no market, where the venue's own
+documentation says that call answers every market. Each read takes its own
+market's orders from the answer. On Coinbase and OKX, whose ccxt call documents
+pages, that call reads up to 10 pages of 100 orders. Where an answer fills its
+pages, or holds a full page of one market, each read takes a call of its own.
+
+`src/exchange/ccxt_connector.py, in EVERY_MARKET_OPEN_ORDERS`
+
+```python
+EVERY_MARKET_OPEN_ORDERS: dict[str, OpenOrdersPage] = {
+    "coinbase": OpenOrdersPage(rows=100, paginate=True),
+    "kraken": OpenOrdersPage(),
+    "okx": OpenOrdersPage(rows=100, paginate=True),
+    "okxus": OpenOrdersPage(rows=100, paginate=True),
+    "gateio": OpenOrdersPage(rows=100, per_market=True),
+    "bitfinex": OpenOrdersPage(),
+    "gemini": OpenOrdersPage(),
+    "poloniex": OpenOrdersPage(rows=500),
+    "cryptocom": OpenOrdersPage(),
+}
+```
+
+### Each venue's open-orders call
+
+| Venue | One call answers every market | The page | Source |
+| --- | --- | --- | --- |
+| coinbase | "If omitted, orders for all products are returned." | 100, the page ccxt asks for | https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/orders/list-orders |
+| kraken | the call takes no pair: "Retrieve information about currently open orders." | "all open orders are returned unless `limit` is set" | https://docs.kraken.com/api-reference/account-data/get-open-orders |
+| okx, okxus | "Retrieve all incomplete orders under the current account." | "The maximum is `100`; The default is `100`" | https://app.okx.com/docs-v5/en/#order-book-trading-trade-get-order-list |
+| gateio | "Query the current order list of all trading pairs." | 100 for each pair | https://www.gate.com/docs/developers/apiv4/en/spot/ |
+| bitfinex | "Gets all the current user's active orders." | not stated | https://docs.bitfinex.com/reference/rest-auth-retrieve-orders |
+| gemini | "Get all active orders for your account." | not stated | https://developer.gemini.com/trading/rest-api/orders/list-active-orders |
+| poloniex | "Default is for all symbols if not specified." | "Default is 500. Max value is 2000." | https://api-docs.poloniex.com/spot/api/private/order |
+| cryptocom | instrument_name: "Omit for 'all'" | no page | https://exchange-docs.crypto.com/exchange/v1/rest-ws/index-insto-8556ea5c-4dbb-44d4-beb0-20a4d31f63a7.html |
+
+### The venues that keep one call a market
+
+On each of these venues, reads for one market still share that market's call.
+
+| Venue | Why its record holds no call for every market | Source |
+| --- | --- | --- |
+| binance | the call that names no market costs "80 when the symbol parameter is omitted", against 6 for one market | https://developers.binance.com/en/docs/catalog/core-trading-spot-trading/api/rest-api/account#get-open-orders |
+| huobi | the page says "This endpoint returns all open orders which have not been filled completely.", and its change log says "Both account-id and symbol are required." | https://huobiapi.github.io/docs/spot/v1/en/#get-all-open-orders |
+| bitstamp | "This API call is cached for 10 seconds.", so its answer can be older than one market's | https://www.bitstamp.net/api/ |
+| kucoin | symbol is "required: true" | https://www.kucoin.com/docs-new/rest/spot-trading/orders/get-open-orders |
+| bybit, bitget, mexc | the documentation does not say that one call answers every market | https://bybit-exchange.github.io/docs/v5/order/open-order |
+| robinhood, crypto | the published page builds in the browser and was not read | https://docs.robinhood.com/crypto/trading/ |
+
+### The broker wing shares its whole-book read
+
+A broker connector reads the whole book of open orders at each read, and the
+read narrows it to one market, so reads that wait at the same moment share one
+read with no change to the request.
+
+`src/stocks/broker_exchange.py, in BrokerExchange.get_open_orders`
+
+```python
+placed = await self._open_orders_call.ask(None, start)
+held = [exchange_order(one) for one in placed or []]
+```

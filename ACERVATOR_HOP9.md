@@ -407,6 +407,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A bot's fill walk runs each hour, and its open-order read keeps 300 s
   (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.FILL_WALK_REFRESH_SEC`).
   The kinds with no log line are counted in comment 7245544566.
+  Rows 76 and 77 are built for open orders: open-order reads that wait at the
+  same moment share one call, one naming no market on each venue whose
+  documentation says it answers every market, and one a market elsewhere
+  (`src/exchange/base.py, in SharedCall.ask`). The step-zero answers are comment
+  7293005554. Rows 80 and 81 carry fills and orders by id.
   Every row of the body is built.
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.
