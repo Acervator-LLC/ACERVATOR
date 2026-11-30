@@ -81,7 +81,7 @@ class StateRestoreMixin:
         except Exception as exc:
             logger.warning("save_all_state: smart wire export raised: %s", exc)
         # Ledger totals are separate from topology: export_wires carries
-        # only source, target and pct.
+        # only source, target, pct and maker.
         try:
             if self._smart_wire_mgr is not None and hasattr(
                 self._smart_wire_mgr, "export_ledgers"
@@ -121,6 +121,8 @@ class StateRestoreMixin:
             logger.warning(
                 "restore_smart_wires_from_state: ledger import raised: %s", exc
             )
+        from ..smart_wire import MAKER_KEY, read_maker
+
         # A wire with either endpoint missing from self._bots is not re-emitted.
         for w in wires:
             try:
@@ -131,7 +133,13 @@ class StateRestoreMixin:
                     continue
                 if src not in self._bots or tgt not in self._bots:
                     continue
-                self._bus.emit("wire.created", source_id=src, target_id=tgt, pct=pct)
+                self._bus.emit(
+                    "wire.created",
+                    source_id=src,
+                    target_id=tgt,
+                    pct=pct,
+                    maker=read_maker(w.get(MAKER_KEY)),
+                )
             except Exception as _wire_exc:
                 # One unreadable record must not stop the remaining links
                 # being drawn.

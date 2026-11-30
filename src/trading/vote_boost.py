@@ -421,3 +421,17 @@ def zone_state(
     return replace(
         read, state=ZONE_HELD, reason="", gap=gap, hold=named[0] if named else ""
     )
+
+
+#: The header row's ZONE count each ``ZoneState.state`` falls in; a trade that fires counts as trading now.
+ZONE_COUNTS: dict[str, str] = {
+    ZONE_TRADE_NOW: ZONE_TRADE_NOW,
+    ZONE_LATE_TURN: ZONE_TRADE_NOW,
+    ZONE_WAITING: ZONE_WAITING,
+    ZONE_HELD: ZONE_WAITING,
+}
+
+
+def zone_count(state: Any) -> str:
+    """The ``ZONE_COUNTS`` entry of ``state.state``, else ``ZONE_OUTSIDE``; None reads as ``ZoneState()`` does."""
+    return ZONE_COUNTS.get(str(getattr(state, "state", ZONE_OUTSIDE)), ZONE_OUTSIDE)

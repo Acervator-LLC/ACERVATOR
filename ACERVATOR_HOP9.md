@@ -295,6 +295,11 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#117, the Simulator Tab's living issue.** Row 43 is built: comment
+  7269346154 measures each decision a Back Test walk takes against the code
+  Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
+  and read that comment first (`gh issue view 117`, the Status column).
+
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
   describes a wire's share through the Scrum Fold Ratio and the growth cap's room,
@@ -418,6 +423,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
+  - Row 19: the builder makes each evidence chart outside pyplot and clears it
+    once written, in `tools/build_product_manual.py, in _save`, so a full build
+    peaks at 1,158 MB against 3,968 MB before.
 - **#433, novel concepts.** Concept 1, hunger and satiety, is built with a per-bot
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
@@ -574,7 +582,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each checked market through the wizard's checks, one market read of the venue
   and `_create_from_config`, names each refusal in the menu, and saves the fleet
   once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 6, 8 and 10 are built.** No
+- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 8 and 10 are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
@@ -582,13 +590,20 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`), and
   the eleven tabs share the width up to the vertical bar in both builds
   (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Each venue row reads
-  the news feed, "+Exchange" and "+Bot", both in the sector's colour
+  the news feed, "+Exchange" and "+Bot", in the sector's colour
   (`src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`); the feed holds
   two lines (`src/gui/crypto_news_ticker.py, in fitted_lines`), and Privacy Mode sits
   under the Market Sector buttons while Live is shown
-  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). Next is row 9, the
-  exchange tab arrows, then row 7. Do not work on PoA or the Quint Wallet beyond the
-  two tabs.
+  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). The bot list columns,
+  the five bot buttons and the add buttons line up with the main tabs' edges in both
+  builds: one column a tab, two columns a bot button, and "+Exchange", "+Bot" and
+  "+Fleet" in one width under the last two tabs, "+Fleet" under "+Exchange"
+  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Their two rows
+  split the news line's and the data pool line's rows, so neither row grows. Each
+  figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
+  in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
+  Next is row 9, the exchange tab arrows. Do not work on PoA or the Quint Wallet
+  beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square
@@ -602,7 +617,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
-  are not built; ZONE and CYCLES fill the two empty segments.
+  are built: ZONE counts the running Scrumming bots by zone state
+  (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
+  fills into scrum and buy cycles at each walk and each verified fill
+  (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
+  CYCLE TIME, and the grey panel never draws narrower than its captions need
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`), so
+  the narrowest window is 1428 pixels under the machine's own font.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
@@ -610,6 +631,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a dated contract's window comes off its record
   (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
   not built, so no bot sleeps yet.
+- **#1894, the Swarm tab. Row 1 is built.** Each wire records who made it, the
+  operator or Dynamic ReWire, and keeps it through a save, a restart and a fleet
+  import (`src/trading/smart_wire.py, in WireMakers`). The live, Paper and
+  Simulator wire managers refuse a Dynamic ReWire change or removal of an
+  operator wire, and every press of the operator makes an operator wire. Rows 2
+  to 4 are not built, so no control draws Dynamic ReWire and no pass runs.
 - The rest of the queue: read each body.
 
 ---

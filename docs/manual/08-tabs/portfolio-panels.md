@@ -78,8 +78,7 @@ strip 686, each card 217, the square 112."
 True today: both sites read `slot_floor_w`, which answers `slot_natural_w` for
 the money strip and `slot_min_w` for every other slot. `top_row_min_w` adds up
 the same `slot_floor_w`, so the narrowest window the budget names is the
-narrowest the row can draw at — 1384 pixels, which is what Qt reports for the
-real window.
+narrowest the row can draw at — 1428 pixels under the machine's own font.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
 
@@ -361,7 +360,8 @@ Overtaken, quoted whole: "Five cards close the row, and each one counts a single
 
 True today: one grey panel of six segments follows the money strip. The first
 segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
-next two segments are empty. Trades holds three lines: Trades Per Day, Total
+next two segments hold ZONE, with Trade Now, Waiting and Outside, and CYCLES,
+with Cycles Today, Total Cycles and Cycle Time. Trades holds three lines: Trades Per Day, Total
 Trades and Trading Timer. Bots and Errors each hold one line. Each
 caption sits on the row above its figure, and one privacy dot sits under each
 segment that shows figures. See
@@ -372,8 +372,8 @@ segment that shows figures. See
 ```python
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
-    {"key": "zone", "lines": ()},
-    {"key": "cycles", "lines": ()},
+    {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},

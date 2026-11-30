@@ -534,6 +534,10 @@ class BotContainer:
         """How many orders ``_order_first_fills`` holds whose first fill is at or after ``start_s``."""
         return sum(1 for at in self._order_first_fills().values() if at >= start_s)
 
+    def cycle_spans(self) -> tuple:
+        """Each scrum and buy cycle this bot closed; a bot that runs no exchange walk pairs none."""
+        return ()
+
     def _write_clock_figures(
         self, fill: SettledFill, order_id: str, filled: float, rests: bool
     ) -> None:
@@ -2246,12 +2250,17 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
     def _on_wire_created_mgr(self, event) -> None:
         """Register a drawn wire with ``SmartWireManager``, logging a
         refusal or an overwritten pct."""
+        from .smart_wire import MAKER_KEY, read_maker
+
         try:
             src = event.data.get("source_id", "")
             tgt = event.data.get("target_id", "")
             pct = event.data.get("pct", 0)
+            maker = read_maker(event.data.get(MAKER_KEY))
             if src and tgt:
-                res = self._smart_wire_mgr.register_wire(src, tgt, pct) or {}
+                res = (
+                    self._smart_wire_mgr.register_wire(src, tgt, pct, maker=maker) or {}
+                )
                 if not res.get("applied"):
                     logger.warning(
                         "BotManager wire.created: engine REFUSED %s -> %s "
@@ -2276,11 +2285,14 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
 
     def _on_wire_removed_mgr(self, event) -> None:
         """Unregister the wire named by the event."""
+        from .smart_wire import MAKER_KEY, read_maker
+
         try:
             src = event.data.get("source_id", "")
             tgt = event.data.get("target_id", "")
+            maker = read_maker(event.data.get(MAKER_KEY))
             if src and tgt:
-                self._smart_wire_mgr.unregister_wire(src, tgt)
+                self._smart_wire_mgr.unregister_wire(src, tgt, maker=maker)
         except Exception as exc:
             logger.warning("BotManager wire.removed handler raised: %s", exc)
 
