@@ -431,7 +431,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5 and 9 to 12 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5 and 9 to 13 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, and a buy that opens none writes one bot log
   line naming why
@@ -446,8 +446,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   No automatic sale takes a bot below its Target. One rule sizes every automatic
   sale, the order door refuses one past it, and each read cancels a resting
   Stack Tranche whose fill would cross it, lowest price first
-  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Manual
-  Fire, Self Destruct and the expiry close pass the door as before.
+  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Self
+  Destruct and the expiry close pass the door as before. A Manual Fire sale takes
+  only the units above the Target past the bot's open sale orders, and the door
+  refuses one that would cross it
+  (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
   (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
