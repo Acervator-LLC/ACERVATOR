@@ -66,8 +66,6 @@ _BLOCKER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("fold_ok_midline", "MID"),
     ("TA-not-bearish", "TA"),
     ("no-tranches-queued", "TRNQ"),
-    ("fold-tranches-gated", "TRNQ"),
-    ("fold-cycle-cap", "TRNQ"),
     ("position-ceiling", "CEIL"),
     ("HTF-bearish", "HTF"),
     # The exit TickPhaseMixin._first_buy_clears writes for a held fold.
@@ -269,11 +267,10 @@ FIRST_BUY_CLAIMS_UNREAD = "initial-entry(claims-unread)"
 FIRST_BUY_OVER_ALLOCATION = "initial-entry(over-allocation)"
 FIRST_BUY_WALLET_SHORT = "initial-entry(wallet-short)"
 
-#: The fold blockers ``TickPhaseMixin._tick_execute_fold`` records when the armed fold chain sends no order.
-FOLD_TRANCHES_GATED = "fold-tranches-gated"
-FOLD_CYCLE_CAP = "fold-cycle-cap"
+#: The fold blockers ``TickPhaseMixin._tick_fold_target_delta`` records when the armed fold chain sends no order.
+FOLD_UNDER_INTERVAL = "below_interval(fold)"
+FOLD_NO_DEFICIT = "fold-no-deficit"
 FOLD_AT_CEILING = "position-ceiling(fold-taper)"
-FOLD_BELOW_VENUE_MINIMUM = "fold-below-venue-minimum"
 FOLD_BUY_REFUSED = "fold-buy-refused"
 
 #: The words a bot's row and its Detail window name each first-buy hold by.

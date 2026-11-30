@@ -82,7 +82,9 @@ Target Delta - The amount by which a position value has drifted from the Target 
 
 Now: a scrum fires the Target Delta, and so does a calibrating fold inside the zone with no tranche queued; an ordinary fold fires its queued tranche dollars instead (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
 
-Now: a calibrating fold also buys inside the lower zone while Fold Tranches are queued, when none of them sits at its rebuy price and the Target Delta is past the Scrumming Interval. It buys only the part of the Target Delta that the queued Fold Tranches do not carry, and they stay queued (`src/trading/scrumming/sizing.py, in untranched_fold_usd`).
+**The Now line above is overtaken.** It is not edited and not removed.
+
+Now: a scrum fires the Target Delta, and so does every fold the gate chain arms. The fold buys the whole Target Delta once it is past the Scrumming Interval, whatever Fold Tranches are queued, and they stay queued unchanged. Only the Position Ceiling taper sizes it down (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
@@ -92,9 +94,9 @@ Now: each fold spends queued tranche dollars whose rebuy price the market has re
 
 **The first sentence of the Now line above is overtaken.** It is not edited and not removed.
 
-Now: a fold spends the queued Fold Tranche dollars whose rebuy price the market has reached. Where no queued Fold Tranche has reached it, the Target Delta sizes the fold, and the fold buys the part of it that the queued dollars do not carry (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
+Now: a fold buys the whole Target Delta. Queued Fold Tranches neither hold it nor size it, and they stay queued unchanged, so a fold from the tick pays no Fold Tranche back and grows no Target (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
-Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: fold-tranches-gated, fold-cycle-cap, position-ceiling(fold-taper), fold-below-venue-minimum or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
+Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
@@ -174,6 +176,10 @@ Opposing Trade Interval - Establishes the minimum travel distance required by pr
 
 Now: a scrum needs this share of target as Target Delta, and after a fold this interval plus the fee; a fold rebuy adds Band Travel, and the distance is at least two fees (`src/trading/scrumming/sizing.py, in eligible_fold_tranches`).
 
+**The clause above on a fold rebuy is overtaken for the live bot.** It is not edited and not removed.
+
+Now: a fold from the tick pays no Fold Tranche back, so Band Travel sets no live fold. A fold needs the Target Delta past this interval, and after a scrum the Minimum Opposing Trade Distance still holds it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
+
 BB Tolerance - Determines the minimum distance of the Bollinger Band extent price action must be in order for a trade action to occur.
 
 Now: BB Tolerance sets how close to a band, as a percent of price, price must sit to count as at that band. It counts only on the side the Target Delta points to, and it also sets the Landing Strip (`src/trading/indicators/bb_proximity.py, in band_zone`).
@@ -183,6 +189,10 @@ Now: inside that zone the vote sets when the bot trades, never whether. The bot 
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
+
+**The words "a queued tranche's rebuy price" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: a queued Fold Tranche's rebuy price holds no fold, and an activated Stack Tranche no longer sells in place of a scrum: an armed scrum sells the Target Delta, and the Stack Tranches stay queued (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
 
 `src/trading/gate_chain.py, in ZONE_RELEASED_GATES`
 
@@ -344,7 +354,7 @@ Now: at this share of Target Balance the bot reads ten times as often and Cartri
 
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
 
-Now: with Fold Tranches queued and none at its rebuy price, a slipping read past the Scrumming Interval buys the part of the Target Delta that the queued Fold Tranches do not carry, and they stay queued (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
 

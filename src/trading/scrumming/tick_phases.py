@@ -2146,8 +2146,6 @@ class TickPhaseMixin:
             if not tranche_short_at_fill(one, distance, _ask)
         ]
         _repeated = repeated_fold_decision(_eligible, self._unanswered_sends(SIDE_BUY))
-        _priced = bool(_eligible)
-        _at_ceiling = False
         try:
             self._bus.emit(
                 "bot.log",
@@ -2241,7 +2239,6 @@ class TickPhaseMixin:
                     ),
                 )
                 _eligible = []
-                _at_ceiling = True
 
         if _eligible:
             _fusd = sum(t["usd"] for t in _eligible)
@@ -2367,38 +2364,9 @@ class TickPhaseMixin:
                             f"tick."
                         ),
                     )
-                from ..gate_vocabulary import FOLD_BELOW_VENUE_MINIMUM, FOLD_BUY_REFUSED
-
-                self._record_fold_hold(
-                    FOLD_BELOW_VENUE_MINIMUM
-                    if _fold_skipped_below_min
-                    else FOLD_BUY_REFUSED
-                )
                 return True
 
         else:
-            from ..gate_vocabulary import (
-                FOLD_AT_CEILING,
-                FOLD_CYCLE_CAP,
-                FOLD_TRANCHES_GATED,
-            )
-            from .sizing import (
-                delta_below_interval,
-                scrumming_interval_usd,
-                untranched_fold_usd,
-            )
-
-            _remainder = untranched_fold_usd(
-                delta, self._fold_tranches, float(self._quote_to_usd or 1.0)
-            )
-            _past_interval = not delta_below_interval(
-                delta,
-                scrumming_interval_usd(self._target_balance, distance.interval_pct),
-            )
-            if not (_priced or _at_ceiling) and _remainder > 0.0 and _past_interval:
-                return await self._tick_calibrating_fold(
-                    ticker, summary, delta, buy_usd=_remainder
-                )
             _min_ref = min(t["ref"] for t in self._fold_tranches)
             _min_ibp = min(
                 t.get("initial_buy_price", t["ref"]) for t in self._fold_tranches
@@ -2417,13 +2385,53 @@ class TickPhaseMixin:
                 f"Lowest sell reference ${_min_ref:.8f}, lowest buy "
                 f"price ${_min_ibp:.8f}.",
             )
-            if _at_ceiling:
-                self._record_fold_hold(FOLD_AT_CEILING)
-            elif _priced:
-                self._record_fold_hold(FOLD_CYCLE_CAP)
-            else:
-                self._record_fold_hold(FOLD_TRANCHES_GATED)
         return False
+
+    async def _tick_fold_target_delta(
+        self,
+        ticker: Any,
+        summary: Any,
+        delta: float,
+        distance: DistanceSettings,
+        chain_result: Any,
+    ) -> bool:
+        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, leaving queued Fold Tranches unchanged; True stops the tick."""
+        from ..gate_vocabulary import (
+            FOLD_AT_CEILING,
+            FOLD_NO_DEFICIT,
+            FOLD_UNDER_INTERVAL,
+        )
+        from .sizing import delta_below_interval, scrumming_interval_usd
+
+        if not delta < 0.0:
+            self._record_fold_hold(FOLD_NO_DEFICIT)
+            return False
+        interval_usd = scrumming_interval_usd(
+            self._target_balance, distance.interval_pct
+        )
+        if delta_below_interval(delta, interval_usd):
+            self._record_fold_hold(FOLD_UNDER_INTERVAL)
+            return False
+        taper = self.fold_size_taper
+        if not taper > 0.0:
+            self._record_fold_hold(FOLD_AT_CEILING)
+            return False
+        try:
+            self._emit_trade_fire_snapshot(
+                "fold",
+                summary,
+                float(ticker.last),
+                decision_extra={
+                    "delta": round(float(delta), 6),
+                    "n_fold_tranches": len(self._fold_tranches or []),
+                    "overrides_applied": list(
+                        getattr(chain_result, "overrides_applied", []) or []
+                    ),
+                },
+            )
+        except Exception as _sup:
+            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
+        return await self._tick_calibrating_fold(ticker, summary, delta, taper)
 
     def _record_fold_hold(self, hold: str) -> None:
         """Write ``hold`` as the fold bank's one blocker on a gate row, for a fold chain that armed and sent no order."""
@@ -2433,31 +2441,23 @@ class TickPhaseMixin:
         self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
 
     async def _tick_calibrating_fold(
-        self,
-        ticker: Any,
-        summary: Any,
-        delta: float,
-        buy_usd: Optional[float] = None,
+        self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
     ) -> bool:
-        """Buy ``buy_usd`` of Target Delta ``delta``, all of it when None, as the fold chain cleared it; True means the tick must stop."""
+        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, whatever Fold Tranches are queued; True means the tick must stop."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED
         from .sizing import CALIBRATING_BUY
 
-        buy_cost = abs(float(delta)) if buy_usd is None else float(buy_usd)
-        carried = (
-            "no tranche is queued"
-            if buy_usd is None
-            else "no queued tranche sits at its rebuy price"
-        )
+        buy_cost = abs(float(delta)) * float(taper)
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
                 f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, price is within "
                 f"{float(self.config.bb_tolerance_pct):g}% of price of the lower "
-                f"band and reads as slipping out, and {carried}. Buying "
-                f"${buy_cost:.2f}, the part of the Target Delta no queued tranche "
-                f"carries, under every gate the fold chain keeps."
+                f"band and reads as slipping out. Buying ${buy_cost:.2f}, the "
+                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
+                f"under every gate the fold chain keeps; queued Fold Tranches "
+                f"stay queued."
             ),
         )
         buy_fill = await self._execute_buy(

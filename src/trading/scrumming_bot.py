@@ -3962,26 +3962,7 @@ class ScrummingBot(
                     _sfx_exc,
                 )
 
-        _stack_spent = 0
         if _scrum_chain_result.should_fire:
-            _stack_spent = await self._spend_activated_stack_tranches(
-                current_price=float(ticker.last),
-                summary=summary,
-                watch=self.order_watch(ticker),
-            )
-
-        if _stack_spent > 0:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"SCRUM SERVED BY STACK: {_stack_spent} activated "
-                    f"tranche(s) spent under this tick's authorised "
-                    f"gate-chain decision. No fresh SCRUM sell this "
-                    f"tick -- the tranches carry this Target Delta."
-                ),
-            )
-        elif _scrum_chain_result.should_fire:
             await self._tick_execute_scrum(
                 ticker,
                 summary,
@@ -4234,8 +4215,8 @@ class ScrummingBot(
         if _fold_chain_result.should_fire:
             if await self._first_buy_clears(
                 ticker, symbol, current_value, _cartridge_pct
-            ) and await self._tick_execute_fold(
-                ticker, summary, delta, _distance, bb_result, _fold_chain_result
+            ) and await self._tick_fold_target_delta(
+                ticker, summary, delta, _distance, _fold_chain_result
             ):
                 return
 

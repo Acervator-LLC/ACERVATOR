@@ -330,10 +330,10 @@ whole Target Delta as one FOLD when the Target Delta is at or past Max Cartridge
 Size and price sits inside BB Tolerance of the lower band, under every gate the
 fold chain keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
-Now: a bot under target whose queued Fold Tranches all sit above their rebuy
-price buys the part of the Target Delta they do not carry, when the Target Delta
-is past the Scrumming Interval and the read inside the lower zone reads price
-slipping. The Fold Tranches stay queued (`src/trading/scrumming/sizing.py, in untranched_fold_usd`).
+Now: once the read clears, a bot under target buys the whole Target Delta as
+one FOLD whatever Fold Tranches are queued, when the Target Delta is past the
+Scrumming Interval and the read inside the lower zone reads price slipping. The
+Fold Tranches stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
@@ -1816,8 +1816,8 @@ Now: no order goes out on a cartridge path. A calibrating fold buys the whole
 Target Delta with no tranche queued, so it leaves no units past a tranche, and on
 a Stack Mode bot a plain scrum sale is the sale that can mark a row (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
 
-Now: a calibrating fold that buys while Fold Tranches are queued buys only the
-part of the Target Delta they do not carry, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+Now: every fold from the tick is a calibrating fold. It buys the whole Target
+Delta while Fold Tranches are queued, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
 A self-destruct or an
 expiry close returns every row to the lots first, so that exit sells them
