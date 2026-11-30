@@ -42,7 +42,7 @@ class WireSetRefused(ValueError):
 def routes_refusal(state: dict, add: list, remove: list) -> Optional[str]:
     """``wire_set_refusal`` of each source ``add`` names, over ``stored_wires`` as ``add`` and ``remove`` would leave them, or None."""
     shares: dict = {}
-    for source, target, pct in stored_wires(state):
+    for source, target, pct, _maker in stored_wires(state):
         shares.setdefault(source, {})[target] = pct
     for source, target in remove:
         shares.get(str(source), {}).pop(str(target), None)
@@ -1221,6 +1221,8 @@ def apply_routes(state: dict, add: list, remove: list) -> dict:
     that same list, and ``WireSetRefused`` leaves it unwritten where
     ``routes_refusal`` names a reason.
     """
+    from ...trading.smart_wire import MAKER_KEY, OPERATOR_MAKER
+
     refusal = routes_refusal(state, add, remove)
     if refusal:
         raise WireSetRefused(refusal)
@@ -1243,10 +1245,12 @@ def apply_routes(state: dict, add: list, remove: list) -> dict:
                     SOURCE_KEY: str(source),
                     TARGET_KEY: str(target),
                     PCT_KEY: float(pct),
+                    MAKER_KEY: OPERATOR_MAKER,
                 }
             )
         else:
             found[PCT_KEY] = float(pct)
+            found[MAKER_KEY] = OPERATOR_MAKER
 
     dropped = {(str(source), str(target)) for source, target in remove}
     state[WIRES_KEY] = [
@@ -1258,10 +1262,12 @@ def apply_routes(state: dict, add: list, remove: list) -> dict:
 
 
 def stored_wires(state: dict) -> list:
-    """Every wire under ``WIRES_KEY``, as source, target and share.
+    """Every wire under ``WIRES_KEY``, as source, target, share and maker.
 
-    A record missing either end is skipped.
+    A record missing either end is skipped, and one with no ``MAKER_KEY`` reads ``OPERATOR_MAKER``.
     """
+    from ...trading.smart_wire import MAKER_KEY, read_maker
+
     held = state.get(WIRES_KEY) if isinstance(state, dict) else None
     found: list = []
     for record in held or []:
@@ -1275,7 +1281,7 @@ def stored_wires(state: dict) -> list:
             pct = float(record.get(PCT_KEY, 0) or 0)
         except (TypeError, ValueError):
             pct = 0.0
-        found.append([source, target, pct])
+        found.append([source, target, pct, read_maker(record.get(MAKER_KEY))])
     return found
 
 
@@ -1284,7 +1290,7 @@ def clear_all_routes(state: dict) -> list:
 
     Each reported pair is one ``wire.removed`` the caller emits.
     """
-    removed = [[source, target] for source, target, _pct in stored_wires(state)]
+    removed = [[source, target] for source, target, _pct, _maker in stored_wires(state)]
     if isinstance(state, dict):
         state[WIRES_KEY] = []
     return removed
@@ -1542,7 +1548,7 @@ class BotVisualizerModel:
     def hydrate(self, state: dict) -> dict:
         """Paint the wires a stored fleet load holds and report the count."""
         plan = hydration_plan(state)
-        for source, target, pct in plan["events"]:
+        for source, target, pct, _maker in plan["events"]:
             self.board.on_created(
                 {"source_id": source, "target_id": target, "pct": pct}
             )

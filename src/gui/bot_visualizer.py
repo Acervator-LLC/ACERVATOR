@@ -1287,10 +1287,14 @@ if _HAS_QT:
                     " bot_state.json reaches the canvas"
                 )
                 return 0
-            for source, target, pct in plan["events"]:
+            for source, target, pct, maker in plan["events"]:
                 try:
                     bus.emit(
-                        "wire.created", source_id=source, target_id=target, pct=pct
+                        "wire.created",
+                        source_id=source,
+                        target_id=target,
+                        pct=pct,
+                        maker=maker,
                     )
                 except Exception:
                     rejected += 1
