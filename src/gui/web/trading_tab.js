@@ -589,15 +589,40 @@
       };
     }, [onFirstEdge]);
 
-    // The wider of the declared floor and the floor the pane's content draws
-    // in `data-floor-px`, as Qt's splitter stops at the pane's own minimum.
-    function floorAt(at) {
+    // The pane's `pane_floors_px` entry, or zero.
+    function declaredAt(at) {
       var value = Number(floors[at]);
-      var declared = value > ZERO ? value : ZERO;
+      return value > ZERO ? value : ZERO;
+    }
+
+    // The floor the pane's content draws in `data-floor-px`, or zero.
+    function askedAt(at) {
       var pane = panes.current[at];
       var asking = pane ? pane.querySelector(FLOOR_SELECTOR) : null;
       var asked = asking ? Number(asking.getAttribute(FLOOR_ATTR)) : ZERO;
-      return Math.max(declared, asked > ZERO ? asked : ZERO);
+      return asked > ZERO ? asked : ZERO;
+    }
+
+    // The wider of the declared floor and the floor the pane's content draws
+    // in `data-floor-px`, as Qt's splitter stops at the pane's own minimum.
+    function floorAt(at) {
+      return Math.max(declaredAt(at), askedAt(at));
+    }
+
+    // The declared floor, and the content's floor where the handles and the
+    // other panes' declared floors leave room for it.
+    function leastAt(at) {
+      var declared = declaredAt(at);
+      var asked = askedAt(at);
+      if (asked <= declared) {
+        return declared > ZERO ? String(declared) + PX : EMPTY;
+      }
+      var handle = Number(model[HANDLE_WIDTH]);
+      var taken = (handle > ZERO ? handle : ZERO) * Math.max(ZERO, props.panes.length - STEP);
+      props.panes.forEach(function (child, other) {
+        taken += other === at ? ZERO : declaredAt(other);
+      });
+      return "max(" + declared + PX + ", min(" + asked + PX + ", calc(100% - " + taken + PX + ")))";
     }
 
     function grab(at) {
@@ -614,8 +639,11 @@
         var firstSize = across ? firstBox.width : firstBox.height;
         var nextSize = across ? nextBox.width : nextBox.height;
         var lowest = model[CHILDREN_COLLAPSIBLE] === false ? model[HANDLE_WIDTH] : ZERO;
+        var both = firstSize + nextSize;
         var firstLeast = Math.max(lowest, floorAt(at));
         var nextLeast = Math.max(lowest, floorAt(at + STEP));
+        firstLeast = Math.min(firstLeast, both - Math.max(lowest, declaredAt(at + STEP)));
+        nextLeast = Math.min(nextLeast, both - Math.max(lowest, declaredAt(at)));
 
         function move(moved) {
           var now = across ? moved.clientX : moved.clientY;
@@ -668,10 +696,11 @@
       }
       var paneStyle = { display: FLEX, flexDirection: COLUMN, overflow: HIDDEN };
       paneStyle.flex = String(at < sizes.length ? sizes[at] : EMPTY);
-      if (floorAt(at) > ZERO && across) {
-        paneStyle.minWidth = String(floorAt(at)) + PX;
-      } else if (floorAt(at) > ZERO) {
-        paneStyle.minHeight = String(floorAt(at)) + PX;
+      var least = leastAt(at);
+      if (least && across) {
+        paneStyle.minWidth = least;
+      } else if (least) {
+        paneStyle.minHeight = least;
       }
       var paneProps = {
         key: PANE_PART + String(at),

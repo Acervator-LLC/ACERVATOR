@@ -685,11 +685,15 @@
     ]);
   }
 
-  // The narrowest the header draws with every part at the widest part's own
-  // floor, read off the drawn parts; the splitter beside the panel stops there.
-  function headerFloor(node) {
+  var UNMEASURED = { floor: 0, single: 0, spread: 0, gaps: 0 };
+  var SHARE_ROUNDING_PX = 0.5;
+  var SHORTFALL_SCALE = 1000;
+
+  // The widths read off the drawn parts: the `floor` the splitter stops at,
+  // one part's `single`, and the parts' `spread` side by side.
+  function headerFloors(node) {
     if (!node) {
-      return 0;
+      return UNMEASURED;
     }
     var parts = node.querySelectorAll("[" + PART_ATTR + "=\"" + HEADER_SECTION_PART + "\"]");
     var widest = 0;
@@ -702,7 +706,25 @@
     var drawn = global.getComputedStyle(node);
     var sides = parseFloat(drawn.paddingLeft) + parseFloat(drawn.paddingRight);
     var gaps = parseFloat(drawn.columnGap) * Math.max(0, parts.length - 1);
-    return Math.ceil(sides + gaps + widest * parts.length);
+    return {
+      floor: Math.ceil(sides + gaps + widest * parts.length),
+      single: Math.ceil(sides + widest),
+      spread: Math.ceil(gaps + widest * parts.length),
+      gaps: gaps
+    };
+  }
+
+  // One even column per part where the header holds `spread`, else one
+  // column, so the browser picks on every draw.
+  function headerColumns(measured, names) {
+    if (!(measured.spread > 0)) {
+      return names.map(function () {
+        return EVEN_COLUMN;
+      }).join(SPACE);
+    }
+    var share = "calc((100% - " + measured.gaps + "px) / " + names.length + " - " + SHARE_ROUNDING_PX + "px)";
+    var whole = "min(100%, calc((" + measured.spread + "px - 100%) * " + SHORTFALL_SCALE + "))";
+    return "repeat(auto-fit, minmax(max(" + share + ", " + whole + "), 1fr))";
   }
 
   // One part of the header: its widgets in a row, placed as HEADER's
@@ -730,26 +752,24 @@
     var model = props.model;
     var head = objectField(model, HEADER);
     var holder = global.React.useRef(null);
-    var floorState = global.React.useState(0);
-    var floor = floorState[0];
-    var setFloor = floorState[1];
+    var measuredState = global.React.useState(UNMEASURED);
+    var measured = measuredState[0];
+    var setMeasured = measuredState[1];
     global.React.useLayoutEffect(function () {
-      var measured = headerFloor(holder.current);
-      if (measured !== floor) {
-        setFloor(measured);
+      var now = headerFloors(holder.current);
+      if (now.floor !== measured.floor || now.single !== measured.single || now.spread !== measured.spread) {
+        setMeasured(now);
       }
     });
     var names = listField(head, "parts");
     var style = boxStyle(head[MARGINS_PX], head[SPACING_PX], ROW);
     style.display = GRID;
-    style.gridTemplateColumns = names.map(function () {
-      return EVEN_COLUMN;
-    }).join(SPACE);
+    style.gridTemplateColumns = headerColumns(measured, names);
     style.alignItems = CENTER;
-    style.minWidth = length(floor);
+    style.minWidth = length(measured.single);
     var headProps = { style: style, ref: holder };
     headProps[PART_ATTR] = HEADER_PART;
-    headProps[FLOOR_ATTR] = String(floor);
+    headProps[FLOOR_ATTR] = String(measured.floor);
     var flip = isPlainObject(model[FLIP_BUTTON])
       ? element(FlipButton, { key: FLIP_PART, model: model })
       : null;
