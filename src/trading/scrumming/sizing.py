@@ -4031,6 +4031,12 @@ def tranche_surplus_usd(
 ARMED_FOLD_SOURCE = "ARMED_FOLD"
 """The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
 
+TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
+
+SURPLUS_GROWTH_SOURCES = (ARMED_FOLD_SOURCE, TRANCHE_FIRE_SOURCE)
+"""The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
+
 GROWTH_DUST_USD = 1e-9
 """The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
 
@@ -4224,11 +4230,13 @@ __all__ = [
     "SIDE_BUY",
     "SIDE_SELL",
     "SIZE_SHAPES",
+    "SURPLUS_GROWTH_SOURCES",
     "TAPER_DROP",
     "TAPER_START_RATIO",
     "TRADEABLE_NO",
     "TRADEABLE_UNKNOWN",
     "TRADEABLE_YES",
+    "TRANCHE_FIRE_SOURCE",
     "UNIT_RULES",
     "UNTRADEABLE_REASON_FORMAT",
     "MECHANIC_EXPIRY",

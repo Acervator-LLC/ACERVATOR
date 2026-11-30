@@ -1866,7 +1866,7 @@ class ScrummingBot(
         ``fingerprint`` it carried when the order went out. A tranche that ends
         returns its wire credit through ``_return_wire_credits_to_pool``.
         """
-        from .scrumming.sizing import tranche_surplus_usd
+        from .scrumming.sizing import TRANCHE_FIRE_SOURCE, tranche_surplus_usd
 
         rebought_units = float(units)
         _share_filled = min(1.0, rebought_units / asked) if asked > 0 else 1.0
@@ -1879,7 +1879,7 @@ class ScrummingBot(
         try:
             _mf_growth = self._apply_fold_target_growth(
                 _mf_profit,
-                source="MANUAL_TRANCHE_FOLD",
+                source=TRANCHE_FIRE_SOURCE,
                 units_bought=rebought_units,
                 units_at_scrum=_mf_units,
                 fill_price=float(fill_price),
