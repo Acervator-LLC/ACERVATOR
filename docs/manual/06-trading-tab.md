@@ -584,7 +584,16 @@ TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. The second and third segments hold ZONE and CYCLES.
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
+
+`src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
+
+```python
+floors = max(
+    sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
+    COUNTER_TEXT_FLOOR_W,
+)
+```
 
 `src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
 
@@ -671,7 +680,7 @@ if units > FILL_DUST_UNITS:
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
 
-Read again with ZONE and CYCLES filled, in both builds at the same four widths: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 12 pixels at 1440 and 1400 pixels wide. In DejaVu Serif it moves from 1600 pixels wide down, by up to 35.
+Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide, the narrowest window now: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
 
 ### The asset class group
 

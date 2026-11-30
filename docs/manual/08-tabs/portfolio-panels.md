@@ -78,8 +78,7 @@ strip 686, each card 217, the square 112."
 True today: both sites read `slot_floor_w`, which answers `slot_natural_w` for
 the money strip and `slot_min_w` for every other slot. `top_row_min_w` adds up
 the same `slot_floor_w`, so the narrowest window the budget names is the
-narrowest the row can draw at — 1384 pixels, which is what Qt reports for the
-real window.
+narrowest the row can draw at — 1428 pixels under the machine's own font.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
 

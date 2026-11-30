@@ -796,9 +796,19 @@ def segment_floor_w(segment: dict) -> int:
     return KPI_COLUMN_W if segment_holds_money(segment) else MONEY_CELL_MIN_W
 
 
+#: The grey panel's least text room: each segment's widest caption at ``LABEL_FONT_PX``, measured in DejaVu Serif Bold.
+COUNTER_TEXT_FLOOR_W = 434
+
+
 def counters_floor_w() -> int:
-    """The narrowest the grey panel draws: each ``segment_floor_w``, the rules between and its inset."""
-    floors = sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS)
+    """The narrowest the grey panel draws: its text floor, the rules between and its inset.
+
+    The text floor is each ``segment_floor_w`` summed, and never under ``COUNTER_TEXT_FLOOR_W``.
+    """
+    floors = max(
+        sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
+        COUNTER_TEXT_FLOOR_W,
+    )
     rules = max(len(COUNTER_SEGMENTS) - 1, 0) * SEGMENT_RULE_PX
     return floors + rules + 2 * PANEL_TEXT_INSET_PX
 

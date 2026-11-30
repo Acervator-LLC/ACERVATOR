@@ -595,7 +595,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
   fills into scrum and buy cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
-  CYCLE TIME so it fits the panel's narrowest width.
+  CYCLE TIME, and the grey panel never draws narrower than its captions need
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`), so
+  the narrowest window is 1428 pixels under the machine's own font.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
