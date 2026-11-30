@@ -657,8 +657,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
-  are built: ZONE counts the running Scrumming bots by zone state
-  (`src/trading/vote_boost.py, in zone_count`), and CYCLES counts each bot's
+  are built: ZONE counts the running Scrumming bots
+  (`src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading`),
+  and CYCLES counts each bot's
   cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
@@ -678,7 +679,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/core/trade_historian.py, in zigzag_points`). The History scan's
   Console line counts cycles the same way and names its scrum and fold pairs
   as Scrum and Fold pairs (`src/core/trade_historian.py, in
-  HistoryAnalysis.summary`). Row 9 is not built.
+  HistoryAnalysis.summary`). Rows 9, 11 and 19 are built: each running
+  Scrumming bot counts by the Timing row's phase of its newest read, TRADE NOW
+  on the read on which the venue answers its order to re-zero, and a bot in
+  Zone Travel stays in WAITING until price leaves the zone or falls back
+  inside its MOTD + BBEx price (`src/trading/zone_phase.py, in
+  next_zone_count`). The header, the Fire button's solid glow in both builds
+  and the Timing row read that one count
+  (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
+  count's mouse-over lists its bots by phase
+  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

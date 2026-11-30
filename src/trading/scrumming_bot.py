@@ -580,6 +580,8 @@ class ScrummingBot(
         self._zone_visit_fills: tuple[int, int] = (0, 0)
         # The vote_boost.ZoneState the last worked tick acted on; None before one.
         self._zone_state: Any = None
+        # The zone_phase.ZoneCount the zone_count property last decided; None before one.
+        self._zone_count: Any = None
         # The band_touch.BandRead of the last worked read, and this read's BandTouch.
         self._band_read: Any = None
         self._band_touch_now: Any = None
@@ -3055,6 +3057,14 @@ class ScrummingBot(
         """The ``vote_boost.ZoneState`` the last worked tick stored, which the TA-IVP Timing row draws."""
         return self._zone_state
 
+    @property
+    def zone_count(self) -> Any:
+        """``zone_phase.bot_zone_count`` of this bot, kept between reads; the header, the bot list and the Timing row read it."""
+        from .zone_phase import ZoneCount, bot_zone_count
+
+        self._zone_count = bot_zone_count(self._zone_count or ZoneCount(), self)
+        return self._zone_count
+
     def _zone_visit_open_side(self) -> str:
         """``_zone_visit_side``, or "" once a sell fill closes a scrum visit or a buy fill a fold visit since the last read."""
         from .vote_boost import FOLD_SIDE, SCRUM_SIDE
@@ -3146,6 +3156,7 @@ class ScrummingBot(
         from . import vote_boost as _zone_rule
 
         self._zone_state = _zone_rule.ZoneState()
+        self.zone_reads += 1
         self._band_touch_now = None
 
         await self._start_phantom_set(symbol)
