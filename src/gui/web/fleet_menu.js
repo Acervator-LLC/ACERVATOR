@@ -15,6 +15,7 @@
   var BASE_ITEMS = "base_items";
   var BASE_INDEX = "base_index";
   var TARGET_TEXT = "target_text";
+  var HEDGING = "hedging";
   var PRESET_NAMES = "preset_names";
   var PRESET_INDEX = "preset_index";
   var SHOW_TARGETED = "show_targeted";
@@ -32,12 +33,14 @@
 
   var BASE_FIELD = "base";
   var TARGET_FIELD = "target_balance";
+  var HEDGING_FIELD = "hedging";
   var PRESET_FIELD = "preset";
   var SHOW_FIELD = "show_targeted";
   var MATRIX_FIELD = "matrix";
 
   var BASE_PARAM = "base_index";
   var TARGET_PARAM = "target_text";
+  var HEDGING_PARAM = "hedging";
   var PRESET_PARAM = "preset_index";
   var SHOW_PARAM = "show_targeted";
   var CHECK_PARAM = "check";
@@ -51,6 +54,7 @@
     BASE_ITEMS,
     BASE_INDEX,
     TARGET_TEXT,
+    HEDGING,
     PRESET_NAMES,
     PRESET_INDEX,
     SHOW_TARGETED,
@@ -173,6 +177,19 @@
     });
   }
 
+  function HedgingBox(props) {
+    return element("input", {
+      type: "checkbox",
+      checked: props.checked,
+      title: props.title,
+      "aria-label": props.label,
+      disabled: props.disabled,
+      onChange: function (event) {
+        press(HEDGING_PARAM, event.target.checked);
+      }
+    });
+  }
+
   function ShowTargeted(props) {
     var labelProps = { title: props.title };
     labelProps[PART_ATTR] = "show-targeted";
@@ -256,6 +273,14 @@
         value: text(model[TARGET_TEXT]),
         title: text(tips[TARGET_FIELD]),
         label: text(labels[TARGET_FIELD]),
+        disabled: running
+      });
+    }
+    if (name === HEDGING_FIELD) {
+      return element(HedgingBox, {
+        checked: model[HEDGING] === true,
+        title: text(tips[HEDGING_FIELD]),
+        label: text(labels[HEDGING_FIELD]),
         disabled: running
       });
     }

@@ -36,6 +36,7 @@ OPENING_SIZE_PX = (900, 720)
 
 BASE_LABEL = "Base Currency:"
 TARGET_LABEL = "Target Balance:"
+HEDGING_LABEL = "Hedging:"
 PRESET_LABEL = "Preset:"
 SHOW_TARGETED_TEXT = "Show targeted assets"
 MATRIX_LABEL = "Target Assets:"
@@ -44,13 +45,17 @@ CLOSE_TEXT = "Close"
 
 BASE_TOOLTIP = "The money every bot of this batch funds its position in."
 TARGET_TOOLTIP = "The Target Balance every bot of this batch starts with, in dollars."
+HEDGING_TOOLTIP = (
+    "Turns hedging on for every bot of this batch. "
+    "Each bot's Hedge Balance is the Target Balance."
+)
 PRESET_TOOLTIP = "The named set of bot settings every bot of this batch starts with."
 SHOW_TARGETED_TOOLTIP = "Lists the target assets a bot of the fleet already trades."
 CREATE_TOOLTIP = "Makes one idle bot per checked target asset that passes every check."
 CLOSE_TOOLTIP = "Closes the menu. A batch on its way makes no further bot."
 
 #: The menu's fields in the order the screen draws them, top to bottom.
-FIELD_ORDER = ("base", "target_balance", "preset", "show_targeted", "matrix")
+FIELD_ORDER = ("base", "target_balance", "hedging", "preset", "show_targeted", "matrix")
 MATRIX_COLUMNS = 6
 MATRIX_HEIGHT_PX = 320
 
@@ -75,6 +80,7 @@ NOT_REACHED_FORMAT = "the batch ended before this market: {reason}"
 
 BASE_PARAM = "base_index"
 TARGET_PARAM = "target_text"
+HEDGING_PARAM = "hedging"
 PRESET_PARAM = "preset_index"
 SHOW_TARGETED_PARAM = "show_targeted"
 CHECK_PARAM = "check"
@@ -91,6 +97,7 @@ DEFAULTS_PARAM = "defaults"
 ACTIONS = {
     "base_changed": BASE_PARAM,
     "target_edited": TARGET_PARAM,
+    "hedging_toggled": HEDGING_PARAM,
     "preset_changed": PRESET_PARAM,
     "show_targeted_toggled": SHOW_TARGETED_PARAM,
     "asset_toggled": CHECK_PARAM,
@@ -173,6 +180,7 @@ class FleetMenuModel:
         held = self.wizard.numbers["target_balance"]
         refused = "target_balance" in self.wizard.refused
         self.target_text = "" if refused else TARGET_FORMAT.format(value=held)
+        self.hedging = True
         self.show_targeted = False
         self.checked: set = set()
         self.running = False
@@ -249,6 +257,12 @@ class FleetMenuModel:
             return
         self.target_text = value if type(value) is str else ""
 
+    def set_hedging(self, value: Any) -> None:
+        """Tick or clear ``hedging`` to ``value``, a bool, while no batch runs."""
+        if self.running or type(value) is not bool:
+            return
+        self.hedging = value
+
     def set_preset_index(self, value: Any) -> None:
         """Pick one of ``preset_names`` by position."""
         if self.running or type(value) is not int:
@@ -324,13 +338,14 @@ class FleetMenuModel:
         return ""
 
     def bot_config(self, market: dict, preset: Any, offered: Iterable[str]) -> dict:
-        """The wizard-shaped config for ``market``: ``preset`` settings, the menu's fields, and ``with_new_bot_weights``."""
+        """The wizard-shaped config for ``market``: ``preset`` settings under the menu's fields, then ``with_new_bot_weights``."""
         from ...exchange.timeframes import snapped_timeframe
         from ...trading.bot_presets import CONFIG_FIELDS, PHANTOM_FIELDS, plain
 
         settings = preset.settings
         config = {name: plain(settings[name]) for name in CONFIG_FIELDS}
         config.update({name: plain(settings[name]) for name in PHANTOM_FIELDS})
+        target = self.target_balance()
         config.update(
             {
                 MODE_KEY: SCRUMMING_MODE,
@@ -339,7 +354,9 @@ class FleetMenuModel:
                 "target_asset": market["asset"],
                 "symbol": market["symbol"],
                 "asset_class": self.sector,
-                "target_balance": self.target_balance(),
+                "target_balance": target,
+                "hedge_rebalance_active": self.hedging,
+                "hedge_balance": target,
             }
         )
         ta = str(config["ta_timeframe"])
@@ -412,6 +429,7 @@ def build_view_model(model: FleetMenuModel) -> dict:
         "labels": {
             "base": BASE_LABEL,
             "target_balance": TARGET_LABEL,
+            "hedging": HEDGING_LABEL,
             "preset": PRESET_LABEL,
             "show_targeted": SHOW_TARGETED_TEXT,
             "matrix": MATRIX_LABEL,
@@ -419,6 +437,7 @@ def build_view_model(model: FleetMenuModel) -> dict:
         "tooltips": {
             "base": BASE_TOOLTIP,
             "target_balance": TARGET_TOOLTIP,
+            "hedging": HEDGING_TOOLTIP,
             "preset": PRESET_TOOLTIP,
             "show_targeted": SHOW_TARGETED_TOOLTIP,
             "create": CREATE_TOOLTIP,
@@ -428,6 +447,7 @@ def build_view_model(model: FleetMenuModel) -> dict:
         "base_index": model.base_index(),
         "target_text": model.target_text,
         "target_refusal": model.target_refusal(),
+        "hedging": model.hedging,
         "preset_names": list(model.preset_names),
         "preset_index": model.preset_index,
         "show_targeted": model.show_targeted,
@@ -470,6 +490,8 @@ def drive(model: FleetMenuModel, params: Any) -> dict:
         model.set_base_index(asked[BASE_PARAM])
     if TARGET_PARAM in asked:
         model.set_target_text(asked[TARGET_PARAM])
+    if HEDGING_PARAM in asked:
+        model.set_hedging(asked[HEDGING_PARAM])
     if PRESET_PARAM in asked:
         model.set_preset_index(asked[PRESET_PARAM])
     if SHOW_TARGETED_PARAM in asked:

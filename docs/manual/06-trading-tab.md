@@ -1064,13 +1064,13 @@ return {
 
 ### The fleet menu
 
-Now: +Fleet opens one menu over the venue it was pressed on. Its fields stand in this order: Base Currency, Target Balance, Preset, the "Show targeted assets" box, and the asset matrix (`src/gui/main_tabs/fleet_menu_surface.py, in FIELD_ORDER`). The Qt build draws it with widgets and the React build draws it in a page, and both read one model.
+Now: +Fleet opens one menu over the venue it was pressed on. Its fields stand in this order: Base Currency, Target Balance, the Hedging box, Preset, the "Show targeted assets" box, and the asset matrix (`src/gui/main_tabs/fleet_menu_surface.py, in FIELD_ORDER`). The Qt build draws it with widgets and the React build draws it in a page, and both read one model.
 
 ```python
-FIELD_ORDER = ("base", "target_balance", "preset", "show_targeted", "matrix")
+FIELD_ORDER = ("base", "target_balance", "hedging", "preset", "show_targeted", "matrix")
 ```
 
-Now: the Base Currency list and the asset matrix are the New Bot wizard's own lists for that venue and sector, read from the venue's recorded markets (`src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.filter_assets`). While the box is off, the matrix leaves out each asset a Scrumming bot of the fleet trades, on any venue and in any Base Currency. The box is off at each open, and a tick lists every asset again. A Base Currency the venue quotes no market in draws the wizard's no-market line.
+Now: the Base Currency list and the asset matrix are the New Bot wizard's own lists for that venue and sector, read from the venue's recorded markets (`src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.filter_assets`). While the "Show targeted assets" box is off, the matrix leaves out each asset a Scrumming bot of the fleet trades, on any venue and in any Base Currency. The box is off at each open, and a tick lists every asset again. A Base Currency the venue quotes no market in draws the wizard's no-market line.
 
 ```python
 def shown(self) -> list:
@@ -1079,6 +1079,25 @@ def shown(self) -> list:
 ```
 
 Now: Target Balance takes a figure from 1 to 1,000,000 dollars, the span of the wizard's own box. Zero, a negative figure, an empty entry, NaN and an infinite figure turn Create off, and the line under the matrix names the refusal (`src/gui/main_tabs/fleet_menu_surface.py, in entered_figure`).
+
+Now: the Hedging box is checked at each open. While a batch is on its way it is locked, as the other fields are. Each bot a batch makes takes the Target Balance as its Hedge Balance. While the box is checked the bot's hedging is on, and while it is clear the bot's hedging is off, whatever the Preset holds (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+
+```python
+target = self.target_balance()
+config.update(
+    {
+        MODE_KEY: SCRUMMING_MODE,
+        "exchange_id": self.exchange_id,
+        "base_currency": self.base_currency(),
+        "target_asset": market["asset"],
+        "symbol": market["symbol"],
+        "asset_class": self.sector,
+        "target_balance": target,
+        "hedge_rebalance_active": self.hedging,
+        "hedge_balance": target,
+    }
+)
+```
 
 Now: Create takes the checked markets one at a time, in matrix order, and names each one made or refused in the menu (`src/gui/fleet_creation.py, in FleetBatch`). A market first meets the wizard's own checks: a readable Preset in the Scrumming mode, a sector that offers its Scrumming variant, and no refusal from the wizard's market rule. A refused market is skipped, and the rest of the batch goes on.
 
@@ -1099,7 +1118,7 @@ else:
 
 Now: while a batch is on its way, a second +Fleet or +Bot press writes one Activity Log line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
 
-Now: each bot takes every setting of the Preset, the menu's venue, Base Currency, asset and Target Balance, and the tab's sector. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+Now: each bot takes every setting of the Preset but its two hedging settings, the menu's venue, Base Currency, asset, Target Balance and Hedging box, and the tab's sector. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
 
 ```python
 ta = str(config["ta_timeframe"])
@@ -1614,7 +1633,7 @@ Now: the fleet menu lists Ekthelius's Prototyping Baseline first and then each s
 ```python
 BASELINE_NAME = "Ekthelius's Prototyping Baseline"
 
-#: ``BotConfig`` fields the fleet menu sets on each bot: market and Target Balance.
+#: ``BotConfig`` fields a ``Preset`` leaves to the fleet menu: market, Target Balance.
 MENU_FIELDS = frozenset(
     {"exchange_id", "base_currency", "target_asset", "symbol", "target_balance"}
 )

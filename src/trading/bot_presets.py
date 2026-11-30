@@ -1,4 +1,4 @@
-"""``Preset`` is a named set of every bot setting the fleet menu does not set.
+"""``Preset`` is a named set of each ``PRESET_FIELDS`` bot setting.
 
 ``SETTING_RULES`` holds the rule each ``PRESET_FIELDS`` value passes, read from
 ``CONTROL_SPECS`` where that table names a span or a list. ``PresetStore``
@@ -50,7 +50,7 @@ logger = logging.getLogger("acervator.bot")
 #: The Preset ``PresetStore.read`` builds from the loaded fleet and never saves.
 BASELINE_NAME = "Ekthelius's Prototyping Baseline"
 
-#: ``BotConfig`` fields the fleet menu sets on each bot: market and Target Balance.
+#: ``BotConfig`` fields a ``Preset`` leaves to the fleet menu: market, Target Balance.
 MENU_FIELDS = frozenset(
     {"exchange_id", "base_currency", "target_asset", "symbol", "target_balance"}
 )

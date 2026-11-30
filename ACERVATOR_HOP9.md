@@ -558,7 +558,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Row 20 is built: the Timing row names the phase in the strategy's terms, MOTD
   + BBEx, Zone Approach or Zone Travel, each with its own bar and a percent
   figure, read from the bot's last read, its standing tranche and its distance
-  settings (`src/trading/zone_phase.py, in bot_zone_phase`).
+  settings (`src/trading/zone_phase.py, in bot_zone_phase`). Row 65 is built:
+  +Fleet carries a Hedging box under Target Balance, checked at each open, and
+  each bot a batch makes takes the Target Balance as its Hedge Balance, with
+  hedging on while the box is checked and off while it is clear
+  (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
