@@ -243,6 +243,9 @@ class TickPhaseMixin:
     _target_balance: Any
     _target_grow_last_side: Optional[str]
     _mark_shadow_rows: Callable[..., int]
+    _note_fold_left: Callable[..., None]
+    _note_sale_left: Callable[..., None]
+    _queue_sale_tranches: Callable[..., list]
     _return_shadows_to_lots: Callable[..., float]
     _shadow_take: Callable[..., float]
     _top_up_remnant_fold_tranches: Callable[..., Any]
@@ -1924,6 +1927,7 @@ class TickPhaseMixin:
         _scrum_wire_share = routed_share_pct(scrum_usd, _scrum_routed_total)
 
         scrum_usd = scrum_usd - _scrum_routed_total
+        self._note_sale_left(_sold_units, scrum_usd)
 
         self._main_lots.sort(key=lambda l: l["initial_buy_price"], reverse=True)
         _tranche_count_before = len(self._fold_tranches)
@@ -1937,7 +1941,10 @@ class TickPhaseMixin:
             _scrum_event_ts,
             _scrum_wire_share,
         )
-        self._fold_tranches.extend(_scrum_records)
+        _scrum_records = self._queue_sale_tranches(
+            _scrum_records, scrum_usd, _sold_units
+        )
+        _queued_usd = math.fsum(float(r["usd"]) for r in _scrum_records)
         self._tranches_created_lifetime += len(_scrum_records)
         _first_new_tranche = _scrum_records[0] if _scrum_records else None
         if _scrum_unqueued > 1e-12:
@@ -1985,7 +1992,7 @@ class TickPhaseMixin:
             f"{direction} (conf={confidence:.2f}"
             f"≥floor {conf_floor:.2f}, "
             f"pos_skew={position_boost:+.2f}, bb={bb_pos:.0%}). "
-            f"Fill=${sell_fill:.8f}, queued ${scrum_usd:.4f} for fold.",
+            f"Fill=${sell_fill:.8f}, queued ${_queued_usd:.4f} for fold.",
         )
         self._emit_voting_panel_snapshot_at_fire(side="SELL", trade_action="SCRUM")
         self._emit_gate_decision_at_fire(side="SELL", trade_action="SCRUM")
@@ -2357,6 +2364,7 @@ class TickPhaseMixin:
         paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
             plan or [], share
         )
+        self._note_fold_left(bought_units, fill_price, self._fold_fee_pct(fill_price))
         growth = None
         if paid_count:
             fee_pct = self._fold_fee_pct(fill_price)
@@ -2533,6 +2541,7 @@ class TickPhaseMixin:
         self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
+        self._note_fold_left(buy_asset, buy_fill, self._fold_fee_pct(buy_fill))
 
         _new_surplus_usd = max(0.0, accum_profit * float(self._quote_to_usd or 1.0))
 
@@ -2873,7 +2882,9 @@ class TickPhaseMixin:
                 opposing_event_id("DIST", _dist_event_ts),
                 _dist_event_ts,
             )
-            self._fold_tranches.extend(_dist_records)
+            _dist_records = self._queue_sale_tranches(
+                _dist_records, dist_usd, _sold_units
+            )
             self._tranches_created_lifetime += len(_dist_records)
             _dist_opened = record_event_ids(_dist_records)
             if _dist_unqueued > 1e-12:
@@ -2902,8 +2913,9 @@ class TickPhaseMixin:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=f"DIST proceeds ${dist_usd:.4f} queued for re-fold "
-                f"(tranche-provenance preserved, fill=${dist_fill:.8f})",
+                message=f"DIST proceeds "
+                f"${math.fsum(float(r['usd']) for r in _dist_records):.4f} queued "
+                f"for re-fold (tranche-provenance preserved, fill=${dist_fill:.8f})",
             )
         self._announce_fill(
             kind="DIST",

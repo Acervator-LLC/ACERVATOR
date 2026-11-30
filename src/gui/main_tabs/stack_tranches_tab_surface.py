@@ -429,9 +429,13 @@ def compose_event_alignment_row(tranches: list) -> tuple:
     second.
 
     A tranche naming no event is counted in the suffix and never added to
-    either figure, and the style is RATIO_NO_STYLE while the two agree.
+    either figure, and the style is RATIO_NO_STYLE while the two agree. The
+    ``held_cycle_profit`` units a buy's cycle profit added count as produced.
     """
+    from ...trading.scrumming.sizing import CYCLE_PROFIT_UNITS_KEY, held_cycle_profit
+
     produced: dict = {}
+    grown = 0.0
     standing = 0.0
     unnamed = 0
     for record in list(tranches or []):
@@ -446,12 +450,13 @@ def compose_event_alignment_row(tranches: list) -> tuple:
             continue
         standing += size
         produced[event_id] = event_units
+        grown += held_cycle_profit(record, CYCLE_PROFIT_UNITS_KEY)
     if not produced:
         text = ALIGNMENT_NO_EVENT_TEXT
         if unnamed:
             text += ALIGNMENT_UNNAMED_SUFFIX.format(unnamed=unnamed)
         return (text, RATIO_NO_STYLE)
-    total_produced = sum(produced.values())
+    total_produced = sum(produced.values()) + grown
     text = ALIGNMENT_FORMAT.format(standing=standing, produced=total_produced)
     if unnamed:
         text += ALIGNMENT_UNNAMED_SUFFIX.format(unnamed=unnamed)

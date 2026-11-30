@@ -5652,6 +5652,91 @@ class ScrummingBot(
         self._phantoms_started = False
         await super().stop()
 
+    def _rung_room_units(self, rung: dict, units: float) -> float:
+        """The part of ``units`` added to ``rung`` that ``sales_within_target`` admits beside every resting sale."""
+        from .scrumming.sizing import RestingSale, sales_within_target
+
+        sales = self._resting_sales()
+        at = next((i for i, sale in enumerate(sales) if sale.record is rung), None)
+        if at is None:
+            return 0.0
+        trial = list(sales)
+        trial[at] = RestingSale(sales[at].price, sales[at].units + units, rung)
+        admitted = sales_within_target(
+            trial,
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+            trim=True,
+        )
+        return max(0.0, min(units, admitted[at] - sales[at].units))
+
+    def _grow_left_stack(self, price: float) -> bool:
+        """Grow the lowest order-free Stack Tranche a sale left standing by that sale's ``sale_surplus_usd`` at ``price`` in units; True where one stood."""
+        from .scrumming.sizing import (
+            CYCLE_PROFIT_UNITS_KEY,
+            held_cycle_profit,
+            open_left_by,
+            sale_surplus_usd,
+            units_bought_after_fee,
+        )
+        from .stack_math import rung_open_units
+
+        order = self._settled_order_id()
+        left = [
+            (rung, held)
+            for rung in self._stack_tranches
+            if rung_open_units(rung) > 0.0
+            and (held := open_left_by(rung, order)) is not None
+        ]
+        if not left:
+            return False
+        first = all(held.get("closed_by") is None for _rung, held in left)
+        for _rung, held in left:
+            held["closed_by"] = order
+        free = [rung for rung, _held in left if not rung.get("order_id")]
+        grown = min(
+            free,
+            key=lambda rung: as_finite_float(rung.get("price")) or 0.0,
+            default=None,
+        )
+        fee = self._fold_fee_pct(price)
+        units, why = 0.0, "this order already grew one"
+        if first and grown is None:
+            why = "each rests as an open order"
+        elif first and fee is None:
+            why = "the buy fee cannot be read"
+        elif first and grown is not None and fee is not None:
+            mark = left[0][1]
+            profit = sale_surplus_usd(mark.get("usd"), mark.get("units"), price, fee)
+            units = self._rung_room_units(
+                grown, units_bought_after_fee(profit, price, fee)
+            )
+            why = (
+                "the profit is zero"
+                if profit <= 0.0
+                else "its fill would take the held units below the Target"
+            )
+        if grown is not None and units > 0.0:
+            grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
+            grown[CYCLE_PROFIT_UNITS_KEY] = (
+                held_cycle_profit(grown, CYCLE_PROFIT_UNITS_KEY) + units
+            )
+            why = (
+                f"the one at ${float(grown['price']):.8f} grows by {units:.8f} units, "
+                f"that sale's profit against this buy"
+            )
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CYCLE SPAWNING PROTECTION: this buy at ${float(price):.8f} opens no "
+                f"Stack Tranche, because a sale left {len(left)} Stack Tranche(s) "
+                f"unfilled or part filled; {why}."
+            ),
+        )
+        return True
+
     async def _spawn_stack_from_fold(
         self,
         fold_price: float,
@@ -5667,7 +5752,8 @@ class ScrummingBot(
         rung keeps ``fold_price`` as its floor reference, and ``_fold_piece_laddered``
         reads True only when this fill opened a ladder. A ``buy_ladder_refusal`` writes
         one ``FOLD STACK NOT OPENED`` line, and every other fill that opens none gets
-        its line from ``_open_fold_stack``.
+        its line from ``_open_fold_stack``. Where a sale left a Stack Tranche standing,
+        ``_grow_left_stack`` grows it and no ladder opens.
 
         Returns:
             How many Stack tranches were created, 0 when none were.
@@ -5692,6 +5778,8 @@ class ScrummingBot(
                     f"path {path}) stands; no Stack tranches were opened above it."
                 ),
             )
+            return 0
+        if self._grow_left_stack(float(fold_price)):
             return 0
         try:
             opened = await self._open_fold_stack(

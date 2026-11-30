@@ -71,6 +71,7 @@ class FoldTrancheAccountingMixin:
     _main_lots: list[dict]
     _return_wire_credits_to_pool: Callable[..., float]
     _scrum_sells_lifetime: int
+    _settled_order_id: Callable[[], str]
     _stack_discarded: int
     _stack_tranches: list[dict]
     _tranches_closed_lifetime: int
@@ -82,6 +83,70 @@ class FoldTrancheAccountingMixin:
     config: Any
     order_hold_reason: Callable[[], str]
     stats: Any
+
+    def _note_fold_left(
+        self, units: float, price: float, fee_pct: Optional[float]
+    ) -> None:
+        """Write ``note_left_by`` of this fold piece's ``units`` at ``price`` and ``fee_pct`` on each unmarked Fold Tranche still queued."""
+        from .sizing import note_left_by
+
+        order = self._settled_order_id()
+        for one in self._fold_tranches:
+            if not is_shadow(one):
+                note_left_by(one, order, units, units * price, fee_pct)
+
+    def _note_sale_left(self, units: float, proceeds_usd: float) -> None:
+        """Write ``note_left_by`` of this sale piece's ``units`` and ``proceeds_usd`` on each Stack Tranche ``rung_open_units`` still counts."""
+        from ..stack_math import rung_open_units
+        from .sizing import CANCEL_SENT_KEY, note_left_by
+
+        order = self._settled_order_id()
+        for rung in self._stack_tranches:
+            if rung_open_units(rung) > 0.0 and not rung.get(CANCEL_SENT_KEY):
+                note_left_by(rung, order, units, proceeds_usd)
+
+    def _queue_sale_tranches(
+        self, records: list, proceeds_usd: float, sold_units: float
+    ) -> list:
+        """Queue ``records``, or, where ``open_left_by`` reads a fold that left Fold Tranches, grow the highest-``ref`` one by ``left_cycle_profit_usd``; answer the records queued."""
+        from .sizing import (
+            CYCLE_PROFIT_KEY,
+            held_cycle_profit,
+            left_by_price,
+            left_cycle_profit_usd,
+            open_left_by,
+        )
+
+        order = self._settled_order_id()
+        left = [
+            (one, held)
+            for one in self._fold_tranches
+            if not is_shadow(one) and (held := open_left_by(one, order)) is not None
+        ]
+        if not left:
+            self._fold_tranches.extend(records)
+            return list(records)
+        grown, mark = max(
+            left, key=lambda pair: as_finite_float(pair[0].get("ref")) or 0.0
+        )
+        profit = left_cycle_profit_usd(proceeds_usd, sold_units, mark)
+        grown["usd"] = (as_finite_float(grown.get("usd")) or 0.0) + profit
+        grown[CYCLE_PROFIT_KEY] = held_cycle_profit(grown) + profit
+        for _one, held in left:
+            held["closed_by"] = order
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CYCLE SPAWNING PROTECTION: this sale queues no Fold Tranche, because "
+                f"a fold left {len(left)} Fold Tranche(s) unfilled or part filled. The "
+                f"one at ${as_finite_float(grown.get('ref')) or 0.0:.8f} grows by "
+                f"${profit:.4f}, this sale's profit against that fold's "
+                f"${left_by_price(mark):.8f}. The sale's other dollars stay out of the "
+                f"queue."
+            ),
+        )
+        return []
 
     def _fold_eligible_tranches(
         self, ticker_last: float, distance: DistanceSettings, band: Any = None
