@@ -3532,7 +3532,6 @@ SAME_SIZE_REL = 1e-6
 
 #: The percent an order's dollars may slip from the dollars it was sized for.
 SLIPPAGE_TOLERANCE_PCT = 0.5
-STACK_RUNG_PREFIX = "stack_rung:"
 
 
 def tranche_event_names(record: dict) -> frozenset:
@@ -3565,12 +3564,6 @@ def fold_decision(tranches: list) -> str:
 def shadow_exit_decision(rows: list) -> str:
     """The decision a shadow detonation of ``rows`` names."""
     return _named_events(SHADOW_EXIT_PREFIX, rows)
-
-
-def stack_rung_decision(rung: dict) -> str:
-    """The decision the spend of one stack ``rung`` names, by its ``opened_ts`` and
-    ``index``."""
-    return f"{STACK_RUNG_PREFIX}{rung.get('opened_ts')}:{rung.get('index')}"
 
 
 def _decision_events(decision: str, prefix: str) -> frozenset:
@@ -4025,6 +4018,36 @@ def fold_surplus_usd(
     )
 
 
+def tranche_surplus_usd(
+    reached_usd: float,
+    units_bought: float,
+    fill_price: float,
+    buy_fee_pct: Optional[float],
+) -> float:
+    """The Surplus a buy of ``units_bought`` at ``fill_price`` leaves of ``reached_usd``, through ``gain_after_fees_usd`` at ``buy_fee_pct``."""
+    return gain_after_fees_usd(reached_usd, units_bought, fill_price, buy_fee_pct)
+
+
+ARMED_FOLD_SOURCE = "ARMED_FOLD"
+"""The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
+
+TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
+
+MANUAL_FIRE_SOURCE = "MANUAL_FIRE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+EARLIER_ORDER_SOURCE = "EARLIER_ORDER_SURPLUS"
+"""The ``TargetGrowth.source`` of an earlier order whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+SURPLUS_GROWTH_SOURCES = (
+    ARMED_FOLD_SOURCE,
+    TRANCHE_FIRE_SOURCE,
+    MANUAL_FIRE_SOURCE,
+    EARLIER_ORDER_SOURCE,
+)
+"""The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
+
 GROWTH_DUST_USD = 1e-9
 """The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
 
@@ -4162,6 +4185,7 @@ def cartridge_reached(
 
 
 __all__ = [
+    "ARMED_FOLD_SOURCE",
     "ASSUMED_EXCESS_NOTE_FORMAT",
     "ASSUMED_SCRUMMING_INTERVAL_PCT",
     "ASSUMED_TARGET_BALANCE_USD",
@@ -4187,6 +4211,7 @@ __all__ = [
     "CLASS_STOCKS",
     "CONTRACT_COUNT_FORMAT",
     "DRAWDOWN_STATE",
+    "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
     "FRACTIONAL_UNITS",
     "GROWTH_CYCLE_LOWER_BB",
@@ -4195,6 +4220,7 @@ __all__ = [
     "GROWTH_SIDE_UPPER",
     "HELD_OUTSIDE_SESSION",
     "HELD_UNSETTLED_CASH",
+    "MANUAL_FIRE_SOURCE",
     "MARKET_BUY_NAMES_CASH",
     "NO_PERMITTED_SHAPE_FORMAT",
     "ORDER_SIDES",
@@ -4217,11 +4243,13 @@ __all__ = [
     "SIDE_BUY",
     "SIDE_SELL",
     "SIZE_SHAPES",
+    "SURPLUS_GROWTH_SOURCES",
     "TAPER_DROP",
     "TAPER_START_RATIO",
     "TRADEABLE_NO",
     "TRADEABLE_UNKNOWN",
     "TRADEABLE_YES",
+    "TRANCHE_FIRE_SOURCE",
     "UNIT_RULES",
     "UNTRADEABLE_REASON_FORMAT",
     "MECHANIC_EXPIRY",
@@ -4313,6 +4341,7 @@ __all__ = [
     "target_growth_applied",
     "tradeable_answer",
     "tranche_sale_rate",
+    "tranche_surplus_usd",
     "trim_fold_plan",
     "unit_rule",
     "units_at_scrum",
