@@ -23,6 +23,7 @@ from src.trading.otd_math import (
 )
 from src.trading.scrumming.execution import SettledFillFee, venue_fee_pct
 from src.trading.scrumming.sizing import (
+    SURPLUS_GROWTH_SOURCES,
     fold_cap_remaining_usd,
     fold_gain_usd,
     growth_surplus_usd,
@@ -563,6 +564,11 @@ def fold_steps(growth: TargetGrowth) -> list[Step]:
         f"fee {pct_text(growth.fee_pct)}"
     )
     gain = None
+    gain_function = (
+        "tranche_surplus_usd"
+        if growth.source in SURPLUS_GROWTH_SOURCES
+        else "fold_gain_usd"
+    )
     if growth.source == CHAIN_FOLD_SOURCE:
         gain = fold_gain_usd(
             priced_usd(growth.units_bought, growth.fill_price),
@@ -599,7 +605,7 @@ def fold_steps(growth: TargetGrowth) -> list[Step]:
             None,
             growth.fee_pct,
         ),
-        Step("Gain", "fold_gain_usd", bought, "usd", gain, growth.gain),
+        Step("Gain", gain_function, bought, "usd", gain, growth.gain),
         Step(
             "Surplus",
             "growth_surplus_usd",
