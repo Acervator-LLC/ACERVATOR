@@ -608,7 +608,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each checked market through the wizard's checks, one market read of the venue
   and `_create_from_config`, names each refusal in the menu, and saves the fleet
   once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. All ten rows are built.** No
+- **#1865, the Live tab's tab bar and launch layout. All eleven rows are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
@@ -622,10 +622,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   under the Market Sector buttons while Live is shown
   (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). The bot list columns,
   the five bot buttons and the add buttons line up with the main tabs' edges in both
-  builds: one column a tab, two columns a bot button, and "+Exchange", "+Bot" and
-  "+Fleet" in one width under the last two tabs, "+Fleet" under "+Exchange"
-  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Their two rows
-  split the news line's and the data pool line's rows, so neither row grows. Each
+  builds: one column a tab with Ammo across two, two columns a bot button, and
+  "+Exchange", "+Bot" and "+Fleet" in one width under the last two tabs, "+Fleet"
+  under "+Exchange" (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+  The add buttons' two rows split the news line's and the data pool line's rows,
+  so neither row grows. The bot list fills its row, with Fire and Detail under
+  "+Exchange" and "+Bot"
+  (`src/gui/main_tabs/exchange_tab_surface.py, in filling_rights`). Each
   figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
   in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
   Each exchange tab takes the place and the height of the main tab above it, and
@@ -648,8 +651,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
   are built: ZONE counts the running Scrumming bots by zone state
-  (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
-  fills into scrum and buy cycles at each walk and each verified fill
+  (`src/trading/vote_boost.py, in zone_count`), and CYCLES counts each bot's
+  cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
@@ -662,6 +665,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
   own font. With Paper or Sim in front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+  Row 10 is built: a cycle is three points of a bot's zig-zag of orders, the
+  part fills of one order and the orders in a row on one side making one
+  point, and it completes at the first order of its third point
+  (`src/core/trade_historian.py, in zigzag_points`). The History scan's
+  Console line counts cycles the same way and names its scrum and fold pairs
+  as Scrum and Fold pairs (`src/core/trade_historian.py, in
+  HistoryAnalysis.summary`). Row 9 is not built.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

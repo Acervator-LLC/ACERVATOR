@@ -47,9 +47,11 @@ not repeated here.
   from the surplus, gated by the bot's own Profit Folding Active row.
 - **Interval** — the smallest price move between two fires, in percent.
   `scrumming_interval_pct` in `src/trading/container/config.py`, default 1.0.
-- **Scrum/Fold cycle** — the pair, run against volatility rather than against a
+- **Scrum/Fold cycle** — three points of a bot's zig-zag of orders, Fold, Scrum,
+  Fold or Scrum, Fold, Scrum, run against volatility rather than against a
   price forecast. A completed cycle ends holding more of the asset than it
-  started with.
+  started with. Consecutive orders on one side make one point, and
+  `cycle_spans` in `src/core/trade_historian.py` counts the cycles.
 - **Price floor** — every unit bought back after a fold costs at or under the
   lot's original price. `_fold_eligible_tranches` in
   `src/trading/scrumming/tick_phases.py` enforces it.

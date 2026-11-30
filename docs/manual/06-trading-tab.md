@@ -703,9 +703,9 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
 | WAITING | Running Scrumming bots inside the zone whose trade did not fire: the vote reads deeper, or a gate holds it. `src/trading/vote_boost.py, in ZONE_COUNTS` |
 | OUTSIDE | Running Scrumming bots outside the zone on their last read, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
-| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is a scrum and the next buy, and it closes at that buy. `src/core/trade_historian.py, in cycle_figures` |
+| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's scrum to its buy, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -866,7 +866,7 @@ ZONE_COUNTS: dict[str, str] = {
 }
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is a scrum and the next buy, paired the way the trade-history scan pairs them, and it closes at that buy. Each bot pairs the fills its exchange walk read this year, and pairs again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it pairs the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from scrum to buy. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -882,7 +882,47 @@ if units > FILL_DUST_UNITS:
         tally.order_units,
         joined,
     )
-    self._pair_cycle_fills((*self._cycle_fills, *joined))
+    self._count_cycle_fills((*self._cycle_fills, *joined))
+```
+
+Each fill keeps its venue order key. The fills of one order make one order, at the time of its first fill, and consecutive orders on one side make one point.
+
+`src/core/trade_historian.py, in zigzag_points`
+
+```python
+for at, turn in sorted(orders.values(), key=lambda order: order[0]):
+    if not points or points[-1][1] != turn:
+        points.append((at, turn))
+```
+
+Every third point completes a cycle. The cycle's time runs from its first point's order to its third point's order, and a point left over waits for the next two.
+
+`src/core/trade_historian.py, in cycle_spans`
+
+```python
+counted = len(stamps) - len(stamps) % POINTS_PER_CYCLE
+return tuple(
+    (stamps[last], stamps[last] - stamps[last + 1 - POINTS_PER_CYCLE])
+    for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
+)
+```
+
+The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
+
+`src/core/trade_historian.py, in HistoryAnalysis.summary`
+
+```python
+if self.complete_cycles:
+    lines.append(
+        f"  Cycles: {self.complete_cycles} complete  "
+        f"avg duration {self.avg_cycle_duration_h:.1f}h"
+    )
+if self.pairs:
+    lines.append(
+        f"  Scrum and Fold pairs: {len(self.pairs)}  "
+        f"({self.profitable_pairs} profitable)  "
+        f"total advantage ${self.total_advantage_usd:+,.2f}"
+    )
 ```
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
@@ -1070,7 +1110,7 @@ return with_new_bot_weights(config)
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
-Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. The Scrumming list fills its row and leaves no empty space beside it. Its first seven columns take one tab place each, Ammo takes the places under Quint and History, and Fire and Detail take the places under Status and Console, below +Exchange and +Bot. The list runs to the frame line beside the vertical bar. While its rows pass its height, its scroll bar takes the right end of the place under Console, and Detail ends at the scroll bar's left edge. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1079,6 +1119,8 @@ widths = spans(rights, left)[: table.columnCount()]
 for column, width in enumerate(widths):
     header.setSectionResizeMode(column, QHeaderView.Fixed)
     table.setColumnWidth(column, max(1, int(width)))
+for column in range(len(widths), table.columnCount()):
+    header.setSectionResizeMode(column, QHeaderView.Stretch)
 ```
 
 Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
@@ -1222,13 +1264,15 @@ def outside_session(session: Optional[str], moment_s: Any) -> bool:
 
 Each command acts on the selected row. With no row selected it logs "Select a bot first." Hold SHIFT for the all-bots form.
 
-Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places and Delete the ninth and tenth (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places. Restart spans the seventh column and Ammo, three places, and Delete spans Fire and Detail, the last two places, so the edge between Restart and Delete is the edge between the History and Status tabs (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
 
 ```python
 commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
 ...
-    COMMAND_RIGHTS: held[
-        COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+scrum = filling_rights(held, scrum_columns)
+...
+    COMMAND_RIGHTS: scrum[
+        COMMAND_SPAN_COLUMNS - 1 : commands : COMMAND_SPAN_COLUMNS
     ],
 ```
 

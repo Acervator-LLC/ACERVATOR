@@ -412,6 +412,7 @@
   var SCRUM_RIGHTS = "scrum_rights";
   var EXTRACTOR_RIGHTS = "extractor_rights";
   var COMMAND_RIGHTS = "command_rights";
+  var ROW_RIGHT = "row_right";
   var BLOCK_LEFT = "block_left";
   var ADD_PLACES = "add_places";
   var ADD_INSET = "add_inset";
@@ -859,6 +860,21 @@
     return widths;
   }
 
+  function totalOf(widths) {
+    return widths.reduce(function (sum, width) {
+      return sum + width;
+    }, ZERO);
+  }
+
+  // True when a list's last right edge in `rights` reaches `rowRight`, the last main tab edge.
+  function reachesRow(rights, rowRight) {
+    return (
+      typeof rowRight === "number" &&
+      rights.length > ZERO &&
+      rights[rights.length - STEP] >= rowRight
+    );
+  }
+
   // The widths this page draws to, measured from its own left edge `left`,
   // or null before an edge arrives.
   function localLayout(layout, left) {
@@ -871,7 +887,9 @@
     }
     return {
       scrum: spans(listField(layout, SCRUM_RIGHTS), left),
+      scrumFills: reachesRow(listField(layout, SCRUM_RIGHTS), layout[ROW_RIGHT]),
       extractor: spans(listField(layout, EXTRACTOR_RIGHTS), left),
+      extractorFills: reachesRow(listField(layout, EXTRACTOR_RIGHTS), layout[ROW_RIGHT]),
       commands: spans(listField(layout, COMMAND_RIGHTS), left),
       feed: layout[BLOCK_LEFT] - left,
       places: listField(layout, ADD_PLACES),
@@ -1135,14 +1153,17 @@
     };
     var locked = Array.isArray(props.columns) && props.columns.length > ZERO;
     if (locked) {
+      var last = props.columns.length - STEP;
+      var total = totalOf(props.columns);
       props.columns.forEach(function (width, at) {
-        spaceProps.style[COLUMN_WIDTH_VAR + String(at)] = pixels(width);
+        spaceProps.style[COLUMN_WIDTH_VAR + String(at)] =
+          props.fills && at === last ? AUTO : pixels(width);
       });
-      spaceProps.style[COLUMNS_WIDTH_VAR] = pixels(
-        props.columns.reduce(function (sum, width) {
-          return sum + width;
-        }, ZERO)
-      );
+      spaceProps.style[COLUMNS_WIDTH_VAR] = props.fills ? FULL : pixels(total);
+      if (props.fills) {
+        // The space ends on the last tab edge; its last column takes the width the scroll bar leaves.
+        spaceProps.style.width = pixels(total);
+      }
     }
     spaceProps[LOCKED_ATTR] = String(locked);
     spaceProps.ref = watchFigures;
@@ -1214,6 +1235,7 @@
     var barProps = { style: { display: FLEX, flexDirection: ROW, alignItems: CENTER } };
     if (widths !== null) {
       barProps.style.gap = ZERO;
+      barProps.style.width = pixels(totalOf(widths));
     }
     barProps[PART_ATTR] = COMMAND_BAR_PART;
     var drawn = listField(model, COMMAND_BUTTONS).map(function (pair, at) {
@@ -1294,7 +1316,8 @@
         model: model,
         stretch: model[SCRUM_TABLE_STRETCH],
         visible: model[SCRUM_SECTION_VISIBLE],
-        columns: local === null ? null : local.scrum
+        columns: local === null ? null : local.scrum,
+        fills: local !== null && local.scrumFills
       }),
       element(SectionLabel, {
         key: EXTRACTOR_SECTION_PART,
@@ -1310,7 +1333,8 @@
         model: model,
         stretch: model[EXTRACTOR_TABLE_STRETCH],
         visible: model[EXTRACTOR_SECTION_VISIBLE],
-        columns: local === null ? null : local.extractor
+        columns: local === null ? null : local.extractor,
+        fills: local !== null && local.extractorFills
       }),
       element(CommandBar, {
         key: COMMAND_BAR_PART,
