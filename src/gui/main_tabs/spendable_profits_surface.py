@@ -57,9 +57,9 @@ VALUE_STYLE_DEFAULT = f"color: {ds.TEXT_NEUTRAL}; {header.VALUE_FONT}"
 VALUE_STYLE_HIGHLIGHT = f"color: {ds.SUCCESS}; {header.VALUE_FONT}"
 VALUE_STYLE_NEGATIVE = f"color: {ds.ERROR}; {header.VALUE_FONT}"
 VALUE_STYLE_MUTED = f"color: {ds.CARD_METRIC_LABEL}; {header.VALUE_FONT}"
-SEPARATOR_STYLE = f"color: {ds.MAIN_SEPARATOR}; font-size: 24px; margin: 0 2px;"
+SEPARATOR_STYLE = header.SEPARATOR_STYLE
 
-SEPARATOR_TEXT = "|"
+SEPARATOR_TEXT = header.SEPARATOR["text"]
 
 #: The name a screen reader announces for the Qt strip.
 ACCESSIBLE_NAME = "Spendable Profits"

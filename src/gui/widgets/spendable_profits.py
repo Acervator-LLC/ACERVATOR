@@ -3,8 +3,16 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from ..main_tabs.header_strip_surface import kpi_cells, kpi_places, strip_lines
+from ..main_tabs.header_strip_surface import (
+    QUINT_COLUMN,
+    SEGMENT_RULE_PX,
+    kpi_cells,
+    kpi_places,
+    quint_rule_px,
+    strip_lines,
+)
 from ..main_tabs.spendable_profits_surface import (
     ACCESSIBLE_NAME,
     COLUMNS,
@@ -34,6 +42,7 @@ if _HAS_QT:
 
         def __init__(self, parent=None):
             super().__init__(parent)
+            self._quint_rule: Any = None
             self._setup_ui()
 
         def _setup_ui(self) -> None:
@@ -46,7 +55,14 @@ if _HAS_QT:
             self._tips: dict = {}
             self._privacy_dots: list = []
             for column in COLUMNS:
-                segment = self.add_segment(column["key"])
+                is_quint = column["key"] == QUINT_COLUMN["key"]
+                segment = self.add_segment(
+                    column["key"], quint_rule_px() if is_quint else SEGMENT_RULE_PX
+                )
+                if is_quint:
+                    self._quint_rule = self._row.itemAt(
+                        self._row.indexOf(segment) - 1
+                    ).widget()
                 for held in strip_lines(column):
                     key = held["key"]
                     line = segment.add_line(
@@ -72,6 +88,13 @@ if _HAS_QT:
             rooms = kpi_places(width)["columns"]
             centres = [(left + right) / 2 for left, right in rooms]
             return rooms, centres, rooms[-1][1]
+
+        def lay_out(self) -> None:
+            """Set the rule left of ``QUINT_COLUMN`` to ``quint_rule_px``, then ``SegmentedPanel.lay_out``."""
+            width = quint_rule_px()
+            if self._quint_rule is not None and self._quint_rule.width() != width:
+                self._quint_rule.setFixedWidth(width)
+            super().lay_out()
 
         def update_profits(self, data: dict) -> None:
             """Draw every line from one payload through ``kpi_cells``, then keep that payload.

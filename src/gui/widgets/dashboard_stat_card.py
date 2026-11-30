@@ -466,15 +466,15 @@ if _HAS_QT:
             )
             self._row.addWidget(self._trailing, 0)
 
-        def add_segment(self, key: str) -> "StatSegment":
-            """Hold a new ``StatSegment`` right of the ones held, a rule between."""
+        def add_segment(self, key: str, rule_w: int = SEGMENT_RULE_PX) -> "StatSegment":
+            """Hold a new ``StatSegment`` right of the ones held, a rule ``rule_w`` wide between."""
             at = self._row.indexOf(self._trailing)
             if self._segments:
                 rule = QLabel(RULE_TEXT, self)
                 rule.setAccessibleName("Header column rule")
                 rule.setAlignment(Qt.AlignCenter)
                 rule.setStyleSheet(SEPARATOR_STYLE)
-                rule.setFixedWidth(SEGMENT_RULE_PX)
+                rule.setFixedWidth(int(rule_w))
                 rule.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Ignored)
                 self._row.insertWidget(at, rule, 0)
                 at += 1

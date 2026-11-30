@@ -262,7 +262,14 @@ VALUE_SKIN_NEGATIVE = f"color: {ds.ERROR};"
 VALUE_SKIN_MUTED = f"color: {ds.CARD_METRIC_LABEL};"
 VALUE_SKIN_INACTIVE = f"color: {ds.TEXT_DISABLED};"
 
-SEPARATOR_STYLE = f"color: {ds.MAIN_SEPARATOR}; font-size: 24px; margin: 0 2px;"
+#: The rule glyph's size, and the margin either side of it.
+SEPARATOR_FONT_PX = 24
+SEPARATOR_MARGIN_PX = 2
+
+SEPARATOR_STYLE = (
+    f"color: {ds.MAIN_SEPARATOR}; font-size: {SEPARATOR_FONT_PX}px; "
+    f"margin: 0 {SEPARATOR_MARGIN_PX}px;"
+)
 
 SEPARATOR = {"text": "|", "style_sheet": SEPARATOR_STYLE}
 
@@ -966,9 +973,26 @@ def slot_min_w(slot: Any) -> int:
 QUINT_TEXT_FLOOR_W = 40
 
 
+def quint_rule_px() -> int:
+    """The rule left of ``QUINT_COLUMN``: the ``SEPARATOR`` glyph's advance at ``SEPARATOR_FONT_PX`` in the application font, and ``SEPARATOR_MARGIN_PX`` either side.
+
+    ``SEGMENT_RULE_PX`` while no ``QApplication`` runs.
+    """
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.instance() is None:
+        return SEGMENT_RULE_PX
+    from PySide6.QtGui import QFont, QFontMetrics
+
+    font = QFont(QApplication.font())
+    font.setPixelSize(SEPARATOR_FONT_PX)
+    advance = QFontMetrics(font).horizontalAdvance(SEPARATOR["text"])
+    return int(advance) + 2 * SEPARATOR_MARGIN_PX
+
+
 def spendable_floor_w() -> int:
-    """The money strip's least width: ``spendable_natural_w``, one rule and ``QUINT_TEXT_FLOOR_W``."""
-    return spendable_natural_w() + SEGMENT_RULE_PX + QUINT_TEXT_FLOOR_W
+    """The money strip's least width: ``spendable_natural_w``, ``quint_rule_px`` and ``QUINT_TEXT_FLOOR_W``."""
+    return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 
 
 def half_floor_w() -> int:
@@ -1044,9 +1068,9 @@ def kpi_span_w(row_w: Any) -> float:
 
 
 def kpi_places(panel_w: Any) -> dict:
-    """Each ``STRIP_COLUMNS`` column's (left, right) and each rule's centre, in the strip's own pixels.
+    """Each ``STRIP_COLUMNS`` column's (left, right), each rule's centre and each rule's width, in the strip's own pixels.
 
-    The ``KPI_COLUMNS`` share ``kpi_span_w``, and ``QUINT_COLUMN`` runs from one rule past them to the text edge.
+    The ``KPI_COLUMNS`` share ``kpi_span_w``, and ``QUINT_COLUMN`` runs from ``quint_rule_px`` past them to the text edge.
     """
     span = kpi_span_w(row_w_from(SPENDABLE_SLOT, panel_w))
     count = len(KPI_COLUMNS)
@@ -1056,12 +1080,14 @@ def kpi_places(panel_w: Any) -> dict:
         PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)
     ]
     columns = [(left, left + column_w) for left in lefts]
-    quint_left = columns[-1][1] + SEGMENT_RULE_PX
-    lefts.append(quint_left)
+    quint_rule = quint_rule_px()
+    quint_left = columns[-1][1] + quint_rule
     columns.append((quint_left, max(float(panel_w) - PANEL_TEXT_INSET_PX, quint_left)))
     return {
         "columns": columns,
-        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]],
+        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]]
+        + [quint_left - quint_rule / 2],
+        "rule_widths": [SEGMENT_RULE_PX] * (count - 1) + [quint_rule],
     }
 
 
@@ -1157,6 +1183,7 @@ def panel_grid() -> dict:
         "border_px": PANEL_FRAME_BORDER_PX,
         "inset_px": PANEL_TEXT_INSET_PX,
         "rule_px": SEGMENT_RULE_PX,
+        "quint_rule_px": quint_rule_px(),
         "rule_w_px": SPENDABLE_RULE_W_PX,
         "gap_px": TOP_ROW_SPACING_PX,
         "group_side_px": asset_class_surface.group_side_px(),
