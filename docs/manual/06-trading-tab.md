@@ -762,7 +762,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the row under the exchange tabs reads, left to right, the news line, +Exchange, +Bot and +Fleet. The news line starts at the data pool line's left margin and fills the row up to +Exchange. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -780,30 +780,27 @@ def add_button_style(asset_class: Any) -> str:
 
 Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
 
-Now: +Fleet sits right of +Bot in the sheet and sector colour +Bot has, in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab`, `src/gui/web/exchange_tab.js, in AddPair`). +Bot and +Fleet share one width and one height, the width the wider label needs, so neither label is cut. A press opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
+Now: the three add buttons share one width and one height, in both builds. The width is the narrower of the last two tab places, less the 1 pixel each button keeps clear at each side, so two buttons of one colour stay apart. The buttons keep no padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest the bar draws. The two button rows split the height of the news line's row and the data pool line's row, so each row stays as tall as its own line and the buttons move no row below them. The block follows the tabs at each move of the vertical bar (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). A press on +Fleet opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
 
 ```python
-self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
-set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
-self._add_fleet_btn.setStyleSheet(add_sheet)
-if on_new_fleet:
-    self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
-header.addWidget(self._add_fleet_btn)
-pair_width = max(
-    self._add_bot_btn.sizeHint().width(),
-    self._add_fleet_btn.sizeHint().width(),
-)
-for pair_button in (self._add_bot_btn, self._add_fleet_btn):
-    pair_button.setMinimumWidth(pair_width)
+block = held[-1 - ADD_BLOCK_PLACES :]
+places = [right - left for left, right in zip(block, block[1:])]
+...
+    ADD_WIDTH: min(places) - 2 * ADD_CELL_INSET_PX,
+    ADD_LEFTS: {
+        ADD_EXCHANGE_KEY: block[0] + ADD_CELL_INSET_PX,
+        ADD_BOT_KEY: block[1] + ADD_CELL_INSET_PX,
+        ADD_FLEET_KEY: block[0] + ADD_CELL_INSET_PX,
+    },
 ```
 
 | Control | What it does and what it reads |
 | --- | --- |
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
-| +Exchange | Sits left of +Bot in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
+| +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
-| +Bot | Sits right of +Exchange in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
-| +Fleet | Sits right of +Bot in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
+| +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
+| +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
@@ -860,6 +857,29 @@ return with_new_bot_weights(config)
 ### The bot tables
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
+
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts at the venue page's own left edge, which lies inside the main tab book's frame, 4 pixels right of the first tab's left edge in Qt and 3 in React (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+
+```python
+left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
+header = table.horizontalHeader()
+widths = spans(rights, left)[: table.columnCount()]
+for column, width in enumerate(widths):
+    header.setSectionResizeMode(column, QHeaderView.Fixed)
+    table.setColumnWidth(column, max(1, int(width)))
+```
+
+Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+
+```python
+def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    if start_px <= CELL_MIN_FONT_PX:
+        return start_px
+    for size in range(start_px, CELL_MIN_FONT_PX, -1):
+        if width_at(size) <= room_px:
+            return size
+    return CELL_MIN_FONT_PX
+```
 
 | Scrumming Bots column | What it shows and what it reads |
 | --- | --- |
@@ -990,6 +1010,16 @@ def outside_session(session: Optional[str], moment_s: Any) -> bool:
 
 Each command acts on the selected row. With no row selected it logs "Select a bot first." Hold SHIFT for the all-bots form.
 
+Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places and Delete the ninth and tenth (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+
+```python
+commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
+...
+    COMMAND_RIGHTS: held[
+        COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+    ],
+```
+
 | Button | What it does and what it reads |
 | --- | --- |
 | Start | Connects to the exchange, then starts the bot. `src/gui/main_window.py, in MainWindow._on_bot_command`. A bot whose exchange has no stored API keys is not started, as [A bot whose exchange has no keys](#a-bot-whose-exchange-has-no-keys) says. A bot keeps one tick loop in any state: Start resumes the loop a paused or errored bot already has. It does not end a hard hold: the log names the breaker and writes no RUNNING line. `src/trading/bot_container.py, in BotContainer.start` |
@@ -1107,9 +1137,9 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 | Control | What it does and what it reads |
 | --- | --- |
-| Title | Reads TA-IVP at 11 pixels. The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right. Text wider than its part wraps onto another line, and the header grows to hold it. `src/gui/main_tabs/indicator_panel_surface.py, in HEADER` and `src/gui/widgets/header_parts.py, in HeaderParts`. In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view. `src/gui/web/indicator_panel.js, in headerColumns` |
+| Title | Reads TA-IVP at 12 pixels, larger than the header's other text at 10 pixels. The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right. Text wider than its part wraps onto another line, and the header grows to hold it. `src/gui/main_tabs/indicator_panel_surface.py, in HEADER` and `src/gui/widgets/header_parts.py, in HeaderParts`. In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view. `src/gui/web/indicator_panel.js, in headerColumns`. On the React Sim page the flip button shares the title's third, and the vertical bar stops at 347 pixels, where both fit whole. |
 | Timing row | Shows what the selected bot's last read did in the BB Tolerance zone: outside the zone, waiting while the vote reads deeper, trade now, late turn, or held, with the gate that held it. The row shows short words, such as Scrum held by MOTD, and the mouse-over opens with the full words, such as Scrum held by Minimum Opposing Trade Distance. The bar is the vote's confidence over the waiting bar, as a share of the room above that bar, and it is empty when the trade fires. Where the part is too narrow, the bar and its figure move under the words. The mouse-over gives the line, the boost and the bar as figures. Before a new bot's first buy, the row reads the first buy's own test of the lower zone, so it shows outside the zone, Fold waiting or Fold trade now. After a switch of bot the row reads no reading yet until that bot's next refresh. Net and Comp stay the pure vote. `src/trading/vote_boost.py, in zone_state` and `src/gui/main_tabs/indicator_panel_surface.py, in timing_payload` |
-| Bot selector | Picks the bot whose votes draw. It lists every Scrumming bot, on every class. Each entry is the bot's pair alone, with no bot id. Where two bots trade one pair, the later ones read the pair with #2, #3 and on, in the order the bot list holds them, which on Live is the order the bots were added. Its words draw at 10 pixels and wrap onto a second line where the part is too narrow. `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_bot_list` and `src/gui/main_tabs/indicator_panel_surface.py, in selector_labels` |
+| Bot selector | Picks the bot whose votes draw. It lists every Scrumming bot, on every class. Each entry is the bot's pair alone, with no bot id. Where two bots trade one pair, the later ones read the pair with #2, #3 and on, in the order the bot list holds them, which on Live is the order the bots were added. Its words draw at 10 pixels and wrap onto a second line where the part is too narrow. `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_bot_list` and `src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`. Each entry sits centred in its field, in the closed selector and in the open list, in both builds. The closed selector draws no drop-down arrow in either build. `src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT` |
 | Previous, next | Step the selector one bot, and stop at each end. `src/gui/indicator_panel.py, in IndicatorVotingPanel._step_bot` |
 | Staleness label | An amber line naming stored votes and their age, or the cause when no votes exist. `src/gui/indicator_panel.py, in IndicatorVotingPanel.show_no_data` |
 | Rate strip | A15 and A14 dollar prices, small units per dollar and per cent, and the source. `src/gui/indicator_panel.py, in IndicatorVotingPanel.update_currency_rates` |

@@ -870,7 +870,10 @@ if _HAS_QT:
             )
             selector_part.addWidget(self._prev_bot_btn, 0, Qt.AlignVCenter)
             self._bot_selector = WrappedComboBox(
-                ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+                ivp.SELECTOR_ACCESSIBLE_NAME,
+                ivp.HEADER_TEXT_FONT_PX,
+                self,
+                text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
             )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]
