@@ -928,7 +928,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no add button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -965,12 +965,35 @@ places = [right - left for left, right in zip(block, block[1:])]
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
+| Exchange tab arrows | Show in the last place of the exchange tab row while more exchange tabs exist than fit. A press moves the row one tab; at either end the arrow toward that end greys and moves nothing. `src/gui/main_tab_book.py, in ArrowSlot` |
 | +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
 | +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
 | News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/crypto_news_ticker.py, in open_story` |
+
+### The exchange tab row
+
+Now: each exchange tab takes the place and the height of the main tab above it, in both builds, and follows it at each move of the vertical bar. The React build reads the height off its main tab bar. The tabs abut, and each keeps 4 pixels of space at each side of its words, as a main tab does. The Get Started tab takes the first place the same way. The last place, under the last main tab, holds the blue arrows of the TA-IVP's Bot selector, with the same glyphs, size and sheet, so ten exchange tabs fit beside eleven main tabs. The arrows show only while more exchange tabs exist than places. A press on the right arrow moves the row one tab, and the left arrow moves it back. At either end, the arrow toward that end greys and a press moves nothing. When the selected exchange is out of view, the row moves the fewest tabs that bring it into view. A venue name wider than its place shrinks one pixel at a time, to 9 pixels at the least, as the bot lists' figures do. The Qt build reads `src/gui/main_tabs/trading_tab_surface.py, in exchange_row`, and the React build reads the same rule in `src/gui/web/trading_tab.js, in exchangeRow`.
+
+```python
+held = list(edges or [])
+room = len(held) - 1 - ARROW_SLOT_PLACES
+if room < 1:
+    return {}
+shown = max(0, int(count))
+last = max(0, shown - room)
+start = min(max(0, int(first)), last)
+return {
+    PLACE_RIGHTS: held[1 : room + 1],
+    SLOT_EDGES: [held[room], held[-1]],
+    FIRST_IN_VIEW: start,
+    ARROWS_SHOWN: shown > room,
+    BACK_LIVE: start > 0,
+    ON_LIVE: start < last,
+}
+```
 
 ### The fleet menu
 
@@ -1024,7 +1047,7 @@ return with_new_bot_weights(config)
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
-Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts at the venue page's own left edge, which lies inside the main tab book's frame, 4 pixels right of the first tab's left edge in Qt and 3 in React (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1282,7 +1305,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 | Bar | Where it opens | What follows it |
 | --- | --- | --- |
-| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 947 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
+| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 949 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
 | Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
 | Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 
