@@ -1525,12 +1525,16 @@ if _HAS_QT:
             for model in header_strip_surface.COUNTER_CARDS:
                 if model["key"] == header_strip_surface.TIMER_KEY:
                     continue
-                self._stat_cards[model["key"]].set_value(
+                line = self._stat_cards[model["key"]]
+                line.set_value(
                     self._strip_cell_text(
                         model,
                         header_strip_surface.counter_amount(agg, model),
                     )
                 )
+                tip = header_strip_surface.counter_tooltip(model, agg)
+                if line.toolTip() != tip:
+                    set_description(line, tip)
             # One builder for both hosts: the React strip reads the same
             # `profits_payload` over the bridge.
             self._spendable_widget.update_profits(
@@ -1687,6 +1691,7 @@ if _HAS_QT:
                                 sel_bid,
                                 getattr(bot, "zone_state", None),
                                 bot_zone_phase(bot),
+                                getattr(bot, "zone_count", None),
                             )
                             summary = getattr(bot, "_last_summary", None)
                             if bot is not None and summary is None:
