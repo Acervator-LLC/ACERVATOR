@@ -1059,6 +1059,7 @@ def panel_grid() -> dict:
         "spendable_floor_w": slot_floor_w(SPENDABLE_SLOT),
         "counter_segments": len(COUNTER_SEGMENTS),
         "money_w": KPI_COLUMN_W,
+        "money_min_w": money_cell_w(VALUE_FONT_MIN_PX),
         "segment_floor_w": MONEY_CELL_MIN_W,
         "label_font_px": LABEL_FONT_PX,
         "value_font_px": VALUE_FONT_PX,
