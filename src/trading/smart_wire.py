@@ -142,6 +142,84 @@ def wire_change_refusal(shares: dict, target_id: str, pct: float) -> Optional[st
     return wire_set_refusal(proposed.values())
 
 
+OPERATOR_MAKER = "operator"
+REWIRE_MAKER = "dynamic_rewire"
+WIRE_MAKERS = (OPERATOR_MAKER, REWIRE_MAKER)
+MAKER_KEY = "maker"
+"""The field of a saved wire row and a ``wire.created`` message that names ``WIRE_MAKERS``."""
+
+CHANGE_ACT = "change"
+REMOVE_ACT = "remove"
+OPERATOR_WIRE_REFUSAL_FORMAT = (
+    "Dynamic ReWire may not {act} the wire {source} -> {target}: the operator "
+    "made it."
+)
+MAKER_UNREADABLE_FORMAT = (
+    "A wire maker of {maker!r} is neither {operator!r} nor {rewire!r}, so no "
+    "wire is written."
+)
+
+
+def read_maker(value) -> str:
+    """``REWIRE_MAKER`` for exactly that string and ``OPERATOR_MAKER`` for any other value, an absent one included."""
+    if type(value) is str and value == REWIRE_MAKER:
+        return REWIRE_MAKER
+    return OPERATOR_MAKER
+
+
+class WireMakers:
+    """The wires ``REWIRE_MAKER`` made; every other wire a manager holds reads ``OPERATOR_MAKER``."""
+
+    def __init__(self) -> None:
+        self._rewire_pairs: set[tuple[str, str]] = set()
+
+    def maker_of(self, source_id: str, target_id: str) -> str:
+        """``REWIRE_MAKER`` for a pair ``record`` marked, else ``OPERATOR_MAKER``."""
+        if (str(source_id), str(target_id)) in self._rewire_pairs:
+            return REWIRE_MAKER
+        return OPERATOR_MAKER
+
+    def record(self, source_id: str, target_id: str, maker: str) -> None:
+        """Mark the pair for ``REWIRE_MAKER`` and clear its mark for any other ``maker``."""
+        pair = (str(source_id), str(target_id))
+        if maker == REWIRE_MAKER:
+            self._rewire_pairs.add(pair)
+        else:
+            self._rewire_pairs.discard(pair)
+
+    def forget(self, source_id: str, target_id: str) -> None:
+        """Clear the mark on the ``source_id`` to ``target_id`` pair, a wire no longer held."""
+        self._rewire_pairs.discard((str(source_id), str(target_id)))
+
+    def forget_bot(self, bot_id: str) -> None:
+        """Clear the mark on every pair that names ``bot_id``."""
+        wanted = str(bot_id)
+        self._rewire_pairs = {pair for pair in self._rewire_pairs if wanted not in pair}
+
+    def refusal(
+        self,
+        source_id: str,
+        target_id: str,
+        maker: object,
+        act: str,
+        held: bool,
+    ) -> Optional[str]:
+        """Why ``maker`` may not ``act``, or None: an unknown ``maker`` and ``REWIRE_MAKER`` on a ``held`` operator wire refuse."""
+        if type(maker) is not str or maker not in WIRE_MAKERS:
+            return MAKER_UNREADABLE_FORMAT.format(
+                maker=maker, operator=OPERATOR_MAKER, rewire=REWIRE_MAKER
+            )
+        if (
+            maker == REWIRE_MAKER
+            and held
+            and self.maker_of(source_id, target_id) == OPERATOR_MAKER
+        ):
+            return OPERATOR_WIRE_REFUSAL_FORMAT.format(
+                act=act, source=source_id, target=target_id
+            )
+        return None
+
+
 def mature_threshold_usd(cost_basis_usd: float) -> float:
     """Return the value one position must reach to be mature.
 
@@ -324,6 +402,7 @@ class SmartWireManager:
         # source_bot_id -> {target_bot_id: pct}, written by register_wire
         # and import_wires, read by get_outgoing_wires.
         self._wires: dict[str, dict[str, float]] = {}
+        self._makers = WireMakers()
         # Plain dict, not a weakref map; detach_bot drops the reference.
         self._bot_refs: dict[str, object] = {}
 
@@ -357,13 +436,20 @@ class SmartWireManager:
             self._wires[src].pop(bot_id, None)
             if not self._wires[src]:
                 del self._wires[src]
+        self._makers.forget_bot(bot_id)
 
-    def register_wire(self, source_id: str, target_id: str, pct: float) -> dict:
+    def register_wire(
+        self,
+        source_id: str,
+        target_id: str,
+        pct: float,
+        maker: str = OPERATOR_MAKER,
+    ) -> dict:
         """Set the source_id to target_id percentage in _wires, overwriting
         any prior value.
 
         Returns a dict carrying "applied"; an accepted pair also carries
-        "pct" and "replaced_pct", the prior percentage or None.
+        "pct", "maker" and "replaced_pct", the prior percentage or None.
         """
         if source_id == target_id:
             return {"applied": False, "reason": "source and target must differ"}
@@ -395,40 +481,66 @@ class SmartWireManager:
             }
         if p <= 0 or p > 100:
             return {"applied": False, "reason": f"pct must be in (0, 100]; got {p}"}
+        maker_refusal = self._makers.refusal(
+            source_id,
+            target_id,
+            maker,
+            CHANGE_ACT,
+            held=target_id in self._wires.get(source_id, {}),
+        )
+        if maker_refusal:
+            return {"applied": False, "reason": maker_refusal}
         set_refusal = wire_change_refusal(self._wires.get(source_id, {}), target_id, p)
         if set_refusal:
             return {"applied": False, "reason": set_refusal}
         prior = self._wires.get(source_id, {}).get(target_id)
         self._wires.setdefault(source_id, {})[target_id] = p
+        self._makers.record(source_id, target_id, maker)
         if prior is None:
             logger.info(
-                "SmartWire: registered %s -> %s @ %.2f%%", source_id, target_id, p
+                "SmartWire: registered %s -> %s @ %.2f%% by %s",
+                source_id,
+                target_id,
+                p,
+                maker,
             )
         else:
             logger.warning(
-                "SmartWire: OVERWROTE %s -> %s: %.2f%% replaced by %.2f%%",
+                "SmartWire: OVERWROTE %s -> %s: %.2f%% replaced by %.2f%% by %s",
                 source_id,
                 target_id,
                 float(prior),
                 p,
+                maker,
             )
         return {
             "applied": True,
             "source_id": source_id,
             "target_id": target_id,
             "pct": p,
+            "maker": maker,
             "replaced_pct": (None if prior is None else float(prior)),
         }
 
-    def unregister_wire(self, source_id: str, target_id: str) -> bool:
+    def unregister_wire(
+        self, source_id: str, target_id: str, maker: str = OPERATOR_MAKER
+    ) -> bool:
         """Delete the source_id to target_id entry from _wires.
 
-        Returns True when the entry existed.
+        Returns True when the entry existed, and False for a logged ``WireMakers.refusal``.
         """
-        if source_id in self._wires and target_id in self._wires[source_id]:
+        held = source_id in self._wires and target_id in self._wires[source_id]
+        refusal = self._makers.refusal(
+            source_id, target_id, maker, REMOVE_ACT, held=held
+        )
+        if refusal:
+            logger.warning("SmartWire: %s", refusal)
+            return False
+        if held:
             del self._wires[source_id][target_id]
             if not self._wires[source_id]:
                 del self._wires[source_id]
+            self._makers.forget(source_id, target_id)
             logger.info("SmartWire: unregistered %s -> %s", source_id, target_id)
             return True
         return False
@@ -437,8 +549,14 @@ class SmartWireManager:
         """Return a copy of the source_id entry in _wires, or an empty dict."""
         return dict(self._wires.get(source_id, {}))
 
+    def wire_maker(self, source_id: str, target_id: str) -> Optional[str]:
+        """The ``WIRE_MAKERS`` entry of the held ``source_id`` to ``target_id`` wire, or None for no wire."""
+        if target_id not in self._wires.get(source_id, {}):
+            return None
+        return self._makers.maker_of(source_id, target_id)
+
     def export_wires(self) -> list[dict]:
-        """Return _wires as a list of {source_id, target_id, pct} dicts.
+        """Return _wires as a list of {source_id, target_id, pct, maker} dicts.
 
         BotManager.save_all_state passes the result to save_state. A row whose
         percent no reading admits is dropped and logged rather than raising,
@@ -464,6 +582,7 @@ class SmartWireManager:
                         "source_id": str(src),
                         "target_id": str(tgt),
                         "pct": admitted_pct,
+                        MAKER_KEY: self._makers.maker_of(src, tgt),
                     }
                 )
         return out
@@ -623,7 +742,7 @@ class SmartWireManager:
         accepted.
 
         Re-importing the same snapshot overwrites the same keys and changes
-        nothing.
+        nothing, and a row with no ``MAKER_KEY`` reads ``OPERATOR_MAKER``.
         """
         if not isinstance(wires, list):
             return 0
@@ -727,6 +846,7 @@ class SmartWireManager:
                 )
                 continue
             self._wires.setdefault(str(src), {})[str(tgt)] = pct
+            self._makers.record(src, tgt, read_maker(w.get(MAKER_KEY)))
             n += 1
         # Stops before the two log calls below; duration covers the row loop.
         _dur_elapsed = time.monotonic() - _dur_t0

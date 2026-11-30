@@ -20,10 +20,16 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from ..trading.smart_wire import (
+    CHANGE_ACT,
+    MAKER_KEY,
     MIN_WIRE_USD,
+    OPERATOR_MAKER,
+    REMOVE_ACT,
+    WireMakers,
     compute_safe_outflow_pct,
     mature_profit_usd,
     pct_kind_refusal,
+    read_maker,
     routable_pct,
     scaled_wire_pct,
     wire_change_refusal,
@@ -181,6 +187,7 @@ class SimWireManager:
         self._ledgers: dict[str, SimWireLedger] = {}
         self._transactions: list[SimWireTransaction] = []
         self._wires: dict[str, dict[str, float]] = {}
+        self._makers = WireMakers()
         self._bot_refs: dict[str, Any] = {}
         self._wallets: dict[str, str] = {}
 
@@ -208,6 +215,7 @@ class SimWireManager:
             self._wires[source].pop(wanted, None)
             if not self._wires[source]:
                 del self._wires[source]
+        self._makers.forget_bot(wanted)
 
     def register_bot(
         self,
@@ -240,12 +248,19 @@ class SimWireManager:
         )
         return ledger
 
-    def register_wire(self, source_id: str, target_id: str, pct: float) -> dict:
+    def register_wire(
+        self,
+        source_id: str,
+        target_id: str,
+        pct: float,
+        maker: str = OPERATOR_MAKER,
+    ) -> dict:
         """Set the ``source_id`` to ``target_id`` percentage in ``_wires``,
         overwriting any prior value, and answer a dict carrying ``applied``.
 
-        An accepted pair also carries ``pct`` and ``replaced_pct``, the prior
-        percentage or None, and the accepted range is ``0 < pct <= 100``.
+        An accepted pair also carries ``pct``, ``maker`` and ``replaced_pct``,
+        the prior percentage or None, and the accepted range is
+        ``0 < pct <= 100``.
         """
         if str(source_id) == str(target_id):
             return {"applied": False, "reason": "source and target must differ"}
@@ -272,6 +287,15 @@ class SimWireManager:
                 "applied": False,
                 "reason": f"pct must be in (0, 100]; got {wanted_pct}",
             }
+        maker_refusal = self._makers.refusal(
+            str(source_id),
+            str(target_id),
+            maker,
+            CHANGE_ACT,
+            held=str(target_id) in self._wires.get(str(source_id), {}),
+        )
+        if maker_refusal:
+            return {"applied": False, "reason": maker_refusal}
         set_refusal = wire_change_refusal(
             self._wires.get(str(source_id), {}), str(target_id), wanted_pct
         )
@@ -279,38 +303,50 @@ class SimWireManager:
             return {"applied": False, "reason": set_refusal}
         prior = self._wires.get(str(source_id), {}).get(str(target_id))
         self._wires.setdefault(str(source_id), {})[str(target_id)] = wanted_pct
+        self._makers.record(str(source_id), str(target_id), maker)
         if prior is None:
             logger.info(
-                "sim wire: registered %s -> %s @ %.2f%%",
+                "sim wire: registered %s -> %s @ %.2f%% by %s",
                 source_id,
                 target_id,
                 wanted_pct,
+                maker,
             )
         else:
             logger.warning(
-                "sim wire: OVERWROTE %s -> %s: %.2f%% replaced by %.2f%%",
+                "sim wire: OVERWROTE %s -> %s: %.2f%% replaced by %.2f%% by %s",
                 source_id,
                 target_id,
                 float(prior),
                 wanted_pct,
+                maker,
             )
         return {
             "applied": True,
             "source_id": str(source_id),
             "target_id": str(target_id),
             "pct": wanted_pct,
+            "maker": maker,
             "replaced_pct": (None if prior is None else float(prior)),
         }
 
-    def unregister_wire(self, source_id: str, target_id: str) -> bool:
+    def unregister_wire(
+        self, source_id: str, target_id: str, maker: str = OPERATOR_MAKER
+    ) -> bool:
         """Delete the ``source_id`` to ``target_id`` entry from ``_wires``;
-        answers whether one existed."""
+        answers whether one existed, and False for a logged ``WireMakers.refusal``."""
         source = str(source_id)
         target = str(target_id)
-        if source in self._wires and target in self._wires[source]:
+        held = source in self._wires and target in self._wires[source]
+        refusal = self._makers.refusal(source, target, maker, REMOVE_ACT, held=held)
+        if refusal:
+            logger.warning("sim wire: %s", refusal)
+            return False
+        if held:
             del self._wires[source][target]
             if not self._wires[source]:
                 del self._wires[source]
+            self._makers.forget(source, target)
             logger.info("sim wire: unregistered %s -> %s", source, target)
             return True
         return False
@@ -318,6 +354,12 @@ class SimWireManager:
     def get_outgoing_wires(self, source_id: str) -> dict[str, float]:
         """A copy of the ``source_id`` entry in ``_wires``, or an empty dict."""
         return dict(self._wires.get(str(source_id), {}))
+
+    def wire_maker(self, source_id: str, target_id: str) -> Optional[str]:
+        """The maker of the held ``source_id`` to ``target_id`` wire, or None for no wire."""
+        if str(target_id) not in self._wires.get(str(source_id), {}):
+            return None
+        return self._makers.maker_of(source_id, target_id)
 
     def get_ledger(self, bot_id: str) -> Optional[SimWireLedger]:
         """The ``SimWireLedger`` of ``bot_id``, or None."""
@@ -332,8 +374,8 @@ class SimWireManager:
             ledger.available_profit += float(amount)
 
     def export_wires(self) -> list[dict]:
-        """``_wires`` as a list of ``source_id``, ``target_id`` and ``pct``
-        dicts, the rows ``import_wires`` reads back."""
+        """``_wires`` as a list of ``source_id``, ``target_id``, ``pct`` and
+        ``MAKER_KEY`` dicts, the rows ``import_wires`` reads back."""
         rows: list[dict] = []
         for source, targets in self._wires.items():
             for target, pct in targets.items():
@@ -353,6 +395,7 @@ class SimWireManager:
                         "source_id": str(source),
                         "target_id": str(target),
                         "pct": admitted_pct,
+                        MAKER_KEY: self._makers.maker_of(source, target),
                     }
                 )
         return rows
@@ -406,7 +449,8 @@ class SimWireManager:
         count accepted.
 
         A row that is not a dict, names no endpoint or carries a ``pct``
-        outside ``0 < pct <= 100`` is dropped and logged.
+        outside ``0 < pct <= 100`` is dropped and logged, and a row with no
+        ``MAKER_KEY`` reads ``OPERATOR_MAKER``.
         """
         if not isinstance(wires, list):
             return 0
@@ -473,6 +517,7 @@ class SimWireManager:
                 )
                 continue
             self._wires.setdefault(str(source), {})[str(target)] = pct
+            self._makers.record(source, target, read_maker(row.get(MAKER_KEY)))
             accepted += 1
         if accepted:
             logger.info("sim wire: imported %d wire(s) from the sim fleet", accepted)
