@@ -79,7 +79,7 @@ TABLE_KIND = "QTableWidget"
 CELL_KIND = "QTableWidgetItem"
 
 TITLE_TEXT = "TA-IVP"
-TITLE_FONT_PX = 11
+TITLE_FONT_PX = 14
 TITLE_STYLE_SHEET = f"font-size: {TITLE_FONT_PX}px;"
 BARS_ACCESSIBLE_NAME = "Indicator Confidence Bar Graph"
 STALENESS_ACCESSIBLE_NAME = "TA Staleness Banner"
@@ -113,6 +113,7 @@ HEADER_PART_ALIGNMENT = {"title": "left", "timing": "center", "selector": "right
 HEADER_TEXT_FONT_PX = 10
 HEADER_ACCESSIBLE_NAME = "TA-IVP Header"
 SELECTOR_ACCESSIBLE_NAME = "TA-IVP Bot Selector"
+SELECTOR_TEXT_ALIGNMENT = "center"
 SELECTOR_SIDE_PADDING_PX = 6
 SELECTOR_DROP_WIDTH_PX = 16
 SELECTOR_STYLE_SHEET = (
@@ -133,6 +134,7 @@ HEADER = {
     "bot_label_text": BOT_LABEL_TEXT,
     "text_font_px": HEADER_TEXT_FONT_PX,
     "title_font_px": TITLE_FONT_PX,
+    "selector_text_alignment": SELECTOR_TEXT_ALIGNMENT,
     "selector_tooltip": INDICATOR_PANEL_DESCRIPTIONS["bot_selector"],
 }
 
