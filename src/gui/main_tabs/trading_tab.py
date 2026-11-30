@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -33,13 +32,16 @@ from .trading_tab_surface import (
     API_PAUSED_PARAM,
     BOTTOM_SPLITTER_SIZES_PX,
     EXCHANGE_PARAM,
+    LIVE_LEFT_INSET_PX,
     LIVE_MAIN_SPLITTER_SIZES_PX,
+    LIVE_MARGINS_PX,
     LIVE_TOP_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
     PLACEHOLDER_TAB_TOOLTIP,
     placeholder_hint_text,
     placeholder_title_text,
 )
+from .class_filter_tab import NOTE_NAME
 from .notify_stub import _NotifyStub
 from ..descriptions import TRADING_TAB_DESCRIPTIONS
 from ..tooltips import set_description
@@ -47,6 +49,18 @@ from ..tooltips import set_description
 logger = logging.getLogger("acervator.gui")
 
 PLACEHOLDER_CARD_BORDER_ALPHA = 68
+
+#: The object name the bar above the logs' splitter carries for ``MAIN_SPLITTER_STYLE``.
+MAIN_SPLITTER_NAME = "liveMainSplitter"
+
+#: The bar above the logs, painted from ``LIVE_LEFT_INSET_PX`` in, where the logs start.
+MAIN_SPLITTER_STYLE = (
+    f"QSplitter#{MAIN_SPLITTER_NAME}::handle:vertical "
+    f"{{ margin-left: {LIVE_LEFT_INSET_PX}px; }}"
+)
+
+#: The class filter's note on the Live page, its words indented ``LIVE_LEFT_INSET_PX`` from the page's left side.
+LIVE_NOTE_STYLE = f"QLabel#{NOTE_NAME} {{ qproperty-indent: {LIVE_LEFT_INSET_PX}; }}"
 
 
 class TradingTabMixin:
@@ -112,10 +126,13 @@ class TradingTabMixin:
         self._send_tab_edges()
 
     def _send_tab_edges(self) -> None:
-        """Hand ``_main_tabs.tab_edges`` to each Live venue page's ``set_tab_edges`` and the React Live tab's ``show_tab_edges``."""
+        """Hand ``_main_tabs.tab_edges`` to each layer's tab book, each Live venue page's ``set_tab_edges`` and the React Live tab's ``show_tab_edges``."""
         read = getattr(getattr(self, "_main_tabs", None), "tab_edges", None)
         edges = read() if callable(read) else []
         for held in (getattr(self, "_class_layers", None) or {}).values():
+            book = getattr(held["tabs"], "set_tab_edges", None)
+            if callable(book):
+                book(edges)
             for page in held["exchange_tabs"].values():
                 hold = getattr(page, "set_tab_edges", None)
                 if callable(hold):
@@ -211,12 +228,15 @@ class TradingTabMixin:
     def _build_trading_tab(self) -> None:
         """Build the Trading tab and add it to the main tab widget."""
         trading_tab = QWidget()
+        trading_tab.setStyleSheet(LIVE_NOTE_STYLE)
         trading_layout = QVBoxLayout(trading_tab)
-        trading_layout.setContentsMargins(2, 2, 2, 2)
+        trading_layout.setContentsMargins(*LIVE_MARGINS_PX)
         trading_layout.setSpacing(2)
 
         # Full-height splitter: exchange tabs + indicators on top, logs on bottom
         main_splitter = QSplitter(Qt.Vertical)
+        main_splitter.setObjectName(MAIN_SPLITTER_NAME)
+        main_splitter.setStyleSheet(MAIN_SPLITTER_STYLE)
         main_splitter.setHandleWidth(5)
         main_splitter.setChildrenCollapsible(False)
 
@@ -231,6 +251,8 @@ class TradingTabMixin:
         # ── QStackedWidget: one page per layered class, then the note page ──
         from PySide6.QtWidgets import QStackedWidget
 
+        from ..main_tab_book import ExchangeTabBook
+
         self._trading_stack = QStackedWidget()
         self._trading_stack.setMinimumWidth(NARROWEST_TAB_SPAN_PX)
         self._add_exchange_buttons: list = []
@@ -243,7 +265,7 @@ class TradingTabMixin:
             page_layout = QVBoxLayout(page)
             page_layout.setContentsMargins(0, 0, 0, 0)
 
-            tab_w = QTabWidget()
+            tab_w = ExchangeTabBook()
 
             # Empty state placeholder
             placeholder = QWidget()
@@ -384,6 +406,7 @@ class TradingTabMixin:
 
         # Bottom section: spool + two symmetrical log panels
         bottom_splitter = QSplitter(Qt.Vertical)
+        bottom_splitter.setContentsMargins(LIVE_LEFT_INSET_PX, 0, 0, 0)
         bottom_splitter.setHandleWidth(5)
         bottom_splitter.setChildrenCollapsible(False)
 

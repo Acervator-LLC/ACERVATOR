@@ -656,6 +656,15 @@ def edges_script(layout: dict) -> str:
     )
 
 
+def row_edges_script(edges: Any) -> str:
+    """The one JS statement handing ``trading_tab.js`` the main tabs' edges in page pixels, for the exchange tab row."""
+    return (
+        "window.acervatorTrading && window.acervatorTrading.setTabEdges("
+        + json.dumps(list(edges or []), ensure_ascii=True)
+        + ");"
+    )
+
+
 def _tag(source: str) -> str:
     """``source`` wrapped in a script tag of its own."""
     return "<script>" + source + "</script>"
@@ -838,13 +847,15 @@ if _HAS_WEBENGINE:
             return self._run_tab_edges()
 
         def _run_tab_edges(self) -> bool:
-            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels."""
+            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels, and the edges themselves for the exchange tab row."""
             if self._web is None:
                 return False
             left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
             zoom = self._web.zoomFactor() or 1.0
             page = [(edge - left) / zoom for edge in self._tab_edges]
-            return self._run(edges_script(venue_surface.venue_layout(page)))
+            return self._run(
+                edges_script(venue_surface.venue_layout(page)) + row_edges_script(page)
+            )
 
         def set_window_presses(self, presses: dict) -> None:
             """Take each ``trading.tab`` press field beside the callable that answers it.

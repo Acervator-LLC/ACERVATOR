@@ -588,7 +588,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each checked market through the wizard's checks, one market read of the venue
   and `_create_from_config`, names each refusal in the menu, and saves the fleet
   once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 8 and 10 are built.** No
+- **#1865, the Live tab's tab bar and launch layout. All ten rows are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
@@ -608,8 +608,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   split the news line's and the data pool line's rows, so neither row grows. Each
   figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
   in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
-  Next is row 9, the exchange tab arrows. Do not work on PoA or the Quint Wallet
-  beyond the two tabs.
+  Each exchange tab takes the place of the main tab above it, and the last place
+  holds the TA-IVP's arrows while more exchange tabs exist than fit
+  (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
+  column starts against the main tab book's frame line, and both React lists draw
+  their last column's right rule. Do not work on PoA or the Quint Wallet beyond the
+  two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square
