@@ -14,6 +14,7 @@
   var PLATFORM_VALUES = "platform_values";
   var RATE = "rate";
   var REFUSALS = "refusals";
+  var REWIRE = "rewire";
   var ROWS = "rows";
   var SCOPE_IDS = "scope_ids";
   var SCROLL = "scroll";
@@ -37,6 +38,7 @@
     PLATFORM_VALUES,
     RATE,
     REFUSALS,
+    REWIRE,
     ROWS,
     SCOPE_IDS,
     SCROLL,
@@ -184,6 +186,78 @@
     STEP_REFUSAL
   ];
 
+  var REWIRE_TITLE = "title";
+  var REWIRE_FRAME_TEXT = "frame_text";
+  var REWIRE_RATE_TEXT = "rate_text";
+  var REWIRE_METHOD_TEXT = "method_text";
+  var REWIRE_SWITCH_TEXT = "switch_text";
+  var REWIRE_UNIT_NAME = "unit_name";
+  var REWIRE_SWITCH_NAME = "switch_name";
+  var REWIRE_RATE_SUFFIX = "rate_suffix";
+  var REWIRE_UNITS = "units";
+  var REWIRE_UNIT_LABELS = "unit_labels";
+  var REWIRE_METHODS = "methodologies";
+  var REWIRE_METHOD_LABELS = "method_labels";
+  var REWIRE_COUNT_MIN = "count_min";
+  var REWIRE_COUNT_MAX = "count_max";
+  var REWIRE_RATE_MIN = "rate_min";
+  var REWIRE_RATE_MAX = "rate_max";
+  var REWIRE_RATE_STEP = "rate_step";
+  var REWIRE_COUNT_TOOLTIP = "count_tooltip";
+  var REWIRE_UNIT_TOOLTIP = "unit_tooltip";
+  var REWIRE_RATE_TOOLTIP = "rate_tooltip";
+  var REWIRE_METHOD_TOOLTIP = "method_tooltip";
+  var REWIRE_SWITCH_TOOLTIP = "switch_tooltip";
+  var REWIRE_GROUP_STYLE = "group_style";
+  var REWIRE_TITLE_STYLE = "title_style";
+  var REWIRE_LABEL_STYLE = "label_style";
+  var REWIRE_FIELD_STYLE = "field_style";
+  var REWIRE_GROUP_MARGINS = "group_margins";
+  var REWIRE_GROUP_SPACING = "group_spacing";
+  var REWIRE_RUNNING = "running";
+  // The five values below are the RewireSettings field names a change sends back.
+  var REWIRE_ENABLED = "enabled";
+  var REWIRE_COUNT = "frame_count";
+  var REWIRE_UNIT = "frame_unit";
+  var REWIRE_RATE = "rate_pct";
+  var REWIRE_METHOD = "methodology";
+  var REWIRE_FIELDS = [
+    REWIRE_TITLE,
+    REWIRE_FRAME_TEXT,
+    REWIRE_RATE_TEXT,
+    REWIRE_METHOD_TEXT,
+    REWIRE_SWITCH_TEXT,
+    REWIRE_UNIT_NAME,
+    REWIRE_SWITCH_NAME,
+    REWIRE_RATE_SUFFIX,
+    REWIRE_UNITS,
+    REWIRE_UNIT_LABELS,
+    REWIRE_METHODS,
+    REWIRE_METHOD_LABELS,
+    REWIRE_COUNT_MIN,
+    REWIRE_COUNT_MAX,
+    REWIRE_RATE_MIN,
+    REWIRE_RATE_MAX,
+    REWIRE_RATE_STEP,
+    REWIRE_COUNT_TOOLTIP,
+    REWIRE_UNIT_TOOLTIP,
+    REWIRE_RATE_TOOLTIP,
+    REWIRE_METHOD_TOOLTIP,
+    REWIRE_SWITCH_TOOLTIP,
+    REWIRE_GROUP_STYLE,
+    REWIRE_TITLE_STYLE,
+    REWIRE_LABEL_STYLE,
+    REWIRE_FIELD_STYLE,
+    REWIRE_GROUP_MARGINS,
+    REWIRE_GROUP_SPACING,
+    REWIRE_RUNNING,
+    REWIRE_ENABLED,
+    REWIRE_COUNT,
+    REWIRE_UNIT,
+    REWIRE_RATE,
+    REWIRE_METHOD
+  ];
+
   var CREATE_VERB = "create_verb";
   var DISCONNECT_VERB = "disconnect_verb";
   var CONFIRM_TITLE = "title";
@@ -255,6 +329,7 @@
   var STEPS = "steps";
   var UNCONFIRMED_BRANCH = "unconfirmed_branch";
   var ASK_ROUTE = "ask_route";
+  var REWIRE_STEP = "rewire_step";
   var NAME_FIELDS = [
     COLUMNS,
     SOURCE_COLUMN,
@@ -267,7 +342,8 @@
     BRANCHES,
     STEPS,
     UNCONFIRMED_BRANCH,
-    ASK_ROUTE
+    ASK_ROUTE,
+    REWIRE_STEP
   ];
 
   var DEFERRED = "deferred";
@@ -319,6 +395,7 @@
   BAG_FIELDS[LABELS] = LABEL_FIELDS;
   BAG_FIELDS[RATE] = RATE_FIELDS;
   BAG_FIELDS[REFUSALS] = REFUSAL_FIELDS;
+  BAG_FIELDS[REWIRE] = REWIRE_FIELDS;
   BAG_FIELDS[CONFIRMATION] = CONFIRMATION_FIELDS;
   BAG_FIELDS[BUS] = BUS_FIELDS;
   BAG_FIELDS[WIRING] = WIRING_FIELDS;
@@ -955,6 +1032,296 @@
     );
   }
 
+  var REWIRE_GROUP_PART = "rewire-group";
+  var REWIRE_TITLE_PART = "rewire-title";
+  var REWIRE_LABEL_PART = "rewire-label";
+  var REWIRE_FRAME_ROW_PART = "rewire-frame-row";
+  var REWIRE_RATE_ROW_PART = "rewire-rate-row";
+  var REWIRE_SUFFIX_PART = "rewire-suffix";
+  var REWIRE_COUNT_PART = "rewire-count";
+  var REWIRE_UNIT_PART = "rewire-unit";
+  var REWIRE_RATE_PART = "rewire-rate";
+  var REWIRE_METHOD_PART = "rewire-method";
+  var REWIRE_SWITCH_ROW_PART = "rewire-switch-row";
+  var REWIRE_SWITCH_PART = "rewire-switch";
+  var NUMBER_TYPE = "number";
+  var SELECT_TAG = "select";
+  var OPTION_TAG = "option";
+  var LABEL_TAG = "label";
+  var GROUP_ROLE = "group";
+  var ENTER_KEY = "Enter";
+  var WHOLE_STEP = "1";
+  var FULL_WIDTH = "100%";
+  var BORDER_BOX = "border-box";
+  var PAIR_SPLIT = ":";
+
+  // The group stacks its rows with the margins and the spacing the surface publishes.
+  function rewireGroupStyle(model) {
+    var bag = objectField(model, REWIRE);
+    var style = merged(
+      styleOf(bag[REWIRE_GROUP_STYLE]),
+      boxStyle(bag[REWIRE_GROUP_MARGINS], bag[REWIRE_GROUP_SPACING], COLUMN)
+    );
+    style.minWidth = ZERO;
+    return style;
+  }
+
+  // A caption keeps to one line and cuts long words off rather than widening the zone.
+  function rewireTextStyle(model, name) {
+    var style = styleOf(objectField(model, REWIRE)[name]);
+    style.minWidth = ZERO;
+    style.overflow = HIDDEN;
+    style.whiteSpace = NOWRAP;
+    style.textOverflow = ELLIPSIS;
+    return style;
+  }
+
+  // A field takes the width the zone gives it and never asks for more.
+  function rewireFieldStyle(model) {
+    var style = styleOf(objectField(model, REWIRE)[REWIRE_FIELD_STYLE]);
+    style.minWidth = ZERO;
+    style.width = FULL_WIDTH;
+    style.boxSizing = BORDER_BOX;
+    return style;
+  }
+
+  // A typed field goes back as a number when it reads as one, else as the words typed.
+  function typedValue(raw) {
+    var trimmed = String(raw === undefined || raw === null ? EMPTY : raw).trim();
+    var number = Number(trimmed);
+    return trimmed !== EMPTY && isFinite(number) ? number : trimmed;
+  }
+
+  // RewireNumber keeps the typed words and sends them on Enter or on leaving the field.
+  function RewireNumber(props) {
+    var held = text(props.value);
+    var state = hooks().useState(held);
+    var typed = state.shift();
+    var setTyped = state.shift();
+    var sent = hooks().useRef(null);
+    hooks().useEffect(
+      function () {
+        setTyped(held);
+        sent.current = null;
+      },
+      [held, props.stamp]
+    );
+    function commit() {
+      if (typed === held || typed === sent.current) {
+        return;
+      }
+      sent.current = typed;
+      props.onCommit(typedValue(typed));
+    }
+    var inputProps = {
+      type: NUMBER_TYPE,
+      className: INPUT_CLASS,
+      style: props.style,
+      title: label(props.tooltip),
+      value: typed === undefined ? EMPTY : typed,
+      min: text(props.min),
+      max: text(props.max),
+      step: text(props.step),
+      disabled: props.disabled === true,
+      onChange: function (event) {
+        setTyped(event.target.value);
+      },
+      onBlur: commit,
+      onKeyDown: function (event) {
+        if (event.key === ENTER_KEY) {
+          commit();
+        }
+      }
+    };
+    inputProps[PART_ATTR] = props.part;
+    inputProps[ARIA_LABEL] = label(props.name);
+    return element(INPUT_TAG, inputProps, null);
+  }
+
+  // RewireSelect sends the chosen key the moment the operator picks one.
+  function RewireSelect(props) {
+    var keys = Array.isArray(props.keys) ? props.keys : [];
+    var words = Array.isArray(props.labels) ? props.labels : [];
+    var selectProps = {
+      className: INPUT_CLASS,
+      style: props.style,
+      title: label(props.tooltip),
+      value: text(props.value),
+      disabled: props.disabled === true,
+      onChange: function (event) {
+        props.onCommit(event.target.value);
+      }
+    };
+    selectProps[PART_ATTR] = props.part;
+    selectProps[ARIA_LABEL] = label(props.name);
+    return element(
+      SELECT_TAG,
+      selectProps,
+      keys.map(function (key, at) {
+        var optionProps = { key: String(key), value: String(key) };
+        return element(OPTION_TAG, optionProps, text(words[at]));
+      })
+    );
+  }
+
+  // RewireGroup draws the Dynamic ReWire fields under the Rate field and sends each change.
+  function RewireGroup(props) {
+    var model = props.model;
+    var bag = objectField(model, REWIRE);
+    var off = bag[REWIRE_RUNNING] !== true;
+    var stamp = listField(objectField(model, TAB), SHOWN).length;
+    var field = rewireFieldStyle(model);
+    function send(name, value) {
+      if (typeof props.onRewire !== FUNCTION_KIND) {
+        return;
+      }
+      var changes = {};
+      changes[name] = value;
+      props.onRewire(changes);
+    }
+    function caption(words, part, sheet) {
+      var captionStyle = rewireTextStyle(model, sheet);
+      if (part === REWIRE_TITLE_PART) {
+        captionStyle.textAlign = CENTER;
+      }
+      var captionProps = {
+        key: part + PAIR_SPLIT + text(words),
+        style: captionStyle
+      };
+      captionProps[PART_ATTR] = part;
+      return element(DIV_TAG, captionProps, text(words));
+    }
+    function half(child, part) {
+      var halfProps = {
+        key: part,
+        style: { flexGrow: 1, flexShrink: 1, flexBasis: ZERO, minWidth: ZERO }
+      };
+      return element(DIV_TAG, halfProps, child);
+    }
+    var count = element(RewireNumber, {
+      part: REWIRE_COUNT_PART,
+      name: text(bag[REWIRE_FRAME_TEXT]),
+      tooltip: bag[REWIRE_COUNT_TOOLTIP],
+      value: bag[REWIRE_COUNT],
+      min: bag[REWIRE_COUNT_MIN],
+      max: bag[REWIRE_COUNT_MAX],
+      step: WHOLE_STEP,
+      stamp: stamp,
+      disabled: off,
+      style: field,
+      onCommit: function (value) {
+        send(REWIRE_COUNT, value);
+      }
+    });
+    var unit = element(RewireSelect, {
+      part: REWIRE_UNIT_PART,
+      name: text(bag[REWIRE_UNIT_NAME]),
+      tooltip: bag[REWIRE_UNIT_TOOLTIP],
+      value: bag[REWIRE_UNIT],
+      keys: listField(bag, REWIRE_UNITS),
+      labels: listField(bag, REWIRE_UNIT_LABELS),
+      disabled: off,
+      style: field,
+      onCommit: function (value) {
+        send(REWIRE_UNIT, value);
+      }
+    });
+    var rowProps = {
+      key: REWIRE_FRAME_ROW_PART,
+      style: {
+        display: FLEX,
+        flexDirection: ROW,
+        gap: length(bag[REWIRE_GROUP_SPACING]),
+        minWidth: ZERO
+      }
+    };
+    rowProps[PART_ATTR] = REWIRE_FRAME_ROW_PART;
+    var rateRowProps = { key: REWIRE_RATE_ROW_PART, style: copyOf(rowProps.style) };
+    rateRowProps.style.alignItems = CENTER;
+    rateRowProps[PART_ATTR] = REWIRE_RATE_ROW_PART;
+    var suffixProps = { style: rewireTextStyle(model, REWIRE_LABEL_STYLE) };
+    suffixProps.style.flexShrink = ZERO;
+    suffixProps[PART_ATTR] = REWIRE_SUFFIX_PART;
+    var rate = element(RewireNumber, {
+      part: REWIRE_RATE_PART,
+      name: text(bag[REWIRE_RATE_TEXT]),
+      tooltip: bag[REWIRE_RATE_TOOLTIP],
+      value: bag[REWIRE_RATE],
+      min: bag[REWIRE_RATE_MIN],
+      max: bag[REWIRE_RATE_MAX],
+      step: bag[REWIRE_RATE_STEP],
+      stamp: stamp,
+      disabled: off,
+      style: field,
+      onCommit: function (value) {
+        send(REWIRE_RATE, value);
+      }
+    });
+    var method = element(RewireSelect, {
+      key: REWIRE_METHOD_PART,
+      part: REWIRE_METHOD_PART,
+      name: text(bag[REWIRE_METHOD_TEXT]),
+      tooltip: bag[REWIRE_METHOD_TOOLTIP],
+      value: bag[REWIRE_METHOD],
+      keys: listField(bag, REWIRE_METHODS),
+      labels: listField(bag, REWIRE_METHOD_LABELS),
+      disabled: off,
+      style: field,
+      onCommit: function (value) {
+        send(REWIRE_METHOD, value);
+      }
+    });
+    var switchProps = {
+      type: CHECKBOX_TYPE,
+      className: INPUT_CLASS,
+      checked: bag[REWIRE_ENABLED] === true,
+      disabled: off,
+      title: label(bag[REWIRE_SWITCH_TOOLTIP]),
+      onChange: function (event) {
+        send(REWIRE_ENABLED, Boolean(event.target.checked));
+      }
+    };
+    switchProps[PART_ATTR] = REWIRE_SWITCH_PART;
+    switchProps[ARIA_LABEL] = label(text(bag[REWIRE_SWITCH_NAME]));
+    var switchRowProps = {
+      key: REWIRE_SWITCH_ROW_PART,
+      style: rewireTextStyle(model, REWIRE_LABEL_STYLE)
+    };
+    switchRowProps[PART_ATTR] = REWIRE_SWITCH_ROW_PART;
+    var groupProps = {
+      className: MATRIX_CLASS,
+      style: rewireGroupStyle(model),
+      role: GROUP_ROLE
+    };
+    groupProps[PART_ATTR] = REWIRE_GROUP_PART;
+    groupProps[ARIA_LABEL] = label(text(bag[REWIRE_TITLE]));
+    return element(DIV_TAG, groupProps, [
+      caption(bag[REWIRE_TITLE], REWIRE_TITLE_PART, REWIRE_TITLE_STYLE),
+      caption(bag[REWIRE_FRAME_TEXT], REWIRE_LABEL_PART, REWIRE_LABEL_STYLE),
+      element(
+        DIV_TAG,
+        rowProps,
+        half(count, REWIRE_COUNT_PART),
+        half(unit, REWIRE_UNIT_PART)
+      ),
+      caption(bag[REWIRE_RATE_TEXT], REWIRE_LABEL_PART, REWIRE_LABEL_STYLE),
+      element(
+        DIV_TAG,
+        rateRowProps,
+        half(rate, REWIRE_RATE_PART),
+        element(SPAN_TAG, suffixProps, text(bag[REWIRE_RATE_SUFFIX]))
+      ),
+      caption(bag[REWIRE_METHOD_TEXT], REWIRE_LABEL_PART, REWIRE_LABEL_STYLE),
+      method,
+      element(
+        LABEL_TAG,
+        switchRowProps,
+        element(INPUT_TAG, switchProps, null),
+        text(bag[REWIRE_SWITCH_TEXT])
+      )
+    ]);
+  }
+
   function RateZone(props) {
     var model = props.model;
     var typed = props.typed;
@@ -982,6 +1349,7 @@
       zoneProps,
       element(DIV_TAG, labelProps, text(objectField(model, TEXTS)[RATE_LABEL_TEXT])),
       element(INPUT_TAG, inputProps, null),
+      element(RewireGroup, { model: model, onRewire: props.onRewire }),
       element(DIV_TAG, stretchProps, null)
     );
   }
@@ -1195,6 +1563,11 @@
               var params = {};
               params[names[RATE_PARAM]] = entered;
               send(names[RATE_PARAM], params);
+            },
+            onRewire: function (changes) {
+              var params = {};
+              params[names[STEPS_PARAM]] = [[names[REWIRE_STEP], changes]];
+              press(names[REWIRE_STEP], params);
             }
           })
         );
@@ -1307,9 +1680,15 @@
     var rate = objectField(model, RATE);
     var texts = objectField(model, TEXTS);
     var platform = objectField(model, PLATFORM_VALUES);
+    var rewire = objectField(model, REWIRE);
     checkTypeAgainst(RATE, RATE_TEXT, rate[RATE_TEXT], texts[DEFAULT_RATE]);
     checkTypeAgainst(RATE, MIN_PCT, rate[MIN_PCT], rate[MAX_PCT]);
     checkTypeAgainst(RATE, ZERO_PCT, rate[ZERO_PCT], platform[UNCHECKED]);
+    checkTypeAgainst(REWIRE, REWIRE_COUNT, rewire[REWIRE_COUNT], rewire[REWIRE_COUNT_MIN]);
+    checkTypeAgainst(REWIRE, REWIRE_RATE, rewire[REWIRE_RATE], rewire[REWIRE_RATE_MAX]);
+    checkTypeAgainst(REWIRE, REWIRE_ENABLED, rewire[REWIRE_ENABLED], rewire[REWIRE_RUNNING]);
+    checkTypeAgainst(REWIRE, REWIRE_UNIT, rewire[REWIRE_UNIT], rewire[REWIRE_TITLE]);
+    checkTypeAgainst(REWIRE, REWIRE_METHOD, rewire[REWIRE_METHOD], rewire[REWIRE_TITLE]);
     columnNames(model).forEach(function (column) {
       rowsOf(model, column).forEach(function (row, at) {
         var where = ROW_AT + column;
@@ -1688,6 +2067,10 @@
     BotList: BotList,
     ListRow: ListRow,
     RateZone: RateZone,
+    RewireGroup: RewireGroup,
+    RewireNumber: RewireNumber,
+    RewireSelect: RewireSelect,
+    typedValue: typedValue,
     ButtonRow: ButtonRow,
     ActionButton: ActionButton,
     Notices: Notices,
