@@ -4,14 +4,27 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, is_dataclass, replace
 from typing import Any, Optional
 
+from ..exchange.idempotency import decision_purpose
 from .container.config import as_finite_float
 from .otd_math import DistanceSettingUnreadable, fold_rebuy_price, opposing_sale_price
-from .scrumming.sizing import units_at_scrum
+from .scrumming.sizing import (
+    CALIBRATING_BUY,
+    ENTRY_BUY,
+    EXCESS_SALE,
+    SHORTFALL_BUY,
+    units_at_scrum,
+)
 from .stack_math import is_shadow, rung_floor_ref, rung_is_pending
-from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+from .vote_boost import (
+    FOLD_SIDE,
+    SCRUM_SIDE,
+    ZONE_OUTSIDE,
+    ZONE_TRADE_NOW,
+    ZONE_WAITING,
+)
 
 PHASE_MOTD: str = "MOTD + BBEx"
 PHASE_APPROACH: str = "Zone Approach"
@@ -226,6 +239,32 @@ def standing_reference(
     return first[1]
 
 
+def distance_figures(
+    bot: Any, upper: float, lower: float
+) -> Optional[tuple[float, float]]:
+    """``bot``'s MOTD percent and its MOTD + BBEx percent at ``upper`` and ``lower``; None where its settings are unreadable."""
+    try:
+        distance = bot.opposing_distance_settings()
+        return distance.distance_pct(), distance.distance_pct(
+            upper, lower, (upper + lower) / 2.0
+        )
+    except (AttributeError, DistanceSettingUnreadable, ValueError):
+        return None
+
+
+def bot_reference(
+    bot: Any, side: str, upper: float, lower: float, distance: tuple[float, float]
+) -> float:
+    """``standing_reference`` of ``bot``'s Fold and Stack Tranches on ``side``, at ``distance``, against its band."""
+    return standing_reference(
+        side,
+        getattr(bot, "_fold_tranches", None) or [],
+        getattr(bot, "_stack_tranches", None) or [],
+        upper if side == SCRUM_SIDE else lower,
+        *distance,
+    )
+
+
 def bot_zone_phase(bot: Any) -> ZonePhase:
     """``state_zone_phase`` of a Live bot's last read, with its band touch, its standing tranches and its distance settings."""
     state = getattr(bot, "zone_state", None)
@@ -236,24 +275,81 @@ def bot_zone_phase(bot: Any) -> ZonePhase:
         None if touch is None else bool(side) and getattr(touch, "side", "") == side
     )
     upper, lower = figure(read, "upper"), figure(read, "lower")
-    try:
-        distance = bot.opposing_distance_settings()
-        motd_pct = distance.distance_pct()
-        extended_pct = distance.distance_pct(upper, lower, (upper + lower) / 2.0)
-    except (AttributeError, DistanceSettingUnreadable, ValueError):
+    distance = distance_figures(bot, upper, lower)
+    if distance is None:
         return state_zone_phase(state, touched=touched)
-    reference = standing_reference(
-        side,
-        getattr(bot, "_fold_tranches", None) or [],
-        getattr(bot, "_stack_tranches", None) or [],
-        upper if side == SCRUM_SIDE else lower,
-        motd_pct,
-        extended_pct,
-    )
+    motd_pct, extended_pct = distance
     return state_zone_phase(
         state,
         touched=touched,
-        reference=reference,
+        reference=bot_reference(bot, side, upper, lower, distance),
         motd_pct=motd_pct,
         extended_pct=extended_pct,
+    )
+
+
+#: The ``guarded_place_order`` purposes of the orders that re-zero a Target Delta.
+REZERO_PURPOSES: frozenset = frozenset(
+    decision_purpose(name)
+    for name in (EXCESS_SALE, SHORTFALL_BUY, ENTRY_BUY, CALIBRATING_BUY)
+)
+
+#: The bot log line a Live bot writes when the venue answers its order to re-zero.
+TRADE_NOW_LINE = (
+    "TRADE NOW {side}: the venue answered this read's order to re-zero "
+    "the Target Delta."
+)
+#: Each side's word in ``TRADE_NOW_LINE``.
+TRADE_NOW_SIDE_WORDS = {SCRUM_SIDE: "SCRUM", FOLD_SIDE: "FOLD"}
+
+
+@dataclass(frozen=True)
+class ZoneCount:
+    """One bot's ZONE ``count``, its ``side`` and ``phase``, the ``read`` last judged, and that read's ``figures``."""
+
+    count: str = ZONE_OUTSIDE
+    side: str = ""
+    phase: str = ""
+    read: Any = None
+    figures: Optional[ZonePhase] = None
+
+
+def next_zone_count(
+    held: ZoneCount, read: Any, sent_side: str, fresh: ZonePhase
+) -> ZoneCount:
+    """``held`` after ``read``: TRADE NOW on ``sent_side``, WAITING while ``fresh`` reads Zone Travel; a read with no price keeps ``held``."""
+    if sent_side in (SCRUM_SIDE, FOLD_SIDE):
+        return ZoneCount(ZONE_TRADE_NOW, sent_side, fresh.phase, read, fresh)
+    if held.count == ZONE_TRADE_NOW:
+        kept = ZONE_WAITING if held.phase == PHASE_TRAVEL else ZONE_OUTSIDE
+        held = replace(held, count=kept)
+    if read is held.read or figure(state_figures(read), "price") <= 0.0:
+        return held
+    if fresh.phase == PHASE_TRAVEL:
+        return ZoneCount(ZONE_WAITING, fresh.side, fresh.phase, read, fresh)
+    return ZoneCount(ZONE_OUTSIDE, "", fresh.phase, read, fresh)
+
+
+#: The bot status key that carries ``count_fields``.
+ZONE_COUNT_KEY = "zone_count"
+
+
+def count_fields(counted: Optional[ZoneCount]) -> Optional[dict]:
+    """``counted``'s ``count``, ``side`` and ``phase`` for a bot status, or None for a bot with no ZONE count."""
+    if counted is None:
+        return None
+    return {"count": counted.count, "side": counted.side, "phase": counted.phase}
+
+
+def sent_side(bot: Any) -> str:
+    """``rezero_side`` while ``rezero_read`` is the bot's newest read in ``zone_reads``, else ""."""
+    if int(getattr(bot, "rezero_read", -1)) != int(getattr(bot, "zone_reads", 0)):
+        return ""
+    return str(getattr(bot, "rezero_side", "") or "")
+
+
+def bot_zone_count(held: ZoneCount, bot: Any) -> ZoneCount:
+    """``next_zone_count`` of a Live bot's newest read, its ``sent_side`` and the Timing row's ``bot_zone_phase``."""
+    return next_zone_count(
+        held, getattr(bot, "zone_state", None), sent_side(bot), bot_zone_phase(bot)
     )

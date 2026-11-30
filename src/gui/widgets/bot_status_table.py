@@ -13,31 +13,17 @@ from ..main_tabs.bot_status_table_surface import (
     BUTTON_HEIGHT_PX,
     COLUMN_LABELS,
     COLUMN_TOOLTIPS,
-    DEFAULT_DETONATION_CONFIDENCE,
+    FIRE_GLOWS,
     FIRE_LABELS,
     FIRE_MASK_FIELD,
-    FIRE_PATH_FOLD_CEILING,
-    FIRE_PATH_FOLD_OUTLINE,
-    FIRE_PATH_FOLD_SOLID,
     FIRE_PATH_INACTIVE,
     FIRE_PATH_NOT_SCRUMMING,
-    FIRE_PATH_PHASE_FIRE,
-    FIRE_PATH_PHASE_SEARCH,
-    FIRE_PATH_PHASE_TRACK,
-    FIRE_PATH_SCRUM_OUTLINE,
-    FIRE_PATH_SCRUM_SOLID,
     FIRE_STYLES,
-    FIRE_TIP_FOLD_CEILING,
-    FIRE_TIP_FOLD_OUTLINE,
-    FIRE_TIP_FOLD_SOLID,
     FIRE_TIP_INACTIVE_FORMAT,
     FIRE_TIP_NOT_SCRUMMING,
-    FIRE_TIP_PHASE_FIRE,
-    FIRE_TIP_PHASE_SEARCH,
-    FIRE_TIP_PHASE_TRACK,
-    FIRE_TIP_SCRUM_OUTLINE,
-    FIRE_TIP_SCRUM_SOLID,
     FIXED_WIDTHS,
+    GLOW_BLUR_RADIUS,
+    GLOW_OFFSET,
     HEADER_CELL_GAP_PX,
     HEADER_CELL_PAD_PX,
     HEADER_DOT_ROW_PX,
@@ -54,29 +40,22 @@ from ..main_tabs.bot_status_table_surface import (
     NO_LOGO_TIP_FORMAT,
     NO_SELECTION_BOT_ID,
     NO_SELECTION_ROW,
-    MANUAL_FIRE_ACTS,
-    MANUAL_FIRE_REFUSES,
     NO_SORT_COLUMN,
     ROW_HEIGHT_PX,
     SORTABLE_COLUMNS,
     TOOLTIP_LINE_GAP,
     SortLookups,
-    blockers_text,
-    fold_taper_of,
+    armed_fire,
     held_tooltip,
-    hold_of,
     icon_asset_of,
     kept_logo_path,
     lot_units_of,
     manual_fire_dispute,
-    manual_fire_verdict,
     mode_tooltip,
     opening_address,
     organisation_address,
     organisation_tooltip,
     order_statuses,
-    refused_fire,
-    risk_lines,
     selection_after_press,
     shown_state,
     selection_after_view_moved,
@@ -85,7 +64,6 @@ from ..main_tabs.bot_status_table_surface import (
     sort_tooltip,
     target_value,
 )
-from ..descriptions import fitted
 from ..table_cells import (
     _ammo_price_pool,
     _compose_ammo_cell,
@@ -777,6 +755,38 @@ if _HAS_QT:
                 item, LOGO_TIP_FORMAT.format(asset=asset) + TOOLTIP_LINE_GAP + mark_tip
             )
 
+        def _apply_fire_glow(self, fire_btn, color_hex: str, bid: str) -> None:
+            """Put a ``GLOW_BLUR_RADIUS`` glow of ``color_hex`` on ``fire_btn`` and register it with the window."""
+            try:
+                from PySide6.QtWidgets import QGraphicsDropShadowEffect
+
+                glow = QGraphicsDropShadowEffect(fire_btn)
+                glow.setColor(QColor(color_hex))
+                glow.setBlurRadius(GLOW_BLUR_RADIUS)
+                glow.setOffset(*GLOW_OFFSET)
+                fire_btn.setGraphicsEffect(glow)
+                try:
+                    _root = self.window()
+                    if hasattr(_root, "_register_fire_glow"):
+                        _root._register_fire_glow(glow)
+                except Exception as _glow_reg_exc:
+                    logger.debug(
+                        "Fire glow for bot %r was applied but not "
+                        "registered (%s: %s); it draws and never "
+                        "pulses",
+                        bid[:8] if bid else "?",
+                        type(_glow_reg_exc).__name__,
+                        _glow_reg_exc,
+                    )
+            except Exception as _glow_exc:
+                logger.debug(
+                    "Fire glow for bot %r could not be applied "
+                    "(%s: %s); the button draws flat",
+                    bid[:8] if bid else "?",
+                    type(_glow_exc).__name__,
+                    _glow_exc,
+                )
+
         def _write_row(self, row: int, status: dict) -> None:
             """Write one bot's eight cells, its Fire button and its Detail button."""
             stats = status.get("stats", {})
@@ -815,14 +825,6 @@ if _HAS_QT:
             fire_dispute = manual_fire_dispute(
                 _ammo, status, target_val, cur_price, qrate
             )
-            from ..main_tabs.bot_status_table_surface import manual_sale_refusal_of
-
-            fire_hold = hold_of(status)
-            fire_sale_refusal = manual_sale_refusal_of(status)
-            fire_verdict = manual_fire_verdict(
-                _ammo, target_val, fire_hold, fire_dispute, fire_sale_refusal
-            )
-            fire_acts = fire_verdict == MANUAL_FIRE_ACTS
 
             # Colour encodes direction, so the magnitudes print unsigned.
             def _mag(v: float) -> str:
@@ -909,21 +911,6 @@ if _HAS_QT:
                     set_description(item, ammo_tip)
                 self.setItem(row, col, item)
 
-            # The fill states the direction of the rebalance before the operator clicks.
-            scrum_phase = status.get("scrum_target_mode")
-            armed_action = status.get("armed_action")
-            ceiling_enabled = status.get("position_ceiling_enabled", False)
-            ceiling_ratio = status.get("ceiling_ratio")
-            fold_taper = fold_taper_of(status)
-            detonation_enabled = status.get("detonation_enabled", False)
-            detonation_tf = status.get("detonation_timeframe", "1d")
-            detonation_bar = status.get(
-                "detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE
-            )
-            # Fold is hard-stopped when ceiling enabled AND ratio >= 1.0
-            fold_blocked_by_ceiling = (
-                ceiling_enabled and ceiling_ratio is not None and ceiling_ratio >= 1.0
-            )
             # Masking is display only; the button stays clickable.
             fire_btn = QPushButton(mask_or("Fire", "bot_table.fire"))
             fire_btn.setFixedHeight(BUTTON_HEIGHT_PX)
@@ -933,183 +920,19 @@ if _HAS_QT:
             is_active = state in ("running", "paused")
             fire_btn.setEnabled(is_scrumming and is_active)
             if is_scrumming and is_active:
-                # Helper to apply a glow effect with a given color.
-                def _apply_glow(color_hex: str) -> None:
-                    try:
-                        from PySide6.QtWidgets import QGraphicsDropShadowEffect
-                        from PySide6.QtGui import QColor as _QC
-
-                        glow = QGraphicsDropShadowEffect(fire_btn)
-                        glow.setColor(_QC(color_hex))
-                        glow.setBlurRadius(18)
-                        glow.setOffset(0, 0)
-                        fire_btn.setGraphicsEffect(glow)
-                        try:
-                            _root = self.window()
-                            if hasattr(_root, "_register_fire_glow"):
-                                _root._register_fire_glow(glow)
-                        except Exception as _glow_reg_exc:
-                            logger.debug(
-                                "Fire glow for bot %r was applied but not "
-                                "registered (%s: %s); it draws and never "
-                                "pulses",
-                                bid[:8] if bid else "?",
-                                type(_glow_reg_exc).__name__,
-                                _glow_reg_exc,
-                            )
-                    except Exception as _glow_exc:
-                        logger.debug(
-                            "Fire glow for bot %r could not be applied "
-                            "(%s: %s); the button draws flat",
-                            bid[:8] if bid else "?",
-                            type(_glow_exc).__name__,
-                            _glow_exc,
-                        )
-
-                risk = risk_lines(
-                    ceiling_enabled,
-                    ceiling_ratio,
-                    fold_taper,
-                    fold_blocked_by_ceiling,
-                    detonation_enabled,
-                    detonation_tf,
-                    detonation_bar,
+                fire_path, fire_tip = armed_fire(
+                    status, _ammo, target_val, fire_dispute
                 )
-
-                if fire_verdict == MANUAL_FIRE_REFUSES:
-                    fire_path, fire_tip = refused_fire(
-                        _ammo,
-                        target_val,
-                        fire_hold,
-                        fire_dispute,
-                        risk,
-                        fire_sale_refusal,
-                    )
-                    fire_btn.setText(mask_or(FIRE_LABELS[fire_path], FIRE_MASK_FIELD))
-                    fire_btn.setStyleSheet(FIRE_STYLES[fire_path])
-                    set_description(fire_btn, fire_tip)
-                elif armed_action == "scrum" and fire_acts:
-                    # Solid means auto would fire now; outline means only manual remains.
-                    _af = status.get("auto_fire", {}) or {}
-                    _auto_armed_scrum = bool(_af.get("scrum_armed", False))
-                    _scrum_blockers = list(_af.get("scrum_blockers", []) or [])
-                    if _auto_armed_scrum:
-                        # Solid red fill — auto-fire would fire NOW.
-                        fire_path = FIRE_PATH_SCRUM_SOLID
-                        fire_btn.setStyleSheet(
-                            "font-size: 10px; padding: 1px 6px; "
-                            f"color: {ds.TEXT_MAX}; font-weight: bold; "
-                            f"background-color: {ds.MAIN_ALERT_SURFACE}; "
-                            f"border: 1px solid {ds.ERROR};"
-                        )
-                        _apply_glow(ds.ERROR)
-                        set_description(fire_btn, fitted(FIRE_TIP_SCRUM_SOLID, *risk))
-                    else:
-                        # Outline only — manual override available
-                        # but auto-fire is blocked by ≥1 gate.
-                        fire_path = FIRE_PATH_SCRUM_OUTLINE
-                        fire_btn.setStyleSheet(
-                            "font-size: 10px; padding: 1px 6px; "
-                            f"color: {ds.ERROR}; font-weight: bold; "
-                            "background-color: transparent; "
-                            f"border: 1px dashed {ds.ERROR};"
-                        )
-                        # No glow — visually quieter so operator
-                        # sees the difference at a glance.
-                        set_description(
-                            fire_btn,
-                            fitted(
-                                FIRE_TIP_SCRUM_OUTLINE,
-                                blockers_text(_scrum_blockers),
-                                *risk,
-                            ),
-                        )
-                elif armed_action == "fold" and fire_acts:
-                    # Mirrors the SCRUM branch above.
-                    _af = status.get("auto_fire", {}) or {}
-                    _auto_armed_fold = bool(_af.get("fold_armed", False))
-                    _fold_blockers = list(_af.get("fold_blockers", []) or [])
-                    if fold_blocked_by_ceiling:
-                        # Ceiling already gives this its own visual.
-                        # Keep the existing muted-green dashed style.
-                        fire_path = FIRE_PATH_FOLD_CEILING
-                        fire_btn.setStyleSheet(
-                            "font-size: 10px; padding: 1px 6px; "
-                            f"color: {ds.TEXT_NEUTRAL}; font-weight: bold; "
-                            f"background-color: {ds.STATE_ENGAGED_DIM}; "
-                            f"border: 1px dashed {ds.CARD_METRIC_LABEL};"
-                        )
-                        _apply_glow(ds.STATE_ENGAGED_GLOW)
-                        set_description(fire_btn, fitted(FIRE_TIP_FOLD_CEILING, *risk))
-                    elif _auto_armed_fold:
-                        # Solid green — auto-fire FOLD would fire NOW.
-                        fire_path = FIRE_PATH_FOLD_SOLID
-                        fire_btn.setStyleSheet(
-                            "font-size: 10px; padding: 1px 6px; "
-                            f"color: {ds.TEXT_MAX}; font-weight: bold; "
-                            f"background-color: {ds.STATE_ENGAGED_DIM}; "
-                            f"border: 1px solid {ds.STATE_ARMED};"
-                        )
-                        _apply_glow(ds.STATE_ARMED)
-                        set_description(fire_btn, fitted(FIRE_TIP_FOLD_SOLID, *risk))
-                    else:
-                        # Outline only — manual override available
-                        # but auto-fire is blocked.
-                        fire_path = FIRE_PATH_FOLD_OUTLINE
-                        fire_btn.setStyleSheet(
-                            "font-size: 10px; padding: 1px 6px; "
-                            f"color: {ds.STATE_ARMED}; font-weight: bold; "
-                            "background-color: transparent; "
-                            f"border: 1px dashed {ds.STATE_ARMED};"
-                        )
-                        set_description(
-                            fire_btn,
-                            fitted(
-                                FIRE_TIP_FOLD_OUTLINE,
-                                blockers_text(_fold_blockers),
-                                *risk,
-                            ),
-                        )
-                elif scrum_phase == "fire":
-                    # Inside the dust band, so amber: no rebalance is needed.
-                    fire_path = FIRE_PATH_PHASE_FIRE
-                    fire_btn.setStyleSheet(
-                        "font-size: 10px; padding: 1px 6px; "
-                        f"color: {ds.TEXT_ON_LIGHT}; font-weight: bold; "
-                        f"background-color: {ds.WARNING}; "
-                        f"border: 1px solid {ds.STATE_PENDING};"
-                    )
-                    _apply_glow(ds.STATE_PENDING)
-                    set_description(fire_btn, fitted(FIRE_TIP_PHASE_FIRE, *risk))
-                elif scrum_phase == "track":
-                    fire_path = FIRE_PATH_PHASE_TRACK
-                    fire_btn.setStyleSheet(
-                        "font-size: 10px; padding: 1px 6px; "
-                        f"color: {ds.WARNING}; font-weight: bold;"
-                    )
-                    set_description(fire_btn, FIRE_TIP_PHASE_TRACK)
-                else:
-                    # SEARCH / idle — subdued red
-                    fire_path = FIRE_PATH_PHASE_SEARCH
-                    fire_btn.setStyleSheet(
-                        "font-size: 10px; padding: 1px 6px; "
-                        f"color: {ds.ERROR}; font-weight: bold;"
-                    )
-                    set_description(fire_btn, FIRE_TIP_PHASE_SEARCH)
+            elif not is_scrumming:
+                fire_path, fire_tip = FIRE_PATH_NOT_SCRUMMING, FIRE_TIP_NOT_SCRUMMING
             else:
-                fire_btn.setStyleSheet(
-                    "font-size: 10px; padding: 1px 6px; color: "
-                    f"{ds.TEXT_PLACEHOLDER};"
-                )
-                if not is_scrumming:
-                    fire_path = FIRE_PATH_NOT_SCRUMMING
-                    set_description(fire_btn, FIRE_TIP_NOT_SCRUMMING)
-                else:
-                    fire_path = FIRE_PATH_INACTIVE
-                    set_description(
-                        fire_btn, FIRE_TIP_INACTIVE_FORMAT.format(state=state)
-                    )
-            set_description(fire_btn, held_tooltip(fire_btn.toolTip(), status))
+                fire_path = FIRE_PATH_INACTIVE
+                fire_tip = FIRE_TIP_INACTIVE_FORMAT.format(state=state)
+            fire_btn.setText(mask_or(FIRE_LABELS[fire_path], FIRE_MASK_FIELD))
+            fire_btn.setStyleSheet(FIRE_STYLES[fire_path])
+            if FIRE_GLOWS[fire_path]:
+                self._apply_fire_glow(fire_btn, FIRE_GLOWS[fire_path], bid)
+            set_description(fire_btn, held_tooltip(fire_tip, status))
             # The path the row chose, readable off the button itself.
             fire_btn.setProperty(FIRE_PATH_PROPERTY, fire_path)
             fire_btn.clicked.connect(lambda _checked, b=bid: self._on_fire(b))
