@@ -120,7 +120,7 @@ class FirstBuyRead:
     summary: Any = None
     bb_pos: float = 0.0
     dist_down: float = 0.0
-    bar: float = 0.0
+    timing: Any = None
 
 
 class TickPhaseMixin:
@@ -1049,11 +1049,14 @@ class TickPhaseMixin:
         )
 
     @staticmethod
-    def _zone_vote_text(summary: Any, bar: float) -> str:
-        """``summary``'s direction and confidence against the zone timing ``bar``."""
+    def _zone_vote_text(timing: Any) -> str:
+        """The vote a ``ZoneTiming`` ``timing`` read, its direction and confidence against its ``bar``."""
+        if timing is None:
+            return "vote not read"
+        direction = timing.direction.name if timing.direction is not None else "NONE"
         return (
-            f"vote {summary.consensus_direction.name} at confidence "
-            f"{summary.consensus_confidence:.4f} against {bar:.4f}"
+            f"vote {direction} at confidence "
+            f"{timing.confidence:.4f} against {timing.bar:.4f}"
         )
 
     async def _first_buy_read(
@@ -1107,8 +1110,6 @@ class TickPhaseMixin:
 
         self._zone_state = zone_state(
             replace(zone, upper=False),
-            summary.consensus_direction,
-            summary.consensus_confidence,
             past_interval=True,
             late_side="",
             scrum=(False, ()),
@@ -1143,7 +1144,7 @@ class TickPhaseMixin:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: zone timing reads price going deeper "
                 f"within {tolerance:g}% of price of the lower band, "
-                f"{self._zone_vote_text(summary, zone.fold.bar)}, so the "
+                f"{self._zone_vote_text(zone.fold)}, so the "
                 f"{self._entry_buy_word()} waits for the turn. "
                 f"BB OK (pos={bb_pos:.2f}, dist={dist_down:.0%}).",
                 FIRST_BUY_ZONE_TIMING,
@@ -1151,7 +1152,7 @@ class TickPhaseMixin:
             )
 
         return FirstBuyRead(
-            summary=summary, bb_pos=bb_pos, dist_down=dist_down, bar=zone.fold.bar
+            summary=summary, bb_pos=bb_pos, dist_down=dist_down, timing=zone.fold
         )
 
     def _first_buy_terms(self, read: FirstBuyRead, cartridge_pct: float) -> str:
@@ -1246,7 +1247,7 @@ class TickPhaseMixin:
                     bot_id=self.bot_id,
                     message=(
                         f"FIRST BUY READ CLEARED: zone timing reads price slipping, "
-                        f"{self._zone_vote_text(read.summary, read.bar)}. BB OK "
+                        f"{self._zone_vote_text(read.timing)}. BB OK "
                         f"(pos={read.bb_pos:.2f}, dist={read.dist_down:.0%}). {terms}"
                     ),
                 )
@@ -1492,7 +1493,7 @@ class TickPhaseMixin:
             message=f"INITIAL ENTRY: zone timing reads price slipping — "
             f"BB OK, bb_pos={read.bb_pos:.2f}, "
             f"dist_down={read.dist_down:.0%}, "
-            f"{self._zone_vote_text(read.summary, read.bar)}. "
+            f"{self._zone_vote_text(read.timing)}. "
             f"{terms} Acquiring the Target Delta ${buy_cost:.2f} of "
             f"{self.config.target_asset} @ ${price:.8f}",
         )
@@ -2386,22 +2387,77 @@ class TickPhaseMixin:
             )
         return False
 
-    async def _tick_calibrating_fold(
-        self, ticker: Any, summary: Any, delta: float
+    async def _tick_fold_target_delta(
+        self,
+        ticker: Any,
+        summary: Any,
+        delta: float,
+        distance: DistanceSettings,
+        chain_result: Any,
     ) -> bool:
-        """Buy the whole Target Delta ``delta`` the fold chain cleared with no tranche queued; True means the tick must stop."""
+        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, leaving queued Fold Tranches unchanged; True stops the tick."""
+        from ..gate_vocabulary import (
+            FOLD_AT_CEILING,
+            FOLD_NO_DEFICIT,
+            FOLD_UNDER_INTERVAL,
+        )
+        from .sizing import delta_below_interval, scrumming_interval_usd
+
+        if not delta < 0.0:
+            self._record_fold_hold(FOLD_NO_DEFICIT)
+            return False
+        interval_usd = scrumming_interval_usd(
+            self._target_balance, distance.interval_pct
+        )
+        if delta_below_interval(delta, interval_usd):
+            self._record_fold_hold(FOLD_UNDER_INTERVAL)
+            return False
+        taper = self.fold_size_taper
+        if not taper > 0.0:
+            self._record_fold_hold(FOLD_AT_CEILING)
+            return False
+        try:
+            self._emit_trade_fire_snapshot(
+                "fold",
+                summary,
+                float(ticker.last),
+                decision_extra={
+                    "delta": round(float(delta), 6),
+                    "n_fold_tranches": len(self._fold_tranches or []),
+                    "overrides_applied": list(
+                        getattr(chain_result, "overrides_applied", []) or []
+                    ),
+                },
+            )
+        except Exception as _sup:
+            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
+        return await self._tick_calibrating_fold(ticker, summary, delta, taper)
+
+    def _record_fold_hold(self, hold: str) -> None:
+        """Write ``hold`` as the fold bank's one blocker on a gate row, for a fold chain that armed and sent no order."""
+        from .snapshots import GATE_CHAIN_EXIT
+
+        self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
+        self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
+
+    async def _tick_calibrating_fold(
+        self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
+    ) -> bool:
+        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, whatever Fold Tranches are queued; True means the tick must stop."""
+        from ..gate_vocabulary import FOLD_BUY_REFUSED
         from .sizing import CALIBRATING_BUY
 
-        buy_cost = abs(float(delta))
+        buy_cost = abs(float(delta)) * float(taper)
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
                 f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, price is within "
                 f"{float(self.config.bb_tolerance_pct):g}% of price of the lower "
-                f"band and reads as slipping out, and no tranche is queued. Buying "
-                f"the Target Delta, ${buy_cost:.2f}, under every gate the fold "
-                f"chain keeps."
+                f"band and reads as slipping out. Buying ${buy_cost:.2f}, the "
+                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
+                f"under every gate the fold chain keeps; queued Fold Tranches "
+                f"stay queued."
             ),
         )
         buy_fill = await self._execute_buy(
@@ -2426,6 +2482,7 @@ class TickPhaseMixin:
                     f"again while the gates still pass."
                 ),
             )
+        self._record_fold_hold(FOLD_BUY_REFUSED)
         return True
 
     async def _book_calibrating_fill(

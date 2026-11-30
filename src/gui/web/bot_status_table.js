@@ -68,6 +68,9 @@
   var SKIPPED_ROWS = "skipped_rows";
   var STATE_COLORS = "state_colors";
   var STYLE_SHEET = "style_sheet";
+  var FIT_COLUMNS = "fit_columns";
+  var CELL_MIN_FONT_PX = "cell_min_font_px";
+  var CELL_TEXT_PAD_PX = "cell_text_pad_px";
 
   // DECLARED_FIELDS lists every top-level field of the payload.
   var DECLARED_FIELDS = [
@@ -86,6 +89,8 @@
     "bus_topics",
     "button_columns",
     CELL_CLICK_PARAM,
+    CELL_MIN_FONT_PX,
+    CELL_TEXT_PAD_PX,
     BUTTON_HEIGHT,
     CALLS,
     "ceiling_approach_format",
@@ -129,6 +134,7 @@
     FIRE_STYLES,
     "fire_tooltips",
     "fixed_resize_mode",
+    FIT_COLUMNS,
     FIXED_WIDTHS,
     FOCUS_POLICY,
     GLOW_BLUR_RADIUS,
@@ -348,6 +354,12 @@
   var STRETCH_MODE = "Stretch";
   var FIXED_TABLE_LAYOUT = "fixed";
   var FULL_WIDTH = "100%";
+  // exchange_tab.js sets one width a column, and their sum, on the Live list's space.
+  var COLUMN_WIDTH_VAR = "--acervator-column-";
+  var COLUMNS_WIDTH_VAR = "--acervator-columns-width";
+  var CSS_VAR_OPEN = "var(";
+  var CSS_VAR_SPLIT = ", ";
+  var CSS_VAR_CLOSE = ")";
 
   // The CSS spelling of the wrap the surface asks a header label for.
   var WRAP_WHITE_SPACE = "normal";
@@ -388,6 +400,9 @@
 
   var ROW_ATTR = "data-row";
   var COLUMN_ATTR = "data-column";
+  // exchange_tab.js shrinks a cell carrying these to its column, down to the floor they hold.
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
   var BOT_ID_ATTR = "data-bot-id";
   var SKIPPED_ATTR = "data-skipped";
   var SELECTED_ATTR = "data-selected";
@@ -595,6 +610,11 @@
     return owns(widths, name) ? widths[name] : undefined;
   }
 
+  // The CSS value `name` holds on an ancestor, else `fallback`.
+  function cssVariable(name, fallback) {
+    return CSS_VAR_OPEN + name + CSS_VAR_SPLIT + fallback + CSS_VAR_CLOSE;
+  }
+
   // -- the components --------------------------------------------------
 
   function element() {
@@ -672,9 +692,10 @@
     var sortable = Boolean(header[SORTABLE]);
     var style = {};
     var width = fixedWidthOf(model, column);
-    if (width !== undefined) {
-      style.width = length(width);
-    }
+    style.width = cssVariable(
+      COLUMN_WIDTH_VAR + String(column),
+      width === undefined ? AUTO_SIZE : length(width)
+    );
     style.verticalAlign = HEADER_VERTICAL_ALIGN;
     style.padding = length(model[HEADER_CELL_PAD_PX]);
     style.position = RELATIVE_POSITION;
@@ -827,6 +848,12 @@
     var cellProps = { className: TABLE_CLASS, style: style };
     cellProps[PART_ATTR] = CELL_PART;
     cellProps[COLUMN_ATTR] = text(column);
+    if (contains(listField(model, FIT_COLUMNS), column)) {
+      cellProps[FIT_ATTR] = text(model[CELL_MIN_FONT_PX]);
+      cellProps[FIT_PAD_ATTR] = text(model[CELL_TEXT_PAD_PX]);
+      style.paddingLeft = length(model[CELL_TEXT_PAD_PX]);
+      style.paddingRight = length(model[CELL_TEXT_PAD_PX]);
+    }
     cellProps[ARIA_LABEL] = label(props.name) || label(listField(model, COLUMNS)[column]);
     if (!isPlainObject(found)) {
       return element(CELL_TAG, cellProps, props.children);
@@ -955,7 +982,7 @@
       // The CSS spelling of the Qt stretch: every column takes its own
       // share of the table, and a label wraps rather than widen it.
       tableStyle.tableLayout = FIXED_TABLE_LAYOUT;
-      tableStyle.width = FULL_WIDTH;
+      tableStyle.width = cssVariable(COLUMNS_WIDTH_VAR, FULL_WIDTH);
     }
     var tableProps = {
       id: props.id,

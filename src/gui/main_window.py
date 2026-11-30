@@ -1982,6 +1982,7 @@ if _HAS_QT:
                 _seated.append(name)
             self._hold_live_venue(layers[_seated[0]]["exchange_tabs"][exchange_id])
             self._push_live_tab({})
+            self._send_tab_edges()
 
             # `_landed` asks each layer's own tab bar, never the store written above.
             _landed = []

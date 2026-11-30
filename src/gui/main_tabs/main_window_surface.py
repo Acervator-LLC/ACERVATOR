@@ -174,6 +174,17 @@ def tab_widths(span_px: Any, count: int) -> list:
     return [base + 1 if at < extra else base for at in range(count)]
 
 
+def tab_edges(left_x: Any, span_px: Any, count: int) -> list:
+    """The ``count + 1`` x edges of ``count`` tabs sharing ``span_px`` from ``left_x``, or empty."""
+    widths = tab_widths(span_px, count)
+    if not widths:
+        return []
+    edges = [int(left_x)]
+    for width in widths:
+        edges.append(edges[-1] + width)
+    return edges
+
+
 #: The name a screen reader announces for the main window.
 WINDOW_ACCESSIBLE_NAME = "Acervator Main Window"
 

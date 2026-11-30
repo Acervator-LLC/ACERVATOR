@@ -11,9 +11,11 @@ import math
 import time
 from typing import Any, Optional
 
+from ...core.trade_historian import cycle_figures
 from ...exchange.idempotency import get_idempotency_layer
 from ..smart_wire import is_mature, mature_profit_usd
 from ..target_bands import fleet_ammo
+from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING, zone_count
 from ..wallet_reservations import wallet_currency
 from .config import (
     CASH_CURRENCIES,
@@ -25,6 +27,13 @@ from .config import (
 )
 
 logger = logging.getLogger("acervator.bot")
+
+#: The published count each ``vote_boost.zone_count`` answer feeds; the header strip's ZONE segment draws the three.
+ZONE_TOTALS = {
+    ZONE_TRADE_NOW: "bots_trade_now",
+    ZONE_WAITING: "bots_waiting",
+    ZONE_OUTSIDE: "bots_outside_zone",
+}
 
 
 def local_day_start_s(now_s: float) -> float:
@@ -736,6 +745,9 @@ class FleetAggregationMixin:
             stats = None
         if stats is not None:
             self._add_bot_stats(bot, stats, totals, carry)
+        spans = getattr(bot, "cycle_spans", None)
+        if callable(spans):
+            carry["cycle_spans"].extend(spans())
         try:
             state = bot.state
         except Exception as _state_exc:  # noqa: BLE001 - one bot, not the fleet
@@ -749,8 +761,16 @@ class FleetAggregationMixin:
             return
         if state == BotState.RUNNING:
             carry["running"] += 1
+            self._add_zone_reading(bot, carry)
         if state == BotState.ERROR:
             carry["errored"] += 1
+
+    @staticmethod
+    def _add_zone_reading(bot: Any, carry: dict) -> None:
+        """Count one running bot under ``ZONE_TOTALS`` by ``zone_count`` of its ``zone_state``; a bot holding none counts nowhere."""
+        if not hasattr(bot, "zone_state"):
+            return
+        carry["zone"][ZONE_TOTALS[zone_count(bot.zone_state)]] += 1
 
     @staticmethod
     def _bot_trades_today(
@@ -911,6 +931,8 @@ class FleetAggregationMixin:
             "mature_usd": 0.0,
             "mature_positions": 0,
             "ammo_readings": [],
+            "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
+            "cycle_spans": [],
         }
 
         for bot in self._bots.values():
@@ -940,11 +962,20 @@ class FleetAggregationMixin:
         ammo = fleet_ammo(carry["ammo_readings"])
         total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
         last_trade_time, last_trade_class = self.newest_fill()
+        cycles_today, total_cycles, mean_cycle_s = cycle_figures(
+            carry["cycle_spans"], carry["day_start_s"]
+        )
         unreadable_totals = sorted(totals.unreadable)
         self._log_unreadable_totals(unreadable_totals)
         return {
             "total_bots": len(self._bots),
             "running": running,
+            # The header strip's ZONE segment draws these three.
+            **carry["zone"],
+            # The header strip's CYCLES segment draws these three.
+            "cycles_today": cycles_today,
+            "total_cycles": total_cycles,
+            "mean_cycle_s": mean_cycle_s,
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),

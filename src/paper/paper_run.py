@@ -871,8 +871,6 @@ def tick(
     armed = latch(context)
     state = vote_boost.zone_state(
         zone,
-        summary.consensus_direction,
-        float(summary.consensus_confidence),
         past_interval=not context.below_interval,
         late_side="",
         scrum=(bool(armed["scrum_armed"]), armed["scrum_held_by"]),

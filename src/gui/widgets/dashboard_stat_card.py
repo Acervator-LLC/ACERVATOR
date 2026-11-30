@@ -296,6 +296,12 @@ if _HAS_QT:
                 figure = self._value.sizeHint().width()
             return max(self.caption_w(), figure)
 
+        def least_w(self) -> int:
+            """The least width this line's text needs: its caption, and a money figure at ``VALUE_FONT_MIN_PX``."""
+            if not self._money:
+                return self.box_w()
+            return max(self.caption_w(), money_cell_w(VALUE_FONT_MIN_PX))
+
         def draw(self) -> None:
             """Draw ``_raw_value``, through ``mask_or`` once a field is attached, then ``text_changed``."""
             if self._field_id:
@@ -405,6 +411,10 @@ if _HAS_QT:
         def box_w(self) -> int:
             """The width the widest line's text needs, or 0 for an empty column."""
             return max((line.box_w() for line in self._lines), default=0)
+
+        def least_w(self) -> int:
+            """The least width the widest line's text needs, or 0 for an empty column."""
+            return max((line.least_w() for line in self._lines), default=0)
 
         def text_changed(self) -> None:
             """Run the shown panel's ``lay_out`` again, so a figure's new width gets its room."""
@@ -521,12 +531,12 @@ if _HAS_QT:
             return QSize(counters_floor_w(), super().sizeHint().height())
 
         def _needs(self, width: int) -> list:
-            """Each column's ``segment_needs`` at ``width``, from its ``segment_floor_w`` and its ``box_w``."""
+            """Each column's ``segment_needs`` at ``width``, from its ``segment_floor_w`` and its ``least_w``."""
             floors = {one["key"]: segment_floor_w(one) for one in COUNTER_SEGMENTS}
             return segment_needs(
                 width,
                 [floors.get(segment.key(), 0) for segment in self._segments],
-                [segment.box_w() for segment in self._segments],
+                [segment.least_w() for segment in self._segments],
             )
 
         def _places(self, width: int) -> tuple:
