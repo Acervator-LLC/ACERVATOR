@@ -563,7 +563,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each checked market through the wizard's checks, one market read of the venue
   and `_create_from_config`, names each refusal in the menu, and saves the fleet
   once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 6, 8 and 10 are built.** No
+- **#1865, the Live tab's tab bar and launch layout. Rows 1 to 8 and 10 are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
@@ -571,13 +571,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`), and
   the eleven tabs share the width up to the vertical bar in both builds
   (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Each venue row reads
-  the news feed, "+Exchange" and "+Bot", both in the sector's colour
+  the news feed, "+Exchange" and "+Bot", in the sector's colour
   (`src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`); the feed holds
   two lines (`src/gui/crypto_news_ticker.py, in fitted_lines`), and Privacy Mode sits
   under the Market Sector buttons while Live is shown
-  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). Next is row 9, the
-  exchange tab arrows, then row 7. Do not work on PoA or the Quint Wallet beyond the
-  two tabs.
+  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). The bot list columns,
+  the five bot buttons and the add buttons line up with the main tabs' edges in both
+  builds: one column a tab, two columns a bot button, and "+Exchange", "+Bot" and
+  "+Fleet" in one width under the last two tabs, "+Fleet" under "+Exchange"
+  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Next is row 9, the
+  exchange tab arrows. Do not work on PoA or the Quint Wallet beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square
