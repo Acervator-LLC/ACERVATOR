@@ -811,19 +811,8 @@ class ExecutionEngineMixin:
         return fee_pct if charged is None else charged
 
     def _fold_fee_pct(self, fill_price: float) -> Optional[float]:
-        """``_buy_fee_pct`` of ``_fee_pct_read`` at ``fill_price``, the fee ``_fold_gain_usd`` prices a restore at."""
+        """``_buy_fee_pct`` of ``_fee_pct_read`` at ``fill_price``, the fee ``tranche_surplus_usd`` prices a fold's buy at."""
         return self._buy_fee_pct(fill_price, self._fee_pct_read())
-
-    def _fold_gain_usd(
-        self, bought_usd: float, units: float, fill_price: float
-    ) -> float:
-        """``fold_gain_usd`` of ``units`` restored by ``bought_usd`` at
-        ``fill_price``, at ``_fold_fee_pct``."""
-        from .sizing import fold_gain_usd
-
-        return fold_gain_usd(
-            bought_usd, units, fill_price, self._fold_fee_pct(fill_price)
-        )
 
     def _note_venue_fee_pct(
         self, record: Optional[SettledFillFee], fill_price: float

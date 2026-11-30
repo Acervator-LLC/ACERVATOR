@@ -18,7 +18,6 @@ from __future__ import annotations
 import logging
 import math
 import time
-from dataclasses import dataclass
 from typing import Any, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -67,7 +66,6 @@ from .otd_math import (
     WIRE_ABSENT_PCT,
     DistanceSettings,
     DistanceSettingUnreadable,
-    opposing_sale_price,
 )
 from .stack_math import LADDER_STOPPED, rung_floor_ref
 from .indicators.bb_proximity import bb_tolerance_reading
@@ -127,7 +125,6 @@ from .scrumming.sizing import (
     ratio_to_ceiling,
     repeated_fold_decision,
     scrumming_interval_usd,
-    stack_rung_decision,
     target_delta_pct,
     target_delta_usd,
     tranche_rebuy_price,
@@ -364,14 +361,6 @@ def _extract_signal_detail(
             except (TypeError, ValueError):
                 return default
     return default
-
-
-@dataclass
-class StackTrancheSummary:
-    """A stand-in summary carrying the vote recorded when a Stack opened."""
-
-    consensus_confidence: float = 0.0
-    consensus_direction: str = "stack"
 
 
 class ScrummingBot(
@@ -5506,129 +5495,6 @@ class ScrummingBot(
                 ),
             )
         return activated
-
-    def _rung_under_floor(self, rung: dict, price: float) -> bool:
-        """True while ``price`` sits under ``opposing_sale_price`` of ``rung``'s
-        ``rung_floor_ref``, or the distance cannot be read."""
-        floor_ref = rung_floor_ref(rung)
-        if floor_ref <= 0.0:
-            return False
-        try:
-            floor = opposing_sale_price(floor_ref, self.opposing_trade_distance_pct())
-        except DistanceSettingUnreadable as _unread:
-            self._refuse_unreadable_distance(_unread, "STACK", price)
-            return True
-        if price >= floor:
-            return False
-        if self._refusal_is_new("stack_rung_floor", price):
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"STACK TRANCHE {rung.get('index')} HELD (opposing distance): "
-                    f"price ${price:.8f} sits under ${floor:.8f}, the buy price "
-                    f"${floor_ref:.8f} its units came in at plus the opposing trade "
-                    f"distance. The tranche stays activated."
-                ),
-            )
-        return True
-
-    async def _spend_activated_stack_tranches(
-        self,
-        current_price: float,
-        summary: Optional[VotingSummary] = None,
-        watch: Optional[OrderWatch] = None,
-    ) -> int:
-        """Stage two: spend the tranches the price threshold already activated.
-
-        Args:
-          current_price: this tick's ``ticker.last``, not the tranche's
-                         threshold, because invisible mode sells at market.
-          summary: the live vote that authorised the sell; a tranche's
-                   ``open_confidence`` and ``open_direction`` are used only
-                   when no live vote is supplied.
-          watch: the prices the sale stands on, the bot's own last price where
-                 it is None.
-
-        Returns:
-          The number of tranches spent this tick. A tranche not spent keeps
-          ``status == "pending"`` and ``activated == True``.
-
-        """
-        if not self._invisible:
-            return 0
-        if not getattr(self.config, "stack_mode", False):
-            return 0
-        if not self._stack_tranches:
-            return 0
-        if not (current_price and current_price > 0):
-            return 0
-
-        spent = 0
-        _watch = watch or self.order_watch()
-        for t in self._stack_tranches:
-            if t.get("status") != "pending":
-                continue
-            if not t.get("activated"):
-                continue
-            if self._rung_under_floor(t, float(current_price)):
-                continue
-            if self.held_by_age(_watch, "SELL"):
-                break
-            _vote = summary
-            if _vote is None:
-                _vote = StackTrancheSummary(
-                    consensus_confidence=float(t.get("open_confidence", 0.0) or 0.0),
-                    consensus_direction=str(
-                        t.get("open_direction", "stack") or "stack"
-                    ),
-                )
-            try:
-                fill = await self._execute_sell(
-                    amount=float(t["size"]),
-                    price=float(current_price),
-                    summary=_vote,
-                    label="STACK",
-                    decision=stack_rung_decision(t),
-                    watch=_watch,
-                    booker="_book_stack_spend",
-                    booking={
-                        "rung_index": t.get("index"),
-                        "rung_opened_ts": t.get("opened_ts"),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Bot %s stack tranche %s spend raised: %s",
-                    self.bot_id,
-                    t.get("index"),
-                    exc,
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} SPEND FAILED: "
-                        f"{type(exc).__name__}: {exc}. Tranche stays "
-                        f"pending and activated -- retried on the next "
-                        f"authorised tick."
-                    ),
-                )
-                continue
-            if fill is None or float(fill) <= 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} NOT SPENT: "
-                        f"_execute_sell returned no fill. Tranche stays "
-                        f"pending and activated -- retried on the next "
-                        f"authorised tick."
-                    ),
-                )
-                continue
-            spent += 1
-        return spent
 
     async def _book_stack_spend(
         self,

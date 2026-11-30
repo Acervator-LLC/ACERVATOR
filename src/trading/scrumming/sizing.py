@@ -3532,7 +3532,6 @@ SAME_SIZE_REL = 1e-6
 
 #: The percent an order's dollars may slip from the dollars it was sized for.
 SLIPPAGE_TOLERANCE_PCT = 0.5
-STACK_RUNG_PREFIX = "stack_rung:"
 
 
 def tranche_event_names(record: dict) -> frozenset:
@@ -3565,12 +3564,6 @@ def fold_decision(tranches: list) -> str:
 def shadow_exit_decision(rows: list) -> str:
     """The decision a shadow detonation of ``rows`` names."""
     return _named_events(SHADOW_EXIT_PREFIX, rows)
-
-
-def stack_rung_decision(rung: dict) -> str:
-    """The decision the spend of one stack ``rung`` names, by its ``opened_ts`` and
-    ``index``."""
-    return f"{STACK_RUNG_PREFIX}{rung.get('opened_ts')}:{rung.get('index')}"
 
 
 def _decision_events(decision: str, prefix: str) -> frozenset:
