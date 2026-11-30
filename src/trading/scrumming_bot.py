@@ -124,7 +124,6 @@ from .scrumming.sizing import (
     fold_size_taper,
     position_ceiling,
     priced_usd,
-    rate_after_wire,
     ratio_to_ceiling,
     repeated_fold_decision,
     scrumming_interval_usd,
@@ -1872,24 +1871,22 @@ class ScrummingBot(
     ) -> None:
         """Book one settled piece of a manual tranche fire: a lot at ``ibp``, the
         tranche settled by the share of ``asked`` filled, and the growth
-        ``_fold_gain_usd`` gives that share of ``tranche_units`` sold at
-        ``rate_after_wire`` of ``ref`` and ``wire_share_pct`` less ``_fee_pct_read``.
+        ``tranche_surplus_usd`` gives of that share of its ``cost``.
 
         ``_planned_fold_sources`` finds the tranche again through ``sources`` or the
         ``fingerprint`` it carried when the order went out. A tranche that ends
         returns its wire credit through ``_return_wire_credits_to_pool``.
         """
+        from .scrumming.sizing import tranche_surplus_usd
+
         rebought_units = float(units)
         _share_filled = min(1.0, rebought_units / asked) if asked > 0 else 1.0
         _cost = float(cost) * _share_filled
         _mf_units = float(tranche_units) * _share_filled
-        _mf_fee = self._fee_pct_read()
-        _mf_sale_usd = (
-            _mf_units * rate_after_wire(ref, wire_share_pct) * (1.0 - _mf_fee / 100.0)
-            if _mf_fee is not None
-            else 0.0
+        _mf_fee = self._fold_fee_pct(float(fill_price))
+        _mf_profit = tranche_surplus_usd(
+            _cost, rebought_units, float(fill_price), _mf_fee
         )
-        _mf_profit = self._fold_gain_usd(_mf_sale_usd, _mf_units, float(fill_price))
         try:
             _mf_growth = self._apply_fold_target_growth(
                 _mf_profit,
@@ -3048,7 +3045,7 @@ class ScrummingBot(
         """Multiplier on the fold's USD size in [0.0, 1.0], 1.0 when the ceiling
         is disabled.
 
-        ``_tick_execute_fold`` spends the eligible tranche USD times this, so it
+        ``_tick_calibrating_fold`` buys the Target Delta times this, so it
         shrinks the buy, not the interval between buys.
 
         Taper schedule:
@@ -5470,7 +5467,7 @@ class ScrummingBot(
         Returns:
             The number of tranches newly activated this tick. Activation is
             sticky and ``status`` stays "pending", so the ledger's three
-            states are unchanged; ``_spend_activated_stack_tranches`` spends.
+            states are unchanged; a scrum spends it through ``_spend_rungs_by_sale``.
 
         """
         if not self._invisible:
@@ -5692,6 +5689,34 @@ class ScrummingBot(
             spent_event_ids=spent_events,
             opened_event_ids=(),
         )
+
+    def _spend_rungs_by_sale(self, units: float, price: float) -> tuple[str, ...]:
+        """Book the ``units`` a sale at ``price`` spends of each Stack Tranche ``sale_rung_spend`` names; answer their event ids."""
+        from .scrumming.sizing import record_event_ids
+        from .stack_math import STACK_FILLED_KEY, rung_open_units, sale_rung_spend
+
+        spent = []
+        for rung, take in sale_rung_spend(self._stack_tranches, units, price):
+            if take <= 0.0:
+                continue
+            held = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+            paid = held * (as_finite_float(rung.get("fill_price")) or 0.0)
+            rung[STACK_FILLED_KEY] = held + take
+            rung["fill_price"] = (paid + take * float(price)) / (held + take)
+            if rung_open_units(rung) <= 1e-12:
+                rung["status"] = "filled"
+            spent.append(rung)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STACK TRANCHE {rung.get('index')} SPENT BY THE SCRUM @ "
+                    f"${float(price):.8f}: {take:.6f} of its "
+                    f"{as_finite_float(rung.get('size')) or 0.0:.6f} units, "
+                    f"{rung[STACK_FILLED_KEY]:.6f} spent, {rung.get('status')}."
+                ),
+            )
+        return record_event_ids(spent)
 
     def _take_filled_units_off_lots(self, filled_units: float) -> int:
         """Take ``filled_units`` off ``_main_lots``, highest ``initial_buy_price``

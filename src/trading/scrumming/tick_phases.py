@@ -192,6 +192,7 @@ class TickPhaseMixin:
     _initialised: Any
     _invisible: bool
     _land_pending_wire_credits: Callable[..., float]
+    _last_bb: Any
     _last_gate_state: dict
     _last_price: float
     _last_summary: Any
@@ -227,6 +228,7 @@ class TickPhaseMixin:
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
+    _spend_rungs_by_sale: Callable[..., tuple]
     _unanswered_sends: Callable[..., list]
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
@@ -1838,6 +1840,7 @@ class TickPhaseMixin:
         """
         sell_fill = fill_price
         _sold_units = float(units)
+        _rung_events = self._spend_rungs_by_sale(_sold_units, sell_fill)
         # _settled_sale_proceeds nets the venue's reported fee out
         # of the gross _sold_units * sell_fill.
         scrum_usd = self._settled_sale_proceeds(_sold_units, sell_fill, label="SCRUM")
@@ -1986,7 +1989,7 @@ class TickPhaseMixin:
             profit=0.0,
             operator_initiated=False,
             fee=self._fill_fee_fields(sell_fill),
-            spent_event_ids=(),
+            spent_event_ids=_rung_events,
             opened_event_ids=record_event_ids(_scrum_records),
         )
 
@@ -2395,7 +2398,7 @@ class TickPhaseMixin:
         distance: DistanceSettings,
         chain_result: Any,
     ) -> bool:
-        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, leaving queued Fold Tranches unchanged; True stops the tick."""
+        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
         from ..gate_vocabulary import (
             FOLD_AT_CEILING,
             FOLD_NO_DEFICIT,
@@ -2440,6 +2443,51 @@ class TickPhaseMixin:
         self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
         self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
 
+    def _reached_fold_plan(self, ticker: Any) -> list[dict]:
+        """A plan entry for each queued Fold Tranche whose ``tranche_rebuy_price`` at ``_last_bb`` reaches ``ticker``, highest ``ref`` first."""
+        try:
+            distance = self.opposing_distance_settings()
+        except DistanceSettingUnreadable:
+            return []
+        price = float(ticker.last)
+        ask = float(getattr(ticker, "ask", 0.0) or price)
+        reached = [
+            one
+            for one in self._fold_eligible_tranches(price, distance, self._last_bb)
+            if not tranche_short_at_fill(one, distance, ask)
+        ]
+        reached.sort(key=lambda one: -(as_finite_float(one.get("ref")) or 0.0))
+        return [
+            {
+                "usd": as_finite_float(one.get("usd")) or 0.0,
+                "units": units_at_scrum(one),
+                EVENT_ID_KEY: str(one.get(EVENT_ID_KEY, "") or ""),
+                "ref": one.get("ref"),
+                "initial_buy_price": one.get("initial_buy_price"),
+            }
+            for one in reached
+        ]
+
+    def _pay_reached_tranches(self, plan: list, share: float) -> tuple:
+        """Settle ``share`` of each ``plan`` Fold Tranche still queued; answer the dollars, units, event ids and count settled."""
+        from .sizing import record_event_ids
+
+        found = self._planned_fold_sources(plan, None)
+        settle = [
+            (src, float(entry["usd"]) * share, float(entry["units"]) * share)
+            for src, entry in zip(found, plan, strict=True)
+            if src is not None
+        ]
+        events = record_event_ids([src for src, _usd, _units in settle])
+        removed, _drained = self._settle_fold_plan(settle)
+        self._tranches_closed_lifetime += removed
+        self._fold_queue_usd = math.fsum(t["usd"] for t in self._fold_tranches)
+        if not self._fold_tranches:
+            self._fold_queue_ref_price = 0.0
+        paid_usd = math.fsum(usd for _src, usd, _units in settle)
+        paid_units = math.fsum(units for _src, _usd, units in settle)
+        return paid_usd, paid_units, events, len(settle)
+
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
     ) -> bool:
@@ -2448,6 +2496,13 @@ class TickPhaseMixin:
         from .sizing import CALIBRATING_BUY
 
         buy_cost = abs(float(delta)) * float(taper)
+        booking: dict[str, Any] = {
+            "buy_cost": float(buy_cost),
+            "intended": float(ticker.last),
+        }
+        plan = self._reached_fold_plan(ticker)
+        if plan:
+            booking["plan"] = plan
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
@@ -2456,8 +2511,8 @@ class TickPhaseMixin:
                 f"{float(self.config.bb_tolerance_pct):g}% of price of the lower "
                 f"band and reads as slipping out. Buying ${buy_cost:.2f}, the "
                 f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
-                f"under every gate the fold chain keeps; queued Fold Tranches "
-                f"stay queued."
+                f"under every gate the fold chain keeps. It pays the {len(plan)} "
+                f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
         )
         buy_fill = await self._execute_buy(
@@ -2466,7 +2521,7 @@ class TickPhaseMixin:
             summary,
             trace_context={"path": "calibrating_fold", "delta": f"${delta:+.4f}"},
             booker="_book_calibrating_fill",
-            booking={"buy_cost": float(buy_cost), "intended": float(ticker.last)},
+            booking=booking,
             decision=CALIBRATING_BUY,
             watch=self.order_watch(ticker),
         )
@@ -2494,8 +2549,11 @@ class TickPhaseMixin:
         *,
         buy_cost: float,
         intended: float,
+        plan: Optional[list] = None,
     ) -> None:
-        """Book one settled piece of a calibrating fold as a lot, and announce it as a ``FOLD`` fill."""
+        """Book an armed fold's settled piece as a lot, settle its share of ``plan``, and grow by its Surplus."""
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
+
         bought_units = float(units)
         share = min(1.0, bought_units / asked) if asked > 0 else 1.0
         spent_usd = float(buy_cost) * share
@@ -2506,6 +2564,20 @@ class TickPhaseMixin:
                 "read_price": intended,
             }
         )
+        paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
+            plan or [], share
+        )
+        growth = None
+        if paid_count:
+            fee_pct = self._fold_fee_pct(fill_price)
+            growth = self._apply_fold_target_growth(
+                tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
+                source=ARMED_FOLD_SOURCE,
+                units_bought=bought_units,
+                units_at_scrum=paid_units,
+                fill_price=fill_price,
+                fee_pct=fee_pct,
+            )
         position_usd = priced_usd(
             self._current_holdings, fill_price, float(self._quote_to_usd or 1.0)
         )
@@ -2516,7 +2588,8 @@ class TickPhaseMixin:
                 f"CALIBRATING FOLD FILLED: {bought_units:.8f} "
                 f"{self.config.target_asset} @ ${fill_price:.8f} (intended "
                 f"${intended:.8f}). Position ${position_usd:.2f} against target "
-                f"${self._target_balance:.2f}."
+                f"${self._target_balance:.2f}. It paid ${paid_usd:.4f} of "
+                f"{paid_count} queued Fold Tranche(s)."
             ),
         )
         self._emit_voting_panel_snapshot_at_fire(side="BUY", trade_action="FOLD")
@@ -2531,11 +2604,12 @@ class TickPhaseMixin:
             units=bought_units,
             price=fill_price,
             usd=spent_usd,
-            profit=0.0,
+            profit=0.0 if growth is None else growth,
             operator_initiated=False,
             fee=self._fill_fee_fields(fill_price),
-            spent_event_ids=(),
+            spent_event_ids=paid_events,
             opened_event_ids=self._take_opened_stack_events(),
+            growth=None if growth is None else growth.record,
         )
 
     def _planned_fold_sources(self, plan: list, sources: Optional[list]) -> list:
@@ -2592,13 +2666,15 @@ class TickPhaseMixin:
     ) -> None:
         """Book one settled piece of a fold rebuy: a lot per ``eligible`` tranche,
         ``plan`` settled by the share of ``asked`` filled, and the growth
-        ``_fold_gain_usd`` gives the units at scrum the fill restores.
+        ``tranche_surplus_usd`` gives of the dollars it settled.
 
         ``sources`` holds the queued tranche objects the plan named when the order went
         out; ``_planned_fold_sources`` finds each again for a piece that settles later.
         ``_shadow_take`` of the fill leaves the parent's books for a Shadow Tranche, and
         every figure below ``buy_asset`` reads what stays.
         """
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
+
         buy_fill = fill_price
         _shadow_units = self._shadow_take(units, asked, {"eligible": eligible})
         self._book_shadow_take(_shadow_units, buy_fill)
@@ -2608,9 +2684,6 @@ class TickPhaseMixin:
         asset_at_scrum = sum(units_at_scrum(t) for t in eligible) * _share_filled
         extra_asset = buy_asset - asset_at_scrum
         pct_cheaper = (1 - buy_fill / intended_min_ref) * 100
-        accum_profit = self._fold_gain_usd(
-            priced_usd(buy_asset, buy_fill), asset_at_scrum, buy_fill
-        )
 
         _total_elig_units = sum(t["units"] for t in eligible) + 1e-12
         for _t in eligible:
@@ -2632,6 +2705,12 @@ class TickPhaseMixin:
             for src, entry in zip(_found, plan, strict=True)
             if src is not None
         ]
+        accum_profit = tranche_surplus_usd(
+            math.fsum(usd for _src, usd, _units in _fold_plan),
+            float(units),
+            buy_fill,
+            self._fold_fee_pct(buy_fill),
+        )
         _left_queue = len(plan) - len(_fold_plan)
         from .sizing import record_event_ids
 
@@ -2684,7 +2763,7 @@ class TickPhaseMixin:
                     f"FOLD DIAG surplus: bought at "
                     f"${buy_fill:.8f}, holdings "
                     f"{self._current_holdings:.6f}. "
-                    f"Accumulated profit "
+                    f"Surplus "
                     f"${float(accum_profit):.6f} against target "
                     f"${self._target_balance:.4f} gives new surplus "
                     f"${_new_surplus_usd:+.4f} on standing surplus "
@@ -2702,7 +2781,7 @@ class TickPhaseMixin:
 
         _growth_applied = self._apply_fold_target_growth(
             accum_profit,
-            source="auto",
+            source=ARMED_FOLD_SOURCE,
             units_bought=buy_asset,
             units_at_scrum=asset_at_scrum,
             fill_price=buy_fill,
@@ -2737,7 +2816,7 @@ class TickPhaseMixin:
             f"(intended ${intended:.8f}, "
             f"{pct_cheaper:.1f}% below min tranche ref ${intended_min_ref:.8f}). "
             f"Accumulated +{extra_asset:.6f} extra asset. "
-            f"Profit: ${accum_profit:.4f}. "
+            f"Surplus: ${accum_profit:.4f}. "
             f"Rebought {_n_spent} tranche(s) whole and "
             f"part-consumed {partial_count}, out of "
             f"{_pre_remove} queued "

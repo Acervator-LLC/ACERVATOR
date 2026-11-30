@@ -4025,6 +4025,19 @@ def fold_surplus_usd(
     )
 
 
+def tranche_surplus_usd(
+    reached_usd: float,
+    units_bought: float,
+    fill_price: float,
+    buy_fee_pct: Optional[float],
+) -> float:
+    """The Surplus a buy of ``units_bought`` at ``fill_price`` leaves of ``reached_usd``, through ``gain_after_fees_usd`` at ``buy_fee_pct``."""
+    return gain_after_fees_usd(reached_usd, units_bought, fill_price, buy_fee_pct)
+
+
+ARMED_FOLD_SOURCE = "ARMED_FOLD"
+"""The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
+
 GROWTH_DUST_USD = 1e-9
 """The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
 
@@ -4162,6 +4175,7 @@ def cartridge_reached(
 
 
 __all__ = [
+    "ARMED_FOLD_SOURCE",
     "ASSUMED_EXCESS_NOTE_FORMAT",
     "ASSUMED_SCRUMMING_INTERVAL_PCT",
     "ASSUMED_TARGET_BALANCE_USD",
@@ -4313,6 +4327,7 @@ __all__ = [
     "target_growth_applied",
     "tradeable_answer",
     "tranche_sale_rate",
+    "tranche_surplus_usd",
     "trim_fold_plan",
     "unit_rule",
     "units_at_scrum",
