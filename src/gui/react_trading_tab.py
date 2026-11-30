@@ -647,6 +647,15 @@ def push_script(venues: dict) -> str:
     )
 
 
+def edges_script(layout: dict) -> str:
+    """The one JS statement handing ``exchange_tab.js`` one ``venue_layout`` in page pixels."""
+    return (
+        "window.acervatorExchangeTab && window.acervatorExchangeTab.setTabEdges("
+        + json.dumps(dict(layout or {}), ensure_ascii=True)
+        + ");"
+    )
+
+
 def _tag(source: str) -> str:
     """``source`` wrapped in a script tag of its own."""
     return "<script>" + source + "</script>"
@@ -756,6 +765,7 @@ if _HAS_WEBENGINE:
             self._waiting: dict = {}
             self._votes_handler: Any = None
             self._edge_handler: Any = None
+            self._tab_edges: list = []
             self._window_presses: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -821,6 +831,20 @@ if _HAS_WEBENGINE:
             left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
             self._edge_handler(left + round(right * self._web.zoomFactor()))
             return True
+
+        def show_tab_edges(self, edges: Any) -> bool:
+            """Hold ``edges``, the main tabs' window x edges, and run ``_run_tab_edges``."""
+            self._tab_edges = list(edges or [])
+            return self._run_tab_edges()
+
+        def _run_tab_edges(self) -> bool:
+            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels."""
+            if self._web is None:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            zoom = self._web.zoomFactor() or 1.0
+            page = [(edge - left) / zoom for edge in self._tab_edges]
+            return self._run(edges_script(venue_surface.venue_layout(page)))
 
         def set_window_presses(self, presses: dict) -> None:
             """Take each ``trading.tab`` press field beside the callable that answers it.
@@ -1138,6 +1162,7 @@ if _HAS_WEBENGINE:
                 logger.warning("The React Live tab page failed to load")
                 return
             self._venue_published()
+            self._run_tab_edges()
             waited = dict(self._waiting)
             self._waiting = {}
             if waited:

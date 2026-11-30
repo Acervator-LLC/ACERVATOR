@@ -586,6 +586,12 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | AMMO | Whole-dollar distance from target. Green when more bots sit above target, red when more sit below. `src/gui/main_tabs/header_strip_surface.py, in sector_ammo` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
+| TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
+| WAITING | Running Scrumming bots inside the zone whose trade did not fire: the vote reads deeper, or a gate holds it. `src/trading/vote_boost.py, in ZONE_COUNTS` |
+| OUTSIDE | Running Scrumming bots outside the zone on their last read, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
+| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is a scrum and the next buy, and it closes at that buy. `src/core/trade_historian.py, in cycle_figures` |
+| TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
+| CYCLE TIME | Mean hours, minutes and seconds from a cycle's scrum to its buy, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -602,15 +608,24 @@ TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. The two empty segments wait for ZONE and CYCLES.
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
+
+`src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
+
+```python
+floors = max(
+    sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
+    COUNTER_TEXT_FLOOR_W,
+)
+```
 
 `src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
 
 ```python
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
-    {"key": "zone", "lines": ()},
-    {"key": "cycles", "lines": ()},
+    {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -655,7 +670,41 @@ return {
 }
 ```
 
+The ZONE segment holds TRADE NOW, WAITING and OUTSIDE on rows 1 to 6, in that order. Each counts the running Scrumming bots by the zone state of their last worked tick, so the three add up to every running Scrumming bot. TRADE NOW holds trade now and late turn, WAITING holds waiting and held, and OUTSIDE holds the rest. A bot that is not running, and every Extractor bot, counts in none of the three. Its one dot on row 7 masks all three, and a figure moves at the first refresh after a tick or a start or stop changes it.
+
+`src/trading/vote_boost.py, in ZONE_COUNTS`
+
+```python
+ZONE_COUNTS: dict[str, str] = {
+    ZONE_TRADE_NOW: ZONE_TRADE_NOW,
+    ZONE_LATE_TURN: ZONE_TRADE_NOW,
+    ZONE_WAITING: ZONE_WAITING,
+    ZONE_HELD: ZONE_WAITING,
+}
+```
+
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is a scrum and the next buy, paired the way the trade-history scan pairs them, and it closes at that buy. Each bot pairs the fills its exchange walk read this year, and pairs again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it pairs the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from scrum to buy. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
+
+```python
+if units > FILL_DUST_UNITS:
+    joined: list = []
+    self._ytd_tally_fill(
+        (fill_key, order_key, units, fill.price, fill.side, time.time()),
+        tally.seen_ids,
+        tally.order_keys,
+        tally.usd,
+        tally.quote_to_usd,
+        tally.order_units,
+        joined,
+    )
+    self._pair_cycle_fills((*self._cycle_fills, *joined))
+```
+
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
+
+Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide, the narrowest window now: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
 
 ### The asset class group
 
@@ -713,7 +762,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the row under the exchange tabs reads, left to right, the news line, +Exchange, +Bot and +Fleet. The news line starts at the data pool line's left margin and fills the row up to +Exchange. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -731,30 +780,27 @@ def add_button_style(asset_class: Any) -> str:
 
 Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
 
-Now: +Fleet sits right of +Bot in the sheet and sector colour +Bot has, in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab`, `src/gui/web/exchange_tab.js, in AddPair`). +Bot and +Fleet share one width and one height, the width the wider label needs, so neither label is cut. A press opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
+Now: the three add buttons share one width and one height, in both builds. The width is the narrower of the last two tab places, less the 1 pixel each button keeps clear at each side, so two buttons of one colour stay apart. The buttons keep no padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest the bar draws. The two button rows split the height of the news line's row and the data pool line's row, so each row stays as tall as its own line and the buttons move no row below them. The block follows the tabs at each move of the vertical bar (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). A press on +Fleet opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
 
 ```python
-self._add_fleet_btn = QPushButton(ADD_FLEET_LABEL)
-set_description(self._add_fleet_btn, ADD_FLEET_TOOLTIP)
-self._add_fleet_btn.setStyleSheet(add_sheet)
-if on_new_fleet:
-    self._add_fleet_btn.clicked.connect(lambda: on_new_fleet(exchange_id))
-header.addWidget(self._add_fleet_btn)
-pair_width = max(
-    self._add_bot_btn.sizeHint().width(),
-    self._add_fleet_btn.sizeHint().width(),
-)
-for pair_button in (self._add_bot_btn, self._add_fleet_btn):
-    pair_button.setMinimumWidth(pair_width)
+block = held[-1 - ADD_BLOCK_PLACES :]
+places = [right - left for left, right in zip(block, block[1:])]
+...
+    ADD_WIDTH: min(places) - 2 * ADD_CELL_INSET_PX,
+    ADD_LEFTS: {
+        ADD_EXCHANGE_KEY: block[0] + ADD_CELL_INSET_PX,
+        ADD_BOT_KEY: block[1] + ADD_CELL_INSET_PX,
+        ADD_FLEET_KEY: block[0] + ADD_CELL_INSET_PX,
+    },
 ```
 
 | Control | What it does and what it reads |
 | --- | --- |
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
-| +Exchange | Sits left of +Bot in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
+| +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
-| +Bot | Sits right of +Exchange in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
-| +Fleet | Sits right of +Bot in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
+| +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
+| +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
@@ -811,6 +857,29 @@ return with_new_bot_weights(config)
 ### The bot tables
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
+
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts at the venue page's own left edge, which lies inside the main tab book's frame, 4 pixels right of the first tab's left edge in Qt and 3 in React (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+
+```python
+left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
+header = table.horizontalHeader()
+widths = spans(rights, left)[: table.columnCount()]
+for column, width in enumerate(widths):
+    header.setSectionResizeMode(column, QHeaderView.Fixed)
+    table.setColumnWidth(column, max(1, int(width)))
+```
+
+Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+
+```python
+def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    if start_px <= CELL_MIN_FONT_PX:
+        return start_px
+    for size in range(start_px, CELL_MIN_FONT_PX, -1):
+        if width_at(size) <= room_px:
+            return size
+    return CELL_MIN_FONT_PX
+```
 
 | Scrumming Bots column | What it shows and what it reads |
 | --- | --- |
@@ -940,6 +1009,16 @@ def outside_session(session: Optional[str], moment_s: Any) -> bool:
 ### The command bar
 
 Each command acts on the selected row. With no row selected it logs "Select a bot first." Hold SHIFT for the all-bots form.
+
+Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places and Delete the ninth and tenth (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+
+```python
+commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
+...
+    COMMAND_RIGHTS: held[
+        COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+    ],
+```
 
 | Button | What it does and what it reads |
 | --- | --- |

@@ -81,6 +81,7 @@
   var GRID_SPENDABLE_FLOOR = "spendable_floor_w";
   var GRID_SEGMENTS = "counter_segments";
   var GRID_MONEY_W = "money_w";
+  var GRID_MONEY_MIN_W = "money_min_w";
   var GRID_VALUE_PX = "value_font_px";
   var GRID_VALUE_MIN_PX = "value_font_min_px";
 
@@ -661,20 +662,27 @@
     return size;
   }
 
-  // segmentBox answers one segment node's widest caption, and its text box:
-  // that caption and its figures, a money figure at `money_w`.
+  // segmentBox answers one segment node's widest caption, its text box with a
+  // money figure at `money_w`, and its least box with one at `money_min_w`.
   function segmentBox(segment, grid) {
     var caption = 0;
     var box = 0;
+    var least = 0;
     partNodes(segment, LINE_LABEL_PART).forEach(function (node) {
       caption = Math.max(caption, naturalWidth(node));
     });
     partNodes(segment, LINE_VALUE_PART).forEach(function (node) {
       var money = node.getAttribute(MONEY_ATTR) === "true";
       node.style.fontSize = String(gridNumber(grid, GRID_VALUE_PX)) + PX;
-      box = Math.max(box, money ? gridNumber(grid, GRID_MONEY_W) : naturalWidth(node));
+      var drawn = naturalWidth(node);
+      box = Math.max(box, money ? gridNumber(grid, GRID_MONEY_W) : drawn);
+      least = Math.max(least, money ? gridNumber(grid, GRID_MONEY_MIN_W) : drawn);
     });
-    return { caption: caption, box: Math.max(box, caption) };
+    return {
+      caption: caption,
+      box: Math.max(box, caption),
+      least: Math.max(least, caption)
+    };
   }
 
   function placeAt(node, left, top, width, height) {
@@ -813,7 +821,7 @@
         return segmentBox(segment, grid);
       });
       var needs = segmentNeeds(width, grid, floors, boxes.map(function (one) {
-        return one.box;
+        return one.least;
       }));
       var placed = counterPlaces(width, grid, needs);
       return {

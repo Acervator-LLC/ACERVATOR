@@ -19,7 +19,7 @@ from .main_tabs.exchange_tab_surface import (
     privacy_slot_label,
     privacy_style,
 )
-from .main_tabs.main_window_surface import MAIN_TAB_STYLE, tab_widths
+from .main_tabs.main_window_surface import MAIN_TAB_STYLE, tab_edges, tab_widths
 from .tooltips import set_description
 
 ACCESSIBLE_NAME = "Main Tab Book"
@@ -57,6 +57,12 @@ class MainTabBar(QTabBar):
         """Each shown tab's index beside its ``tab_widths`` share of ``_span_px``."""
         shown = [at for at in range(self.count()) if self.isTabVisible(at)]
         return dict(zip(shown, tab_widths(self._span_px, len(shown))))
+
+    def edges(self) -> list:
+        """The shown tabs' window x edges, ``tab_edges`` of ``_span_px``, or empty while no span is held."""
+        left = self.mapTo(self.window(), QPoint(0, 0)).x()
+        shown = sum(1 for at in range(self.count()) if self.isTabVisible(at))
+        return tab_edges(left, self._span_px, shown)
 
     def tabSizeHint(self, index: int) -> QSize:
         """The tab's share of ``_span_px`` at its own height, or its label's size with no span."""
@@ -144,6 +150,10 @@ class MainTabBook(QTabWidget):
         """Stretch the tabs from the bar's left edge to ``window_x``, both in window pixels."""
         left = self._bar.mapTo(self.window(), QPoint(0, 0)).x()
         self._bar.set_span(window_x - left)
+
+    def tab_edges(self) -> list:
+        """Each shown main tab's window x edges, from ``MainTabBar.edges``."""
+        return self._bar.edges()
 
     def set_privacy_press(self, press: Callable[[], None]) -> None:
         """Run ``press`` at each press of the Privacy Mode button."""
