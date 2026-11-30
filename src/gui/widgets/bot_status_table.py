@@ -137,7 +137,14 @@ try:
         QWidget,
     )
     from PySide6.QtCore import QSignalBlocker, QSize, Qt
-    from PySide6.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QFontMetricsF, QIcon
+    from PySide6.QtGui import (
+        QColor,
+        QFont,
+        QFontInfo,
+        QFontMetrics,
+        QFontMetricsF,
+        QIcon,
+    )
 
     from . import ColumnSpec, ColumnarTableWidget
     from .bot_selection import _reanchor_bot_selection, _select_row_for_bot
@@ -161,7 +168,10 @@ if _HAS_QT:
     def fit_figures(table: QTableWidget, columns: tuple) -> None:
         """Give each item in ``columns`` of ``table`` the size ``fitted_font_px`` finds for its column's width."""
         side = max(
-            table.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, table) + 1,
+            table.style().pixelMetric(
+                QStyle.PixelMetric.PM_FocusFrameHMargin, None, table
+            )
+            + 1,
             scrum_surface.CELL_TEXT_PAD_PX,
         )
         base = QFont(table.font())
@@ -176,7 +186,9 @@ if _HAS_QT:
                 font = QFont(base)
                 font.setPixelSize(
                     scrum_surface.fitted_font_px(
-                        lambda size, words=words: figure_width(base, words, size), room, start
+                        lambda size, words=words: figure_width(base, words, size),
+                        room,
+                        start,
                     )
                 )
                 item.setFont(font)

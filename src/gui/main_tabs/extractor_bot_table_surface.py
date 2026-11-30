@@ -19,7 +19,11 @@ from typing import Any, Callable, Dict, Optional
 
 from .. import design_system as ds
 from ..color_alpha import coin_disc_color
-from .bot_status_table_surface import BUTTON_HEIGHT_PX, CELL_MIN_FONT_PX, CELL_TEXT_PAD_PX
+from .bot_status_table_surface import (
+    BUTTON_HEIGHT_PX,
+    CELL_MIN_FONT_PX,
+    CELL_TEXT_PAD_PX,
+)
 
 METHOD = "extractor_bot_table.state"
 
