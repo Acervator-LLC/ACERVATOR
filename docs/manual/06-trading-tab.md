@@ -650,12 +650,23 @@ QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
 STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
 ```
 
-The money strip's least width holds the six columns, one more rule and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1468 pixels under the machine's own font.
+The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI and 12 in DejaVu Sans. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
+
+`src/gui/main_tabs/header_strip_surface.py, in quint_rule_px`
+
+```python
+font = QFont(QApplication.font())
+font.setPixelSize(SEPARATOR_FONT_PX)
+advance = QFontMetrics(font).horizontalAdvance(SEPARATOR["text"])
+return int(advance) + 2 * SEPARATOR_MARGIN_PX
+```
+
+The money strip's least width holds the six columns, the rule left of QUINT and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1452 pixels under the machine's own font.
 
 `src/gui/main_tabs/header_strip_surface.py, in spendable_floor_w`
 
 ```python
-return spendable_natural_w() + SEGMENT_RULE_PX + QUINT_TEXT_FLOOR_W
+return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
 The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
@@ -766,7 +777,9 @@ Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the
 
 Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
 
-Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197 and at 1468 pixels wide, the narrowest window now, over five fleets: bots on both sides of their Target, all below it, all above it, all at it, and none. With Live in front, BUYERS plus SELLERS equals the AMMO figure each fleet read before, a dash counting as no dollars. Over 20,000 seeded fleets, the two figures add up to the AMMO figure every time, where rounding each side on its own misses it on 2,705. With the privacy mask on, each figure reads four asterisks and a dash stays a dash. Every caption draws whole on one line, each caption and figure sits within 1 pixel of its row, and no other caption or figure moves. In Segoe UI the QUINT caption needs 32 pixels, and the room right of AMMO holds 67 at 1920 and 40 at 1468.
+Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197, at 1468 pixels wide and at 1452 pixels wide, the narrowest window now, over five fleets: bots on both sides of their Target, all below it, all above it, all at it, and none. With Live in front, BUYERS plus SELLERS equals the AMMO figure each fleet read before, a dash counting as no dollars. Over 20,000 seeded fleets, the two figures add up to the AMMO figure every time, where rounding each side on its own misses it on 2,705. With the privacy mask on, each figure reads four asterisks and a dash stays a dash. Every caption draws whole on one line, each caption and figure sits within 1 pixel of its row, and no other caption or figure moves. In Segoe UI the QUINT caption needs 32 pixels, and its column holds 75 at 1920 and 40 at 1452.
+
+Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 and at the narrowest window, with every figure at its widest: no caption, dot or rule in the money strip asks more room than it holds. In DejaVu Sans at 1484 pixels, each of SPENDABLE, P/L, LOCKED and MATURE shrinks its widest figure, $999,999.99 or $-999,999.99, to fit its 90 pixels, as the fit rule draws it, and no figure is cut.
 
 With Paper or Sim in front, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 

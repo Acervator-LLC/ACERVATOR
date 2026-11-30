@@ -50,14 +50,15 @@ Overtaken, quoted whole: "Both halves carry one floor, `half_floor_w`, the wider
 of the money strip's whole amounts and the grey panel's segments with the square
 beside them."
 
-True today: the money strip's share of that floor also holds QUINT, one rule and
-40 pixels for its caption past the six columns. The two halves still stay equal
-at every window wide enough to hold them.
+True today: the money strip's share of that floor also holds QUINT past the six
+columns: the rule left of it, as wide as its own glyph, and 40 pixels for its
+caption. The two halves still stay equal at every window wide enough to hold
+them.
 
 `src/gui/main_tabs/header_strip_surface.py` — `spendable_floor_w`
 
 ```python
-return spendable_natural_w() + SEGMENT_RULE_PX + QUINT_TEXT_FLOOR_W
+return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
 Overtaken, quoted whole: "The first six divide the whole row between them, at
@@ -121,7 +122,7 @@ the narrowest window the budget names is the narrowest the row can draw at —
 1428 pixels under the machine's own font."
 
 True today: `slot_floor_w` answers `half_floor_w` for both halves, and that floor
-holds the QUINT caption. The narrowest window is 1468 pixels under the machine's
+holds the QUINT caption. The narrowest window is 1452 pixels under the machine's
 own font.
 
 ## Left: the spendable columns
