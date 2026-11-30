@@ -535,7 +535,7 @@ class BotContainer:
         return sum(1 for at in self._order_first_fills().values() if at >= start_s)
 
     def cycle_spans(self) -> tuple:
-        """Each scrum and buy cycle this bot closed; a bot that runs no exchange walk pairs none."""
+        """Each cycle this bot completed; a bot that runs no exchange walk counts none."""
         return ()
 
     def realised_since(self, start_s: float) -> Optional[float]:

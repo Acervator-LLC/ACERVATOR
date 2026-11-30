@@ -20,6 +20,7 @@
   var WATCHDOG = "watchdog";
   var API_LOG_LISTENER = "api_log_listener";
   var ACTIONS = "actions";
+  var EXCHANGE_ROW = "exchange_row";
 
   var DECLARED_FIELDS = [
     ACTIONS,
@@ -31,6 +32,7 @@
     CHART_PRESENT,
     CONTAINER,
     EQUITY_EXCHANGE_IDS,
+    EXCHANGE_ROW,
     LAYERS,
     LOG_SPLITTER,
     MAIN_SPLITTER,
@@ -49,6 +51,19 @@
   var SIZES = "sizes_px";
   var PANE_FLOORS = "pane_floors_px";
   var MARGINS = "margins_px";
+  var HANDLE_MARGINS = "handle_margins_px";
+  var ARROW_SLOT_PLACES = "arrow_slot_places";
+  var TAB_PADDING_X = "tab_padding_x_px";
+  var FIT_FLOOR = "fit_floor_px";
+  var TEXT_ROW_INSET = "text_row_inset_px";
+  var ARROWS = "arrows";
+  var BACK_ARROW = "back";
+  var ON_ARROW = "on";
+  var STEP_FIELD = "step";
+  var ARROW_WIDTH = "width_px";
+  var ARROW_HEIGHT = "height_px";
+  var ARROW_GLYPH = "glyph_px";
+  var ARROW_FAMILY = "glyph_family";
   var SPACING = "spacing_px";
   var LAYOUT = "layout";
   var OUTER_LAYOUT = "outer_layout";
@@ -196,6 +211,9 @@
   var HINT_PART = "placeholder-hint";
   var EXCHANGE_PANE_PART = "exchange-pane";
   var EXCHANGE_TAB_BUTTON_PART = "exchange-tab-button";
+  var ARROW_SLOT_PART = "exchange-arrow-slot";
+  var ARROW_BACK_PART = "exchange-arrow-back";
+  var ARROW_ON_PART = "exchange-arrow-on";
   var INDICATOR_PART = "indicator-panel";
   var HEADER_ROW_PART = "header-row";
   var PANE_LABEL_PART = "pane-label";
@@ -250,6 +268,23 @@
   var CHART_ATTR = "data-chart-present";
   var DECLARED_PANES_ATTR = "data-declared-panes";
   var HELD_PANES_ATTR = "data-held-panes";
+  var PLACED_ATTR = "data-placed";
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
+  var FIT_SELECTOR = "[" + FIT_ATTR + "]";
+  // exchange_tab.css adds this length to each venue text row's own left margin.
+  var TEXT_ROW_VAR = "--acervator-text-row-extra";
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var FLEX_END = "flex-end";
+  var NOWRAP = "nowrap";
+  var POINTER = "pointer";
+  var DISABLED_STATE = "disabled";
+  var NO_SHRINK = "0";
+  var BORDER_BOX = "border-box";
+  var NO_BORDER = "none";
+  var ELLIPSIS = "ellipsis";
+  var NUMBER_KIND = "number";
   var ARIA_LABEL = "aria-label";
   var ARIA_PRESSED = "aria-pressed";
   var ARIA_READONLY = "aria-readonly";
@@ -277,6 +312,9 @@
   var loadFault = null;
   var asked = null;
   var roots = [];
+  var heldEdges = [];
+  var heldHeight = null;
+  var edgeWatchers = [];
 
   function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -508,6 +546,119 @@
     return style;
   }
 
+  // The surface's left, top, right, bottom list as outer margins, which a ground does not fill.
+  var MARGIN_SIDES = ["marginLeft", "marginTop", "marginRight", "marginBottom"];
+
+  function insetStyle(layout, field) {
+    var style = {};
+    var margins = listField(layout, field);
+    MARGIN_SIDES.forEach(function (side, at) {
+      if (at < margins.length) {
+        style[side] = length(margins[at]);
+      }
+    });
+    return style;
+  }
+
+  function pixels(value) {
+    return String(value) + PX;
+  }
+
+  // react_trading_tab hands over the main tabs' edges and one main tab's height in this page's pixels; each LayerPage follows them.
+  function setTabEdges(edges, height) {
+    heldEdges = Array.isArray(edges) ? edges.slice() : [];
+    heldHeight = Number.isFinite(height) && height > ZERO ? height : null;
+    edgeWatchers.slice().forEach(function (watch) {
+      watch(heldTabs());
+    });
+    return heldEdges.length;
+  }
+
+  function tabEdges() {
+    return heldEdges.slice();
+  }
+
+  function tabHeight() {
+    return heldHeight;
+  }
+
+  function heldTabs() {
+    return { edges: heldEdges.slice(), height: heldHeight };
+  }
+
+  function useTabEdges() {
+    var state = hooks().useState(heldTabs);
+    var set = state[1];
+    hooks().useEffect(function () {
+      edgeWatchers.push(set);
+      set(heldTabs());
+      return function () {
+        edgeWatchers = edgeWatchers.filter(function (one) {
+          return one !== set;
+        });
+      };
+    }, []);
+    return state[0];
+  }
+
+  // The page x of the element `ref` holds, read after each draw.
+  function useLeftEdge(ref) {
+    var state = hooks().useState(null);
+    var left = state[0];
+    var set = state[1];
+    hooks().useLayoutEffect(function () {
+      var node = ref.current;
+      if (node) {
+        var found = node.getBoundingClientRect().left;
+        if (found !== left) {
+          set(found);
+        }
+      }
+    });
+    return left;
+  }
+
+  // Each width from `start` to the first of `rights`, then from one to the next.
+  function spans(rights, start) {
+    var widths = [];
+    var at = start;
+    rights.forEach(function (right) {
+      widths.push(right - at);
+      at = right;
+    });
+    return widths;
+  }
+
+  // trading_tab_surface.exchange_row: each tab place's right edge, the arrows' slot, the first tab in view and each arrow's state.
+  function exchangeRow(edges, slotPlaces, count, first) {
+    var room = edges.length - STEP - slotPlaces;
+    if (room < STEP) {
+      return null;
+    }
+    var shown = Math.max(ZERO, count);
+    var last = Math.max(ZERO, shown - room);
+    var start = Math.min(Math.max(ZERO, first), last);
+    return {
+      rights: edges.slice(STEP, room + STEP),
+      slot: [edges[room], edges[edges.length - STEP]],
+      first: start,
+      shown: shown > room,
+      backLive: start > ZERO,
+      onLive: start < last
+    };
+  }
+
+  // trading_tab_surface.first_showing: the first tab in view, nearest `first`, that keeps the tab at `at` inside `room` places.
+  function firstShowing(first, at, room) {
+    if (at < first) {
+      return at;
+    }
+    if (at >= first + room) {
+      return at - room + STEP;
+    }
+    return first;
+  }
+
   function sizeStyle(bag, field) {
     var style = {};
     var sizes = listField(bag, field).slice();
@@ -544,7 +695,9 @@
   function Handle(props) {
     var model = props.model;
     var across = isHorizontal(model);
-    var style = { flex: FLEX_NONE, cursor: across ? COL_RESIZE : ROW_RESIZE };
+    var style = insetStyle(model, HANDLE_MARGINS);
+    style.flex = FLEX_NONE;
+    style.cursor = across ? COL_RESIZE : ROW_RESIZE;
     if (across) {
       style.width = length(model[HANDLE_WIDTH]);
     } else {
@@ -671,7 +824,9 @@
       };
     }
 
-    var style = { display: FLEX, flexDirection: across ? ROW : COLUMN };
+    var style = marginStyle(model, MARGINS);
+    style.display = FLEX;
+    style.flexDirection = across ? ROW : COLUMN;
     style.flex = AUTO;
     style.overflow = HIDDEN;
     var splitterProps = { className: SPLITTER_CLASS, style: style };
@@ -885,10 +1040,41 @@
       });
   }
 
+  // One tab on its place: the place's width, a main tab's height, the main tabs' side padding, and no left line on the first place.
+  function placedStyle(row, place) {
+    var style = { flex: FLEX_NONE };
+    if (place) {
+      style.width = pixels(place.width);
+      if (place.height !== null) {
+        style.height = pixels(place.height);
+      }
+      style.boxSizing = BORDER_BOX;
+      style.paddingLeft = length(row[TAB_PADDING_X]);
+      style.paddingRight = length(row[TAB_PADDING_X]);
+      style.whiteSpace = NOWRAP;
+      style.overflow = HIDDEN;
+      style.textOverflow = ELLIPSIS;
+      if (place.leading) {
+        style.borderLeft = NO_BORDER;
+      }
+    }
+    return style;
+  }
+
+  // A placed tab carries the floor and padding exchange_tab.js's fitFigure reads.
+  function fitProps(props, row, place) {
+    if (place) {
+      props[FIT_ATTR] = text(row[FIT_FLOOR]);
+      props[FIT_PAD_ATTR] = text(row[TAB_PADDING_X]);
+      props[PLACED_ATTR] = String(true);
+    }
+    return props;
+  }
+
   function ExchangeTabButton(props) {
     var buttonProps = {
       className: LAYER_CLASS,
-      style: { flex: FLEX_NONE },
+      style: placedStyle(props.row, props.place),
       type: BUTTON_TYPE,
       onClick: function () {
         exchangeChosen(props.exchangeId);
@@ -900,13 +1086,61 @@
     buttonProps[CURRENT_ATTR] = text(props.current);
     buttonProps[ARIA_LABEL] = label(props.caption);
     buttonProps.title = label(props.tooltip);
+    fitProps(buttonProps, props.row, props.place);
     return element(BUTTON_TAG, buttonProps, text(props.caption));
+  }
+
+  // One arrow of the exchange tab row: the TA-IVP arrows' glyph, size and sheet, greyed by the sheet's disabled block at an end.
+  function RowArrow(props) {
+    var arrows = props.arrows;
+    var one = objectField(arrows, props.side);
+    var sheet = arrows[STYLE_SHEET];
+    var style = headerStyleOf(sheet);
+    if (props.live !== true) {
+      stateRules(sheet).forEach(function (rule) {
+        if (!carries(rule.selector, DISABLED_STATE)) {
+          return;
+        }
+        var greyed = headerStyleOf(rule.body);
+        Object.keys(greyed).forEach(function (name) {
+          style[name] = greyed[name];
+        });
+      });
+    }
+    style.width = length(arrows[ARROW_WIDTH]);
+    style.height = length(arrows[ARROW_HEIGHT]);
+    style.fontFamily = text(arrows[ARROW_FAMILY]);
+    style.fontSize = length(arrows[ARROW_GLYPH]);
+    style.padding = ZERO;
+    style.flexShrink = NO_SHRINK;
+    style.boxSizing = BORDER_BOX;
+    if (props.live === true) {
+      style.cursor = POINTER;
+    }
+    var buttonProps = {
+      style: style,
+      type: BUTTON_TYPE,
+      disabled: props.live !== true,
+      onClick: function () {
+        if (typeof props.onStep === FUNCTION_KIND) {
+          props.onStep(Number(one[STEP_FIELD]));
+        }
+      }
+    };
+    buttonProps[PART_ATTR] = props.part;
+    buttonProps[LAYER_ATTR] = props.layerKey;
+    buttonProps.title = label(one[TOOLTIP]);
+    buttonProps[ARIA_LABEL] = label(one[TOOLTIP]);
+    return element(BUTTON_TAG, buttonProps, text(one[TEXT]));
   }
 
   // `exchange_tab.js` draws its own screen into this space, so React
   // never gives it a child.
   function ExchangePane(props) {
-    var paneProps = { style: { display: FLEX, flexDirection: COLUMN, flex: AUTO } };
+    var paneStyle = { display: FLEX, flexDirection: COLUMN, flex: AUTO };
+    var rowModel = isPlainObject(props.row) ? props.row : {};
+    paneStyle[TEXT_ROW_VAR] = length(rowModel[TEXT_ROW_INSET]);
+    var paneProps = { style: paneStyle };
     paneProps[PART_ATTR] = EXCHANGE_PANE_PART;
     paneProps[LAYER_ATTR] = props.layerKey;
     paneProps[EXCHANGE_ATTR] = props.exchangeId;
@@ -915,8 +1149,12 @@
 
   // One layer page: a tab bar of the layer's venues, and the body of the tab
   // on show. "+Exchange" sits on each venue's own row, which exchange_tab.js draws.
+  // Once the main tabs' edges arrive, each tab in view takes one main tab's
+  // place, and the last place holds the arrows while the tabs overflow.
   function LayerPage(props) {
     var layer = props.layer;
+    var row = isPlainObject(props.row) ? props.row : {};
+    var arrows = objectField(row, ARROWS);
     var placeholder = objectField(layer, PLACEHOLDER);
     var pageStyle = boxStyle(objectField(layer, PAGE_LAYOUT), COLUMN);
     pageStyle.flex = AUTO;
@@ -931,19 +1169,126 @@
     pageProps[KEY_ATTR] = text(layer[KEY]);
     pageProps[CURRENT_ATTR] = text(props.current);
 
-    var barProps = { style: { display: FLEX, flexDirection: ROW } };
-    barProps[PART_ATTR] = TAB_BAR_PART;
-    barProps[LAYER_ATTR] = text(layer[KEY]);
-
     var tabs = objectField(layer, EXCHANGE_TABS);
     var named = Object.keys(tabs);
     var onShow = text(layer[CURRENT_EXCHANGE]);
     var empty = layer[PLACEHOLDER_SHOWN] !== false;
 
-    var tabProps = { style: { flex: FLEX_NONE } };
+    var mainTabs = useTabEdges();
+    var barNode = hooks().useRef(null);
+    var barLeft = useLeftEdge(barNode);
+    var firstState = hooks().useState(ZERO);
+    var setFirst = firstState[1];
+    var slotPlaces = Number(row[ARROW_SLOT_PLACES]);
+    var placed =
+      typeof barLeft === NUMBER_KIND && slotPlaces > ZERO
+        ? exchangeRow(mainTabs.edges, slotPlaces, empty ? STEP : named.length, firstState[0])
+        : null;
+    var widths = placed === null ? [] : spans(placed.rights, barLeft);
+    var start = placed === null ? ZERO : placed.first;
+
+    hooks().useEffect(
+      function () {
+        var at = named.indexOf(onShow);
+        if (placed === null || at < ZERO) {
+          return;
+        }
+        var wanted = firstShowing(placed.first, at, placed.rights.length);
+        if (wanted !== placed.first) {
+          setFirst(wanted);
+        }
+      },
+      [onShow, placed === null]
+    );
+
+    hooks().useLayoutEffect(function () {
+      var api = global[EXCHANGE_API];
+      var node = barNode.current;
+      if (!node || !api || typeof api.fitFigure !== FUNCTION_KIND) {
+        return;
+      }
+      Array.prototype.forEach.call(node.querySelectorAll(FIT_SELECTOR), api.fitFigure);
+    });
+
+    function step(by) {
+      if (placed !== null) {
+        setFirst(placed.first + by);
+      }
+    }
+
+    function placeAt(spot) {
+      return placed === null
+        ? null
+        : { width: widths[spot], leading: spot === ZERO, height: mainTabs.height };
+    }
+
+    var barStyle = { display: FLEX, flexDirection: ROW };
+    if (placed !== null) {
+      barStyle.position = RELATIVE;
+      barStyle.gap = ZERO;
+      barStyle.paddingLeft = ZERO;
+      barStyle.paddingRight = ZERO;
+    }
+    var barProps = { style: barStyle, ref: barNode };
+    barProps[PART_ATTR] = TAB_BAR_PART;
+    barProps[LAYER_ATTR] = text(layer[KEY]);
+    barProps[PLACED_ATTR] = String(placed !== null);
+
+    var tabProps = { style: placedStyle(row, placeAt(ZERO)) };
+    if (placed !== null) {
+      tabProps.style.display = FLEX;
+      tabProps.style.alignItems = CENTER;
+      tabProps.style.justifyContent = CENTER;
+    }
     tabProps[PART_ATTR] = TAB_BUTTON_PART;
     tabProps[LAYER_ATTR] = text(layer[KEY]);
     tabProps[ARIA_LABEL] = label(placeholder[TAB_TITLE_FIELD]);
+    fitProps(tabProps, row, placeAt(ZERO));
+
+    var slot = null;
+    if (placed !== null) {
+      var slotProps = {
+        style: {
+          position: ABSOLUTE,
+          top: ZERO,
+          bottom: ZERO,
+          left: pixels(placed.slot[ZERO] - barLeft),
+          width: pixels(placed.slot[STEP] - placed.slot[ZERO]),
+          display: FLEX,
+          alignItems: CENTER,
+          justifyContent: FLEX_END,
+          gap: length(arrows[SPACING])
+        }
+      };
+      slotProps[PART_ATTR] = ARROW_SLOT_PART;
+      slotProps[LAYER_ATTR] = text(layer[KEY]);
+      slot = element(
+        DIV_TAG,
+        slotProps,
+        placed.shown
+          ? [
+              element(RowArrow, {
+                key: ARROW_BACK_PART,
+                arrows: arrows,
+                side: BACK_ARROW,
+                part: ARROW_BACK_PART,
+                layerKey: text(layer[KEY]),
+                live: placed.backLive,
+                onStep: step
+              }),
+              element(RowArrow, {
+                key: ARROW_ON_PART,
+                arrows: arrows,
+                side: ON_ARROW,
+                part: ARROW_ON_PART,
+                layerKey: text(layer[KEY]),
+                live: placed.onLive,
+                onStep: step
+              })
+            ]
+          : null
+      );
+    }
 
     var spacerProps = { style: { flex: AUTO } };
     spacerProps[PART_ATTR] = STRETCH_PART;
@@ -958,22 +1303,29 @@
     widgetProps[PART_ATTR] = TAB_WIDGET_PART;
     widgetProps[LAYER_ATTR] = text(layer[KEY]);
 
+    var inView = placed === null ? named : named.slice(start, start + widths.length);
     var barTabs = empty
       ? [element(SPAN_TAG, tabProps, text(placeholder[TAB_TITLE_FIELD]))]
-      : named.map(function (one) {
+      : inView.map(function (one, spot) {
           return element(ExchangeTabButton, {
             key: one,
             layerKey: text(layer[KEY]),
             exchangeId: one,
             caption: text(tabs[one]),
             tooltip: objectField(layer, EXCHANGE_TAB_TOOLTIPS)[one],
-            current: one === onShow
+            current: one === onShow,
+            row: row,
+            place: placeAt(spot)
           });
         });
 
     var body = empty
       ? element(Placeholder, { layer: layer, actions: props.actions })
-      : element(ExchangePane, { layerKey: text(layer[KEY]), exchangeId: onShow });
+      : element(ExchangePane, {
+          layerKey: text(layer[KEY]),
+          exchangeId: onShow,
+          row: row
+        });
 
     return element(
       DIV_TAG,
@@ -985,7 +1337,8 @@
           DIV_TAG,
           barProps,
           barTabs,
-          element(DIV_TAG, spacerProps, null)
+          element(DIV_TAG, spacerProps, null),
+          slot
         ),
         element(DIV_TAG, bodyProps, body)
       )
@@ -1009,7 +1362,8 @@
         key: text(isPlainObject(layer) ? layer[KEY] : at) || String(at),
         layer: isPlainObject(layer) ? layer : {},
         current: at === model[CURRENT_INDEX],
-        actions: objectField(props.model, ACTIONS)
+        actions: objectField(props.model, ACTIONS),
+        row: objectField(props.model, EXCHANGE_ROW)
       });
     });
     return element(DIV_TAG, stackProps, drawn);
@@ -1910,6 +2264,12 @@
     IndicatorPanel: IndicatorPanel,
     ExchangeTabButton: ExchangeTabButton,
     ExchangePane: ExchangePane,
+    RowArrow: RowArrow,
+    setTabEdges: setTabEdges,
+    tabEdges: tabEdges,
+    tabHeight: tabHeight,
+    exchangeRow: exchangeRow,
+    firstShowing: firstShowing,
     field: field,
     declaredNames: declaredNames,
     splitterNames: splitterNames,

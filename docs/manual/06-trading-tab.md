@@ -680,9 +680,9 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
 | WAITING | Running Scrumming bots inside the zone whose trade did not fire: the vote reads deeper, or a gate holds it. `src/trading/vote_boost.py, in ZONE_COUNTS` |
 | OUTSIDE | Running Scrumming bots outside the zone on their last read, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
-| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is a scrum and the next buy, and it closes at that buy. `src/core/trade_historian.py, in cycle_figures` |
+| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's scrum to its buy, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -843,7 +843,7 @@ ZONE_COUNTS: dict[str, str] = {
 }
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is a scrum and the next buy, paired the way the trade-history scan pairs them, and it closes at that buy. Each bot pairs the fills its exchange walk read this year, and pairs again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it pairs the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from scrum to buy. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -859,7 +859,47 @@ if units > FILL_DUST_UNITS:
         tally.order_units,
         joined,
     )
-    self._pair_cycle_fills((*self._cycle_fills, *joined))
+    self._count_cycle_fills((*self._cycle_fills, *joined))
+```
+
+Each fill keeps its venue order key. The fills of one order make one order, at the time of its first fill, and consecutive orders on one side make one point.
+
+`src/core/trade_historian.py, in zigzag_points`
+
+```python
+for at, turn in sorted(orders.values(), key=lambda order: order[0]):
+    if not points or points[-1][1] != turn:
+        points.append((at, turn))
+```
+
+Every third point completes a cycle. The cycle's time runs from its first point's order to its third point's order, and a point left over waits for the next two.
+
+`src/core/trade_historian.py, in cycle_spans`
+
+```python
+counted = len(stamps) - len(stamps) % POINTS_PER_CYCLE
+return tuple(
+    (stamps[last], stamps[last] - stamps[last + 1 - POINTS_PER_CYCLE])
+    for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
+)
+```
+
+The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
+
+`src/core/trade_historian.py, in HistoryAnalysis.summary`
+
+```python
+if self.complete_cycles:
+    lines.append(
+        f"  Cycles: {self.complete_cycles} complete  "
+        f"avg duration {self.avg_cycle_duration_h:.1f}h"
+    )
+if self.pairs:
+    lines.append(
+        f"  Scrum and Fold pairs: {len(self.pairs)}  "
+        f"({self.profitable_pairs} profitable)  "
+        f"total advantage ${self.total_advantage_usd:+,.2f}"
+    )
 ```
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
@@ -928,7 +968,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no add button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -965,12 +1005,35 @@ places = [right - left for left, right in zip(block, block[1:])]
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
+| Exchange tab arrows | Show in the last place of the exchange tab row while more exchange tabs exist than fit. A press moves the row one tab; at either end the arrow toward that end greys and moves nothing. `src/gui/main_tab_book.py, in ArrowSlot` |
 | +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
 | +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
 | News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/crypto_news_ticker.py, in open_story` |
+
+### The exchange tab row
+
+Now: each exchange tab takes the place and the height of the main tab above it, in both builds, and follows it at each move of the vertical bar. The React build reads the height off its main tab bar. The tabs abut, and each keeps 4 pixels of space at each side of its words, as a main tab does. The Get Started tab takes the first place the same way. The last place, under the last main tab, holds the blue arrows of the TA-IVP's Bot selector, with the same glyphs, size and sheet, so ten exchange tabs fit beside eleven main tabs. The arrows show only while more exchange tabs exist than places. A press on the right arrow moves the row one tab, and the left arrow moves it back. At either end, the arrow toward that end greys and a press moves nothing. When the selected exchange is out of view, the row moves the fewest tabs that bring it into view. A venue name wider than its place shrinks one pixel at a time, to 9 pixels at the least, as the bot lists' figures do. The Qt build reads `src/gui/main_tabs/trading_tab_surface.py, in exchange_row`, and the React build reads the same rule in `src/gui/web/trading_tab.js, in exchangeRow`.
+
+```python
+held = list(edges or [])
+room = len(held) - 1 - ARROW_SLOT_PLACES
+if room < 1:
+    return {}
+shown = max(0, int(count))
+last = max(0, shown - room)
+start = min(max(0, int(first)), last)
+return {
+    PLACE_RIGHTS: held[1 : room + 1],
+    SLOT_EDGES: [held[room], held[-1]],
+    FIRST_IN_VIEW: start,
+    ARROWS_SHOWN: shown > room,
+    BACK_LIVE: start > 0,
+    ON_LIVE: start < last,
+}
+```
 
 ### The fleet menu
 
@@ -1024,7 +1087,7 @@ return with_new_bot_weights(config)
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
-Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts at the venue page's own left edge, which lies inside the main tab book's frame, 4 pixels right of the first tab's left edge in Qt and 3 in React (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1282,7 +1345,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 | Bar | Where it opens | What follows it |
 | --- | --- | --- |
-| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 947 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
+| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 949 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
 | Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
 | Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 
