@@ -18,7 +18,6 @@ from __future__ import annotations
 import logging
 import math
 import time
-from dataclasses import dataclass
 from typing import Any, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -65,9 +64,7 @@ from .container.config import (
 from .container.order_watch import OrderWatch
 from .otd_math import (
     WIRE_ABSENT_PCT,
-    DistanceSettings,
     DistanceSettingUnreadable,
-    opposing_sale_price,
 )
 from .stack_math import LADDER_STOPPED, rung_floor_ref
 from .indicators.bb_proximity import bb_tolerance_reading
@@ -120,18 +117,14 @@ from .scrumming.sizing import (
     cycle_growth_cap_usd,
     delta_below_interval,
     fold_decision,
-    discharge_gain_usd,
     fold_size_taper,
     position_ceiling,
     priced_usd,
-    rate_after_wire,
     ratio_to_ceiling,
     repeated_fold_decision,
     scrumming_interval_usd,
-    stack_rung_decision,
     target_delta_pct,
     target_delta_usd,
-    tranche_rebuy_price,
     tranche_sale_usd,
     tranche_wire_share_pct,
 )
@@ -365,14 +358,6 @@ def _extract_signal_detail(
             except (TypeError, ValueError):
                 return default
     return default
-
-
-@dataclass
-class StackTrancheSummary:
-    """A stand-in summary carrying the vote recorded when a Stack opened."""
-
-    consensus_confidence: float = 0.0
-    consensus_direction: str = "stack"
 
 
 class ScrummingBot(
@@ -1034,67 +1019,41 @@ class ScrummingBot(
 
     def _preview_fold_growth(
         self,
-        units: float,
+        plan: list,
+        rezero_units: float,
         price: float,
-        distance: Optional[DistanceSettings] = None,
         fee_pct: Optional[float] = None,
     ) -> float:
-        """What ``_apply_fold_target_growth`` would add for ``units`` at ``price``,
-        moving no money.
+        """What ``_apply_fold_target_growth`` would add for ``tranche_surplus_usd`` of ``plan`` past ``rezero_units`` at ``price``, moving no money."""
+        from .scrumming.sizing import (
+            fold_cap_remaining_usd,
+            target_growth_applied,
+            tranche_surplus_usd,
+        )
 
-        Returns:
-          The growth in USD, capped off the cycle-open target and NOT the
-          anchor.
-
-        Args:
-          units: base units the prospective buy would acquire.
-          price: quote price used in place of the unknown fill price.
-          distance: where given, a tranche whose ``tranche_rebuy_price`` sits
-            under ``price`` takes none of ``units``.
-          fee_pct: the buy fee ``discharge_gain_usd`` prices each restore at, in
-            place of the unknown fee the venue charges the fill.
-
-        """
-        if not self.config.profit_folding_active:
-            return 0.0
-        if units <= 0 or price <= 0:
-            return 0.0
-
-        _readable: list[tuple[float, dict]] = []
         _unreadable_refs = 0
+        _unreadable_units = 0
         for _t in self._fold_tranches or []:
             if not isinstance(_t, dict):
                 continue
-            _t_ref = float(_t.get("ref", 0.0) or 0.0)
-            if not math.isfinite(_t_ref):
+            if not math.isfinite(float(_t.get("ref", 0.0) or 0.0)):
                 _unreadable_refs += 1
-                continue
-            _readable.append((_t_ref, _t))
-        _readable.sort(key=lambda pair: pair[0], reverse=True)
-
-        self._fold_preview_unreadable_refs = _unreadable_refs
-        _remaining = float(units)
-        _accum = 0.0
-        _unreadable_units = 0
-        for _ref, t in _readable:
-            if _remaining <= 1e-12:
-                break
-            _t_units = float(t.get("units", 0.0) or 0.0)
-            if not math.isfinite(_t_units):
+            elif not math.isfinite(float(_t.get("units", 0.0) or 0.0)):
                 _unreadable_units += 1
-                continue
-            if distance is not None and price > tranche_rebuy_price(t, distance):
-                continue
-            take = min(_t_units, _remaining)
-            if take <= 1e-12:
-                continue
-            _accum += discharge_gain_usd(t, take, price, fee_pct)
-            _remaining -= take
+        self._fold_preview_unreadable_refs = _unreadable_refs
         self._fold_preview_unreadable_units = _unreadable_units
-        from .scrumming.sizing import fold_cap_remaining_usd, target_growth_applied
-
+        if not self.config.profit_folding_active or not plan:
+            return 0.0
+        if price <= 0 or rezero_units <= 0:
+            return 0.0
+        _surplus = tranche_surplus_usd(
+            math.fsum(float(entry["usd"]) for entry in plan),
+            rezero_units,
+            price,
+            fee_pct,
+        )
         _applied, _ = target_growth_applied(
-            _accum * float(self._quote_to_usd or 1.0),
+            _surplus * float(self._quote_to_usd or 1.0),
             float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0),
             fold_cap_remaining_usd(
                 self.cycle_growth_cap_usd, self._fold_cycle_cap_consumed
@@ -1875,28 +1834,26 @@ class ScrummingBot(
     ) -> None:
         """Book one settled piece of a manual tranche fire: a lot at ``ibp``, the
         tranche settled by the share of ``asked`` filled, and the growth
-        ``_fold_gain_usd`` gives that share of ``tranche_units`` sold at
-        ``rate_after_wire`` of ``ref`` and ``wire_share_pct`` less ``_fee_pct_read``.
+        ``tranche_surplus_usd`` gives of that share of its ``cost``.
 
         ``_planned_fold_sources`` finds the tranche again through ``sources`` or the
         ``fingerprint`` it carried when the order went out. A tranche that ends
         returns its wire credit through ``_return_wire_credits_to_pool``.
         """
+        from .scrumming.sizing import TRANCHE_FIRE_SOURCE, tranche_surplus_usd
+
         rebought_units = float(units)
         _share_filled = min(1.0, rebought_units / asked) if asked > 0 else 1.0
         _cost = float(cost) * _share_filled
         _mf_units = float(tranche_units) * _share_filled
-        _mf_fee = self._fee_pct_read()
-        _mf_sale_usd = (
-            _mf_units * rate_after_wire(ref, wire_share_pct) * (1.0 - _mf_fee / 100.0)
-            if _mf_fee is not None
-            else 0.0
+        _mf_fee = self._fold_fee_pct(float(fill_price))
+        _mf_profit = tranche_surplus_usd(
+            _cost, rebought_units, float(fill_price), _mf_fee
         )
-        _mf_profit = self._fold_gain_usd(_mf_sale_usd, _mf_units, float(fill_price))
         try:
             _mf_growth = self._apply_fold_target_growth(
                 _mf_profit,
-                source="MANUAL_TRANCHE_FOLD",
+                source=TRANCHE_FIRE_SOURCE,
                 units_bought=rebought_units,
                 units_at_scrum=_mf_units,
                 fill_price=float(fill_price),
@@ -3051,7 +3008,7 @@ class ScrummingBot(
         """Multiplier on the fold's USD size in [0.0, 1.0], 1.0 when the ceiling
         is disabled.
 
-        ``_tick_execute_fold`` spends the eligible tranche USD times this, so it
+        ``_tick_calibrating_fold`` buys the Target Delta times this, so it
         shrinks the buy, not the interval between buys.
 
         Taper schedule:
@@ -5491,7 +5448,7 @@ class ScrummingBot(
         Returns:
             The number of tranches newly activated this tick. Activation is
             sticky and ``status`` stays "pending", so the ledger's three
-            states are unchanged; ``_spend_activated_stack_tranches`` spends.
+            states are unchanged; a scrum spends it through ``_spend_rungs_by_sale``.
 
         """
         if not self._invisible:
@@ -5530,129 +5487,6 @@ class ScrummingBot(
                 ),
             )
         return activated
-
-    def _rung_under_floor(self, rung: dict, price: float) -> bool:
-        """True while ``price`` sits under ``opposing_sale_price`` of ``rung``'s
-        ``rung_floor_ref``, or the distance cannot be read."""
-        floor_ref = rung_floor_ref(rung)
-        if floor_ref <= 0.0:
-            return False
-        try:
-            floor = opposing_sale_price(floor_ref, self.opposing_trade_distance_pct())
-        except DistanceSettingUnreadable as _unread:
-            self._refuse_unreadable_distance(_unread, "STACK", price)
-            return True
-        if price >= floor:
-            return False
-        if self._refusal_is_new("stack_rung_floor", price):
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"STACK TRANCHE {rung.get('index')} HELD (opposing distance): "
-                    f"price ${price:.8f} sits under ${floor:.8f}, the buy price "
-                    f"${floor_ref:.8f} its units came in at plus the opposing trade "
-                    f"distance. The tranche stays activated."
-                ),
-            )
-        return True
-
-    async def _spend_activated_stack_tranches(
-        self,
-        current_price: float,
-        summary: Optional[VotingSummary] = None,
-        watch: Optional[OrderWatch] = None,
-    ) -> int:
-        """Stage two: spend the tranches the price threshold already activated.
-
-        Args:
-          current_price: this tick's ``ticker.last``, not the tranche's
-                         threshold, because invisible mode sells at market.
-          summary: the live vote that authorised the sell; a tranche's
-                   ``open_confidence`` and ``open_direction`` are used only
-                   when no live vote is supplied.
-          watch: the prices the sale stands on, the bot's own last price where
-                 it is None.
-
-        Returns:
-          The number of tranches spent this tick. A tranche not spent keeps
-          ``status == "pending"`` and ``activated == True``.
-
-        """
-        if not self._invisible:
-            return 0
-        if not getattr(self.config, "stack_mode", False):
-            return 0
-        if not self._stack_tranches:
-            return 0
-        if not (current_price and current_price > 0):
-            return 0
-
-        spent = 0
-        _watch = watch or self.order_watch()
-        for t in self._stack_tranches:
-            if t.get("status") != "pending":
-                continue
-            if not t.get("activated"):
-                continue
-            if self._rung_under_floor(t, float(current_price)):
-                continue
-            if self.held_by_age(_watch, "SELL"):
-                break
-            _vote = summary
-            if _vote is None:
-                _vote = StackTrancheSummary(
-                    consensus_confidence=float(t.get("open_confidence", 0.0) or 0.0),
-                    consensus_direction=str(
-                        t.get("open_direction", "stack") or "stack"
-                    ),
-                )
-            try:
-                fill = await self._execute_sell(
-                    amount=float(t["size"]),
-                    price=float(current_price),
-                    summary=_vote,
-                    label="STACK",
-                    decision=stack_rung_decision(t),
-                    watch=_watch,
-                    booker="_book_stack_spend",
-                    booking={
-                        "rung_index": t.get("index"),
-                        "rung_opened_ts": t.get("opened_ts"),
-                    },
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Bot %s stack tranche %s spend raised: %s",
-                    self.bot_id,
-                    t.get("index"),
-                    exc,
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} SPEND FAILED: "
-                        f"{type(exc).__name__}: {exc}. Tranche stays "
-                        f"pending and activated -- retried on the next "
-                        f"authorised tick."
-                    ),
-                )
-                continue
-            if fill is None or float(fill) <= 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"STACK TRANCHE {t['index']} NOT SPENT: "
-                        f"_execute_sell returned no fill. Tranche stays "
-                        f"pending and activated -- retried on the next "
-                        f"authorised tick."
-                    ),
-                )
-                continue
-            spent += 1
-        return spent
 
     async def _book_stack_spend(
         self,
@@ -5713,6 +5547,34 @@ class ScrummingBot(
             spent_event_ids=spent_events,
             opened_event_ids=(),
         )
+
+    def _spend_rungs_by_sale(self, units: float, price: float) -> tuple[str, ...]:
+        """Book the ``units`` a sale at ``price`` spends of each Stack Tranche ``sale_rung_spend`` names; answer their event ids."""
+        from .scrumming.sizing import record_event_ids
+        from .stack_math import STACK_FILLED_KEY, rung_open_units, sale_rung_spend
+
+        spent = []
+        for rung, take in sale_rung_spend(self._stack_tranches, units, price):
+            if take <= 0.0:
+                continue
+            held = as_finite_float(rung.get(STACK_FILLED_KEY)) or 0.0
+            paid = held * (as_finite_float(rung.get("fill_price")) or 0.0)
+            rung[STACK_FILLED_KEY] = held + take
+            rung["fill_price"] = (paid + take * float(price)) / (held + take)
+            if rung_open_units(rung) <= 1e-12:
+                rung["status"] = "filled"
+            spent.append(rung)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STACK TRANCHE {rung.get('index')} SPENT BY THE SCRUM @ "
+                    f"${float(price):.8f}: {take:.6f} of its "
+                    f"{as_finite_float(rung.get('size')) or 0.0:.6f} units, "
+                    f"{rung[STACK_FILLED_KEY]:.6f} spent, {rung.get('status')}."
+                ),
+            )
+        return record_event_ids(spent)
 
     def _take_filled_units_off_lots(self, filled_units: float) -> int:
         """Take ``filled_units`` off ``_main_lots``, highest ``initial_buy_price``

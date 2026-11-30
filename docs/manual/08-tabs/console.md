@@ -825,6 +825,14 @@ Now: the tick no longer writes `SCRUM SERVED BY STACK`. An armed scrum sells
 the Target Delta, and activated Stack Tranches stay queued
 (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
 
+**The words "and activated Stack Tranches stay queued" in the Now line above are
+overtaken.** They are not edited and not removed.
+
+Now: each settled piece of an armed scrum spends the Internal-mode Stack
+Tranches at or under its price, and the log writes one
+`STACK TRANCHE <index> SPENT BY THE SCRUM` line for each one it spends
+(`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
+
 ### What each line keys on
 
 A refusal has one reason. A state line reports a reading that moves on every
