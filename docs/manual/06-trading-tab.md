@@ -586,6 +586,12 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | AMMO | Whole-dollar distance from target. Green when more bots sit above target, red when more sit below. `src/gui/main_tabs/header_strip_surface.py, in sector_ammo` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
+| TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
+| WAITING | Running Scrumming bots inside the zone whose trade did not fire: the vote reads deeper, or a gate holds it. `src/trading/vote_boost.py, in ZONE_COUNTS` |
+| OUTSIDE | Running Scrumming bots outside the zone on their last read, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
+| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is a scrum and the next buy, and it closes at that buy. `src/core/trade_historian.py, in cycle_figures` |
+| TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
+| CYCLE TIME | Mean hours, minutes and seconds from a cycle's scrum to its buy, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -602,15 +608,24 @@ TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. The two empty segments wait for ZONE and CYCLES.
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
+
+`src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
+
+```python
+floors = max(
+    sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
+    COUNTER_TEXT_FLOOR_W,
+)
+```
 
 `src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
 
 ```python
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
-    {"key": "zone", "lines": ()},
-    {"key": "cycles", "lines": ()},
+    {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -655,7 +670,41 @@ return {
 }
 ```
 
+The ZONE segment holds TRADE NOW, WAITING and OUTSIDE on rows 1 to 6, in that order. Each counts the running Scrumming bots by the zone state of their last worked tick, so the three add up to every running Scrumming bot. TRADE NOW holds trade now and late turn, WAITING holds waiting and held, and OUTSIDE holds the rest. A bot that is not running, and every Extractor bot, counts in none of the three. Its one dot on row 7 masks all three, and a figure moves at the first refresh after a tick or a start or stop changes it.
+
+`src/trading/vote_boost.py, in ZONE_COUNTS`
+
+```python
+ZONE_COUNTS: dict[str, str] = {
+    ZONE_TRADE_NOW: ZONE_TRADE_NOW,
+    ZONE_LATE_TURN: ZONE_TRADE_NOW,
+    ZONE_WAITING: ZONE_WAITING,
+    ZONE_HELD: ZONE_WAITING,
+}
+```
+
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is a scrum and the next buy, paired the way the trade-history scan pairs them, and it closes at that buy. Each bot pairs the fills its exchange walk read this year, and pairs again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it pairs the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from scrum to buy. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
+
+```python
+if units > FILL_DUST_UNITS:
+    joined: list = []
+    self._ytd_tally_fill(
+        (fill_key, order_key, units, fill.price, fill.side, time.time()),
+        tally.seen_ids,
+        tally.order_keys,
+        tally.usd,
+        tally.quote_to_usd,
+        tally.order_units,
+        joined,
+    )
+    self._pair_cycle_fills((*self._cycle_fills, *joined))
+```
+
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
+
+Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide, the narrowest window now: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
 
 ### The asset class group
 

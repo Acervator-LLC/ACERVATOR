@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, SettledFill
+from ...core.trade_historian import cycle_spans
 from ...exchange.base import OrderSide, Trade, order_turn, read_turn
 from ...exchange.idempotency import get_idempotency_layer
 from ..bot_container import FILL_DUST_UNITS
@@ -113,6 +114,12 @@ class ReconciliationEngineMixin:
 
     # Pieces booked since the walk last read the fill history, each a Trade.
     _fills_since_walk: tuple = ()
+
+    # The (unix seconds, side) of each fill ``_cycle_spans`` pairs: the walk's once one lands, else each piece since launch.
+    _cycle_fills: tuple = ()
+
+    # ``trade_historian.cycle_spans`` of ``_cycle_fills``, paired again at each walk and each booked piece.
+    _cycle_spans: tuple = ()
 
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
@@ -469,6 +476,7 @@ class ReconciliationEngineMixin:
         scrum_fold_usd: list,
         quote_to_usd: float,
         order_units: Optional[dict] = None,
+        cycle_fills: Optional[list] = None,
     ) -> bool:
         """Count one ``_ytd_fill_row`` into the walk's running figures; False when already counted.
 
@@ -476,7 +484,8 @@ class ReconciliationEngineMixin:
         changes nothing. Otherwise the fill joins ``seen_ids``, its order key
         joins ``order_keys`` holding the earliest fill time read for it (0.0 for
         a time that is not a finite number), its amount joins that key in
-        ``order_units``, and ``amount * price * quote_to_usd`` is added to
+        ``order_units``, its time and side join ``cycle_fills``, and
+        ``amount * price * quote_to_usd`` is added to
         index 0 of ``scrum_fold_usd`` for a sale and index 1 for a buy. A
         replayed row and a freshly read one take this one path, so the dollar
         figures depend on the order of the fills and not on which windows were
@@ -493,13 +502,15 @@ class ReconciliationEngineMixin:
         if not math.isfinite(_at):
             _at = 0.0
         order_keys[_order_key] = min(order_keys.get(_order_key, _at), _at)
+        _side_str = str(getattr(_side, "value", _side) or "").lower()
+        if cycle_fills is not None:
+            cycle_fills.append((_at, _side_str))
         try:
             _usd = float(_amount or 0) * float(_price or 0) * quote_to_usd
             if order_units is not None:
                 order_units[_order_key] = order_units.get(_order_key, 0.0) + float(
                     _amount or 0
                 )
-            _side_str = str(getattr(_side, "value", _side) or "").lower()
             if "sell" in _side_str:
                 scrum_fold_usd[0] += _usd
             elif "buy" in _side_str:
@@ -650,6 +661,7 @@ class ReconciliationEngineMixin:
         _requests = 0
         _scrum_fold_usd = [0.0, 0.0]
         _order_units: dict = {}
+        _cycle_fills: list = []
         _qrate = float(getattr(self, "_quote_to_usd", 1.0) or 1.0)
         for _segment in _replayed:
             for _row in _segment["rows"]:
@@ -660,6 +672,7 @@ class ReconciliationEngineMixin:
                     _scrum_fold_usd,
                     _qrate,
                     _order_units,
+                    _cycle_fills,
                 )
         _read: list = []
         try:
@@ -682,6 +695,7 @@ class ReconciliationEngineMixin:
                         _scrum_fold_usd,
                         _qrate,
                         _order_units,
+                        _cycle_fills,
                     ):
                         _new += 1
                 logger.debug(
@@ -760,6 +774,7 @@ class ReconciliationEngineMixin:
             self.stats.ytd_folded_usd = YTD_USD_NO_READING
             self._ytd_tally = None
             self._order_first_fill_s = {}
+            self._pair_cycle_fills(())
             return None
         self.stats.exchange_trade_count = _order_count
         self.stats.exchange_fill_count = _fill_count
@@ -773,6 +788,7 @@ class ReconciliationEngineMixin:
             order_units=_order_units,
             quote_to_usd=_qrate,
         )
+        self._pair_cycle_fills(_cycle_fills)
         self._ytd_settled_segments = self._ytd_settled_cache(
             _replayed, _read, _settle_horizon
         )
@@ -1281,17 +1297,30 @@ class ReconciliationEngineMixin:
         tally = self._ytd_tally
         return self._order_first_fill_s if tally is None else tally.order_keys
 
+    def cycle_spans(self) -> tuple:
+        """``_cycle_spans``: each cycle's buy ``timestamp_ms`` and the milliseconds from its scrum to that buy."""
+        return self._cycle_spans
+
+    def _pair_cycle_fills(self, fills: Any) -> None:
+        """Hold ``fills`` as ``_cycle_fills`` and pair them into ``_cycle_spans`` through ``trade_historian.cycle_spans``."""
+        self._cycle_fills = tuple(fills)
+        self._cycle_spans = cycle_spans(list(self._cycle_fills))
+
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
-        """Tally the part of ``fill`` ``_ytd_tally`` lacks, and write that tally's trade
-        count and YTD dollars.
+        """Tally the part of ``fill`` ``_ytd_tally`` lacks, write that tally's trade
+        count and YTD dollars, and pair ``_cycle_fills`` with the piece again.
         """
         tally = self._ytd_tally
         if tally is None:
+            self._pair_cycle_fills(
+                (*self._cycle_fills, (time.time(), str(fill.side).lower()))
+            )
             return
         fill_key = ("piece", len(tally.seen_ids))
         order_key = ("order", order_id) if order_id else fill_key
         units = unread_units(fill.amount, filled, tally.order_units.get(order_key, 0.0))
         if units > FILL_DUST_UNITS:
+            joined: list = []
             self._ytd_tally_fill(
                 (fill_key, order_key, units, fill.price, fill.side, time.time()),
                 tally.seen_ids,
@@ -1299,7 +1328,9 @@ class ReconciliationEngineMixin:
                 tally.usd,
                 tally.quote_to_usd,
                 tally.order_units,
+                joined,
             )
+            self._pair_cycle_fills((*self._cycle_fills, *joined))
         self.stats.exchange_trade_count = len(tally.order_keys)
         self.stats.total_trades = len(tally.order_keys)
         self.stats.ytd_scrummed_usd, self.stats.ytd_folded_usd = tally.usd
