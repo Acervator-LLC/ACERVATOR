@@ -111,9 +111,16 @@ LIVE_LIST_STYLE = (
     "QTableWidget { padding-left: 0px; border-left: none; "
     "border-top-left-radius: 0px; border-bottom-left-radius: 0px; }"
 )
+#: The Qt frame sheet of a Live list filling its row: no side padding, no side border, square corners.
+LIVE_FILLED_LIST_STYLE = (
+    "QTableWidget { padding-left: 0px; padding-right: 0px; border-left: none; "
+    "border-right: none; border-radius: 0px; }"
+)
 SCRUM_RIGHTS = "scrum_rights"
 EXTRACTOR_RIGHTS = "extractor_rights"
 COMMAND_RIGHTS = "command_rights"
+#: The ``venue_layout`` key holding the last main tab edge; a list whose last right reaches it fills the row.
+ROW_RIGHT = "row_right"
 BLOCK_LEFT = "block_left"
 ADD_PLACES = "add_places"
 ADD_INSET = "add_inset"
@@ -493,6 +500,11 @@ def spans(rights: Any, left: Any) -> list:
     return widths
 
 
+def filling_rights(edges: list, columns: int) -> list:
+    """The rights of ``columns`` columns filling ``edges``: the last ``ADD_BLOCK_PLACES`` under the add buttons, the one before spanning between."""
+    return edges[1 : columns - ADD_BLOCK_PLACES] + edges[-1 - ADD_BLOCK_PLACES :]
+
+
 def venue_layout(edges: Any) -> dict:
     """Where the Live venue page's lists, command buttons and add buttons end, in the pixels of the main tabs' ``edges``."""
     from .bot_status_table_surface import COLUMN_COUNT as scrum_columns
@@ -504,12 +516,14 @@ def venue_layout(edges: Any) -> dict:
         return {}
     block = held[-1 - ADD_BLOCK_PLACES :]
     places = [right - left for left, right in zip(block, block[1:])]
+    scrum = filling_rights(held, scrum_columns)
     return {
-        SCRUM_RIGHTS: held[1 : scrum_columns + 1],
+        SCRUM_RIGHTS: scrum,
         EXTRACTOR_RIGHTS: held[1 : extractor_columns + 1],
-        COMMAND_RIGHTS: held[
-            COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+        COMMAND_RIGHTS: scrum[
+            COMMAND_SPAN_COLUMNS - 1 : commands : COMMAND_SPAN_COLUMNS
         ],
+        ROW_RIGHT: held[-1],
         BLOCK_LEFT: block[0],
         ADD_PLACES: places,
         ADD_INSET: ADD_CELL_INSET_PX,

@@ -1047,7 +1047,7 @@ return with_new_bot_weights(config)
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
-Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. The Scrumming list fills its row and leaves no empty space beside it. Its first seven columns take one tab place each, Ammo takes the places under Quint and History, and Fire and Detail take the places under Status and Console, below +Exchange and +Bot. The list runs to the frame line beside the vertical bar. While its rows pass its height, its scroll bar takes the right end of the place under Console, and Detail ends at the scroll bar's left edge. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1056,6 +1056,8 @@ widths = spans(rights, left)[: table.columnCount()]
 for column, width in enumerate(widths):
     header.setSectionResizeMode(column, QHeaderView.Fixed)
     table.setColumnWidth(column, max(1, int(width)))
+for column in range(len(widths), table.columnCount()):
+    header.setSectionResizeMode(column, QHeaderView.Stretch)
 ```
 
 Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
@@ -1199,13 +1201,15 @@ def outside_session(session: Optional[str], moment_s: Any) -> bool:
 
 Each command acts on the selected row. With no row selected it logs "Select a bot first." Hold SHIFT for the all-bots form.
 
-Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places and Delete the ninth and tenth (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+Now: Start, Pause, Stop, Restart and Delete each span two list columns and stand on those columns' outer edges, with no gap between two buttons, in both builds. Start spans the first two tab places. Restart spans the seventh column and Ammo, three places, and Delete spans Fire and Detail, the last two places, so the edge between Restart and Delete is the edge between the History and Status tabs (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
 
 ```python
 commands = COMMAND_SPAN_COLUMNS * len(COMMAND_BUTTONS)
 ...
-    COMMAND_RIGHTS: held[
-        COMMAND_SPAN_COLUMNS : commands + 1 : COMMAND_SPAN_COLUMNS
+scrum = filling_rights(held, scrum_columns)
+...
+    COMMAND_RIGHTS: scrum[
+        COMMAND_SPAN_COLUMNS - 1 : commands : COMMAND_SPAN_COLUMNS
     ],
 ```
 
