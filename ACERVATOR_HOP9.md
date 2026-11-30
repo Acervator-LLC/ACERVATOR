@@ -512,10 +512,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   parts stack in one column, so after a fleet import in a 1024-pixel window
   the Bot selector and its arrows stay in view
   (`src/gui/web/indicator_panel.js, in headerColumns`). Row 19 is built: the
-  title draws at 14 pixels, larger than the header's other text, and each Bot
+  title draws at 12 pixels, larger than the header's other text, and each Bot
   selector entry sits centred in its field, in the closed selector and in the
   open list, in both builds
   (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
+  The React selector draws no browser arrow, as the Qt one draws none, and the
+  React Sim pane stops at 347 pixels, where its flip button and the title fit.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in

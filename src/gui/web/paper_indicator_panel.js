@@ -423,6 +423,7 @@
       style: {
         fontWeight: NORMAL,
         fontSize: length(head.title_font_px),
+        lineHeight: length(head.title_line_px),
         whiteSpace: NO_WRAP
       }
     };
@@ -566,6 +567,8 @@
   var FACE_INSET_PX = 1;
   var FACE_ARROW_ROOM_PX = 18;
   var FACE_TEXT_SIDE_PX = 2;
+  var LIST_ENTRY_SIDE_PX = 2;
+  var NO_APPEARANCE = "none";
   var ONE_LETTER = "2em";
 
   // The words the closed selector shows: the chosen bot's, else the first entry's.
@@ -603,7 +606,10 @@
         gridArea: ONE_CELL,
         width: FULL_HEIGHT,
         minWidth: ZERO,
-        contain: INLINE_SIZE
+        contain: INLINE_SIZE,
+        appearance: NO_APPEARANCE,
+        paddingLeft: length(LIST_ENTRY_SIDE_PX),
+        minHeight: length(head.selector_min_height_px)
       }
     };
     selectProps[PART_ATTR] = SELECTOR_PART;
