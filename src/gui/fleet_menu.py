@@ -59,6 +59,7 @@ if _HAS_QT:
             self.resize(*surface.OPENING_SIZE_PX)
 
             layout = QVBoxLayout(self)
+            self._column = layout
             form = QFormLayout()
             self._base = QComboBox()
             self._base.setAccessibleName(surface.BASE_LABEL)
@@ -68,6 +69,10 @@ if _HAS_QT:
             self._target.setAccessibleName(surface.TARGET_LABEL)
             set_description(self._target, surface.TARGET_TOOLTIP)
             form.addRow(surface.TARGET_LABEL, self._target)
+            self._hedging = QCheckBox()
+            self._hedging.setAccessibleName(surface.HEDGING_LABEL)
+            set_description(self._hedging, surface.HEDGING_TOOLTIP)
+            form.addRow(surface.HEDGING_LABEL, self._hedging)
             self._preset = QComboBox()
             self._preset.setAccessibleName(surface.PRESET_LABEL)
             set_description(self._preset, surface.PRESET_TOOLTIP)
@@ -116,6 +121,7 @@ if _HAS_QT:
             self.redraw()
             self._base.currentIndexChanged.connect(self._base_changed)
             self._target.textEdited.connect(self._target_edited)
+            self._hedging.toggled.connect(self._hedging_toggled)
             self._preset.currentIndexChanged.connect(self._preset_changed)
             self._show.toggled.connect(self._show_toggled)
             self._create.clicked.connect(self._create_clicked)
@@ -131,6 +137,9 @@ if _HAS_QT:
             self._base.blockSignals(False)
             if self._target.text() != payload["target_text"]:
                 self._target.setText(payload["target_text"])
+            self._hedging.blockSignals(True)
+            self._hedging.setChecked(payload["hedging"])
+            self._hedging.blockSignals(False)
             self._preset.blockSignals(True)
             self._preset.clear()
             self._preset.addItems(payload["preset_names"])
@@ -140,7 +149,13 @@ if _HAS_QT:
             self._show.setChecked(payload["show_targeted"])
             self._show.blockSignals(False)
             running = payload["running"]
-            for widget in (self._base, self._target, self._preset, self._show):
+            for widget in (
+                self._base,
+                self._target,
+                self._hedging,
+                self._preset,
+                self._show,
+            ):
                 widget.setEnabled(not running)
             self._draw_matrix(payload)
             self._draw_outcomes(payload)
@@ -182,6 +197,15 @@ if _HAS_QT:
             self._outcomes.addItems(payload["outcome_lines"])
             self._outcomes.setVisible(bool(payload["outcome_lines"]))
             self._create.setEnabled(not refusal)
+            self._hold_minimum()
+
+        def _hold_minimum(self) -> None:
+            """Keep the dialog no smaller than ``MINIMUM_SIZE_PX`` or ``_column``'s minimum size."""
+            least = self._column.minimumSize()
+            self.setMinimumSize(
+                max(surface.MINIMUM_SIZE_PX[0], least.width()),
+                max(surface.MINIMUM_SIZE_PX[1], least.height()),
+            )
 
         def matrix_boxes(self) -> dict:
             """Each matrix ``QCheckBox`` keyed by its market symbol."""
@@ -193,6 +217,10 @@ if _HAS_QT:
 
         def _target_edited(self, text: str) -> None:
             self.model.set_target_text(text)
+            self._draw_outcomes(surface.build_view_model(self.model))
+
+        def _hedging_toggled(self, ticked: bool) -> None:
+            self.model.set_hedging(ticked)
             self._draw_outcomes(surface.build_view_model(self.model))
 
         def _preset_changed(self, at: int) -> None:
