@@ -680,9 +680,9 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
 | WAITING | Running Scrumming bots inside the zone whose trade did not fire: the vote reads deeper, or a gate holds it. `src/trading/vote_boost.py, in ZONE_COUNTS` |
 | OUTSIDE | Running Scrumming bots outside the zone on their last read, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
-| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is a scrum and the next buy, and it closes at that buy. `src/core/trade_historian.py, in cycle_figures` |
+| CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's scrum to its buy, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -843,7 +843,7 @@ ZONE_COUNTS: dict[str, str] = {
 }
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is a scrum and the next buy, paired the way the trade-history scan pairs them, and it closes at that buy. Each bot pairs the fills its exchange walk read this year, and pairs again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it pairs the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from scrum to buy. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -859,7 +859,47 @@ if units > FILL_DUST_UNITS:
         tally.order_units,
         joined,
     )
-    self._pair_cycle_fills((*self._cycle_fills, *joined))
+    self._count_cycle_fills((*self._cycle_fills, *joined))
+```
+
+Each fill keeps its venue order key. The fills of one order make one order, at the time of its first fill, and consecutive orders on one side make one point.
+
+`src/core/trade_historian.py, in zigzag_points`
+
+```python
+for at, turn in sorted(orders.values(), key=lambda order: order[0]):
+    if not points or points[-1][1] != turn:
+        points.append((at, turn))
+```
+
+Every third point completes a cycle. The cycle's time runs from its first point's order to its third point's order, and a point left over waits for the next two.
+
+`src/core/trade_historian.py, in cycle_spans`
+
+```python
+counted = len(stamps) - len(stamps) % POINTS_PER_CYCLE
+return tuple(
+    (stamps[last], stamps[last] - stamps[last + 1 - POINTS_PER_CYCLE])
+    for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
+)
+```
+
+The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
+
+`src/core/trade_historian.py, in HistoryAnalysis.summary`
+
+```python
+if self.complete_cycles:
+    lines.append(
+        f"  Cycles: {self.complete_cycles} complete  "
+        f"avg duration {self.avg_cycle_duration_h:.1f}h"
+    )
+if self.pairs:
+    lines.append(
+        f"  Scrum and Fold pairs: {len(self.pairs)}  "
+        f"({self.profitable_pairs} profitable)  "
+        f"total advantage ${self.total_advantage_usd:+,.2f}"
+    )
 ```
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
