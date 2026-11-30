@@ -121,6 +121,14 @@ class FirstBuyRead:
     bb_pos: float = 0.0
     dist_down: float = 0.0
     timing: Any = None
+    touched: bool = False
+
+    @property
+    def cleared_by(self) -> str:
+        """Why an empty ``refusal`` clears: a ``touched`` lower band, or zone timing reading price slipping."""
+        if self.touched:
+            return "price sits at or past the lower band, whatever the vote reads"
+        return "zone timing reads price slipping"
 
 
 class TickPhaseMixin:
@@ -133,6 +141,8 @@ class TickPhaseMixin:
     _anchor_target_balance: float
     _announce_fill: Callable[..., None]
     _apply_fold_target_growth: Callable[..., Any]
+    _band_read: Any
+    _band_touch_now: Any
     _below_min_fold_log_ts: float
     _below_min_scrum_log_ts: float
     _book_shadow_take: Callable[..., None]
@@ -1045,7 +1055,6 @@ class TickPhaseMixin:
             cartridge=cartridge_scale(
                 delta, cartridge_threshold_usd(self._target_balance, cartridge_pct)
             ),
-            bullseye=bool(getattr(self.config, "bb_bullseye_check", True)),
         )
 
     @staticmethod
@@ -1065,6 +1074,7 @@ class TickPhaseMixin:
         """The band and the fold side of ``_zone_read`` a buy at ``current_value``
         clears, read by ``_first_buy_clears`` and ``_tick_initial_entry`` alike."""
         from ..gate_vocabulary import (
+            FIRST_BUY_BAND_PACE,
             FIRST_BUY_BAND_UNREAD,
             FIRST_BUY_CANDLES_UNREAD,
             FIRST_BUY_DISTANCE,
@@ -1098,22 +1108,28 @@ class TickPhaseMixin:
                 standing=True,
             )
         self._last_summary = summary
-        zone = self._zone_read(
-            summary,
-            parsed,
-            target_delta_usd(current_value, self._target_balance),
-            cartridge_pct,
-        )
+        delta = target_delta_usd(current_value, self._target_balance)
+        zone = self._zone_read(summary, parsed, delta, cartridge_pct)
+        touch = self._band_touch_read(parsed, ticker, delta)
         from dataclasses import replace
 
-        from ..vote_boost import zone_state
+        from ..band_touch import BAND_PACE_MULTIPLE
+        from ..gate_chain import BandPaceGate
+        from ..vote_boost import FOLD_SIDE, zone_state
 
+        touched = touch.side == FOLD_SIDE
+        racing = touched and touch.racing
+        lower = zone.lower or touched
+        waits = zone.fold_deeper and not touched
         self._zone_state = zone_state(
-            replace(zone, upper=False),
+            replace(zone, upper=False, lower=lower),
             past_interval=True,
             late_side="",
             scrum=(False, ()),
-            fold=(zone.lower and not zone.fold_deeper, ()),
+            fold=(
+                lower and not waits and not racing,
+                (BandPaceGate("fold").name,) if racing else (),
+            ),
         )
         band = zone.band
         if band is None or band.lower <= 0:
@@ -1130,7 +1146,7 @@ class TickPhaseMixin:
         dist_down = (mid - price) / max(mid - band.lower, 1e-12)
         tolerance = float(self.config.bb_tolerance_pct)
 
-        if not zone.lower:
+        if not lower:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: price is not within "
                 f"{tolerance:g}% of price of the "
@@ -1140,7 +1156,18 @@ class TickPhaseMixin:
                 FIRST_BUY_DISTANCE,
             )
 
-        if zone.fold_deeper:
+        if racing:
+            return FirstBuyRead(
+                f"INITIAL ENTRY BLOCKED: price ${price:.8f} sits at or past the lower "
+                f"band ${touch.edge:.8f}, and the band moved {touch.pace:.2f} times "
+                f"its normal pace since the last read, past {BAND_PACE_MULTIPLE:g}. "
+                f"The {self._entry_buy_word()} waits for a read where the band "
+                f"steadies.",
+                FIRST_BUY_BAND_PACE,
+                summary=summary,
+            )
+
+        if waits:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: zone timing reads price going deeper "
                 f"within {tolerance:g}% of price of the lower band, "
@@ -1152,7 +1179,11 @@ class TickPhaseMixin:
             )
 
         return FirstBuyRead(
-            summary=summary, bb_pos=bb_pos, dist_down=dist_down, timing=zone.fold
+            summary=summary,
+            bb_pos=bb_pos,
+            dist_down=dist_down,
+            timing=zone.fold,
+            touched=touched,
         )
 
     def _first_buy_terms(self, read: FirstBuyRead, cartridge_pct: float) -> str:
@@ -1246,7 +1277,7 @@ class TickPhaseMixin:
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"FIRST BUY READ CLEARED: zone timing reads price slipping, "
+                        f"FIRST BUY READ CLEARED: {read.cleared_by}, "
                         f"{self._zone_vote_text(read.timing)}. BB OK "
                         f"(pos={read.bb_pos:.2f}, dist={read.dist_down:.0%}). {terms}"
                     ),
@@ -1490,7 +1521,7 @@ class TickPhaseMixin:
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
-            message=f"INITIAL ENTRY: zone timing reads price slipping — "
+            message=f"INITIAL ENTRY: {read.cleared_by} — "
             f"BB OK, bb_pos={read.bb_pos:.2f}, "
             f"dist_down={read.dist_down:.0%}, "
             f"{self._zone_vote_text(read.timing)}. "
@@ -1616,29 +1647,58 @@ class TickPhaseMixin:
         self._scrum_target_mode = mode
         return mode == RAMP_FIRE
 
-    def _tick_bullseye_notices(self, band: Any, candles: list, ticker: Any) -> None:
-        """Log each ``band_touch`` on the panel's ``band``, which ``zone_side_boost`` reads as the band edge."""
-        from ..vote_boost import FOLD_SIDE, SCRUM_SIDE, band_touch
+    def _band_touch_read(self, candles: list, ticker: Any, delta: float) -> Any:
+        """This read's ``touch_read`` of ``candles`` at ``ticker.last``, kept on ``_band_touch_now``, moving ``_band_read`` on."""
+        if self._band_touch_now is not None:
+            return self._band_touch_now
+        from ..band_touch import touch_read
+        from ..phantom_balance import TIMEFRAME_SECONDS
 
-        if not self.config.bb_bullseye_check or band is None or not candles:
+        timeframe = self.config.ta_timeframe or "1h"
+        touch, self._band_read = touch_read(
+            candles,
+            float(ticker.last),
+            float(delta),
+            self._band_read,
+            time.time(),
+            float(TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"])),
+        )
+        self._band_touch_now = touch
+        return touch
+
+    def _tick_bullseye_notices(
+        self, touch: Any, side: str, result: Any, delta: float
+    ) -> None:
+        """One line per new state of a ``touch`` on ``side``: the chain armed, a racing band, or the gate holding it."""
+        from ..band_touch import BAND_PACE_MULTIPLE
+        from ..vote_boost import FOLD_SIDE
+
+        if touch.side != side:
             return
-        for side, edge, name in (
-            (SCRUM_SIDE, band.upper, "UPPER"),
-            (FOLD_SIDE, band.lower, "LOWER"),
-        ):
-            touch = band_touch(band, side, candles[-1].high, candles[-1].low)
-            if touch and self._refusal_is_new(
-                f"state_bullseye_{name.lower()}_{touch}", ticker.last
-            ):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"BULLSEYE {name} ({touch}): close ${band.close:.8f} at BB "
-                        f"{name.lower()} ${edge:.8f}. BB Proximity reads it as the "
-                        f"band edge."
-                    ),
-                )
+        band = "lower" if side == FOLD_SIDE else "upper"
+        if result.should_fire:
+            state = "fires"
+            line = (
+                f"BULLSEYE {side.upper()}: price ${touch.price:.8f} at or past the "
+                f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
+                f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
+            )
+        elif touch.racing:
+            state = "racing"
+            line = (
+                f"BULLSEYE {side.upper()} HELD (large candle): the {band} band moved "
+                f"{touch.pace:.2f} times its normal pace since the last read, past "
+                f"{BAND_PACE_MULTIPLE:g}. The {side} waits for a read where the band "
+                f"steadies."
+            )
+        else:
+            state, message = result.blocked[0]
+            line = (
+                f"BULLSEYE {side.upper()} HELD by {state}: {message}. The {side} "
+                f"fires once it clears."
+            )
+        if self._refusal_is_new(f"state_bullseye_{side}_{state}", touch.price):
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
 
     async def _tick_execute_scrum(
         self,
@@ -2445,16 +2505,23 @@ class TickPhaseMixin:
     ) -> bool:
         """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, whatever Fold Tranches are queued; True means the tick must stop."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED
+        from ..vote_boost import FOLD_SIDE
         from .sizing import CALIBRATING_BUY
 
         buy_cost = abs(float(delta)) * float(taper)
+        if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
+            where = "price sits at or past the lower band, whatever the vote reads"
+        else:
+            where = (
+                f"price is within {float(self.config.bb_tolerance_pct):g}% of price "
+                f"of the lower band and reads as slipping out"
+            )
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, price is within "
-                f"{float(self.config.bb_tolerance_pct):g}% of price of the lower "
-                f"band and reads as slipping out. Buying ${buy_cost:.2f}, the "
+                f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, {where}. "
+                f"Buying ${buy_cost:.2f}, the "
                 f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
                 f"under every gate the fold chain keeps; queued Fold Tranches "
                 f"stay queued."

@@ -595,6 +595,9 @@ class ScrummingBot(
         self._zone_visit_fills: tuple[int, int] = (0, 0)
         # The vote_boost.ZoneState the last worked tick acted on; None before one.
         self._zone_state: Any = None
+        # The band_touch.BandRead of the last worked read, and this read's BandTouch.
+        self._band_read: Any = None
+        self._band_touch_now: Any = None
 
         self._fold_diag_tick: int = 0
         self._fold_diag_last_blocker_set: str = ""
@@ -3186,6 +3189,7 @@ class ScrummingBot(
         from . import vote_boost as _zone_rule
 
         self._zone_state = _zone_rule.ZoneState()
+        self._band_touch_now = None
 
         await self._start_phantom_set(symbol)
 
@@ -3660,6 +3664,8 @@ class ScrummingBot(
             ],
         )
 
+        from dataclasses import replace
+
         from .vote_boost import (
             FOLD_SIDE,
             SCRUM_SIDE,
@@ -3668,7 +3674,12 @@ class ScrummingBot(
         )
 
         _zone = self._zone_read(summary, candles, delta, _cartridge_pct)
-        _panel = _zone.band
+        _touch = self._band_touch_read(candles, ticker, delta)
+        _touch_scrum = _touch.side == SCRUM_SIDE
+        _touch_fold = _touch.side == FOLD_SIDE
+        _zone = replace(
+            _zone, upper=_zone.upper or _touch_scrum, lower=_zone.lower or _touch_fold
+        )
         _bb_upper_zone, _bb_lower_zone = _zone.upper, _zone.lower
         _zone_floor = _zone.line
         _scrum_timing, _fold_timing = _zone.scrum, _zone.fold
@@ -3708,12 +3719,16 @@ class ScrummingBot(
         _bullish_no_hunger, _ = vote_sides(
             eff_direction, eff_confidence, _floor_no_hunger, None, summary.signals
         )
-        for _timing, _side_word, _in_zone in (
-            (_scrum_timing, "SCRUM", _bb_upper_zone),
-            (_fold_timing, "FOLD", _bb_lower_zone),
+        for _timing, _side_word, _in_zone, _touched in (
+            (_scrum_timing, "SCRUM", _bb_upper_zone, _touch_scrum),
+            (_fold_timing, "FOLD", _bb_lower_zone, _touch_fold),
         ):
-            if _in_zone and self._refusal_is_new(
-                f"state_zone_timing_{_side_word}_{_timing.reading}", ticker.last
+            if (
+                _in_zone
+                and not _touched
+                and self._refusal_is_new(
+                    f"state_zone_timing_{_side_word}_{_timing.reading}", ticker.last
+                )
             ):
                 _scales = _timing.boost.scales
                 _next = (
@@ -3751,8 +3766,6 @@ class ScrummingBot(
         _bb_lower_dt = bb_result.lower_line if bb_result is not None else 0.0
 
         target_fires = self._tick_target_ramp(_bb_upper_zone, _bb_lower_zone)
-
-        self._tick_bullseye_notices(_panel, candles, ticker)
 
         if delta > 0 and not (
             not below_interval
@@ -3905,8 +3918,12 @@ class ScrummingBot(
             bb_upper_zone=bool(_bb_upper_zone),
             zone_deeper=bool(_scrum_deeper),
             zone_bar=float(_scrum_timing.bar),
+            band_touch=bool(_touch_scrum),
+            band_racing=bool(_touch.racing),
+            band_pace=float(_touch.pace),
         )
         _scrum_chain_result = self._scrum_chain.evaluate(_scrum_ctx)
+        self._tick_bullseye_notices(_touch, SCRUM_SIDE, _scrum_chain_result, delta)
         _scrum_blockers = [message for _name, message in _scrum_chain_result.blocked]
         _scrum_replaced = list(_scrum_chain_result.overrides_applied)
         if _trend_hold_cleared_by and _flag_hold_in_uptrend:
@@ -4152,8 +4169,12 @@ class ScrummingBot(
             bb_lower_zone=bool(_bb_lower_zone),
             zone_deeper=bool(_fold_deeper),
             zone_bar=float(_fold_timing.bar),
+            band_touch=bool(_touch_fold),
+            band_racing=bool(_touch.racing),
+            band_pace=float(_touch.pace),
         )
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
+        self._tick_bullseye_notices(_touch, FOLD_SIDE, _fold_chain_result, delta)
         self._zone_state = _zone_rule.zone_state(
             _zone,
             past_interval=not below_interval,

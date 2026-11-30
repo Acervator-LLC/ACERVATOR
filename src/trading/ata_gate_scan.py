@@ -333,7 +333,6 @@ def side_zone(
         taper_minimum=int(settings.bb_landing_strip_candles),
         figures=boost_figures(settings),
         cartridge=float(cartridge),
-        bullseye=bool(getattr(settings, "bb_bullseye_check", True)),
     )
     return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
 

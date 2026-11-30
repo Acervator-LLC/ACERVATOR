@@ -443,7 +443,6 @@ STACK_MODE_DEFAULT = True
 CHECK_FIELDS: dict[str, bool] = {
     "aggressive": False,
     "stack_mode": STACK_MODE_DEFAULT,
-    "bb_bullseye_check": True,
     "hedge_rebalance": True,
     "cartridge_smart_chk": False,
     "position_ceiling_enabled": False,
@@ -601,7 +600,6 @@ GROUP_ROWS = {
     "adv_group": (
         "scrum_read_timeframe",
         "band_travel_pct",
-        "bb_bullseye_check",
     ),
     "hedge_group": ("hedge_rebalance", "hedge_amount"),
     "cb_group": (
@@ -725,7 +723,6 @@ ROW_LABELS = {
 CHECK_TEXTS = {
     "aggressive": "Aggressive Trading (force IOC-limit takers)",
     "stack_mode": "Stack Mode (split SCRUM across upward tranches)",
-    "bb_bullseye_check": "BB Bullseye Check",
     "hedge_rebalance": "Hedge Rebalance Active",
     "cartridge_smart_chk": "Calibrate to BB range",
     "position_ceiling_enabled": "Enable Position Ceiling",
@@ -2778,7 +2775,6 @@ class BotWizardModel:
                 "max_target_growth_pct": self.numbers["max_target_growth_pct"],
                 "scrum_read_timeframe": str(self.combo_data(READ_COMBO_NAME) or ""),
                 "band_travel_pct": int(self.numbers["band_travel_pct"]),
-                "bb_bullseye_check": self.checks["bb_bullseye_check"],
                 "hedge_rebalance_active": self.checks["hedge_rebalance"],
                 "hedge_balance": self.numbers["hedge_amount"],
                 "circuit_breaker_soft_pct": self.numbers["cb_soft_pct"],
