@@ -43,7 +43,7 @@ ACCESSIBLE_NAME = "React Spendable Profits"
 
 #: The width the strip asks for. The page inside a ``QWebEngineView``
 #: reports none, so the header row would otherwise draw it at its floor.
-STRIP_WIDTH_PX = header.spendable_natural_w()
+STRIP_WIDTH_PX = header.spendable_floor_w()
 
 #: The height the strip asks for, matching the Qt columns it replaces.
 STRIP_HEIGHT_PX = 72
@@ -183,6 +183,7 @@ if _HAS_QT and _HAS_WEBENGINE:
                     column["field_id"], on_toggle=self._model.privacy_toggled
                 )
                 for column in surface.COLUMNS
+                if column["field_id"]
             }
             self._page_ready = False
             self.setAccessibleName(ACCESSIBLE_NAME)

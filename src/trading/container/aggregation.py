@@ -66,9 +66,13 @@ CASH_TOTALS = ("wallet_cash_usd", "total_account_value_usd")
 #: The totals one bot's maturity reading feeds.
 MATURE_TOTALS = ("total_mature_exchange", "mature_positions")
 
-#: The totals one bot's Ammo reading feeds.
+#: The totals one bot's Ammo reading feeds, each a key ``fleet_ammo`` answers.
 AMMO_TOTALS = (
     "total_target_delta_usd",
+    "buyers_short_usd",
+    "sellers_over_usd",
+    "buyer_bots",
+    "seller_bots",
     "bots_scrum_territory",
     "bots_fold_territory",
 )
@@ -1002,14 +1006,10 @@ class FleetAggregationMixin:
             ),
             "wallet_cash_by_exchange": cash_by_exchange,
             "total_realised_pnl": round(total_pnl, 4),
-            # The header strip's AMMO column draws this: each bot's Ammo
-            # WITHOUT its sign, as the bot list's Ammo column draws it, so a
-            # bot above target cannot cancel one below.
-            "total_target_delta_usd": ammo["total_target_delta_usd"],
+            # The header strip's AMMO column draws BUYERS and SELLERS from these.
+            **{key: ammo[key] for key in AMMO_TOTALS},
             # The header strip's ACCUMULATED column draws this sum.
             "total_accrued_usd": total_accrued_usd,
-            "bots_scrum_territory": ammo["bots_scrum_territory"],
-            "bots_fold_territory": ammo["bots_fold_territory"],
             "total_trades": total_trades,
             # The header strip's Trades segment draws these three beside TOTAL TRADES.
             "trades_today": carry["trades_today"],

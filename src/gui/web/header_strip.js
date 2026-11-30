@@ -542,7 +542,8 @@
   }
 
   // kpiPlaces answers each money strip column's (left, right) and each
-  // rule's centre, in the strip's own pixels.
+  // rule's centre, in the strip's own pixels: the KPI columns share the span,
+  // and the last column runs from one rule past them to the text edge.
   function kpiPlaces(panelWidth, grid) {
     var rowWidth = 2 * panelWidth + gridNumber(grid, GRID_GAP);
     var span = kpiSpan(rowWidth, grid);
@@ -559,6 +560,9 @@
         rules.push(left - rule / 2);
       }
     }
+    var past = columns[count - 1][1] + rule;
+    rules.push(past - rule / 2);
+    columns.push([past, Math.max(panelWidth - inset, past)]);
     return { columns: columns, rules: rules };
   }
 
@@ -1180,11 +1184,16 @@
         );
         return;
       }
-      var where = COLUMN_AT + String(column[KEY]);
-      checkAgainstDefault(where, column, TEXT, INITIAL_TEXT);
-      checkAgainstDefault(where, column, STYLE_SHEET, INITIAL_STYLE);
-      checkSheet(where, STYLE_SHEET, column[STYLE_SHEET]);
-      checkSheet(where, LABEL_STYLE, column[LABEL_STYLE]);
+      listField(column, LINES).forEach(function (line) {
+        if (!isPlainObject(line)) {
+          return;
+        }
+        var where = COLUMN_AT + String(line[KEY]);
+        checkAgainstDefault(where, line, TEXT, INITIAL_TEXT);
+        checkAgainstDefault(where, line, STYLE_SHEET, INITIAL_STYLE);
+        checkSheet(where, STYLE_SHEET, line[STYLE_SHEET]);
+        checkSheet(where, LABEL_STYLE, line[LABEL_STYLE]);
+      });
     });
   }
 
