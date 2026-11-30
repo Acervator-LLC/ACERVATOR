@@ -313,6 +313,7 @@
   var asked = null;
   var roots = [];
   var heldEdges = [];
+  var heldHeight = null;
   var edgeWatchers = [];
 
   function isPlainObject(value) {
@@ -563,11 +564,12 @@
     return String(value) + PX;
   }
 
-  // react_trading_tab hands over the main tabs' edges in this page's pixels; each LayerPage follows them.
-  function setTabEdges(edges) {
+  // react_trading_tab hands over the main tabs' edges and one main tab's height in this page's pixels; each LayerPage follows them.
+  function setTabEdges(edges, height) {
     heldEdges = Array.isArray(edges) ? edges.slice() : [];
+    heldHeight = Number.isFinite(height) && height > ZERO ? height : null;
     edgeWatchers.slice().forEach(function (watch) {
-      watch(heldEdges);
+      watch(heldTabs());
     });
     return heldEdges.length;
   }
@@ -576,12 +578,20 @@
     return heldEdges.slice();
   }
 
+  function tabHeight() {
+    return heldHeight;
+  }
+
+  function heldTabs() {
+    return { edges: heldEdges.slice(), height: heldHeight };
+  }
+
   function useTabEdges() {
-    var state = hooks().useState(heldEdges);
+    var state = hooks().useState(heldTabs);
     var set = state[1];
     hooks().useEffect(function () {
       edgeWatchers.push(set);
-      set(heldEdges);
+      set(heldTabs());
       return function () {
         edgeWatchers = edgeWatchers.filter(function (one) {
           return one !== set;
@@ -1030,11 +1040,14 @@
       });
   }
 
-  // One tab on its place: the place's width, the main tabs' side padding, and no left line on the first place.
+  // One tab on its place: the place's width, a main tab's height, the main tabs' side padding, and no left line on the first place.
   function placedStyle(row, place) {
     var style = { flex: FLEX_NONE };
     if (place) {
       style.width = pixels(place.width);
+      if (place.height !== null) {
+        style.height = pixels(place.height);
+      }
       style.boxSizing = BORDER_BOX;
       style.paddingLeft = length(row[TAB_PADDING_X]);
       style.paddingRight = length(row[TAB_PADDING_X]);
@@ -1161,7 +1174,7 @@
     var onShow = text(layer[CURRENT_EXCHANGE]);
     var empty = layer[PLACEHOLDER_SHOWN] !== false;
 
-    var edges = useTabEdges();
+    var mainTabs = useTabEdges();
     var barNode = hooks().useRef(null);
     var barLeft = useLeftEdge(barNode);
     var firstState = hooks().useState(ZERO);
@@ -1169,7 +1182,7 @@
     var slotPlaces = Number(row[ARROW_SLOT_PLACES]);
     var placed =
       typeof barLeft === NUMBER_KIND && slotPlaces > ZERO
-        ? exchangeRow(edges, slotPlaces, empty ? STEP : named.length, firstState[0])
+        ? exchangeRow(mainTabs.edges, slotPlaces, empty ? STEP : named.length, firstState[0])
         : null;
     var widths = placed === null ? [] : spans(placed.rights, barLeft);
     var start = placed === null ? ZERO : placed.first;
@@ -1204,7 +1217,9 @@
     }
 
     function placeAt(spot) {
-      return placed === null ? null : { width: widths[spot], leading: spot === ZERO };
+      return placed === null
+        ? null
+        : { width: widths[spot], leading: spot === ZERO, height: mainTabs.height };
     }
 
     var barStyle = { display: FLEX, flexDirection: ROW };
@@ -1220,6 +1235,11 @@
     barProps[PLACED_ATTR] = String(placed !== null);
 
     var tabProps = { style: placedStyle(row, placeAt(ZERO)) };
+    if (placed !== null) {
+      tabProps.style.display = FLEX;
+      tabProps.style.alignItems = CENTER;
+      tabProps.style.justifyContent = CENTER;
+    }
     tabProps[PART_ATTR] = TAB_BUTTON_PART;
     tabProps[LAYER_ATTR] = text(layer[KEY]);
     tabProps[ARIA_LABEL] = label(placeholder[TAB_TITLE_FIELD]);
@@ -2247,6 +2267,7 @@
     RowArrow: RowArrow,
     setTabEdges: setTabEdges,
     tabEdges: tabEdges,
+    tabHeight: tabHeight,
     exchangeRow: exchangeRow,
     firstShowing: firstShowing,
     field: field,

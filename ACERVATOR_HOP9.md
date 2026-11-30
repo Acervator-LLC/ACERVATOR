@@ -614,8 +614,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   split the news line's and the data pool line's rows, so neither row grows. Each
   figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
   in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
-  Each exchange tab takes the place of the main tab above it, and the last place
-  holds the TA-IVP's arrows while more exchange tabs exist than fit
+  Each exchange tab takes the place and the height of the main tab above it, and
+  the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
   their last column's right rule. Do not work on PoA or the Quint Wallet beyond the

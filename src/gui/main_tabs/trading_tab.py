@@ -126,7 +126,7 @@ class TradingTabMixin:
         self._send_tab_edges()
 
     def _send_tab_edges(self) -> None:
-        """Hand ``_main_tabs.tab_edges`` to each layer's tab book, each Live venue page's ``set_tab_edges`` and the React Live tab's ``show_tab_edges``."""
+        """Hand ``_main_tabs.tab_edges`` to each layer's tab book, each venue page and ``show_tab_edges``, and the React main bar to ``follow_main_bar``."""
         read = getattr(getattr(self, "_main_tabs", None), "tab_edges", None)
         edges = read() if callable(read) else []
         for held in (getattr(self, "_class_layers", None) or {}).values():
@@ -140,6 +140,10 @@ class TradingTabMixin:
         show = getattr(getattr(self, "_trading_tab", None), "show_tab_edges", None)
         if callable(show):
             show(edges)
+        bar = getattr(getattr(self, "_main_tabs", None), "bar_view", None)
+        follow = getattr(getattr(self, "_trading_tab", None), "follow_main_bar", None)
+        if callable(bar) and callable(follow):
+            follow(bar())
 
     def _wire_live_feeds(self) -> None:
         """Route every ``StatusLog`` call to the React Live tab as it paints.
