@@ -15,10 +15,13 @@ logger = logging.getLogger("acervator.bot")
 
 
 def resting_order_count(bot: Any) -> int:
-    """``_resting_orders`` records plus the ``_stack_tranches`` rungs ``bot`` holds at its venue."""
+    """``_resting_orders`` records plus each order of ``order_records`` of the ``_stack_tranches`` rungs ``bot`` holds at its venue."""
+    from ..stack_math import order_records
+
     rungs = [
         row
-        for row in getattr(bot, "_stack_tranches", None) or ()
+        for rung in getattr(bot, "_stack_tranches", None) or ()
+        for row in order_records(rung)
         if row.get("status") == "pending" and row.get("visible") and row.get("order_id")
     ]
     return len(bot._resting_orders) + len(rungs)

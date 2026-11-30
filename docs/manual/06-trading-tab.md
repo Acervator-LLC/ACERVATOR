@@ -169,6 +169,23 @@ Now: each Stack rung records the size the venue rests after the market's size st
 
 Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first, by the units it sells. A Stack Tranche the sale spends in full reads filled. One it spends in part keeps its open units, and the next read cancels them where their fill would take the held units below the Target. An Order Book Stack Tranche fills on the venue, and the scrum sells around it (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
 
+**The words "every filled buy ladders the units it bought above its fill" in the first Stack Mode Now line above are overtaken.** They are not edited and not removed.
+
+Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`
+
+```python
+        standing, grown, units, why = self._stack_growth(price)
+        if grown is None:
+            return False
+        at = as_finite_float(grown.get("price")) or 0.0
+        if units > 0.0 and holds_live_order(grown):
+            why = await self._join_stack_order(grown, units)
+        elif units > 0.0:
+            grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
+```
+
 Split Distance - This setting determines the spacing between tranches if Tranche Spread (not available yet) is being used.
 
 Now: Split Distance sets the percent gap between Stack tranches while Stack Mode is on, and no Tranche Spread row exists (`src/trading/stack_math.py, in ladder_offsets_pct`).
@@ -317,6 +334,16 @@ Now: this figure caps only the Surplus that grows the Target in one cycle. A fol
     available = surplus + standing
     applied = min(available, room)
     return applied, max(0.0, available - applied)
+```
+
+Now: a fold writes on each Fold Tranche it leaves unfilled or part filled that it left it. The next sale queues no Fold Tranche while one stands. The one with the highest sale price grows instead by that sale's profit against the fold: its proceeds after the wires, past buying its units back at the fold's price with the buy fee. The rest of the sale's dollars stay out of the queue, and a later fold that reaches the tranche counts that profit in its Surplus (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`).
+
+`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
+
+```python
+        profit = left_cycle_profit_usd(proceeds_usd, sold_units, mark)
+        grown["usd"] = (as_finite_float(grown.get("usd")) or 0.0) + profit
+        grown[CYCLE_PROFIT_KEY] = held_cycle_profit(grown) + profit
 ```
 
 Scrum Fold Ratio - This precedes Surplus calculation as described under Max Target Growth %. It determines how much of a given trade’s profits will be redistributed to directly contribute to its own organic compounding. Note that this does not interfere with normal Target Delta re-zeroing and is intended to only serve as a “cushion” to slow runaway compounding when Wire Credits are being received from multiple sources.
@@ -1452,7 +1479,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | --- | --- |
 | Order Visibility (Order Book) | Order Book sends limit orders and rests tranches on the book. Internal sends market orders and tracks tranches in the app. Reads `visibility`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell` |
 | Aggressive Trading (off) | Sends Stack tranches in Order Book mode as immediate-or-cancel limits. A tranche above the market cancels unfilled. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack` |
-| Stack Mode (on) | Ladders a buy's units above its fill. Every filled buy ladders its units, the first buy, a hedge, a Manual Fire and a calibrating fold among them, and a buy that opens no ladder writes why to the bot log. A scrum sells as one order and opens no ladder. Reads `stack_mode`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum` and `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
+| Stack Mode (on) | Ladders a buy's units above its fill. Every filled buy ladders its units, the first buy, a hedge, a Manual Fire and a calibrating fold among them, and a buy that opens no ladder writes why to the bot log. A scrum sells as one order and opens no ladder. While a Stack Tranche a scrum left stands, a buy opens no ladder and grows that one instead. Reads `stack_mode`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum` and `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
 | Split Distance (0.1 to 20%, 1%) | Sets the percent gap between tranches. Reads `split_distance`. `src/trading/stack_math.py, in ladder_offsets_pct` |
 | Tranche Count (2 to 20, 3) | Sets the tranches a ladder aims for. Fewer appear under the venue minimum, or where two prices merge within 0.1%. Reads `stack_tranche_count_target`. `src/trading/stack_math.py, in split_scrum_into_tranches` |
 | Spacing (Linear) | Picks the multipliers: Linear, Quadratic or Exponential. Reads `stack_spacing_mode`. `src/trading/stack_math.py, in level_multipliers` |

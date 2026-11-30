@@ -4609,8 +4609,8 @@ class ScrummingBot(
         """Discard this bot's standing Stack tranches, trading nothing.
 
         Kept:
-            A Visible-mode tranche with ``status == "pending"`` and an
-            ``order_id`` holds a resting LIMIT SELL, so it is kept and counted.
+            A tranche ``holds_live_order`` reads holds a resting LIMIT SELL,
+            its own or one joined to it, so it is kept and counted.
 
         Untouched:
             Holdings, ``_main_lots``, the fold queue, wire credits, the target
@@ -4621,10 +4621,12 @@ class ScrummingBot(
             A report of what was discarded. Never raises.
 
         """
+        from .stack_math import holds_live_order
+
         _keep: list[dict] = []
         _drop: list[dict] = []
         for _t in list(self._stack_tranches or []):
-            if _t.get("status") == "pending" and _t.get("order_id"):
+            if holds_live_order(_t):
                 _keep.append(_t)
             else:
                 _drop.append(_t)
@@ -5004,22 +5006,27 @@ class ScrummingBot(
         return len(_opened_rungs) + _combined_n
 
     def _resting_sales(self) -> list:
-        """A ``RestingSale`` for each pending Stack Tranche and each held sale ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
+        """A ``RestingSale`` for each pending Stack Tranche order of ``order_records`` and each held sale ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
         from .scrumming.sizing import (
             CANCEL_SENT_KEY,
             TARGET_HELD_SALE_BOOKERS,
             RestingSale,
         )
-        from .stack_math import rung_is_pending, rung_open_units
+        from .stack_math import order_records, rung_is_pending, rung_open_units
 
         sales = []
-        for rung in self._stack_tranches:
-            if not isinstance(rung, dict) or not rung_is_pending(rung):
+        for one in (
+            record
+            for rung in self._stack_tranches
+            if isinstance(rung, dict)
+            for record in order_records(rung)
+        ):
+            if not rung_is_pending(one):
                 continue
-            units = rung_open_units(rung)
-            if units > 0.0 and not rung.get(CANCEL_SENT_KEY):
-                price = as_finite_float(rung.get("price")) or 0.0
-                sales.append(RestingSale(price, units, rung))
+            units = rung_open_units(one)
+            if units > 0.0 and not one.get(CANCEL_SENT_KEY):
+                price = as_finite_float(one.get("price")) or 0.0
+                sales.append(RestingSale(price, units, one))
         for held in self._resting_orders:
             if str(held.get("side", "")).lower() != "sell":
                 continue
@@ -5276,16 +5283,19 @@ class ScrummingBot(
 
     @order_turn
     async def _reconcile_stack_tranches_visible(self) -> int:
-        """Book each new piece of every pending visible rung's order, close each closed rung, and raise ``HeldOrderUnread`` for unread orders."""
+        """Book each new piece of every pending visible order of ``order_records``, close each closed one, and raise ``HeldOrderUnread`` for unread orders."""
         from .bot_container import (
             CLOSED_ORDER_STATUSES,
             HeldOrderUnread,
             order_status_text,
         )
 
+        from .stack_math import order_records
+
         pending_visible = [
             t
-            for t in self._stack_tranches
+            for rung in self._stack_tranches
+            for t in order_records(rung)
             if t.get("status") == "pending" and t.get("visible") and t.get("order_id")
         ]
         if not pending_visible or not hasattr(self.exchange, "get_open_orders"):
@@ -5652,6 +5662,163 @@ class ScrummingBot(
         self._phantoms_started = False
         await super().stop()
 
+    def _growth_room_units(self, price: float, units: float) -> float:
+        """The part of ``units`` a sale at ``price`` adds that ``growth_within_target`` leaves room for beside every resting sale."""
+        from .scrumming.sizing import growth_within_target
+
+        room = growth_within_target(
+            self._resting_sales(),
+            price,
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+        return max(0.0, min(units, room))
+
+    def _stack_growth(self, price: float) -> tuple[int, Optional[dict], float, str]:
+        """Close the ``LEFT_BY_KEY`` marks of the Stack Tranches a sale left standing, and answer how many stood, the lowest-priced one, the units of that sale's ``sale_surplus_usd`` at ``price`` it takes within ``_growth_room_units``, and why it takes none."""
+        from .scrumming.sizing import (
+            open_left_by,
+            sale_surplus_usd,
+            tranche_stands,
+            units_bought_after_fee,
+        )
+
+        order = self._settled_order_id()
+        left = [
+            (rung, held)
+            for rung in self._stack_tranches
+            if tranche_stands(rung) and (held := open_left_by(rung, order)) is not None
+        ]
+        if not left:
+            return 0, None, 0.0, ""
+        first = all(held.get("closed_by") is None for _rung, held in left)
+        for _rung, held in left:
+            held["closed_by"] = order
+        grown = min(
+            (rung for rung, _held in left),
+            key=lambda rung: as_finite_float(rung.get("price")) or 0.0,
+        )
+        fee = self._fold_fee_pct(price)
+        if not first:
+            return len(left), grown, 0.0, "this order already grew one"
+        if fee is None:
+            return len(left), grown, 0.0, "the buy fee cannot be read"
+        mark = left[0][1]
+        profit = sale_surplus_usd(mark.get("usd"), mark.get("units"), price, fee)
+        units = self._growth_room_units(
+            as_finite_float(grown.get("price")) or 0.0,
+            units_bought_after_fee(profit, price, fee),
+        )
+        why = (
+            "the profit is zero"
+            if profit <= 0.0
+            else "its fill would take the held units below the Target"
+        )
+        return len(left), grown, units, why
+
+    async def _join_stack_order(self, rung: dict, units: float) -> str:
+        """Sell ``units`` at ``rung``'s price through ``guarded_place_order`` and add the order to ``rung``'s ``joined_orders``; answer the outcome for the ``CYCLE SPAWNING PROTECTION`` line."""
+        import time as _clock
+
+        from .scrumming.sizing import (
+            CYCLE_PROFIT_UNITS_KEY,
+            EVENT_ID_KEY,
+            held_cycle_profit,
+        )
+        from .stack_math import JOINED_ORDERS_KEY, joined_orders
+
+        at = as_finite_float(rung.get("price")) or 0.0
+        kept = f"The one at ${at:.8f} keeps its open order and units"
+        order_type = (
+            OrderType.IOC_LIMIT
+            if bool(getattr(self, "_aggressive", False))
+            else OrderType.LIMIT
+        )
+        watch = self.exit_watch()
+        try:
+            floor = rung_floor_units(
+                await self._get_market_rules(self.config.symbol), at
+            )
+            if floor is not None and units < floor:
+                return (
+                    f"the {units:.8f} units that sale's profit buys sit under the "
+                    f"venue's minimum order of {floor:.8f}. {kept}"
+                )
+            placed = await self.guarded_place_order(
+                symbol=self.config.symbol,
+                side=OrderSide.SELL,
+                order_type=order_type,
+                amount=float(units),
+                price=at,
+                watch=watch,
+            )
+        except Exception as exc:
+            return (
+                f"the open order that joins the one at ${at:.8f} failed "
+                f"({type(exc).__name__}: {exc}). {kept}"
+            )
+        if placed is None:
+            return (
+                f"the open order that joins the one at ${at:.8f} was not sent: "
+                f"{watch.refusal or 'the venue returned no order'}. {kept}"
+            )
+        asked = self._order_asked_units(placed, float(units))
+        rung[JOINED_ORDERS_KEY] = [
+            *joined_orders(rung),
+            {
+                "index": rung.get("index"),
+                "price": at,
+                "size": asked,
+                "status": "pending",
+                "opened_ts": _clock.time(),
+                "origin": rung.get("origin"),
+                "order_id": getattr(placed, "id", None),
+                "order_type_placed": order_type.value,
+                "visible": True,
+                EVENT_ID_KEY: rung.get(EVENT_ID_KEY),
+            },
+        ]
+        rung[CYCLE_PROFIT_UNITS_KEY] = (
+            held_cycle_profit(rung, CYCLE_PROFIT_UNITS_KEY) + asked
+        )
+        return (
+            f"the one at ${at:.8f} grows by {asked:.8f} units in open order "
+            f"{getattr(placed, 'id', None)} joined to it, that sale's profit "
+            f"against this buy"
+        )
+
+    async def _grow_standing_stack(self, price: float) -> bool:
+        """Grow the Stack Tranche ``_stack_growth`` names by its units, in its own size, or by ``_join_stack_order`` where ``holds_live_order`` reads it; True where one stood."""
+        from .scrumming.sizing import CYCLE_PROFIT_UNITS_KEY, held_cycle_profit
+        from .stack_math import holds_live_order
+
+        standing, grown, units, why = self._stack_growth(price)
+        if grown is None:
+            return False
+        at = as_finite_float(grown.get("price")) or 0.0
+        if units > 0.0 and holds_live_order(grown):
+            why = await self._join_stack_order(grown, units)
+        elif units > 0.0:
+            grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
+            grown[CYCLE_PROFIT_UNITS_KEY] = (
+                held_cycle_profit(grown, CYCLE_PROFIT_UNITS_KEY) + units
+            )
+            why = (
+                f"the one at ${at:.8f} grows by {units:.8f} units, "
+                f"that sale's profit against this buy"
+            )
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CYCLE SPAWNING PROTECTION: this buy at ${float(price):.8f} opens no "
+                f"Stack Tranche, because a sale left {standing} Stack Tranche(s) "
+                f"unfilled or part filled; {why}."
+            ),
+        )
+        return True
+
     async def _spawn_stack_from_fold(
         self,
         fold_price: float,
@@ -5667,7 +5834,8 @@ class ScrummingBot(
         rung keeps ``fold_price`` as its floor reference, and ``_fold_piece_laddered``
         reads True only when this fill opened a ladder. A ``buy_ladder_refusal`` writes
         one ``FOLD STACK NOT OPENED`` line, and every other fill that opens none gets
-        its line from ``_open_fold_stack``.
+        its line from ``_open_fold_stack``. Where a sale left a Stack Tranche standing,
+        ``_grow_standing_stack`` grows it and no ladder opens.
 
         Returns:
             How many Stack tranches were created, 0 when none were.
@@ -5692,6 +5860,8 @@ class ScrummingBot(
                     f"path {path}) stands; no Stack tranches were opened above it."
                 ),
             )
+            return 0
+        if await self._grow_standing_stack(float(fold_price)):
             return 0
         try:
             opened = await self._open_fold_stack(

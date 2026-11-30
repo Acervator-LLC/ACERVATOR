@@ -283,9 +283,12 @@ class ExecutionEngineMixin:
     _manual_fire_pending: bool
     _mark_shadow_rows: Callable[..., int]
     _market_rules_cache: dict
+    _note_fold_left: Callable[..., None]
+    _note_sale_left: Callable[..., None]
     _order_asked_units: Callable[..., float]
     _pay_reached_tranches: Callable[..., tuple]
     _preview_fold_growth: Callable[..., Any]
+    _queue_sale_tranches: Callable[..., list]
     _quote_to_usd: float
     _reached_fold_plan: Callable[..., list[dict]]
     _read_resting_orders: Callable[..., Any]
@@ -1975,6 +1978,7 @@ class ExecutionEngineMixin:
         )
         _manual_wire_share = routed_share_pct(fill_usd, _manual_routed_total)
         fill_usd = max(0.0, fill_usd - _manual_routed_total)
+        self._note_sale_left(fill_amount, fill_usd)
 
         self._main_lots.sort(key=lambda l: l["initial_buy_price"], reverse=True)
         _manual_tranche_count_before = len(self._fold_tranches)
@@ -1990,7 +1994,9 @@ class ExecutionEngineMixin:
         )
         for _record in _manual_records:
             _record["operator_initiated"] = operator_initiated
-        self._fold_tranches.extend(_manual_records)
+        _manual_records = self._queue_sale_tranches(
+            _manual_records, fill_usd, fill_amount
+        )
         self._tranches_created_lifetime += len(_manual_records)
         new_tranches_count = len(_manual_records)
         if _manual_unqueued > 1e-12:
@@ -2285,7 +2291,7 @@ class ExecutionEngineMixin:
         naming them, whose credit the units take a share of where ``order_spent_credit``
         reads it spent. ``_queue_payment`` keeps the event ids paid, their units and the fee.
         """
-        from .sizing import record_event_ids
+        from .sizing import record_event_ids, scale_cycle_profit
 
         buy_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
         if not self._fold_tranches:
@@ -2337,6 +2343,7 @@ class ExecutionEngineMixin:
             t["units"] = t_units - take
             if t_units > 0:
                 t["usd"] = _credit + (_t_usd - _credit) * (t["units"] / t_units)
+                scale_cycle_profit(t, t["units"] / t_units)
                 if credit_spent:
                     scale_wire_credits(t, t["units"] / t_units)
             remaining -= take
@@ -2390,6 +2397,7 @@ class ExecutionEngineMixin:
         """
         payment = self._queue_payment
         self._queue_payment = NO_QUEUE_PAYMENT
+        self._note_fold_left(fill_amount, fill_price, payment.fee_pct)
         _growth_applied = self._apply_fold_target_growth(
             gain_usd,
             source=str(source or label),
@@ -2972,12 +2980,14 @@ class ExecutionEngineMixin:
                     ),
                 )
             return None
+        from ..stack_math import order_records
+
         _own_tranches = {
             str(t.get("order_id"))
-            for t in self._stack_tranches
-            if isinstance(t, dict)
-            and t.get("status") == "pending"
-            and t.get("order_id")
+            for rung in self._stack_tranches
+            if isinstance(rung, dict)
+            for t in order_records(rung)
+            if t.get("status") == "pending" and t.get("order_id")
         }
         try:
             _open_sells = [

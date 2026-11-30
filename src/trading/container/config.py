@@ -845,16 +845,18 @@ def _despawn_preview_stack(
 ) -> None:
     """Count the stack ledger into `report` by age against `cutoff`; removes nothing.
 
-    A pending tranche holding a live exchange order counts as
-    `stack_kept_live_order`, never as removable.
+    A tranche `holds_live_order` reads counts as `stack_kept_live_order`,
+    never as removable.
     """
+    from ..stack_math import holds_live_order
+
     for _t in stack:
         _age = despawn_age_seconds(_t, "opened_ts", now)
         if _age is None:
             report["ageless_kept"] += 1
         elif _age < cutoff:
             continue
-        elif _t.get("status") == "pending" and _t.get("order_id"):
+        elif holds_live_order(_t):
             report["stack_kept_live_order"] += 1
         else:
             report["stack_removed"] += 1

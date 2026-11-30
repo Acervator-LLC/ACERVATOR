@@ -2535,6 +2535,38 @@ def sales_past_target(
     return [sale for sale, units in zip(sales, admitted) if units < sale.units]
 
 
+def growth_within_target(
+    sales: Sequence[RestingSale],
+    price: float,
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> float:
+    """The most units a new sale at ``price`` may hold while ``sales_within_target`` admits it and every sale of ``sales`` it admits now, never below 0."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    room_units = math.inf
+    taken = 0.0
+    passed = False
+    for index in sorted(range(len(sales)), key=lambda one: sales[one].price):
+        sale = sales[index]
+        if not passed and sale.price > price:
+            room_units = units_above_target(
+                held_units - taken, target_usd, price, quote_to_usd
+            )
+            passed = True
+        if passed and admitted[index] > 0.0:
+            above = units_above_target(
+                held_units - taken, target_usd, sale.price, quote_to_usd
+            )
+            room_units = min(room_units, above - sale.units)
+        taken += admitted[index]
+    if not passed:
+        room_units = units_above_target(
+            held_units - taken, target_usd, price, quote_to_usd
+        )
+    return max(0.0, room_units)
+
+
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:
     """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
     from decimal import ROUND_CEILING
@@ -3182,10 +3214,96 @@ def tranche_wire_usd(record: dict) -> float:
     return total
 
 
+CYCLE_PROFIT_KEY = "cycle_profit_usd"
+"""The dollars of a Fold Tranche's ``usd`` that ``left_cycle_profit_usd`` of later sales added."""
+
+CYCLE_PROFIT_UNITS_KEY = "cycle_profit_units"
+"""The units of a Stack Tranche's ``size`` that a later buy's cycle profit added."""
+
+LEFT_BY_KEY = "left_by"
+"""The opposing trade that left a tranche unfilled or part filled: its ``order``, ``units``,
+``usd`` and ``fee_pct``, and ``closed_by``, the order that grew the tranche."""
+
+
+def held_cycle_profit(record: dict, key: str = CYCLE_PROFIT_KEY) -> float:
+    """``record``'s ``key`` as a finite figure above zero, else 0.0."""
+    held = as_finite_float(record.get(key, 0.0))
+    return held if held is not None and held > 0.0 else 0.0
+
+
+def scale_cycle_profit(record: dict, kept: float) -> None:
+    """Multiply ``record``'s ``CYCLE_PROFIT_KEY`` by ``kept``, the share of its ``usd`` it keeps."""
+    held = held_cycle_profit(record)
+    if held > 0.0:
+        record[CYCLE_PROFIT_KEY] = held * max(0.0, kept)
+
+
+def note_left_by(
+    record: dict, order: str, units: float, usd: float, fee_pct: Optional[float] = None
+) -> None:
+    """Write on ``record`` that the trade ``order`` of ``units`` for ``usd`` left it standing, adding to an open ``LEFT_BY_KEY`` of that ``order``."""
+    held = record.get(LEFT_BY_KEY)
+    if (
+        isinstance(held, dict)
+        and held.get("order") == order
+        and held.get("closed_by") is None
+    ):
+        held["units"] = (as_finite_float(held.get("units")) or 0.0) + float(units)
+        held["usd"] = (as_finite_float(held.get("usd")) or 0.0) + float(usd)
+        return
+    record[LEFT_BY_KEY] = {
+        "order": order,
+        "units": float(units),
+        "usd": float(usd),
+        "fee_pct": fee_pct,
+        "closed_by": None,
+    }
+
+
+def open_left_by(record: dict, order: str) -> Optional[dict]:
+    """``record``'s ``LEFT_BY_KEY`` that a trade of ``order`` grows from: one no order closed, or one ``order`` closed."""
+    held = record.get(LEFT_BY_KEY)
+    if not isinstance(held, dict):
+        return None
+    closed_by = held.get("closed_by")
+    if closed_by is None or (order and closed_by == order):
+        return held
+    return None
+
+
+def tranche_stands(record: dict) -> bool:
+    """True where an order of ``order_records`` of ``record`` has ``rung_open_units`` left and no ``CANCEL_SENT_KEY``."""
+    from ..stack_math import order_records, rung_open_units
+
+    return any(
+        rung_open_units(one) > 0.0 and not one.get(CANCEL_SENT_KEY)
+        for one in order_records(record)
+    )
+
+
+def left_by_price(left: dict) -> float:
+    """The price of the trade a ``LEFT_BY_KEY`` record names, its ``usd`` over its ``units``, 0.0 with no units."""
+    units = as_finite_float(left.get("units")) or 0.0
+    usd = as_finite_float(left.get("usd")) or 0.0
+    return usd / units if units > 0.0 else 0.0
+
+
+def left_cycle_profit_usd(proceeds_usd: float, sold_units: float, left: dict) -> float:
+    """``sale_surplus_usd`` of a sale of ``sold_units`` for ``proceeds_usd`` bought back at the price and fee of the fold ``left`` names."""
+    return sale_surplus_usd(
+        proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
+    )
+
+
 def tranche_sale_usd(record: dict) -> float:
-    """A fold tranche's ``usd`` less ``tranche_wire_usd``, the dollars its own
-    sale produced and the figure ``unproduced_fold_amount`` measures."""
-    return (as_finite_float(record.get("usd", 0.0)) or 0.0) - tranche_wire_usd(record)
+    """A fold tranche's ``usd`` less ``tranche_wire_usd`` and ``held_cycle_profit``,
+    the dollars its own sale produced and the figure ``unproduced_fold_amount`` measures.
+    """
+    return (
+        (as_finite_float(record.get("usd", 0.0)) or 0.0)
+        - tranche_wire_usd(record)
+        - held_cycle_profit(record)
+    )
 
 
 def held_wire_usd(record: dict) -> float:
@@ -3685,10 +3803,11 @@ def order_units_moved(
 
 
 def order_spent_credit(spent_usd: float, tranches: list) -> bool:
-    """True where ``spent_usd`` passes the ``tranche_sale_usd`` of ``tranches`` by half
-    their ``held_wire_usd`` or more, so the order bought with those credits too."""
+    """True where ``spent_usd`` passes the ``tranche_sale_usd`` and ``held_cycle_profit`` of
+    ``tranches`` by half their ``held_wire_usd`` or more, so the order bought with those credits too.
+    """
     credit = math.fsum(held_wire_usd(one) for one in tranches)
-    sale = math.fsum(tranche_sale_usd(one) for one in tranches)
+    sale = math.fsum(tranche_sale_usd(one) + held_cycle_profit(one) for one in tranches)
     return credit > 0.0 and spent_usd >= sale + credit / 2.0
 
 
@@ -3794,11 +3913,12 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
     ``within_merge_distance`` of each other in ``ref`` combines, with how many
     combined away and the USD moved.
 
-    A survivor keeps the lower ``ref``, sums ``usd`` and ``units``, takes the
-    units-weighted ``initial_buy_price`` and carries
-    ``combined_event_reference``, ``combined_wire_share`` and both records'
-    wire credits through ``merge_wire_credit_records``; an ``is_shadow`` record
-    neither combines nor takes one in."""
+    A survivor keeps the lower ``ref``, sums ``usd``, ``units`` and
+    ``held_cycle_profit``, takes the units-weighted ``initial_buy_price``, keeps a
+    ``LEFT_BY_KEY`` either record holds, and carries ``combined_event_reference``,
+    ``combined_wire_share`` and both records' wire credits through
+    ``merge_wire_credit_records``; an ``is_shadow`` record neither combines nor takes
+    one in."""
     from ..stack_math import within_merge_distance
 
     kept: list = []
@@ -3840,6 +3960,12 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
         target_ref = as_finite_float(target.get("ref", 0.0)) or 0.0
         wire_share = combined_wire_share(target, record)
         total_units = target_units + units
+        profit = held_cycle_profit(target) + held_cycle_profit(record)
+        if profit > 0.0:
+            target[CYCLE_PROFIT_KEY] = profit
+        left = target.get(LEFT_BY_KEY) or record.get(LEFT_BY_KEY)
+        if left:
+            target[LEFT_BY_KEY] = left
         target["usd"] = target_usd + usd
         target["units"] = total_units
         target["ref"] = min(target_ref, ref)
@@ -3944,9 +4070,8 @@ def plan_fold_consumption(
 
 def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
     """Take from each source tranche in ``plan`` what it says, the same share of
-    its wire credits through ``scale_wire_credits``, and answer the tranches
-    left, how many records left ``tranches``, and how many were drained to
-    nothing."""
+    its wire credits and ``held_cycle_profit``, and answer the tranches left, how
+    many records left ``tranches``, and how many were drained to nothing."""
     pre_remove = len(tranches)
     spent: set[int] = set()
     for src, took_usd, took_units in plan:
@@ -3955,6 +4080,7 @@ def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
         src["units"] = max(0.0, float(src.get("units", 0) or 0) - took_units)
         if held_usd > 0.0:
             scale_wire_credits(src, src["usd"] / held_usd)
+            scale_cycle_profit(src, src["usd"] / held_usd)
         if src["usd"] <= 1e-9 or src["units"] <= 1e-12:
             spent.add(id(src))
         else:
