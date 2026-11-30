@@ -26,6 +26,7 @@ from dataclasses import asdict, is_dataclass
 
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...trading import vote_boost as zone
+from ...trading import zone_phase as phases
 from ...trading.gate_chain import (
     ADXTrendSuppressionGate,
     BandPaceGate,
@@ -45,6 +46,22 @@ from ...trading.gate_chain import (
     ZoneTimingGate,
     ZScoreExtremityGate,
 )
+
+#: Each phase's short words for the row, then its full words, with the side, for the tooltip.
+TIMING_PHASE_WORDS = {
+    phases.PHASE_MOTD: (
+        "MOTD + BBEx",
+        "{side} MOTD + BBEx, the Minimum Opposing Trade Distance from the standing tranche",
+    ),
+    phases.PHASE_APPROACH: (
+        "Zone Approach",
+        "{side} Zone Approach, from the band's midline to the zone's edge",
+    ),
+    phases.PHASE_TRAVEL: (
+        "Zone Travel",
+        "{side} Zone Travel, from the zone's edge to the band",
+    ),
+}
 
 #: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing and of band pace.
 ZONE_GATE_WORDS = {
@@ -213,8 +230,15 @@ TIMING_NO_READING_STATE = "no reading"
 TIMING_NO_READING_TEXT = "no reading yet"
 TIMING_FONT_PX = HEADER_TEXT_FONT_PX
 TIMING_SPACING_PX = 4
-TIMING_BAR_WIDTH_PX = 48
+#: One phase bar's width, and the gap between two phase bars.
+TIMING_BAR_WIDTH_PX = 12
+TIMING_BAR_GAP_PX = 1
 TIMING_BAR_HEIGHT_PX = 8
+#: The digits a phase figure draws at ``TIMING_FONT_PX``; each digit past them draws one pixel smaller.
+TIMING_FIGURE_DIGITS = 2
+TIMING_PERCENT_FORMAT = "{percent}%"
+#: The most percent a phase reads before it is reached, so only a reached phase reads 100%.
+TIMING_UNREACHED_CEILING = 99
 TIMING_SIDE_TEXT = {zone.SCRUM_SIDE: "Scrum", zone.FOLD_SIDE: "Fold"}
 #: Each outside reason's short words for the row, then its full words for the tooltip.
 TIMING_OUTSIDE_TEXT = {
@@ -228,23 +252,29 @@ TIMING_OUTSIDE_TEXT = {
         "outside the zone, no zone test on the last read",
     ),
 }
-#: Each in-zone state's short words for the row, then its full words for the tooltip.
+#: Each in-zone state's short words after the phase, a hold by its gate's short name, then its full words for the tooltip.
 TIMING_STATE_FORMATS = {
-    zone.ZONE_WAITING: ("{side} waiting", "{side} waiting, the vote reads deeper"),
-    zone.ZONE_TRADE_NOW: ("{side} trade now", "{side} trade now"),
-    zone.ZONE_LATE_TURN: ("{side} late turn", "{side} late turn"),
-    zone.ZONE_HELD: ("{side} held by {hold}", "{side} held by {hold}"),
+    zone.ZONE_WAITING: ("waiting", "waiting, the vote reads deeper"),
+    zone.ZONE_TRADE_NOW: ("trade now", "trade now"),
+    zone.ZONE_LATE_TURN: ("late turn", "late turn"),
+    zone.ZONE_HELD: ("{hold}", "held by {hold}"),
 }
-TIMING_HELD_ALONE_FORMATS = ("{side} held", "{side} held")
-TIMING_GAP_FORMAT = "{gap:+.1%}"
+TIMING_HELD_ALONE_FORMATS = ("held", "held")
+TIMING_UNDER_INTERVAL_WORDS = (
+    "Interval",
+    "the Target Delta is under the interval",
+)
+TIMING_OUTCOME_FORMAT = "{phase}, {outcome}"
+TIMING_BAR_SUMMARY_FORMAT = "{phase} {percent}%"
+TIMING_BAR_SUMMARY_JOIN = ", "
+TIMING_SUMMARY_END = "."
 TIMING_TOOLTIP_FORMAT = (
     "Line {line:.4f} x{scale:.2f}, boost {boost:.4f}: bar {bar:.4f}. "
     "Vote {direction} {confidence:.4f}, gap {gap:.4f}."
 )
 TIMING_NO_VOTE_TEXT = "NONE"
 TIMING_OUTSIDE_TOOLTIP = (
-    "No zone visit on this read; the row fills inside BB Tolerance "
-    "on the Target Delta's side."
+    "No phase on this read: it held no band or no Target Delta side."
 )
 TIMING_NO_READING_TOOLTIP = "No zone reading for this bot yet."
 
@@ -269,29 +299,46 @@ HOLD_WORDS = {
 }
 
 
+def timing_outcome(held: dict) -> Optional[tuple[str, str]]:
+    """What the read ``held`` did after its phase: an in-zone state's short and full words, the interval's, or None."""
+    state = str(held.get("state", TIMING_NO_READING_STATE))
+    if state in TIMING_STATE_FORMATS:
+        hold = str(held.get("hold", EMPTY_TEXT))
+        formats = TIMING_STATE_FORMATS[state]
+        if state == zone.ZONE_HELD and not hold:
+            formats = TIMING_HELD_ALONE_FORMATS
+        short, full = HOLD_WORDS.get(hold, (hold, hold))
+        return formats[0].format(hold=short), formats[1].format(hold=full)
+    if str(held.get("reason", EMPTY_TEXT)) == zone.ZONE_UNDER_INTERVAL:
+        return TIMING_UNDER_INTERVAL_WORDS
+    return None
+
+
 def timing_words(held: dict) -> tuple[str, str]:
-    """The short words the row draws for ``held``, a zone state's fields, and the full words its tooltip gives."""
+    """The short words the row draws for ``held``, a zone state's fields with its ``phase``, and the full words its tooltip gives."""
     if not held:
         return TIMING_NO_READING_TEXT, TIMING_NO_READING_TEXT
-    state = str(held.get("state", TIMING_NO_READING_STATE))
-    if state not in TIMING_STATE_FORMATS:
+    phase = phases.state_figures(held.get("phase"))
+    name = str(phase.get("phase", EMPTY_TEXT))
+    if name not in TIMING_PHASE_WORDS:
         reason = str(held.get("reason", zone.ZONE_NOT_READ))
         return TIMING_OUTSIDE_TEXT.get(reason, (reason, reason))
-    side = str(held.get("side", EMPTY_TEXT))
+    side = str(phase.get("side", EMPTY_TEXT))
     named = TIMING_SIDE_TEXT.get(side, side)
-    hold = str(held.get("hold", EMPTY_TEXT))
-    formats = TIMING_STATE_FORMATS[state]
-    if state == zone.ZONE_HELD and not hold:
-        formats = TIMING_HELD_ALONE_FORMATS
-    short, full = HOLD_WORDS.get(hold, (hold, hold))
+    short_words, full_words = TIMING_PHASE_WORDS[name]
+    short = short_words.format(side=named)
+    full = full_words.format(side=named)
+    outcome = timing_outcome(held)
+    if outcome is None:
+        return short, full
     return (
-        formats[0].format(side=named, hold=short),
-        formats[1].format(side=named, hold=full),
+        TIMING_OUTCOME_FORMAT.format(phase=short, outcome=outcome[0]),
+        TIMING_OUTCOME_FORMAT.format(phase=full, outcome=outcome[1]),
     )
 
 
-def timing_reading(bot_id: Any, state: Any) -> Optional[dict]:
-    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id``; None with no state."""
+def timing_reading(bot_id: Any, state: Any, phase: Any = None) -> Optional[dict]:
+    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id`` and ``phase``, else ``state_zone_phase`` of it; None with no state."""
     if is_dataclass(state) and not isinstance(state, type):
         fields = asdict(state)
     elif isinstance(state, dict):
@@ -299,19 +346,62 @@ def timing_reading(bot_id: Any, state: Any) -> Optional[dict]:
     else:
         return None
     fields["bot_id"] = str(bot_id or EMPTY_TEXT)
+    found = phases.state_zone_phase(state) if phase is None else phase
+    fields["phase"] = phases.state_figures(found)
     return fields
 
 
-def timing_fraction(gap: Any, bar: Any) -> float:
-    """``gap`` as a share of the headroom over ``bar``, 0 to 1; 0.0 with no headroom."""
-    read_gap = as_finite_float(gap)
-    read_bar = as_finite_float(bar)
-    if read_gap is None or read_bar is None:
-        return REFUSED_READING
-    headroom = 1.0 - read_bar
-    if headroom <= 0.0:
-        return REFUSED_READING
-    return _clamped(read_gap / headroom)
+def timing_percent(bar: dict) -> int:
+    """``bar``'s share as a whole percent: 100 once ``reached``, else floored and at most ``TIMING_UNREACHED_CEILING``."""
+    if bar.get("reached") is True:
+        return int(PERCENT_SCALE)
+    share = as_finite_float(bar.get("share"))
+    held = REFUSED_READING if share is None else _clamped(share)
+    return min(TIMING_UNREACHED_CEILING, int(held * PERCENT_SCALE))
+
+
+def timing_bar_color(name: str, reached: bool, state: str) -> str:
+    """One phase bar's colour: MOTD + BBEx red until ``reached`` and green after, Zone Approach grey, Zone Travel by ``state``."""
+    if name == phases.PHASE_MOTD:
+        return BULLISH_TEXT_COLOR if reached else BEARISH_TEXT_COLOR
+    if name == phases.PHASE_APPROACH:
+        return NEUTRAL_TEXT_COLOR
+    return {
+        zone.ZONE_WAITING: WARNING_TEXT_COLOR,
+        zone.ZONE_TRADE_NOW: BULLISH_TEXT_COLOR,
+        zone.ZONE_LATE_TURN: BULLISH_TEXT_COLOR,
+        zone.ZONE_HELD: BEARISH_TEXT_COLOR,
+    }.get(state, NEUTRAL_TEXT_COLOR)
+
+
+def timing_bars(phase: dict, state: str) -> list:
+    """Each bar ``phase`` shows: its name, its percent, whether it is reached, its fill and its colour."""
+    shown: list = []
+    for bar in phase.get("bars") or []:
+        read = phases.state_figures(bar)
+        name = str(read.get("phase", EMPTY_TEXT))
+        percent = timing_percent(read)
+        reached = read.get("reached") is True
+        shown.append(
+            {
+                "phase": name,
+                "percent": percent,
+                "reached": reached,
+                "fill_px": int(round(percent / PERCENT_SCALE * TIMING_BAR_WIDTH_PX)),
+                "fill_percent": percent,
+                "color": timing_bar_color(name, reached, state),
+                "accessible_name": TIMING_BAR_SUMMARY_FORMAT.format(
+                    phase=name, percent=percent
+                ),
+            }
+        )
+    return shown
+
+
+def timing_figure_font_px(figure_text: str) -> int:
+    """The pixel size ``figure_text`` draws at: ``TIMING_FONT_PX``, less one for each digit past ``TIMING_FIGURE_DIGITS``."""
+    digits = sum(1 for one in figure_text if one.isdigit())
+    return TIMING_FONT_PX - max(0, digits - TIMING_FIGURE_DIGITS)
 
 
 def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
@@ -321,60 +411,61 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
     if not chosen or str(held.get("bot_id", EMPTY_TEXT)) != chosen:
         held = {}
     state = str(held.get("state", TIMING_NO_READING_STATE))
-    side = str(held.get("side", EMPTY_TEXT))
+    phase = phases.state_figures(held.get("phase"))
+    name = str(phase.get("phase", EMPTY_TEXT))
     read = {
-        name: as_finite_float(held.get(name))
-        for name in ("confidence", "bar", "line", "boost", "gap")
+        field: as_finite_float(held.get(field))
+        for field in ("confidence", "bar", "line", "boost", "gap")
     }
     figures = {
-        name: REFUSED_READING if value is None else value
-        for name, value in read.items()
+        field: REFUSED_READING if value is None else value
+        for field, value in read.items()
     }
     hold = str(held.get("hold", EMPTY_TEXT))
     words, full = timing_words(held)
+    bars = timing_bars(phase, state)
+    current = next((bar for bar in bars if bar["phase"] == name), None)
+    figure_text = EMPTY_TEXT
     said = TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=full)
     if not held:
         tooltip = fitted(said, " " + TIMING_NO_READING_TOOLTIP)
-        gap_text = EMPTY_TEXT
-    elif state in TIMING_STATE_FORMATS:
-        figures_text = TIMING_TOOLTIP_FORMAT.format(
-            scale=1.0 + figures["boost"],
-            direction=str(held.get("direction") or TIMING_NO_VOTE_TEXT),
-            **figures,
-        )
-        tooltip = fitted(said, " " + figures_text)
-        gap_text = TIMING_GAP_FORMAT.format(gap=figures["gap"])
-    else:
+    elif current is None:
         tooltip = fitted(said, " " + TIMING_OUTSIDE_TOOLTIP)
-        gap_text = EMPTY_TEXT
-    fraction = timing_fraction(figures["gap"], figures["bar"]) if held else 0.0
-    color = {
-        zone.ZONE_WAITING: WARNING_TEXT_COLOR,
-        zone.ZONE_TRADE_NOW: BULLISH_TEXT_COLOR,
-        zone.ZONE_LATE_TURN: BULLISH_TEXT_COLOR,
-        zone.ZONE_HELD: BEARISH_TEXT_COLOR,
-    }.get(state, NEUTRAL_TEXT_COLOR)
+    else:
+        figure_text = TIMING_PERCENT_FORMAT.format(percent=current["percent"])
+        summary = TIMING_BAR_SUMMARY_JOIN.join(bar["accessible_name"] for bar in bars)
+        details = [" " + summary + TIMING_SUMMARY_END]
+        if state in TIMING_STATE_FORMATS:
+            details.append(
+                " "
+                + TIMING_TOOLTIP_FORMAT.format(
+                    scale=1.0 + figures["boost"],
+                    direction=str(held.get("direction") or TIMING_NO_VOTE_TEXT),
+                    **figures,
+                )
+            )
+        tooltip = fitted(said, *details)
     return {
         "kind": TIMING_KIND,
         "accessible_name": TIMING_ACCESSIBLE_NAME,
         "bot_id": str(held.get("bot_id", EMPTY_TEXT)),
         "state": state,
-        "side": side,
+        "side": str(phase.get("side") or held.get("side", EMPTY_TEXT)),
         "hold": hold,
+        "phase": name,
         "text": words,
         "full_text": full,
-        "gap_text": gap_text,
+        "figure_text": figure_text,
+        "figure_font_px": timing_figure_font_px(figure_text),
         "tooltip": tooltip,
-        "fraction": fraction,
-        "fill_px": int(round(fraction * TIMING_BAR_WIDTH_PX)),
-        "fill_percent": round(fraction * PERCENT_SCALE, 2),
+        "bars": bars,
         "figures": figures,
         "font_px": TIMING_FONT_PX,
         "spacing_px": TIMING_SPACING_PX,
         "bar_width_px": TIMING_BAR_WIDTH_PX,
+        "bar_gap_px": TIMING_BAR_GAP_PX,
         "bar_height_px": TIMING_BAR_HEIGHT_PX,
-        "text_color": color,
-        "bar_color": color,
+        "text_color": NEUTRAL_TEXT_COLOR if current is None else current["color"],
         "track_color": _hex(BARS_BASELINE_RGB),
     }
 

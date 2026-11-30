@@ -267,7 +267,7 @@ def zone_visit(
 
 @dataclass(frozen=True)
 class ZoneRead:
-    """``read_zone``'s answer: each side's zone flag and ``zone_timing``, the panel band and the vote's line."""
+    """``read_zone``'s answer: each side's zone flag and ``zone_timing``, the panel band, the vote's line, ``delta`` and ``tolerance_pct``."""
 
     upper: bool
     lower: bool
@@ -275,6 +275,8 @@ class ZoneRead:
     fold: ZoneTiming
     band: PanelBand | None
     line: float
+    delta: float = 0.0
+    tolerance_pct: float = 0.0
 
     @property
     def scrum_deeper(self) -> bool:
@@ -340,6 +342,8 @@ def read_zone(
         fold=timing(FOLD_SIDE),
         band=band,
         line=line,
+        delta=float(delta),
+        tolerance_pct=float(tolerance_pct),
     )
 
 
@@ -356,7 +360,7 @@ ZONE_UNDER_INTERVAL: str = "under the interval"
 
 @dataclass(frozen=True)
 class ZoneState:
-    """``zone_state``'s answer: the state, its reason or side, the vote, the bar, the line, the boost, the gap and the holding gate."""
+    """``zone_state``'s answer: the state, its reason or side, the vote, the gap, the holding gate, and ``zone_figures`` of the read."""
 
     state: str = ZONE_OUTSIDE
     reason: str = ZONE_NOT_READ
@@ -368,6 +372,25 @@ class ZoneState:
     boost: float = 0.0
     gap: float = 0.0
     hold: str = ""
+    delta: float = 0.0
+    price: float = 0.0
+    upper: float = 0.0
+    lower: float = 0.0
+    tolerance_pct: float = 0.0
+    in_zone: bool = False
+
+
+def zone_figures(zone: ZoneRead) -> dict[str, Any]:
+    """The ``delta``, the panel band's ``close``, ``upper`` and ``lower``, ``tolerance_pct`` and the zone test ``zone`` read."""
+    band = zone.band
+    return {
+        "delta": float(zone.delta),
+        "price": band.close if band is not None else 0.0,
+        "upper": band.upper if band is not None else 0.0,
+        "lower": band.lower if band is not None else 0.0,
+        "tolerance_pct": float(zone.tolerance_pct),
+        "in_zone": bool(zone.upper or zone.lower),
+    }
 
 
 def zone_state(
@@ -381,6 +404,7 @@ def zone_state(
     """One read's ``ZoneState`` from ``zone``, its side's timing vote, ``late_side`` and each chain's ``(should_fire, blocked gate names)``."""
     from .gate_chain import ZoneTimingGate
 
+    figures = zone_figures(zone)
     if late_side in DEEPER_WAY:
         side = late_side
     elif zone.upper:
@@ -388,7 +412,7 @@ def zone_state(
     elif zone.lower:
         side = FOLD_SIDE
     else:
-        return ZoneState(reason=ZONE_OFF_SIDE, line=zone.line)
+        return ZoneState(reason=ZONE_OFF_SIDE, line=zone.line, **figures)
     timing = zone.scrum if side == SCRUM_SIDE else zone.fold
     read = ZoneState(
         reason=ZONE_UNDER_INTERVAL,
@@ -398,6 +422,7 @@ def zone_state(
         bar=timing.bar,
         line=zone.line,
         boost=timing.boost.share,
+        **figures,
     )
     if not past_interval:
         return read

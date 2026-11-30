@@ -1259,9 +1259,9 @@ if _HAS_QT:
         def selected_bot_id(self) -> str:
             return self._selected_bot_id
 
-        def show_timing(self, bot_id: str, state) -> dict:
-            """Hold ``state``, the zone state ``bot_id``'s tick stored, and draw the Timing row for the selected bot."""
-            self._timing = ivp.timing_reading(bot_id, state)
+        def show_timing(self, bot_id: str, state, phase=None) -> dict:
+            """Hold ``state``, the zone state ``bot_id``'s tick stored, with its ``phase``, and draw the Timing row for the selected bot."""
+            self._timing = ivp.timing_reading(bot_id, state, phase)
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:
