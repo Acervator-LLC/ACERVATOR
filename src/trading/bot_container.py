@@ -534,6 +534,10 @@ class BotContainer:
         """How many orders ``_order_first_fills`` holds whose first fill is at or after ``start_s``."""
         return sum(1 for at in self._order_first_fills().values() if at >= start_s)
 
+    def cycle_spans(self) -> tuple:
+        """Each scrum and buy cycle this bot closed; a bot that runs no exchange walk pairs none."""
+        return ()
+
     def _write_clock_figures(
         self, fill: SettledFill, order_id: str, filled: float, rests: bool
     ) -> None:

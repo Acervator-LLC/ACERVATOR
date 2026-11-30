@@ -9,10 +9,11 @@ the bar for waiting by Max Cartridge Size, BB Proximity and the Landing Strip; `
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from .indicators import adx, macd, stochastic_rsi, vortex
 from .indicators.bb_proximity import PanelBand
 from .indicators.types import Signal, SignalDirection
 
@@ -24,6 +25,20 @@ DEEPER_WAY: dict[str, SignalDirection] = {
     FOLD_SIDE: SignalDirection.BEARISH,
 }
 """The vote direction that carries price deeper into each side's zone."""
+
+TURN_WAY: dict[str, SignalDirection] = {
+    SCRUM_SIDE: SignalDirection.BEARISH,
+    FOLD_SIDE: SignalDirection.BULLISH,
+}
+"""The vote direction of price turning back out of each side's zone."""
+
+REVERSAL_READINGS: dict[str, Callable[[Mapping[str, Any], bool], bool]] = {
+    "vortex": vortex.reversal_reading,
+    "macd": macd.reversal_reading,
+    "stochastic_rsi": stochastic_rsi.reversal_reading,
+    "adx": adx.reversal_reading,
+}
+"""Each indicator's own early reversal reading of its details, at the lower band when its flag is True."""
 
 ZONE_DEEPER: str = "deeper"
 ZONE_SLIPPING: str = "slipping"
@@ -67,11 +82,13 @@ class SideBoost:
 
 @dataclass(frozen=True)
 class ZoneTiming:
-    """``zone_timing``'s answer: ``ZONE_DEEPER`` or ``ZONE_SLIPPING``, the bar the vote met, and the boost."""
+    """``zone_timing``'s answer: ``ZONE_DEEPER`` or ``ZONE_SLIPPING``, the bar, the boost, and the vote it read."""
 
     reading: str
     bar: float
     boost: SideBoost
+    direction: Optional[SignalDirection] = None
+    confidence: float = 0.0
 
 
 def _share_of(pct: Any) -> float:
@@ -203,9 +220,30 @@ def zone_timing(
     """``ZONE_DEEPER`` while the vote points ``DEEPER_WAY[side]`` at ``line`` times one plus ``boost.share`` or more, else ``ZONE_SLIPPING``."""
     bar = line * (1.0 + boost.share)
     finite = math.isfinite(confidence) and math.isfinite(bar)
-    if finite and direction == DEEPER_WAY[side] and confidence >= bar:
-        return ZoneTiming(reading=ZONE_DEEPER, bar=bar, boost=boost)
-    return ZoneTiming(reading=ZONE_SLIPPING, bar=bar, boost=boost)
+    deeper = finite and direction == DEEPER_WAY[side] and confidence >= bar
+    return ZoneTiming(
+        reading=ZONE_DEEPER if deeper else ZONE_SLIPPING,
+        bar=bar,
+        boost=boost,
+        direction=direction,
+        confidence=confidence,
+    )
+
+
+def radar_signals(signals: Sequence[Signal], side: str) -> list[Signal]:
+    """``signals``, each voting ``DEEPER_WAY[side]`` whose ``REVERSAL_READINGS`` entry reads a reversal turned to ``TURN_WAY[side]``."""
+    at_low = side == FOLD_SIDE
+    read: list[Signal] = []
+    for signal in signals:
+        reading = REVERSAL_READINGS.get(signal.indicator)
+        turns = (
+            reading is not None
+            and not signal.abstained
+            and signal.direction == DEEPER_WAY[side]
+            and reading(signal.details or {}, at_low)
+        )
+        read.append(replace(signal, direction=TURN_WAY[side]) if turns else signal)
+    return read
 
 
 def zone_visit(
@@ -263,10 +301,10 @@ def read_zone(
     cartridge: float = 0.0,
     bullseye: bool = True,
 ) -> ZoneRead:
-    """The BB Tolerance zone off ``panel_band`` of ``signals``, and ``zone_timing`` of each side at the vote's line."""
+    """The BB Tolerance zone off ``panel_band``, and each side's ``zone_timing`` of ``radar_signals``, at ``direction`` where none turns."""
     from .indicators.bb_proximity import band_zone, panel_band
     from .indicators.landing_strip import tapering_run
-    from .ta_engine import three_indicator_floor
+    from .ta_engine import collate, three_indicator_floor
 
     band = panel_band(signals)
     upper, lower = band_zone(band, delta, tolerance_pct)
@@ -277,9 +315,10 @@ def read_zone(
     low = float(held[-1].low) if held else 0.0
 
     def timing(side: str) -> ZoneTiming:
+        radar = radar_signals(signals, side)
         boost = zone_side_boost(
             side,
-            signals,
+            radar,
             band=band,
             tolerance_pct=tolerance_pct,
             bullseye=bullseye,
@@ -290,7 +329,12 @@ def read_zone(
             taper_minimum=taper_minimum,
             figures=figures,
         )
-        return zone_timing(side, direction, confidence, line, boost)
+        if all(read is one for read, one in zip(radar, signals)):
+            return zone_timing(side, direction, confidence, line, boost)
+        tally = collate(radar)
+        return zone_timing(
+            side, tally.consensus_direction, tally.consensus_confidence, line, boost
+        )
 
     return ZoneRead(
         upper=upper,
@@ -331,15 +375,13 @@ class ZoneState:
 
 def zone_state(
     zone: ZoneRead,
-    direction: Optional[SignalDirection],
-    confidence: float,
     *,
     past_interval: bool,
     late_side: str,
     scrum: tuple[bool, Sequence[str]],
     fold: tuple[bool, Sequence[str]],
 ) -> ZoneState:
-    """One read's ``ZoneState`` from ``zone``, the vote, ``late_side`` and each chain's ``(should_fire, blocked gate names)``."""
+    """One read's ``ZoneState`` from ``zone``, its side's timing vote, ``late_side`` and each chain's ``(should_fire, blocked gate names)``."""
     from .gate_chain import ZoneTimingGate
 
     if late_side in DEEPER_WAY:
@@ -354,8 +396,8 @@ def zone_state(
     read = ZoneState(
         reason=ZONE_UNDER_INTERVAL,
         side=side,
-        direction=direction.name if direction is not None else "",
-        confidence=float(confidence),
+        direction=timing.direction.name if timing.direction is not None else "",
+        confidence=float(timing.confidence),
         bar=timing.bar,
         line=zone.line,
         boost=timing.boost.share,
@@ -379,3 +421,17 @@ def zone_state(
     return replace(
         read, state=ZONE_HELD, reason="", gap=gap, hold=named[0] if named else ""
     )
+
+
+#: The header row's ZONE count each ``ZoneState.state`` falls in; a trade that fires counts as trading now.
+ZONE_COUNTS: dict[str, str] = {
+    ZONE_TRADE_NOW: ZONE_TRADE_NOW,
+    ZONE_LATE_TURN: ZONE_TRADE_NOW,
+    ZONE_WAITING: ZONE_WAITING,
+    ZONE_HELD: ZONE_WAITING,
+}
+
+
+def zone_count(state: Any) -> str:
+    """The ``ZONE_COUNTS`` entry of ``state.state``, else ``ZONE_OUTSIDE``; None reads as ``ZoneState()`` does."""
+    return ZONE_COUNTS.get(str(getattr(state, "state", ZONE_OUTSIDE)), ZONE_OUTSIDE)

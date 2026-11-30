@@ -3721,13 +3721,14 @@ class ScrummingBot(
                     if _timing.reading == ZONE_DEEPER
                     else "the bot re-zeroes the Target Delta now"
                 )
+                _read_way = _timing.direction.name if _timing.direction else "NONE"
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
                         f"ZONE TIMING [{_side_word}]: price reads {_timing.reading}; "
-                        f"vote {eff_direction.name if eff_direction else 'NONE'} "
-                        f"{eff_confidence:.4f} against {_timing.bar:.4f}, the line "
+                        f"vote {_read_way} "
+                        f"{_timing.confidence:.4f} against {_timing.bar:.4f}, the line "
                         f"{_zone_floor:.4f} x{1.0 + _timing.boost.share:.2f}; "
                         f"cartridge {_scales.cartridge:.2f} of full, proximity "
                         f"{_scales.proximity:.2f}, {_scales.taper_steps} tapering "
@@ -3981,26 +3982,7 @@ class ScrummingBot(
                     _sfx_exc,
                 )
 
-        _stack_spent = 0
         if _scrum_chain_result.should_fire:
-            _stack_spent = await self._spend_activated_stack_tranches(
-                current_price=float(ticker.last),
-                summary=summary,
-                watch=self.order_watch(ticker),
-            )
-
-        if _stack_spent > 0:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"SCRUM SERVED BY STACK: {_stack_spent} activated "
-                    f"tranche(s) spent under this tick's authorised "
-                    f"gate-chain decision. No fresh SCRUM sell this "
-                    f"tick -- the tranches carry this Target Delta."
-                ),
-            )
-        elif _scrum_chain_result.should_fire:
             await self._tick_execute_scrum(
                 ticker,
                 summary,
@@ -4174,8 +4156,6 @@ class ScrummingBot(
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
         self._zone_state = _zone_rule.zone_state(
             _zone,
-            eff_direction,
-            eff_confidence,
             past_interval=not below_interval,
             late_side=_late_side,
             scrum=(
@@ -4255,8 +4235,8 @@ class ScrummingBot(
         if _fold_chain_result.should_fire:
             if await self._first_buy_clears(
                 ticker, symbol, current_value, _cartridge_pct
-            ) and await self._tick_execute_fold(
-                ticker, summary, delta, _distance, bb_result, _fold_chain_result
+            ) and await self._tick_fold_target_delta(
+                ticker, summary, delta, _distance, _fold_chain_result
             ):
                 return
 

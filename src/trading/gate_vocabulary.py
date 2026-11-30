@@ -267,6 +267,12 @@ FIRST_BUY_CLAIMS_UNREAD = "initial-entry(claims-unread)"
 FIRST_BUY_OVER_ALLOCATION = "initial-entry(over-allocation)"
 FIRST_BUY_WALLET_SHORT = "initial-entry(wallet-short)"
 
+#: The fold blockers ``TickPhaseMixin._tick_fold_target_delta`` records when the armed fold chain sends no order.
+FOLD_UNDER_INTERVAL = "below_interval(fold)"
+FOLD_NO_DEFICIT = "fold-no-deficit"
+FOLD_AT_CEILING = "position-ceiling(fold-taper)"
+FOLD_BUY_REFUSED = "fold-buy-refused"
+
 #: The words a bot's row and its Detail window name each first-buy hold by.
 FIRST_BUY_HOLD_WORDS: dict[str, str] = {
     FIRST_BUY_NO_PRICE: "the ticker holds no price",

@@ -364,6 +364,52 @@ class TradeClassifier:
         return cycles
 
 
+#: Milliseconds in one second, the unit ``MappedTrade.timestamp_ms`` counts in.
+MS_PER_S = 1000
+
+
+def fill_cycles(fills: list[tuple[float, str]]) -> list[CycleSummary]:
+    """``TradeClassifier.pair_cycles`` over ``fills``, each a (unix seconds, side) pair ``classify`` reads as a trade."""
+    raw = [
+        {
+            "id": str(at),
+            "timestamp": round(float(when) * MS_PER_S),
+            "side": str(side),
+            "amount": 0.0,
+            "price": 0.0,
+        }
+        for at, (when, side) in enumerate(fills)
+    ]
+    return TradeClassifier.pair_cycles(TradeClassifier.classify(raw, ""))
+
+
+def cycle_spans(fills: list[tuple[float, str]]) -> tuple[tuple[int, int], ...]:
+    """Each ``fill_cycles`` cycle as (its buy's ``timestamp_ms``, the milliseconds from its scrum to that buy)."""
+    return tuple(
+        (
+            cycle.fold.timestamp_ms,
+            max(cycle.fold.timestamp_ms - cycle.scrum.timestamp_ms, 0),
+        )
+        for cycle in fill_cycles(fills)
+    )
+
+
+def cycle_figures(
+    spans: list[tuple[int, int]], day_start_s: float
+) -> tuple[int, int, Optional[float]]:
+    """The ``spans`` closed at or after ``day_start_s``, every span, and their mean seconds, None with none."""
+    start_ms = float(day_start_s) * MS_PER_S
+    today = len([closed_ms for closed_ms, _span_ms in spans if closed_ms >= start_ms])
+    total = len(spans)
+    if not total:
+        return today, total, None
+    return (
+        today,
+        total,
+        sum(span_ms for _closed_ms, span_ms in spans) / total / MS_PER_S,
+    )
+
+
 class TradeHistorian:
     """Fetches and analyses trade history for one symbol at a time.
 

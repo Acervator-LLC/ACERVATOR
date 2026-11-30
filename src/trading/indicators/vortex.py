@@ -6,6 +6,9 @@ period; ``lines`` and ``compute`` each divide those totals.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from .types import (
     PERCENT_PER_RATIO_UNIT,
     SignalDirection,
@@ -35,6 +38,11 @@ VX_CEILING = VX_CEILING_PCT / PERCENT_PER_RATIO_UNIT
 
 
 VX_FLOOR = VX_FLOOR_PCT / PERCENT_PER_RATIO_UNIT
+
+
+def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
+    """True where ``details`` holds VI- at ``VX_CEILING`` for ``at_low``, else VI+ there."""
+    return bool(details.get("vim_at_ceiling" if at_low else "vip_at_ceiling", False))
 
 
 class VortexIndicator:
