@@ -46,8 +46,19 @@ COUNT_FORMAT = "str"
 TIMER_FORMAT = "timer"
 
 
+def duration_text(seconds: Any) -> str:
+    """Whole hours, minutes and seconds of ``seconds``, or ``EMPTY_TEXT`` for a figure ``as_finite_float`` refuses."""
+    held = as_finite_float(seconds)
+    if held is None:
+        return EMPTY_TEXT
+    elapsed = max(int(held), 0)
+    hours, within = divmod(elapsed, SECONDS_PER_MINUTE * MINUTES_PER_HOUR)
+    minutes, whole_s = divmod(within, SECONDS_PER_MINUTE)
+    return f"{hours}:{minutes:02d}:{whole_s:02d}"
+
+
 def timer_text(last_s: Any, now_s: Any = None) -> str:
-    """Whole hours, minutes and seconds from ``last_s`` to ``now_s``, or ``EMPTY_TEXT`` with no fill on record.
+    """``duration_text`` from ``last_s`` to ``now_s``, or ``EMPTY_TEXT`` with no fill on record.
 
     A ``now_s`` of None reads ``time.time``.
     """
@@ -55,10 +66,7 @@ def timer_text(last_s: Any, now_s: Any = None) -> str:
     if held is None or held <= 0:
         return EMPTY_TEXT
     now = time.time() if now_s is None else float(now_s)
-    elapsed = max(int(now - held), 0)
-    hours, within = divmod(elapsed, SECONDS_PER_MINUTE * MINUTES_PER_HOUR)
-    minutes, seconds = divmod(within, SECONDS_PER_MINUTE)
-    return f"{hours}:{minutes:02d}:{seconds:02d}"
+    return duration_text(now - held)
 
 
 def timer_skin(sector: Any) -> str:
@@ -473,6 +481,34 @@ TIMER_TOOLTIP = (
     "It flashes in the colour of that fill's Market Sector."
 )
 
+ZONE_TRADE_NOW_TOOLTIP = (
+    "Running bots whose trade fires on their last read inside the BB Tolerance "
+    "zone, a late turn among them."
+)
+ZONE_WAITING_TOOLTIP = (
+    "Running bots in the BB Tolerance zone that did not trade: the vote reads "
+    "deeper, or a gate holds them."
+)
+ZONE_OUTSIDE_TOOLTIP = (
+    "Running bots outside the BB Tolerance zone on their last read, or not "
+    "read yet."
+)
+CYCLES_TODAY_TOOLTIP = (
+    "Cycles closed since 00:00 on this computer's clock, in its own time zone: "
+    "a scrum, then the buy after it."
+)
+CYCLES_TOOLTIP = (
+    "Cycles closed this year for every bot: a scrum, then the buy after it, "
+    "from the exchange's trade history."
+)
+CYCLE_TIME_TOOLTIP = (
+    "Mean time from a cycle's scrum to the buy that closes it, over every "
+    "cycle this year."
+)
+
+#: The format a ``COUNTER_CARDS`` entry names to draw ``duration_text`` of its figure.
+DURATION_FORMAT = "duration"
+
 #: The ``COUNTER_CARDS`` key of the Trading Timer line, which ``timer_cell`` draws each tick.
 TIMER_KEY = "trading_timer"
 BOTS_TOOLTIP = "Bots currently in RUNNING state (actively trading)."
@@ -522,6 +558,72 @@ COUNTER_CARDS = (
         "cursor": "arrow",
         "source_key": "total_accrued_usd",
         "format": MONEY_FORMAT,
+    },
+    {
+        "key": "zone_trade_now",
+        "label": "TRADE NOW",
+        "initial_text": "0",
+        "tooltip": ZONE_TRADE_NOW_TOOLTIP,
+        "field_id": "counter.zone",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "bots_trade_now",
+        "format": COUNT_FORMAT,
+    },
+    {
+        "key": "zone_waiting",
+        "label": "WAITING",
+        "initial_text": "0",
+        "tooltip": ZONE_WAITING_TOOLTIP,
+        "field_id": "counter.zone",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "bots_waiting",
+        "format": COUNT_FORMAT,
+    },
+    {
+        "key": "zone_outside",
+        "label": "OUTSIDE",
+        "initial_text": "0",
+        "tooltip": ZONE_OUTSIDE_TOOLTIP,
+        "field_id": "counter.zone",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "bots_outside_zone",
+        "format": COUNT_FORMAT,
+    },
+    {
+        "key": "cycles_today",
+        "label": "CYCLES TODAY",
+        "initial_text": "0",
+        "tooltip": CYCLES_TODAY_TOOLTIP,
+        "field_id": "counter.cycles",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "cycles_today",
+        "format": COUNT_FORMAT,
+    },
+    {
+        "key": "cycles",
+        "label": "TOTAL CYCLES",
+        "initial_text": "0",
+        "tooltip": CYCLES_TOOLTIP,
+        "field_id": "counter.cycles",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "total_cycles",
+        "format": COUNT_FORMAT,
+    },
+    {
+        "key": "cycle_time",
+        "label": "CYCLE TIME",
+        "initial_text": EMPTY_TEXT,
+        "tooltip": CYCLE_TIME_TOOLTIP,
+        "field_id": "counter.cycles",
+        "clickable": False,
+        "cursor": "arrow",
+        "source_key": "mean_cycle_s",
+        "format": DURATION_FORMAT,
     },
     {
         "key": "trades_today",
@@ -584,8 +686,8 @@ COUNTER_CARDS = (
 #: keys it draws as lines, caption over figure; a segment naming none is empty.
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
-    {"key": "zone", "lines": ()},
-    {"key": "cycles", "lines": ()},
+    {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -1043,6 +1145,8 @@ def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
         return count_text(raw)
     if card["format"] == TIMER_FORMAT:
         return timer_text(raw, now_s)
+    if card["format"] == DURATION_FORMAT:
+        return duration_text(raw)
     return money_text(raw)
 
 
