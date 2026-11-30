@@ -105,10 +105,24 @@ class TradingTabMixin:
             hold(self._exchange_tabs.get(page.exchange_id, page))
 
     def _send_bot_pane_edge(self, window_x: int) -> None:
-        """Hand ``window_x``, the vertical bar's left edge in window pixels, to ``_main_tabs.set_tab_edge``."""
+        """Hand ``window_x``, the vertical bar's left edge in window pixels, to ``_main_tabs.set_tab_edge``, then ``_send_tab_edges``."""
         place = getattr(getattr(self, "_main_tabs", None), "set_tab_edge", None)
         if callable(place):
             place(window_x)
+        self._send_tab_edges()
+
+    def _send_tab_edges(self) -> None:
+        """Hand ``_main_tabs.tab_edges`` to each Live venue page's ``set_tab_edges`` and the React Live tab's ``show_tab_edges``."""
+        read = getattr(getattr(self, "_main_tabs", None), "tab_edges", None)
+        edges = read() if callable(read) else []
+        for held in (getattr(self, "_class_layers", None) or {}).values():
+            for page in held["exchange_tabs"].values():
+                hold = getattr(page, "set_tab_edges", None)
+                if callable(hold):
+                    hold(edges)
+        show = getattr(getattr(self, "_trading_tab", None), "show_tab_edges", None)
+        if callable(show):
+            show(edges)
 
     def _wire_live_feeds(self) -> None:
         """Route every ``StatusLog`` call to the React Live tab as it paints.

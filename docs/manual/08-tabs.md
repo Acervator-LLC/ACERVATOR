@@ -179,7 +179,7 @@ disagreeing about the same fleet.
 
 Today the left columns fill the left half of the row. The right half holds one
 grey panel of six segments, then the class group square. The first segment
-holds Scrummed, Folded and Accumulated, the next two are empty, and Trades,
+holds Scrummed, Folded and Accumulated, the next two hold ZONE and CYCLES, and Trades,
 Bots and Errors follow. Both panels share seven rows of equal height, and every
 privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
@@ -187,6 +187,11 @@ See [the header strip](06-trading-tab.md#the-header-strip).
 The Trades segment holds three lines: Trades Per Day, Total Trades and Trading
 Timer. Its one privacy dot masks all three, and the timer counts up each second
 from the newest verified fill.
+
+The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
+bots counted by zone state. The CYCLES segment holds Cycles Today, Total Cycles
+and Cycle Time, from each bot's scrum and buy cycles. Each has one privacy dot
+that masks its three figures.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
@@ -3517,7 +3522,7 @@ old `logarithmic` value to `quadratic`. The pool does drain:
 `src/trading/scrumming_bot.py` reduces it by whatever Max Target Growth allows
 and names the drained figure in its own log line. The creation wizard turns
 Profit Folding off for every Extractor bot, so the settings control is not the
-only place it is set. `src/core/privacy_mask_registry.py` holds 21 fields, not
+only place it is set. `src/core/privacy_mask_registry.py` holds 23 fields, not
 18, so the new sentence names no count and cannot drift again.
 
 **What a shorter sentence costs.** A description capped at twenty words cannot

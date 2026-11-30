@@ -135,6 +135,19 @@ TARGET_COLUMN = 4
 TARGET_BTC_COLUMN = 5
 TARGET_ETH_COLUMN = 6
 AMMO_COLUMN = 7
+#: The columns whose figures ``fitted_font_px`` shrinks to fit their cells.
+FIT_COLUMNS = (
+    POSITION_VALUE_COLUMN,
+    TRADES_COLUMN,
+    TARGET_COLUMN,
+    TARGET_BTC_COLUMN,
+    TARGET_ETH_COLUMN,
+    AMMO_COLUMN,
+)
+#: The smallest pixel size ``fitted_font_px`` gives a figure; each digit and mark reads apart at 4.5:1 there.
+CELL_MIN_FONT_PX = 9
+#: The pixels a fitted figure keeps clear of each cell edge; two or fewer reads as cramped.
+CELL_TEXT_PAD_PX = 3
 
 #: The cell field a click on each column opens. A column absent from it opens
 #: nothing, and both surfaces read this one map rather than naming a column.
@@ -652,6 +665,16 @@ def header_view(
 def target_text(target_val: float) -> str:
     """The Target figure without its sign, or dashes when there is no target."""
     return magnitude(target_val) if target_val > 0 else NO_TARGET_TEXT
+
+
+def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    """The largest size from ``start_px`` down to ``CELL_MIN_FONT_PX`` whose ``width_at`` fits ``room_px``, else ``CELL_MIN_FONT_PX``."""
+    if start_px <= CELL_MIN_FONT_PX:
+        return start_px
+    for size in range(start_px, CELL_MIN_FONT_PX, -1):
+        if width_at(size) <= room_px:
+            return size
+    return CELL_MIN_FONT_PX
 
 
 def state_color(state: Any) -> str:
@@ -2187,6 +2210,9 @@ def build_view_model(model: BotStatusTableModel) -> dict:
         "header_dot_style": HEADER_DOT_STYLE,
         "header_cell_pad_px": HEADER_CELL_PAD_PX,
         "header_cell_gap_px": HEADER_CELL_GAP_PX,
+        "fit_columns": list(FIT_COLUMNS),
+        "cell_min_font_px": CELL_MIN_FONT_PX,
+        "cell_text_pad_px": CELL_TEXT_PAD_PX,
         "mode_tip_format": MODE_TIP_FORMAT,
         "link_tip_format": LINK_TIP_FORMAT,
         "blockers_tip_format": BLOCKERS_TIP_FORMAT,

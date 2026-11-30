@@ -895,6 +895,14 @@ if vip_at_ceiling:
     confidence = max(0.0, min(confidence, 0.45))
 ```
 
+**The sentence above that says nothing reads the saturated downward line is
+overtaken.** It is not edited and not removed.
+
+Now: the vote and the two published lines do not change. Inside the BB
+Tolerance zone, the zone timing reads the line of the move at its ceiling as
+the turn: the downward line at the lower band, the upward line at the upper
+band (`src/trading/indicators/vortex.py, in reversal_reading`).
+
 ### MACD
 
 Published formula, for reference:
@@ -953,6 +961,11 @@ The confidence divides the histogram by a share of the last close, so the
 same crossover scores the same on a four-figure asset and on one worth a few
 millionths of a dollar.
 
+Now: the vote publishes the bar before the last beside the last. Inside the BB
+Tolerance zone, the zone timing reads a histogram that turns back toward zero
+as the turn: rising below zero at the lower band, falling above zero at the
+upper band (`src/trading/indicators/macd.py, in reversal_reading`).
+
 ### Stochastic RSI
 
 Published formula, for reference:
@@ -996,6 +1009,11 @@ can tell a real zero from a market that stood still.
 ```python
 return start, ratios, flat
 ```
+
+Now: inside the BB Tolerance zone, the zone timing reads %K saturated at that
+band as the turn, whatever the crossover says: under 15 at the lower band,
+over 85 at the upper band. The vote reads the same two lines when no crossover
+decides it (`src/trading/indicators/stochastic_rsi.py, in reversal_reading`).
 
 ### Ichimoku Cloud
 
@@ -1206,6 +1224,11 @@ scrum back rather than letting it fire into a move that is still running.
 if ctx.adx < self.adx_threshold:
     return GateResult(passed=True)
 ```
+
+Now: the vote publishes whether ADX fell on the last bar. Inside the BB
+Tolerance zone, the zone timing reads a falling ADX with the DI of the move on
+top as the turn: -DI at the lower band, +DI at the upper band
+(`src/trading/indicators/adx.py, in reversal_reading`).
 
 Issue #414 owned the abstain threshold, the correction landed, and the issue is
 closed.
@@ -2908,6 +2931,11 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `hysteresis_fold` | the price cleared the last pivot plus fees | none |
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
+
+Now: both zone timing gates read the vote with each indicator's early reversal
+reading counted as a vote for the turn. The reading is the zone timing's, so
+the indicator's own vote and every gate outside the zone stay as they were
+(`src/trading/vote_boost.py, in read_zone`).
 
 ### The zone release
 

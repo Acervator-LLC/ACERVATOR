@@ -501,6 +501,15 @@ if _HAS_WEBENGINE:
             left = self.mapTo(self.window(), QPoint(0, 0)).x()
             return tab_widths(self._tab_edge_x - left, len(self.shown_labels()))
 
+        def tab_edges(self) -> list:
+            """Each shown tab's window x edges, ``tab_edges`` up to ``_tab_edge_x``, or empty before an edge arrives."""
+            from .main_tabs.main_window_surface import tab_edges
+
+            if self._tab_edge_x is None:
+                return []
+            left = self.mapTo(self.window(), QPoint(0, 0)).x()
+            return tab_edges(left, self._tab_edge_x - left, len(self.shown_labels()))
+
         def set_privacy_press(self, press: Any) -> None:
             """Run ``press`` at each press of the bar page's Privacy Mode button."""
             self._privacy_press = press
