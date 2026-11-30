@@ -30,9 +30,11 @@ from ..main_tabs.exchange_tab_surface import (
     EXTRACTOR_RIGHTS,
     EXTRACTOR_TABLE_STRETCH,
     FLEET_COMMANDS,
+    LIVE_FILLED_LIST_STYLE,
     LIVE_LIST_STYLE,
     POOL_STOPPED_TOOLTIP,
     PULL_RATE_TOOLTIP,
+    ROW_RIGHT,
     SCRUM_RIGHTS,
     SCRUM_TABLE_STRETCH,
     add_button_style,
@@ -218,9 +220,8 @@ if _HAS_QT:
                 on_bot_clicked=_scrum_clicked, on_fire_clicked=on_bot_fire
             )
             self._bot_table.setStyleSheet(LIVE_LIST_STYLE)
-            layout.addLayout(
-                self._inset_row(self._bot_table, self._list_rows), SCRUM_TABLE_STRETCH
-            )
+            self._scrum_row = self._inset_row(self._bot_table, self._list_rows)
+            layout.addLayout(self._scrum_row, SCRUM_TABLE_STRETCH)
 
             self._extractor_label = QLabel("Extractor Bots")
             self._extractor_label.setStyleSheet(
@@ -230,10 +231,10 @@ if _HAS_QT:
             layout.addLayout(self._inset_row(self._extractor_label, self._inset_rows))
             self._extractor_table = ExtractorBotTable(on_bot_clicked=_extractor_clicked)
             self._extractor_table.setStyleSheet(LIVE_LIST_STYLE)
-            layout.addLayout(
-                self._inset_row(self._extractor_table, self._list_rows),
-                EXTRACTOR_TABLE_STRETCH,
+            self._extractor_row = self._inset_row(
+                self._extractor_table, self._list_rows
             )
+            layout.addLayout(self._extractor_row, EXTRACTOR_TABLE_STRETCH)
 
             # blockSignals stops the sibling's clear from re-entering here.
             def _on_scrum_selection_changed():
@@ -349,30 +350,53 @@ if _HAS_QT:
                     block,
                 )
                 return
-            self._fix_columns(self._bot_table, plan[SCRUM_RIGHTS])
-            self._fix_columns(self._extractor_table, plan[EXTRACTOR_RIGHTS])
-            commands = plan[COMMAND_RIGHTS]
+            right = origin + self.width()
+            self._place_list(
+                self._bot_table,
+                self._scrum_row,
+                plan[SCRUM_RIGHTS],
+                plan[ROW_RIGHT],
+                right,
+            )
+            self._place_list(
+                self._extractor_table,
+                self._extractor_row,
+                plan[EXTRACTOR_RIGHTS],
+                plan[ROW_RIGHT],
+                right,
+            )
+            commands = [min(edge, right) for edge in plan[COMMAND_RIGHTS]]
             for button, width in zip(
                 self._cmd_buttons.values(), spans(commands, origin)
             ):
                 button.setFixedWidth(max(1, int(width)))
-            self._cmd_bar.setContentsMargins(
-                0, 0, max(0, origin + self.width() - int(commands[-1])), 0
-            )
+            self._cmd_bar.setContentsMargins(0, 0, max(0, right - int(commands[-1])), 0)
             self._place_add_buttons(
                 {name: x - origin for name, x in plan[ADD_LEFTS].items()},
                 plan[ADD_WIDTH],
                 plan[BLOCK_LEFT] - origin,
             )
 
+        def _place_list(self, table, row, rights, row_right, right) -> None:
+            """Fix ``table`` on ``rights``; a list reaching ``row_right`` ends ``row`` at ``right`` and stretches its last column."""
+            fills = rights[-1] >= row_right
+            margin = max(0, right - int(row_right)) if fills else self._sides[1]
+            row.setContentsMargins(0, 0, margin, 0)
+            sheet = LIVE_FILLED_LIST_STYLE if fills else LIVE_LIST_STYLE
+            if table.styleSheet() != sheet:
+                table.setStyleSheet(sheet)
+            self._fix_columns(table, rights[:-1] if fills else rights)
+
         def _fix_columns(self, table, rights) -> None:
-            """Give ``table``'s columns fixed widths ending on ``rights``, from its viewport's window x."""
+            """Give ``table``'s columns fixed widths ending on ``rights``, from its viewport's window x, and stretch each column past them."""
             left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
             header = table.horizontalHeader()
             widths = spans(rights, left)[: table.columnCount()]
             for column, width in enumerate(widths):
                 header.setSectionResizeMode(column, QHeaderView.Fixed)
                 table.setColumnWidth(column, max(1, int(width)))
+            for column in range(len(widths), table.columnCount()):
+                header.setSectionResizeMode(column, QHeaderView.Stretch)
 
         def _place_add_buttons(self, lefts: dict, width, block) -> None:
             """Seat the add buttons ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``, which end at ``block``."""

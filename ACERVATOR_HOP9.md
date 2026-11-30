@@ -607,7 +607,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each checked market through the wizard's checks, one market read of the venue
   and `_create_from_config`, names each refusal in the menu, and saves the fleet
   once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
-- **#1865, the Live tab's tab bar and launch layout. All ten rows are built.** No
+- **#1865, the Live tab's tab bar and launch layout. All eleven rows are built.** No
   Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
   Swarm and History, and no click, key or drag opens either one
   (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
@@ -621,10 +621,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   under the Market Sector buttons while Live is shown
   (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). The bot list columns,
   the five bot buttons and the add buttons line up with the main tabs' edges in both
-  builds: one column a tab, two columns a bot button, and "+Exchange", "+Bot" and
-  "+Fleet" in one width under the last two tabs, "+Fleet" under "+Exchange"
-  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Their two rows
-  split the news line's and the data pool line's rows, so neither row grows. Each
+  builds: one column a tab with Ammo across two, two columns a bot button, and
+  "+Exchange", "+Bot" and "+Fleet" in one width under the last two tabs, "+Fleet"
+  under "+Exchange" (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+  The add buttons' two rows split the news line's and the data pool line's rows,
+  so neither row grows. The bot list fills its row, with Fire and Detail under
+  "+Exchange" and "+Bot"
+  (`src/gui/main_tabs/exchange_tab_surface.py, in filling_rights`). Each
   figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
   in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
   Each exchange tab takes the place and the height of the main tab above it, and
