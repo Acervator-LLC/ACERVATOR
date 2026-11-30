@@ -2955,12 +2955,15 @@ class ScrummingBot(
         """What action Manual Fire will take if pressed now.
 
         Returns:
-            'scrum' — above target, Manual Fire sells to rebalance
+            'scrum' — above target, Manual Fire sells to rebalance unless
+                      ``manual_sale_refusal`` names why it sells nothing
             'fold'  — below target, Manual Fire buys to rebalance
             None    — within the dust band (|delta| < 1% of target), or
                       price/holdings unavailable; Manual Fire is a no-op.
 
         """
+        from .target_bands import manual_fire_dust_band
+
         try:
             tgt = float(self._target_balance)
             if tgt <= 0:
@@ -2977,7 +2980,7 @@ class ScrummingBot(
             _qrate = float(getattr(self, "_quote_to_usd", 1.0) or 1.0)
             value = priced_usd(holdings, price, _qrate)
             delta = target_delta_usd(value, tgt)
-            dust = max(tgt * 0.01, 0.01)
+            dust = manual_fire_dust_band(tgt)
             if delta > dust:
                 return "scrum"
             if delta < -dust:
@@ -2985,6 +2988,22 @@ class ScrummingBot(
             return None
         except Exception:
             return None
+
+    def manual_sale_refusal(self) -> str:
+        """``_manual_sale_plan``'s refusal at ``stats.current_price`` while ``armed_action`` reads scrum, from ``_market_rules_cache``."""
+        if self.armed_action != "scrum":
+            return ""
+        price = as_finite_float(self.stats.current_price) or 0.0
+        rules = self._market_rules_cache.get(self.config.symbol)
+        return self._manual_sale_plan(price, rules)[1]
+
+    def get_status(self) -> dict:
+        """``BotContainer.get_status`` with ``manual_sale_refusal`` under ``MANUAL_SALE_REFUSAL_FIELD``."""
+        from .container.config import MANUAL_SALE_REFUSAL_FIELD
+
+        status = super().get_status()
+        status[MANUAL_SALE_REFUSAL_FIELD] = self.manual_sale_refusal()
+        return status
 
     @property
     def position_ceiling_usd(self) -> Optional[float]:
@@ -3053,9 +3072,10 @@ class ScrummingBot(
                 bot_id=self.bot_id,
                 message=(
                     "MANUAL FIRE (aggressive): operator requested "
-                    "immediate rebalance-to-target. Next tick will "
-                    "execute a MARKET order sized to the current "
-                    "delta. Bypasses TA/BB/fold gates."
+                    "immediate rebalance-to-target. Next tick sends one "
+                    "MARKET order: a sale of the units above the Target "
+                    "past this bot's open sale orders, or a buy of the "
+                    "Target Delta. Bypasses TA/BB/fold gates."
                 ),
             )
         else:
@@ -5006,10 +5026,10 @@ class ScrummingBot(
         return len(_opened_rungs) + _combined_n
 
     def _resting_sales(self) -> list:
-        """A ``RestingSale`` for each pending Stack Tranche and held automatic sale with units left and no cancel sent."""
+        """A ``RestingSale`` for each pending Stack Tranche and each held sale ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
         from .scrumming.sizing import (
-            AUTOMATIC_SALE_BOOKERS,
             CANCEL_SENT_KEY,
+            TARGET_HELD_SALE_BOOKERS,
             RestingSale,
         )
         from .stack_math import rung_is_pending, rung_open_units
@@ -5025,7 +5045,7 @@ class ScrummingBot(
         for held in self._resting_orders:
             if str(held.get("side", "")).lower() != "sell":
                 continue
-            if held.get("booker") not in AUTOMATIC_SALE_BOOKERS:
+            if held.get("booker") not in TARGET_HELD_SALE_BOOKERS:
                 continue
             asked = as_finite_float(held.get("asked")) or 0.0
             units = asked - (as_finite_float(held.get("booked")) or 0.0)
@@ -5092,8 +5112,8 @@ class ScrummingBot(
         watch: Optional[OrderWatch] = None,
         below_target: str = "",
     ) -> Any:
-        """``BotContainer.guarded_place_order``, answering None for a sale ``_sale_target_refusal`` refuses at its ``booked_price``, unless ``below_target`` names its event."""
-        from .scrumming.sizing import booked_price
+        """``BotContainer.guarded_place_order``, answering None with ``BELOW_TARGET_SALE`` on ``watch`` for a sale ``_sale_target_refusal`` refuses at its ``booked_price``, unless ``below_target`` names its event."""
+        from .scrumming.sizing import BELOW_TARGET_SALE, booked_price
 
         if side == OrderSide.SELL and not below_target:
             rules = await self._get_market_rules(symbol)
@@ -5102,6 +5122,8 @@ class ScrummingBot(
             )
             if refusal:
                 self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
+                if watch is not None:
+                    watch.refusal = BELOW_TARGET_SALE
                 return None
         return await super().guarded_place_order(
             symbol,

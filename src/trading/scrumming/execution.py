@@ -65,7 +65,6 @@ from .sizing import (
     routed_share_pct,
     sale_proceeds_usd,
     scale_wire_credits,
-    scrum_units,
     shadow_exit_decision,
     sized_order,
     spend_leaving_held_usd,
@@ -256,6 +255,7 @@ class ExecutionEngineMixin:
     _count_trade_volume: Callable[..., float]
     _crr: Callable[..., Any]
     _claimable_exchange_units: Callable[..., tuple]
+    _clear_room_for_sale: Callable[..., Any]
     _current_holdings: float
     _emit_gate_decision_at_fire: Callable[..., None]
     _emit_trade_notification: Callable[..., None]
@@ -266,6 +266,7 @@ class ExecutionEngineMixin:
     _fold_queue_usd: float
     _fold_tranches: list[dict]
     _get_balance: Callable[..., Any]
+    _get_market_rules: Callable[..., Any]
     _hold_fill_sends: Callable[..., Any]
     _hold_resting_order: Callable[..., Any]
     _hyst_armed_fold_side: bool
@@ -294,9 +295,11 @@ class ExecutionEngineMixin:
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
     _resting_orders: list[dict]
+    _resting_units_under: Callable[..., float]
     _return_wire_credits_to_pool: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., Any]
     _run_booker: Callable[..., Any]
+    _sale_room_units: Callable[..., float]
     _send_held_fills: Callable[..., None]
     _settle_dist_set: Callable[..., None]
     _shadow_exit_plan: Callable[..., tuple]
@@ -1152,9 +1155,11 @@ class ExecutionEngineMixin:
         )
         return _net
 
-    def _under_venue_minimum(self, units: float, price: float, rules: Any) -> bool:
-        """True where a buy of ``units`` at ``price`` sits under the minimum ``rules``
-        publish, which ``guarded_place_order`` or the venue refuses."""
+    def _under_venue_minimum(
+        self, units: float, price: float, rules: Any, side: str = SIDE_BUY
+    ) -> bool:
+        """True where an order on ``side`` of ``units`` at ``price`` sits under the minimum
+        ``rules`` publish, which ``guarded_place_order`` or the venue refuses."""
         if rules is None:
             return False
         rule = market_unit_rule(
@@ -1162,7 +1167,7 @@ class ExecutionEngineMixin:
             self._asset_class(self.config.symbol),
             self.config.exchange_id,
             time.time(),
-            SIDE_BUY,
+            side,
         )
         contracts = contracts_for_units(units, rules.contract_size)
         if sized_order(contracts, rule, rules).refusal in (
@@ -1191,6 +1196,33 @@ class ExecutionEngineMixin:
         if pressed or self._refusal_is_new("manual_no_order", price):
             self._refused_no_order(f"MANUAL FIRE {side}", role, watch, pressed=pressed)
 
+    def _manual_sale_plan(self, price: float, rules: Any) -> tuple[float, str]:
+        """The ``_sale_room_units`` a Manual Fire sale at ``price`` sends, and why it sends none, else empty."""
+        from .sizing import NO_UNITS_ABOVE_TARGET, UNDER_VENUE_MINIMUM
+
+        units = self._sale_room_units(price)
+        if units <= 0.0:
+            return 0.0, NO_UNITS_ABOVE_TARGET
+        if self._under_venue_minimum(units, price, rules, SIDE_SELL):
+            return units, UNDER_VENUE_MINIMUM
+        return units, ""
+
+    def _refuse_manual_sale(
+        self, role: str, reason: str, units: float, price: float
+    ) -> None:
+        """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and ``_resting_units_under`` ``price``, and ``role``'s REFUSED line."""
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand "
+                f"above the Target at ${price:.8f} past the "
+                f"{self._resting_units_under(price):.8f} units in open sale "
+                f"orders at or under that price. Nothing is sold."
+            ),
+        )
+        self._emit_trade_notification(role, "REFUSED", reason)
+
     @order_turn
     async def _execute_manual_rebalance(
         self,
@@ -1205,9 +1237,11 @@ class ExecutionEngineMixin:
         ``operator_initiated`` flag out of ``_INTENT_MAP`` and raises
         ``ValueError`` when unknown, and a delta inside
         ``manual_fire_dust_band`` is a logged no-op. Every intent, the Manual
-        Fire button included, reads the venue's own ``target_asset`` balance
+        Fire button included, reads the venue's own ``target_asset`` balance,
+        less the other bots' units ``_claimable_exchange_units`` names,
         before the size is decided and refuses a position the venue disputes
-        by more than that band. ``on_order`` runs once an order comes back.
+        by more than that band. A sale sends ``_manual_sale_plan``'s units.
+        ``on_order`` runs once an order comes back.
         """
 
         _INTENT_MAP = {
@@ -1317,8 +1351,12 @@ class ExecutionEngineMixin:
                 )
             return REBALANCE_REFUSED
         _venue_units = _xunits
+        _own_units, _sibling_units = self._claimable_exchange_units(
+            _xunits, self.config.exchange_id
+        )
+        _xunits = min(_xunits, _own_units)
         _xvalue = _xunits * price * _qrate
-        if abs(_xvalue - current_value) > dust:
+        if not math.isfinite(_xvalue) or abs(_xvalue - current_value) > dust:
             if _announce_every_refusal or self._refusal_is_new(
                 "manual_position_mismatch", price
             ):
@@ -1330,7 +1368,8 @@ class ExecutionEngineMixin:
                         f"bot has {self._current_holdings:.6f} "
                         f"{self.config.target_asset} (${current_value:.2f}) "
                         f"but the exchange reports {_xunits:.6f} "
-                        f"(${_xvalue:.2f}). Gates are bypassed on this path, "
+                        f"(${_xvalue:.2f}) past the {_sibling_units:.6f} other "
+                        f"bots on this venue hold. Gates are bypassed on this path, "
                         f"so it will not trade on a disputed position. "
                         f"Intended {'SELL' if delta_usd > 0 else 'BUY'} of "
                         f"${abs(delta_usd):.2f} withheld."
@@ -1387,24 +1426,26 @@ class ExecutionEngineMixin:
             return REBALANCE_REFUSED
 
         if delta_usd > 0:
-            _denom_sc = price * _qrate
-            sell_amount = (
-                scrum_units(delta_usd, _denom_sc, FRACTIONAL_UNITS)
-                if _denom_sc > 0
-                else 0.0
+            sell_amount, _sale_refusal = self._manual_sale_plan(
+                price, await self._get_market_rules(self.config.symbol)
             )
-            sell_amount = min(sell_amount, self._current_holdings)
-            if sell_amount <= 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message="MANUAL FIRE: computed zero sell amount; abort.",
+            if _sale_refusal:
+                self._refuse_manual_sale(
+                    _scrum_label, _sale_refusal, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
             if self.held_by_age(_watch, "SELL"):
                 self._refused_rebalance(
                     "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
+                )
+                return REBALANCE_REFUSED
+
+            if not await self._clear_room_for_sale(price, sell_amount):
+                from .sizing import CROSSING_SALE_UNCANCELLED
+
+                self._refuse_manual_sale(
+                    _scrum_label, CROSSING_SALE_UNCANCELLED, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -1415,7 +1456,9 @@ class ExecutionEngineMixin:
                     f"MANUAL FIRE SCRUM: delta=+${delta_usd:.4f} "
                     f"over target → selling {sell_amount:.6f} "
                     f"{self.config.symbol.split('/')[0]} @ MARKET "
-                    f"(~${price:.8f}) to rebalance."
+                    f"(~${price:.8f}), the units above the Target past the "
+                    f"{self._resting_units_under(price):.6f} in open sale orders "
+                    f"at or under that price."
                 ),
             )
 
@@ -1427,7 +1470,6 @@ class ExecutionEngineMixin:
                 price=None,
                 purpose=decision_purpose(EXCESS_SALE),
                 watch=_watch,
-                below_target="Manual Fire",
             )
 
             if order is None:
