@@ -96,6 +96,10 @@ TF_SECONDS = {
 }
 
 
+class CandleCoolOff(RuntimeError):
+    """``MarketDataPool.get_or_fetch_ohlcv`` sent no ask: ``CacheEntry.refused_ask`` names the failure whose window still runs."""
+
+
 def _row_ticker(symbol: str, row: Any, read_at: ReadMoment) -> Optional[Ticker]:
     """The ``Ticker`` one raw bulk row holds, mapped as ``CCXTConnector.get_ticker`` maps
     it, and None for a row with no ``last`` above zero."""
@@ -436,6 +440,29 @@ class CacheEntry:
     errors: int = 0
     venue_row_cap: Optional[int] = None
     reach_back_since: Optional[int] = None
+    failure: str = ""
+    cool_off: Optional[ThrottledFault] = None
+
+    def refused_ask(self) -> str:
+        """``failure`` while ``cool_off`` runs its window, so no ask goes out; else empty."""
+        if not self.failure or self.cool_off is None or not self.cool_off.quiet():
+            return ""
+        self.cool_off.note_skip()
+        return self.failure
+
+    def note_ask(self, exc: Optional[BaseException]) -> None:
+        """Record one ask's outcome on ``cool_off``: ``exc`` opens or widens its window, None closes it."""
+        if self.cool_off is None:
+            self.cool_off = ThrottledFault(
+                f"the {self.timeframe} candles for {self.symbol} on {self.exchange_id}",
+                "Bots on this market vote on no new candles until a fetch answers.",
+            )
+        if exc is None:
+            self.failure = ""
+            self.cool_off.note_success()
+            return
+        self.failure = f"{type(exc).__name__}: {exc}"
+        self.cool_off.note_failure(exc)
 
     @property
     def age_seconds(self) -> float:
@@ -1063,7 +1090,8 @@ class MarketDataPool:
 
         The slot lives ``CacheEntry.ttl_seconds`` for ``timeframe``, concurrent
         misses on one ``_candle_key`` queue on a single lock, and a connector
-        exception propagates.
+        exception propagates. After a failed ask, ``CandleCoolOff`` answers
+        until ``CacheEntry.cool_off`` ends its window.
         """
         key = _candle_key(exchange_id, symbol, timeframe)
         entry = self._candles.get(key)
@@ -1090,14 +1118,29 @@ class MarketDataPool:
                 )
                 self._candles[key] = entry
 
+            refused = entry.refused_ask()
+            if refused:
+                raise CandleCoolOff(
+                    f"{refused}; this market's candles wait out the pool's cool-off "
+                    f"before the next ask"
+                )
+            from .ccxt_connector import CCXTQueueFullError
+
             requested = max(limit, 100)
             await self._await_place(connector, exchange_id, SPARE_PLACES)
-            candles = await connector.get_ohlcv(
-                symbol,
-                timeframe,
-                limit=requested,
-                since=entry.next_reach_back_ms(requested),
-            )
+            try:
+                candles = await connector.get_ohlcv(
+                    symbol,
+                    timeframe,
+                    limit=requested,
+                    since=entry.next_reach_back_ms(requested),
+                )
+            except CCXTQueueFullError:
+                raise
+            except Exception as exc:
+                entry.note_ask(exc)
+                raise
+            entry.note_ask(None)
             entry.merge_fetch(list(candles or []), requested)
             entry.fetch_time = time.time()
             entry.fetch_count += 1

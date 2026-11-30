@@ -2519,6 +2519,17 @@ flowchart TD
     FIRE --> ORDER[guarded_place_order]
 ```
 
+Now: the OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+
+`src/trading/candle_feed.py, in fill_empty_intervals`
+
+```python
+series.extend(
+    no_trade_candle(prior, prior.timestamp + timeframe_ms * step)
+    for step in range(first, steps)
+)
+```
+
 ### Net, Comp and Conf
 
 `VotingEngine._aggregate` in `src/trading/ta_engine.py` produces all three

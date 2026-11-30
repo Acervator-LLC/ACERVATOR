@@ -563,6 +563,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Rows 66 and 67 are built: the vote reads 100 candles of the TA timeframe, each
+  interval with no trade filled at the close before it, and the newest price
+  closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
+  failed fetch, a short answer and a market under 30 intervals each write their
+  own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
+  waits out the pool's cool-off before its next ask
+  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in

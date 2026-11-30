@@ -91,7 +91,7 @@ class FeedRead:
         if self.error:
             return (
                 f"TA NOT READ: the {frame} candle fetch failed ({self.error}). "
-                f"No vote and no trade this tick. The next tick fetches again."
+                f"No vote and no trade until a fetch answers."
             )
         if self.sent == 0:
             return (
@@ -112,6 +112,15 @@ class FeedRead:
                 f"{self.intervals}."
             )
         return ""
+
+    def tick_exit(self) -> str:
+        """The gate record's quiet exit for a read that gives no vote."""
+        if self.error:
+            return f"no-ta-summary(fetch failed: {self.error.split(':', 1)[0]})"
+        return (
+            f"no-ta-summary({self.sent} candles over {self.intervals} intervals"
+            f"<{MIN_CANDLES_FOR_TA})"
+        )
 
     def cause(self) -> tuple[str, dict]:
         """The TA-IVP's empty-state cause and its figures for this read, empty where it votes."""
