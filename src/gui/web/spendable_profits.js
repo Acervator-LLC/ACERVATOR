@@ -50,18 +50,17 @@
   var LABEL_TOOLTIP = "label_tooltip";
   var FIELD_ID = "field_id";
   var SOURCE_KEY = "source_key";
-  var DEFAULT = "default";
   var INITIAL_TEXT = "initial_text";
   var INITIAL_STYLE = "initial_style";
   var TEXT = "text";
   var STYLE_SHEET = "style_sheet";
   var TOOLTIP = "tooltip";
   var DOT = "dot";
+  var LINES = "lines";
 
-  var COLUMN_FIELDS = [
-    DEFAULT,
-    DOT,
-    FIELD_ID,
+  var COLUMN_FIELDS = [DOT, FIELD_ID, KEY, LINES];
+
+  var LINE_FIELDS = [
     INITIAL_STYLE,
     INITIAL_TEXT,
     KEY,
@@ -500,53 +499,61 @@
     return api && api.PrivacyDot ? api.PrivacyDot : null;
   }
 
-  // Column draws one column as a header segment: its caption over its amount,
-  // and the cell its dot sits in, which `acervatorHeader.placeSegments` places.
-  function Column(props) {
-    var column = isPlainObject(props.column) ? props.column : {};
-    var span = dotSpan();
-    var segmentProps = { className: HOST_CLASS };
-    segmentProps[PART_ATTR] = SEGMENT_PART;
-    segmentProps[KEY_ATTR] = text(column[KEY]);
-    segmentProps[FIELD_ID_ATTR] = text(column[FIELD_ID]);
-
-    var lineProps = { className: HOST_CLASS };
+  // lineNode draws one line of a column: its caption over its amount.
+  function lineNode(line, at) {
+    var lineProps = { key: LINE_PART + String(at), className: HOST_CLASS };
     lineProps[PART_ATTR] = LINE_PART;
 
     var captionProps = {
       className: HOST_CLASS,
-      style: styleOf(column[LABEL_STYLE]),
-      title: label(column[LABEL_TOOLTIP])
+      style: styleOf(line[LABEL_STYLE]),
+      title: label(line[LABEL_TOOLTIP])
     };
     captionProps[PART_ATTR] = LINE_LABEL_PART;
 
     var amountProps = {
       className: HOST_CLASS,
-      style: styleOf(column[STYLE_SHEET]),
-      title: label(column[TOOLTIP])
+      style: styleOf(line[STYLE_SHEET]),
+      title: label(line[TOOLTIP])
     };
     amountProps[PART_ATTR] = LINE_VALUE_PART;
-    amountProps[MONEY_ATTR] = text(column[FIT] === true);
-
-    var dot = objectField(column, DOT);
-    var dotProps = { className: HOST_CLASS };
-    dotProps[PART_ATTR] = SEGMENT_DOT_PART;
+    amountProps[MONEY_ATTR] = text(line[FIT] === true);
 
     return element(
       "div",
-      segmentProps,
-      element(
-        "div",
-        lineProps,
-        element("div", captionProps, text(column[LABEL])),
-        element("div", amountProps, text(column[TEXT]))
-      ),
-      element(
-        "div",
-        dotProps,
-        span === null ? text(dot[TEXT]) : element(span, { dot: dot, model: dot })
-      )
+      lineProps,
+      element("div", captionProps, text(line[LABEL])),
+      element("div", amountProps, text(line[TEXT]))
     );
+  }
+
+  // Column draws one column as a header segment: each of its lines, and the
+  // cell its dot sits in where it carries one, which
+  // `acervatorHeader.placeSegments` places.
+  function Column(props) {
+    var column = isPlainObject(props.column) ? props.column : {};
+    var segmentProps = { className: HOST_CLASS };
+    segmentProps[PART_ATTR] = SEGMENT_PART;
+    segmentProps[KEY_ATTR] = text(column[KEY]);
+    segmentProps[FIELD_ID_ATTR] = text(column[FIELD_ID]);
+
+    var drawn = listField(column, LINES).map(function (line, at) {
+      return lineNode(isPlainObject(line) ? line : {}, at);
+    });
+    var dot = column[DOT];
+    if (isPlainObject(dot)) {
+      var span = dotSpan();
+      var dotProps = { key: SEGMENT_DOT_PART, className: HOST_CLASS };
+      dotProps[PART_ATTR] = SEGMENT_DOT_PART;
+      drawn.push(
+        element(
+          "div",
+          dotProps,
+          span === null ? text(dot[TEXT]) : element(span, { dot: dot, model: dot })
+        )
+      );
+    }
+    return element("div", segmentProps, drawn);
   }
 
   function separatorNode(model, at) {
@@ -700,7 +707,32 @@
     });
   }
 
-  // Every column field, named where it is absent or carries null.
+  // Every line field, named where it is absent or drawn as another kind.
+  function checkLine(line, at) {
+    if (!isPlainObject(line)) {
+      stripFaults.push(fault(LINES, String(at), NOT_AN_OBJECT_FAULT, kindOf(line)));
+      return;
+    }
+    LINE_FIELDS.forEach(function (field) {
+      if (!owns(line, field)) {
+        stripFaults.push(fault(LINES, field, MISSING_FAULT, line[KEY]));
+      }
+    });
+    if (owns(line, TEXT) && owns(line, INITIAL_TEXT)) {
+      if (kindOf(line[TEXT]) !== kindOf(line[INITIAL_TEXT])) {
+        stripFaults.push(fault(LINES, TEXT, WRONG_TYPE_FAULT, kindOf(line[TEXT])));
+      }
+    }
+    if (owns(line, STYLE_SHEET) && owns(line, INITIAL_STYLE)) {
+      if (kindOf(line[STYLE_SHEET]) !== kindOf(line[INITIAL_STYLE])) {
+        stripFaults.push(
+          fault(LINES, STYLE_SHEET, WRONG_TYPE_FAULT, kindOf(line[STYLE_SHEET]))
+        );
+      }
+    }
+  }
+
+  // Every column field and every line field, named where it is absent or wrong.
   function checkColumns(model) {
     listField(model, COLUMNS).forEach(function (column, at) {
       if (!isPlainObject(column)) {
@@ -712,32 +744,23 @@
           stripFaults.push(fault(COLUMNS, field, MISSING_FAULT, column[KEY]));
         }
       });
-      if (owns(column, TEXT) && owns(column, INITIAL_TEXT)) {
-        if (kindOf(column[TEXT]) !== kindOf(column[INITIAL_TEXT])) {
-          stripFaults.push(fault(COLUMNS, TEXT, WRONG_TYPE_FAULT, kindOf(column[TEXT])));
-        }
-      }
-      if (owns(column, STYLE_SHEET) && owns(column, INITIAL_STYLE)) {
-        if (kindOf(column[STYLE_SHEET]) !== kindOf(column[INITIAL_STYLE])) {
-          stripFaults.push(
-            fault(COLUMNS, STYLE_SHEET, WRONG_TYPE_FAULT, kindOf(column[STYLE_SHEET]))
-          );
-        }
-      }
+      listField(column, LINES).forEach(checkLine);
     });
   }
 
   // A tag in drawn text would reach a QLabel, which reads it as markup.
   function checkMarkup(model) {
     listField(model, COLUMNS).forEach(function (column) {
-      if (!isPlainObject(column)) {
-        return;
-      }
-      [TEXT, LABEL, TOOLTIP, LABEL_TOOLTIP].forEach(function (field) {
-        var value = column[field];
-        if (typeof value === "string" && carries(value, TAG_OPEN)) {
-          stripFaults.push(fault(COLUMNS, field, MARKUP_FAULT, column[KEY]));
+      listField(isPlainObject(column) ? column : {}, LINES).forEach(function (line) {
+        if (!isPlainObject(line)) {
+          return;
         }
+        [TEXT, LABEL, TOOLTIP, LABEL_TOOLTIP].forEach(function (field) {
+          var value = line[field];
+          if (typeof value === "string" && carries(value, TAG_OPEN)) {
+            stripFaults.push(fault(LINES, field, MARKUP_FAULT, line[KEY]));
+          }
+        });
       });
     });
   }

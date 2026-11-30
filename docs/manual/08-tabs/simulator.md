@@ -174,7 +174,8 @@ The strip reads the fleet of the mode in force and repaints as [Live's strip](..
 | LOCKED | Each bot's units at its own price, else its stored position value, summed. A dash until cash or positions read above zero, as on Live. `src/simulator/fleet_source.py, in aggregate_stats`, `src/gui/main_tabs/header_strip_surface.py, in profits_payload` |
 | MATURE | A dash until a held record carries a venue stamp. `src/simulator/fleet_source.py, in aggregate_stats` |
 | EXCH | Venues seated on the Crypto layer. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.exchange_count` |
-| AMMO | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| QUINT | A dash with no dot, as on Live, until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | The fleet's sum of this year's dollars, and the sum of lifetime dollars while that reads zero. A walk writes lifetime dollars. `src/simulator/fleet_source.py, in aggregate_stats` |
 | ACCUMULATED | A dash. The sim fleet publishes no such figure. `src/gui/main_tabs/header_strip_surface.py, in COUNTER_CARDS` |
 | TRADES | The sum over the held records. `src/simulator/fleet_source.py, in aggregate_stats` |

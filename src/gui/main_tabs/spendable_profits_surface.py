@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from typing import Any, Optional
 
 from ...core.privacy_mask_registry import (
@@ -56,9 +57,9 @@ VALUE_STYLE_DEFAULT = f"color: {ds.TEXT_NEUTRAL}; {header.VALUE_FONT}"
 VALUE_STYLE_HIGHLIGHT = f"color: {ds.SUCCESS}; {header.VALUE_FONT}"
 VALUE_STYLE_NEGATIVE = f"color: {ds.ERROR}; {header.VALUE_FONT}"
 VALUE_STYLE_MUTED = f"color: {ds.CARD_METRIC_LABEL}; {header.VALUE_FONT}"
-SEPARATOR_STYLE = f"color: {ds.MAIN_SEPARATOR}; font-size: 24px; margin: 0 2px;"
+SEPARATOR_STYLE = header.SEPARATOR_STYLE
 
-SEPARATOR_TEXT = "|"
+SEPARATOR_TEXT = header.SEPARATOR["text"]
 
 #: The name a screen reader announces for the Qt strip.
 ACCESSIBLE_NAME = "Spendable Profits"
@@ -101,98 +102,36 @@ _DOT_FIELDS = (
 
 EXCHANGE_COUNT_DEFAULT = None
 
-#: How ``update_profits`` renders one column, named per column so no cell is
-#: drawn from its position in ``COLUMNS``. ``header.kpi_cell`` reads the same
-#: names, so one renderer serves the strip's two declarations.
+#: How ``header.kpi_cell`` renders one line, named per line so no cell is
+#: drawn from its position; ``header.KPI_LINES`` declares each line's own.
 RENDER_SPENDABLE = header.RENDER_SPENDABLE
 RENDER_MONEY = header.RENDER_MONEY
 RENDER_COUNT = header.RENDER_COUNT
-RENDER_AMMO = header.RENDER_AMMO
+RENDER_BUYERS = header.RENDER_BUYERS
+RENDER_SELLERS = header.RENDER_SELLERS
+RENDER_INACTIVE = header.RENDER_INACTIVE
 RENDER_PNL = header.RENDER_PNL
 
-COLUMNS = (
-    {
-        "key": "spendable",
-        "label": "SPENDABLE",
-        "label_style": SPENDABLE_LABEL_STYLE,
-        "label_tooltip": SPENDABLE_TOOLTIP,
-        "field_id": "kpi.spendable",
-        "source_key": "spendable",
-        "default": None,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_MUTED,
-        "render": RENDER_SPENDABLE,
-    },
-    {
-        "key": "pnl",
-        "label": "P/L",
-        "label_style": LABEL_STYLE,
-        "label_tooltip": header.PNL_TOOLTIP,
-        "field_id": "kpi.pnl",
-        "source_key": "unrealised",
-        "default": None,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "render": RENDER_PNL,
-    },
-    {
-        "key": "locked",
-        "label": "LOCKED",
-        "label_style": LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.locked",
-        "source_key": "locked",
-        "default": None,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "render": RENDER_MONEY,
-    },
-    {
-        "key": "mature",
-        "label": "MATURE",
-        "label_style": LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.mature",
-        "source_key": "mature",
-        "default": None,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "render": RENDER_MONEY,
-    },
-    {
-        "key": "exchanges",
-        "label": "EXCH",
-        "label_style": LABEL_STYLE,
-        "label_tooltip": "",
-        "field_id": "kpi.exch",
-        "source_key": "exchange_count",
-        "default": EXCHANGE_COUNT_DEFAULT,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_DEFAULT,
-        "render": RENDER_COUNT,
-    },
-    {
-        "key": "total_ammo",
-        "label": header.AMMO_LABEL,
-        "label_style": LABEL_STYLE,
-        "label_tooltip": header.AMMO_TOOLTIP,
-        "field_id": "kpi.ammo",
-        "source_key": "total_ammo",
-        "default": None,
-        "initial_text": EMPTY_TEXT,
-        "initial_style": VALUE_STYLE_MUTED,
-        "render": RENDER_AMMO,
-    },
-)
+#: The strip's columns, ``header.STRIP_COLUMNS``: each names its lines and the
+#: field its one dot masks, and QUINT names none.
+COLUMNS = header.STRIP_COLUMNS
+
+#: Every line those columns draw, by its key.
+LINES_BY_KEY = {line["key"]: line for line in header.KPI_LINES}
 
 COLUMN_ORDER = tuple(column["key"] for column in COLUMNS)
 FIELD_ID_BY_KEY = {column["key"]: column["field_id"] for column in COLUMNS}
 
-#: Every column drawing money. Those shrink to fit before they shorten;
-#: ``RENDER_COUNT`` draws a whole count, which stays at its declared size.
+#: Every line drawing money. Those shrink to fit before they shorten; a count
+#: and QUINT's dash stay at their declared size.
 MONEY_KEYS = tuple(
-    column["key"] for column in COLUMNS if column["render"] != RENDER_COUNT
+    line["key"]
+    for line in header.KPI_LINES
+    if line["render"] not in (RENDER_COUNT, RENDER_INACTIVE)
 )
+
+#: The payload key the SPENDABLE amount reads, which names the call it earns.
+SPENDABLE_SOURCE_KEY = LINES_BY_KEY["spendable"]["source_key"]
 
 ACTIONS: dict = {}
 TIMERS: dict = {}
@@ -262,15 +201,6 @@ def spendable_cell(value: Any) -> dict:
     return header.spendable_cell(value)
 
 
-def column_cell(column: dict, payload: dict) -> dict:
-    """``header.kpi_cell`` for one ``COLUMNS`` entry and one payload.
-
-    One renderer over the strip's two column declarations, so a format or a
-    colour changed there reaches this screen and the page in one edit.
-    """
-    return header.kpi_cell(column, payload)
-
-
 def spendable_branch(value: Any) -> str:
     """The call name the SPENDABLE amount earns from its own value."""
     if value is None:
@@ -282,37 +212,33 @@ def spendable_branch(value: Any) -> str:
 
 
 def initial_cells() -> dict:
-    """Every cell as the strip is built, before any payload arrives."""
+    """Every line as the strip is built, before any payload arrives."""
     return {
-        column["key"]: {
-            "text": column["initial_text"],
-            "style_sheet": column["initial_style"],
-            "tooltip": "",
-        }
-        for column in COLUMNS
+        line["key"]: header.skinned(line["initial_text"], line["initial_skin"], "")
+        for line in header.KPI_LINES
     }
 
 
 class SpendableProfitsModel:
-    """The strip's cells, dots and last payload between refreshes."""
+    """The strip's line cells, column dots and last payload between refreshes."""
 
     def __init__(self) -> None:
         self.last_data: dict = {}
         self.cells: dict = initial_cells()
         self.dots: dict = {
-            column["field_id"]: privacy_dot(column["field_id"]) for column in COLUMNS
+            column["field_id"]: privacy_dot(column["field_id"])
+            for column in COLUMNS
+            if column["field_id"]
         }
-        self.calls: list = []
+        self.calls: deque = deque(maxlen=len(CALL_NAMES))
 
     def update_profits(self, data: dict) -> None:
-        """Render every cell from one payload, then keep that payload."""
+        """Render every line from one payload through ``header.kpi_cells``, then keep that payload."""
         kept = dict(data) if isinstance(data, dict) else {}
-        amount = data.get(COLUMNS[0]["source_key"], COLUMNS[0]["default"])
-        rendered = {column["key"]: column_cell(column, data) for column in COLUMNS}
-        self.cells.update(rendered)
+        self.cells.update(header.kpi_cells(kept))
         self.last_data = kept
         self.calls.append(UPDATE)
-        self.calls.append(spendable_branch(amount))
+        self.calls.append(spendable_branch(kept.get(SPENDABLE_SOURCE_KEY)))
 
     def privacy_toggled(self) -> None:
         """Re-render the cells from the kept payload after a dot toggle."""
@@ -380,9 +306,15 @@ def build_view_model(model: Optional[SpendableProfitsModel] = None) -> dict:
         "columns": [
             {
                 **column,
-                **state.cells[column["key"]],
-                "fit": column["key"] in MONEY_KEYS,
-                "dot": state.dots[column["field_id"]],
+                "lines": [
+                    {
+                        **LINES_BY_KEY[key],
+                        **state.cells[key],
+                        "fit": key in MONEY_KEYS,
+                    }
+                    for key in column["lines"]
+                ],
+                "dot": state.dots.get(column["field_id"]),
             }
             for column in COLUMNS
         ],
