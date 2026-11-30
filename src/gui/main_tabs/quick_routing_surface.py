@@ -368,6 +368,26 @@ def rate_percent(text: Any) -> float:
     return float(text.strip().rstrip(PERCENT_SUFFIX).strip())
 
 
+def typed_value(raw: Any) -> Any:
+    """``raw`` as an int or a float when its words read as a finite number, else its trimmed words."""
+    words = str("" if raw is None else raw).strip()
+    try:
+        number = float(words)
+    except ValueError:
+        return words
+    if not abs(number) < float("inf"):
+        return words
+    return int(number) if number.is_integer() else number
+
+
+def number_in_progress(words: str) -> bool:
+    """True when ``words`` is a number or the start of one: a sign, digits and at most one point."""
+    body = words.strip()
+    if body[:1] in ("+", "-"):
+        body = body[1:]
+    return all(digit in "0123456789" for digit in body.replace(".", "", 1))
+
+
 def confirm_title(verb: Any, count: Any) -> str:
     """The heading of the question a bulk Connect or Disconnect asks."""
     return CONFIRM_TITLE_FORMAT.format(verb=verb, n=count, plural=plural(count))

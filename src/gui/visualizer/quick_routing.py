@@ -46,7 +46,8 @@ try:
         QDoubleSpinBox,
         QSpinBox,
     )
-    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtCore import Qt, QTimer, Signal
+    from PySide6.QtGui import QValidator
 
     from .. import design_system as ds
     from ..tooltips import set_description
@@ -57,6 +58,38 @@ except ImportError:
 
 
 if _HAS_QT:
+
+    class TypedCountBox(QSpinBox):
+        """A whole-number ``QSpinBox`` that hands the words it cannot hold to ``typed``, at Enter or on leaving."""
+
+        typed = Signal(str)
+
+        def __init__(self, name: str) -> None:
+            super().__init__()
+            self.setAccessibleName(name)
+            self._words: str | None = None
+            self.setKeyboardTracking(False)
+            self.lineEdit().textEdited.connect(self._note)
+            self.editingFinished.connect(self._hand_over)
+
+        def validate(self, text: str, pos: int) -> tuple[QValidator.State, str, int]:
+            """``QSpinBox.validate``, holding ``qrs.number_in_progress`` words as intermediate."""
+            held = super().validate(text, pos)
+            if held[0] == QValidator.State.Invalid and qrs.number_in_progress(text):
+                return (QValidator.State.Intermediate, text, pos)
+            return held
+
+        def _note(self, words: str) -> None:
+            """Keep ``words``, the text as the operator last typed it."""
+            self._words = words
+
+        def _hand_over(self) -> None:
+            """Emit ``typed`` with the kept words when ``QSpinBox.validate`` does not accept them."""
+            words, self._words = self._words, None
+            if words is None:
+                return
+            if QSpinBox.validate(self, words, 0)[0] != QValidator.State.Acceptable:
+                self.typed.emit(words)
 
     class QuickRoutingMatrix(QWidget):
         """Three side-by-side zones: _source_list, _rate_input and _dest_list.
@@ -199,9 +232,8 @@ if _HAS_QT:
                 "font-family:Consolas;font-size:11px;"
             )
             lay.addWidget(self._rewire_label(qrs.REWIRE_FRAME_TEXT))
-            self._rewire_count = QSpinBox()
+            self._rewire_count = TypedCountBox(qrs.REWIRE_FRAME_TEXT)
             self._rewire_count.setRange(FRAME_COUNT_MIN, FRAME_COUNT_MAX)
-            self._rewire_count.setAccessibleName(qrs.REWIRE_FRAME_TEXT)
             self._rewire_count.setStyleSheet(field_style)
             self._rewire_count.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             set_description(self._rewire_count, qrs.REWIRE_COUNT_TOOLTIP)
@@ -250,6 +282,7 @@ if _HAS_QT:
 
             self._show_rewire()
             self._rewire_count.valueChanged.connect(self._on_rewire_count)
+            self._rewire_count.typed.connect(self._on_rewire_typed)
             self._rewire_unit.currentIndexChanged.connect(self._on_rewire_unit)
             self._rewire_rate.valueChanged.connect(self._on_rewire_rate)
             self._rewire_method.currentIndexChanged.connect(self._on_rewire_method)
@@ -302,6 +335,10 @@ if _HAS_QT:
         def _on_rewire_count(self, value: int) -> None:
             """Send the time frame number ``value`` to ``_send_rewire``."""
             self._send_rewire({FRAME_COUNT_FIELD: int(value)})
+
+        def _on_rewire_typed(self, words: str) -> None:
+            """Send the time frame ``words`` the box could not hold to ``_send_rewire``, read by ``qrs.typed_value``."""
+            self._send_rewire({FRAME_COUNT_FIELD: qrs.typed_value(words)})
 
         def _on_rewire_unit(self, index: int) -> None:
             """Send the unit at ``index`` of ``_rewire_unit`` to ``_send_rewire``."""

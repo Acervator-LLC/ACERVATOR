@@ -251,7 +251,7 @@ Both groups draw the words and the values that one list names, and both save thr
 | Methodology | Highest to lowest profit, or Lowest to highest profit | Highest to lowest profit |
 | On | Runs a pass at once, then once per time frame | Off |
 
-A change is saved at once. A value the group cannot hold is refused with its reason, and the saved value stays. The Qt number field takes only whole numbers from 1, and the React page shows a refusal under the routing buttons. The settings file holds the group and the time of the last pass in one field (`src/core/settings.py, in AppSettings`).
+A change is saved at once. A value the group cannot hold is refused with its reason, and the saved value stays. The Qt build shows the reason in a message box, and the React page shows it under the routing buttons. The settings file holds the group and the time of the last pass in one field (`src/core/settings.py, in AppSettings`).
 
 `src/trading/dynamic_rewire.py` — `RewireSettings`
 
@@ -351,7 +351,7 @@ Read in both builds, offscreen, on a made-up fleet of five bots in a scratch hom
 | A carries operator wires of 60 % and 40 % | Skipped A to D with the 100 % refusal, and made B to C |
 | An operator wire A to D at 15 % | Skipped A to D. Its share and its maker stayed. |
 
-Each time frame unit started the frame where it should: 1 hour back 3,600 s, 2 days back 172,800 s, 1 week back 604,800 s, and 1 month back from 31 March to 28 February. A sell just before the frame did not count. A time frame of 0 or 0.5 was refused with its reason. In the Qt build the number field takes only whole numbers, so typing 0.5 there reads 5. With the switch off, no pass ran two hours after the last one. After a restart the group and the two wires came back, no pass ran half an hour after the last one, and a pass ran once the hour was up. No connection left the computer.
+Each time frame unit started the frame where it should: 1 hour back 3,600 s, 2 days back 172,800 s, 1 week back 604,800 s, and 1 month back from 31 March to 28 February. A sell just before the frame did not count. Typed into the time frame under each unit, 0, 0.5 and 1.5 were refused with the reason in both builds and the saved value stayed, and 1 and 24 were saved. With the switch off, no pass ran two hours after the last one. After a restart the group and the two wires came back, no pass ran half an hour after the last one, and a pass ran once the hour was up. No connection left the computer.
 
 The group does not widen the Quick Routing column. Read offscreen on this computer, the Qt column asks a 438 pixel minimum width both with the group and without it.
 
