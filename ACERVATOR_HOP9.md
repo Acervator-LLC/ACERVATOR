@@ -555,6 +555,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
   The React selector draws no browser arrow, as the Qt one draws none, and the
   React Sim pane stops at 347 pixels, where its flip button and the title fit.
+  Row 20 is built: the Timing row names the phase in the strategy's terms, MOTD
+  + BBEx, Zone Approach or Zone Travel, each with its own bar and a percent
+  figure, read from the bot's last read, its standing tranche and its distance
+  settings (`src/trading/zone_phase.py, in bot_zone_phase`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
