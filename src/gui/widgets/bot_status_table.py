@@ -128,18 +128,28 @@ try:
         QHeaderView,
         QLabel,
         QPushButton,
+        QStyle,
         QStyledItemDelegate,
         QStyleOptionViewItem,
+        QTableWidget,
         QTableWidgetItem,
         QVBoxLayout,
         QWidget,
     )
     from PySide6.QtCore import QSignalBlocker, QSize, Qt
-    from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon
+    from PySide6.QtGui import (
+        QColor,
+        QFont,
+        QFontInfo,
+        QFontMetrics,
+        QFontMetricsF,
+        QIcon,
+    )
 
     from . import ColumnSpec, ColumnarTableWidget
     from .bot_selection import _reanchor_bot_selection, _select_row_for_bot
     from .privacy_dot import PrivacyDot
+    from ..main_tabs import bot_status_table_surface as scrum_surface
     from ..tooltips import set_description
 
     _HAS_QT = True
@@ -148,6 +158,40 @@ except ImportError:
 
 
 if _HAS_QT:
+
+    def figure_width(font: QFont, words: str, size: int) -> float:
+        """The width ``words`` draws at in ``font`` set to ``size`` pixels."""
+        sized = QFont(font)
+        sized.setPixelSize(size)
+        return QFontMetricsF(sized).horizontalAdvance(words)
+
+    def fit_figures(table: QTableWidget, columns: tuple) -> None:
+        """Give each item in ``columns`` of ``table`` the size ``fitted_font_px`` finds for its column's width."""
+        side = max(
+            table.style().pixelMetric(
+                QStyle.PixelMetric.PM_FocusFrameHMargin, None, table
+            )
+            + 1,
+            scrum_surface.CELL_TEXT_PAD_PX,
+        )
+        base = QFont(table.font())
+        start = QFontInfo(base).pixelSize()
+        for column in columns:
+            room = table.columnWidth(column) - 2 * side
+            for row in range(table.rowCount()):
+                item = table.item(row, column)
+                if item is None:
+                    continue
+                words = item.text()
+                font = QFont(base)
+                font.setPixelSize(
+                    scrum_surface.fitted_font_px(
+                        lambda size, words=words: figure_width(base, words, size),
+                        room,
+                        start,
+                    )
+                )
+                item.setFont(font)
 
     class CentredMarkDelegate(QStyledItemDelegate):
         """Centres a cell's decoration by setting ``decorationPosition`` to ``Top``."""
@@ -533,7 +577,13 @@ if _HAS_QT:
                 self.setColumnWidth(col, width)
             header.build(cells)
             self._header = header
+            header.sectionResized.connect(self._fit_resized_column)
             self._refresh_sort_marks()
+
+        def _fit_resized_column(self, column: int, _old: int, _new: int) -> None:
+            """Run ``fit_figures`` on ``column`` when it is one of ``FIT_COLUMNS``."""
+            if column in scrum_surface.FIT_COLUMNS:
+                fit_figures(self, (column,))
 
         def header_cells(self) -> list:
             """Every column's header cell, in column order."""
@@ -664,6 +714,7 @@ if _HAS_QT:
                         _row_exc,
                     )
                     self._clear_row(row)
+            fit_figures(self, scrum_surface.FIT_COLUMNS)
             # The highlight follows the bot, not the row.
             _reanchor_bot_selection(self, _selected_before, self._bot_ids)
             # A sort or a rewrite can put that bot on a row the viewport
