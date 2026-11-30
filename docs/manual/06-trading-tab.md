@@ -132,7 +132,9 @@ Now: every filled buy ladders the units it bought above its fill, the first buy,
 
 Now: a scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and it opens no Stack Tranche; only a buy opens them. No automatic sale takes the held units below the Target. Each new Stack Tranche is sized to the units above the Target at its own price, one under the venue's minimum is not placed, and each read cancels a resting one whose fill would cross the Target, lowest price first, before any other order goes out (`src/trading/scrumming/sizing.py, in units_above_target`).
 
-Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Manual Fire, Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
+Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
+
+Now: a Manual Fire press that sells takes only the units above the Target at its read, past the bot's open sale orders at or under the price, as every automatic sale does. It first cancels each open Stack Tranche order whose fill after the sale would take the held units below the Target. With no such units, or fewer than the venue's minimum order, it sends nothing, and the bot log and its REFUSED line name why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
 
 Now: a filled Stack rung takes its units off the bot's lots in the same booking that lowers its holdings, in Order Book mode and in Internal mode, so the next buy's Layer 1 check reads the two in step (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_stack_tranches_visible`).
 
@@ -846,6 +848,8 @@ Now: while the hold stands, the button reads Held, dotted, and its mouse-over na
 
 Now: a press that buys spends only dollars no other bot's queued buy-backs or wire credits hold, and the log names those dollars when none are left (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._held_for_other_bots`). A press on a tranche whose fold still waits on the venue's answer sends nothing and reads refused (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
+Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
+
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
 | What the button shows | What it means |
@@ -856,7 +860,7 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 | Dashed green | Below target, and a gate holds the buy. A press buys anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Muted, dashed, glowing | The position ceiling stops automatic buys. A press buys past it. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
 | Amber fill, amber text or red text | Parked at target: at the band, tracking or searching. A press does nothing. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
-| No Trade, dotted | A press will not act. The distance sits inside 1% of target, or the exchange disputes the bot's unit count. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
+| No Trade, dotted | A press will not act. The distance sits inside 1% of target, or the exchange disputes the bot's unit count. A press that sells also will not act while no units stand above the Target past the bot's open sale orders, or too few for the venue's minimum order, and the mouse-over names which. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Grey, off | The bot is neither running nor paused. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
 

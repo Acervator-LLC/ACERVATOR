@@ -764,9 +764,12 @@ if _HAS_QT:
             fire_dispute = manual_fire_dispute(
                 _ammo, status, target_val, cur_price, qrate
             )
+            from ..main_tabs.bot_status_table_surface import manual_sale_refusal_of
+
             fire_hold = hold_of(status)
+            fire_sale_refusal = manual_sale_refusal_of(status)
             fire_verdict = manual_fire_verdict(
-                _ammo, target_val, fire_hold, fire_dispute
+                _ammo, target_val, fire_hold, fire_dispute, fire_sale_refusal
             )
             fire_acts = fire_verdict == MANUAL_FIRE_ACTS
 
@@ -924,7 +927,12 @@ if _HAS_QT:
 
                 if fire_verdict == MANUAL_FIRE_REFUSES:
                     fire_path, fire_tip = refused_fire(
-                        _ammo, target_val, fire_hold, fire_dispute, risk
+                        _ammo,
+                        target_val,
+                        fire_hold,
+                        fire_dispute,
+                        risk,
+                        fire_sale_refusal,
                     )
                     fire_btn.setText(mask_or(FIRE_LABELS[fire_path], FIRE_MASK_FIELD))
                     fire_btn.setStyleSheet(FIRE_STYLES[fire_path])
