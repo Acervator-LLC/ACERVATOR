@@ -59,6 +59,7 @@ if _HAS_QT:
             self.resize(*surface.OPENING_SIZE_PX)
 
             layout = QVBoxLayout(self)
+            self._column = layout
             form = QFormLayout()
             self._base = QComboBox()
             self._base.setAccessibleName(surface.BASE_LABEL)
@@ -196,6 +197,15 @@ if _HAS_QT:
             self._outcomes.addItems(payload["outcome_lines"])
             self._outcomes.setVisible(bool(payload["outcome_lines"]))
             self._create.setEnabled(not refusal)
+            self._hold_minimum()
+
+        def _hold_minimum(self) -> None:
+            """Keep the dialog no smaller than ``MINIMUM_SIZE_PX`` or ``_column``'s minimum size."""
+            least = self._column.minimumSize()
+            self.setMinimumSize(
+                max(surface.MINIMUM_SIZE_PX[0], least.width()),
+                max(surface.MINIMUM_SIZE_PX[1], least.height()),
+            )
 
         def matrix_boxes(self) -> dict:
             """Each matrix ``QCheckBox`` keyed by its market symbol."""
