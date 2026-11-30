@@ -3090,6 +3090,18 @@ def eligible_fold_tranches(
     ]
 
 
+def untranched_fold_usd(
+    delta_usd: float, tranches: list, quote_to_usd: float = 1.0
+) -> float:
+    """The USD of a negative Target Delta ``delta_usd`` that the ``usd`` of ``tranches`` at ``quote_to_usd`` leaves uncarried."""
+    if not (math.isfinite(delta_usd) and delta_usd < 0.0):
+        return 0.0
+    queued = sum(float(t.get("usd", 0.0) or 0.0) for t in tranches) * quote_to_usd
+    if not math.isfinite(queued):
+        return 0.0
+    return max(0.0, -delta_usd - queued)
+
+
 def restore_cost_usd(units: float, price: float, buy_fee_pct: float) -> float:
     """``units`` at ``price`` plus ``buy_fee_pct``: the dollars ``gain_after_fees_usd`` buys ``units`` back with."""
     return priced_usd(units, price) * (1.0 + buy_fee_pct / 100.0)

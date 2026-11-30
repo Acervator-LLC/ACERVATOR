@@ -82,11 +82,19 @@ Target Delta - The amount by which a position value has drifted from the Target 
 
 Now: a scrum fires the Target Delta, and so does a calibrating fold inside the zone with no tranche queued; an ordinary fold fires its queued tranche dollars instead (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
 
+Now: a calibrating fold also buys inside the lower zone while Fold Tranches are queued, when none of them sits at its rebuy price and the Target Delta is past the Scrumming Interval. It buys only the part of the Target Delta that the queued Fold Tranches do not carry, and they stay queued (`src/trading/scrumming/sizing.py, in untranched_fold_usd`).
+
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
 Fold - To buy an amount for an investment position that allows it to return to its initial price level. This also drives Compounding Growth based on Local Volatility and is restricted by the Maximum Growth Per Cycle setting which has been set to a conservative 1% globally for Acervator’s live test and development run.
 
 Now: each fold spends queued tranche dollars whose rebuy price the market has reached, up to the growth room left this cycle, so the Target Delta does not size it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`). A buy goes out only when the venue's free balance of its quote currency, read just before the send, covers the buy's price times its amount; otherwise nothing is sent and the log names both figures (`src/exchange/ccxt_connector.py, in CCXTConnector.place_order`). The fee is not counted, so a buy that fits only without its fee still reaches the venue, which refuses it. Every venue call of a fold's buy, from its open-orders read to its send, waits its turn in the venue's call queue, and a full queue does not refuse it; a balance the venue does not confirm still refuses the buy (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+
+**The first sentence of the Now line above is overtaken.** It is not edited and not removed.
+
+Now: a fold spends the queued Fold Tranche dollars whose rebuy price the market has reached. Where no queued Fold Tranche has reached it, the Target Delta sizes the fold, and the fold buys the part of it that the queued dollars do not carry (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
+
+Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: fold-tranches-gated, fold-cycle-cap, position-ceiling(fold-taper), fold-below-venue-minimum or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
@@ -171,6 +179,8 @@ BB Tolerance - Determines the minimum distance of the Bollinger Band extent pric
 Now: BB Tolerance sets how close to a band, as a percent of price, price must sit to count as at that band. It counts only on the side the Target Delta points to, and it also sets the Landing Strip (`src/trading/indicators/bb_proximity.py, in band_zone`).
 
 Now: inside that zone the vote sets when the bot trades, never whether. The bot waits while the vote reads price going deeper, and trades the size that re-zeroes the Target Delta once it reads price slipping out (`src/trading/vote_boost.py, in zone_timing`).
+
+Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
 
@@ -333,6 +343,8 @@ Now: each piece another bot's resting sale has sold holds its dollars from the m
 Now: at this share of Target Balance the bot reads ten times as often and Cartridge Boost is full; the gate chain decides every trade, and no order goes out on a cartridge path (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`).
 
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
+
+Now: with Fold Tranches queued and none at its rebuy price, a slipping read past the Scrumming Interval buys the part of the Target Delta that the queued Fold Tranches do not carry, and they stay queued (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
 
@@ -1046,6 +1058,8 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | Conf | A block bar and an agreement percentage. `src/gui/main_tabs/indicator_panel_surface.py, in conf_cell` |
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
+
+Now: the Timing row's vote, its confidence and its bar are the vote the zone timing read, with each indicator's early reversal reading counted for the turn. The voter columns, Net and Comp keep each indicator's own vote (`src/trading/vote_boost.py, in zone_state`).
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 

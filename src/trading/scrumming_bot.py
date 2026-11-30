@@ -3701,13 +3701,14 @@ class ScrummingBot(
                     if _timing.reading == ZONE_DEEPER
                     else "the bot re-zeroes the Target Delta now"
                 )
+                _read_way = _timing.direction.name if _timing.direction else "NONE"
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
                         f"ZONE TIMING [{_side_word}]: price reads {_timing.reading}; "
-                        f"vote {eff_direction.name if eff_direction else 'NONE'} "
-                        f"{eff_confidence:.4f} against {_timing.bar:.4f}, the line "
+                        f"vote {_read_way} "
+                        f"{_timing.confidence:.4f} against {_timing.bar:.4f}, the line "
                         f"{_zone_floor:.4f} x{1.0 + _timing.boost.share:.2f}; "
                         f"cartridge {_scales.cartridge:.2f} of full, proximity "
                         f"{_scales.proximity:.2f}, {_scales.taper_steps} tapering "
@@ -4154,8 +4155,6 @@ class ScrummingBot(
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
         self._zone_state = _zone_rule.zone_state(
             _zone,
-            eff_direction,
-            eff_confidence,
             past_interval=not below_interval,
             late_side=_late_side,
             scrum=(

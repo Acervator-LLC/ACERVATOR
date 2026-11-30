@@ -509,6 +509,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   parts stack in one column, so after a fleet import in a 1024-pixel window
   the Bot selector and its arrows stay in view
   (`src/gui/web/indicator_panel.js, in headerColumns`).
+  Row 16 is built: inside the lower zone, an armed fold whose queued Fold Tranches all sit above their
+  rebuy price buys the part of the Target Delta they do not carry
+  (`src/trading/scrumming/sizing.py, in untranched_fold_usd`); an armed fold
+  that sends no order writes a gate row naming why
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
+  and the zone timing reads the TA-IVP as an early reversal radar
+  (`src/trading/vote_boost.py, in radar_signals`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in

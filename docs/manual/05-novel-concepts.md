@@ -330,6 +330,11 @@ whole Target Delta as one FOLD when the Target Delta is at or past Max Cartridge
 Size and price sits inside BB Tolerance of the lower band, under every gate the
 fold chain keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
+Now: a bot under target whose queued Fold Tranches all sit above their rebuy
+price buys the part of the Target Delta they do not carry, when the Target Delta
+is past the Scrumming Interval and the read inside the lower zone reads price
+slipping. The Fold Tranches stay queued (`src/trading/scrumming/sizing.py, in untranched_fold_usd`).
+
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
 and the trading fee on it after what the other bots claim (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`).
@@ -1811,6 +1816,9 @@ Now: no order goes out on a cartridge path. A calibrating fold buys the whole
 Target Delta with no tranche queued, so it leaves no units past a tranche, and on
 a Stack Mode bot a plain scrum sale is the sale that can mark a row (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
 
+Now: a calibrating fold that buys while Fold Tranches are queued buys only the
+part of the Target Delta they do not carry, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
 A self-destruct or an
 expiry close returns every row to the lots first, so that exit sells them
 (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._return_shadows_to_lots`).
@@ -2672,6 +2680,11 @@ return confidence > two_indicator_ceiling(signals)
 Now: a bot's first buy no longer asks three agreeing indicators of its own.
 Inside BB Tolerance of the lower band it waits only while the vote is bearish and
 tops what two indicators reach, raised by the boost, and buys otherwise (`src/trading/vote_boost.py, in zone_timing`).
+
+Now: the vote that read is the TA-IVP as an early reversal radar. A Vortex
+downward line at its ceiling, a MACD histogram rising below zero, a Stochastic
+RSI %K under 15 and a falling ADX with -DI on top each count as a vote for the
+turn, not as a bearish vote (`src/trading/vote_boost.py, in radar_signals`).
 
 ## 13 - Initial-Purchase-Price Floor on Folds
 
