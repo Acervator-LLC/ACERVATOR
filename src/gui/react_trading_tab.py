@@ -656,6 +656,30 @@ def edges_script(layout: dict) -> str:
     )
 
 
+def row_edges_script(edges: Any, tab_height: Optional[float] = None) -> str:
+    """The one JS statement handing ``trading_tab.js`` the main tabs' edges and one main tab's height in page pixels, for the exchange tab row."""
+    return (
+        "window.acervatorTrading && window.acervatorTrading.setTabEdges("
+        + json.dumps(list(edges or []), ensure_ascii=True)
+        + ","
+        + json.dumps(tab_height)
+        + ");"
+    )
+
+
+def main_tab_height_script() -> str:
+    """The JS expression answering the React main bar's first tab height in that page's pixels, or null before the bar draws."""
+    from .react_main_window import TABS_ID
+
+    return (
+        "(function(){var bar=window.acervatorTabBar;"
+        "var tab=bar&&document.querySelector('#"
+        + TABS_ID
+        + " ['+bar.tabAttribute+']');"
+        "return tab?tab.getBoundingClientRect().height:null;})()"
+    )
+
+
 def _tag(source: str) -> str:
     """``source`` wrapped in a script tag of its own."""
     return "<script>" + source + "</script>"
@@ -766,6 +790,8 @@ if _HAS_WEBENGINE:
             self._votes_handler: Any = None
             self._edge_handler: Any = None
             self._tab_edges: list = []
+            self._main_tab_height: Optional[float] = None
+            self._main_bar: Any = None
             self._window_presses: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -838,13 +864,51 @@ if _HAS_WEBENGINE:
             return self._run_tab_edges()
 
         def _run_tab_edges(self) -> bool:
-            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels."""
+            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels, and the edges and ``_main_tab_height`` for the exchange tab row."""
             if self._web is None:
                 return False
             left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
             zoom = self._web.zoomFactor() or 1.0
             page = [(edge - left) / zoom for edge in self._tab_edges]
-            return self._run(edges_script(venue_surface.venue_layout(page)))
+            height = None
+            if self._main_tab_height is not None:
+                height = self._main_tab_height / zoom
+            return self._run(
+                edges_script(venue_surface.venue_layout(page))
+                + row_edges_script(page, height)
+            )
+
+        def show_main_tab_height(self, height: Any) -> bool:
+            """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
+            if type(height) not in (int, float) or not math.isfinite(height):
+                return False
+            if height <= 0:
+                return False
+            self._main_tab_height = float(height)
+            return self._run_tab_edges()
+
+        def follow_main_bar(self, view: Any) -> bool:
+            """Read ``view``, the React main bar, for its tab height now and at each of its loads."""
+            if view is None:
+                return False
+            if view is not self._main_bar:
+                self._main_bar = view
+                view.loadFinished.connect(self._read_main_tab_height)
+            return self._read_main_tab_height()
+
+        def _read_main_tab_height(self, _ok: bool = True) -> bool:
+            """Run ``main_tab_height_script`` in ``_main_bar`` and hand its answer, in window pixels, to ``show_main_tab_height``."""
+            view = self._main_bar
+            if view is None:
+                return False
+            zoom = view.zoomFactor() or 1.0
+
+            def take(height: Any) -> None:
+                if type(height) in (int, float):
+                    self.show_main_tab_height(height * zoom)
+
+            view.page().runJavaScript(main_tab_height_script(), take)
+            return True
 
         def set_window_presses(self, presses: dict) -> None:
             """Take each ``trading.tab`` press field beside the callable that answers it.

@@ -401,6 +401,8 @@
   var FIT_ATTR = "data-fit";
   var FIT_PAD_ATTR = "data-fit-pad";
   var FIT_SELECTOR = "[" + FIT_ATTR + "]";
+  // exchange_tab.css draws the last column's right rule on a list space whose columns end on the tab edges.
+  var LOCKED_ATTR = "data-columns-locked";
   var CANVAS_TAG = "canvas";
   var CANVAS_CONTEXT = "2d";
   var NEWLINE = "\n";
@@ -1131,7 +1133,8 @@
       },
       hidden: props.visible !== true
     };
-    if (Array.isArray(props.columns) && props.columns.length) {
+    var locked = Array.isArray(props.columns) && props.columns.length > ZERO;
+    if (locked) {
       props.columns.forEach(function (width, at) {
         spaceProps.style[COLUMN_WIDTH_VAR + String(at)] = pixels(width);
       });
@@ -1141,6 +1144,7 @@
         }, ZERO)
       );
     }
+    spaceProps[LOCKED_ATTR] = String(locked);
     spaceProps.ref = watchFigures;
     spaceProps[PART_ATTR] = props.part;
     spaceProps[SLOT_ATTR] = props.slot;
@@ -2012,6 +2016,7 @@
     redraw: redraw,
     forget: forget,
     setTabEdges: setTabEdges,
-    tabEdges: tabEdges
+    tabEdges: tabEdges,
+    fitFigure: fitFigure
   };
 })(window);

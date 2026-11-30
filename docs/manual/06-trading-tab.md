@@ -663,7 +663,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO, which reads the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -672,7 +672,9 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | LOCKED | Dollar value of all positions: holdings times price times the quote's dollar rate, summed. A dash until cash or positions read above zero. `src/trading/container/aggregation.py, in FleetAggregationMixin._bot_position_usd` |
 | MATURE | Position value above three times cost, summed, once an exchange answers. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_bot_stats` |
 | EXCH | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
-| AMMO | Whole-dollar distance from target. Green when more bots sit above target, red when more sit below. `src/gui/main_tabs/header_strip_surface.py, in sector_ammo` |
+| BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
+| SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
+| QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | TRADE NOW | Running Scrumming bots whose trade fired on their last read inside the BB Tolerance zone, a late turn among them. `src/trading/vote_boost.py, in zone_count` |
@@ -688,13 +690,72 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
 
-The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so the room right of AMMO stays empty.
+The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so QUINT sits in the room right of AMMO.
 
 `src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
 ```python
 TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
+```
+
+The AMMO column holds two figures, each under its caption, and each caption is its word alone. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
+
+`src/trading/target_bands.py, in fleet_ammo`
+
+```python
+delta = target_delta(position_value, target_usd)
+total_usd += abs(delta)
+if delta < 0:
+    short_usd -= delta
+    buyer_bots += 1
+elif delta > 0:
+    over_usd += delta
+    seller_bots += 1
+```
+
+Each side keeps its whole dollars. The dollars still needed to reach the rounded total go one at a time to the side with the larger part of a dollar left, so the two figures always add up to the total.
+
+`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`
+
+```python
+shares = [int(usd) if count else 0 for usd, count in zip(dollars, bots)]
+left = abs(round(float(total))) - sum(shares)
+larger_first = sorted(
+    (at for at, count in enumerate(bots) if count),
+    key=lambda at: dollars[at] - shares[at],
+    reverse=True,
+)
+for at in larger_first[: max(left, 0)]:
+    shares[at] += 1
+```
+
+QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live.
+
+`src/gui/main_tabs/header_strip_surface.py, in STRIP_COLUMNS`
+
+```python
+QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
+STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
+```
+
+The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
+
+`src/gui/main_tabs/header_strip_surface.py, in quint_rule_px`
+
+```python
+font = QFont(QApplication.font())
+font.setPixelSize(SEPARATOR_FONT_PX)
+text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
+return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
+```
+
+The money strip's least width holds the six columns, the rule left of QUINT and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1452 pixels under the machine's own font.
+
+`src/gui/main_tabs/header_strip_surface.py, in spendable_floor_w`
+
+```python
+return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
 The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
@@ -733,6 +794,16 @@ def panel_rows(height: Any) -> list:
         for at in range(PANEL_ROWS + 1)
     ]
     return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
+```
+
+The AMMO column's two pairs use rows 2 to 5, BUYERS above SELLERS, on the same seven rows as the grey panel's text. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
+
+`src/gui/main_tabs/header_strip_surface.py, in line_rows`
+
+```python
+held = max(0, min(int(count), TEXT_ROWS // 2))
+first = TEXT_ROWS // 2 - held
+return [(first + 2 * at, first + 2 * at + 1) for at in range(held)]
 ```
 
 Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked.
@@ -793,7 +864,13 @@ if units > FILL_DUST_UNITS:
 
 Read in both builds at 1920 by 1197, and at 1600, 1440 and 1400 pixels wide: the gap between the two panels sits on the window's centre, and the money strip's captions and figures sit within 1 pixel of their places beside the six cards. Each grey caption moves only as far as its segment needs. Every caption draws whole on one line, in each build's own face and in DejaVu Serif, also with a Trades caption as wide as TRADING TIMER.
 
-Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide, the narrowest window now: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
+Read again with ZONE and CYCLES filled, in both builds at 1920 by 1197 and at 1600, 1440 and 1428 pixels wide: every caption still draws whole on one line, and the text rows of both panels sit level. At 1920 by 1197 no other caption or figure moves. CYCLES TODAY needs more room than the empty segment had, so in each build's own face the Trades text moves right by 3 to 7 pixels at 1440 and 1428 pixels wide. In DejaVu Serif Bold it moves from 1600 pixels wide down, by up to 41.
+
+Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197, at 1468 pixels wide and at 1452 pixels wide, the narrowest window now, over five fleets: bots on both sides of their Target, all below it, all above it, all at it, and none. With Live in front, BUYERS plus SELLERS equals the AMMO figure each fleet read before, a dash counting as no dollars. Over 20,000 seeded fleets, the two figures add up to the AMMO figure every time, where rounding each side on its own misses it on 2,705. With the privacy mask on, each figure reads four asterisks and a dash stays a dash. Every caption draws whole on one line, each caption and figure sits within 1 pixel of its row, and no other caption or figure moves. In Segoe UI the QUINT caption needs 32 pixels, and its column holds 75 at 1920 and 40 at 1452.
+
+Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 and at the narrowest window, with every figure at its widest: no caption, dot or rule in the money strip asks more room than it holds. In DejaVu Sans at 1484 pixels, each of SPENDABLE, P/L, LOCKED and MATURE shrinks its widest figure, $999,999.99 or $-999,999.99, to fit its 90 pixels, as the fit rule draws it, and no figure is cut.
+
+With Paper or Sim in front, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 
 ### The asset class group
 
@@ -851,7 +928,7 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no button.
+On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no add button.
 
 `src/gui/main_tabs/exchange_tab_surface.py`, in `add_button_style`
 
@@ -888,12 +965,35 @@ places = [right - left for left, right in zip(block, block[1:])]
 | Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
+| Exchange tab arrows | Show in the last place of the exchange tab row while more exchange tabs exist than fit. A press moves the row one tab; at either end the arrow toward that end greys and moves nothing. `src/gui/main_tab_book.py, in ArrowSlot` |
 | +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
 | +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
 | Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
 | News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/crypto_news_ticker.py, in open_story` |
+
+### The exchange tab row
+
+Now: each exchange tab takes the place and the height of the main tab above it, in both builds, and follows it at each move of the vertical bar. The React build reads the height off its main tab bar. The tabs abut, and each keeps 4 pixels of space at each side of its words, as a main tab does. The Get Started tab takes the first place the same way. The last place, under the last main tab, holds the blue arrows of the TA-IVP's Bot selector, with the same glyphs, size and sheet, so ten exchange tabs fit beside eleven main tabs. The arrows show only while more exchange tabs exist than places. A press on the right arrow moves the row one tab, and the left arrow moves it back. At either end, the arrow toward that end greys and a press moves nothing. When the selected exchange is out of view, the row moves the fewest tabs that bring it into view. A venue name wider than its place shrinks one pixel at a time, to 9 pixels at the least, as the bot lists' figures do. The Qt build reads `src/gui/main_tabs/trading_tab_surface.py, in exchange_row`, and the React build reads the same rule in `src/gui/web/trading_tab.js, in exchangeRow`.
+
+```python
+held = list(edges or [])
+room = len(held) - 1 - ARROW_SLOT_PLACES
+if room < 1:
+    return {}
+shown = max(0, int(count))
+last = max(0, shown - room)
+start = min(max(0, int(first)), last)
+return {
+    PLACE_RIGHTS: held[1 : room + 1],
+    SLOT_EDGES: [held[room], held[-1]],
+    FIRST_IN_VIEW: start,
+    ARROWS_SHOWN: shown > room,
+    BACK_LIVE: start > 0,
+    ON_LIVE: start < last,
+}
+```
 
 ### The fleet menu
 
@@ -947,7 +1047,7 @@ return with_new_bot_weights(config)
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
-Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts at the venue page's own left edge, which lies inside the main tab book's frame, 4 pixels right of the first tab's left edge in Qt and 3 in React (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+Now: the columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. Each column takes one tab place, so the ten Scrumming columns sit under the first ten tabs and the list's scroll bar sits under the last one. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1205,7 +1305,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 | Bar | Where it opens | What follows it |
 | --- | --- | --- |
-| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 947 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
+| Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 949 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
 | Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
 | Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 

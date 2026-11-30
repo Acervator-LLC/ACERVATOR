@@ -100,20 +100,28 @@ def target_territory(position_value: float, target_balance: float) -> str:
 
 
 def fleet_ammo(readings: Iterable[Sequence[Any]]) -> dict:
-    """The header strip's three AMMO figures over one reading per bot.
+    """The header strip's AMMO figures over one ``(position, live target, configured target)`` reading per bot.
 
-    A reading is a position value in dollars, the engine's grown target and the
-    configured ``target_balance``; a bot whose ``ammo_target`` is not above
-    zero contributes nothing. Every fleet source publishes these three keys
-    from here, so no two of them can sum one dollar figure differently.
+    A bot below its ``ammo_target`` adds its shortfall to ``buyers_short_usd``, and a bot above it adds its surplus to ``sellers_over_usd``.
     """
     total_usd = 0.0
+    short_usd = 0.0
+    over_usd = 0.0
+    buyer_bots = 0
+    seller_bots = 0
     scrum_bots = 0
     fold_bots = 0
     for position_value, live_target, configured_target in readings:
         target_usd = ammo_target(live_target, configured_target)
         if target_usd > 0:
-            total_usd += abs(target_delta(position_value, target_usd))
+            delta = target_delta(position_value, target_usd)
+            total_usd += abs(delta)
+            if delta < 0:
+                short_usd -= delta
+                buyer_bots += 1
+            elif delta > 0:
+                over_usd += delta
+                seller_bots += 1
             where = target_territory(position_value, target_usd)
             if where == TERRITORY_SCRUM:
                 scrum_bots += 1
@@ -121,6 +129,10 @@ def fleet_ammo(readings: Iterable[Sequence[Any]]) -> dict:
                 fold_bots += 1
     return {
         "total_target_delta_usd": round(total_usd, 4),
+        "buyers_short_usd": round(short_usd, 4),
+        "sellers_over_usd": round(over_usd, 4),
+        "buyer_bots": buyer_bots,
+        "seller_bots": seller_bots,
         "bots_scrum_territory": scrum_bots,
         "bots_fold_territory": fold_bots,
     }

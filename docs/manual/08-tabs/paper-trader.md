@@ -1018,13 +1018,13 @@ flowchart LR
     live --> strip
 ```
 
-### AMMO reads the paper fleet's own total
+### BUYERS and SELLERS with Paper in front
 
-AMMO on the strip is every paper bot's Target Delta added together, in whole
-dollars and with no sign, so a bot above its target cannot cancel one below.
-It draws green while more paper bots hold more than their target and red while
-more hold less, which is the rule the Trading tab page gives the column. The
-fleet source publishes the total and the two bot counts the colour reads.
+With Paper in front, BUYERS and SELLERS read a dash in both builds. The strip
+reads no fleet rows from this tab, so neither side holds a bot
+(`src/gui/main_window.py, in MainWindow._fleet_rows`). The fleet source still
+publishes the paper fleet's total and its two bot counts, and BUYERS and
+SELLERS do not read them.
 
 `src/paper/fleet_source.py` — `aggregate_stats`
 
@@ -1044,13 +1044,13 @@ Trader's total, the Simulator's and Live's cannot be worked out differently.
 ```python
 target_usd = ammo_target(live_target, configured_target)
 if target_usd > 0:
-    total_usd += abs(target_delta(position_value, target_usd))
-    where = target_territory(position_value, target_usd)
+    delta = target_delta(position_value, target_usd)
+    total_usd += abs(delta)
 ```
 
 A reading takes the grown target wherever a paper bot carries one, which is the
-target that bot's own Ammo cell is measured against. The strip's total is
-therefore the sum of the column above it. A paper bot with no target
+target that bot's own Ammo cell is measured against. The fleet source's total is
+therefore the sum of the paper bots' Ammo cells. A paper bot with no target
 contributes nothing to either figure.
 
 ### Import Live Fleet fills the tables and the strip

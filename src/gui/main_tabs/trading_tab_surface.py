@@ -43,11 +43,22 @@ STOCK_LABEL = "Stock"
 #: ``EQUITY_VENUES`` sorted, the order ``view_model`` publishes.
 EQUITY_EXCHANGE_IDS = tuple(sorted(EQUITY_VENUES))
 
+CONTAINER_MARGINS_PX = [2, 2, 2, 2]
+CONTAINER_SPACING_PX = 2
+
 CONTAINER = {
-    "margins_px": [2, 2, 2, 2],
-    "spacing_px": 2,
+    "margins_px": CONTAINER_MARGINS_PX,
+    "spacing_px": CONTAINER_SPACING_PX,
     "children": ["main_splitter"],
 }
+
+#: The left margin, in pixels, the Live logs, the bar above them and the venue text rows keep.
+LIVE_LEFT_INSET_PX = CONTAINER_MARGINS_PX[0]
+
+#: The Live page's own margins: none on the left, so the bot pane meets the main tab book's frame.
+LIVE_MARGINS_PX = [0, *CONTAINER_MARGINS_PX[1:]]
+
+LIVE_CONTAINER = {**CONTAINER, "margins_px": LIVE_MARGINS_PX}
 
 HANDLE_WIDTH_PX = 5
 
@@ -59,7 +70,7 @@ BOTTOM_SPLITTER_SIZES_PX = [120, 300]
 LOG_SPLITTER_SIZES_PX = [500, 500]
 
 #: The Live bot pane and voting panel as the reference picture draws them; the splitter scales both.
-LIVE_TOP_SPLITTER_SIZES_PX = [947, 566]
+LIVE_TOP_SPLITTER_SIZES_PX = [949, 566]
 
 #: The Live panes above and below the logs' bar as the reference picture draws them.
 LIVE_MAIN_SPLITTER_SIZES_PX = [558, 115]
@@ -431,6 +442,82 @@ def live_layer_card(key: Any, exchanges: Any = None, current: Any = None) -> dic
     return card
 
 
+#: The main tab places, counted back from the vertical bar, the exchange tab row keeps for its arrows.
+ARROW_SLOT_PLACES = 1
+
+EXCHANGE_BACK_TOOLTIP = "Show the exchange tab to the left."
+EXCHANGE_ON_TOOLTIP = "Show the exchange tab to the right."
+
+PLACE_RIGHTS = "place_rights"
+SLOT_EDGES = "slot_edges"
+FIRST_IN_VIEW = "first_in_view"
+ARROWS_SHOWN = "arrows_shown"
+BACK_LIVE = "back_live"
+ON_LIVE = "on_live"
+
+
+def exchange_row(edges: Any, count: Any, first: Any) -> dict:
+    """The exchange tab row over the main tabs' ``edges``: each tab place's right edge, the arrows' slot, the first of ``count`` tabs in view, and each arrow's state."""
+    held = list(edges or [])
+    room = len(held) - 1 - ARROW_SLOT_PLACES
+    if room < 1:
+        return {}
+    shown = max(0, int(count))
+    last = max(0, shown - room)
+    start = min(max(0, int(first)), last)
+    return {
+        PLACE_RIGHTS: held[1 : room + 1],
+        SLOT_EDGES: [held[room], held[-1]],
+        FIRST_IN_VIEW: start,
+        ARROWS_SHOWN: shown > room,
+        BACK_LIVE: start > 0,
+        ON_LIVE: start < last,
+    }
+
+
+def first_showing(first: Any, at: Any, room: Any) -> int:
+    """The first tab in view, nearest ``first``, that keeps the tab at ``at`` inside ``room`` places."""
+    start = int(first)
+    spot = int(at)
+    if spot < start:
+        return spot
+    if spot >= start + int(room):
+        return spot - int(room) + 1
+    return start
+
+
+def exchange_row_view() -> dict:
+    """What the React page draws the exchange tab row from: the slot's places, the tabs' side padding, the fit floor and the TA-IVP's arrows."""
+    from . import indicator_panel_surface as ivp
+    from .bot_status_table_surface import CELL_MIN_FONT_PX
+    from .main_window_surface import MAIN_TAB_PADDING_X_PX
+
+    return {
+        "arrow_slot_places": ARROW_SLOT_PLACES,
+        "tab_padding_x_px": MAIN_TAB_PADDING_X_PX,
+        "fit_floor_px": CELL_MIN_FONT_PX,
+        "text_row_inset_px": LIVE_LEFT_INSET_PX,
+        "arrows": {
+            "back": {
+                "text": ivp.PREV_BOT_TEXT,
+                "tooltip": EXCHANGE_BACK_TOOLTIP,
+                "step": ivp.STEP_BACK,
+            },
+            "on": {
+                "text": ivp.NEXT_BOT_TEXT,
+                "tooltip": EXCHANGE_ON_TOOLTIP,
+                "step": ivp.STEP_ON,
+            },
+            "width_px": ivp.ARROW_WIDTH_PX,
+            "height_px": ivp.ARROW_HEIGHT_PX,
+            "glyph_px": ivp.ARROW_GLYPH_PX,
+            "glyph_family": ivp.ARROW_GLYPH_FAMILY,
+            "style_sheet": ivp.ARROW_STYLE_SHEET,
+            "spacing_px": CONTAINER_SPACING_PX,
+        },
+    }
+
+
 def activity_pause_button(checked: bool = False) -> dict:
     """The Activity Log pause toggle in one of its two states."""
     return {
@@ -749,17 +836,22 @@ def build_view_model(
     routed = layer_exchanges(exchanges)
     return {
         "tab_title": TAB_TITLE,
-        "container": dict(CONTAINER),
+        "container": dict(LIVE_CONTAINER),
         "main_splitter": {
             **MAIN_SPLITTER,
             "sizes_px": list(LIVE_MAIN_SPLITTER_SIZES_PX),
+            "handle_margins_px": [LIVE_LEFT_INSET_PX, 0, 0, 0],
         },
         "top_splitter": {
             **TOP_SPLITTER,
             "sizes_px": list(LIVE_TOP_SPLITTER_SIZES_PX),
             PANE_FLOORS_KEY: [NARROWEST_TAB_SPAN_PX, 0],
         },
-        "bottom_splitter": dict(BOTTOM_SPLITTER),
+        "bottom_splitter": {
+            **BOTTOM_SPLITTER,
+            "margins_px": [LIVE_LEFT_INSET_PX, 0, 0, 0],
+        },
+        "exchange_row": exchange_row_view(),
         "log_splitter": dict(LOG_SPLITTER),
         "equity_exchange_ids": list(EQUITY_EXCHANGE_IDS),
         "trading_stack": {

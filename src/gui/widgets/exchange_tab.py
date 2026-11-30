@@ -291,18 +291,22 @@ if _HAS_QT:
 
         def _fit_sides(self) -> bool:
             """Move the layout's side margins onto each row but the lists and ``_cmd_bar``, once seated in a parent."""
+            from ..main_tab_book import EXCHANGE_PANE_LINE_PX
+            from ..main_tabs.trading_tab_surface import LIVE_LEFT_INSET_PX
+
             if self._sides:
                 return True
             if self.parentWidget() is None:
                 return False
             layout = self.layout()
             side = layout.contentsMargins()
-            self._sides = (side.left(), side.right())
+            inset = LIVE_LEFT_INSET_PX + EXCHANGE_PANE_LINE_PX
+            self._sides = (side.left() + inset, side.right())
             layout.setContentsMargins(0, side.top(), 0, side.bottom())
             for row in self._inset_rows:
-                row.setContentsMargins(side.left(), 0, side.right(), 0)
+                row.setContentsMargins(self._sides[0], 0, self._sides[1], 0)
             for row in self._list_rows + [self._cmd_bar]:
-                row.setContentsMargins(0, 0, side.right(), 0)
+                row.setContentsMargins(0, 0, self._sides[1], 0)
             return True
 
         def set_tab_edges(self, edges) -> None:

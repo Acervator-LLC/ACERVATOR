@@ -172,6 +172,15 @@ button.acervator-exchange-tab:focus-visible {
   border-right: none;
 }
 
+/* A list whose columns end on the main tabs' edges draws its last column's
+ * right rule, as QTableWidget draws it. */
+[data-part="scrum-table"][data-columns-locked="true"] th:last-child,
+[data-part="extractor-table"][data-columns-locked="true"] th:last-child,
+[data-part="scrum-table"][data-columns-locked="true"] td:last-child,
+[data-part="extractor-table"][data-columns-locked="true"] td:last-child {
+  border-right: 1px solid var(--SURFACE_3, var(--grid));
+}
+
 /* QTableWidget fills the selected row with the selection colour. A cell's own
  * text colour stays, so a state colour reads the same on both builds. */
 [data-part="scrum-table"] [data-part="row"][data-selected="true"] td,
@@ -261,7 +270,8 @@ button.acervator-exchange-tab:focus-visible {
   border-radius: 5px;
 }
 
-/* The rows that keep the page's 6px left margin. */
+/* The rows that keep the page's 6px left margin, and the Live page's extra
+ * inset where trading_tab.js sets --acervator-text-row-extra. */
 [data-part="exchange-tab"] > [data-part="pool-stopped"],
 [data-part="exchange-tab"] > [data-part="access-wait"],
 [data-part="exchange-tab"] > [data-part="scrum-section"],
@@ -270,5 +280,5 @@ button.acervator-exchange-tab:focus-visible {
 [data-part="header-row"] > [data-part="news-ticker"],
 [data-part="header-row"] > [data-part="header-stretch"],
 [data-part="header-row"] > [data-part="pull-rate"] {
-  margin-left: 6px;
+  margin-left: calc(6px + var(--acervator-text-row-extra, 0px));
 }
