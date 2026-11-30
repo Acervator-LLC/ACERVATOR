@@ -634,6 +634,9 @@ and not removed.
 Now: no order goes out on a cartridge path, and a calibrating fold buys with no
 tranche queued, so it spends none (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
 
+Now: every fold from the tick is a calibrating fold. It buys the whole Target
+Delta while Fold Tranches are queued, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
 `src/core/emit_contracts.py, in SettledFill`
 
 ```python

@@ -7,6 +7,10 @@ with no range, and ``lines`` aligns the result to candles.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Mapping
+from typing import Any
+
 from .types import (
     SignalDirection,
     Signal,
@@ -19,6 +23,20 @@ from .helpers import (
 
 #: One entry per candle. ``None`` where ``StochasticRSI.lines`` has no value.
 _Line = list[float | None]
+
+#: %K under this reads saturated at the floor.
+SATURATED_LOW_K = 15.0
+
+#: %K over this reads saturated at the ceiling.
+SATURATED_HIGH_K = 85.0
+
+
+def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
+    """True where ``details`` holds %K under ``SATURATED_LOW_K`` for ``at_low``, else over ``SATURATED_HIGH_K``."""
+    k = details.get("k")
+    if not (isinstance(k, (int, float)) and math.isfinite(k)):
+        return False
+    return k < SATURATED_LOW_K if at_low else k > SATURATED_HIGH_K
 
 
 class StochasticRSI:
@@ -212,10 +230,10 @@ class StochasticRSI:
                 confidence = 0.25
 
         if not crossover:
-            if k < 15:
+            if k < SATURATED_LOW_K:
                 direction = SignalDirection.BULLISH
                 confidence = 0.5
-            elif k > 85:
+            elif k > SATURATED_HIGH_K:
                 direction = SignalDirection.BEARISH
                 confidence = 0.5
             elif k < 30:
