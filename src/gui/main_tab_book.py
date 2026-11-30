@@ -336,7 +336,9 @@ class ArrowSlot(QWidget):
         super().__init__(parent)
         self.setAccessibleName(ARROW_SLOT_NAME)
         self._size = QSize(0, 0)
-        self.back = self._arrow(ivp.PREV_BOT_TEXT, EXCHANGE_BACK_TOOLTIP, BACK_ARROW_NAME)
+        self.back = self._arrow(
+            ivp.PREV_BOT_TEXT, EXCHANGE_BACK_TOOLTIP, BACK_ARROW_NAME
+        )
         self.on = self._arrow(ivp.NEXT_BOT_TEXT, EXCHANGE_ON_TOOLTIP, ON_ARROW_NAME)
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
