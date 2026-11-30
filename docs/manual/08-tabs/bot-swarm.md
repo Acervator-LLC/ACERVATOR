@@ -188,14 +188,51 @@ ledger per bot.
 
 | Method | What it does |
 | ------ | ------------ |
-| `register_wire` | Adds an edge carrying its own percentage |
-| `unregister_wire` | Drops one edge |
+| `register_wire` | Adds an edge carrying its own percentage and its maker |
+| `unregister_wire` | Drops one edge unless Dynamic ReWire asks to drop an operator wire |
 | `get_outgoing_wires` | Answers one bot's targets and percentages, which the bot reads on each sale to move that percentage of the sale's surplus (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`) |
 | `book_transfer` | Books one transfer onto both ledgers — the two wire totals and the target's provenance line for the funder |
-| `export_wires`, `import_wires` | Carry the topology through a save and a restart |
+| `export_wires`, `import_wires` | Carry the topology and each wire's maker through a save and a restart |
 | `export_ledgers`, `import_ledgers` | Carry the provenance through the same |
 
 Now: a sale and a detonation move a share along a wire, and no fold does. A wire moves dollars only between two bots on one exchange and one currency (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`).
+
+### Who made each wire
+
+Each wire records who made it: the operator or Dynamic ReWire. A drag, Connect, a topology adopt and a push to Paper or the Simulator each make an operator wire, and a press on a Dynamic ReWire wire makes it an operator wire. Disconnect, Disconnect All and the right-click remove a wire of either maker (`src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`).
+
+Dynamic ReWire may make a wire between two bots that have none, and may change or remove a wire it made. The wire manager refuses it any change or removal of an operator wire, and the refusal names the wire. No share, cap or booking changes.
+
+`src/trading/smart_wire.py` — `WireMakers.refusal`
+
+```python
+if type(maker) is not str or maker not in WIRE_MAKERS:
+    return MAKER_UNREADABLE_FORMAT.format(
+        maker=maker, operator=OPERATOR_MAKER, rewire=REWIRE_MAKER
+    )
+if (
+    maker == REWIRE_MAKER
+    and held
+    and self.maker_of(source_id, target_id) == OPERATOR_MAKER
+):
+    return OPERATOR_WIRE_REFUSAL_FORMAT.format(
+        act=act, source=source_id, target=target_id
+    )
+return None
+```
+
+Each saved wire row keeps its maker, so a save, a restart and a fleet import change no maker. A saved row with no maker loads as an operator wire. The launch and the Qt build send each saved wire again with its saved maker (`src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`). The Paper and Simulator wire managers keep the maker the same way.
+
+`src/trading/smart_wire.py` — `SmartWireManager.export_wires`, one saved row
+
+```python
+{
+    "source_id": str(src),
+    "target_id": str(tgt),
+    "pct": admitted_pct,
+    MAKER_KEY: self._makers.maker_of(src, tgt),
+}
+```
 
 ### A bot's shares, read together
 
@@ -1527,7 +1564,7 @@ for topic, named in surface.bus_messages(fresh):
 **The true sentence.** `apply_routes` now writes `WIRES_KEY`, so every connectivity press reads
 and writes the one list `stored_wires`, `clear_all_routes` and `hydration_plan` already read.
 Connect adds a record, a second Connect on the same pair replaces its share rather than adding
-a second record, and Disconnect drops it. Read on the running program with 33 wires stored: a
+a second record, and Disconnect drops it. Each record Connect writes names the operator as its maker. Read on the running program with 33 wires stored: a
 Connect takes the list to **34** and a Disconnect takes it to **32**.
 
 `src/gui/main_tabs/bot_visualizer_surface.py` — `apply_routes`

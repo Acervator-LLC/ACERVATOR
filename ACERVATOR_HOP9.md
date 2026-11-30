@@ -602,6 +602,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a dated contract's window comes off its record
   (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
   not built, so no bot sleeps yet.
+- **#1894, the Swarm tab. Row 1 is built.** Each wire records who made it, the
+  operator or Dynamic ReWire, and keeps it through a save, a restart and a fleet
+  import (`src/trading/smart_wire.py, in WireMakers`). The live, Paper and
+  Simulator wire managers refuse a Dynamic ReWire change or removal of an
+  operator wire, and every press of the operator makes an operator wire. Rows 2
+  to 4 are not built, so no control draws Dynamic ReWire and no pass runs.
 - The rest of the queue: read each body.
 
 ---
