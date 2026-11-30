@@ -402,7 +402,8 @@ FIRE_GLOWS = {
 }
 
 FIRE_TIP_SCRUM_SOLID = (
-    "Armed: every scrum gate is clear. Pressing sells back to target at market."
+    "Trade Now: the venue answered this bot's order to sell back to target on "
+    "its newest read."
 )
 FIRE_TIP_SCRUM_OUTLINE = (
     "Auto-scrum is held. Pressing sells back to target at market anyway."
@@ -411,7 +412,8 @@ FIRE_TIP_FOLD_CEILING = (
     "Fold stopped at the position ceiling. Pressing still rebalances past it."
 )
 FIRE_TIP_FOLD_SOLID = (
-    "Armed: every fold gate is clear. Pressing buys back to target at market."
+    "Trade Now: the venue answered this bot's order to buy back to target on "
+    "its newest read."
 )
 FIRE_TIP_FOLD_OUTLINE = (
     "Auto-fold is held. Pressing buys back to target at market anyway."
@@ -1186,6 +1188,102 @@ def refused_fire(
     return FIRE_PATH_MANUAL_NOOP, fitted(tip, *risk)
 
 
+#: The bot status ``state`` of a bot the header's ZONE counts read.
+RUNNING_STATE = "running"
+#: Each solid Fire path's tooltip, and what a press on it does when ``manual_fire_verdict`` acts.
+TRADE_NOW_TIPS = {
+    FIRE_PATH_SCRUM_SOLID: (
+        FIRE_TIP_SCRUM_SOLID,
+        "Pressing sells back to target at market.",
+    ),
+    FIRE_PATH_FOLD_SOLID: (
+        FIRE_TIP_FOLD_SOLID,
+        "Pressing buys back to target at market.",
+    ),
+}
+
+
+def trade_now_path(status: Any) -> str:
+    """The solid Fire path of the side a running bot's ``zone_phase.count_fields`` counts in Trade Now, else ""."""
+    from ...trading.vote_boost import FOLD_SIDE, SCRUM_SIDE, ZONE_TRADE_NOW
+    from ...trading.zone_phase import ZONE_COUNT_KEY
+
+    counted = status.get(ZONE_COUNT_KEY)
+    if status.get("state") != RUNNING_STATE or not isinstance(counted, dict):
+        return EMPTY_TEXT
+    if counted.get("count") != ZONE_TRADE_NOW:
+        return EMPTY_TEXT
+    solid = {SCRUM_SIDE: FIRE_PATH_SCRUM_SOLID, FOLD_SIDE: FIRE_PATH_FOLD_SOLID}
+    return solid.get(str(counted.get("side") or EMPTY_TEXT), EMPTY_TEXT)
+
+
+def phase_fire(scrum_phase: Any, risk: list) -> tuple:
+    """The Fire path and tooltip by ``scrum_phase`` for a press that does nothing."""
+    if scrum_phase == "fire":
+        return FIRE_PATH_PHASE_FIRE, fitted(FIRE_TIP_PHASE_FIRE, *risk)
+    if scrum_phase == "track":
+        return FIRE_PATH_PHASE_TRACK, FIRE_TIP_PHASE_TRACK
+    return FIRE_PATH_PHASE_SEARCH, FIRE_TIP_PHASE_SEARCH
+
+
+def armed_fire(
+    status: Any,
+    ammo: Any,
+    target_val: float,
+    dispute: Optional[Dict[str, float]] = None,
+) -> tuple:
+    """The path and tooltip of an enabled Fire button, solid only on ``trade_now_path``, for both build variants."""
+    ceiling_enabled = status.get("position_ceiling_enabled", False)
+    ceiling_ratio = status.get("ceiling_ratio")
+    fold_blocked = (
+        ceiling_enabled
+        and ceiling_ratio is not None
+        and ceiling_ratio >= CEILING_HARD_STOP_RATIO
+    )
+    risk = risk_lines(
+        ceiling_enabled,
+        ceiling_ratio,
+        fold_taper_of(status),
+        fold_blocked,
+        status.get("detonation_enabled", False),
+        status.get("detonation_timeframe", DEFAULT_DETONATION_TIMEFRAME),
+        status.get("detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE),
+    )
+    hold = hold_of(status)
+    sale_refusal = manual_sale_refusal_of(status)
+    verdict = manual_fire_verdict(ammo, target_val, hold, dispute, sale_refusal)
+    scrum_phase = status.get("scrum_target_mode")
+    solid = trade_now_path(status)
+    if solid:
+        said, press = TRADE_NOW_TIPS[solid]
+        if verdict == MANUAL_FIRE_REFUSES:
+            press = refused_fire(ammo, target_val, hold, dispute, [], sale_refusal)[1]
+        elif verdict != MANUAL_FIRE_ACTS:
+            press = phase_fire(scrum_phase, [])[1]
+        details = [" " + press] if press else []
+        return solid, fitted(said, *details, *risk)
+    if verdict == MANUAL_FIRE_REFUSES:
+        return refused_fire(ammo, target_val, hold, dispute, risk, sale_refusal)
+    acts = verdict == MANUAL_FIRE_ACTS
+    auto_fire = status.get("auto_fire", {}) or {}
+    armed_action = status.get("armed_action")
+    if armed_action == "scrum" and acts:
+        blockers = list(auto_fire.get("scrum_blockers", []) or [])
+        return (
+            FIRE_PATH_SCRUM_OUTLINE,
+            fitted(FIRE_TIP_SCRUM_OUTLINE, blockers_text(blockers), *risk),
+        )
+    if armed_action == "fold" and acts:
+        if fold_blocked:
+            return FIRE_PATH_FOLD_CEILING, fitted(FIRE_TIP_FOLD_CEILING, *risk)
+        blockers = list(auto_fire.get("fold_blockers", []) or [])
+        return (
+            FIRE_PATH_FOLD_OUTLINE,
+            fitted(FIRE_TIP_FOLD_OUTLINE, blockers_text(blockers), *risk),
+        )
+    return phase_fire(scrum_phase, risk)
+
+
 class SortLookups:
     """The two live readings ``sort_value`` needs, one pair per build variant.
 
@@ -1805,67 +1903,8 @@ class BotStatusTableModel:
         }
 
     def _armed_fire(self, status, ammo, target_val, dispute=None) -> tuple:
-        """The path and the tooltip an enabled Fire button carries.
-
-        A press ``manual_fire_verdict`` calls refused takes ``refused_fire``,
-        and a press it calls parked skips the armed paths, which promise a
-        market order, for the phase paths, which already say the press does
-        nothing.
-        """
-        scrum_phase = status.get("scrum_target_mode")
-        armed_action = status.get("armed_action")
-        ceiling_enabled = status.get("position_ceiling_enabled", False)
-        ceiling_ratio = status.get("ceiling_ratio")
-        fold_taper = fold_taper_of(status)
-        detonation_enabled = status.get("detonation_enabled", False)
-        detonation_tf = status.get("detonation_timeframe", DEFAULT_DETONATION_TIMEFRAME)
-        detonation_bar = status.get(
-            "detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE
-        )
-        fold_blocked = (
-            ceiling_enabled
-            and ceiling_ratio is not None
-            and ceiling_ratio >= CEILING_HARD_STOP_RATIO
-        )
-        risk = risk_lines(
-            ceiling_enabled,
-            ceiling_ratio,
-            fold_taper,
-            fold_blocked,
-            detonation_enabled,
-            detonation_tf,
-            detonation_bar,
-        )
-        hold = hold_of(status)
-        sale_refusal = manual_sale_refusal_of(status)
-        verdict = manual_fire_verdict(ammo, target_val, hold, dispute, sale_refusal)
-        if verdict == MANUAL_FIRE_REFUSES:
-            return refused_fire(ammo, target_val, hold, dispute, risk, sale_refusal)
-        acts = verdict == MANUAL_FIRE_ACTS
-        auto_fire = status.get("auto_fire", {}) or {}
-        if armed_action == "scrum" and acts:
-            if bool(auto_fire.get("scrum_armed", False)):
-                return FIRE_PATH_SCRUM_SOLID, fitted(FIRE_TIP_SCRUM_SOLID, *risk)
-            blockers = list(auto_fire.get("scrum_blockers", []) or [])
-            return (
-                FIRE_PATH_SCRUM_OUTLINE,
-                fitted(FIRE_TIP_SCRUM_OUTLINE, blockers_text(blockers), *risk),
-            )
-        if armed_action == "fold" and acts:
-            blockers = list(auto_fire.get("fold_blockers", []) or [])
-            if fold_blocked:
-                return FIRE_PATH_FOLD_CEILING, fitted(FIRE_TIP_FOLD_CEILING, *risk)
-            if bool(auto_fire.get("fold_armed", False)):
-                return FIRE_PATH_FOLD_SOLID, fitted(FIRE_TIP_FOLD_SOLID, *risk)
-            return (
-                FIRE_PATH_FOLD_OUTLINE,
-                fitted(FIRE_TIP_FOLD_OUTLINE, blockers_text(blockers), *risk),
-            )
-        if scrum_phase == "fire":
-            return FIRE_PATH_PHASE_FIRE, fitted(FIRE_TIP_PHASE_FIRE, *risk)
-        if scrum_phase == "track":
-            return FIRE_PATH_PHASE_TRACK, FIRE_TIP_PHASE_TRACK
-        return FIRE_PATH_PHASE_SEARCH, FIRE_TIP_PHASE_SEARCH
+        """The path and the tooltip an enabled Fire button carries, from ``armed_fire``."""
+        return armed_fire(status, ammo, target_val, dispute)
 
     def _detail_button(self) -> dict:
         """The Detail button, which is the same on every row."""

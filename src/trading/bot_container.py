@@ -219,6 +219,12 @@ class BotContainer:
     _price_read_at: Optional[ReadMoment] = None
     #: The fills ``_announce_fill`` holds between ``_hold_fill_sends`` and ``_send_held_fills``.
     _held_fills: Optional[list[SettledFill]] = None
+    #: The worked reads this bot has begun; ``zone_phase.sent_side`` compares ``rezero_read`` to it.
+    zone_reads: int = 0
+    #: ``zone_reads`` when the venue last answered a ``zone_phase.REZERO_PURPOSES`` order.
+    rezero_read: int = -1
+    #: The side of that order, ``vote_boost.SCRUM_SIDE`` or ``vote_boost.FOLD_SIDE``.
+    rezero_side: str = ""
 
     def __init__(
         self,
@@ -1767,7 +1773,26 @@ class BotContainer:
             symbol,
             self._order_rests(order, finite_reading(order.filled), float(amount)),
         )
+        self._note_rezero_send(purpose, side == OrderSide.BUY)
         return order
+
+    def _note_rezero_send(self, purpose: str, buys: bool) -> None:
+        """Stamp ``rezero_read`` and ``rezero_side``, and log ``TRADE_NOW_LINE``, for an answered ``REZERO_PURPOSES`` order."""
+        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+        from .zone_phase import REZERO_PURPOSES, TRADE_NOW_LINE, TRADE_NOW_SIDE_WORDS
+
+        if purpose not in REZERO_PURPOSES:
+            return
+        self.rezero_read = self.zone_reads
+        self.rezero_side = FOLD_SIDE if buys else SCRUM_SIDE
+        bus = getattr(self, "_bus", None)
+        if bus is None:
+            return
+        line = TRADE_NOW_LINE.format(side=TRADE_NOW_SIDE_WORDS[self.rezero_side])
+        try:
+            bus.emit("bot.log", bot_id=getattr(self, "bot_id", "?"), message=line)
+        except Exception as exc:
+            logger.debug("bot.log emit for a Trade Now line raised: %s", exc)
 
     def _audit_next_tick(self) -> None:
         """Ask for a holdings audit at the top of the next tick, where a subclass runs
@@ -1943,6 +1968,8 @@ class BotContainer:
 
     def get_status(self) -> dict:
         """Return a snapshot of the bot's state and stats."""
+        from .zone_phase import ZONE_COUNT_KEY, count_fields
+
         scrum_mode = getattr(self, "scrum_target_mode", None)
         armed_action = getattr(self, "armed_action", None)
         anchor_tb = getattr(self, "_anchor_target_balance", None)
@@ -1977,6 +2004,7 @@ class BotContainer:
             )
 
         return {
+            ZONE_COUNT_KEY: count_fields(getattr(self, "zone_count", None)),
             "bot_id": self.bot_id,
             "state": self.state.value,
             "hold_reason": self.order_hold_reason(),
