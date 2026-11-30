@@ -418,6 +418,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
+  - Row 19: the builder makes each evidence chart outside pyplot and clears it
+    once written, in `tools/build_product_manual.py, in _save`, so a full build
+    peaks at 1,158 MB against 3,968 MB before.
 - **#433, novel concepts.** Concept 1, hunger and satiety, is built with a per-bot
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
