@@ -63,7 +63,6 @@ from src.design_system import (
     GRID,
     TYPE,
     apply_rcparams,
-    plt,
     validate_contrast,
 )
 from src.trading import trade_grader
@@ -2236,10 +2235,10 @@ def regime_turn(
 
 
 def _save(figure: Figure, target: Path) -> str:
-    """Write figure to target at its own dpi on the page ground and close it."""
+    """Write figure to target at its own dpi on the page ground, then clear its artists."""
     target.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(target, facecolor=ink("bg"), bbox_inches="tight", dpi="figure")
-    plt.close(figure)
+    figure.clear()
     return "wrote"
 
 
@@ -2641,9 +2640,9 @@ def _draw_uncovered(axis: Axes, spans: Sequence[tuple[int, int]]) -> None:
 
 
 def _page_figure(dpi: float = FIGURE_DPI) -> Figure:
-    """Return a figure the ``GRID`` page size at ``dpi``, on the page ground."""
+    """Return a ``Figure`` the ``GRID`` page size at ``dpi``, on the page ground."""
     apply_rcparams()
-    return plt.figure(
+    return Figure(
         figsize=(space("page_w_in"), space("page_h_in")),
         dpi=dpi,
         facecolor=ink("bg"),
@@ -2651,9 +2650,9 @@ def _page_figure(dpi: float = FIGURE_DPI) -> Figure:
 
 
 def _asset_page() -> Figure:
-    """Return a figure ``ASSET_PAGE_SIZE`` at ``FIGURE_DPI``, on the page ground."""
+    """Return a ``Figure`` ``ASSET_PAGE_SIZE`` at ``FIGURE_DPI``, on the page ground."""
     apply_rcparams()
-    return plt.figure(figsize=ASSET_PAGE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    return Figure(figsize=ASSET_PAGE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
 
 
 def sale_ratio_text(ratio: float | None) -> str:
@@ -2890,14 +2889,8 @@ def _write_hodl_units(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str, 
     priced = sorted(priced, key=lambda r: r.units_now / r.units_hodl)
     baseline_ms = int(BASELINE_DAY.timestamp() * 1000)
     apply_rcparams()
-    figure, axes = plt.subplots(
-        1,
-        2,
-        figsize=FIGURE_SIZE,
-        dpi=FIGURE_DPI,
-        facecolor=ink("bg"),
-        width_ratios=[4, 1],
-    )
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axes = figure.subplots(1, 2, width_ratios=[4, 1])
     ratios = [r.units_now / r.units_hodl for r in priced]
     axes[0].barh(
         [r.label for r in priced],
@@ -2944,9 +2937,8 @@ def _write_hodl_shares(figures_dir: Path, rows: Sequence[HodlRow]) -> tuple[str,
         return (name, "absent - the baseline positions carry no final-price value")
     priced = sorted(priced, key=lambda r: r.units_now * r.final_price)
     apply_rcparams()
-    figure, axis = plt.subplots(
-        figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg")
-    )
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axis = figure.subplots()
     places = list(range(len(priced)))
     held_now = [r.units_now * r.final_price / baseline for r in priced]
     held_from_baseline = [r.units_hodl * r.final_price / baseline for r in priced]
@@ -3000,9 +2992,8 @@ def _write_market(
     late = leg_ratios(candles, assets, turn, end)
     order = sorted(range(len(assets)), key=lambda i: early[i])
     apply_rcparams()
-    figure, axes = plt.subplots(
-        1, 2, figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg")
-    )
+    figure = Figure(figsize=FIGURE_SIZE, dpi=FIGURE_DPI, facecolor=ink("bg"))
+    axes = figure.subplots(1, 2)
     places = list(range(len(order)))
     turn_day = datetime.fromtimestamp(turn / 1000.0, tz=timezone.utc)
     end_day = datetime.fromtimestamp(end / 1000.0, tz=timezone.utc)

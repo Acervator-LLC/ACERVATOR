@@ -418,6 +418,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
+  - Row 19: the builder makes each evidence chart outside pyplot and clears it
+    once written, in `tools/build_product_manual.py, in _save`, so a full build
+    peaks at 1,158 MB against 3,968 MB before.
 - **#433, novel concepts.** Concept 1, hunger and satiety, is built with a per-bot
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
@@ -431,7 +434,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5 and 9 to 12 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5 and 9 to 13 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, and a buy that opens none writes one bot log
   line naming why
@@ -446,8 +449,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   No automatic sale takes a bot below its Target. One rule sizes every automatic
   sale, the order door refuses one past it, and each read cancels a resting
   Stack Tranche whose fill would cross it, lowest price first
-  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Manual
-  Fire, Self Destruct and the expiry close pass the door as before.
+  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Self
+  Destruct and the expiry close pass the door as before. A Manual Fire sale takes
+  only the units above the Target past the bot's open sale orders, and the door
+  refuses one that would cross it
+  (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
   (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
@@ -509,6 +515,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   parts stack in one column, so after a fleet import in a 1024-pixel window
   the Bot selector and its arrows stay in view
   (`src/gui/web/indicator_panel.js, in headerColumns`).
+  Row 16 is built: an armed fold buys the whole Target Delta past the
+  Scrumming Interval, whatever Fold Tranches are queued, and they stay queued
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`);
+  an armed scrum sells the Target Delta and activated Stack Tranches stay
+  queued; an armed fold that sends no order writes a gate row naming why
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
+  and the zone timing reads the TA-IVP as an early reversal radar
+  (`src/trading/vote_boost.py, in radar_signals`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
