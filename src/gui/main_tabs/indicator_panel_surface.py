@@ -79,7 +79,9 @@ TABLE_KIND = "QTableWidget"
 CELL_KIND = "QTableWidgetItem"
 
 TITLE_TEXT = "TA-IVP"
-TITLE_FONT_PX = 11
+TITLE_FONT_PX = 12
+#: The page's title line box in pixels, equal to the 11-pixel title's line box.
+TITLE_LINE_PX = 15.390625
 TITLE_STYLE_SHEET = f"font-size: {TITLE_FONT_PX}px;"
 BARS_ACCESSIBLE_NAME = "Indicator Confidence Bar Graph"
 STALENESS_ACCESSIBLE_NAME = "TA Staleness Banner"
@@ -113,6 +115,9 @@ HEADER_PART_ALIGNMENT = {"title": "left", "timing": "center", "selector": "right
 HEADER_TEXT_FONT_PX = 10
 HEADER_ACCESSIBLE_NAME = "TA-IVP Header"
 SELECTOR_ACCESSIBLE_NAME = "TA-IVP Bot Selector"
+SELECTOR_TEXT_ALIGNMENT = "center"
+#: The page select's least height in pixels, the height it drew with the browser's own look.
+SELECTOR_PAGE_MIN_HEIGHT_PX = 20
 SELECTOR_SIDE_PADDING_PX = 6
 SELECTOR_DROP_WIDTH_PX = 16
 SELECTOR_STYLE_SHEET = (
@@ -133,6 +138,9 @@ HEADER = {
     "bot_label_text": BOT_LABEL_TEXT,
     "text_font_px": HEADER_TEXT_FONT_PX,
     "title_font_px": TITLE_FONT_PX,
+    "title_line_px": TITLE_LINE_PX,
+    "selector_text_alignment": SELECTOR_TEXT_ALIGNMENT,
+    "selector_min_height_px": SELECTOR_PAGE_MIN_HEIGHT_PX,
     "selector_tooltip": INDICATOR_PANEL_DESCRIPTIONS["bot_selector"],
 }
 
