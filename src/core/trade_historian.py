@@ -386,7 +386,10 @@ def fill_cycles(fills: list[tuple[float, str]]) -> list[CycleSummary]:
 def cycle_spans(fills: list[tuple[float, str]]) -> tuple[tuple[int, int], ...]:
     """Each ``fill_cycles`` cycle as (its buy's ``timestamp_ms``, the milliseconds from its scrum to that buy)."""
     return tuple(
-        (cycle.fold.timestamp_ms, max(cycle.fold.timestamp_ms - cycle.scrum.timestamp_ms, 0))
+        (
+            cycle.fold.timestamp_ms,
+            max(cycle.fold.timestamp_ms - cycle.scrum.timestamp_ms, 0),
+        )
         for cycle in fill_cycles(fills)
     )
 
@@ -400,7 +403,11 @@ def cycle_figures(
     total = len(spans)
     if not total:
         return today, total, None
-    return today, total, sum(span_ms for _closed_ms, span_ms in spans) / total / MS_PER_S
+    return (
+        today,
+        total,
+        sum(span_ms for _closed_ms, span_ms in spans) / total / MS_PER_S,
+    )
 
 
 class TradeHistorian:

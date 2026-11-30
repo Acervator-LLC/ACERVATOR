@@ -591,7 +591,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
-  are not built; ZONE and CYCLES fill the two empty segments.
+  are built: ZONE counts the running Scrumming bots by zone state
+  (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
+  fills into scrum and buy cycles at each walk and each verified fill
+  (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
+  CYCLE TIME so it fits the panel's narrowest width.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

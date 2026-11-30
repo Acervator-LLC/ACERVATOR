@@ -490,8 +490,7 @@ ZONE_WAITING_TOOLTIP = (
     "deeper, or a gate holds them."
 )
 ZONE_OUTSIDE_TOOLTIP = (
-    "Running bots outside the BB Tolerance zone on their last read, or not "
-    "read yet."
+    "Running bots outside the BB Tolerance zone on their last read, or not read yet."
 )
 CYCLES_TODAY_TOOLTIP = (
     "Cycles closed since 00:00 on this computer's clock, in its own time zone: "
