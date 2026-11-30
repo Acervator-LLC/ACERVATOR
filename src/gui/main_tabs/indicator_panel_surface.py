@@ -56,8 +56,14 @@ ZONE_GATE_WORDS = {
     ZScoreExtremityGate.name: ("ZSc", "the z-score"),
     ZoneTimingGate("scrum").name: ("zone timing", "zone timing"),
     ZoneTimingGate("fold").name: ("zone timing", "zone timing"),
-    BandPaceGate("scrum").name: ("band pace", "the band moving past its normal pace, a large candle"),
-    BandPaceGate("fold").name: ("band pace", "the band moving past its normal pace, a large candle"),
+    BandPaceGate("scrum").name: (
+        "band pace",
+        "the band moving past its normal pace, a large candle",
+    ),
+    BandPaceGate("fold").name: (
+        "band pace",
+        "the band moving past its normal pace, a large candle",
+    ),
 }
 
 from .. import design_system as ds
