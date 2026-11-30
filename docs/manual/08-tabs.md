@@ -190,8 +190,8 @@ from the newest verified fill.
 
 The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
 bots counted by zone state. The CYCLES segment holds Cycles Today, Total Cycles
-and Cycle Time, from each bot's scrum and buy cycles. Each has one privacy dot
-that masks its three figures.
+and Cycle Time, counted on each bot's zig-zag of orders, three points to a cycle.
+Each has one privacy dot that masks its three figures.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 

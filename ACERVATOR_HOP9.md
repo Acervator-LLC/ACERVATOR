@@ -646,8 +646,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
   are built: ZONE counts the running Scrumming bots by zone state
-  (`src/trading/vote_boost.py, in zone_count`), and CYCLES pairs each bot's
-  fills into scrum and buy cycles at each walk and each verified fill
+  (`src/trading/vote_boost.py, in zone_count`), and CYCLES counts each bot's
+  cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
@@ -660,6 +660,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
   own font. With Paper or Sim in front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+  Row 10 is built: a cycle is three points of a bot's zig-zag of orders, the
+  part fills of one order and the orders in a row on one side making one
+  point, and it completes at the first order of its third point
+  (`src/core/trade_historian.py, in zigzag_points`). The History scan's
+  Console line counts cycles the same way and names its scrum and fold pairs
+  as Scrum and Fold pairs (`src/core/trade_historian.py, in
+  HistoryAnalysis.summary`). Row 9 is not built.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
