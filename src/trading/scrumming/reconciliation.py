@@ -1301,6 +1301,24 @@ class ReconciliationEngineMixin:
         """``_cycle_spans``: each cycle's buy ``timestamp_ms`` and the milliseconds from its scrum to that buy."""
         return self._cycle_spans
 
+    def realised_since(self, start_s: float) -> Optional[float]:
+        """Realised profit of the sells at or after ``start_s``, matched first in first out over ``_fill_history``.
+
+        None while ``FillHistory.complete`` reads False, and for a figure ``math.isfinite`` refuses.
+        """
+        from ...exchange.position_health import compute_position_health
+
+        history = self._fill_history
+        if history is None or not history.complete:
+            return None
+        held = [*history.trades, *self._fills_since_walk]
+        asset = self.config.symbol.split("/")[0]
+        earlier = [one for one in held if float(one.timestamp or 0.0) < start_s]
+        whole = compute_position_health(held, asset).realized_pnl_usd
+        before = compute_position_health(earlier, asset).realized_pnl_usd
+        gained = float(whole) - float(before)
+        return gained if math.isfinite(gained) else None
+
     def _pair_cycle_fills(self, fills: Any) -> None:
         """Hold ``fills`` as ``_cycle_fills`` and pair them into ``_cycle_spans`` through ``trade_historian.cycle_spans``."""
         self._cycle_fills = tuple(fills)
