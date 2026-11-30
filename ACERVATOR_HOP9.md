@@ -295,6 +295,11 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#117, the Simulator Tab's living issue.** Row 43 is built: comment
+  7269346154 measures each decision a Back Test walk takes against the code
+  Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
+  and read that comment first (`gh issue view 117`, the Status column).
+
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
   describes a wire's share through the Scrum Fold Ratio and the growth cap's room,
