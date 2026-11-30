@@ -2499,8 +2499,10 @@ flowchart TD
     CANDLES --> BBP[detect_bb_proximity]
     BBP --> BBPOS[bb_position]
     BBPOS --> DT{"band_zone: within BB Tolerance on the Target Delta's side"}
+    CANDLES --> TOUCH{"touch_read: price at or past the live band on the Target Delta's side"}
     EFF --> CHAIN[build_scrumming_scrum_chain]
     DT --> CHAIN
+    TOUCH --> CHAIN
     ADXD["adx signal detail 'adx'"] --> CHAIN
     ERD["kaufman_er signal detail 'er'"] --> CHAIN
     ZD["zscore signal detail 'z'"] --> CHAIN
@@ -2779,6 +2781,7 @@ return GateChain(
         EfficiencyRatioRegimeGate(),
         ZScoreExtremityGate(side="scrum"),
         ZoneTimingGate(side="scrum"),
+        BandPaceGate(side="scrum"),
     ],
     side="scrum",
 )
@@ -2830,6 +2833,11 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | `efficiency_ratio_regime` | ER between 0.05 and 0.70 | the `er` signal detail | `band_zone` |
 | `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |
 | `zone_timing_scrum` | inside the upper zone, the vote does not read price going deeper | the vote, its line and the boost | none |
+| `band_pace_scrum` | no touch of the upper band, or the band moves within 4.58 times its normal pace | the touch and its pace | none |
+
+**The "none" under Overridden by in the `zone_timing_scrum` row above is
+overtaken at the band itself.** It is not edited and not removed. A touch of
+the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 **Functional.** Three of those gates skip the collated vote and read one
 indicator's own number: ADX, the Efficiency Ratio and the Z-Score. The bot
@@ -2872,6 +2880,7 @@ return GateChain(
         HysteresisGate(side="fold"),
         ZScoreExtremityGate(side="fold"),
         ZoneTimingGate(side="fold"),
+        BandPaceGate(side="fold"),
     ],
     side="fold",
 )
@@ -2887,6 +2896,10 @@ absent on the fold side   delta_positive, interval, trend_hold,
                           efficiency_ratio_regime
 present only here         tranches_queued, smart_ceiling
 ```
+
+**The count "ten gates against the sell side's fourteen" above is overtaken.**
+It is not edited and not removed. Each chain now ends with its band-pace gate,
+so the buy side runs eleven gates against the sell side's fifteen (`src/trading/gate_chain.py, in BandPaceGate`).
 
 **Design intention.** The two chains mirror each other, and two of the six
 absences carry a written reason. The interval gate says in its own source that
@@ -2924,11 +2937,16 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `hysteresis_fold` | the price cleared the last pivot plus fees | none |
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
+| `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
 
 Now: both zone timing gates read the vote with each indicator's early reversal
 reading counted as a vote for the turn. The reading is the zone timing's, so
 the indicator's own vote and every gate outside the zone stay as they were
 (`src/trading/vote_boost.py, in read_zone`).
+
+**The "none" under Overridden by in the `zone_timing_fold` row above is
+overtaken at the band itself.** It is not edited and not removed. A touch of
+the live lower band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 ### The zone release
 
@@ -2970,6 +2988,7 @@ OVERRIDE_NOT_APPLIED_FORMAT = "{message} [override not applied: {overrides}]"
 | Override | Arms on | Force-passes |
 | -------- | ------- | ------------ |
 | `band_zone`, a rule of `GateChain.releases` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum `ta_bullish`, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold `tranches_queued`, `ta_bearish` and `zscore_extremity` |
+| `band_touch`, a rule of `GateChain.releases` | price at or past the live band on the Target Delta's side, while the band moves within 4.58 times its normal pace | every gate `band_zone` passes on that side, and `zone_timing_scrum` or `zone_timing_fold` |
 
 **Design intention.** At the band extreme, the band position outranks the vote,
 and the vote sets only when the trade goes. The release touches neither the
@@ -2982,6 +3001,21 @@ defer, so those keep their veto.
 in_zone = ctx.bb_upper_zone if self.side == "scrum" else ctx.bb_lower_zone
 if not (ctx.zone_deeper and in_zone):
     return GateResult(passed=True)
+```
+
+**The words "the vote sets only when the trade goes" above are overtaken at the
+band itself.** They are not edited and not removed.
+
+Now: at the band itself the vote sets nothing, because band_touch passes the
+zone timing as well, so the first read at or past the band fires. Neither rule
+touches the circuit breaker, the hysteresis, the phantom lock nor the
+higher-timeframe defer (`src/trading/gate_chain.py, in GateChain.releases`).
+
+```python
+if in_zone:
+    rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
+if ctx.band_touch and not ctx.band_racing:
+    rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
 ```
 
 ### The trend-hold override

@@ -527,7 +527,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   queued; an armed fold that sends no order writes a gate row naming why
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
   and the zone timing reads the TA-IVP as an early reversal radar
-  (`src/trading/vote_boost.py, in radar_signals`).
+  (`src/trading/vote_boost.py, in radar_signals`). Row 18 is built: inside the
+  zone, the first read where price sits at or past the live band on the Target
+  Delta's side re-zeroes the whole Target Delta in one trade, a fold at the
+  lower band and a scrum at the upper band, whatever the vote reads
+  (`src/trading/band_touch.py, in touch_read`). A band edge that moved since the
+  last read past 4.58 times its normal pace holds the fire, every other hold
+  stays, and BB Bullseye Check is retired
+  (`src/trading/container/config.py, in _DEPRECATED_KWARGS`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -555,6 +562,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Tolerance of the lower band the first buy waits only while zone timing reads
   price going deeper, and buys its Target Delta otherwise, through the zone read
   the tick uses (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._zone_read`).
+  At or past the live lower band it buys whatever the vote reads
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
   Inside the zone the first entry asks no three agreeing indicators of its own,
   by his #1440 ruling. Its wallet check counts the trading fee, and the holds
   that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).

@@ -188,6 +188,22 @@ Now: BB Tolerance sets how close to a band, as a percent of price, price must si
 
 Now: inside that zone the vote sets when the bot trades, never whether. The bot waits while the vote reads price going deeper, and trades the size that re-zeroes the Target Delta once it reads price slipping out (`src/trading/vote_boost.py, in zone_timing`).
 
+**The words "The bot waits while the vote reads price going deeper" in the Now line above are overtaken at the band itself.** They are not edited and not removed.
+
+Now: inside the zone the bot also reads the live band. This is the panel's own Bollinger Bands over the candles the bot holds, with the read price as the close of the forming candle, so the touch adds no venue read. At the first read where price sits at or past that band on the Target Delta's side, the bot re-zeroes the whole Target Delta in one trade, whatever the vote reads. It is a fold at the lower band and a scrum at the upper band (`src/trading/band_touch.py, in touch_read`).
+
+Now: a band that moves faster than its normal pace marks a large candle, and the bot holds the fire until a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The fire holds while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace. That figure is the cut that best split large candles from ordinary ones over 317,291 stored 5-minute touch steps (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`).
+
+`src/trading/band_touch.py, in touch_side`
+
+```python
+if delta > 0 and price >= band.upper:
+    return SCRUM_SIDE
+if delta < 0 and price <= band.lower:
+    return FOLD_SIDE
+return ""
+```
+
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
@@ -212,6 +228,17 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
         TADirectionGate("fold").name,
         ZScoreExtremityGate.name,
     ),
+}
+```
+
+Now: at the band, the touch passes those gates and the zone timing too, and each of their lights reads overridden by band_touch. The band-pace gate holds the touch while the band moves past its normal pace. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold it. The bot's log names each hold in one line (`src/trading/gate_chain.py, in GateChain.releases`).
+
+`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`
+
+```python
+TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
+    side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
+    for side in ("scrum", "fold")
 }
 ```
 
@@ -314,6 +341,19 @@ BB Bullseye Check - If current price and Bollinger Band thresholds are equal, th
 
 Now: a close within 0.5% of the band, or a wick within 0.2%, reads as the band edge for BB Proximity Boost, and no trade doubles (`src/trading/vote_boost.py, in band_touch`).
 
+**The BB Bullseye Check passage above is overtaken.** It is not edited and not removed.
+
+Now: BB Bullseye Check is retired, so no settings page or wizard draws it. A saved bot that still holds it loads as if it held none, because the key is dropped before the bot is built (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
+Now: the touch it named always counts. A close within 0.5% of the band, or a wick within 0.2%, reads as the band edge for BB Proximity Boost on every bot. Price at or past the live band fires one trade that re-zeroes the Target Delta, as the BB Tolerance lines above describe (`src/trading/vote_boost.py, in zone_side_boost`).
+
+`src/trading/container/config.py, in _DEPRECATED_KWARGS`
+
+```python
+"scrum_read_rate_min",
+"bb_bullseye_check",
+```
+
 Wire Inflow Stack - To be re-evaluated.
 
 Now: no Wire Inflow Stack row or config field exists; incoming wire dollars spread evenly over open fold tranches, or park until a sale opens one (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`).
@@ -321,6 +361,8 @@ Now: no Wire Inflow Stack row or config field exists; incoming wire dollars spre
 Hedge Rebalance Active - Determines if Current Price drifting below Initial Entry Price will have a limited amount of funds that can be used to keep re-zeroing the Target Delta at key bearish thresholds or areas of possible reversal.
 
 Now: while ticked, the reserve reads no entry price and buys from 1% under target, past the interval or with a tranche queued, with band position under 0.40 and no bullish vote, and a bot that has made no first buy waits for the band and its own vote first (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+
+**The words "waits for the band and its own vote first" in the Now line above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band clears whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 Hedge Balance - Sets a limit on the amount of additional liquidity a given bot is allowed to absorb when Current Price drifts below Initial Entry Price.
 
@@ -347,6 +389,8 @@ Now: the count falls by one each time the shared candles show a new newest candl
 Max Cartridge Size - This is the maximum amount of deviation allowed for the Target Delta. At this threshold the bot is actively and aggressively looking for a trade opportunity.
 
 Now: at this share of Target Balance the bot fires a market rebalance past the band and vote gates, unless the opposing distance holds it or no queued tranche qualifies, and it spends only dollars no other bot's queued buy-backs or wire credits hold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`); a bot that has made no first buy waits for the band and its own vote first (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_clears`). A cartridge with no dollars it may spend sends nothing and writes one refusal line, and the tick goes on to the fold gates, so a fold still spends its own tranche (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). The unfilled dollars of another bot's resting fold left the free balance, so they count once (`src/trading/container/aggregation.py, in FleetAggregationMixin._one_sibling_hold`). A bot the restore did not load still holds every queued buy-back and wire credit its saved record names on that venue and wallet, and a saved record that cannot be read lets nothing spend (`src/trading/container/aggregation.py, in saved_record_hold`). A fold's balance check and every venue call of its rebalance wait their turn in the venue's call queue, and a full queue does not refuse them; a balance the venue does not confirm still refuses the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_cartridge_fire`). The wallet balance it reads is newer than the last fill any bot has seen on that venue, on spot and contract markets alike: a send, a re-read that finds a fill and a booked resting fill each end the stored balance of every currency the trade moves (`src/trading/bot_container.py, in BotContainer._invalidate_symbol_balances`). A balance read still in flight at that moment is read again (`src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_balance`).
+
+**The words "a bot that has made no first buy waits for the band and its own vote first" in the Now line above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band clears whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 Now: each piece another bot's resting sale has sold holds its dollars from the moment the venue reports the fill, before that bot books it. A resting sale with nothing sold holds nothing, and a venue that does not answer lets nothing spend (`src/trading/container/aggregation.py, in FleetAggregationMixin.read_sibling_held_usd`).
 
@@ -1154,6 +1198,8 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 Now: the Timing row's vote, its confidence and its bar are the vote the zone timing read, with each indicator's early reversal reading counted for the turn. The voter columns, Net and Comp keep each indicator's own vote (`src/trading/vote_boost.py, in zone_state`).
 
+**The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held, as a later fold does, and the row names that hold band_pace_fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard
@@ -1230,6 +1276,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Band Travel (0 to 100%, 70%) | Widens the fold distance by this share of band width, and lifts trend hold after that much travel. 0 is off. Reads `band_travel_pct`. `src/trading/otd_math.py, in band_extension_pct` |
 | BB Bullseye Check (on) | Counts a band touch within 0.5%, or a wick within 0.2%, as the band edge for BB Proximity Boost. Reads `bb_bullseye_check`. `src/trading/vote_boost.py, in band_touch` |
 
+**The BB Bullseye Check row above is overtaken.** It is not edited and not removed. No screen offers the row now, a saved bot that holds the key loads without it, and the touch it named always counts (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
 ### Hedge Rebalance rows
 
 | Row | What it does and what it reads |
@@ -1248,6 +1296,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Cartridge Boost (0 to 500%, 0%) | Inside the zone, raises the bar for waiting by up to this share as the Target Delta grows toward Max Cartridge Size, the whole share from there. Reads `cartridge_boost_pct`. `src/trading/vote_boost.py, in cartridge_scale` |
 | Smart Cartridge (off) | Replaces that percent with the Bollinger range, floored at the interval. Reads `max_cartridge_smart`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_smart_cartridge_pct` |
 | Smart Ceiling (1 to 100%, 30%) | Caps the Smart Cartridge figure. Reads `max_cartridge_smart_ceiling_pct`. `src/trading/container/config.py, in smart_cartridge_ceiling_pct` |
+
+**The words "until the band and its own vote clear" in the Max Cartridge Size row above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band buys whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 ### Risk Controls rows
 

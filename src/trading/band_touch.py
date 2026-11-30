@@ -131,9 +131,16 @@ def touch_read(
         return BandTouch(), before
     now_ms = now_s * MS_PER_S
     timeframe_ms = timeframe_s * MS_PER_S
+    from .indicators.helpers import _window_has_no_range
+
     bands = BollingerBands()
-    live = bands.bands(live_candles(candles, price, now_ms, timeframe_ms))[-1]
-    if live is None:
+    live_rows = live_candles(candles, price, now_ms, timeframe_ms)
+    live = bands.bands(live_rows)[-1]
+    if (
+        live is None
+        or _window_has_no_range([row.close for row in live_rows[-bands.period :]])
+        or live[UPPER_INDEX] <= live[LOWER_INDEX]
+    ):
         return BandTouch(), before
     read = BandRead(upper=live[UPPER_INDEX], lower=live[LOWER_INDEX], at_ms=now_ms)
     side = touch_side(delta, price, read)
