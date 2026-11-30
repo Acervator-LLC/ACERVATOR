@@ -49,6 +49,19 @@ from the owning archetype on every changed file. Two lanes of the local gate
 collect no test, so its verdict cannot read PASS: never name it in a brief, never
 retry it and never wait on it. `ocir` C148 holds the measurement.
 
+**The archetypes do not run the lint lane.** The lint job behind `ci-gate`
+runs `black --check --diff src tests tools *.py` and `flake8`. The Coding
+Archetype runs neither, so its `passed=True` cannot read a layout black
+rewrites. Measured 2026-11-30: two pull requests failed `ci-gate` on one file
+black would reformat, after the Coding Archetype read `passed=True` on that
+file. Before each push, run both on every changed Python file and read each
+exit code on its own line:
+
+```bash
+python -m black --check --diff <changed .py files>
+python -m flake8 <changed .py files>
+```
+
 Operator, 2026-09-13, after catching seven merges that skipped it:
 *"We built our own local CI. You are supposed to be running canonized tests.
 Do not make me repeat this again."*

@@ -170,6 +170,9 @@ class AppSettings:
     # Topology proposal id -> the epoch second its dismissal lapses at.
     topology_dismissed_proposals: dict = field(default_factory=dict)
 
+    # The Dynamic ReWire group; dynamic_rewire.settings_from reads it, empty meaning every default.
+    dynamic_rewire: dict = field(default_factory=dict)
+
 
 _DEFAULT_DIR = Path.home() / ".acervator"
 
