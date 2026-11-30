@@ -583,16 +583,16 @@ ZONE_OUTSIDE_TOOLTIP = (
     "Running bots outside the BB Tolerance zone on their last read, or not read yet."
 )
 CYCLES_TODAY_TOOLTIP = (
-    "Cycles closed since 00:00 on this computer's clock, in its own time zone: "
-    "a scrum, then the buy after it."
+    "Cycles completed since 00:00 on this computer's clock, in its own time "
+    "zone, every third zig-zag point completing one."
 )
 CYCLES_TOOLTIP = (
-    "Cycles closed this year for every bot: a scrum, then the buy after it, "
-    "from the exchange's trade history."
+    "Cycles this year for every bot: orders in a row on one side make one "
+    "point, three points one cycle."
 )
 CYCLE_TIME_TOOLTIP = (
-    "Mean time from a cycle's scrum to the buy that closes it, over every "
-    "cycle this year."
+    "Mean time from a cycle's first order to the order that completes it, "
+    "over every cycle this year."
 )
 
 #: The format a ``COUNTER_CARDS`` entry names to draw ``duration_text`` of its figure.
