@@ -145,9 +145,16 @@ if _HAS_QT:
         return math.ceil(tall)
 
     class WrappedComboBox(QComboBox):
-        """A combo box whose closed face wraps the current text at ``text_font_px``, keeping its own one-line height."""
+        """A combo box drawing every entry at ``text_alignment``, its face wrapping the current text at ``text_font_px``."""
 
-        def __init__(self, accessible_name: str, text_font_px: int = 0, parent=None):
+        def __init__(
+            self,
+            accessible_name: str,
+            text_font_px: int = 0,
+            parent=None,
+            *,
+            text_alignment: str,
+        ):
             super().__init__(parent)
             self.setAccessibleName(accessible_name)
             self.setSizeAdjustPolicy(
@@ -158,8 +165,17 @@ if _HAS_QT:
             policy.setHeightForWidth(True)
             self.setSizePolicy(policy)
             self._text_font_px = int(text_font_px)
+            self._text_alignment = ALIGNMENTS[text_alignment]
             self._laid_text = ""
             self.currentTextChanged.connect(self._reflow)
+            self.model().rowsInserted.connect(self._align_rows)
+
+        def _align_rows(self, _parent, first: int, last: int) -> None:
+            """Store ``_text_alignment`` on rows ``first`` to ``last``, where the open list reads it."""
+            for row in range(first, last + 1):
+                self.setItemData(
+                    row, self._text_alignment | Qt.AlignVCenter, Qt.TextAlignmentRole
+                )
 
         def face_font(self):
             """The box's own font at ``text_font_px``, the size the face draws its words in."""
@@ -224,7 +240,7 @@ if _HAS_QT:
             for at, line in enumerate(lines):
                 painter.drawText(
                     QRect(field.x(), top + at * line_px, field.width(), line_px),
-                    Qt.AlignLeft | Qt.AlignVCenter,
+                    self._text_alignment | Qt.AlignVCenter,
                     line,
                 )
             painter.end()

@@ -16,7 +16,10 @@ the coordinator sets for itself.
 self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
 selector_part: QHBoxLayout = self._header.part("selector")
 self._bot_selector = WrappedComboBox(
-    ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+    ivp.SELECTOR_ACCESSIBLE_NAME,
+    ivp.HEADER_TEXT_FONT_PX,
+    self,
+    text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
 )
 ```
 
@@ -336,13 +339,17 @@ The list refills every tick and carries one entry per running bot, opening on a
 placeholder until one is chosen. Choosing a bot is what makes the twelve
 columns below read anything at all. Each entry is the bot's pair alone, and a
 pair's later bots read the pair with #2, #3 and on, in the order the list holds
-them.
+them. Each entry sits centred in its field, in the closed selector and in the
+open list.
 
 `src/gui/indicator_panel.py` — the selector
 
 ```python
 self._bot_selector = WrappedComboBox(
-    ivp.SELECTOR_ACCESSIBLE_NAME, ivp.HEADER_TEXT_FONT_PX, self
+    ivp.SELECTOR_ACCESSIBLE_NAME,
+    ivp.HEADER_TEXT_FONT_PX,
+    self,
+    text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
 )
 self._bot_selector.addItem(ivp.SELECTOR_PLACEHOLDER_TEXT, "")
 self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)

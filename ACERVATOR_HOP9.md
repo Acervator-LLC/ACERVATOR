@@ -508,7 +508,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/ata_gate_scan.py, in side_zone`). No code reads Detect
   Threshold, Fire Threshold or BB Midline Gate. Row 11 is not this unit. Rows 2
   to 6 stay readings over the retained gate record. Row 14 is built: the panel's
-  title reads TA-IVP at 11 pixels, and a Timing row beside it shows the zone
+  title reads TA-IVP, and a Timing row beside it shows the zone
   state the bot's last read acted on (`src/trading/vote_boost.py, in zone_state`).
   The Live tick, a new bot's first buy read, the Paper tick and the Simulator
   walk each store that state, and
@@ -533,7 +533,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   queued; an armed fold that sends no order writes a gate row naming why
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
   and the zone timing reads the TA-IVP as an early reversal radar
-  (`src/trading/vote_boost.py, in radar_signals`).
+  (`src/trading/vote_boost.py, in radar_signals`). Row 19 is built: the
+  title draws at 12 pixels, larger than the header's other text, and each Bot
+  selector entry sits centred in its field, in the closed selector and in the
+  open list, in both builds
+  (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
+  The React selector draws no browser arrow, as the Qt one draws none, and the
+  React Sim pane stops at 347 pixels, where its flip button and the title fit.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
