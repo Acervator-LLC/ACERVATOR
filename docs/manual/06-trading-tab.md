@@ -695,15 +695,15 @@ QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
 STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
 ```
 
-The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI and 12 in DejaVu Sans. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
+The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
 
 `src/gui/main_tabs/header_strip_surface.py, in quint_rule_px`
 
 ```python
 font = QFont(QApplication.font())
 font.setPixelSize(SEPARATOR_FONT_PX)
-advance = QFontMetrics(font).horizontalAdvance(SEPARATOR["text"])
-return int(advance) + 2 * SEPARATOR_MARGIN_PX
+text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
+return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
 ```
 
 The money strip's least width holds the six columns, the rule left of QUINT and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1452 pixels under the machine's own font.

@@ -974,7 +974,7 @@ QUINT_TEXT_FLOOR_W = 40
 
 
 def quint_rule_px() -> int:
-    """The rule left of ``QUINT_COLUMN``: the ``SEPARATOR`` glyph's advance at ``SEPARATOR_FONT_PX`` in the application font, and ``SEPARATOR_MARGIN_PX`` either side.
+    """The rule left of ``QUINT_COLUMN``: the ``SEPARATOR`` text's bounding width at ``SEPARATOR_FONT_PX`` in the application font, and ``SEPARATOR_MARGIN_PX`` either side.
 
     ``SEGMENT_RULE_PX`` while no ``QApplication`` runs.
     """
@@ -986,8 +986,8 @@ def quint_rule_px() -> int:
 
     font = QFont(QApplication.font())
     font.setPixelSize(SEPARATOR_FONT_PX)
-    advance = QFontMetrics(font).horizontalAdvance(SEPARATOR["text"])
-    return int(advance) + 2 * SEPARATOR_MARGIN_PX
+    text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
+    return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
 
 
 def spendable_floor_w() -> int:
