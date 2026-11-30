@@ -2446,8 +2446,7 @@ def sized_units(units: float, rule: str) -> float:
 
 
 def scrum_units(delta_usd: float, price: float, rule: str) -> float:
-    """The units a Manual Fire sale takes: ``delta_usd`` at ``price``, sized under
-    ``rule``."""
+    """The units ``delta_usd`` buys at ``price``, sized under ``rule``."""
     return sized_units(abs(delta_usd) / price, rule)
 
 
@@ -2458,7 +2457,24 @@ SALE_ROOM_TOLERANCE_UNITS = 1e-9
 FOLD_STACK_ORIGINS = ("fold", "dist")
 
 #: The bookers of a held sale ``units_above_target`` sizes.
-AUTOMATIC_SALE_BOOKERS = ("_book_scrum_fill", "_book_dist_fill", "_book_stack_spend")
+TARGET_HELD_SALE_BOOKERS = (
+    "_book_scrum_fill",
+    "_book_dist_fill",
+    "_book_stack_spend",
+    "_book_manual_sale",
+)
+
+#: ``OrderWatch.refusal`` for a sale the order door refuses past ``units_above_target``.
+BELOW_TARGET_SALE = "the sale would take the held units below the Target"
+
+#: Why a Manual Fire sale sends nothing; its log line, REFUSED line and Fire tooltip name it.
+NO_UNITS_ABOVE_TARGET = (
+    "no units stand above the Target past this bot's open sale orders"
+)
+UNDER_VENUE_MINIMUM = "the units above the Target sit under the venue's minimum order"
+CROSSING_SALE_UNCANCELLED = (
+    "an open sale order that would cross the Target after this sale was not cancelled"
+)
 
 #: The reason a sale's venue cancel was sent with, kept on its record until the venue closes it.
 CANCEL_SENT_KEY = "cancel_sent"
