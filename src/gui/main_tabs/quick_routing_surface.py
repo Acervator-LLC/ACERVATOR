@@ -223,6 +223,7 @@ TAB_EMIT = "tab.emit"
 TAB_WARN = "tab.warn"
 TAB_ASK = "tab.ask"
 TAB_ROUTES_REFUSAL = "tab.routes_refusal"
+TAB_SET_REWIRE = "tab.set_rewire"
 ROUTE_NAMES = (
     TAB_WIDGET_SYMBOL,
     TAB_STATE_SYMBOL,
@@ -232,6 +233,7 @@ ROUTE_NAMES = (
     TAB_WARN,
     TAB_ASK,
     TAB_ROUTES_REFUSAL,
+    TAB_SET_REWIRE,
 )
 
 READ_SCROLL = "read_scroll"
@@ -251,6 +253,7 @@ REFUSED_UNCONFIRMED = "refused.unconfirmed"
 REFUSED_SAVE_FAILED = "refused.save_failed"
 REDRAW_FAILED = "redraw.failed"
 CLEAR_FAILED = "clear.failed"
+REFUSED_REWIRE = "refused.rewire"
 DONE = "done"
 BRANCH_NAMES = (
     REFUSED_NOT_A_NUMBER,
@@ -264,6 +267,7 @@ BRANCH_NAMES = (
     REFUSED_SAVE_FAILED,
     REDRAW_FAILED,
     CLEAR_FAILED,
+    REFUSED_REWIRE,
     DONE,
 )
 
@@ -271,13 +275,64 @@ CONNECT_STEP = "connect"
 DISCONNECT_STEP = "disconnect"
 DISCONNECT_ALL_STEP = "disconnect_all"
 REBUILD_STEP = "rebuild"
-STEP_NAMES = (CONNECT_STEP, DISCONNECT_STEP, DISCONNECT_ALL_STEP, REBUILD_STEP)
+REWIRE_STEP = "rewire"
+STEP_NAMES = (
+    CONNECT_STEP,
+    DISCONNECT_STEP,
+    DISCONNECT_ALL_STEP,
+    REBUILD_STEP,
+    REWIRE_STEP,
+)
 
 # BUTTON_KEYS names the three buttons left to right, and ACTION_ORDER their signals.
 BUTTON_KEYS = (CONNECT_STEP, DISCONNECT_STEP, DISCONNECT_ALL_STEP)
 ACTION_ORDER = tuple(ACTIONS)
 
 STEP_REFUSAL = "a step is one of {names}, not {step}"
+
+REWIRE_TITLE = "Dynamic ReWire"
+REWIRE_FRAME_TEXT = "Time frame"
+REWIRE_RATE_TEXT = "Transfer rate"
+REWIRE_METHOD_TEXT = "Methodology"
+REWIRE_SWITCH_TEXT = "On"
+REWIRE_UNIT_NAME = "Time frame unit"
+REWIRE_SWITCH_NAME = "Dynamic ReWire on"
+REWIRE_RATE_SUFFIX = " %"
+REWIRE_RATE_DECIMALS = 2
+REWIRE_RATE_STEP = 10.0**-REWIRE_RATE_DECIMALS
+REWIRE_UNIT_LABELS = ("Hours", "Days", "Weeks", "Months")
+REWIRE_METHOD_LABELS = ("Highest to lowest profit", "Lowest to highest profit")
+REWIRE_COUNT_TOOLTIP = (
+    "How many hours, days, weeks or months each pass reads back, and how often "
+    "a pass runs. Never below 1 hour."
+)
+REWIRE_UNIT_TOOLTIP = "The unit of the time frame. A month is a calendar month."
+REWIRE_RATE_TOOLTIP = (
+    "The share of each sale's surplus that every Dynamic ReWire wire carries, "
+    "above 0 and at most 100%."
+)
+REWIRE_METHOD_TOOLTIP = (
+    "Wire credit moves from the highest earners to the lowest, or from the "
+    "lowest to the highest."
+)
+REWIRE_SWITCH_TOOLTIP = (
+    "On runs a pass now and once per time frame. Off stops the passes and "
+    "leaves Dynamic ReWire's wires as they are."
+)
+REWIRE_GROUP_MARGINS = (6, 6, 6, 6)
+REWIRE_GROUP_SPACING = 4
+REWIRE_GROUP_STYLE = (
+    f"QFrame{{background:{LIST_SURFACE};border:1px solid {INPUT_BORDER};}}"
+)
+REWIRE_TITLE_STYLE = RATE_LABEL_STYLE
+REWIRE_LABEL_STYLE = (
+    f"color:{LIST_TEXT};font-family:Consolas;font-size:11px;border:none;"
+)
+REWIRE_FIELD_STYLE = (
+    f"background:{INPUT_SURFACE};color:{LIST_TEXT};"
+    f"border:1px solid {INPUT_BORDER};padding:2px 4px;"
+    "font-family:Consolas;font-size:11px;"
+)
 
 
 def plural(count: Any) -> str:
@@ -334,6 +389,54 @@ def pairs_between(sources: Any, dests: Any) -> list:
     return [[source, dest] for source in sources for dest in dests if source != dest]
 
 
+def rewire_view(held: Any, running: Any) -> dict:
+    """Every value the Dynamic ReWire group draws, the ``OPERATOR_FIELDS`` of ``held`` as the values on show."""
+    from ...trading.dynamic_rewire import (
+        FRAME_COUNT_MAX,
+        FRAME_COUNT_MIN,
+        FRAME_UNITS,
+        METHODOLOGIES,
+        OPERATOR_FIELDS,
+    )
+    from ...trading.otd_math import WHOLE_PCT
+
+    shown = {
+        name: value for name, value in held.to_dict().items() if name in OPERATOR_FIELDS
+    }
+    return {
+        "title": REWIRE_TITLE,
+        "frame_text": REWIRE_FRAME_TEXT,
+        "rate_text": REWIRE_RATE_TEXT,
+        "method_text": REWIRE_METHOD_TEXT,
+        "switch_text": REWIRE_SWITCH_TEXT,
+        "unit_name": REWIRE_UNIT_NAME,
+        "switch_name": REWIRE_SWITCH_NAME,
+        "rate_suffix": REWIRE_RATE_SUFFIX,
+        "units": list(FRAME_UNITS),
+        "unit_labels": list(REWIRE_UNIT_LABELS),
+        "methodologies": list(METHODOLOGIES),
+        "method_labels": list(REWIRE_METHOD_LABELS),
+        "count_min": FRAME_COUNT_MIN,
+        "count_max": FRAME_COUNT_MAX,
+        "rate_min": REWIRE_RATE_STEP,
+        "rate_max": WHOLE_PCT,
+        "rate_step": REWIRE_RATE_STEP,
+        "count_tooltip": REWIRE_COUNT_TOOLTIP,
+        "unit_tooltip": REWIRE_UNIT_TOOLTIP,
+        "rate_tooltip": REWIRE_RATE_TOOLTIP,
+        "method_tooltip": REWIRE_METHOD_TOOLTIP,
+        "switch_tooltip": REWIRE_SWITCH_TOOLTIP,
+        "group_style": REWIRE_GROUP_STYLE,
+        "title_style": REWIRE_TITLE_STYLE,
+        "label_style": REWIRE_LABEL_STYLE,
+        "field_style": REWIRE_FIELD_STYLE,
+        "group_margins": list(REWIRE_GROUP_MARGINS),
+        "group_spacing": REWIRE_GROUP_SPACING,
+        "running": bool(running),
+        **shown,
+    }
+
+
 class RoutingTabState:
     """The visualizer tab as the matrix sees it, held as plain values.
 
@@ -366,7 +469,11 @@ class RoutingTabState:
         ask_refusal: Any = None,
         masked: Any = False,
         stored_wires: Any = None,
+        rewire: Any = None,
     ) -> None:
+        from ...trading.dynamic_rewire import settings_from
+
+        self.rewire = settings_from(rewire).to_dict()
         self.stored_wires = [dict(one) for one in (stored_wires or [])]
         self.widget_symbols = dict(widget_symbols or {})
         self.state_symbols = dict(state_symbols or {})
@@ -424,6 +531,27 @@ class RoutingTabState:
         held = {bot_visualizer_surface.WIRES_KEY: self.stored_wires}
         return bot_visualizer_surface.routes_refusal(held, added, [])
 
+    def rewire_settings(self) -> Any:
+        """``settings_from`` of the ``rewire`` table this tab holds."""
+        from ...trading.dynamic_rewire import settings_from
+
+        return settings_from(self.rewire)
+
+    def rewire_running(self) -> bool:
+        """True: a table tab takes every change ``changes_refusal`` passes."""
+        return True
+
+    def set_rewire(self, changes: Any) -> Optional[str]:
+        """Apply ``changes`` to the ``rewire`` table, or answer ``changes_refusal`` and keep it."""
+        from ...trading.dynamic_rewire import changes_refusal, settings_from
+
+        self.record(TAB_SET_REWIRE, changes)
+        refusal = changes_refusal(changes)
+        if refusal:
+            return refusal
+        self.rewire = settings_from({**self.rewire, **changes}).to_dict()
+        return None
+
     def clear_all_routes(self) -> list:
         """Remove every wire in the swarm and answer which ones went."""
         self.record(TAB_CLEAR_ROUTES)
@@ -472,6 +600,7 @@ class RoutingTabState:
             "answers": list(self.answers),
             "default_answer": self.default_answer,
             "masked": self.masked,
+            "rewire": dict(self.rewire),
             "widget_refusal": self.widget_refusal,
             "asked": self.asked,
             "saved": [
@@ -579,6 +708,29 @@ class LiveRoutingTab:
         self.record(TAB_ROUTES_REFUSAL, added)
         return bot_visualizer_surface.routes_refusal(self.load(), added, [])
 
+    def rewire_settings(self) -> Any:
+        """``active_rewire``'s saved group, or ``RewireSettings`` defaults while none runs."""
+        from ...trading.dynamic_rewire import RewireSettings, active_rewire
+
+        owner = active_rewire()
+        return owner.settings() if owner is not None else RewireSettings()
+
+    def rewire_running(self) -> bool:
+        """True while ``active_rewire`` holds a ``DynamicRewire``."""
+        from ...trading.dynamic_rewire import active_rewire
+
+        return active_rewire() is not None
+
+    def set_rewire(self, changes: Any) -> Optional[str]:
+        """``DynamicRewire.update`` of ``changes`` on ``active_rewire``, or ``NOT_RUNNING_TEXT`` while none runs."""
+        from ...trading.dynamic_rewire import NOT_RUNNING_TEXT, active_rewire
+
+        self.record(TAB_SET_REWIRE, changes)
+        owner = active_rewire()
+        if owner is None:
+            return NOT_RUNNING_TEXT
+        return owner.update(changes)
+
     def clear_all_routes(self) -> list:
         """Empty the stored wire list and answer the pairs that were in it."""
         from . import bot_visualizer_surface
@@ -624,6 +776,7 @@ class LiveRoutingTab:
             "answers": list(self.answers),
             "default_answer": False,
             "masked": self.masked,
+            "rewire": self.rewire_settings().to_dict(),
             "widget_refusal": None,
             "asked": self.asked,
             "saved": [
@@ -790,7 +943,7 @@ class QuickRoutingModel:
             self.record(SET_SCROLL, column, value)
         self.deferred_scroll = []
 
-    def reject(self, why: Any) -> None:
+    def reject(self, why: Any, title: Any = REFUSAL_TITLE) -> None:
         """Tell the operator why a click did nothing.
 
         A refusal that cannot be shown is swallowed: the click already
@@ -798,7 +951,7 @@ class QuickRoutingModel:
         with a crash.
         """
         try:
-            self.tab.warn(REFUSAL_TITLE, why)
+            self.tab.warn(title, why)
         except Exception:
             return
 
@@ -926,6 +1079,14 @@ class QuickRoutingModel:
             stopped = REDRAW_FAILED
         return stopped
 
+    def rewire_changed(self, changes: Any) -> str:
+        """Hand one Dynamic ReWire change to ``tab.set_rewire``, showing its refusal under ``REWIRE_TITLE``."""
+        refusal = self.tab.set_rewire(changes)
+        if refusal:
+            self.reject(refusal, REWIRE_TITLE)
+            return REFUSED_REWIRE
+        return DONE
+
     def apply(
         self,
         steps: Any,
@@ -955,6 +1116,8 @@ class QuickRoutingModel:
                 answers.append(self.disconnect_clicked())
             elif name == DISCONNECT_ALL_STEP:
                 answers.append(self.disconnect_all_clicked())
+            elif name == REWIRE_STEP:
+                answers.append(self.rewire_changed(rest[0] if rest else {}))
             else:
                 raise ValueError(STEP_REFUSAL.format(names=list(STEP_NAMES), step=name))
         return answers
@@ -1110,7 +1273,9 @@ def build_view_model(
             "steps": list(STEP_NAMES),
             "unconfirmed_branch": REFUSED_UNCONFIRMED,
             "ask_route": TAB_ASK,
+            "rewire_step": REWIRE_STEP,
         },
+        "rewire": rewire_view(model.tab.rewire_settings(), model.tab.rewire_running()),
         "rows": {
             "source": [dict(one) for one in model.source_rows],
             "destination": [dict(one) for one in model.dest_rows],

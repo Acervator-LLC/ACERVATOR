@@ -5,6 +5,22 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from ...trading.dynamic_rewire import (
+    ENABLED_FIELD,
+    FRAME_COUNT_FIELD,
+    FRAME_COUNT_MAX,
+    FRAME_COUNT_MIN,
+    FRAME_UNIT_FIELD,
+    FRAME_UNITS,
+    METHODOLOGIES,
+    METHODOLOGY_FIELD,
+    NOT_RUNNING_TEXT,
+    RATE_FIELD,
+    RewireSettings,
+    active_rewire,
+)
+from ...trading.otd_math import WHOLE_PCT
+from ..main_tabs import quick_routing_surface as qrs
 from .privacy import _mask_or
 
 if TYPE_CHECKING:
@@ -25,6 +41,10 @@ try:
         QLineEdit,
         QListWidget,
         QListWidgetItem,
+        QCheckBox,
+        QComboBox,
+        QDoubleSpinBox,
+        QSpinBox,
     )
     from PySide6.QtCore import Qt, QTimer
 
@@ -107,6 +127,7 @@ if _HAS_QT:
                 "each destination.",
             )
             rate_lay.addWidget(self._rate_input)
+            rate_lay.addWidget(self._build_rewire_group())
             rate_lay.addStretch()
             col_row.addWidget(rate_zone, stretch=1)
 
@@ -155,6 +176,148 @@ if _HAS_QT:
             btn_row.addWidget(self._disconnect_all_btn)
             btn_row.addStretch()
             outer.addLayout(btn_row)
+
+        def _build_rewire_group(self) -> QFrame:
+            """The Dynamic ReWire group under ``_rate_input``, its values read from ``active_rewire``."""
+            group = QFrame()
+            group.setAccessibleName(qrs.REWIRE_TITLE)
+            group.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            group.setStyleSheet(
+                f"QFrame{{background:{ds.VIZ_LIST_SURFACE};"
+                f"border:1px solid {ds.VIZ_INPUT_BORDER};}}"
+            )
+            lay = QVBoxLayout(group)
+            lay.setContentsMargins(*qrs.REWIRE_GROUP_MARGINS)
+            lay.setSpacing(qrs.REWIRE_GROUP_SPACING)
+            title = self._rewire_label(qrs.REWIRE_TITLE, "font-weight:bold;")
+            title.setAlignment(Qt.AlignCenter)
+            lay.addWidget(title)
+
+            field_style = (
+                f"background:{ds.VIZ_INPUT_SURFACE};color:{ds.VIZ_LIST_TEXT};"
+                f"border:1px solid {ds.VIZ_INPUT_BORDER};padding:2px 4px;"
+                "font-family:Consolas;font-size:11px;"
+            )
+            lay.addWidget(self._rewire_label(qrs.REWIRE_FRAME_TEXT))
+            self._rewire_count = QSpinBox()
+            self._rewire_count.setRange(FRAME_COUNT_MIN, FRAME_COUNT_MAX)
+            self._rewire_count.setAccessibleName(qrs.REWIRE_FRAME_TEXT)
+            self._rewire_count.setStyleSheet(field_style)
+            self._rewire_count.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            set_description(self._rewire_count, qrs.REWIRE_COUNT_TOOLTIP)
+            self._rewire_unit = QComboBox()
+            for unit, unit_label in zip(FRAME_UNITS, qrs.REWIRE_UNIT_LABELS):
+                self._rewire_unit.addItem(unit_label, unit)
+            self._rewire_unit.setAccessibleName(qrs.REWIRE_UNIT_NAME)
+            self._rewire_unit.setStyleSheet(field_style)
+            self._rewire_unit.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            set_description(self._rewire_unit, qrs.REWIRE_UNIT_TOOLTIP)
+            frame_row = QHBoxLayout()
+            frame_row.setSpacing(qrs.REWIRE_GROUP_SPACING)
+            frame_row.addWidget(self._rewire_count, stretch=1)
+            frame_row.addWidget(self._rewire_unit, stretch=1)
+            lay.addLayout(frame_row)
+
+            lay.addWidget(self._rewire_label(qrs.REWIRE_RATE_TEXT))
+            self._rewire_rate = QDoubleSpinBox()
+            self._rewire_rate.setDecimals(qrs.REWIRE_RATE_DECIMALS)
+            self._rewire_rate.setRange(qrs.REWIRE_RATE_STEP, WHOLE_PCT)
+            self._rewire_rate.setSuffix(qrs.REWIRE_RATE_SUFFIX)
+            self._rewire_rate.setAccessibleName(qrs.REWIRE_RATE_TEXT)
+            self._rewire_rate.setStyleSheet(field_style)
+            self._rewire_rate.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            set_description(self._rewire_rate, qrs.REWIRE_RATE_TOOLTIP)
+            lay.addWidget(self._rewire_rate)
+
+            lay.addWidget(self._rewire_label(qrs.REWIRE_METHOD_TEXT))
+            self._rewire_method = QComboBox()
+            for method, method_label in zip(METHODOLOGIES, qrs.REWIRE_METHOD_LABELS):
+                self._rewire_method.addItem(method_label, method)
+            self._rewire_method.setAccessibleName(qrs.REWIRE_METHOD_TEXT)
+            self._rewire_method.setStyleSheet(field_style)
+            self._rewire_method.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
+            set_description(self._rewire_method, qrs.REWIRE_METHOD_TOOLTIP)
+            lay.addWidget(self._rewire_method)
+
+            self._rewire_switch = QCheckBox(qrs.REWIRE_SWITCH_TEXT)
+            self._rewire_switch.setAccessibleName(qrs.REWIRE_SWITCH_NAME)
+            self._rewire_switch.setStyleSheet(
+                f"color:{ds.VIZ_LIST_TEXT};font-family:Consolas;font-size:11px;"
+                "border:none;"
+            )
+            set_description(self._rewire_switch, qrs.REWIRE_SWITCH_TOOLTIP)
+            lay.addWidget(self._rewire_switch)
+
+            self._show_rewire()
+            self._rewire_count.valueChanged.connect(self._on_rewire_count)
+            self._rewire_unit.currentIndexChanged.connect(self._on_rewire_unit)
+            self._rewire_rate.valueChanged.connect(self._on_rewire_rate)
+            self._rewire_method.currentIndexChanged.connect(self._on_rewire_method)
+            self._rewire_switch.toggled.connect(self._on_rewire_switch)
+            return group
+
+        def _rewire_label(self, words: str, weight: str = "") -> QLabel:
+            """One label of the Dynamic ReWire group reading ``words``, ``weight`` added to its style."""
+            label = QLabel(words)
+            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            label.setStyleSheet(
+                f"color:{ds.VIZ_LIST_TEXT};font-family:Consolas;font-size:11px;"
+                f"border:none;{weight}"
+            )
+            return label
+
+        def _show_rewire(self) -> None:
+            """Draw ``active_rewire``'s saved group into the five fields with their signals held back."""
+            owner = active_rewire()
+            held = owner.settings() if owner is not None else RewireSettings()
+            fields = (
+                self._rewire_count,
+                self._rewire_unit,
+                self._rewire_rate,
+                self._rewire_method,
+                self._rewire_switch,
+            )
+            blocked = [field.blockSignals(True) for field in fields]
+            self._rewire_count.setValue(held.frame_count)
+            self._rewire_unit.setCurrentIndex(
+                self._rewire_unit.findData(held.frame_unit)
+            )
+            self._rewire_rate.setValue(held.rate_pct)
+            self._rewire_method.setCurrentIndex(
+                self._rewire_method.findData(held.methodology)
+            )
+            self._rewire_switch.setChecked(held.enabled)
+            for field, was in zip(fields, blocked):
+                field.blockSignals(was)
+                field.setEnabled(owner is not None)
+
+        def _send_rewire(self, changes: dict) -> None:
+            """Hand ``changes`` to ``active_rewire``, show its refusal, then draw the saved group back."""
+            owner = active_rewire()
+            refusal = NOT_RUNNING_TEXT if owner is None else owner.update(changes)
+            if refusal:
+                self._reject(refusal, qrs.REWIRE_TITLE)
+            self._show_rewire()
+
+        def _on_rewire_count(self, value: int) -> None:
+            """Send the time frame number ``value`` to ``_send_rewire``."""
+            self._send_rewire({FRAME_COUNT_FIELD: int(value)})
+
+        def _on_rewire_unit(self, index: int) -> None:
+            """Send the unit at ``index`` of ``_rewire_unit`` to ``_send_rewire``."""
+            self._send_rewire({FRAME_UNIT_FIELD: self._rewire_unit.itemData(index)})
+
+        def _on_rewire_rate(self, value: float) -> None:
+            """Send the transfer rate ``value`` to ``_send_rewire``."""
+            self._send_rewire({RATE_FIELD: float(value)})
+
+        def _on_rewire_method(self, index: int) -> None:
+            """Send the methodology at ``index`` of ``_rewire_method`` to ``_send_rewire``."""
+            self._send_rewire({METHODOLOGY_FIELD: self._rewire_method.itemData(index)})
+
+        def _on_rewire_switch(self, checked: bool) -> None:
+            """Send the switch reading ``checked`` to ``_send_rewire``."""
+            self._send_rewire({ENABLED_FIELD: bool(checked)})
 
         def rebuild_scope(self, bot_ids: list[str]) -> None:
             """Repopulate _source_list and _dest_list from bot_ids.
@@ -275,10 +438,10 @@ if _HAS_QT:
                         out.append(str(bid))
             return out
 
-        def _reject(self, why: str) -> None:
+        def _reject(self, why: str, title: str = qrs.REFUSAL_TITLE) -> None:
             """Show why in a QMessageBox, and log it when the box cannot open."""
             try:
-                QMessageBox.warning(self, "Quick Routing", why)
+                QMessageBox.warning(self, title, why)
             except Exception as exc:
                 logger.warning("quick-routing rejection unshowable: %s", exc)
 

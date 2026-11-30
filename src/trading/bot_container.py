@@ -538,6 +538,11 @@ class BotContainer:
         """Each scrum and buy cycle this bot closed; a bot that runs no exchange walk pairs none."""
         return ()
 
+    def realised_since(self, start_s: float) -> Optional[float]:
+        """Realised profit of the sells at or after ``start_s``; a bot that runs no exchange walk holds no reading."""
+        del start_s
+        return None
+
     def _write_clock_figures(
         self, fill: SettledFill, order_id: str, filled: float, rests: bool
     ) -> None:
