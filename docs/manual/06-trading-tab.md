@@ -1198,7 +1198,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 
 Now: the Timing row's vote, its confidence and its bar are the vote the zone timing read, with each indicator's early reversal reading counted for the turn. The voter columns, Net and Comp keep each indicator's own vote (`src/trading/vote_boost.py, in zone_state`).
 
-**The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held, as a later fold does, and the row names that hold band_pace_fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+**The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held by band pace, as a later fold does, and the mouse-over reads the band moving past its normal pace, a large candle (`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
@@ -1364,6 +1364,8 @@ Each group shows only for a market that needs it.
 A Preset is a named set of bot settings. It holds one value for every bot setting except the venue, the Base Currency, the target asset, Target Balance, Max Entry Price and Min Entry Price. It also names the market sector its bots trade in.
 
 Now: the store keeps each saved Preset by name in one file in the home folder, and a save under a name it already holds replaces that Preset (`src/trading/bot_presets.py, in PresetStore.save`). A value outside the span or list that a running bot's Settings tab offers, or a value of another kind, is refused, and the file is not written. A read of a name the file does not hold answers that no such Preset is saved. A file that is not a Preset file is never written over.
+
+Now: a Preset saved while it held a retired setting, such as BB Bullseye Check, reads without that setting, as a saved bot does (`src/trading/bot_presets.py, in preset_from_entry`).
 
 Now: Ekthelius's Prototyping Baseline is never saved. Each read counts the settings of the bots the app has loaded, and each setting takes the value most of them hold (`src/trading/bot_presets.py, in baseline_preset`). On a tie, the app's own default wins when it is one of the tied values, and otherwise the value of the bot loaded first wins. A setting no bot holds a value for takes the app's own default. A change made on a running bot's Settings tab shows at the next read.
 

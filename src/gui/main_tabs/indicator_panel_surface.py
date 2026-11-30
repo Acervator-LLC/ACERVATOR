@@ -28,6 +28,7 @@ from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...trading import vote_boost as zone
 from ...trading.gate_chain import (
     ADXTrendSuppressionGate,
+    BandPaceGate,
     BBProximityGate,
     CircuitBreakerGate,
     DeltaPositiveGate,
@@ -45,7 +46,7 @@ from ...trading.gate_chain import (
     ZScoreExtremityGate,
 )
 
-#: The row's short name and the tooltip's full name of each gate the zone releases, and of zone timing.
+#: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing and of band pace.
 ZONE_GATE_WORDS = {
     TADirectionGate("scrum").name: ("TA gate", "the TA gate"),
     TADirectionGate("fold").name: ("TA gate", "the TA gate"),
@@ -55,6 +56,8 @@ ZONE_GATE_WORDS = {
     ZScoreExtremityGate.name: ("ZSc", "the z-score"),
     ZoneTimingGate("scrum").name: ("zone timing", "zone timing"),
     ZoneTimingGate("fold").name: ("zone timing", "zone timing"),
+    BandPaceGate("scrum").name: ("band pace", "the band moving past its normal pace, a large candle"),
+    BandPaceGate("fold").name: ("band pace", "the band moving past its normal pace, a large candle"),
 }
 
 from .. import design_system as ds

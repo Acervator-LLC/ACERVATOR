@@ -312,15 +312,17 @@ def preset_entry(preset: Preset) -> dict:
 
 
 def preset_from_entry(name: str, entry: Any) -> Preset:
-    """The ``Preset`` a store file ``entry`` holds under ``name``; raises
-    ``PresetRefused`` for an entry a ``Preset`` cannot hold."""
+    """The ``Preset`` an ``entry`` holds under ``name``, retired settings dropped;
+    raises ``PresetRefused`` for one a ``Preset`` cannot hold."""
+    from .container.config import _sanitize_deprecated_kwargs
+
     if not isinstance(entry, Mapping):
         raise PresetRefused(f"the entry under {name!r} is not a mapping")
     sector = entry.get(SECTOR_KEY)
     settings = entry.get(SETTINGS_KEY)
     if not isinstance(sector, str) or not isinstance(settings, Mapping):
         raise PresetRefused(f"the entry under {name!r} lacks a sector or settings")
-    return Preset(name, sector, settings)
+    return Preset(name, sector, _sanitize_deprecated_kwargs(dict(settings)))
 
 
 def _vote_key(value: Any) -> str:
