@@ -1920,7 +1920,7 @@ Now: a rung's record holds the size the venue rests, and each piece of its fill 
 
 **The words "every filled buy opens a Stack ladder above its fill from the units it bought" in the first Now line above are overtaken.** They are not edited and not removed.
 
-Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persists, and the next trade that would open a tranche on its side opens none. A fold writes on each Fold Tranche it leaves that it left it, and the next sale grows the one with the highest sale price by that sale's profit against the fold. A scrum writes the same on each Stack Tranche it leaves, and the next buy grows the lowest-priced Internal-mode one by that scrum's profit against the buy, in units. A side's tranches so hold no more than the budget they were opened from and the profits added (`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`).
+Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persists, and the next trade that would open a tranche on its side opens none. A fold writes on each Fold Tranche it leaves that it left it, and the next sale grows the one with the highest sale price by that sale's profit against the fold. A scrum writes the same on each Stack Tranche it leaves, and the next buy grows the lowest-priced Internal-mode one by that scrum's profit against the buy, in units. In Order Book mode the buy places one more open order of those units at the lowest-priced one's price, joined to it. A side's tranches so hold no more than the budget they were opened from and the profits added (`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`).
 
 `src/trading/scrumming/sizing.py, in left_cycle_profit_usd`
 

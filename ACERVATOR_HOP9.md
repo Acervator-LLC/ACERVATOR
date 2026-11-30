@@ -476,7 +476,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   part filled persists, and the next sale or buy that would open one on its side
   opens none and grows it by that cycle's profit instead
   (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
-  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_left_stack`).
+  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). An
+  Order Book Stack Tranche grows by one more open order at its price, joined to
+  it under `joined_orders`, and every reader of its order reads that one too
+  (`src/trading/stack_math.py, in order_records`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

@@ -171,15 +171,19 @@ Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tr
 
 **The words "every filled buy ladders the units it bought above its fill" in the first Stack Mode Now line above are overtaken.** They are not edited and not removed.
 
-Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands (`src/trading/scrumming_bot.py, in ScrummingBot._grow_left_stack`).
+Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
 
-`src/trading/scrumming_bot.py, in ScrummingBot._grow_left_stack`
+`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`
 
 ```python
-            profit = sale_surplus_usd(mark.get("usd"), mark.get("units"), price, fee)
-            units = self._rung_room_units(
-                grown, units_bought_after_fee(profit, price, fee)
-            )
+        standing, grown, units, why = self._stack_growth(price)
+        if grown is None:
+            return False
+        at = as_finite_float(grown.get("price")) or 0.0
+        if units > 0.0 and holds_live_order(grown):
+            why = await self._join_stack_order(grown, units)
+        elif units > 0.0:
+            grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
 ```
 
 Split Distance - This setting determines the spacing between tranches if Tranche Spread (not available yet) is being used.
