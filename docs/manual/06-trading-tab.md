@@ -88,7 +88,7 @@ Now: a scrum fires the Target Delta, and so does every fold the gate chain arms.
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: the fold pays each queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+Now: the fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
@@ -102,7 +102,7 @@ Now: a fold buys the whole Target Delta. Queued Fold Tranches neither hold it no
 
 **The words "and they stay queued unchanged, so a fold from the tick pays no Fold Tranche back and grows no Target" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: a fold from the tick spends the dollars of each queued Fold Tranche its price reaches, at its own fill price. What those dollars hold past the fold's cost and fee is Surplus, and only Surplus grows the Target, under Max Target Growth %. A fold that reaches no Fold Tranche grows no Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+Now: a fold from the tick spends the dollars of each queued Fold Tranche its price reaches, at its own fill price. What those dollars hold past the fold's cost and fee is Surplus, and only Surplus grows the Target, under Max Target Growth %. A marked Fold Tranche stays queued, and a fold that reaches no Fold Tranche grows no Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
 `src/trading/scrumming/sizing.py, in gain_after_fees_usd`
 
@@ -203,7 +203,7 @@ Now: a fold from the tick pays no Fold Tranche back, so Band Travel sets no live
 
 **The words "a fold from the tick pays no Fold Tranche back, so Band Travel sets no live fold" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: a fold from the tick pays each queued Fold Tranche whose rebuy price, this interval plus the fee and Band Travel under its sale price, its price reaches. The interval and the Minimum Opposing Trade Distance still decide whether it fires (`src/trading/scrumming/sizing.py, in eligible_fold_tranches`).
+Now: a fold from the tick pays each unmarked queued Fold Tranche whose rebuy price, this interval plus the fee and Band Travel under its sale price, its price reaches. The interval and the Minimum Opposing Trade Distance still decide whether it fires (`src/trading/scrumming/sizing.py, in eligible_fold_tranches`).
 
 BB Tolerance - Determines the minimum distance of the Bollinger Band extent price action must be in order for a trade action to occur.
 
@@ -262,7 +262,7 @@ Target Balance - This is the intended starting and locked value for the investme
 
 Now: Target Balance is the starting value and the anchor; fold surplus grows the live target above it, and Apply Changes can move both (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`).
 
-Now: only Surplus grows the live Target. Surplus is the dollars of the Fold Tranches a fold reaches, less the fold's cost and fee at its own price. Surplus past the room that Max Target Growth % leaves in a cycle waits as standing surplus (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Tranche Fire spends its tranche's own dollars, so it leaves Surplus only when it fills under its order price by more than the fee. A Manual Fire buy still grows the Target by the gain on the units it pays back, because its order is sized to land on that growth (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+Now: only Surplus grows the live Target. Surplus is the dollars of the Fold Tranches a fold reaches, less the fold's cost and fee at its own price. Surplus past the room that Max Target Growth % leaves in a cycle waits as standing surplus (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Tranche Fire spends its tranche's own dollars, so it leaves Surplus only when it fills under its order price by more than the fee. A Manual Fire buy pays the Fold Tranches its price reaches the same way, a marked one among them, and its order adds to the Target Delta the growth their Surplus books (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
 
 Max Entry Price - If the new bot does not detect the requisite amount (as dictated by Target Balance) of the Target Asset, this price threshold sets a limit at which it will attempt to perform the initiating Fold.
 
@@ -401,7 +401,7 @@ Now: with Fold Tranches queued, a slipping read past the Scrumming Interval stil
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: that FOLD pays each queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
 

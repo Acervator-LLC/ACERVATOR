@@ -551,7 +551,7 @@ order (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_pl
 | ------ | ---- |
 | `_fold_eligible_tranches` | Selects what may fold at the current price |
 | `_fold_discharge_order` | Fixes the order they discharge in |
-| `_reached_fold_plan` | Builds the plan from each tranche the fold's price reaches |
+| `_reached_fold_plan` | Builds the plan from each tranche the fold's price reaches, a marked one only for a Manual Fire buy |
 | `_pay_reached_tranches` | Books the share of the plan the fill paid, through `_settle_fold_plan` |
 
 ### Merge, despawn, clear

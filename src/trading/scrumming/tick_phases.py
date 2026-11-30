@@ -29,7 +29,7 @@ from ..otd_math import (
     DistanceSettings,
     DistanceSettingUnreadable,
 )
-from ..stack_math import LADDER_STOPPED, rung_is_pending
+from ..stack_math import LADDER_STOPPED, is_shadow, rung_is_pending
 from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
@@ -2158,8 +2158,8 @@ class TickPhaseMixin:
         self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
         self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
 
-    def _reached_fold_plan(self, ticker: Any) -> list[dict]:
-        """A plan entry for each queued Fold Tranche whose ``tranche_rebuy_price`` at ``_last_bb`` reaches ``ticker``, highest ``ref`` first."""
+    def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
+        """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
         try:
             distance = self.opposing_distance_settings()
         except DistanceSettingUnreadable:
@@ -2175,6 +2175,7 @@ class TickPhaseMixin:
             one
             for one in self._fold_discharge_order()
             if id(one) in eligible
+            and (with_marked or not is_shadow(one))
             and not tranche_short_at_fill(one, distance, ask)
             and units_at_scrum(one) > 0.0
             and (as_finite_float(one.get("usd")) or 0.0) > 0.0

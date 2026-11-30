@@ -50,7 +50,6 @@ from .sizing import (
     answer_is_send,
     contracts_for_units,
     decision_tranche_events,
-    discharge_gain_usd,
     fold_tranche_records,
     fold_units,
     held_wire_usd,
@@ -74,6 +73,7 @@ from .sizing import (
     target_delta_usd,
     tranche_event_names,
     tranche_rebuy_price,
+    tranche_restore_price,
     units_at_scrum,
     units_for_contracts,
     wallet_capped_spend_usd,
@@ -138,7 +138,7 @@ class SettledFillFee:
 
 @dataclass(frozen=True)
 class QueuePayment:
-    """What one ``_pay_queue_by_units`` call paid: the tranche ``event_ids``, their ``units_at_scrum`` and the ``fee_pct``."""
+    """What one buy paid of the queue: the tranche ``event_ids``, their ``units_at_scrum`` and the ``fee_pct``."""
 
     event_ids: tuple[str, ...]
     units_at_scrum: float
@@ -284,8 +284,10 @@ class ExecutionEngineMixin:
     _mark_shadow_rows: Callable[..., int]
     _market_rules_cache: dict
     _order_asked_units: Callable[..., float]
+    _pay_reached_tranches: Callable[..., tuple]
     _preview_fold_growth: Callable[..., Any]
     _quote_to_usd: float
+    _reached_fold_plan: Callable[..., list[dict]]
     _read_resting_orders: Callable[..., Any]
     _read_settled_order: Callable[..., Any]
     _reconcile_holdings: Callable[..., Any]
@@ -328,7 +330,7 @@ class ExecutionEngineMixin:
     # Class-level defaults; every write lands on the instance, never on the class.
     _last_sell_venue_fee: Optional["SettledFillFee"] = None
     _last_fill_venue_fee: Optional["SettledFillFee"] = None
-    # _pay_queue_by_units writes it and _report_fold_by_units reads it.
+    # _pay_queue_by_units and _book_manual_purchase write it; _report_fold_by_units reads it.
     _queue_payment: QueuePayment = NO_QUEUE_PAYMENT
     # _spawn_stack_noting_events writes the stack event ids a piece opened; _take_opened_stack_events reads them.
     _opened_stack_events: tuple[str, ...] = ()
@@ -1633,16 +1635,13 @@ class ExecutionEngineMixin:
                 _fee = None
 
             _denom_pre = price * _qrate
-            _growth_preview = 0.0
-            self._fold_preview_unreadable_refs = 0
-            self._fold_preview_unreadable_units = 0
-            if _denom_pre > 0:
-                for _ in range(4):
-                    _units_pre = ((-delta_usd) + _growth_preview) / _denom_pre
-                    _g = self._preview_fold_growth(_units_pre, price, _floor, _fee)
-                    if abs(_g - _growth_preview) <= 1e-9:
-                        break
-                    _growth_preview = _g
+            _plan = self._reached_fold_plan(ticker, with_marked=True)
+            _growth_preview = self._preview_fold_growth(
+                _plan,
+                (-delta_usd) / _denom_pre if _denom_pre > 0 else 0.0,
+                price,
+                _fee,
+            )
             _preview_unreadable = int(
                 getattr(self, "_fold_preview_unreadable_refs", 0) or 0
             )
@@ -1882,6 +1881,10 @@ class ExecutionEngineMixin:
                     else None
                 ),
                 "fee_pct": _fee,
+                "plan": _plan,
+                "rezero_share": (
+                    (-delta_usd) / buy_usd_target if buy_usd_target > 0 else 1.0
+                ),
             }
             _asked = self._order_asked_units(
                 self._last_settled_order or order, buy_amount
@@ -1899,6 +1902,8 @@ class ExecutionEngineMixin:
                 )
             ):
                 _keep_floor = _manual_purchase["floor_distance"]
+                _manual_purchase.pop("plan")
+                _manual_purchase.pop("rezero_share")
                 _manual_purchase.update(self._earlier_order_booking(_lost, price))
                 if _keep_floor is None:
                     _manual_purchase["floor_distance"] = None
@@ -2099,17 +2104,23 @@ class ExecutionEngineMixin:
         fee_pct: Optional[float] = None,
         queued_before: Optional[float] = None,
         paid_events: Optional[list] = None,
+        plan: Optional[list] = None,
+        rezero_share: float = 1.0,
     ) -> None:
         """Book one settled piece of a Manual Fire or cartridge buy against the
-        queued tranches, then announce it and offer its ``units`` to
-        ``_spawn_stack_from_fold`` under ``label`` through ``_book_then_ladder``.
+        queued tranches and grow by ``tranche_surplus_usd``, then announce it and offer
+        its ``units`` to ``_spawn_stack_from_fold`` under ``label`` through
+        ``_book_then_ladder``.
 
         ``venue_units`` is the venue reading taken before the order, None for a later
-        piece, which moves ``_audited_venue_units`` by ``units``. With
-        ``floor_distance``, ``_pay_queue_by_units`` leaves unpaid a tranche whose
-        ``tranche_rebuy_price`` sits under ``fill_price``, and it reads ``queued_before``
-        and ``paid_events``.
+        piece, which moves ``_audited_venue_units`` by ``units``.
+        ``_pay_reached_tranches`` settles the piece's share of ``plan``, and
+        ``rezero_share`` of ``units`` re-zero the Target Delta. With no ``plan``,
+        ``_pay_queue_by_units`` pays the queue by ``units`` and reads
+        ``floor_distance``, ``queued_before`` and ``paid_events``.
         """
+        from .sizing import MANUAL_FIRE_SOURCE, tranche_surplus_usd
+
         fill_amount = units
         if fill_price <= 0:
             fill_price = price
@@ -2117,14 +2128,35 @@ class ExecutionEngineMixin:
 
         _had_queue = bool(self._fold_tranches)
         _lots_before = len(self._main_lots)
-        _gain_usd, _discharged = self._pay_queue_by_units(
-            fill_amount,
-            fill_price,
-            _floor,
-            fee_pct,
-            operator_initiated,
-            queued_before,
-            paid_events,
+        if plan is None:
+            _paid_usd, _discharged = self._pay_queue_by_units(
+                fill_amount,
+                fill_price,
+                _floor,
+                fee_pct,
+                operator_initiated,
+                queued_before,
+                paid_events,
+            )
+            _rezero_units = fill_amount
+        else:
+            self._main_lots.append(
+                {
+                    "units": fill_amount,
+                    "initial_buy_price": fill_price,
+                    "operator_initiated": operator_initiated,
+                }
+            )
+            _share = min(1.0, fill_amount / asked) if asked > 0 else 1.0
+            _paid_usd, _paid_units, _paid_ids, _discharged = self._pay_reached_tranches(
+                plan, _share
+            )
+            self._queue_payment = QueuePayment(
+                _paid_ids, _paid_units, self._buy_fee_pct(fill_price, fee_pct)
+            )
+            _rezero_units = fill_amount * rezero_share
+        _gain_usd = tranche_surplus_usd(
+            _paid_usd, _rezero_units, fill_price, self._queue_payment.fee_pct
         )
         for _lot in self._main_lots[_lots_before:]:
             _lot["read_price"] = price
@@ -2133,6 +2165,13 @@ class ExecutionEngineMixin:
                 f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
                 f"${fill_price:.8f}. No tranches queued; "
                 f"opened new lot (operator_initiated)."
+            )
+        elif plan is not None:
+            msg = (
+                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
+                f"${fill_price:.8f}. Paid ${_paid_usd:.4f} of {_discharged} queued "
+                f"Fold Tranche(s) its price reaches; what they hold past re-zeroing "
+                f"the Target Delta is Surplus ${_gain_usd:.4f}."
             )
         elif _floor is None:
             msg = (
@@ -2169,6 +2208,7 @@ class ExecutionEngineMixin:
                 operator_initiated,
                 _gain_usd,
                 msg,
+                source=MANUAL_FIRE_SOURCE,
             ),
             {"fold_price": fill_price, "fold_size": fill_amount, "path": label},
         )
@@ -2187,13 +2227,16 @@ class ExecutionEngineMixin:
         paid_events: Optional[list] = None,
     ) -> None:
         """Book one settled piece of the earlier order a repeated decision's send got
-        back, which no plan sized: ``_pay_queue_by_units`` pays the queue and the rest
-        joins ``_main_lots``. ``_book_purchase_units`` already added its units.
+        back, which no plan sized: ``_pay_queue_by_units`` pays the queue, the rest
+        joins ``_main_lots``, and it grows by ``tranche_surplus_usd`` of what it paid.
+        ``_book_purchase_units`` already added its units.
         """
+        from .sizing import EARLIER_ORDER_SOURCE, tranche_surplus_usd
+
         fill_amount = float(units)
         if fill_price <= 0:
             fill_price = price
-        _gain_usd, _discharged = self._pay_queue_by_units(
+        _paid_usd, _discharged = self._pay_queue_by_units(
             fill_amount,
             fill_price,
             DistanceSettings(*floor_distance) if floor_distance else None,
@@ -2208,13 +2251,16 @@ class ExecutionEngineMixin:
             price,
             "FOLD",
             False,
-            _gain_usd,
+            tranche_surplus_usd(
+                _paid_usd, fill_amount, fill_price, self._queue_payment.fee_pct
+            ),
             (
                 f"EARLIER ORDER BOOKED: the venue answered this repeat with an earlier "
                 f"order, {fill_amount:.6f} @ ${fill_price:.8f}. Its units paid "
                 f"{_discharged} queued tranche(s) whole and the rest joined the lots, "
                 f"so no second order went out."
             ),
+            source=EARLIER_ORDER_SOURCE,
         )
 
     def _pay_queue_by_units(
@@ -2229,9 +2275,9 @@ class ExecutionEngineMixin:
     ) -> tuple[float, int]:
         """Take ``fill_amount`` units off the queue in ``_fold_discharge_order``, each a
         lot at its tranche's ``initial_buy_price`` and the rest one at ``fill_price``, and
-        answer the ``discharge_gain_usd`` and how many tranches ended.
+        answer the dollars it took at each ``tranche_restore_price`` and how many ended.
 
-        The gain prices each restore at ``_buy_fee_pct`` of ``fee_pct``.
+        The fee is ``_buy_fee_pct`` of ``fee_pct``.
         With ``floor``, a tranche whose ``tranche_rebuy_price`` sits under ``fill_price``
         stays unpaid. A tranche pays its units from its own sale dollars, and one that
         ends returns its wire credit to the pool. A tranche ``queued_by`` refuses at
@@ -2252,7 +2298,7 @@ class ExecutionEngineMixin:
                 }
             )
             return 0.0, 0
-        gain_usd = 0.0
+        paid_usd = 0.0
         remaining = fill_amount
         consumed = []
         paid: list[dict] = []
@@ -2276,7 +2322,7 @@ class ExecutionEngineMixin:
             take = min(t_units, remaining)
             if take <= 1e-12:
                 continue
-            gain_usd += discharge_gain_usd(t, take, fill_price, buy_fee_pct)
+            paid_usd += take * (tranche_restore_price(t) or 0.0)
             paid.append(t)
             restored_units += take
             self._main_lots.append(
@@ -2326,7 +2372,7 @@ class ExecutionEngineMixin:
         self._queue_payment = QueuePayment(
             record_event_ids(paid), restored_units, buy_fee_pct
         )
-        return gain_usd, len(consumed)
+        return paid_usd, len(consumed)
 
     def _report_fold_by_units(
         self,
@@ -2337,15 +2383,16 @@ class ExecutionEngineMixin:
         operator_initiated: bool,
         gain_usd: float,
         msg: str,
+        source: str = "",
     ) -> None:
-        """Apply ``gain_usd`` as target growth, log ``msg``, and report and announce one
-        settled piece of a buy ``_pay_queue_by_units`` paid, by its ``_queue_payment``.
+        """Apply ``gain_usd`` as target growth under ``source`` or ``label``, log ``msg``,
+        and report and announce one settled piece of a buy by its ``_queue_payment``.
         """
         payment = self._queue_payment
         self._queue_payment = NO_QUEUE_PAYMENT
         _growth_applied = self._apply_fold_target_growth(
             gain_usd,
-            source=str(label),
+            source=str(source or label),
             units_bought=fill_amount,
             units_at_scrum=payment.units_at_scrum,
             fill_price=fill_price,

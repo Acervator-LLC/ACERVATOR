@@ -20,7 +20,7 @@ Now: a buy-back waits for this distance, wired or not, because a wire takes only
 
 Now: a buy-back waits for this distance, wired or not, because a wire takes only a share of what a sale leaves past buying its units back at this distance with the buy fee, and a tranche whose own dollars cannot restore its units at this distance waits until they can (`src/trading/scrumming/sizing.py, in sale_surplus_usd` and `tranche_rebuy_price`).
 
-Now: a fold spends the dollars of each queued Fold Tranche its price reaches, at its own price. What those dollars hold past the cost of the fold, fee included, is Surplus, and only Surplus grows the Target Balance, up to the Maximum Target Growth Per Cycle (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+Now: a fold spends the dollars of each queued Fold Tranche its price reaches, at its own price, and a fold from the tick leaves a marked one queued. What those dollars hold past the cost of the fold, fee included, is Surplus, and only Surplus grows the Target Balance, up to the Maximum Target Growth Per Cycle (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
 The harvest-fold method itself was manually executed and tested on a multiple cryptocurrency pairs throughout 2023~2026 but it has always been the aspiration to automate it and have it executed at a high rate of frequency with the operating theory that this approach to investment, being a hybrid a HODL and active trading, creates frontline area of support for whatever markets in which it participates long term. It does this by maintaining and, utilizing as directed, all earned profits. It turns any user into an active participant and liquidity provider.
 
@@ -340,8 +340,8 @@ Fold Tranches stay queued unchanged (`src/trading/scrumming/tick_phases.py, in T
 **The sentence "The Fold Tranches stay queued unchanged" in the Now line above is
 overtaken.** It is not edited and not removed.
 
-Now: that FOLD pays each queued Fold Tranche whose rebuy price its price reaches,
-and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price
+reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
@@ -1833,7 +1833,7 @@ Delta while Fold Tranches are queued, and it spends none of them (`src/trading/s
 
 **The words "and it spends none of them" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: that fold pays each queued Fold Tranche whose rebuy price its price reaches, a marked one among them. A marked Fold Tranche it pays sends no units to a Shadow Tranche, because the fold buys only the Target Delta (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
+Now: that fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A marked Fold Tranche stays queued, so it sends no units to a Shadow Tranche, and a Manual Fire buy pays it like any other (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 A self-destruct or an
 expiry close returns every row to the lots first, so that exit sells them

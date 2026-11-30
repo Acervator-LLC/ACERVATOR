@@ -64,7 +64,6 @@ from .container.config import (
 from .container.order_watch import OrderWatch
 from .otd_math import (
     WIRE_ABSENT_PCT,
-    DistanceSettings,
     DistanceSettingUnreadable,
 )
 from .stack_math import LADDER_STOPPED, rung_floor_ref
@@ -118,7 +117,6 @@ from .scrumming.sizing import (
     cycle_growth_cap_usd,
     delta_below_interval,
     fold_decision,
-    discharge_gain_usd,
     fold_size_taper,
     position_ceiling,
     priced_usd,
@@ -127,7 +125,6 @@ from .scrumming.sizing import (
     scrumming_interval_usd,
     target_delta_pct,
     target_delta_usd,
-    tranche_rebuy_price,
     tranche_sale_usd,
     tranche_wire_share_pct,
 )
@@ -1019,67 +1016,41 @@ class ScrummingBot(
 
     def _preview_fold_growth(
         self,
-        units: float,
+        plan: list,
+        rezero_units: float,
         price: float,
-        distance: Optional[DistanceSettings] = None,
         fee_pct: Optional[float] = None,
     ) -> float:
-        """What ``_apply_fold_target_growth`` would add for ``units`` at ``price``,
-        moving no money.
+        """What ``_apply_fold_target_growth`` would add for ``tranche_surplus_usd`` of ``plan`` past ``rezero_units`` at ``price``, moving no money."""
+        from .scrumming.sizing import (
+            fold_cap_remaining_usd,
+            target_growth_applied,
+            tranche_surplus_usd,
+        )
 
-        Returns:
-          The growth in USD, capped off the cycle-open target and NOT the
-          anchor.
-
-        Args:
-          units: base units the prospective buy would acquire.
-          price: quote price used in place of the unknown fill price.
-          distance: where given, a tranche whose ``tranche_rebuy_price`` sits
-            under ``price`` takes none of ``units``.
-          fee_pct: the buy fee ``discharge_gain_usd`` prices each restore at, in
-            place of the unknown fee the venue charges the fill.
-
-        """
-        if not self.config.profit_folding_active:
-            return 0.0
-        if units <= 0 or price <= 0:
-            return 0.0
-
-        _readable: list[tuple[float, dict]] = []
         _unreadable_refs = 0
+        _unreadable_units = 0
         for _t in self._fold_tranches or []:
             if not isinstance(_t, dict):
                 continue
-            _t_ref = float(_t.get("ref", 0.0) or 0.0)
-            if not math.isfinite(_t_ref):
+            if not math.isfinite(float(_t.get("ref", 0.0) or 0.0)):
                 _unreadable_refs += 1
-                continue
-            _readable.append((_t_ref, _t))
-        _readable.sort(key=lambda pair: pair[0], reverse=True)
-
-        self._fold_preview_unreadable_refs = _unreadable_refs
-        _remaining = float(units)
-        _accum = 0.0
-        _unreadable_units = 0
-        for _ref, t in _readable:
-            if _remaining <= 1e-12:
-                break
-            _t_units = float(t.get("units", 0.0) or 0.0)
-            if not math.isfinite(_t_units):
+            elif not math.isfinite(float(_t.get("units", 0.0) or 0.0)):
                 _unreadable_units += 1
-                continue
-            if distance is not None and price > tranche_rebuy_price(t, distance):
-                continue
-            take = min(_t_units, _remaining)
-            if take <= 1e-12:
-                continue
-            _accum += discharge_gain_usd(t, take, price, fee_pct)
-            _remaining -= take
+        self._fold_preview_unreadable_refs = _unreadable_refs
         self._fold_preview_unreadable_units = _unreadable_units
-        from .scrumming.sizing import fold_cap_remaining_usd, target_growth_applied
-
+        if not self.config.profit_folding_active or not plan:
+            return 0.0
+        if price <= 0 or rezero_units <= 0:
+            return 0.0
+        _surplus = tranche_surplus_usd(
+            math.fsum(float(entry["usd"]) for entry in plan),
+            rezero_units,
+            price,
+            fee_pct,
+        )
         _applied, _ = target_growth_applied(
-            _accum * float(self._quote_to_usd or 1.0),
+            _surplus * float(self._quote_to_usd or 1.0),
             float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0),
             fold_cap_remaining_usd(
                 self.cycle_growth_cap_usd, self._fold_cycle_cap_consumed

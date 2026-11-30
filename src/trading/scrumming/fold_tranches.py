@@ -490,8 +490,8 @@ class FoldTrancheAccountingMixin:
         Sorts ``_fold_tranches`` in place by ``ref`` descending, rows
         whose ``ref`` is not a finite number last. Returns only the rows
         whose ``ref`` and ``units`` are both finite numbers, in the
-        ref-descending order ``_preview_fold_growth`` used to size the
-        buy. Returns an empty list when no row is readable.
+        ref-descending order ``_reached_fold_plan`` builds its plan in.
+        Returns an empty list when no row is readable.
         """
 
         def _rank(t) -> float:

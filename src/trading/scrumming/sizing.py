@@ -4034,7 +4034,18 @@ ARMED_FOLD_SOURCE = "ARMED_FOLD"
 TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
 """The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
 
-SURPLUS_GROWTH_SOURCES = (ARMED_FOLD_SOURCE, TRANCHE_FIRE_SOURCE)
+MANUAL_FIRE_SOURCE = "MANUAL_FIRE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+EARLIER_ORDER_SOURCE = "EARLIER_ORDER_SURPLUS"
+"""The ``TargetGrowth.source`` of an earlier order whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+SURPLUS_GROWTH_SOURCES = (
+    ARMED_FOLD_SOURCE,
+    TRANCHE_FIRE_SOURCE,
+    MANUAL_FIRE_SOURCE,
+    EARLIER_ORDER_SOURCE,
+)
 """The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
 
 GROWTH_DUST_USD = 1e-9
@@ -4200,6 +4211,7 @@ __all__ = [
     "CLASS_STOCKS",
     "CONTRACT_COUNT_FORMAT",
     "DRAWDOWN_STATE",
+    "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
     "FRACTIONAL_UNITS",
     "GROWTH_CYCLE_LOWER_BB",
@@ -4208,6 +4220,7 @@ __all__ = [
     "GROWTH_SIDE_UPPER",
     "HELD_OUTSIDE_SESSION",
     "HELD_UNSETTLED_CASH",
+    "MANUAL_FIRE_SOURCE",
     "MARKET_BUY_NAMES_CASH",
     "NO_PERMITTED_SHAPE_FORMAT",
     "ORDER_SIDES",
