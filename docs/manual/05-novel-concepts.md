@@ -327,6 +327,14 @@ its fold wait for one read. Price must sit inside BB Tolerance of the lower band
 Inside it the first buy waits only while zone timing reads price going deeper,
 and it buys otherwise, as every fold does (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
+**The words "the first buy waits only while zone timing reads price going
+deeper" in the Now line above are overtaken at the band itself.** They are not
+edited and not removed.
+
+Now: at the first read where price sits at or past the live lower band, the
+first buy clears whatever the vote reads. A band that moved past 4.58 times its
+normal pace since the last read holds it, as it holds every fold (`src/trading/band_touch.py, in touch_read`).
+
 Now: once the read clears, a bot under target with no tranche queued buys the
 whole Target Delta as one FOLD when the Target Delta is at or past Max Cartridge
 Size and price sits inside BB Tolerance of the lower band, under every gate the
@@ -342,6 +350,9 @@ overtaken.** It is not edited and not removed.
 
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price
 reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
+Now: the fold buys the same whole Target Delta at the first read where price
+sits at or past the live lower band, whatever the vote reads (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
@@ -367,6 +378,11 @@ Now: a read that clears on the first entry writes INITIAL ENTRY, zone timing
 reads price slipping, and names the vote against the zone timing bar. A read
 inside the zone that waits writes that zone timing reads price going deeper.
 
+Now: a read that clears at the band writes INITIAL ENTRY or FIRST BUY READ
+CLEARED with the words "price sits at or past the lower band, whatever the vote
+reads". A read that a racing band holds writes how many times its normal pace
+the band moved, and that the buy waits for a read where the band steadies (`src/trading/scrumming/tick_phases.py, in FirstBuyRead.cleared_by`).
+
 Now: while a hold stands, the bot's row names it as well as the log. Each of
 the 15 holds has one exit and one line of words, in one table. The bot keeps the
 exit of the hold that stands, and its status carries the words for that exit
@@ -377,6 +393,14 @@ exit of the hold that stands, and its status carries the words for that exit
 ```python
 FIRST_BUY_ZONE_TIMING: "zone timing reads price going deeper",
 FIRST_BUY_WALLET_SHORT: "the wallet cannot pay the Target Delta and its fee",
+```
+
+**The count of 15 holds in the Now line above is overtaken.** It is not edited
+and not removed. The table holds 16 now, and a band racing past its normal pace
+is the new one (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
+
+```python
+FIRST_BUY_BAND_PACE: "the lower band moves past its normal pace, a large candle",
 ```
 
 When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in
@@ -394,7 +418,7 @@ summary = self._voting_engine.compute_all(
 ```
 
 ```python
-if zone.fold_deeper:
+waits = zone.fold_deeper and not touched
 ```
 
 The hold the rebalance, the hedge top-up and the fold ask:
@@ -412,7 +436,7 @@ if not read.refusal:
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"FIRST BUY READ CLEARED: zone timing reads price slipping, "
+                f"FIRST BUY READ CLEARED: {read.cleared_by}, "
                 f"{self._zone_vote_text(read.summary, read.bar)}. BB OK "
                 f"(pos={read.bb_pos:.2f}, dist={read.dist_down:.0%}). {terms}"
             ),
@@ -1045,7 +1069,6 @@ zone = read_zone(
     taper_minimum=int(settings.bb_landing_strip_candles),
     figures=boost_figures(settings),
     cartridge=float(cartridge),
-    bullseye=bool(getattr(settings, "bb_bullseye_check", True)),
 )
 ```
 

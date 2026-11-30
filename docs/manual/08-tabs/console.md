@@ -863,6 +863,16 @@ lines took its place, under the same guard (`src/trading/scrumming_bot.py, in Sc
 | `ZONE TIMING` | `state_zone_timing_<SCRUM\|FOLD>_<deeper\|slipping>` | 4 |
 | `LATE TURN` | `state_late_turn_<scrum\|fold>` | 2 |
 
+**Current reading.** The BULLSEYE UPPER and BULLSEYE LOWER lines are gone.
+One line per side reports a read at or past the live band, under the same
+guard: the chain armed to fire, the band racing past its normal pace, or the
+gate that holds it. A touched side writes no ZONE TIMING line (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_bullseye_notices`).
+
+| Line | Key | Values it can take |
+|---|---|---|
+| `BULLSEYE FOLD` | `state_bullseye_fold_<fires\|racing\|gate>` | 2, plus one per fold gate |
+| `BULLSEYE SCRUM` | `state_bullseye_scrum_<fires\|racing\|gate>` | 2, plus one per scrum gate |
+
 ### What it reads like now
 
 Driven on the real `tick`, a bot built from invented configuration, with the

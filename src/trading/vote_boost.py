@@ -192,7 +192,6 @@ def zone_side_boost(
     *,
     band: PanelBand | None,
     tolerance_pct: float,
-    bullseye: bool,
     high: float,
     low: float,
     cartridge: float,
@@ -201,7 +200,7 @@ def zone_side_boost(
     figures: BoostFigures,
 ) -> SideBoost:
     """``side_boost`` over the scales ``side`` reads off ``band``, the newest ``high`` and ``low``, ``cartridge`` and ``taper_run``."""
-    touching = bullseye and bool(band_touch(band, side, high, low))
+    touching = bool(band_touch(band, side, high, low))
     scales = BoostScales(
         cartridge=cartridge,
         proximity=proximity_scale(band, side, tolerance_pct, touching),
@@ -299,7 +298,6 @@ def read_zone(
     taper_minimum: int,
     figures: BoostFigures,
     cartridge: float = 0.0,
-    bullseye: bool = True,
 ) -> ZoneRead:
     """The BB Tolerance zone off ``panel_band``, and each side's ``zone_timing`` of ``radar_signals``, at ``direction`` where none turns."""
     from .indicators.bb_proximity import band_zone, panel_band
@@ -321,7 +319,6 @@ def read_zone(
             radar,
             band=band,
             tolerance_pct=tolerance_pct,
-            bullseye=bullseye,
             high=high,
             low=low,
             cartridge=cartridge,

@@ -120,6 +120,11 @@ class GateContext:
     zone_deeper: bool = False
     zone_bar: float = 0.0
 
+    # The read price at or past this side's live band, as touch_read answers.
+    band_touch: bool = False
+    band_racing: bool = False
+    band_pace: float = 0.0
+
 
 @dataclass(frozen=True)
 class EffectiveGateFlags:
@@ -593,6 +598,25 @@ class ZoneTimingGate(Gate):
         )
 
 
+class BandPaceGate(Gate):
+    """Holds a ``ctx.band_touch`` while ``ctx.band_racing``: the band moves past ``BAND_PACE_MULTIPLE`` normal moves."""
+
+    def __init__(self, side: Literal["scrum", "fold"]):
+        self.side = side
+        self.name = f"band_pace_{side}"
+
+    def evaluate(self, ctx: GateContext) -> GateResult:
+        if not (ctx.band_touch and ctx.band_racing):
+            return GateResult(passed=True)
+        return GateResult(
+            passed=False,
+            blocker_message=(
+                f"band-pace(x{ctx.band_pace:.2f} its normal move; a large candle "
+                f"forms, the bot waits for the band to steady)"
+            ),
+        )
+
+
 BAND_ZONE_RELEASE = "band_zone"
 """The rule ``GateChain.releases`` names while price sits inside BB Tolerance on the Target Delta's side."""
 
@@ -611,6 +635,15 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     ),
 }
 """The gates ``BAND_ZONE_RELEASE`` passes on each side; ``ZoneTimingGate`` sets the timing there."""
+
+BAND_TOUCH_RELEASE = "band_touch"
+"""The rule ``GateChain.releases`` names at a ``ctx.band_touch`` that ``ctx.band_racing`` does not hold."""
+
+TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
+    side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
+    for side in ("scrum", "fold")
+}
+"""The gates ``BAND_TOUCH_RELEASE`` passes: the zone's, and ``ZoneTimingGate``, so the vote holds no touch."""
 
 
 class GateChain:
@@ -639,9 +672,12 @@ class GateChain:
     def releases(self, ctx: GateContext) -> tuple[tuple[str, tuple[str, ...]], ...]:
         """Each rule ``ctx`` puts in force on this side, with the gate names it passes."""
         in_zone = ctx.bb_upper_zone if self._side == "scrum" else ctx.bb_lower_zone
-        if not in_zone:
-            return ()
-        return ((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]),)
+        rules: list[tuple[str, tuple[str, ...]]] = []
+        if in_zone:
+            rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
+        if ctx.band_touch and not ctx.band_racing:
+            rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
+        return tuple(rules)
 
     def evaluate(self, ctx: GateContext) -> ChainResult:
         passed: list[str] = []
@@ -730,6 +766,7 @@ def build_scrumming_scrum_chain() -> GateChain:
             EfficiencyRatioRegimeGate(),
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
+            BandPaceGate(side="scrum"),
         ],
         side="scrum",
     )
@@ -749,6 +786,7 @@ def build_scrumming_fold_chain() -> GateChain:
             HysteresisGate(side="fold"),
             ZScoreExtremityGate(side="fold"),
             ZoneTimingGate(side="fold"),
+            BandPaceGate(side="fold"),
         ],
         side="fold",
     )
