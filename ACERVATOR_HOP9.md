@@ -295,6 +295,11 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#117, the Simulator Tab's living issue.** Row 43 is built: comment
+  7269346154 measures each decision a Back Test walk takes against the code
+  Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
+  and read that comment first (`gh issue view 117`, the Status column).
+
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
   describes a wire's share through the Scrum Fold Ratio and the growth cap's room,
@@ -632,6 +637,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a dated contract's window comes off its record
   (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
   not built, so no bot sleeps yet.
+- **#1894, the Swarm tab. Row 1 is built.** Each wire records who made it, the
+  operator or Dynamic ReWire, and keeps it through a save, a restart and a fleet
+  import (`src/trading/smart_wire.py, in WireMakers`). The live, Paper and
+  Simulator wire managers refuse a Dynamic ReWire change or removal of an
+  operator wire, and every press of the operator makes an operator wire. Rows 2
+  to 4 are not built, so no control draws Dynamic ReWire and no pass runs.
 - The rest of the queue: read each body.
 
 ---
