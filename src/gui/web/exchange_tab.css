@@ -42,6 +42,11 @@ body {
 
 [data-part="header-row"] {
   flex: none;
+}
+
+/* The header row's grid and the add block inside it keep one 6px gap. */
+[data-part="header-row"],
+[data-part="add-block"] {
   gap: 6px;
 }
 

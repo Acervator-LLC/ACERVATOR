@@ -582,8 +582,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the five bot buttons and the add buttons line up with the main tabs' edges in both
   builds: one column a tab, two columns a bot button, and "+Exchange", "+Bot" and
   "+Fleet" in one width under the last two tabs, "+Fleet" under "+Exchange"
-  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Next is row 9, the
-  exchange tab arrows. Do not work on PoA or the Quint Wallet beyond the two tabs.
+  (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). Their two rows
+  split the news line's and the data pool line's rows, so neither row grows. Each
+  figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
+  in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
+  Next is row 9, the exchange tab arrows. Do not work on PoA or the Quint Wallet
+  beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square

@@ -48,6 +48,9 @@
   var BOT_ID_PARAM_FIELD = "bot_id_param";
   var DETAIL_ACTION_FIELD = "detail_action";
   var SELECT_ACTION_FIELD = "select_action";
+  var FIT_COLUMNS = "fit_columns";
+  var CELL_MIN_FONT_PX = "cell_min_font_px";
+  var CELL_TEXT_PAD_PX = "cell_text_pad_px";
   // MODEL_KEY names the payload each drawn host keeps beside its React root.
   var MODEL_KEY = "model";
 
@@ -70,6 +73,8 @@
     BUTTON_KIND,
     BUTTONS,
     CALLS,
+    CELL_MIN_FONT_PX,
+    CELL_TEXT_PAD_PX,
     "coloured_columns",
     COLUMN_COUNT,
     COLUMN_FIXED_WIDTHS,
@@ -95,6 +100,7 @@
     FIRE_STYLE_SHEET,
     "fire_tooltip",
     "first_column",
+    FIT_COLUMNS,
     "has_parent",
     ICON_COLUMN,
     ITEMS_PER_SELECTED_ROW,
@@ -311,6 +317,9 @@
   var BUILT_ATTR = "data-built";
   var CURRENT_ATTR = "data-current";
   var COLUMN_ATTR = "data-column";
+  // exchange_tab.js shrinks a cell carrying these to its column, down to the floor they hold.
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
   var BRUSH_ATTR = "data-brush";
   var ITEM_TYPE_ATTR = "data-item-type";
   var ICON_ATTR = "data-icon";
@@ -634,6 +643,12 @@
     };
     cellProps[PART_ATTR] = CELL_PART;
     cellProps[COLUMN_ATTR] = text(column);
+    if (contains(listField(model, FIT_COLUMNS), column)) {
+      cellProps[FIT_ATTR] = text(model[CELL_MIN_FONT_PX]);
+      cellProps[FIT_PAD_ATTR] = text(model[CELL_TEXT_PAD_PX]);
+      style.paddingLeft = length(model[CELL_TEXT_PAD_PX]);
+      style.paddingRight = length(model[CELL_TEXT_PAD_PX]);
+    }
     cellProps[BRUSH_ATTR] = text(brush);
     cellProps[ITEM_TYPE_ATTR] = text(listField(row, TYPES)[column]);
     cellProps[ICON_ATTR] = text(listField(row, ICONS)[column]);

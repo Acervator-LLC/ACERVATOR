@@ -152,7 +152,6 @@ if _HAS_QT:
             set_description(self._pull_rate_lbl, PULL_RATE_TOOLTIP)
             self._pool_row = QHBoxLayout()
             self._pool_row.setContentsMargins(0, 0, 0, 0)
-            self._pool_row.addStrut(button_height)
             self._pool_row.addWidget(self._pull_rate_lbl)
             layout.addLayout(self._pool_row)
 
@@ -372,21 +371,21 @@ if _HAS_QT:
                 table.setColumnWidth(column, max(1, int(width)))
 
         def _place_add_buttons(self, lefts: dict, width, block) -> None:
-            """Seat the add buttons ``width`` wide at ``lefts``, and end the feed's two rows at ``block``."""
+            """Seat the add buttons ``width`` wide at ``lefts`` in two rows filling ``_header_row`` and ``_pool_row``, which end at ``block``."""
             room = max(0, self.width() - int(block))
             self._header_row.setContentsMargins(self._sides[0], 0, room, 0)
             self._pool_row.setContentsMargins(self._sides[0], 0, room, 0)
             self.layout().activate()
-            height = self._add_exchange_btn.sizeHint().height()
-            top_row = self._header_row.geometry()
+            top = self._header_row.geometry().y()
             pool_row = self._pool_row.geometry()
-            for button, name, row in (
-                (self._add_exchange_btn, ADD_EXCHANGE_KEY, top_row),
-                (self._add_bot_btn, ADD_BOT_KEY, top_row),
-                (self._add_fleet_btn, ADD_FLEET_KEY, pool_row),
+            gap = self.layout().spacing()
+            height = max(1, (pool_row.y() + pool_row.height() - top - gap) // 2)
+            for button, name, row_top in (
+                (self._add_exchange_btn, ADD_EXCHANGE_KEY, top),
+                (self._add_bot_btn, ADD_BOT_KEY, top),
+                (self._add_fleet_btn, ADD_FLEET_KEY, top + height + gap),
             ):
-                top = row.y() + max(0, (row.height() - height) // 2)
-                button.setGeometry(int(lefts[name]), top, int(width), height)
+                button.setGeometry(int(lefts[name]), row_top, int(width), height)
 
         def highlight_bot(self, bot_id: str) -> str:
             """Put the Scrumming table's highlight on the Voting Panel's bot.

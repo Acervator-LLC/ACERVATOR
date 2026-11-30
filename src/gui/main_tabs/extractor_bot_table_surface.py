@@ -19,7 +19,7 @@ from typing import Any, Callable, Dict, Optional
 
 from .. import design_system as ds
 from ..color_alpha import coin_disc_color
-from .bot_status_table_surface import BUTTON_HEIGHT_PX
+from .bot_status_table_surface import BUTTON_HEIGHT_PX, CELL_MIN_FONT_PX, CELL_TEXT_PAD_PX
 
 METHOD = "extractor_bot_table.state"
 
@@ -39,6 +39,14 @@ COL_POOL = 4
 COL_LIQUID = 5
 COL_FIRE = 6
 COL_DETAIL = 7
+#: The columns whose figures ``fitted_font_px`` shrinks to fit their cells.
+FIT_COLUMNS = (COL_TRADES, COL_POOL, COL_LIQUID)
+#: ``FIT_COLUMNS`` with the Scrumming list's ``CELL_MIN_FONT_PX`` and ``CELL_TEXT_PAD_PX``, as the payload carries them.
+FIT_RULE_FIELDS = {
+    "fit_columns": list(FIT_COLUMNS),
+    "cell_min_font_px": CELL_MIN_FONT_PX,
+    "cell_text_pad_px": CELL_TEXT_PAD_PX,
+}
 
 COLUMN_LABELS = (
     "Bot ID",
@@ -743,6 +751,7 @@ def build_payload(model: ExtractorBotTableModel) -> dict:
         "update_action": UPDATE_ACTION,
         "detail_action": DETAIL_ACTION,
         "select_action": SELECT_ACTION,
+        **FIT_RULE_FIELDS,
         "calls": [list(call) for call in model.calls],
     }
 

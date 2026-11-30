@@ -68,6 +68,9 @@
   var SKIPPED_ROWS = "skipped_rows";
   var STATE_COLORS = "state_colors";
   var STYLE_SHEET = "style_sheet";
+  var FIT_COLUMNS = "fit_columns";
+  var CELL_MIN_FONT_PX = "cell_min_font_px";
+  var CELL_TEXT_PAD_PX = "cell_text_pad_px";
 
   // DECLARED_FIELDS lists every top-level field of the payload.
   var DECLARED_FIELDS = [
@@ -86,6 +89,8 @@
     "bus_topics",
     "button_columns",
     CELL_CLICK_PARAM,
+    CELL_MIN_FONT_PX,
+    CELL_TEXT_PAD_PX,
     BUTTON_HEIGHT,
     CALLS,
     "ceiling_approach_format",
@@ -129,6 +134,7 @@
     FIRE_STYLES,
     "fire_tooltips",
     "fixed_resize_mode",
+    FIT_COLUMNS,
     FIXED_WIDTHS,
     FOCUS_POLICY,
     GLOW_BLUR_RADIUS,
@@ -394,6 +400,9 @@
 
   var ROW_ATTR = "data-row";
   var COLUMN_ATTR = "data-column";
+  // exchange_tab.js shrinks a cell carrying these to its column, down to the floor they hold.
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
   var BOT_ID_ATTR = "data-bot-id";
   var SKIPPED_ATTR = "data-skipped";
   var SELECTED_ATTR = "data-selected";
@@ -839,6 +848,12 @@
     var cellProps = { className: TABLE_CLASS, style: style };
     cellProps[PART_ATTR] = CELL_PART;
     cellProps[COLUMN_ATTR] = text(column);
+    if (contains(listField(model, FIT_COLUMNS), column)) {
+      cellProps[FIT_ATTR] = text(model[CELL_MIN_FONT_PX]);
+      cellProps[FIT_PAD_ATTR] = text(model[CELL_TEXT_PAD_PX]);
+      style.paddingLeft = length(model[CELL_TEXT_PAD_PX]);
+      style.paddingRight = length(model[CELL_TEXT_PAD_PX]);
+    }
     cellProps[ARIA_LABEL] = label(props.name) || label(listField(model, COLUMNS)[column]);
     if (!isPlainObject(found)) {
       return element(CELL_TAG, cellProps, props.children);

@@ -709,7 +709,7 @@ def add_button_style(asset_class: Any) -> str:
 
 Read in both builds at the same three sizes, in all six Market Sectors: each button fills with its sector's colour, the news line's words start within 1 pixel of the data pool line's, a two-line headline takes two lines, and no letter is cut. A headline over 220 characters ends at a word with an ellipsis (`src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`).
 
-Now: the three add buttons share one width and one height, in both builds. The width is the narrower of the last two tab places, less the 1 pixel each button keeps clear at each side, so two buttons of one colour stay apart. The buttons keep no side padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest the bar draws. The block follows the tabs at each move of the vertical bar (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). A press on +Fleet opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
+Now: the three add buttons share one width and one height, in both builds. The width is the narrower of the last two tab places, less the 1 pixel each button keeps clear at each side, so two buttons of one colour stay apart. The buttons keep no padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest the bar draws. The two button rows split the height of the news line's row and the data pool line's row, so each row stays as tall as its own line and the buttons move no row below them. The block follows the tabs at each move of the vertical bar (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). A press on +Fleet opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
 
 ```python
 block = held[-1 - ADD_BLOCK_PLACES :]
@@ -796,6 +796,18 @@ widths = spans(rights, left)[: table.columnCount()]
 for column, width in enumerate(widths):
     header.setSectionResizeMode(column, QHeaderView.Fixed)
     table.setColumnWidth(column, max(1, int(width)))
+```
+
+Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+
+```python
+def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    if start_px <= CELL_MIN_FONT_PX:
+        return start_px
+    for size in range(start_px, CELL_MIN_FONT_PX, -1):
+        if width_at(size) <= room_px:
+            return size
+    return CELL_MIN_FONT_PX
 ```
 
 | Scrumming Bots column | What it shows and what it reads |

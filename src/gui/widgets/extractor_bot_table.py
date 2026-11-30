@@ -17,6 +17,7 @@ try:
 
     from . import ColumnSpec, ColumnarTableWidget
     from .bot_selection import _reanchor_bot_selection, _select_row_for_bot
+    from .bot_status_table import fit_figures
     from ..tooltips import set_description
 
     _HAS_QT = True
@@ -60,6 +61,12 @@ if _HAS_QT:
             # One declared row height for every bot table, so Fire and
             # Detail fill a cell the style would otherwise size.
             self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT_PX)
+            self.horizontalHeader().sectionResized.connect(self._fit_resized_column)
+
+        def _fit_resized_column(self, column: int, _old: int, _new: int) -> None:
+            """Run ``fit_figures`` on ``column`` when it is one of ``FIT_COLUMNS``."""
+            if column in ebts.FIT_COLUMNS:
+                fit_figures(self, (column,))
 
         def sizeHint(self):  # noqa: N802
             """The header plus every row, so a stretch of 0 shows whole rows.
@@ -174,6 +181,7 @@ if _HAS_QT:
                 detail_btn.clicked.connect(lambda _checked, b=bid: self._on_detail(b))
                 self.setCellWidget(row, 7, detail_btn)
 
+            fit_figures(self, ebts.FIT_COLUMNS)
             # `_reanchor_bot_selection` follows the bot, not the row index.
             _reanchor_bot_selection(self, _selected_before, self._bot_ids)
 

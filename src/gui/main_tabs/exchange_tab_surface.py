@@ -97,7 +97,7 @@ ADD_BOT_ACCENT = True
 #: The sheet ``add_button_style`` fills with one sector's ``CLASS_ACCENTS`` colour.
 ADD_BUTTON_STYLE_FORMAT = (
     "QPushButton {{ background-color: {fill}; color: {text}; border: none; "
-    "font-weight: bold; padding-left: 0px; padding-right: 0px; }} "
+    "font-weight: bold; padding: 0px; }} "
     "QPushButton:hover {{ color: {hover}; }}"
 )
 #: The main tab places, counted back from the vertical bar, the add buttons' block fills.

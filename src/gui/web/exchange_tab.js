@@ -390,6 +390,20 @@
   var ADD_FLEET_PART = "add-fleet-button";
   var GRID = "grid";
   var START = "start";
+  var STRETCH = "stretch";
+  // The add block takes the two add button places across the feed's row and the data pool line's row.
+  var ADD_BLOCK_PART = "add-block";
+  var BLOCK_COLUMNS = "2 / 4";
+  var BLOCK_ROWS = "1 / 3";
+  var BLOCK_ROW_SHARES = "1fr 1fr";
+  var LOOSE_PLACES = "auto auto";
+  // bot_status_table.js and extractor_bot_table.js mark each figure cell with its floor and edge room.
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
+  var FIT_SELECTOR = "[" + FIT_ATTR + "]";
+  var CANVAS_TAG = "canvas";
+  var CANVAS_CONTEXT = "2d";
+  var NEWLINE = "\n";
   // The feed's and data pool line's column, then the two add button places.
   var LOOSE_COLUMNS = "minmax(0, 1fr) auto auto";
   // The fields of exchange_tab_surface.venue_layout, in this page's pixels.
@@ -464,6 +478,9 @@
   var roots = [];
   var heldLayout = null;
   var layoutWatchers = [];
+  var fittedKeys = new global.WeakMap();
+  var watchedSpaces = new global.WeakSet();
+  var measuring = null;
 
   function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -875,6 +892,61 @@
     return style;
   }
 
+  // The width `words` draw at `size` pixels in the font `style` names.
+  function wordsWidth(style, words, size) {
+    if (measuring === null) {
+      measuring = global.document.createElement(CANVAS_TAG).getContext(CANVAS_CONTEXT);
+    }
+    measuring.font = [style.fontStyle, style.fontWeight, pixels(size), style.fontFamily].join(GAP);
+    return measuring.measureText(words).width;
+  }
+
+  // bot_status_table_surface.fitted_font_px for one cell: its own size down to its data-fit floor.
+  function fitFigure(cell) {
+    var words = cell.textContent || EMPTY;
+    var width = cell.clientWidth;
+    var key = words + NEWLINE + String(width);
+    if (!width || fittedKeys.get(cell) === key) {
+      return;
+    }
+    fittedKeys.set(cell, key);
+    cell.style.fontSize = EMPTY;
+    var style = global.getComputedStyle(cell);
+    var floor = Number(cell.getAttribute(FIT_ATTR));
+    var side = Math.max(
+      parseFloat(style.paddingLeft),
+      parseFloat(style.paddingRight),
+      Number(cell.getAttribute(FIT_PAD_ATTR))
+    );
+    var room = width - 2 * side;
+    var start = Math.floor(parseFloat(style.fontSize));
+    var size = start;
+    while (size > floor && wordsWidth(style, words, size) > room) {
+      size -= 1;
+    }
+    if (size !== start) {
+      cell.style.fontSize = pixels(size);
+    }
+  }
+
+  function fitFigures(root) {
+    if (root) {
+      Array.prototype.forEach.call(root.querySelectorAll(FIT_SELECTOR), fitFigure);
+    }
+  }
+
+  // A list space's ref: each redraw of its rows runs fitFigures on it.
+  function watchFigures(space) {
+    if (!space || watchedSpaces.has(space)) {
+      return;
+    }
+    watchedSpaces.add(space);
+    new global.MutationObserver(function () {
+      fitFigures(space);
+    }).observe(space, { childList: true, subtree: true, characterData: true });
+    fitFigures(space);
+  }
+
   // Each add button fills with the colour the payload's sheet names for the
   // page's own sector.
   function AddExchangeButton(props) {
@@ -936,7 +1008,7 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
-  // One grid: the feed, +Exchange and +Bot, then the data pool line and +Fleet, on `props.local`.
+  // One grid: the feed over the data pool line, beside the add block, on `props.local`.
   function Header(props) {
     var model = props.model;
     var local = props.local;
@@ -957,7 +1029,6 @@
       rowProps.style.columnGap = ZERO;
     }
     rowProps[PART_ATTR] = HEADER_PART;
-    var place = local === null ? null : { width: local.width, inset: local.inset };
     var middle =
       model[NEWS_TICKER_BUILT] === true
         ? element(NewsTickerSpace, { key: NEWS_TICKER_PART, model: model })
@@ -966,9 +1037,36 @@
       DIV_TAG,
       rowProps,
       middle,
+      element(PullRate, { key: PULL_RATE_PART, model: model }),
+      element(AddBlock, { key: ADD_BLOCK_PART, model: model, local: local })
+    );
+  }
+
+  // +Exchange and +Bot over +Fleet, stretched across the feed's row and the data pool line's row.
+  function AddBlock(props) {
+    var model = props.model;
+    var local = props.local;
+    var place = local === null ? null : { width: local.width, inset: local.inset };
+    var blockProps = {
+      style: {
+        display: GRID,
+        gridColumn: BLOCK_COLUMNS,
+        gridRow: BLOCK_ROWS,
+        gridTemplateColumns:
+          local === null ? LOOSE_PLACES : local.places.map(pixels).join(GAP),
+        gridTemplateRows: BLOCK_ROW_SHARES,
+        alignSelf: STRETCH
+      }
+    };
+    if (local !== null) {
+      blockProps.style.columnGap = ZERO;
+    }
+    blockProps[PART_ATTR] = ADD_BLOCK_PART;
+    return element(
+      DIV_TAG,
+      blockProps,
       element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model, place: place }),
       element(AddBotButton, { key: ADD_BOT_PART, model: model, place: place }),
-      element(PullRate, { key: PULL_RATE_PART, model: model }),
       element(AddFleetButton, { key: ADD_FLEET_PART, model: model, place: place })
     );
   }
@@ -1043,6 +1141,7 @@
         }, ZERO)
       );
     }
+    spaceProps.ref = watchFigures;
     spaceProps[PART_ATTR] = props.part;
     spaceProps[SLOT_ATTR] = props.slot;
     spaceProps[KIND_ATTR] = text(table[KIND]);
@@ -1149,6 +1248,9 @@
     var ref = hooks().useRef(null);
     var layout = useTabEdges();
     var left = useLeftEdge(ref);
+    hooks().useLayoutEffect(function () {
+      fitFigures(ref.current);
+    });
     if (!isPlainObject(props.model)) {
       return null;
     }
