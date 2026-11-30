@@ -637,6 +637,14 @@ tranche queued, so it spends none (`src/trading/scrumming/tick_phases.py, in Tic
 Now: every fold from the tick is a calibrating fold. It buys the whole Target
 Delta while Fold Tranches are queued, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
 
+**The words "and it spends none of them" in the Now line above are overtaken.**
+They are not edited and not removed.
+
+Now: that fold spends each unmarked queued Fold Tranche whose rebuy price its
+price reaches, and its line names their event ids. A scrum's line names the event ids
+of the Internal-mode Stack Tranches it spends
+(`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill` and `TickPhaseMixin._book_scrum_fill`).
+
 `src/core/emit_contracts.py, in SettledFill`
 
 ```python
@@ -877,6 +885,30 @@ window calls it on the same figures, so the two gains cannot disagree.
         return fold_gain_usd(
             bought_usd, units, fill_price, self._fold_fee_pct(fill_price)
         )
+```
+
+**The two sentences above the code block, and the code block, are overtaken.**
+They are not edited and not removed.
+
+Now: a fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an
+earlier order the venue sends back grow by the Surplus of the Fold Tranches they
+pay, which `tranche_surplus_usd` gives. The line does not hold
+those tranches' dollars, so the window shows the recorded gain and names that
+function in the Engine function column
+(`src/trading/trade_calculator.py, in fold_steps`).
+
+Now: the window still recomputes the gain of a fold line recorded under the
+source auto, and no fold records that source now
+(`src/trading/scrumming/sizing.py, in ARMED_FOLD_SOURCE`).
+
+`src/trading/trade_calculator.py, in fold_steps`
+
+```python
+    gain_function = (
+        "tranche_surplus_usd"
+        if growth.source in SURPLUS_GROWTH_SOURCES
+        else "fold_gain_usd"
+    )
 ```
 
 ### What the window cannot recompute

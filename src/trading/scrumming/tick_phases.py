@@ -28,9 +28,8 @@ from ..container.order_watch import PRESS_AGAIN_FRESH
 from ..otd_math import (
     DistanceSettings,
     DistanceSettingUnreadable,
-    fold_rebuy_factor_from_pct,
 )
-from ..stack_math import LADDER_STOPPED, rung_is_pending
+from ..stack_math import LADDER_STOPPED, is_shadow, rung_is_pending
 from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
@@ -57,14 +56,10 @@ from .sizing import (
     WHOLE_UNITS,
     cartridge_reached,
     cartridge_threshold_usd,
-    fold_cap_remaining_usd,
-    fold_decision,
-    fold_spend_usd,
     fold_tranche_records,
     market_unit_rule,
     opposing_event_id,
     priced_usd,
-    repeated_fold_decision,
     tranche_short_at_fill,
     routed_share_pct,
     spend_leaving_held_usd,
@@ -168,10 +163,10 @@ class TickPhaseMixin:
     _fold_cycle_cap_consumed: float
     _fold_diag_last_blocker_set: str
     _fold_diag_tick: int
+    _fold_discharge_order: Callable[..., list[dict]]
     _fold_eligible_tranches: Callable[..., list[dict]]
     _fee_pct_read: Callable[..., Optional[float]]
     _fold_fee_pct: Callable[..., Optional[float]]
-    _fold_gain_usd: Callable[..., float]
     _fold_piece_laddered: bool
     _offered_dist_set: Optional[dict] = None
     _fold_queue_ref_price: float
@@ -192,6 +187,7 @@ class TickPhaseMixin:
     _initialised: Any
     _invisible: bool
     _land_pending_wire_credits: Callable[..., float]
+    _last_bb: Any
     _last_gate_state: dict
     _last_price: float
     _last_summary: Any
@@ -209,7 +205,6 @@ class TickPhaseMixin:
     _phantom_timeframes: list[str]
     _phantoms_enabled: bool
     _phantoms_started: bool
-    _plan_fold_consumption: Callable[..., Any]
     _quote_to_usd: float
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_units_after_fill: Callable[..., float]
@@ -227,6 +222,7 @@ class TickPhaseMixin:
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
+    _spend_rungs_by_sale: Callable[..., tuple]
     _unanswered_sends: Callable[..., list]
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
@@ -1838,6 +1834,7 @@ class TickPhaseMixin:
         """
         sell_fill = fill_price
         _sold_units = float(units)
+        _rung_events = self._spend_rungs_by_sale(_sold_units, sell_fill)
         # _settled_sale_proceeds nets the venue's reported fee out
         # of the gross _sold_units * sell_fill.
         scrum_usd = self._settled_sale_proceeds(_sold_units, sell_fill, label="SCRUM")
@@ -1986,7 +1983,7 @@ class TickPhaseMixin:
             profit=0.0,
             operator_initiated=False,
             fee=self._fill_fee_fields(sell_fill),
-            spent_event_ids=(),
+            spent_event_ids=_rung_events,
             opened_event_ids=record_event_ids(_scrum_records),
         )
 
@@ -2108,285 +2105,6 @@ class TickPhaseMixin:
         except Exception as _diag_exc:
             logger.debug("FOLD DIAG emission failed: %s", _diag_exc)
 
-    async def _tick_execute_fold(
-        self,
-        ticker: Any,
-        summary: Any,
-        delta: float,
-        distance: DistanceSettings,
-        band: Any,
-        _fold_chain_result: Any,
-    ) -> bool:
-        """Rebuy the tranches ``_fold_eligible_tranches`` names at ``distance`` and
-        ``band``, or ``_tick_calibrating_fold`` with none queued; True means the tick must stop.
-        """
-        if not self._fold_tranches:
-            return await self._tick_calibrating_fold(ticker, summary, delta)
-        _otd_factor = fold_rebuy_factor_from_pct(distance.distance_at_band(band))
-        try:
-            self._emit_trade_fire_snapshot(
-                "fold",
-                summary,
-                float(ticker.last),
-                decision_extra={
-                    "delta": round(float(delta), 6),
-                    "n_fold_tranches": len(self._fold_tranches or []),
-                    "overrides_applied": list(
-                        getattr(_fold_chain_result, "overrides_applied", []) or []
-                    ),
-                },
-            )
-        except Exception as _sup:
-            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
-        self._drop_malformed_fold_tranches()
-        _ask = float(getattr(ticker, "ask", 0.0) or ticker.last)
-        _eligible = [
-            one
-            for one in self._fold_eligible_tranches(ticker.last, distance, band)
-            if not tranche_short_at_fill(one, distance, _ask)
-        ]
-        _repeated = repeated_fold_decision(_eligible, self._unanswered_sends(SIDE_BUY))
-        try:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"FOLD DIAG passed: the fold gate cleared at "
-                    f"${ticker.last:.8f}. "
-                    f"{len(_eligible)} of {len(self._fold_tranches)} "
-                    f"tranche(s) eligible. "
-                    f"Cycle cap used "
-                    f"${self._fold_cycle_cap_consumed:.4f}. "
-                    f"Profit folding "
-                    f"{_yes_no(self.config.profit_folding_active)}."
-                ),
-            )
-        except Exception as _sup:
-            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
-        _excluded = 0
-        _partial_count = 0
-        _taper = 0.0
-        _fold_plan: list[tuple[dict, float, float]] = []
-        if _eligible:
-            # cycle_growth_cap_usd is the bound _plan_fold_consumption
-            # applies; _max_growth_pct only feeds the emit below.
-            _max_growth_pct = float(target_growth_pct(self.config))
-            _cycle_cap_usd = self.cycle_growth_cap_usd
-            # _cycle_open_target only feeds the emit below.
-            _cycle_open_target = max(
-                0.0,
-                float(self._target_balance) - float(self._fold_cycle_cap_consumed),
-            )
-            _cap_remaining_for_queue = fold_cap_remaining_usd(
-                _cycle_cap_usd, self._fold_cycle_cap_consumed
-            )
-            _elig_sorted = sorted(
-                _eligible,
-                key=lambda _t: -float(_t.get("initial_buy_price", _t.get("ref", 0))),
-            )
-            _fold_plan, _elig_capped, _partial_count = self._plan_fold_consumption(
-                _elig_sorted,
-                _cap_remaining_for_queue / float(self._quote_to_usd or 1.0),
-            )
-            _running_usd = sum(_take for _, _take, _ in _fold_plan)
-            _excluded = len(_eligible) - len(_elig_capped)
-            if _excluded > 0 or _partial_count > 0:
-                _excluded_usd = (
-                    sum(float(t.get("usd", 0) or 0) for t in _eligible) - _running_usd
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD CYCLE-CAP: deploying "
-                        f"${_running_usd:.2f} of "
-                        f"${(sum(float(t.get('usd',0) or 0) for t in _eligible)):.2f} "
-                        f"eligible, bounded by the per-cycle growth "
-                        f"cap ${_cycle_cap_usd:.2f} "
-                        f"(${_cap_remaining_for_queue:.2f} remaining "
-                        f"after ${self._fold_cycle_cap_consumed:.2f} "
-                        f"consumed this cycle, "
-                        f"{_max_growth_pct}% of cycle-open target "
-                        f"${_cycle_open_target:.2f}, "
-                        f"anchor ${self._anchor_target_balance:.2f}). "
-                        f"{_partial_count} tranche(s) part-consumed "
-                        f"— each keeps its remaining balance and "
-                        f"stays queued. {_excluded} of "
-                        f"{len(_eligible)} left untouched. "
-                        f"${_excluded_usd:.2f} stays queued in "
-                        f"total for the next TA-validated fold "
-                        f"opportunity."
-                    ),
-                )
-            _eligible = _elig_capped
-        if _eligible:
-            _taper = self.fold_size_taper
-            if _taper <= 0.0:
-                _ratio = self.ceiling_ratio or 0.0
-                _ceiling_pos_usd = priced_usd(
-                    self._current_holdings,
-                    ticker.last,
-                    float(self._quote_to_usd or 1.0),
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD BLOCKED by position ceiling: "
-                        f"current ${_ceiling_pos_usd:.2f} "
-                        f">= ceiling ${self.position_ceiling_usd:.2f} "
-                        f"({_ratio*100:.1f}% of ceiling)."
-                    ),
-                )
-                _eligible = []
-
-        if _eligible:
-            _fusd = sum(t["usd"] for t in _eligible)
-            sum(t["units"] for t in _eligible)
-            buy_cost = fold_spend_usd(_fusd, _taper)
-            if _taper < 1.0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD TAPER: ratio "
-                        f"{(self.ceiling_ratio or 0)*100:.1f}% of "
-                        f"ceiling → fold sized at {_taper*100:.0f}% "
-                        f"of eligible (${_fusd:.4f} → "
-                        f"${buy_cost:.4f})."
-                    ),
-                )
-
-            _fold_skipped_below_min = False
-            try:
-                _qrate_fc = float(self._quote_to_usd or 1.0)
-                _fold_notional_usd = buy_cost * _qrate_fc
-                _rules_fc = await self._get_market_rules(self.config.symbol)
-                _min_amt_fc = _rules_fc.min_amount
-                _min_cost_fc = _rules_fc.min_cost
-                _below_min_cost_fc = (
-                    _min_cost_fc is not None and _fold_notional_usd < _min_cost_fc
-                )
-                _below_min_amt_fc = _min_amt_fc is not None and buy_cost < (
-                    _min_amt_fc * float(ticker.last)
-                )
-                if _below_min_cost_fc or _below_min_amt_fc:
-                    _fold_skipped_below_min = True
-                    import time as _t_fc
-
-                    _now_ts_fc = _t_fc.time()
-                    if (_now_ts_fc - self._below_min_fold_log_ts) >= 300.0:
-                        self._below_min_fold_log_ts = _now_ts_fc
-                        self._bus.emit(
-                            "bot.log",
-                            bot_id=self.bot_id,
-                            message=(
-                                f"FOLD HELD (below min trade size): "
-                                f"{len(_eligible)} eligible tranche(s) "
-                                f"totaling ${_fusd:.4f} (tapered to "
-                                f"${buy_cost:.4f}) is below "
-                                f"{self.config.symbol} min_cost "
-                                f"${_min_cost_fc:.2f}. Bot intentionally "
-                                f"holding; tranches stay queued until "
-                                f"more accumulate or price moves "
-                                f"enough. (Throttled: next emit ~5 min.)"
-                            ),
-                        )
-            except Exception as _mc_fold_exc:
-                logger.debug(
-                    "Bot %s FOLD min_cost pre-check raised: %s "
-                    "(falling through to normal _execute_buy)",
-                    self.bot_id,
-                    _mc_fold_exc,
-                )
-
-            min_ref = min(t["ref"] for t in _eligible)
-            pct_cheaper = (1 - ticker.last / min_ref) * 100
-
-            _intended_min_ref = min(t["ref"] for t in _eligible)
-
-            if _fold_skipped_below_min:
-                buy_fill = None
-            else:
-                buy_fill = await self._execute_buy(
-                    buy_cost,
-                    ticker.last,
-                    summary,
-                    trace_context={
-                        "path": "fold_rebuy",
-                        "eligible_tranches": len(_eligible),
-                        "min_ref": f"${min_ref:.8f}",
-                        "pct_cheaper": f"{pct_cheaper:.2f}%",
-                    },
-                    booker="_book_fold_fill",
-                    booking={
-                        "buy_cost": float(buy_cost),
-                        "intended": float(ticker.last),
-                        "min_ref": float(min_ref),
-                        "intended_min_ref": float(_intended_min_ref),
-                        "otd_factor": float(_otd_factor),
-                        "excluded": int(_excluded),
-                        "partial_count": int(_partial_count),
-                        "eligible": [dict(t) for t in _eligible],
-                        "plan": [
-                            {
-                                "usd": float(take_usd),
-                                "units": float(take_units),
-                                EVENT_ID_KEY: str(src.get(EVENT_ID_KEY, "") or ""),
-                                "ref": float(src.get("ref", 0.0) or 0.0),
-                                "initial_buy_price": float(
-                                    src.get("initial_buy_price", 0.0) or 0.0
-                                ),
-                            }
-                            for src, take_usd, take_units in _fold_plan
-                        ],
-                    },
-                    sources=[src for src, _take_usd, _take_units in _fold_plan],
-                    decision=_repeated
-                    or fold_decision(
-                        [src for src, _take_usd, _take_units in _fold_plan]
-                    ),
-                    watch=self.order_watch(ticker),
-                )
-            if buy_fill is None or buy_fill <= 0:
-                if not _fold_skipped_below_min and self._refusal_is_new(
-                    "fold_rebuy_refused", ticker.last
-                ):
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"FOLD ABORTED: rebuy failed at "
-                            f"${ticker.last:.8f} for "
-                            f"{len(_eligible)} eligible tranches. "
-                            f"Tranches stay queued; no profit booked; "
-                            f"no hedge replenish. Will retry next "
-                            f"tick."
-                        ),
-                    )
-                return True
-
-        else:
-            _min_ref = min(t["ref"] for t in self._fold_tranches)
-            _min_ibp = min(
-                t.get("initial_buy_price", t["ref"]) for t in self._fold_tranches
-            )
-            _binding = (
-                "the price it was first bought at"
-                if ticker.last > _min_ibp
-                else "the price its scrum sold at"
-            )
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=f"HOLD FOLD: TA is bearish and all "
-                f"{len(self._fold_tranches)} tranche(s) are gated. "
-                f"Price ${ticker.last:.8f} is above {_binding}. "
-                f"Lowest sell reference ${_min_ref:.8f}, lowest buy "
-                f"price ${_min_ibp:.8f}.",
-            )
-        return False
-
     async def _tick_fold_target_delta(
         self,
         ticker: Any,
@@ -2395,7 +2113,7 @@ class TickPhaseMixin:
         distance: DistanceSettings,
         chain_result: Any,
     ) -> bool:
-        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, leaving queued Fold Tranches unchanged; True stops the tick."""
+        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
         from ..gate_vocabulary import (
             FOLD_AT_CEILING,
             FOLD_NO_DEFICIT,
@@ -2440,6 +2158,59 @@ class TickPhaseMixin:
         self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
         self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
 
+    def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
+        """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
+        try:
+            distance = self.opposing_distance_settings()
+        except DistanceSettingUnreadable:
+            return []
+        self._drop_malformed_fold_tranches()
+        price = float(ticker.last)
+        ask = float(getattr(ticker, "ask", 0.0) or price)
+        eligible = {
+            id(one)
+            for one in self._fold_eligible_tranches(price, distance, self._last_bb)
+        }
+        reached = [
+            one
+            for one in self._fold_discharge_order()
+            if id(one) in eligible
+            and (with_marked or not is_shadow(one))
+            and not tranche_short_at_fill(one, distance, ask)
+            and units_at_scrum(one) > 0.0
+            and (as_finite_float(one.get("usd")) or 0.0) > 0.0
+        ]
+        return [
+            {
+                "usd": as_finite_float(one.get("usd")) or 0.0,
+                "units": units_at_scrum(one),
+                EVENT_ID_KEY: str(one.get(EVENT_ID_KEY, "") or ""),
+                "ref": one.get("ref"),
+                "initial_buy_price": one.get("initial_buy_price"),
+            }
+            for one in reached
+        ]
+
+    def _pay_reached_tranches(self, plan: list, share: float) -> tuple:
+        """Settle ``share`` of each ``plan`` Fold Tranche still queued; answer the dollars, units, event ids and count settled."""
+        from .sizing import record_event_ids
+
+        found = self._planned_fold_sources(plan, None)
+        settle = [
+            (src, float(entry["usd"]) * share, float(entry["units"]) * share)
+            for src, entry in zip(found, plan, strict=True)
+            if src is not None
+        ]
+        events = record_event_ids([src for src, _usd, _units in settle])
+        removed, _drained = self._settle_fold_plan(settle)
+        self._tranches_closed_lifetime += removed
+        self._fold_queue_usd = math.fsum(t["usd"] for t in self._fold_tranches)
+        if not self._fold_tranches:
+            self._fold_queue_ref_price = 0.0
+        paid_usd = math.fsum(usd for _src, usd, _units in settle)
+        paid_units = math.fsum(units for _src, _usd, units in settle)
+        return paid_usd, paid_units, events, len(settle)
+
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
     ) -> bool:
@@ -2448,6 +2219,13 @@ class TickPhaseMixin:
         from .sizing import CALIBRATING_BUY
 
         buy_cost = abs(float(delta)) * float(taper)
+        booking: dict[str, Any] = {
+            "buy_cost": float(buy_cost),
+            "intended": float(ticker.last),
+        }
+        plan = self._reached_fold_plan(ticker)
+        if plan:
+            booking["plan"] = plan
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
@@ -2456,8 +2234,8 @@ class TickPhaseMixin:
                 f"{float(self.config.bb_tolerance_pct):g}% of price of the lower "
                 f"band and reads as slipping out. Buying ${buy_cost:.2f}, the "
                 f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
-                f"under every gate the fold chain keeps; queued Fold Tranches "
-                f"stay queued."
+                f"under every gate the fold chain keeps. It pays the {len(plan)} "
+                f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
         )
         buy_fill = await self._execute_buy(
@@ -2466,7 +2244,7 @@ class TickPhaseMixin:
             summary,
             trace_context={"path": "calibrating_fold", "delta": f"${delta:+.4f}"},
             booker="_book_calibrating_fill",
-            booking={"buy_cost": float(buy_cost), "intended": float(ticker.last)},
+            booking=booking,
             decision=CALIBRATING_BUY,
             watch=self.order_watch(ticker),
         )
@@ -2494,8 +2272,11 @@ class TickPhaseMixin:
         *,
         buy_cost: float,
         intended: float,
+        plan: Optional[list] = None,
     ) -> None:
-        """Book one settled piece of a calibrating fold as a lot, and announce it as a ``FOLD`` fill."""
+        """Book an armed fold's settled piece as a lot, settle its share of ``plan``, and grow by its Surplus."""
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
+
         bought_units = float(units)
         share = min(1.0, bought_units / asked) if asked > 0 else 1.0
         spent_usd = float(buy_cost) * share
@@ -2506,6 +2287,20 @@ class TickPhaseMixin:
                 "read_price": intended,
             }
         )
+        paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
+            plan or [], share
+        )
+        growth = None
+        if paid_count:
+            fee_pct = self._fold_fee_pct(fill_price)
+            growth = self._apply_fold_target_growth(
+                tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
+                source=ARMED_FOLD_SOURCE,
+                units_bought=bought_units,
+                units_at_scrum=paid_units,
+                fill_price=fill_price,
+                fee_pct=fee_pct,
+            )
         position_usd = priced_usd(
             self._current_holdings, fill_price, float(self._quote_to_usd or 1.0)
         )
@@ -2516,7 +2311,8 @@ class TickPhaseMixin:
                 f"CALIBRATING FOLD FILLED: {bought_units:.8f} "
                 f"{self.config.target_asset} @ ${fill_price:.8f} (intended "
                 f"${intended:.8f}). Position ${position_usd:.2f} against target "
-                f"${self._target_balance:.2f}."
+                f"${self._target_balance:.2f}. It paid ${paid_usd:.4f} of "
+                f"{paid_count} queued Fold Tranche(s)."
             ),
         )
         self._emit_voting_panel_snapshot_at_fire(side="BUY", trade_action="FOLD")
@@ -2531,11 +2327,12 @@ class TickPhaseMixin:
             units=bought_units,
             price=fill_price,
             usd=spent_usd,
-            profit=0.0,
+            profit=0.0 if growth is None else growth,
             operator_initiated=False,
             fee=self._fill_fee_fields(fill_price),
-            spent_event_ids=(),
+            spent_event_ids=paid_events,
             opened_event_ids=self._take_opened_stack_events(),
+            growth=None if growth is None else growth.record,
         )
 
     def _planned_fold_sources(self, plan: list, sources: Optional[list]) -> list:
@@ -2592,13 +2389,15 @@ class TickPhaseMixin:
     ) -> None:
         """Book one settled piece of a fold rebuy: a lot per ``eligible`` tranche,
         ``plan`` settled by the share of ``asked`` filled, and the growth
-        ``_fold_gain_usd`` gives the units at scrum the fill restores.
+        ``tranche_surplus_usd`` gives of the dollars it settled.
 
         ``sources`` holds the queued tranche objects the plan named when the order went
         out; ``_planned_fold_sources`` finds each again for a piece that settles later.
         ``_shadow_take`` of the fill leaves the parent's books for a Shadow Tranche, and
         every figure below ``buy_asset`` reads what stays.
         """
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
+
         buy_fill = fill_price
         _shadow_units = self._shadow_take(units, asked, {"eligible": eligible})
         self._book_shadow_take(_shadow_units, buy_fill)
@@ -2608,9 +2407,6 @@ class TickPhaseMixin:
         asset_at_scrum = sum(units_at_scrum(t) for t in eligible) * _share_filled
         extra_asset = buy_asset - asset_at_scrum
         pct_cheaper = (1 - buy_fill / intended_min_ref) * 100
-        accum_profit = self._fold_gain_usd(
-            priced_usd(buy_asset, buy_fill), asset_at_scrum, buy_fill
-        )
 
         _total_elig_units = sum(t["units"] for t in eligible) + 1e-12
         for _t in eligible:
@@ -2632,6 +2428,12 @@ class TickPhaseMixin:
             for src, entry in zip(_found, plan, strict=True)
             if src is not None
         ]
+        accum_profit = tranche_surplus_usd(
+            math.fsum(usd for _src, usd, _units in _fold_plan),
+            float(units),
+            buy_fill,
+            self._fold_fee_pct(buy_fill),
+        )
         _left_queue = len(plan) - len(_fold_plan)
         from .sizing import record_event_ids
 
@@ -2684,7 +2486,7 @@ class TickPhaseMixin:
                     f"FOLD DIAG surplus: bought at "
                     f"${buy_fill:.8f}, holdings "
                     f"{self._current_holdings:.6f}. "
-                    f"Accumulated profit "
+                    f"Surplus "
                     f"${float(accum_profit):.6f} against target "
                     f"${self._target_balance:.4f} gives new surplus "
                     f"${_new_surplus_usd:+.4f} on standing surplus "
@@ -2702,7 +2504,7 @@ class TickPhaseMixin:
 
         _growth_applied = self._apply_fold_target_growth(
             accum_profit,
-            source="auto",
+            source=ARMED_FOLD_SOURCE,
             units_bought=buy_asset,
             units_at_scrum=asset_at_scrum,
             fill_price=buy_fill,
@@ -2737,7 +2539,7 @@ class TickPhaseMixin:
             f"(intended ${intended:.8f}, "
             f"{pct_cheaper:.1f}% below min tranche ref ${intended_min_ref:.8f}). "
             f"Accumulated +{extra_asset:.6f} extra asset. "
-            f"Profit: ${accum_profit:.4f}. "
+            f"Surplus: ${accum_profit:.4f}. "
             f"Rebought {_n_spent} tranche(s) whole and "
             f"part-consumed {partial_count}, out of "
             f"{_pre_remove} queued "

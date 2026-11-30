@@ -36,7 +36,6 @@ from .sizing import (
     held_wire_usd,
     merge_fold_tranches_within_distance,
     merge_wire_credit_records,
-    plan_fold_consumption,
     scale_wire_credits,
     settle_fold_plan,
     tranche_sale_rate,
@@ -95,22 +94,6 @@ class FoldTrancheAccountingMixin:
         sets.
         """
         return eligible_fold_tranches(self._fold_tranches, ticker_last, distance, band)
-
-    def _plan_fold_consumption(
-        self, eligible: list, cap_remaining: float
-    ) -> tuple[list, list, int]:
-        """Decide what this fold cycle takes from each tranche.
-
-        Args:
-          eligible: price-eligible tranches, already ordered
-            highest-``initial_buy_price``-first by the caller.
-          cap_remaining: room left under the per-cycle growth cap.
-
-        Returns:
-          (plan, slices, part-consumed count). ``plan`` is a list of
-          ``(source tranche, usd taken, units taken)``.
-        """
-        return plan_fold_consumption(eligible, cap_remaining)
 
     def _drop_malformed_fold_tranches(self) -> int:
         """Remove every queued tranche whose ``ref`` is not above zero.
@@ -177,7 +160,7 @@ class FoldTrancheAccountingMixin:
 
         Args:
           plan: ``(source tranche, usd taken, units taken)`` triples,
-            as returned by ``_plan_fold_consumption``.
+            as ``plan_fold_consumption`` returns them.
 
         Returns:
           (records removed from the queue, records drained to nothing).
@@ -507,8 +490,8 @@ class FoldTrancheAccountingMixin:
         Sorts ``_fold_tranches`` in place by ``ref`` descending, rows
         whose ``ref`` is not a finite number last. Returns only the rows
         whose ``ref`` and ``units`` are both finite numbers, in the
-        ref-descending order ``_preview_fold_growth`` used to size the
-        buy. Returns an empty list when no row is readable.
+        ref-descending order ``_reached_fold_plan`` builds its plan in.
+        Returns an empty list when no row is readable.
         """
 
         def _rank(t) -> float:

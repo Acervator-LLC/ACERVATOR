@@ -408,6 +408,34 @@ def rung_open_units(record: dict) -> float:
     return max(0.0, size - max(0.0, filled))
 
 
+SAME_PRICE_REL = 1e-9
+"""The share of a sale's price within which ``sale_rung_spend`` reads a rung's price as reached."""
+
+
+def sale_rung_spend(
+    rungs: Sequence[dict], units: float, price: float
+) -> list[tuple[dict, float]]:
+    """Each order-free pending rung priced at or under ``price``, lowest first, with the ``units`` a sale spends of it."""
+    reach = float(price) * (1.0 + SAME_PRICE_REL)
+    reached = sorted(
+        (
+            rung
+            for rung in rungs
+            if isinstance(rung, dict)
+            and _rung_is_order_free(rung)
+            and 0.0 < (_record_float(rung.get(STACK_PRICE_KEY)) or 0.0) <= reach
+        ),
+        key=lambda rung: _record_float(rung.get(STACK_PRICE_KEY)) or 0.0,
+    )
+    left = max(0.0, _record_float(units) or 0.0)
+    spend: list[tuple[dict, float]] = []
+    for rung in reached:
+        take = min(rung_open_units(rung), left)
+        spend.append((rung, take))
+        left -= take
+    return spend
+
+
 RUNG_NO_SIZE = "no size"
 RUNG_NO_PRICE = "no price"
 
