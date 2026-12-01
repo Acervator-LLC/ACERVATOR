@@ -2,10 +2,10 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
 Smart wire profit routing between accumulation bots.
 
-SmartWireManager holds the wire topology and one BotLedger per bot.
-WireRoutingMixin._route_scrum_proceeds_via_wires reads that topology and sends
-each wired target its share of a sale's surplus, capped by
-compute_safe_outflow_pct.
+SmartWireManager holds the wire topology, the dollars each wire carries and one
+BotLedger per bot. WireRoutingMixin._route_scrum_proceeds_via_wires reads that
+topology and sends each wired target its share of a sale's Profit, capped by
+compute_safe_outflow_pct, booked in whole cents by wire_booking.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass, field
+from decimal import ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING, Optional
 
 from .otd_math import WHOLE_PCT
@@ -26,40 +27,118 @@ MATURE_GROWTH_PCT: float = 200.0
 """A position is mature once its value exceeds its cost basis by this percent."""
 
 MIN_WIRE_USD: float = 0.01
-"""The share of one sale's surplus under which a wire carries nothing."""
+"""The step ``wire_booking`` books a wire's dollars in; less than one step stays carried."""
+
+WIRE_GRAIN_USD = Decimal("0.00000001")
+"""The eighth decimal place ``held_usd`` holds a share and a carried amount to."""
+
+CARRY_KEY = "carry_usd"
+"""The field of a saved wire row that holds ``WireCarries.carried`` of that wire."""
 
 SHARE_UNREADABLE_FORMAT = (
     "A wire share of {share!r} is not a number, so it is not saved."
 )
 SHARE_BELOW_ZERO_FORMAT = (
     "A wire share of {share:.6g}% is below zero. A wire carries 0% to 100% of "
-    "the surplus."
+    "the Profit."
 )
 SET_PAST_WHOLE_FORMAT = (
-    "This bot's wires would carry {total:.6g}% of its surplus. Together they "
+    "This bot's wires would carry {total:.6g}% of its Profit. Together they "
     "carry at most {whole:.6g}%. Lower a share or remove a wire first."
 )
 SET_SCALED_FORMAT = (
     "SmartWire: %s's saved wires total %.6g%%, past %.6g%%; each sale scales "
-    "every share by %.6f, so the wires carry the whole surplus and no more"
+    "every share by %.6f, so the wires carry the whole Profit and no more"
 )
 
 IDLE_NO_BOT = "no bot by this id is in the fleet"
 IDLE_OTHER_WALLET = "the target trades another wallet"
-IDLE_UNDER_FLOOR = "its share is under the floor"
+IDLE_NO_PROFIT = "a sale the size of the scrumming interval leaves no Profit"
 
 
 @dataclass(frozen=True)
 class WireCarry:
-    """What one wire takes from the surplus of a sale the size of the scrumming interval.
+    """One wire's share of an interval sale's Profit, the dollars it carries now, and why it is idle.
 
     ``idle_reason`` is ``IDLE_NO_BOT``, ``IDLE_OTHER_WALLET`` or
-    ``IDLE_UNDER_FLOOR`` for a wire that carries nothing, and None otherwise.
+    ``IDLE_NO_PROFIT`` for a wire that carries nothing, and None otherwise.
     """
 
     share_usd: float
-    surplus_usd: float
+    profit_usd: float
+    carried_usd: float
     idle_reason: Optional[str]
+
+
+def held_usd(value: object, rounding: str = ROUND_HALF_EVEN) -> Decimal:
+    """``value`` on ``WIRE_GRAIN_USD`` by ``rounding``, and zero where ``as_finite_float`` reads no number."""
+    from .container.config import as_finite_float
+
+    admitted = as_finite_float(value)
+    if admitted is None:
+        return Decimal(0)
+    return Decimal(repr(admitted)).quantize(WIRE_GRAIN_USD, rounding=rounding)
+
+
+def profit_held_usd(profit_usd: object) -> Decimal:
+    """``profit_usd`` floored onto ``WIRE_GRAIN_USD``, never below zero, so no share outgrows the Profit."""
+    return max(Decimal(0), held_usd(profit_usd, ROUND_FLOOR))
+
+
+def wire_share_usd(profit_usd: Decimal, pct: float, room_usd: Decimal) -> Decimal:
+    """``pct`` of ``profit_usd`` on ``WIRE_GRAIN_USD``, held to ``room_usd``, the Profit no earlier wire took."""
+    asked_usd = held_usd(float(profit_usd) * float(pct) / WHOLE_PCT)
+    return max(Decimal(0), min(asked_usd, room_usd))
+
+
+def wire_booking(
+    carried_usd: Decimal, share_usd: Decimal, step_usd: float = MIN_WIRE_USD
+) -> tuple[Decimal, Decimal]:
+    """The whole ``step_usd`` steps of ``carried_usd`` plus ``share_usd`` to book, and the remainder carried on."""
+    total_usd = carried_usd + share_usd
+    step = Decimal(repr(float(step_usd)))
+    booked_usd = (total_usd // step) * step if step > 0 else total_usd
+    return booked_usd, total_usd - booked_usd
+
+
+class WireCarries:
+    """The dollars each ``(source, target)`` wire carries until ``wire_booking`` books them."""
+
+    def __init__(self) -> None:
+        self._carried: dict[tuple[str, str], Decimal] = {}
+
+    def carried(self, source_id: str, target_id: str) -> Decimal:
+        """What the ``source_id`` to ``target_id`` wire carries, zero for none."""
+        return self._carried.get((str(source_id), str(target_id)), Decimal(0))
+
+    def hold(self, source_id: str, target_id: str, carried_usd: Decimal) -> None:
+        """Set what the ``source_id`` to ``target_id`` wire carries; zero drops the entry."""
+        pair = (str(source_id), str(target_id))
+        if carried_usd > 0:
+            self._carried[pair] = carried_usd
+        else:
+            self._carried.pop(pair, None)
+
+    def release(self, source_id: str, target_id: str) -> Decimal:
+        """Drop the ``source_id`` to ``target_id`` entry and answer what it carried."""
+        return self._carried.pop((str(source_id), str(target_id)), Decimal(0))
+
+    def release_bot(self, bot_id: str) -> list[tuple[str, str, Decimal]]:
+        """Drop every entry naming ``bot_id`` and answer each ``(source, target, carried)``."""
+        wanted = str(bot_id)
+        named = [
+            (source, target, carried_usd)
+            for (source, target), carried_usd in self._carried.items()
+            if wanted in (source, target)
+        ]
+        for source, target, _ in named:
+            del self._carried[(source, target)]
+        return named
+
+
+def saved_carry_usd(row: dict) -> Decimal:
+    """``CARRY_KEY`` of a saved wire ``row`` on ``WIRE_GRAIN_USD``, zero where it holds no positive number."""
+    return max(Decimal(0), held_usd(row.get(CARRY_KEY)))
 
 
 def routable_pct(value) -> Optional[float]:
@@ -99,8 +178,8 @@ def wire_total_pct(shares: Iterable) -> float:
 def scaled_wire_pct(share, total_pct: float) -> float:
     """``share`` times ``WHOLE_PCT`` over a ``total_pct`` past ``WHOLE_PCT``, else ``share``, and 0.0 for a share ``routable_pct`` refuses or at or below zero.
 
-    Every router splits a sale's surplus by it, so a saved set past ``WHOLE_PCT``
-    carries the whole surplus and no more.
+    Every router splits a sale's Profit by it, so a saved set past ``WHOLE_PCT``
+    carries the whole Profit and no more.
     """
     admitted = routable_pct(share)
     if admitted is None or admitted <= 0.0:
@@ -115,7 +194,7 @@ def wire_set_refusal(shares: Iterable) -> Optional[str]:
 
     A share ``routable_pct`` refuses, a share below zero and a ``wire_total_pct``
     past ``WHOLE_PCT`` are each refused, so a saved set never carries more than
-    its surplus.
+    its Profit.
     """
     held = list(shares)
     for share in held:
@@ -403,6 +482,7 @@ class SmartWireManager:
         # and import_wires, read by get_outgoing_wires.
         self._wires: dict[str, dict[str, float]] = {}
         self._makers = WireMakers()
+        self._carries = WireCarries()
         # Plain dict, not a weakref map; detach_bot drops the reference.
         self._bot_refs: dict[str, object] = {}
 
@@ -427,8 +507,11 @@ class SmartWireManager:
     def detach_bot(self, bot_id: str) -> None:
         """Drop bot_id from _bot_refs and _ledgers and every wire naming it.
 
-        The removed BotLedger's wired_in and wired_out totals are not kept.
+        The removed BotLedger's wired_in and wired_out totals are not kept, and
+        each wire's carried dollars go back to its source through ``_give_back_carry``.
         """
+        for source, target, carried_usd in self._carries.release_bot(bot_id):
+            self._give_back_carry(source, target, carried_usd)
         self._bot_refs.pop(bot_id, None)
         self._ledgers.pop(bot_id, None)
         self._wires.pop(bot_id, None)
@@ -525,7 +608,7 @@ class SmartWireManager:
     def unregister_wire(
         self, source_id: str, target_id: str, maker: str = OPERATOR_MAKER
     ) -> bool:
-        """Delete the source_id to target_id entry from _wires.
+        """Delete the source_id to target_id entry from _wires and give back what it carried.
 
         Returns True when the entry existed, and False for a logged ``WireMakers.refusal``.
         """
@@ -541,6 +624,9 @@ class SmartWireManager:
             if not self._wires[source_id]:
                 del self._wires[source_id]
             self._makers.forget(source_id, target_id)
+            self._give_back_carry(
+                source_id, target_id, self._carries.release(source_id, target_id)
+            )
             logger.info("SmartWire: unregistered %s -> %s", source_id, target_id)
             return True
         return False
@@ -555,8 +641,37 @@ class SmartWireManager:
             return None
         return self._makers.maker_of(source_id, target_id)
 
+    def wire_carried(self, source_id: str, target_id: str) -> Decimal:
+        """The dollars the ``source_id`` to ``target_id`` wire carries toward its next booking."""
+        return self._carries.carried(source_id, target_id)
+
+    def hold_wire_carry(
+        self, source_id: str, target_id: str, carried_usd: Decimal
+    ) -> None:
+        """Set what the ``source_id`` to ``target_id`` wire carries after a sale's ``wire_booking``."""
+        self._carries.hold(source_id, target_id, carried_usd)
+
+    def _give_back_carry(
+        self, source_id: str, target_id: str, carried_usd: Decimal
+    ) -> None:
+        """Hand ``carried_usd`` of a removed wire to its source bot's ``take_back_wire_carry``."""
+        if carried_usd <= 0:
+            return
+        source = self._bot_refs.get(str(source_id))
+        taker = getattr(source, "take_back_wire_carry", None)
+        if callable(taker):
+            taker(float(carried_usd), str(target_id))
+            return
+        logger.warning(
+            "SmartWire: the removed wire %s -> %s carried $%.8f and no attached "
+            "source bot takes it back, so that earmark is released",
+            source_id,
+            target_id,
+            float(carried_usd),
+        )
+
     def export_wires(self) -> list[dict]:
-        """Return _wires as a list of {source_id, target_id, pct, maker} dicts.
+        """Return _wires as a list of {source_id, target_id, pct, maker, carry_usd} dicts.
 
         BotManager.save_all_state passes the result to save_state. A row whose
         percent no reading admits is dropped and logged rather than raising,
@@ -583,6 +698,7 @@ class SmartWireManager:
                         "target_id": str(tgt),
                         "pct": admitted_pct,
                         MAKER_KEY: self._makers.maker_of(src, tgt),
+                        CARRY_KEY: float(self._carries.carried(src, tgt)),
                     }
                 )
         return out
@@ -742,7 +858,8 @@ class SmartWireManager:
         accepted.
 
         Re-importing the same snapshot overwrites the same keys and changes
-        nothing, and a row with no ``MAKER_KEY`` reads ``OPERATOR_MAKER``.
+        nothing, a row with no ``MAKER_KEY`` reads ``OPERATOR_MAKER``, and a row
+        carries the ``saved_carry_usd`` it holds.
         """
         if not isinstance(wires, list):
             return 0
@@ -847,6 +964,7 @@ class SmartWireManager:
                 continue
             self._wires.setdefault(str(src), {})[str(tgt)] = pct
             self._makers.record(src, tgt, read_maker(w.get(MAKER_KEY)))
+            self._carries.hold(src, tgt, saved_carry_usd(w))
             n += 1
         # Stops before the two log calls below; duration covers the row loop.
         _dur_elapsed = time.monotonic() - _dur_t0

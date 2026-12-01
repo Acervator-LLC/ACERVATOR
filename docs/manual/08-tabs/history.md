@@ -871,9 +871,9 @@ their arithmetic.
 | Cap room | `fold_cap_remaining_usd` | `src/trading/scrumming/sizing.py` |
 | Growth applied and pool after | `target_growth_applied` | `src/trading/scrumming/sizing.py` |
 | Wire share | `routed_share_pct` | `src/trading/scrumming/sizing.py` |
-| Price that re-zeroes its units | `fold_rebuy_price` | `src/trading/otd_math.py` |
+| Price that re-zeroes its units | `rezero_price` | `src/trading/scrumming/sizing.py` |
 | Dollars that re-zero its units | `restore_cost_usd` | `src/trading/scrumming/sizing.py` |
-| Surplus of a Scrum | `restored_sale_surplus_usd` | `src/trading/scrumming/sizing.py` |
+| Profit of a Scrum | `sale_profit_usd` | `src/trading/scrumming/sizing.py` |
 | Profit of a pair | `sale_surplus_usd` | `src/trading/scrumming/sizing.py` |
 
 The engine's own fold calls `fold_gain_usd` on the figures it records. The
