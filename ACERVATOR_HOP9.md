@@ -308,6 +308,10 @@ wrong far more often than right.
   7269346154 measures each decision a Back Test walk takes against the code
   Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
   and read that comment first (`gh issue view 117`, the Status column).
+  Row 54 keeps the Stone Tablets current: `src/trading/stone_tablets/catch_up.py,
+  in catch_up` runs after each boot, and `note_closed_candles` appends each
+  closed pool candle. `python -m src.trading.stone_tablets.fetcher catch-up`
+  brings the tracked `stone_tablets` folder to the newest closed candle.
 
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still

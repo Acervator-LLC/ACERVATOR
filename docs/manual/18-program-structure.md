@@ -31,19 +31,19 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 6 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
-| [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 6 modules |
+| [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
 | [src-trading.md](18-program-structure/src-trading.md) | 43 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 448 Python modules and 94 scripts.
+The pages draw 449 Python modules and 94 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 58 Modules
+### Group 1, 59 Modules
 
 ```mermaid
 flowchart LR
@@ -75,6 +75,7 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
+    n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"] --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
@@ -276,7 +277,10 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
+    n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core_state_manager_py["src/core/state_manager.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]

@@ -15,13 +15,12 @@ the chunks and venue calls ``call_count`` derives from the adapter's
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from ..trading.stone_tablets.fetcher import STEP_5M_MS, YTD_START_MS
+from ..trading.stone_tablets.fetcher import STEP_5M_MS, YTD_START_MS, closed_until_ms
 from ..trading.stone_tablets.registry import NATIVE_TIMEFRAME, StoneTabletsRegistry
 from ..trading.stone_tablets.storage import tablet_filename
 from .back_test import adapter_for, download_missing
@@ -155,13 +154,6 @@ class RetrievalOutcome:
     def refused(self) -> bool:
         """True when the walk stopped on a venue error."""
         return bool(self.error)
-
-
-def closed_until_ms(now_ms: Optional[int] = None) -> int:
-    """The open time of the newest closed ``TIMEFRAME`` candle at ``now_ms``,
-    epoch milliseconds; the candle now forming is left out."""
-    now = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    return (now // STEP_5M_MS) * STEP_5M_MS - STEP_5M_MS
 
 
 def retrieval_span(entry: Any, now_ms: Optional[int] = None) -> tuple[int, int]:

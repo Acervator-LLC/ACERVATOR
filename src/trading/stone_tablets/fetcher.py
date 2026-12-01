@@ -1,12 +1,11 @@
 """Gap-driven Stone Tablet fetching.
 
-``GapFiller`` walks the gaps ``missing_ranges`` reports for one asset and
-ingests every chunk an ``ExchangeAdapter`` returns, either ``CoinbaseAdapter``
-or ``CoinGeckoAdapter``. ``BuildOrchestrator.build_ytd`` takes its pairs from
-``TargetAssetDiscovery`` and ``build_universe`` takes them from
-``discover_all_exchange_markets``. ``main`` runs the ``status`` and ``discover``
-subcommands offline; ``build-ytd``, ``universe`` and ``ensure`` need a live
-connector.
+``GapFiller`` asks an ``ExchangeAdapter`` for the ``request_windows`` over the gaps
+``missing_ranges`` reports for one asset, and ingests what comes back.
+``BuildOrchestrator.build_ytd`` takes its pairs from ``TargetAssetDiscovery`` and
+``build_universe`` takes them from ``discover_all_exchange_markets``. ``main`` runs
+``status`` and ``discover`` offline and ``catch-up`` over the public candles;
+``build-ytd``, ``universe`` and ``ensure`` need a live connector.
 """
 
 from __future__ import annotations
@@ -41,11 +40,22 @@ STEP_5M_MS: int = 300 * 1000
 BOT_STATE_PATH: Path = Path(os.path.expanduser("~/.acervator/bot_state.json"))
 
 
+def closed_until_ms(now_ms: Optional[int] = None) -> int:
+    """The open time of the newest closed ``STEP_5M_MS`` candle at ``now_ms``,
+    epoch milliseconds; the candle now forming is left out."""
+    now = (
+        int(datetime.now(timezone.utc).timestamp() * 1000)
+        if now_ms is None
+        else int(now_ms)
+    )
+    return (now // STEP_5M_MS) * STEP_5M_MS - STEP_5M_MS
+
+
 @dataclass
 class FetchAttempt:
-    """One chunk result.
+    """One chunk result: ``candles`` on success, or ``error`` and the venue's HTTP
+    ``status`` on failure.
 
-    ``candles`` holds the rows on success and ``error`` the message on failure.
     ``GapFiller`` counts each into a ``FillReport``.
     """
 
@@ -53,13 +63,15 @@ class FetchAttempt:
     until_ms: int
     candles: list[list[float]] = field(default_factory=list)
     error: Optional[str] = None
+    status: int = 0
 
 
 class ExchangeAdapter:
     """Base for per-exchange fetching.
 
     A subclass sets ``chunk_limit`` and ``chunk_sleep_s`` and implements
-    ``fetch_chunk``.
+    ``fetch_chunk``; ``records_answers`` is True where every step a
+    ``fetch_chunk`` asks comes back as a candle or as none the venue holds.
     """
 
     exchange_id: str = ""
@@ -67,6 +79,7 @@ class ExchangeAdapter:
     chunk_sleep_s: float = 1.0
     retry_max: int = 3
     retry_base_s: float = 2.0
+    records_answers: bool = False
 
     def __init__(self, connector: Any) -> None:
         self._connector = connector
@@ -231,6 +244,9 @@ ADAPTERS_BY_EXCHANGE: dict[str, type[ExchangeAdapter]] = {
 
 @dataclass
 class FillReport:
+    """What one ``fill_asset`` asked and wrote; ``status`` is the HTTP code of the error
+    that stopped it, and ``gaps_recorded`` the answered steps holding no candle."""
+
     asset: str
     exchange_id: str
     gaps_requested: int
@@ -239,13 +255,36 @@ class FillReport:
     chunks_error: int
     candles_appended: int
     errors: list[str] = field(default_factory=list)
+    gaps_recorded: int = 0
+    status: int = 0
+
+
+def request_windows(
+    gaps: list[tuple[int, int]], chunk_limit: int
+) -> list[tuple[int, int]]:
+    """One ``[start_ms, end_ms]`` window of at most ``chunk_limit`` steps from each missing
+    step no earlier window covers, never past the last gap's end."""
+    if not gaps or chunk_limit <= 0:
+        return []
+    last_end = gaps[-1][1]
+    span_ms = (chunk_limit - 1) * STEP_5M_MS
+    windows: list[tuple[int, int]] = []
+    for gap_start, gap_end in gaps:
+        start = gap_start
+        if windows and start <= windows[-1][1]:
+            start = windows[-1][1] + STEP_5M_MS
+        while start <= gap_end:
+            end = min(start + span_ms, last_end)
+            windows.append((start, end))
+            start = end + STEP_5M_MS
+    return windows
 
 
 class GapFiller:
     """Fills one asset's gaps from an ``ExchangeAdapter``.
 
-    ``fill_asset`` walks every range ``missing_ranges`` reports and ingests
-    each ``fetch_chunk`` result before requesting the next one.
+    ``fill_asset`` asks one ``request_windows`` window at a time, stops at the first
+    error, and writes what came back through one ``ingest_candles`` call.
     """
 
     def __init__(
@@ -253,10 +292,16 @@ class GapFiller:
         registry: StoneTabletsRegistry,
         adapter: ExchangeAdapter,
         quote_currency: str = "USD",
+        source: str = "",
+        log: logging.Logger = logger,
     ) -> None:
         self._reg = registry
         self._adapter = adapter
         self._quote = quote_currency
+        self._source = (
+            source or f"{adapter.exchange_id}_advanced_trade_candles_FIVE_MINUTE"
+        )
+        self._log = log
 
     async def fill_asset(
         self,
@@ -264,6 +309,11 @@ class GapFiller:
         since_ms: int,
         until_ms: int,
     ) -> FillReport:
+        """Fetch every step ``missing_ranges`` reports in ``[since_ms, until_ms]`` and
+        write it; where ``records_answers`` holds, ``record_answered`` keeps each window.
+
+        Returns the ``FillReport``.
+        """
         exchange_id = self._adapter.exchange_id
         report = FillReport(
             asset=asset.upper(),
@@ -279,7 +329,7 @@ class GapFiller:
         )
         report.gaps_requested = len(gaps)
         if not gaps:
-            logger.info(
+            self._log.info(
                 "gap-fill %s@%s: already fully covered " "[%d..%d]",
                 asset,
                 exchange_id,
@@ -287,52 +337,41 @@ class GapFiller:
                 until_ms,
             )
             return report
-        chunk_span = self._adapter.chunk_span_ms
-        for gap_start, gap_end in gaps:
-            logger.info(
-                "gap-fill %s@%s: filling [%d..%d] (%.1fh)",
-                asset,
-                exchange_id,
-                gap_start,
-                gap_end,
-                (gap_end - gap_start) / 3_600_000,
+        rows: list[list[float]] = []
+        answered: list[tuple[int, int]] = []
+        for start, end in request_windows(gaps, self._adapter.chunk_limit):
+            report.chunks_attempted += 1
+            attempt = await self._adapter.fetch_chunk(
+                asset, self._quote, start, end, NATIVE_TIMEFRAME
             )
-            cursor = gap_start
-            while cursor <= gap_end:
-                chunk_end = min(cursor + chunk_span - STEP_5M_MS, gap_end)
-                report.chunks_attempted += 1
-                attempt = await self._adapter.fetch_chunk(
-                    asset, self._quote, cursor, chunk_end, NATIVE_TIMEFRAME
+            if attempt.error:
+                report.chunks_error += 1
+                report.status = attempt.status
+                report.errors.append(f"chunk [{start}..{end}]: {attempt.error}")
+                self._log.warning(
+                    "gap-fill %s@%s chunk failed: %s",
+                    asset,
+                    exchange_id,
+                    attempt.error,
                 )
-                if attempt.error:
-                    report.chunks_error += 1
-                    report.errors.append(
-                        f"chunk [{cursor}..{chunk_end}]: " f"{attempt.error}"
-                    )
-                    logger.warning(
-                        "gap-fill %s@%s chunk failed: %s",
-                        asset,
-                        exchange_id,
-                        attempt.error,
-                    )
-                else:
-                    report.chunks_ok += 1
-                    if attempt.candles:
-                        appended = self._reg.ingest_candles(
-                            asset=asset,
-                            timeframe=NATIVE_TIMEFRAME,
-                            rows=attempt.candles,
-                            source=(
-                                f"{exchange_id}_"
-                                f"advanced_trade_candles_"
-                                f"FIVE_MINUTE"
-                            ),
-                            exchange_id=exchange_id,
-                        )
-                        report.candles_appended += appended
-                await asyncio.sleep(self._adapter.chunk_sleep_s)
-                cursor = chunk_end + STEP_5M_MS
-        logger.info(
+                break
+            report.chunks_ok += 1
+            rows.extend(row for row in attempt.candles if start <= int(row[0]) <= end)
+            answered.append((start, end))
+            await asyncio.sleep(self._adapter.chunk_sleep_s)
+        if rows:
+            report.candles_appended = self._reg.ingest_candles(
+                asset=asset,
+                timeframe=NATIVE_TIMEFRAME,
+                rows=rows,
+                source=self._source,
+                exchange_id=exchange_id,
+            )
+        if answered and self._adapter.records_answers:
+            report.gaps_recorded = self._reg.record_answered(
+                asset, exchange_id, answered
+            )
+        self._log.info(
             "gap-fill %s@%s DONE: %d chunks OK, %d errors, " "%d candles appended",
             asset,
             exchange_id,
@@ -718,10 +757,24 @@ def main(argv: Optional[list[str]] = None) -> int:
     p_ensure.add_argument("--exchange", default="coinbase")
     p_ensure.add_argument("--since-ms", type=int, default=YTD_START_MS)
 
+    p_catch_up = sub.add_parser(
+        "catch-up",
+        help=(
+            "Bring every tablet under --root to the newest closed candle from the "
+            "venue's public candles, with no key."
+        ),
+    )
+    p_catch_up.add_argument("--root", type=Path, default=None)
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
+
+    if args.cmd == "catch-up":
+        from .catch_up import run_catch_up
+
+        return run_catch_up(args.root)
 
     reg = get_registry()
 
@@ -755,7 +808,9 @@ __all__ = [
     "STEP_5M_MS",
     "TargetAssetDiscovery",
     "YTD_START_MS",
+    "closed_until_ms",
     "discover_all_exchange_markets",
     "ensure_asset_coverage",
     "main",
+    "request_windows",
 ]

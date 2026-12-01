@@ -1,31 +1,35 @@
 """``StoneTabletsRegistry`` — the in-process index over the stone tablet archive.
 
 ``_load_from_manifest`` reads MANIFEST into ``_entries`` at construction and
-``_tablet`` loads candle bodies on demand. ``ingest_candles`` appends candles
-and rewrites MANIFEST. ``get_candles`` serves ``NATIVE_TIMEFRAME`` directly and
-sends every other timeframe through ``_rollup``.
+``_tablet`` loads candle bodies on demand. ``ingest_candles`` writes candles through
+``add_rows`` and rewrites MANIFEST, and ``record_answered`` keeps each span the venue
+answered in ``ANSWERED_FILE``. ``get_candles`` serves ``NATIVE_TIMEFRAME`` directly
+and sends every other timeframe through ``_rollup``.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from ...core.io_utils import atomic_write_json
 from .storage import (
     STONE_TABLETS_DIR,
     Tablet,
     TabletEntry,
+    add_rows,
     ensure_root,
-    entry_from_tablet,
     read_manifest,
     read_tablet,
+    stored_stamps,
     tablet_path,
     write_manifest,
-    write_tablet,
 )
 
 logger = logging.getLogger("acervator.stone_tablets.registry")
@@ -35,6 +39,9 @@ _BODY_CACHE_MAX = 64
 
 NATIVE_TIMEFRAME: str = "5m"
 """Timeframe every tablet stores; ``_rollup`` derives all the others."""
+
+ANSWERED_FILE: str = "ANSWERED.json"
+"""The file beside MANIFEST holding, per ``pair_key``, each span the venue answered."""
 
 _TF_SECONDS: dict[str, int] = {
     "5m": 300,
@@ -49,6 +56,64 @@ _TF_SECONDS: dict[str, int] = {
 }
 
 SUPPORTED_TIMEFRAMES: tuple[str, ...] = tuple(_TF_SECONDS.keys())
+
+_STEP_MS: int = _TF_SECONDS[NATIVE_TIMEFRAME] * 1000
+
+_ROOT_LOCKS: dict[str, threading.RLock] = {}
+_ROOT_LOCKS_GUARD = threading.Lock()
+
+
+def root_lock(root: Path) -> threading.RLock:
+    """The one lock every ``StoneTabletsRegistry`` on ``root`` writes under."""
+    key = str(Path(root).resolve())
+    with _ROOT_LOCKS_GUARD:
+        return _ROOT_LOCKS.setdefault(key, threading.RLock())
+
+
+def pair_key(asset: str, exchange_id: str) -> str:
+    """``ASSET|exchange_id``, the key ``ANSWERED_FILE`` holds a pair's spans under."""
+    return f"{asset.upper()}|{exchange_id}"
+
+
+def merge_spans(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    """``spans`` sorted, with two spans that overlap or meet at the next native step joined."""
+    out: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if out and start <= out[-1][1] + _STEP_MS:
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((start, end))
+    return out
+
+
+def read_answered(root: Path) -> dict[str, list[tuple[int, int]]]:
+    """The spans ``ANSWERED_FILE`` under ``root`` holds per ``pair_key``; empty when it is
+    absent or unreadable."""
+    path = Path(root) / ANSWERED_FILE
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.warning("stone_tablets: %s unreadable: %s", ANSWERED_FILE, exc)
+        return {}
+    out: dict[str, list[tuple[int, int]]] = {}
+    for key, spans in (data.get("spans") or {}).items():
+        try:
+            out[str(key)] = merge_spans((int(start), int(end)) for start, end in spans)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def write_answered(spans: dict[str, list[tuple[int, int]]], root: Path) -> Path:
+    """Write ``spans`` to ``ANSWERED_FILE`` under ``root`` and return its path."""
+    payload = {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "spans": {key: [list(span) for span in spans[key]] for key in sorted(spans)},
+    }
+    return atomic_write_json(Path(root) / ANSWERED_FILE, payload, indent=1)
 
 
 def _rollup_factor(tf: str) -> int:
@@ -137,6 +202,7 @@ class StoneTabletsRegistry:
         # Key order is (asset, exchange_id); values are NATIVE_TIMEFRAME years.
         self._assets: dict[tuple[str, str], set[int]] = {}
         self._lru: list[tuple[str, str, str, int]] = []
+        self._answered = read_answered(self._root)
         self._load_from_manifest()
 
     def _load_from_manifest(self) -> None:
@@ -219,6 +285,14 @@ class StoneTabletsRegistry:
             oldest = self._lru.pop(0)
             self._tablets.pop(oldest, None)
 
+    def _drop_body(self, key: tuple[str, str, str, int]) -> None:
+        """Forget the cached body of ``key``, so the next read loads the file."""
+        self._tablets.pop(key, None)
+        try:
+            self._lru.remove(key)
+        except ValueError:
+            pass
+
     def _keys_for(
         self,
         asset_u: str,
@@ -233,14 +307,14 @@ class StoneTabletsRegistry:
             if k[0] == asset_u and k[1] == exchange_id and k[2] == timeframe
         ]
 
-    def _persist_manifest(self) -> None:
-        """Write MANIFEST from ``_entries``, sorted by asset, timeframe and year.
-
-        Each row reuses the checksum already stored on its ``TabletEntry``.
-        """
-        entries = sorted(
-            self._entries.values(), key=lambda e: (e.asset, e.timeframe, e.year)
-        )
+    def _persist_manifest(self, changed: Iterable[tuple[str, str, str, int]]) -> None:
+        """Write MANIFEST as the rows on disk with this registry's row for each ``changed``
+        key, sorted by asset, timeframe and year."""
+        rows = {entry.file: entry for entry in read_manifest(self._root)}
+        for key in changed:
+            entry = self._entries[key]
+            rows[entry.file] = entry
+        entries = sorted(rows.values(), key=lambda e: (e.asset, e.timeframe, e.year))
         write_manifest(entries, root=self._root)
 
     def has_coverage(
@@ -297,18 +371,28 @@ class StoneTabletsRegistry:
         exchange_id: str = "coinbase",
     ) -> list[tuple[int, int]]:
         """Return the ``[start_ms, end_ms]`` gaps in the window, stepped at
-        ``NATIVE_TIMEFRAME``. An empty list means every step is covered."""
+        ``NATIVE_TIMEFRAME``: steps holding no candle outside every ``answered_spans`` span.
+
+        An empty list means every step is covered.
+        """
         with self._lock:
             asset_u = asset.upper()
-            step_ms = _TF_SECONDS[NATIVE_TIMEFRAME] * 1000
+            step_ms = _STEP_MS
             covered = self._native_ts_set(asset_u, exchange_id)
+            answered = self._answered.get(pair_key(asset_u, exchange_id), [])
+            index = 0
             gaps: list[tuple[int, int]] = []
             in_gap = False
             gap_start = 0
             ts = since_ms
             ts -= ts % step_ms
             while ts <= until_ms:
-                if ts in covered:
+                while index < len(answered) and answered[index][1] < ts:
+                    index += 1
+                held = ts in covered or (
+                    index < len(answered) and answered[index][0] <= ts
+                )
+                if held:
                     if in_gap:
                         gaps.append((gap_start, ts - step_ms))
                         in_gap = False
@@ -326,14 +410,86 @@ class StoneTabletsRegistry:
         asset_u: str,
         exchange_id: str,
     ) -> set[int]:
+        """Every candle open time the pair's files hold now, read by ``stored_stamps``."""
         out: set[int] = set()
         for key in self._keys_for(asset_u, exchange_id):
-            tab = self._tablet(key)
-            if tab is None:
-                continue
-            for row in tab.candles:
-                out.add(int(row[0]))
+            entry = self._entries[key]
+            path = tablet_path(
+                entry.asset,
+                entry.timeframe,
+                entry.year,
+                root=self._root,
+                exchange_id=entry.exchange_id,
+            )
+            stamps = stored_stamps(path)
+            if stamps is None:
+                tab = self._tablet(key)
+                stamps = [int(row[0]) for row in tab.candles] if tab is not None else []
+            out.update(stamps)
         return out
+
+    def answered_spans(
+        self, asset: str, exchange_id: str = "coinbase"
+    ) -> list[tuple[int, int]]:
+        """The spans ``record_answered`` holds for the pair, sorted and merged."""
+        with self._lock:
+            return list(self._answered.get(pair_key(asset, exchange_id), []))
+
+    def record_answered(
+        self,
+        asset: str,
+        exchange_id: str,
+        spans: Iterable[tuple[int, int]],
+    ) -> int:
+        """Record each span's part up to the pair's newest candle in ``ANSWERED_FILE``, and
+        return the steps of those parts that hold no candle."""
+        with root_lock(self._root), self._lock:
+            asset_u = asset.upper()
+            held = self._native_ts_set(asset_u, exchange_id)
+            if not held:
+                return 0
+            newest = max(held)
+            clipped = [
+                (int(start), min(int(end), newest))
+                for start, end in spans
+                if int(start) <= newest
+            ]
+            if not clipped:
+                return 0
+            key = pair_key(asset_u, exchange_id)
+            stored = read_answered(self._root)
+            stored[key] = merge_spans(
+                [*stored.get(key, []), *self._answered.get(key, []), *clipped]
+            )
+            write_answered(stored, self._root)
+            self._answered = stored
+            return sum(
+                1
+                for start, end in clipped
+                for ts in range(start, end + 1, _STEP_MS)
+                if ts not in held
+            )
+
+    def venue_gaps(
+        self, asset: str, exchange_id: str = "coinbase"
+    ) -> list[tuple[int, int]]:
+        """Each run of native steps inside an ``answered_spans`` span holding no candle, as
+        ``(first_ms, last_ms)``."""
+        with self._lock:
+            asset_u = asset.upper()
+            held = self._native_ts_set(asset_u, exchange_id)
+            gaps: list[tuple[int, int]] = []
+            for start, end in self._answered.get(pair_key(asset_u, exchange_id), []):
+                run_start: Optional[int] = None
+                for ts in range(start, end + 1, _STEP_MS):
+                    if ts not in held and run_start is None:
+                        run_start = ts
+                    elif ts in held and run_start is not None:
+                        gaps.append((run_start, ts - _STEP_MS))
+                        run_start = None
+                if run_start is not None:
+                    gaps.append((run_start, end))
+            return gaps
 
     def get_candles(
         self,
@@ -389,8 +545,8 @@ class StoneTabletsRegistry:
         source: str,
         exchange_id: str = "coinbase",
     ) -> int:
-        """Append ``rows`` into the matching year tablets, dropping timestamps
-        already present, then call ``write_tablet`` and ``_persist_manifest``.
+        """Write ``rows`` on the native step into their year tablets through ``add_rows``,
+        which drops open times already stored, then call ``_persist_manifest``.
 
         Returns the number of candles added and raises unless ``timeframe`` is
         ``NATIVE_TIMEFRAME``.
@@ -402,48 +558,39 @@ class StoneTabletsRegistry:
             )
         if not rows:
             return 0
-        with self._lock:
+        with root_lock(self._root), self._lock:
             asset_u = asset.upper()
             by_year: dict[int, list[list[float]]] = {}
             for row in rows:
                 if len(row) < 6:
                     continue
                 ts_ms = int(row[0])
+                if ts_ms % _STEP_MS:
+                    continue
                 year = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).year
                 by_year.setdefault(year, []).append(list(row))
             appended_total = 0
-            fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            changed: list[tuple[str, str, str, int]] = []
             for year, year_rows in by_year.items():
                 key = (asset_u, exchange_id, timeframe, year)
-                tab = self._tablet(key)
-                if tab is None:
-                    tab = Tablet(
-                        asset=asset_u,
-                        exchange_id=exchange_id,
-                        timeframe=timeframe,
-                        year=year,
-                        source=source,
-                        fetched_at=fetched_at,
-                        candles=[],
-                    )
-                existing_ts = {int(r[0]) for r in tab.candles}
-                new_rows = [r for r in year_rows if int(r[0]) not in existing_ts]
-                if not new_rows:
+                entry, added = add_rows(
+                    asset_u,
+                    timeframe,
+                    year,
+                    year_rows,
+                    source,
+                    root=self._root,
+                    exchange_id=exchange_id,
+                )
+                if entry is None:
                     continue
-                merged = list(tab.candles) + new_rows
-                merged.sort(key=lambda r: int(r[0]))
-                tab.candles = merged
-                tab.fetched_at = fetched_at
-                self._tablets[key] = tab
-                self._touch(key)
-                # entry_from_tablet recomputes the checksum for this row alone.
-                self._entries[key] = entry_from_tablet(tab)
+                self._entries[key] = entry
+                self._drop_body(key)
                 self._assets.setdefault((asset_u, exchange_id), set()).add(year)
-                write_tablet(tab, root=self._root)
-                appended_total += len(new_rows)
-            if appended_total > 0:
-                self._persist_manifest()
-                self._evict_if_needed()
+                appended_total += len(added)
+                changed.append(key)
+            if changed:
+                self._persist_manifest(changed)
             return appended_total
 
     def coverage_summary(self) -> list[CoverageSummary]:
@@ -614,10 +761,16 @@ def reset_registry_for_tests() -> None:
 
 
 __all__ = [
+    "ANSWERED_FILE",
     "NATIVE_TIMEFRAME",
     "SUPPORTED_TIMEFRAMES",
     "CoverageSummary",
     "StoneTabletsRegistry",
     "get_registry",
+    "merge_spans",
+    "pair_key",
+    "read_answered",
     "reset_registry_for_tests",
+    "root_lock",
+    "write_answered",
 ]

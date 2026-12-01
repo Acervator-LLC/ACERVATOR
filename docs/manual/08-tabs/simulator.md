@@ -231,6 +231,51 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. `src/simulator/gate_log_source.py, in GateLogSource` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
+### The Stone Tablets kept current
+
+> Another thing we probably have not been doing is updating our Stone Tablets.
+
+Now: at the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks. The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026.
+
+The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue no longer lists answers 404, and the catch-up goes on to the next tablet.
+
+While the program runs, the tablet of each market the fleet trades gains each 5m candle as it closes. The candle comes from the fetch the bot already makes, so the tablet makes no venue call for it.
+
+No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
+
+From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, so the tracked folder reaches the newest closed candle each time the evidence is rebuilt.
+
+```
+python -m src.trading.stone_tablets.fetcher catch-up
+```
+
+```python
+# src/trading/stone_tablets/catch_up.py
+PUBLIC_CANDLES_PER_REQUEST: int = 300
+PUBLIC_REQUESTS_PER_SECOND: float = 10.0
+CATCH_UP_SHARE: int = 5
+REQUEST_SPACING_S: float = CATCH_UP_SHARE / PUBLIC_REQUESTS_PER_SECOND
+MARGIN_STEPS: int = 1
+WINDOW_STEPS: int = PUBLIC_CANDLES_PER_REQUEST - 2 * MARGIN_STEPS
+NOT_LISTED_STATUS: int = 404
+TABLET_QUOTES: tuple[str, ...] = ("USD", "USDC")
+
+# the end of boot: main.py, in main
+_splash._on_finished_callback = catch_up_after_boot(
+    _splash._on_finished_callback,
+    bus,
+    _start_all.TOPIC,
+    _start_all.BEGIN,
+    (_start_all.DONE, _start_all.CANCELLED),
+    _trading_connectors,
+)
+
+# each closed candle: src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ohlcv
+note_closed_candles(
+    exchange_id, symbol, timeframe, candles or [], time.time()
+)
+```
+
 ### The YTD trade files
 
 One file holds one exchange, one symbol and one year, and a manifest beside the files lists them. Each row holds a fill's id, time, side, amount, price, cost, fee and fee currency (`src/exchange/ytd_trade_store.py, in YtdTrade`).
