@@ -18,6 +18,45 @@ root still resolves it correctly.
 |---|---|
 | `core/version_sweep.py` | A pre-version-bump sweep. It registers seventeen checks over the tree and prints one line per check. Five of the seventeen read a path no commit has ever added. |
 | `core/rule_registry.py` | The rule registry of a retired rules protocol. It declares 35 rule ids in four states and saves them to `sadp/RULE_REGISTRY.json`. |
+| `core/system_load_oscillator.py` | A tick-rate and per-tick workload oscillator for the retired Nuclear Mode. |
+| `exchange/market_data.py` | 24-hour volume and price change from CoinGecko's public API, for asset dropdowns. |
+| `exchange/tablet_backend.py` | A ccxt-shaped exchange read from Stone Tablets instead of the network. |
+| `exchange/ytd_csv_import.py` | An exchange's transactions export, imported into the YTD trade files. |
+| `gui/init_wizard.py` | A first-run setup wizard. |
+| `gui/journal_tab.py` | A trade journal and recovery tab. |
+| `gui/launcher.py` | A launcher that opened a crypto or a stocks main window. |
+| `gui/live_bot_window.py` | A single window that ran one `ScrummingBot` live. |
+| `gui/react_crypto_news_ticker.py` | The exchange header's news strip, drawn by React in a web view. |
+| `gui/react_simulator_tab.py` | The Sim tab, drawn by React in a web view. |
+| `gui/react_status_log.py` | The Trading Gate Activity pane, drawn by React in a web view. |
+| `gui/stock_main_window.py` | The equities main window: dashboard, charts and stock bot management. |
+| `gui/usb_auth_widget.py` | The USB hardware key panel: detect a drive, export credentials to it. |
+| `stocks/stock_assets.py` | Stock lists by sector, market cap and index, for the bot wizard. |
+| `stocks/stock_bot.py` | A stock bot driven by TradingView signals or a DCA schedule. |
+| `stocks/tradingview_bridge.py` | TradingView webhook intake and chart address construction. |
+| `trading/analytics_engine.py` | Equity curves, win rates, Sharpe ratio and profit factor per bot. |
+| `trading/arbitrage.py` | Cross-exchange price awareness: best-price routing and spread alerts. |
+| `trading/stone_tablets/addressing.py` | Stable per-candle addresses for Stone Tablets. |
+| `trading/stone_tablets/parity_harness.py` | Simulator replay fills, measured against the live trades they should reproduce. |
+| `trading/stone_tablets/ra_import.py` | Every Portfolio Battery symbol imported as an RA Stone Tablet, with a coverage report. |
+
+## The modules the butterfly audit moved
+
+The 21 rows from `core/system_load_oscillator.py` down left `src/` together. No
+file under `src/` imports any of them, and neither does `main.py`. Each one that
+imports a `src/` module is drawn as a caller on that module's chart in
+[the program structure maps](../docs/manual/18-program-structure.md).
+
+Each relative import in them was rewritten to the absolute name it named, so
+each one still imports from the repository root:
+
+```
+python -m unreached.trading.stone_tablets.ra_import
+```
+
+`src/trading/logo_library.py` stays in `src/`: the manual starts it by hand with
+`python -m src.trading.logo_library`. `src/core/usb_auth.py` stays too: the
+kiosk preflight imports it.
 
 ## Why they are here
 

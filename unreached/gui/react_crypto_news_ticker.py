@@ -1,23 +1,25 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""The Trading Gate Activity pane drawn by React inside ``QWebEngineView``.
+"""The exchange header's news strip drawn by React inside ``QWebEngineView``.
 
-``StatusLogReact`` answers the calls the window already makes on ``StatusLog``
--- ``log``, ``force_log``, ``pause``, ``resume``, ``is_paused``,
-``toggle_pause`` and ``health_stats`` -- and draws ``src/gui/web/status_log.js``
-in place of the Qt ``QTextEdit``. ``StatusLogPage`` carries the page's own
-bridge calls back to ``run_action``, and ``page_html`` inlines
-``status_log.css`` and every script, so the page fetches nothing.
+``CryptoNewsTickerReact`` answers the calls the exchange header already makes
+on ``CryptoNewsTicker`` -- ``start``, ``stop``, ``force_refresh`` and
+``current_headlines`` -- and draws ``src/gui/web/crypto_news_ticker.js`` in
+place of the Qt ``QLabel``. ``TickerPage`` carries the page's own bridge calls
+back to ``run_action``, and ``page_html`` inlines ``crypto_news_ticker.css``
+and every script, so the page fetches nothing. ``CryptoNewsTickerModel`` reads
+a feed only through the ``fetcher`` handed to it, so a strip built with
+``fetcher=None`` answers every fetch with no story and opens no socket.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from .main_tabs import design_system_surface as token_surface
-from .main_tabs import status_log_surface as surface
-from .react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
+from src.gui.main_tabs import crypto_news_ticker_surface as surface
+from src.gui.main_tabs import design_system_surface as token_surface
+from src.gui.react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage
@@ -26,22 +28,22 @@ try:
 
     _HAS_WEBENGINE = True
 except ImportError:
-    # Without WebEngine, StatusLogReact is never defined and its import
-    # fails by name.
+    # Without WebEngine, CryptoNewsTickerReact is never defined and its
+    # import fails by name.
     _HAS_WEBENGINE = False
 
-logger = logging.getLogger("acervator.gui.react_status_log")
+logger = logging.getLogger("acervator.gui.react_crypto_news_ticker")
 
-ACCESSIBLE_NAME = "React Status Log"
+ACCESSIBLE_NAME = "React Crypto News Ticker"
 
-#: The element ``status_log.js`` draws the pane into.
-PANEL_ROOT_ID = "status-log-root"
+#: The element ``crypto_news_ticker.js`` draws the strip into.
+PANEL_ROOT_ID = "news-ticker-root"
 
 #: The renderer module the page draws.
-PANEL_MODULE = "status_log.js"
+PANEL_MODULE = "crypto_news_ticker.js"
 
 #: The style sheet the page carries.
-STYLE_ASSETS: tuple[str, ...] = ("status_log.css",)
+STYLE_ASSETS: tuple[str, ...] = ("crypto_news_ticker.css",)
 
 #: The scripts every page carries before the modules. Order is load order.
 BASE_SCRIPT_ASSETS: tuple[str, ...] = (
@@ -55,29 +57,29 @@ MODULE_GLOBALS: dict[str, str] = {
     "theme_engine.js": "acervatorThemes",
     "shared_widgets.js": "acervatorWidgets",
     "header_strip.js": "acervatorHeader",
-    PANEL_MODULE: "acervatorLog",
+    PANEL_MODULE: "acervatorTicker",
 }
 
 #: The setter each module publishes for the payload of its own method.
 METHOD_SETTERS: dict[str, str] = {
     token_surface.METHOD: "acervatorSetTokens",
-    surface.METHOD: "acervatorSetLog",
+    surface.METHOD: "acervatorSetTicker",
 }
 
 #: The console line the page writes a bridge call on.
-ACTION_PREFIX = "acervator-status-log:"
+ACTION_PREFIX = "acervator-news-ticker:"
 
 #: The JS expression naming every module whose global reached the page.
-LOADED_MODULES_JS = "window.acervatorStatusLogPage.modules().join(',')"
+LOADED_MODULES_JS = "window.acervatorTickerPage.modules().join(',')"
 
 #: The JS expression naming each style sheet the page holds and its rule count.
-LOADED_STYLES_JS = "JSON.stringify(window.acervatorStatusLogPage.styles())"
+LOADED_STYLES_JS = "JSON.stringify(window.acervatorTickerPage.styles())"
 
-#: The JS expression counting the line elements the pane really drew.
-DRAWN_LINES_JS = "JSON.stringify(window.acervatorStatusLogPage.lines())"
+#: The JS expression counting the headline elements the strip really drew.
+DRAWN_HEADLINES_JS = "JSON.stringify(window.acervatorTickerPage.headlines())"
 
 #: The JS statement that takes the bridge away, which stops every page timer.
-STOP_FEEDS_JS = "window.acervatorStatusLogPage.stop();"
+STOP_FEEDS_JS = "window.acervatorTickerPage.stop();"
 
 _STYLE_TAG = '<style data-asset="%(name)s">%(source)s</style>'
 
@@ -91,7 +93,7 @@ _HOST_SOURCE = """(function (global, doc) {
   var ROOT = %(root)s;
   var PREFIX = %(prefix)s;
   var ASSET = %(asset)s;
-  var LINE = %(line)s;
+  var HEADLINE = %(headline)s;
 
   global.ACERVATOR_MODULES = %(roster)s;
 
@@ -114,12 +116,12 @@ _HOST_SOURCE = """(function (global, doc) {
   }
 
   function draw() {
-    var api = global.acervatorLog;
+    var api = global.acervatorTicker;
     var node = doc.getElementById(ROOT);
-    if (!api || typeof api.renderLog !== "function" || node === null) {
+    if (!api || typeof api.renderTicker !== "function" || node === null) {
       return false;
     }
-    api.renderLog(node, owns(MODELS, METHOD) ? MODELS[METHOD] : null);
+    api.renderTicker(node, owns(MODELS, METHOD) ? MODELS[METHOD] : null);
     return true;
   }
 
@@ -144,8 +146,8 @@ _HOST_SOURCE = """(function (global, doc) {
     return found;
   }
 
-  function lines() {
-    return doc.querySelectorAll("#" + ROOT + " " + LINE).length;
+  function headlines() {
+    return doc.querySelectorAll("#" + ROOT + " " + HEADLINE).length;
   }
 
   function stop() {
@@ -162,10 +164,10 @@ _HOST_SOURCE = """(function (global, doc) {
     }
   };
 
-  global.acervatorStatusLogPage = {
+  global.acervatorTickerPage = {
     modules: modules,
     styles: styles,
-    lines: lines,
+    headlines: headlines,
     stop: stop,
     hold: function (bag) {
       Object.keys(bag).forEach(function (name) {
@@ -177,15 +179,32 @@ _HOST_SOURCE = """(function (global, doc) {
   };
 
   seat();
-  global.acervatorStatusLogPageDrawn = draw();
+  global.acervatorTickerPageDrawn = draw();
 })(window, document);"""
+
+
+def news_fetcher() -> Optional[Callable[[], list]]:
+    """The reader the Qt strip fetches its ten feeds with, or None when absent.
+
+    ``fetch_all`` takes the transport its worker reads a feed body with, and a
+    strip answers with no story without one.
+    """
+    import time
+    from functools import partial
+
+    try:
+        from src.core.safe_url import SafeRequest, safe_urlopen
+    except ImportError as exc:
+        logger.debug("news feed reader not imported: %s", exc)
+        return None
+    return partial(surface.fetch_all, SafeRequest, safe_urlopen, clock=time.monotonic)
 
 
 def roster() -> tuple[str, ...]:
     """Every module the page carries, in load order.
 
-    ``STYLE_SOURCE_ASSETS`` leads: ``status_log.js`` names a token through
-    ``shared_widgets.variableFor`` before it paints a line.
+    ``STYLE_SOURCE_ASSETS`` leads: ``crypto_news_ticker.js`` parses the strip's
+    Qt style sheet with ``header_strip.styleOf``.
     """
     return STYLE_SOURCE_ASSETS + (PANEL_MODULE,)
 
@@ -204,7 +223,7 @@ def method_setters() -> list:
 
 
 def host_script(built: dict) -> str:
-    """The page's own glue: the models, the roster and the one pane to draw."""
+    """The page's own glue: the models, the roster and the one strip to draw."""
     return _HOST_SOURCE % {
         "models": json.dumps(built, ensure_ascii=True),
         "setters": json.dumps(method_setters(), ensure_ascii=True),
@@ -213,7 +232,7 @@ def host_script(built: dict) -> str:
         "root": json.dumps(PANEL_ROOT_ID, ensure_ascii=True),
         "prefix": json.dumps(ACTION_PREFIX, ensure_ascii=True),
         "asset": json.dumps("data-asset", ensure_ascii=True),
-        "line": json.dumps('[data-part="line"]', ensure_ascii=True),
+        "headline": json.dumps('[data-part="headline"]', ensure_ascii=True),
         "roster": json.dumps(list(roster()), ensure_ascii=True),
     }
 
@@ -241,7 +260,7 @@ def page_body() -> str:
 
 
 def panel_html(built: dict, theme: object = None) -> str:
-    """The whole Trading Gate Activity page as one string, with no network fetch."""
+    """The whole news strip page as one string, with no network fetch."""
     return page_html((), (), page_body(), theme, (host_script(built),))
 
 
@@ -252,25 +271,13 @@ def push_script(built: dict) -> str:
     JSON string and are JavaScript line terminators.
     """
     body = json.dumps(built, ensure_ascii=True)
-    return "window.acervatorStatusLogPage.hold(" + body + ");"
-
-
-def pane_payload(model: surface.StatusLogModel) -> dict:
-    """The pane's whole document, and every other field ``build_view_model`` gives.
-
-    ``build_view_model`` drains ``take_painted``, so its ``document`` carries
-    only the lines that one call painted; ``lines`` is every line the pane holds
-    under ``max_blocks``, which is what ``document_blocks`` counts.
-    """
-    payload = surface.build_view_model(model)
-    payload["document"] = {"lines": list(model.lines)}
-    return payload
+    return "window.acervatorTickerPage.hold(" + body + ");"
 
 
 if _HAS_WEBENGINE:
 
-    class StatusLogPage(QWebEnginePage):
-        """Routes the page's ``acervator-status-log:`` console lines to its owner."""
+    class TickerPage(QWebEnginePage):
+        """Routes the page's ``acervator-news-ticker:`` console lines to its owner."""
 
         def __init__(self, owner) -> None:
             """Hold ``owner`` as the widget that answers the page."""
@@ -283,25 +290,31 @@ if _HAS_WEBENGINE:
             if message.startswith(ACTION_PREFIX):
                 self._owner.run_action(message[len(ACTION_PREFIX) :])
 
-    class StatusLogReact(QWidget):
-        """The Trading Gate Activity pane, drawn by ``status_log.js``.
+    class CryptoNewsTickerReact(QWidget):
+        """The exchange header's news strip, drawn by ``crypto_news_ticker.js``.
 
-        ``build_panel`` loads the page once on the first show, and ``log``,
-        ``force_log``, ``pause``, ``resume`` and ``health_stats`` answer the
-        calls ``MainWindow`` and ``TradingTabMixin`` already make on
-        ``StatusLog``.
+        ``build_panel`` loads the page once on the first show; ``start``,
+        ``stop``, ``force_refresh`` and ``current_headlines`` answer
+        ``ExchangeTab``, and ``fetcher`` is the reader
+        ``CryptoNewsTickerModel`` runs.
         """
 
         def __init__(
             self,
             parent: Optional[QWidget] = None,
             theme: object = None,
+            headlines: Optional[list] = None,
+            fetcher: Optional[Callable[[], list]] = None,
         ) -> None:
-            """Build the pane's own log model and the layout its view sits in."""
+            """Build the strip's own model and seat the stories handed to it."""
             super().__init__(parent)
             self.setAccessibleName(ACCESSIBLE_NAME)
             self._theme = theme
-            self._log = surface.StatusLogModel()
+            self._strip = surface.CryptoNewsTickerModel(fetcher=fetcher)
+            if headlines:
+                self._strip.on_headlines(
+                    [surface.headline_from(row) for row in headlines]
+                )
             self._models: dict = {}
             self._page_ready = False
             self._stopped = False
@@ -310,51 +323,38 @@ if _HAS_WEBENGINE:
             self._layout.setContentsMargins(0, 0, 0, 0)
             self._layout.setSpacing(0)
 
-        def log(
-            self,
-            message: str,
-            level: str = surface.DEFAULT_LOG_LEVEL,
-            kind: Optional[str] = None,
-            lights: Optional[list] = None,
-        ) -> None:
-            """Paint one line, or hold it while the pane is paused."""
-            self._log.log(message, level, kind=kind, lights=lights)
+        def start(self) -> None:
+            """Fetch now and start the cycle and the refresh waits."""
+            self._strip.start()
+            self._run_fetch()
             self._publish()
 
-        def force_log(
-            self,
-            message: str,
-            level: str = surface.DEFAULT_FORCE_LEVEL,
-            kind: Optional[str] = None,
-            lights: Optional[list] = None,
-        ) -> None:
-            """Paint one line whether or not the pane is paused."""
-            self._log.force_log(message, level, kind=kind, lights=lights)
+        def stop(self) -> None:
+            """End both waits and the fetch, and take the bridge off the page."""
+            self._stopped = True
+            self._strip.stop()
+            if self._page_ready and self._web is not None:
+                self._web.page().runJavaScript(STOP_FEEDS_JS)
+
+        def force_refresh(self) -> None:
+            """Start a fetch now, unless one is already running."""
+            self._strip.force_refresh()
+            self._run_fetch()
             self._publish()
 
-        def is_paused(self) -> bool:
-            """True while ``pause`` is holding arriving lines back."""
-            return self._log.is_paused()
+        def _run_fetch(self) -> None:
+            """Run the strip's worker, and run none without a ``fetcher``.
 
-        def pause(self) -> None:
-            """Hold each arriving line until ``resume`` paints it."""
-            self._log.pause()
-            self._publish()
+            ``on_headlines`` writes ``NO_FEEDS_TEXT`` for an empty answer, so a
+            strip with no reader would report no feeds over the stories it holds.
+            """
+            if self._strip.fetcher is None:
+                return
+            surface.start_fetch(self._strip)
 
-        def resume(self) -> None:
-            """Paint every held line in arrival order, then the resume notice."""
-            self._log.resume()
-            self._publish()
-
-        def toggle_pause(self) -> bool:
-            """Flip the paused state and return what it became."""
-            became = self._log.toggle_pause()
-            self._publish()
-            return became
-
-        def health_stats(self) -> dict:
-            """The counters the Trading Gate Activity watchdog polls every 60 s."""
-            return self._log.health_stats()
+        def current_headlines(self) -> list:
+            """The stories the strip is cycling through."""
+            return self._strip.current_headlines()
 
         def run_action(self, payload: str) -> None:
             """Answer one bridge call the page made and push the new payload."""
@@ -363,18 +363,12 @@ if _HAS_WEBENGINE:
             try:
                 asked = json.loads(payload)
             except ValueError:
-                logger.warning("Status log page sent a bridge call that is not JSON")
+                logger.warning("News strip page sent a bridge call that is not JSON")
                 return
             method = str(asked.get("method") or "")
             params = asked.get("params")
             self._answer(method, params if isinstance(params, dict) else {})
             self._publish()
-
-        def stop_feeds(self) -> None:
-            """Take the bridge off the page, which stops every timer it runs."""
-            self._stopped = True
-            if self._page_ready and self._web is not None:
-                self._web.page().runJavaScript(STOP_FEEDS_JS)
 
         def models(self) -> dict:
             """A copy of the payloads the page was last built or pushed with."""
@@ -386,23 +380,23 @@ if _HAS_WEBENGINE:
             return self._page_ready
 
         def panel_view(self):
-            """The web view the pane draws in, or None before the first show."""
+            """The web view the strip draws in, or None before the first show."""
             return self._web
 
         def build_panel(self) -> None:
-            """Create the pane's web view and load its page, once."""
+            """Create the strip's web view and load its page, once."""
             if self._web is not None:
                 return
             self._models = self._build_models()
             self._web = QWebEngineView(self)
             self._web.setAccessibleName(ACCESSIBLE_NAME)
-            self._web.setPage(StatusLogPage(self))
+            self._web.setPage(TickerPage(self))
             self._web.loadFinished.connect(self._on_load_finished)
             self._web.setHtml(panel_html(self._models, self._theme))
             self._layout.addWidget(self._web, 1)
 
         def showEvent(self, event) -> None:  # noqa: N802
-            """Build the web view the first time the pane is shown."""
+            """Build the web view the first time the strip is shown."""
             super().showEvent(event)
             self.build_panel()
 
@@ -410,18 +404,27 @@ if _HAS_WEBENGINE:
             """The payload of every bridge method the page's modules ask for."""
             return {
                 token_surface.METHOD: token_surface.view_model({}),
-                surface.METHOD: pane_payload(self._log),
+                surface.METHOD: surface.build_view_model(self._strip),
             }
 
         def _answer(self, method: str, params: dict) -> None:
-            if method == surface.METHOD:
-                paused = params.get("paused")
-                surface.build_view_model(
-                    self._log,
-                    params.get("messages") or [],
-                    paused=None if paused is None else bool(paused),
-                    toggle=bool(params.get("toggle", False)),
+            if method != surface.METHOD:
+                return
+            rows = params.get("headlines")
+            if rows is not None:
+                self._strip.on_headlines([surface.headline_from(row) for row in rows])
+            if params.get("start", False):
+                self.start()
+            if params.get("hover") is not None:
+                self._strip.handle_event(
+                    surface.EVENT_ENTER if params["hover"] else surface.EVENT_LEAVE
                 )
+            for _step in range(int(params.get("advance", 0))):
+                self._strip.advance()
+            if params.get("click", False):
+                self._strip.handle_event(surface.EVENT_MOUSE_RELEASE)
+            if params.get("stop", False):
+                self.stop()
 
         def _publish(self) -> None:
             self._models = self._build_models()
@@ -431,6 +434,6 @@ if _HAS_WEBENGINE:
         def _on_load_finished(self, ok: bool) -> None:
             self._page_ready = bool(ok)
             if not ok:
-                logger.warning("The React status log page failed to load")
+                logger.warning("The React news strip page failed to load")
                 return
             self._publish()

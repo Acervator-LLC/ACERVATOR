@@ -2,7 +2,7 @@
 
 ``contrast_ratio`` carries the published relative-luminance formula and
 ``validate_contrast`` applies ``AA_FLOOR`` or ``AA_LARGE_FLOOR``.
-``src.design_system`` imports all four names back for ``contrast_self_test`` and
+``tools.design_system`` imports all four names back for ``contrast_self_test`` and
 for the manual build. ``src.gui.theme_engine`` measures a typed accent against
 the theme's own ground in ``accented``, and this module imports neither
 matplotlib nor Qt.

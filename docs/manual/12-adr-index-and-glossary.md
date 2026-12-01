@@ -131,8 +131,6 @@ class StateManager: ...     # src/core/state_manager.py
   `src/trading/indicators/landing_strip.py` reads them.
 - **Landing Strip** — a tightening detector, `detect_landing_strip_v2` in
   `src/trading/indicators/landing_strip.py`.
-- **Band travel** — the mean-reversion read, `MRInspector` in
-  `src/trading/mr_inspector.py`.
 - **Trade grade** — a letter per completed trade, from four scored axes in
   `src/trading/trade_grader.py`. The market regime is recorded beside them and
   never scored. See [10-live-trade-history.md](10-live-trade-history.md).

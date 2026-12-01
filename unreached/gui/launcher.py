@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from .main_tabs.launcher_surface import (
+from src.gui.main_tabs.launcher_surface import (
     CRYPTO_SUBTITLE,
     STOCKS_FEATURES,
     STOCKS_SUBTITLE,
