@@ -485,6 +485,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Order Book Stack Tranche grows by one more open order at its price, joined to
   it under `joined_orders`, and every reader of its order reads that one too
   (`src/trading/stack_math.py, in order_records`).
+  Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
+  Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,
+  and the shown figures check by hand
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection`).
+  Re-zero $ reads the distance the bot re-zeros at
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rezero_distance_pct`). The
+  Fold-Tranche Cycle Health box shows Wire Credits stored over distributed, and
+  every screen that shows the parked credit reads one function
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in parked_wire_usd`). Every
+  field sits centred, and both builds open the window wide enough for a whole
+  tranche row
+  (`src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

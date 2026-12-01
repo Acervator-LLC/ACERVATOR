@@ -546,64 +546,24 @@ class SimStackTranchesTabMixin:
             return w
 
         from ..main_tabs.stack_tranches_tab_surface import (
-            HEADER_TEXT,
+            HEADER_STYLE,
             PROJECTED_HEADER_TOOLTIP,
-            ROW_FORMAT,
-            stack_projected_cells,
+            stack_detail,
         )
 
-        detail_group = QGroupBox(f"Tranches ({len(tranches)})")
+        detail = stack_detail(self._bot, tranches, now_ts)
+        detail_group = QGroupBox(f"Tranches ({len(detail.rows)})")
         dg = QVBoxLayout(detail_group)
 
-        header = QLabel(HEADER_TEXT)
+        header = QLabel(detail.header)
         set_description(header, PROJECTED_HEADER_TOOLTIP)
-        header.setStyleSheet(
-            "font-family: monospace; font-weight: bold; "
-            f"color: {ds.TEXT_INFO_SOFT}; padding: 2px;"
-        )
+        header.setStyleSheet(HEADER_STYLE)
         dg.addWidget(header)
 
-        # A value `as_finite_float` refuses renders `no_value`,
-        # padded to the width its valid rendering occupies.
-        no_value = "—"
-        for t, projected in zip(tranches, stack_projected_cells(self._bot, tranches)):
-            _idx = _as_finite_float(t.get("index", 0))
-            idx_str = f"{int(_idx):>2}" if _idx is not None else f"{no_value:>2}"
-            _price = _as_finite_float(t.get("price", 0))
-            price_str = f"${_price:>10.8f}" if _price is not None else f"{no_value:>11}"
-            _size = _as_finite_float(t.get("size", 0))
-            size_str = f"{_size:>10.6f}" if _size is not None else f"{no_value:>10}"
-            status = str(t.get("status", "unknown"))
-            mode = "VISIBLE" if t.get("visible") else "INVISIBLE"
-            # A stored 0.0 fill price is falsy here and renders `no_value`.
-            fill = t.get("fill_price")
-            _fill = _as_finite_float(fill) if fill else None
-            fill_str = f"${_fill:.8f}" if _fill is not None else no_value
-            ots = _as_finite_float(t.get("opened_ts"))
-            age_str = (
-                self._format_age(now_ts - ots) if ots is not None and ots > 0 else "—"
-            )
-            row = QLabel(
-                ROW_FORMAT.format(
-                    index=idx_str,
-                    price=price_str,
-                    size=size_str,
-                    mode=mode,
-                    status=status,
-                    fill=fill_str,
-                    age=age_str,
-                    projected=projected[0],
-                )
-            )
-            set_description(row, projected[1])
-            row.setStyleSheet(
-                "font-family: monospace; padding: 1px;"
-                + (
-                    f" color: {ds.SUCCESS};"
-                    if status == "filled"
-                    else f" color: {ds.ERROR};" if status == "cancelled" else ""
-                )
-            )
+        for text, tooltip, style in zip(detail.rows, detail.tooltips, detail.styles):
+            row = QLabel(text)
+            set_description(row, tooltip)
+            row.setStyleSheet(style)
             dg.addWidget(row)
 
         layout.addWidget(detail_group)

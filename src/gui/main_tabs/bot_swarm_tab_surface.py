@@ -660,7 +660,9 @@ class BotSwarmTabModel:
                 + (NET_POSITIVE_COLOUR if net_flow >= 0 else NET_NEGATIVE_COLOUR),
             )
 
-        pending_usd = as_finite_float(getattr(self.bot, WIRE_CREDITS_ATTRIBUTE, 0))
+        from .fold_tranches_tab_surface import parked_wire_usd
+
+        pending_usd = parked_wire_usd(self.bot)
         self._add_summary(
             PENDING_ROW_LABEL,
             NO_VALUE if pending_usd is None else MONEY_FORMAT.format(value=pending_usd),
