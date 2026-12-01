@@ -412,6 +412,13 @@ def cycle_spans(fills: list[tuple[float, str, object]]) -> tuple[tuple[int, int]
     )
 
 
+def cycle_start_s(fills: list[tuple[float, str, object]]) -> Optional[float]:
+    """The unix seconds of the first order of the cycle in progress in ``zigzag_points`` of ``fills``, else None."""
+    points = zigzag_points(fills)
+    begun = len(points) % POINTS_PER_CYCLE
+    return points[-begun][0] if begun else None
+
+
 def ccxt_fills(raw_trades: list[dict]) -> list[tuple[float, str, tuple]]:
     """Each ccxt trade of ``raw_trades`` as (unix seconds, side, order key), keyed by its ``order``, else its ``id``."""
     fills: list[tuple[float, str, tuple]] = []
@@ -434,20 +441,11 @@ def ccxt_fills(raw_trades: list[dict]) -> list[tuple[float, str, tuple]]:
     return fills
 
 
-def cycle_figures(
-    spans: list[tuple[int, int]], day_start_s: float
-) -> tuple[int, int, Optional[float]]:
-    """The ``spans`` closed at or after ``day_start_s``, every span, and their mean seconds, None with none."""
+def cycle_figures(spans: list[tuple[int, int]], day_start_s: float) -> tuple[int, int]:
+    """How many ``spans`` closed at or after ``day_start_s``, and how many ``spans`` there are."""
     start_ms = float(day_start_s) * MS_PER_S
     today = len([closed_ms for closed_ms, _span_ms in spans if closed_ms >= start_ms])
-    total = len(spans)
-    if not total:
-        return today, total, None
-    return (
-        today,
-        total,
-        sum(span_ms for _closed_ms, span_ms in spans) / total / MS_PER_S,
-    )
+    return today, len(spans)
 
 
 class TradeHistorian:

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, SettledFill
-from ...core.trade_historian import cycle_spans
+from ...core.trade_historian import cycle_spans, cycle_start_s
 from ...exchange.base import OrderSide, Trade, order_turn, read_turn
 from ...exchange.idempotency import get_idempotency_layer
 from ..bot_container import FILL_DUST_UNITS
@@ -120,6 +120,9 @@ class ReconciliationEngineMixin:
 
     # ``trade_historian.cycle_spans`` of ``_cycle_fills``, counted again at each walk and each booked piece.
     _cycle_spans: tuple = ()
+
+    # ``trade_historian.cycle_start_s`` of ``_cycle_fills``, counted again with ``_cycle_spans``.
+    _cycle_start_s: Optional[float] = None
 
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
@@ -1294,6 +1297,10 @@ class ReconciliationEngineMixin:
         """``_cycle_spans``: each cycle's completing ``timestamp_ms`` and the milliseconds from its first order to that one."""
         return self._cycle_spans
 
+    def cycle_start_s(self) -> Optional[float]:
+        """``_cycle_start_s``: the unix seconds of the first order of the cycle in progress, None with none."""
+        return self._cycle_start_s
+
     def realised_since(self, start_s: float) -> Optional[float]:
         """Realised profit of the sells at or after ``start_s``, matched first in first out over ``_fill_history``.
 
@@ -1313,9 +1320,11 @@ class ReconciliationEngineMixin:
         return gained if math.isfinite(gained) else None
 
     def _count_cycle_fills(self, fills: Any) -> None:
-        """Hold ``fills`` as ``_cycle_fills`` and count them into ``_cycle_spans`` through ``trade_historian.cycle_spans``."""
+        """Hold ``fills`` as ``_cycle_fills`` and count them into ``_cycle_spans`` and ``_cycle_start_s``."""
         self._cycle_fills = tuple(fills)
-        self._cycle_spans = cycle_spans(list(self._cycle_fills))
+        held = list(self._cycle_fills)
+        self._cycle_spans = cycle_spans(held)
+        self._cycle_start_s = cycle_start_s(held)
 
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
         """Tally the part of ``fill`` ``_ytd_tally`` lacks, write that tally's trade

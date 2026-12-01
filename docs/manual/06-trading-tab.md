@@ -648,6 +648,14 @@ Every press on this page runs the same handler on both builds. The React page se
 | API load pill | Names the busiest exchange, its calls per minute, its busy share, its answer time and any refused calls. Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute. Reads each call the exchange's worker ran in the last 60 seconds, a call still running included. The busy share is the time those calls held the worker, and the answer time is the slowest answer among them. A venue with no such worker is read from the API log. While the shared reads come less often than each 2.5 seconds, the pill adds "waits" and the seconds from one shared read to the next. `src/exchange/api_load_monitor.py, in APILoadMonitor.sample` |
 | AI state label | Shows AI: OFF, READY or NO PACKAGE, then AUTH or UNAUTH once feedback arrives. Reads the `ai_monitor` settings and `ai.feedback` events. `src/gui/main_window.py, in MainWindow._on_ai_feedback` |
 
+**The words "Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute" in the API load pill row above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour moves along the one gradient every bar takes, from green with no load, through yellow and orange, to red. It reaches red at the share where new phantom sets are refused, which its mouse-over names, and it stays red above that share (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
 ### The calls behind the API load pill
 
 Each call the pill counts feeds one figure or one decision. A call runs only as often
@@ -713,7 +721,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER and CYCLE TIME repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -733,7 +741,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | OUTSIDE | Running Scrumming bots whose MOTD + BBEx is unmet, whose price is in Zone Approach, or whose newest read has no phase, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
 | CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Hours, minutes and seconds since the first order of the selected bot's cycle in progress: the bot the bot list highlights and the TA-IVP's Bot selector shows. It counts up each second, as TRADING TIMER does. A dash with no bot selected, while the selected bot holds no fill, from the order that completes its cycle until its next point opens, and with Sim or Paper in front. `src/core/trade_historian.py, in cycle_start_s` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -853,7 +861,7 @@ floors = max(
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -925,7 +933,7 @@ if fresh.phase == PHASE_TRAVEL:
 return ZoneCount(ZONE_OUTSIDE, "", fresh.phase, read, fresh)
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME counts up each second from the first order of the selected bot's cycle in progress. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -966,6 +974,28 @@ return tuple(
 )
 ```
 
+A cycle in progress is the one or two points after a bot's last completed cycle, and CYCLE TIME counts from the first order of the first of them. Each bot keeps that start beside its cycle count, counted again at each walk and each verified fill. The fleet figures carry each bot's start, and no average of cycle times appears on the header.
+
+`src/core/trade_historian.py, in cycle_start_s`
+
+```python
+points = zigzag_points(fills)
+begun = len(points) % POINTS_PER_CYCLE
+return points[-begun][0] if begun else None
+```
+
+CYCLE TIME reads one bot: the one the TA-IVP's Bot selector shows and every bot list highlights. The window draws it each second and at each change of selection, and the strip's page, `header_strip.js`, asks for the same figure each second. After a bot is created, each venue's bot list takes its row and highlights it, so the bot list, the TA-IVP and CYCLE TIME name one bot.
+
+`src/gui/main_window.py, in MainWindow._draw_cycle_clock`
+
+```python
+link = getattr(self, "_bot_list_link", None)
+text = header_strip_surface.cycle_clock_text(
+    getattr(self, "_strip_stats", None), "" if link is None else link.bot_id
+)
+line.set_value(text)
+```
+
 The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
 
 `src/core/trade_historian.py, in HistoryAnalysis.summary`
@@ -995,6 +1025,8 @@ Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 a
 Read again with AMMO TOTAL, in both builds at 1536 by 937 at 125 percent, at 1440 by 900, which the header holds at 1452 pixels wide, and at 1452 pixels wide, the narrowest window, over twelve fleets with Live in front and two with Paper and Sim in front, with the privacy mask off and on. Each AMMO caption's top sits level with SCRUMMED, FOLDED or ACCUMULATED, 0 pixels apart, where BUYERS and SELLERS sat one row, 20.5 to 21 pixels, below them before. AMMO TOTAL equals BUYERS plus SELLERS as drawn on every fleet, and draws green, red or plain text by the side that holds more bots. No other caption or figure of either panel moves, and the narrowest window stays 1452 pixels. The AMMO TOTAL caption needs 67 pixels in Qt and 64 on the page in Segoe UI, 77 in DejaVu Sans Bold and 80 in DejaVu Serif Bold, in a column 90 pixels wide.
 
 With Paper or Sim in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+
+Read again with CYCLE TIME counting, in both builds, over nine fleets: a bot one point into its cycle, one two points in, one whose cycle has just completed, no bot selected, a bot with no fill, a change of selection, fills that complete a cycle and open the next, and Sim and Paper in front. Each of the 232 figures drawn reads the whole seconds from the selected bot's start to the moment it is drawn, and each start is the first order of that bot's cycle in progress. Two readings three ticks apart read 3 seconds apart. A change of selection moves the figure at once, and the other cases draw a dash. The bot list, the TA-IVP and CYCLE TIME name one bot after each press, each arrow or dropdown move and the creation of a bot, and the strip's page reads the window's figure at each move. No venue call and no bot figure differs from the build before, and the header row's slots read the same in DejaVu Sans at 1600 by 700 and 900 by 700.
 
 ### The asset class group
 
@@ -1535,6 +1567,47 @@ Now: inside the zone, the words add what the read did, in short words: waiting, 
 PHASE_MOTD: str = "MOTD + BBEx"
 PHASE_APPROACH: str = "Zone Approach"
 PHASE_TRAVEL: str = "Zone Travel"
+```
+
+**The words "larger than the header's other text at 10 pixels" in the Title row, "Its words draw at 10 pixels" in the Bot selector row, and "Where the part is too narrow, the bar and its figure move under the words" in the Timing row above are overtaken.** They are not edited and not removed.
+
+Now: the header's three parts each fill a third of its width. Every header text draws in the colour of the Bot selector's arrows. All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit. The title keeps 12 pixels. A selector entry still too wide at 9 pixels wraps onto a second line (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+
+```python
+def header_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+**The words "gives each phase its own bar" and "A figure of three digits draws one pixel smaller" above, and the Colour column of the phase table, are overtaken.** They are not edited and not removed.
+
+Now: the Timing row shows the phase's name, one bar and the percent, on one line. The bar is the bar of the phase the name gives, and it takes the width its third leaves. It fills exactly the percent the figure prints, so 13% fills 13% of the bar. A phase not yet reached reads at most 99%, and its bar stops there. The bar's colour is the gradient's at that percent, red at 0% and green at 100%. What the read did, such as held by Minimum Opposing Trade Distance, moves to the mouse-over (`src/gui/main_tabs/indicator_panel_surface.py, in timing_share`).
+
+```python
+def timing_share(bar: dict) -> Optional[float]:
+    if bar.get("reached") is True:
+        return gradient.FULL_SHARE
+    read = gradient.bar_reading(gradient.TIMING_BAR, bar.get("share"))
+    if not read.readable:
+        return None
+    percent = min(TIMING_UNREACHED_CEILING, gradient.whole(read.share * PERCENT_SCALE))
+    return percent / PERCENT_SCALE
+```
+
+Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar and the Conf cell's block bar fill the confidence and read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+number = as_finite_float(value)
+low = as_finite_float(lowest)
+high = as_finite_float(highest)
+if number is None or low is None or high is None or high == low:
+    return BarReading(
+        EMPTY_SHARE, rgb_of(UNREADABLE_COLOR), UNREADABLE_COLOR, False
+    )
+share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
+rgb = gradient_rgb(color_position(bar, share, direction))
+return BarReading(share, rgb, color_of(rgb), True)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)

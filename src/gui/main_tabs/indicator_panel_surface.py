@@ -83,6 +83,7 @@ ZONE_GATE_WORDS = {
     ),
 }
 
+from .. import bar_gradient as gradient
 from .. import design_system as ds
 from ..descriptions import INDICATOR_PANEL_DESCRIPTIONS, fitted
 from . import privacy_dot_surface
@@ -90,6 +91,98 @@ from .native_chart_surface import (
     ARROW_GLYPH_FAMILY,
     CONTROL_HEIGHT_PX,
 )
+
+#: Net and Comp read as a share of their span, from minus one span to one span.
+SPAN_LOWEST = -1.0
+SPAN_HIGHEST = 1.0
+
+
+def indicator_reading(signal: Any) -> gradient.BarReading:
+    """``INDICATOR_BAR``'s reading of one vote: its ``confidence``, its colour signed by its ``direction``."""
+    reading = signal if isinstance(signal, dict) else {}
+    return gradient.bar_reading(
+        gradient.INDICATOR_BAR,
+        reading.get("confidence"),
+        direction=reading.get("direction"),
+    )
+
+
+def span_value(value: Any, span: Optional[float]) -> Optional[float]:
+    """``value`` over ``span``: 0 for a zero ``value``, None while ``value`` or a needed ``span`` is unreadable."""
+    read = as_finite_float(value)
+    if read is None:
+        return None
+    if read == 0.0:
+        return 0.0
+    if span is None or span <= 0.0:
+        return None
+    return read / span
+
+
+def vote_span(tf_data: Any) -> Optional[float]:
+    """The weight that voted on one row, its ``net_score`` over its ``confidence``; None without a positive ``confidence``."""
+    entry = tf_data if isinstance(tf_data, dict) else {}
+    net = as_finite_float(entry.get("net_score"))
+    conf = as_finite_float(entry.get("confidence"))
+    if net is None or conf is None or conf <= 0.0:
+        return None
+    return abs(net) / conf
+
+
+def comp_span(multi_tf_summary: Any) -> Optional[float]:
+    """The largest ``vote_span`` among the rows of ``multi_tf_summary``, the rows ``composite_net`` averages."""
+    rows = multi_tf_summary.values() if isinstance(multi_tf_summary, dict) else []
+    spans = [span for span in (vote_span(row) for row in rows) if span is not None]
+    return max(spans) if spans else None
+
+
+def net_reading(tf_data: Any) -> gradient.BarReading:
+    """``NET_PILLAR``'s reading: ``net_score`` over minus to plus its ``vote_span``, half full at zero."""
+    entry = tf_data if isinstance(tf_data, dict) else {}
+    return gradient.bar_reading(
+        gradient.NET_PILLAR,
+        span_value(entry.get("net_score"), vote_span(entry)),
+        SPAN_LOWEST,
+        SPAN_HIGHEST,
+    )
+
+
+def comp_reading(tf_data: Any, multi_tf_summary: Any) -> gradient.BarReading:
+    """``COMP_PILLAR``'s reading: ``composite_net`` over minus to plus the ``comp_span`` of ``multi_tf_summary``."""
+    entry = tf_data if isinstance(tf_data, dict) else {}
+    return gradient.bar_reading(
+        gradient.COMP_PILLAR,
+        span_value(entry.get("composite_net"), comp_span(multi_tf_summary)),
+        SPAN_LOWEST,
+        SPAN_HIGHEST,
+    )
+
+
+def conf_reading(tf_data: Any) -> gradient.BarReading:
+    """``CONF_PILLAR``'s reading: ``confidence``, its colour signed by the row's ``direction``."""
+    entry = tf_data if isinstance(tf_data, dict) else {}
+    return gradient.bar_reading(
+        gradient.CONF_PILLAR,
+        entry.get("confidence"),
+        direction=entry.get("direction"),
+    )
+
+
+def timing_share(bar: dict) -> Optional[float]:
+    """``bar``'s share at its printed whole percent: 1 once ``reached``, else at most ``TIMING_UNREACHED_CEILING`` percent; None while unreadable."""
+    if bar.get("reached") is True:
+        return gradient.FULL_SHARE
+    read = gradient.bar_reading(gradient.TIMING_BAR, bar.get("share"))
+    if not read.readable:
+        return None
+    percent = min(TIMING_UNREACHED_CEILING, gradient.whole(read.share * PERCENT_SCALE))
+    return percent / PERCENT_SCALE
+
+
+def timing_bar_reading(bar: dict) -> gradient.BarReading:
+    """``TIMING_BAR``'s reading of one phase bar at its ``timing_share``."""
+    return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
+
 
 METHOD = "indicator_panel.state"
 
@@ -108,7 +201,9 @@ TITLE_TEXT = "TA-IVP"
 TITLE_FONT_PX = 12
 #: The page's title line box in pixels, equal to the 11-pixel title's line box.
 TITLE_LINE_PX = 15.390625
-TITLE_STYLE_SHEET = f"font-size: {TITLE_FONT_PX}px;"
+#: The colour every header text draws in, the colour the enabled arrows draw their glyphs in.
+HEADER_TEXT_COLOR = ds.PRIMARY
+TITLE_STYLE_SHEET = f"font-size: {TITLE_FONT_PX}px; color: {HEADER_TEXT_COLOR};"
 BARS_ACCESSIBLE_NAME = "Indicator Confidence Bar Graph"
 STALENESS_ACCESSIBLE_NAME = "TA Staleness Banner"
 RATE_STRIP_ACCESSIBLE_NAME = "Currency Rate Strip"
@@ -148,10 +243,14 @@ SELECTOR_SIDE_PADDING_PX = 6
 SELECTOR_DROP_WIDTH_PX = 16
 SELECTOR_STYLE_SHEET = (
     f"QComboBox {{ padding-left: {SELECTOR_SIDE_PADDING_PX}px; "
-    f"padding-right: {SELECTOR_SIDE_PADDING_PX}px; }}"
+    f"padding-right: {SELECTOR_SIDE_PADDING_PX}px; color: {HEADER_TEXT_COLOR}; }}"
     f"QComboBox::drop-down {{ width: {SELECTOR_DROP_WIDTH_PX}px; }}"
 )
-BOT_LABEL_STYLE_SHEET = f"font-size: {HEADER_TEXT_FONT_PX}px;"
+#: The style a header text other than the title takes: ``HEADER_TEXT_COLOR`` at the header's one size.
+HEADER_TEXT_STYLE_FORMAT = "color: {color}; font-size: {size_px}px;"
+BOT_LABEL_STYLE_SHEET = HEADER_TEXT_STYLE_FORMAT.format(
+    color=HEADER_TEXT_COLOR, size_px=HEADER_TEXT_FONT_PX
+)
 BOT_LABEL_TEXT = "Bot:"
 
 HEADER = {
@@ -163,6 +262,7 @@ HEADER = {
     "part_spacing_px": CONTAINER["spacing_px"],
     "bot_label_text": BOT_LABEL_TEXT,
     "text_font_px": HEADER_TEXT_FONT_PX,
+    "text_color": HEADER_TEXT_COLOR,
     "title_font_px": TITLE_FONT_PX,
     "title_line_px": TITLE_LINE_PX,
     "selector_text_alignment": SELECTOR_TEXT_ALIGNMENT,
@@ -188,7 +288,7 @@ STEP_BACK = -1
 STEP_ON = 1
 
 ARROW_STYLE_SHEET = (
-    f"QPushButton {{ background: {ds.SURFACE_CONTROL}; color: {ds.PRIMARY}; "
+    f"QPushButton {{ background: {ds.SURFACE_CONTROL}; color: {HEADER_TEXT_COLOR}; "
     f"border: 1px solid {ds.GLOW_PRIMARY_EDGE}; "
     f"border-radius: {ds.RADIUS_XS}px; "
     f"font-family: {ARROW_GLYPH_FAMILY}; font-size: {ARROW_GLYPH_PX}px; "
@@ -222,6 +322,20 @@ def arrows_payload() -> dict:
     }
 
 
+def header_text_px(width_at: Any, room_px: float) -> int:
+    """The size every header text but the title draws at: ``fitted_font_px`` of the selector's widest pair in ``room_px``."""
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+
+
+def header_payload() -> dict:
+    """``HEADER`` with ``text_floor_px``, the least size ``header_text_px`` steps down to."""
+    from .bot_status_table_surface import CELL_MIN_FONT_PX
+
+    return dict(HEADER, text_floor_px=CELL_MIN_FONT_PX)
+
+
 TIMING_KIND = "ZoneTimingRow"
 TIMING_ACCESSIBLE_NAME = "TA-IVP Timing Row"
 TIMING_TITLE_TEXT = "Timing"
@@ -230,12 +344,10 @@ TIMING_NO_READING_STATE = "no reading"
 TIMING_NO_READING_TEXT = "no reading yet"
 TIMING_FONT_PX = HEADER_TEXT_FONT_PX
 TIMING_SPACING_PX = 4
-#: One phase bar's width, and the gap between two phase bars.
+#: The phase bar's least width, where its part leaves it no more, and the gap beside it.
 TIMING_BAR_WIDTH_PX = 12
 TIMING_BAR_GAP_PX = 1
 TIMING_BAR_HEIGHT_PX = 8
-#: The digits a phase figure draws at ``TIMING_FONT_PX``; each digit past them draws one pixel smaller.
-TIMING_FIGURE_DIGITS = 2
 TIMING_PERCENT_FORMAT = "{percent}%"
 #: The most percent a phase reads before it is reached, so only a reached phase reads 100%.
 TIMING_UNREACHED_CEILING = 99
@@ -379,56 +491,45 @@ def timing_reading(
 
 
 def timing_percent(bar: dict) -> int:
-    """``bar``'s share as a whole percent: 100 once ``reached``, else floored and at most ``TIMING_UNREACHED_CEILING``."""
-    if bar.get("reached") is True:
-        return int(PERCENT_SCALE)
-    share = as_finite_float(bar.get("share"))
-    held = REFUSED_READING if share is None else _clamped(share)
-    return min(TIMING_UNREACHED_CEILING, int(held * PERCENT_SCALE))
+    """``bar``'s ``timing_bar_reading`` share as a whole percent, 0 while unreadable."""
+    return gradient.whole(timing_bar_reading(bar).share * PERCENT_SCALE)
 
 
-def timing_bar_color(name: str, reached: bool, state: str) -> str:
-    """One phase bar's colour: MOTD + BBEx red until ``reached`` and green after, Zone Approach grey, Zone Travel by ``state``."""
-    if name == phases.PHASE_MOTD:
-        return BULLISH_TEXT_COLOR if reached else BEARISH_TEXT_COLOR
-    if name == phases.PHASE_APPROACH:
-        return NEUTRAL_TEXT_COLOR
-    return {
-        zone.ZONE_WAITING: WARNING_TEXT_COLOR,
-        zone.ZONE_TRADE_NOW: BULLISH_TEXT_COLOR,
-        zone.ZONE_LATE_TURN: BULLISH_TEXT_COLOR,
-        zone.ZONE_HELD: BEARISH_TEXT_COLOR,
-    }.get(state, NEUTRAL_TEXT_COLOR)
-
-
-def timing_bars(phase: dict, state: str) -> list:
-    """Each bar ``phase`` shows: its name, its percent, whether it is reached, its fill and its colour."""
-    shown: list = []
+def timing_bars(phase: dict) -> list:
+    """The bar of the phase ``phase`` names, with its percent, fill and ``timing_bar_reading`` colour; empty outside a phase."""
+    name = str(phase.get("phase", EMPTY_TEXT))
     for bar in phase.get("bars") or []:
         read = phases.state_figures(bar)
-        name = str(read.get("phase", EMPTY_TEXT))
+        if str(read.get("phase", EMPTY_TEXT)) != name:
+            continue
+        reading = timing_bar_reading(read)
         percent = timing_percent(read)
-        reached = read.get("reached") is True
-        shown.append(
+        return [
             {
                 "phase": name,
                 "percent": percent,
-                "reached": reached,
-                "fill_px": int(round(percent / PERCENT_SCALE * TIMING_BAR_WIDTH_PX)),
+                "reached": read.get("reached") is True,
+                "share": reading.share,
+                "fill_px": gradient.fill_px(reading.share, TIMING_BAR_WIDTH_PX),
                 "fill_percent": percent,
-                "color": timing_bar_color(name, reached, state),
+                "color": reading.color,
                 "accessible_name": TIMING_BAR_SUMMARY_FORMAT.format(
                     phase=name, percent=percent
                 ),
             }
+        ]
+    return []
+
+
+def timing_summary(phase: dict) -> str:
+    """Each phase bar ``phase`` holds as ``TIMING_BAR_SUMMARY_FORMAT``, joined by ``TIMING_BAR_SUMMARY_JOIN``."""
+    reads = [phases.state_figures(bar) for bar in phase.get("bars") or []]
+    return TIMING_BAR_SUMMARY_JOIN.join(
+        TIMING_BAR_SUMMARY_FORMAT.format(
+            phase=str(read.get("phase", EMPTY_TEXT)), percent=timing_percent(read)
         )
-    return shown
-
-
-def timing_figure_font_px(figure_text: str) -> int:
-    """The pixel size ``figure_text`` draws at: ``TIMING_FONT_PX``, less one for each digit past ``TIMING_FIGURE_DIGITS``."""
-    digits = sum(1 for one in figure_text if one.isdigit())
-    return TIMING_FONT_PX - max(0, digits - TIMING_FIGURE_DIGITS)
+        for read in reads
+    )
 
 
 def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
@@ -450,8 +551,8 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
     }
     hold = str(held.get("hold", EMPTY_TEXT))
     words, full = timing_words(held)
-    bars = timing_bars(phase, state)
-    current = next((bar for bar in bars if bar["phase"] == name), None)
+    bars = timing_bars(phase)
+    current = bars[0] if bars else None
     figure_text = EMPTY_TEXT
     said = TIMING_FORMAT.format(title=TIMING_TITLE_TEXT, words=full)
     if not held:
@@ -460,8 +561,7 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
         tooltip = fitted(said, " " + TIMING_OUTSIDE_TOOLTIP)
     else:
         figure_text = TIMING_PERCENT_FORMAT.format(percent=current["percent"])
-        summary = TIMING_BAR_SUMMARY_JOIN.join(bar["accessible_name"] for bar in bars)
-        details = [" " + summary + TIMING_SUMMARY_END]
+        details = [" " + timing_summary(phase) + TIMING_SUMMARY_END]
         if state in TIMING_STATE_FORMATS:
             details.append(
                 " "
@@ -480,10 +580,10 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
         "side": str(phase.get("side") or held.get("side", EMPTY_TEXT)),
         "hold": hold,
         "phase": name,
-        "text": words,
+        "text": TIMING_PHASE_WORDS[name][0] if current is not None else words,
         "full_text": full,
         "figure_text": figure_text,
-        "figure_font_px": timing_figure_font_px(figure_text),
+        "figure_font_px": TIMING_FONT_PX,
         "tooltip": tooltip,
         "bars": bars,
         "figures": figures,
@@ -492,7 +592,7 @@ def timing_payload(reading: Any, selected_bot_id: Any) -> dict:
         "bar_width_px": TIMING_BAR_WIDTH_PX,
         "bar_gap_px": TIMING_BAR_GAP_PX,
         "bar_height_px": TIMING_BAR_HEIGHT_PX,
-        "text_color": NEUTRAL_TEXT_COLOR if current is None else current["color"],
+        "text_color": HEADER_TEXT_COLOR,
         "track_color": _hex(BARS_BASELINE_RGB),
     }
 
@@ -572,12 +672,14 @@ CONF_FORMAT = "{bar} {value:.0%}"
 CONF_BAR_FILLED = "█"
 CONF_BAR_EMPTY = "░"
 CONF_BAR_CELLS = 10
+#: A part-filled cell's blocks by the halves it fills; Consolas holds these and no finer left block.
+CONF_BAR_HALVES = ("", "▌")
 
 
 BULLISH_TEXT_COLOR = "#00ff88"
 BEARISH_TEXT_COLOR = "#ff3366"
 NEUTRAL_TEXT_COLOR = "#888888"
-ABSENT_TEXT_COLOR = "#666666"
+ABSENT_TEXT_COLOR = gradient.UNREADABLE_COLOR
 WARNING_TEXT_COLOR = "#ffaa00"
 
 #: Cell tints, as Qt writes them: (red, green, blue) with the alpha byte
@@ -590,47 +692,6 @@ NEUTRAL_CELL_RGB = (60, 60, 80)
 NEUTRAL_CELL_ALPHA = 12
 CELL_ALPHA_SPAN = 50
 CELL_ALPHA_FLOOR = 5
-
-CONF_STRONG_LIMIT = 0.6
-CONF_FAIR_LIMIT = 0.3
-
-#: Conf's three levels, weakest first, and the colour each one draws in.
-CONF_WEAK_BAND = "WEAK"
-CONF_FAIR_BAND = "FAIR"
-CONF_STRONG_BAND = "STRONG"
-CONF_BAND_COLORS = {
-    CONF_WEAK_BAND: ABSENT_TEXT_COLOR,
-    CONF_FAIR_BAND: WARNING_TEXT_COLOR,
-    CONF_STRONG_BAND: BULLISH_TEXT_COLOR,
-}
-
-#: The Net magnitude that draws a full-height Net or Comp pillar. A live
-#: reading sits far below the tally the twelve voters could together produce,
-#: so the pillar is scaled to the range Net works in rather than to that
-#: ceiling, where it would never leave the floor.
-NET_PILLAR_FULL_SCALE = 3.0
-
-#: The share of its colour a pillar keeps at a reading of zero.
-PILLAR_SHADE_FLOOR = 0.45
-
-#: How far a reading at full scale lifts a cell's text toward white. Text is
-#: lifted rather than dimmed, so no reading is ever harder to read than the
-#: weakest one.
-CELL_LIFT_SPAN = 0.45
-
-#: The colour a cell's text is lifted toward.
-CELL_LIFT_RGB = (255, 255, 255)
-
-#: The smallest share of its span a pillar draws, so an empty column is
-#: still placed on the grid rather than absent.
-PILLAR_MINIMUM_FRACTION = 0.02
-
-
-BAR_COLORS = {
-    "BULLISH": (0, 255, 136),
-    "BEARISH": (255, 51, 102),
-    "NEUTRAL": (80, 80, 120),
-}
 
 BARS_MINIMUM_HEIGHT_PX = 100
 BARS_FRAME_INTERVAL_MS = 16
@@ -645,7 +706,6 @@ BARS_MARGIN_RIGHT_PX = 10
 BARS_GAP_PX = 6
 BARS_FALLBACK_MIN_WIDTH_PX = 12
 BARS_MIN_WIDTH_PX = 2
-BARS_MIN_HEIGHT_PX = 2
 BARS_COLUMN_PAD_FRACTION = 0.12
 BARS_COLUMN_MIN_PAD_PX = 2
 BARS_GRID_FRACTIONS = [0.25, 0.50, 0.75, 1.00]
@@ -844,77 +904,11 @@ def _clamped(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return min(max(value, low), high)
 
 
-def _channels(color: str) -> tuple:
-    """The three colour channels one ``#rrggbb`` string names."""
-    digits = str(color).lstrip("#")
-    return tuple(int(digits[at : at + 2], 16) for at in (0, 2, 4))
-
-
 def _hex(channels: Any) -> str:
     """Three colour channels as the ``#rrggbb`` string both hosts take."""
     return "#" + "".join(
         "%02x" % int(_clamped(float(one), 0.0, 255.0)) for one in channels
     )
-
-
-def _shaded(channels: Any, fraction: Any, floor: float) -> tuple:
-    """``channels`` dimmed toward the panel ground by how small ``fraction`` is.
-
-    ``floor`` is the share of the colour a reading of zero keeps, so the
-    faintest a value ever draws is still visible against the ground.
-    """
-    read = as_finite_float(fraction)
-    share = floor + (1.0 - floor) * _clamped(REFUSED_READING if read is None else read)
-    return tuple(
-        int(round(ground + (one - ground) * share))
-        for one, ground in zip(channels, PANEL_GROUND_RGB)
-    )
-
-
-def _lifted(channels: Any, fraction: Any) -> tuple:
-    """``channels`` carried toward ``CELL_LIFT_RGB`` by how big ``fraction`` is.
-
-    ``CELL_LIFT_SPAN`` bounds the lift, so a reading of zero draws the colour
-    unchanged and the largest reading draws the brightest one.
-    """
-    read = as_finite_float(fraction)
-    share = CELL_LIFT_SPAN * _clamped(REFUSED_READING if read is None else read)
-    return tuple(
-        int(round(one + (lift - one) * share))
-        for one, lift in zip(channels, CELL_LIFT_RGB)
-    )
-
-
-def net_fraction(value: Any) -> float:
-    """One Net or Comp reading as a share of ``NET_PILLAR_FULL_SCALE``."""
-    read = as_finite_float(value)
-    net = REFUSED_READING if read is None else read
-    return _clamped(abs(net) / NET_PILLAR_FULL_SCALE)
-
-
-def conf_band(value: Any) -> str:
-    """Which of Conf's three levels one reading falls in."""
-    read = as_finite_float(value)
-    conf = REFUSED_READING if read is None else read
-    if conf >= CONF_STRONG_LIMIT:
-        return CONF_STRONG_BAND
-    if conf >= CONF_FAIR_LIMIT:
-        return CONF_FAIR_BAND
-    return CONF_WEAK_BAND
-
-
-def signed_text_color(value: Any) -> str:
-    """The colour one signed tally's text draws in.
-
-    The sign picks the hue and the size of the reading picks the brightness,
-    so the cell and the pillar under it never disagree.
-    """
-    read = as_finite_float(value)
-    number = REFUSED_READING if read is None else read
-    if number == 0.0:
-        return NEUTRAL_TEXT_COLOR
-    base = BULLISH_TEXT_COLOR if number > 0.0 else BEARISH_TEXT_COLOR
-    return _hex(_lifted(_channels(base), net_fraction(number)))
 
 
 def cell_alpha(confidence: Any) -> int:
@@ -929,11 +923,12 @@ def cell_alpha(confidence: Any) -> int:
 
 
 def confidence_bar(confidence: Any) -> str:
-    """The ten-cell block bar the Conf column prints."""
-    read = as_finite_float(confidence)
-    conf = REFUSED_READING if read is None else read
-    filled = int(_clamped(conf) * CONF_BAR_CELLS)
-    return CONF_BAR_FILLED * filled + CONF_BAR_EMPTY * (CONF_BAR_CELLS - filled)
+    """The ten-cell block bar the Conf column prints, ``CONF_BLOCK_BAR``'s share filled to the nearest half cell."""
+    share = gradient.bar_reading(gradient.CONF_BLOCK_BAR, confidence).share
+    halves = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_HALVES))
+    full, part = divmod(halves, len(CONF_BAR_HALVES))
+    drawn = CONF_BAR_FILLED * full + CONF_BAR_HALVES[part]
+    return drawn + CONF_BAR_EMPTY * (CONF_BAR_CELLS - len(drawn))
 
 
 def indicator_cell_text(indicator_key: str, signal: Optional[dict]) -> str:
@@ -990,23 +985,24 @@ def indicator_cell_tooltip(indicator_key: str, signal: Optional[dict]) -> str:
 
 
 def indicator_cell_colors(signal: Optional[dict]) -> dict:
-    """One indicator cell's text colour and its tint, as Qt paints them."""
+    """One indicator cell's text colour, its bar's ``indicator_reading`` colour, and its tint, as Qt paints them."""
     reading = signal if isinstance(signal, dict) else {}
     direction = str(reading.get("direction", DEFAULT_DIRECTION))
+    text_color = indicator_reading(signal).color
     if direction == "BULLISH":
         return {
-            "text_color": BULLISH_TEXT_COLOR,
+            "text_color": text_color,
             "fill_rgb": list(BULLISH_CELL_RGB),
             "fill_alpha": cell_alpha(reading.get("confidence")),
         }
     if direction == "BEARISH":
         return {
-            "text_color": BEARISH_TEXT_COLOR,
+            "text_color": text_color,
             "fill_rgb": list(BEARISH_CELL_RGB),
             "fill_alpha": cell_alpha(reading.get("confidence")),
         }
     return {
-        "text_color": NEUTRAL_TEXT_COLOR,
+        "text_color": text_color,
         "fill_rgb": list(NEUTRAL_CELL_RGB),
         "fill_alpha": NEUTRAL_CELL_ALPHA,
     }
@@ -1029,16 +1025,16 @@ def net_cell(tf_data: dict) -> dict:
     """The Net column's cell: the weighted bull-minus-bear tally.
 
     Carries ``HEADER_TOOLTIPS`` so the reading answers a hover as well as the
-    heading above it does, and ``signed_text_color`` so it agrees with its
-    pillar. A score ``as_finite_float`` refuses draws the absent mark rather
-    than a zero it did not read.
+    heading above it does, and its pillar's ``net_reading`` colour. A score
+    ``as_finite_float`` refuses draws the absent mark rather than a zero it
+    did not read.
     """
     read = as_finite_float((tf_data or {}).get("net_score"))
     if read is None:
         return absent_cell(HEADER_TOOLTIPS["Net"])
     return {
         "text": NET_FORMAT.format(value=read),
-        "text_color": signed_text_color(read),
+        "text_color": net_reading(tf_data).color,
         "tooltip": HEADER_TOOLTIPS["Net"],
     }
 
@@ -1054,11 +1050,12 @@ def comp_skipped_tooltip(tf_data: dict) -> str:
     return COMP_SKIPPED_FORMAT.format(timeframes=", ".join(str(one) for one in skipped))
 
 
-def comp_cell(tf_data: dict) -> dict:
+def comp_cell(tf_data: dict, multi_tf_summary: Any) -> dict:
     """The Comp column's cell, an em-dash on a row carrying no composite.
 
     Carries ``comp_skipped_tooltip`` under ``HEADER_TOOLTIPS`` so a phantom the
-    composite refused is named on the cell the operator reads.
+    composite refused is named on the cell the operator reads, and its
+    pillar's ``comp_reading`` colour over ``multi_tf_summary``.
     """
     skipped = comp_skipped_tooltip(tf_data)
     tooltip = HEADER_TOOLTIPS["Comp"]
@@ -1069,7 +1066,7 @@ def comp_cell(tf_data: dict) -> dict:
         return absent_cell(tooltip)
     return {
         "text": COMP_FORMAT.format(value=read),
-        "text_color": signed_text_color(read),
+        "text_color": comp_reading(tf_data, multi_tf_summary).color,
         "tooltip": tooltip,
     }
 
@@ -1077,17 +1074,16 @@ def comp_cell(tf_data: dict) -> dict:
 def conf_cell(tf_data: dict) -> dict:
     """The Conf column's cell: a block bar, then the agreement percentage.
 
-    ``conf_band`` picks the hue and the reading itself picks the brightness,
-    so the cell and the pillar under it never disagree.
+    The text draws in its pillar's ``conf_reading`` colour, so the cell and
+    the pillar under it never disagree.
     """
     read = as_finite_float((tf_data or {}).get("confidence"))
     if read is None:
         return absent_cell(HEADER_TOOLTIPS["Conf"])
     conf = _clamped(read)
-    color = CONF_BAND_COLORS[conf_band(conf)]
     return {
         "text": CONF_FORMAT.format(bar=confidence_bar(conf), value=conf),
-        "text_color": _hex(_lifted(_channels(color), conf)),
+        "text_color": conf_reading(tf_data).color,
         "tooltip": HEADER_TOOLTIPS["Conf"],
     }
 
@@ -1275,16 +1271,16 @@ HEADER_TOOLTIPS = {
         "divergence. ▲▼ direction + NN% confidence."
     ),
     "Net": (
-        "Net vote — the bullish weight of the voters above, less their "
-        f"bearish weight. The bar fills at {NET_PILLAR_FULL_SCALE:.2f}."
+        "Net vote — the voters' bullish weight less their bearish weight. "
+        "The bar is half full at zero."
     ),
     "Comp": (
         "Comp — this bot's Net joined with each higher timeframe a "
         "phantom watches. A dash means none."
     ),
     "Conf": (
-        "Conf — how far the voters agree. Grey is under 30%, amber 30% "
-        "and over, green 60% and over."
+        "Conf — how far the voters agree. Red is strong bearish, green "
+        "strong bullish, yellow weak."
     ),
 }
 
@@ -1329,6 +1325,7 @@ class IndicatorTableModel:
             self.subset, include_aggregates=self.include_aggregates
         )
         self.rows: list = []
+        self.summary: dict = {}
 
     def column_count(self) -> int:
         return len(self.titles)
@@ -1355,7 +1352,7 @@ class IndicatorTableModel:
     def _aggregate_cells(self, tf_data: dict) -> list:
         net = net_cell(tf_data)
         net["kind"] = "net"
-        comp = comp_cell(tf_data)
+        comp = comp_cell(tf_data, self.summary)
         comp["kind"] = "comp"
         conf = conf_cell(tf_data)
         conf["kind"] = "conf"
@@ -1363,6 +1360,7 @@ class IndicatorTableModel:
 
     def set_summary(self, multi_tf_summary: dict) -> list:
         """Rebuild every row from one multi-timeframe summary."""
+        self.summary = multi_tf_summary if isinstance(multi_tf_summary, dict) else {}
         built = []
         for row in timeframe_rows(multi_tf_summary):
             timeframe = row["timeframe"]
@@ -1421,7 +1419,7 @@ class ConfidenceBarsModel:
         self.column_positions: list = []
 
     def set_bars(self, bars: list) -> list:
-        """Name the target bars, restarting the animation from zero."""
+        """Name the target bars, restarting the animation from zero; each drawn bar takes its target's ``rgb`` at once."""
         self.targets = [dict(one) for one in bars or [] if isinstance(one, dict)]
         if len(self.current) != len(self.targets):
             self.current = [
@@ -1432,6 +1430,8 @@ class ConfidenceBarsModel:
                 }
                 for one in self.targets
             ]
+        for drawn, target in zip(self.current, self.targets, strict=True):
+            drawn["rgb"] = target.get("rgb")
         self.running = bool(self.targets)
         return self.current
 
@@ -1441,7 +1441,7 @@ class ConfidenceBarsModel:
         return self.column_positions
 
     def step(self) -> bool:
-        """Advance one frame. Answers True once every bar has settled."""
+        """Advance one frame, landing on a target a step brings within ``BARS_SETTLE_DELTA``; True once all settle."""
         if not self.targets:
             self.running = False
             return True
@@ -1453,9 +1453,9 @@ class ConfidenceBarsModel:
             there_read = as_finite_float(target.get("confidence"))
             here = REFUSED_READING if here_read is None else here_read
             there = REFUSED_READING if there_read is None else there_read
-            gap = there - here
-            if abs(gap) > BARS_SETTLE_DELTA:
-                self.current[at]["confidence"] = here + gap * BARS_LERP_FACTOR
+            stepped = here + (there - here) * BARS_LERP_FACTOR
+            if abs(there - stepped) > BARS_SETTLE_DELTA:
+                self.current[at]["confidence"] = stepped
                 settled = False
             else:
                 self.current[at]["confidence"] = there
@@ -1479,7 +1479,6 @@ class ConfidenceBarsModel:
             "targets": [dict(one) for one in self.targets],
             "bars": [dict(one) for one in self.current],
             "column_positions": [list(one) for one in self.column_positions],
-            "colors": {name: list(rgb) for name, rgb in BAR_COLORS.items()},
             "size_policy": list(BARS_SIZE_POLICY),
             "geometry": {
                 "margin_top_px": BARS_MARGIN_TOP_PX,
@@ -1489,7 +1488,6 @@ class ConfidenceBarsModel:
                 "gap_px": BARS_GAP_PX,
                 "fallback_min_width_px": BARS_FALLBACK_MIN_WIDTH_PX,
                 "min_width_px": BARS_MIN_WIDTH_PX,
-                "min_height_px": BARS_MIN_HEIGHT_PX,
                 "column_pad_fraction": BARS_COLUMN_PAD_FRACTION,
                 "column_body_fraction": column_body_fraction(),
                 "column_min_pad_px": BARS_COLUMN_MIN_PAD_PX,
@@ -1662,24 +1660,21 @@ def column_body_fraction() -> float:
     return 1.0 - 2.0 * BARS_COLUMN_PAD_FRACTION
 
 
-def collated_pillars(tf_data: dict) -> list:
+def collated_pillars(tf_data: dict, multi_tf_summary: Any) -> list:
     """One pillar per AGGREGATE_TITLES entry, each drawn from its own reading.
 
-    A pillar carries its name, its state, the grid column it stands in, the
-    share of the span it fills and the colour that share draws it in; Net and
-    Comp take ``net_fraction`` and their sign, and Conf takes its own
-    percentage and ``conf_band``.
+    A pillar carries its name, its state, the grid column it stands in, and
+    the share of the span it fills and its colour from ``net_reading``,
+    ``comp_reading`` over ``multi_tf_summary`` and ``conf_reading``.
     """
     entry = tf_data if isinstance(tf_data, dict) else {}
-    net = entry.get("net_score")
-    comp = entry.get("composite_net")
-    read = as_finite_float(entry.get("confidence"))
-    conf = _clamped(REFUSED_READING if read is None else read)
-    band = conf_band(conf)
     drawn = [
-        (sign_direction(net), net_fraction(net), BAR_COLORS[sign_direction(net)]),
-        (sign_direction(comp), net_fraction(comp), BAR_COLORS[sign_direction(comp)]),
-        (band, conf, _channels(CONF_BAND_COLORS[band])),
+        (sign_direction(entry.get("net_score")), net_reading(entry)),
+        (
+            sign_direction(entry.get("composite_net")),
+            comp_reading(entry, multi_tf_summary),
+        ),
+        (str(entry.get("direction", DEFAULT_DIRECTION)), conf_reading(entry)),
     ]
     first = PANEL_COLUMN_COUNT - len(AGGREGATE_TITLES)
     return [
@@ -1687,28 +1682,28 @@ def collated_pillars(tf_data: dict) -> list:
             "name": title,
             "direction": state,
             "column": first + at,
-            "fraction": round(max(fraction, PILLAR_MINIMUM_FRACTION), 4),
-            "rgb": list(_shaded(channels, fraction, PILLAR_SHADE_FLOOR)),
+            "fraction": reading.share,
+            "rgb": list(reading.rgb),
         }
-        for at, (title, (state, fraction, channels)) in enumerate(
-            zip(AGGREGATE_TITLES, drawn)
-        )
+        for at, (title, (state, reading)) in enumerate(zip(AGGREGATE_TITLES, drawn))
     ]
 
 
 def bars_for(subset: list, tf_data: dict) -> list:
-    """One mini-panel's bars for the timeframe the table lists first."""
+    """One mini-panel's bars for the timeframe the table lists first, each at its ``indicator_reading`` share and colour."""
     signals = signals_by_indicator(tf_data)
     bars = []
     for key, short, group in subset:
-        signal = signals.get(key) or {}
-        read = as_finite_float(signal.get("confidence"))
+        signal = signals.get(key)
+        reading = indicator_reading(signal)
+        held = signal if isinstance(signal, dict) else {}
         bars.append(
             {
                 "name": short,
-                "confidence": REFUSED_READING if read is None else read,
-                "direction": str(signal.get("direction", DEFAULT_DIRECTION)),
+                "confidence": reading.share,
+                "direction": str(held.get("direction", DEFAULT_DIRECTION)),
                 "group": group,
+                "rgb": list(reading.rgb),
             }
         )
     return bars
@@ -1778,7 +1773,7 @@ class IndicatorPanelModel:
         first = self.summary.get(timeframes[0]) or {}
         self.bars_a.set_bars(bars_for(ROW_A_INDICATOR_COLS, first))
         self.bars_b.set_bars(bars_for(ROW_B_INDICATOR_COLS, first))
-        self.pillars = collated_pillars(first)
+        self.pillars = collated_pillars(first, self.summary)
 
     def show_no_data(self, message: str, cause: str = EMPTY_TEXT) -> None:
         """Empty the tables and say the one reason there is nothing to draw."""
@@ -1856,7 +1851,7 @@ def build_payload(model: IndicatorPanelModel) -> dict:
         "title_text": TITLE_TEXT,
         "title_heading_property": TITLE_HEADING_PROPERTY,
         "container": dict(CONTAINER),
-        "header": dict(HEADER),
+        "header": header_payload(),
         "size_policy": list(PANEL_SIZE_POLICY),
         "sim_mode": model.sim_mode,
         "bus_topics": list(BUS_TOPICS),
@@ -1956,8 +1951,6 @@ def build_payload(model: IndicatorPanelModel) -> dict:
             "neutral_fill_alpha": NEUTRAL_CELL_ALPHA,
             "cell_alpha_span": CELL_ALPHA_SPAN,
             "cell_alpha_floor": CELL_ALPHA_FLOOR,
-            "conf_strong_limit": CONF_STRONG_LIMIT,
-            "conf_fair_limit": CONF_FAIR_LIMIT,
         },
         "no_data": {
             "cause": model.no_data_cause,
