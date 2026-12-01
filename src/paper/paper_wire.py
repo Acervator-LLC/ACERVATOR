@@ -2,8 +2,8 @@
 ``src/simulator/sim_wire.py``.
 
 ``PaperWireManager`` holds the wire topology and one ``PaperWireLedger`` per
-paper bot. ``distribute_sale_surplus`` moves each wire's share of a bot's
-sale surplus into the target's standing fold tranches through
+paper bot. ``distribute_sale_profit`` moves each wire's share of a bot's
+sale Profit into the target's standing fold tranches through
 ``apply_wire_income``, and onto the target ledger's ``parked_usd`` when no
 ``FakeBalance`` is attached for it, and ``land_parked_credits`` spreads a parked
 pool once the target's own scrum builds a tranche. ``compute_safe_outflow_pct``
@@ -17,22 +17,29 @@ import logging
 import math
 import time
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Optional
 
 from ..trading.smart_wire import (
+    CARRY_KEY,
     CHANGE_ACT,
     MAKER_KEY,
     MIN_WIRE_USD,
     OPERATOR_MAKER,
     REMOVE_ACT,
+    WireCarries,
     WireMakers,
     compute_safe_outflow_pct,
     mature_profit_usd,
     pct_kind_refusal,
+    profit_held_usd,
     read_maker,
     routable_pct,
+    saved_carry_usd,
     scaled_wire_pct,
+    wire_booking,
     wire_change_refusal,
+    wire_share_usd,
     wire_total_pct,
 )
 
@@ -136,12 +143,9 @@ def spread_over_fold_queue(balance: Any, usd: float, credits: list) -> float:
 
 
 def apply_wire_income(balance: Any, usd: float, source: str, ref: str = "") -> dict:
-    """Spread ``usd`` over ``balance``'s standing fold tranches and answer
-    whether it was applied.
+    """Spread ``usd`` over ``balance``'s standing fold tranches, join it to ``balance.cash_usd``, and answer whether it was applied.
 
-    A balance holding no tranche answers ``applied`` False, which
-    ``PaperWireManager.distribute_sale_surplus`` reads as the parked case. An applied
-    ``usd`` joins ``balance.cash_usd``, the dollars the source gave up.
+    A balance holding no tranche answers ``applied`` False, which ``PaperWireManager.distribute_sale_profit`` reads as the parked case.
     """
     try:
         amount = float(usd)
@@ -178,7 +182,7 @@ class PaperWireManager:
     """The paper fleet's wire topology and its ``PaperWireLedger`` set.
 
     ``register_wire`` and ``import_wires`` write the source-to-target map
-    ``distribute_sale_surplus`` reads on each sale, and ``attach_bot`` holds the
+    ``distribute_sale_profit`` reads on each sale, and ``attach_bot`` holds the
     ``FakeBalance`` of an open paper bot that a share can reach.
     """
 
@@ -188,6 +192,7 @@ class PaperWireManager:
         self._transactions: list[PaperWireTransaction] = []
         self._wires: dict[str, dict[str, float]] = {}
         self._makers = WireMakers()
+        self._carries = WireCarries()
         self._bot_refs: dict[str, Any] = {}
         self._wallets: dict[str, str] = {}
 
@@ -204,10 +209,40 @@ class PaperWireManager:
         answers whether one was held."""
         return self._bot_refs.pop(str(bot_id), None) is not None
 
+    def wire_carried(self, source_id: str, target_id: str) -> Decimal:
+        """The dollars the ``source_id`` to ``target_id`` wire carries toward its next booking."""
+        return self._carries.carried(source_id, target_id)
+
+    def _give_back_carry(
+        self, source_id: str, target_id: str, carried_usd: Decimal
+    ) -> None:
+        """Hand ``carried_usd`` of a removed wire back to ``source_id`` through ``apply_wire_income`` or ``_park_credit``."""
+        if carried_usd <= 0:
+            return
+        usd = float(carried_usd)
+        ref = f"carried on the wire to {target_id}"
+        source = self._bot_refs.get(str(source_id))
+        landed: dict = {"applied": False}
+        if source is not None:
+            landed = apply_wire_income(source, usd, source=source_id, ref=ref)
+        if not landed.get("applied"):
+            landed = self._park_credit(source_id, usd, source_id, ref)
+        if not landed.get("applied"):
+            logger.warning(
+                "paper wire: the removed wire %s -> %s carried $%.8f and %s holds "
+                "no ledger to take it back, so that earmark is released",
+                source_id,
+                target_id,
+                usd,
+                source_id,
+            )
+
     def detach_bot(self, bot_id: str) -> None:
         """Drop ``bot_id`` from ``_bot_refs`` and ``_ledgers`` and every wire
         naming it, as ``SmartWireManager.detach_bot`` drops a live bot."""
         wanted = str(bot_id)
+        for source, target, carried_usd in self._carries.release_bot(wanted):
+            self._give_back_carry(source, target, carried_usd)
         self._bot_refs.pop(wanted, None)
         self._ledgers.pop(wanted, None)
         self._wires.pop(wanted, None)
@@ -333,8 +368,9 @@ class PaperWireManager:
     def unregister_wire(
         self, source_id: str, target_id: str, maker: str = OPERATOR_MAKER
     ) -> bool:
-        """Delete the ``source_id`` to ``target_id`` entry from ``_wires``;
-        answers whether one existed, and False for a logged ``WireMakers.refusal``."""
+        """Delete the ``source_id`` to ``target_id`` entry from ``_wires`` and give
+        back what it carried; answers whether one existed, and False for a logged
+        ``WireMakers.refusal``."""
         source = str(source_id)
         target = str(target_id)
         held = source in self._wires and target in self._wires[source]
@@ -347,6 +383,7 @@ class PaperWireManager:
             if not self._wires[source]:
                 del self._wires[source]
             self._makers.forget(source, target)
+            self._give_back_carry(source, target, self._carries.release(source, target))
             logger.info("paper wire: unregistered %s -> %s", source, target)
             return True
         return False
@@ -374,8 +411,8 @@ class PaperWireManager:
             ledger.available_profit += float(amount)
 
     def export_wires(self) -> list[dict]:
-        """``_wires`` as a list of ``source_id``, ``target_id``, ``pct`` and
-        ``MAKER_KEY`` dicts, the rows ``import_wires`` reads back."""
+        """``_wires`` as a list of ``source_id``, ``target_id``, ``pct``,
+        ``MAKER_KEY`` and ``CARRY_KEY`` dicts, the rows ``import_wires`` reads back."""
         rows: list[dict] = []
         for source, targets in self._wires.items():
             for target, pct in targets.items():
@@ -396,6 +433,7 @@ class PaperWireManager:
                         "target_id": str(target),
                         "pct": admitted_pct,
                         MAKER_KEY: self._makers.maker_of(source, target),
+                        CARRY_KEY: float(self._carries.carried(source, target)),
                     }
                 )
         return rows
@@ -449,8 +487,9 @@ class PaperWireManager:
         count accepted.
 
         A row that is not a dict, names no endpoint or carries a ``pct``
-        outside ``0 < pct <= 100`` is dropped and logged, and a row with no
-        ``MAKER_KEY`` reads ``OPERATOR_MAKER``.
+        outside ``0 < pct <= 100`` is dropped and logged, a row with no
+        ``MAKER_KEY`` reads ``OPERATOR_MAKER``, and a row carries its
+        ``saved_carry_usd``.
         """
         if not isinstance(wires, list):
             return 0
@@ -489,7 +528,7 @@ class PaperWireManager:
                 lost += 1
                 logger.warning(
                     "paper wire: import DROPPED wire row %d of %d, %s -> %s - "
-                    "float() refused pct %r (%s: %s); a sale's surplus from %s never "
+                    "float() refused pct %r (%s: %s); a sale's Profit from %s never "
                     "reaches %s this session",
                     offered,
                     len(wires),
@@ -518,6 +557,7 @@ class PaperWireManager:
                 continue
             self._wires.setdefault(str(source), {})[str(target)] = pct
             self._makers.record(source, target, read_maker(row.get(MAKER_KEY)))
+            self._carries.hold(source, target, saved_carry_usd(row))
             accepted += 1
         if accepted:
             logger.info(
@@ -648,7 +688,7 @@ class PaperWireManager:
     ) -> dict:
         """Hold ``usd`` on ``target_id``'s ``parked_usd`` until
         ``land_parked_credits`` spreads it, and answer the result row
-        ``distribute_sale_surplus`` reports."""
+        ``distribute_sale_profit`` reports."""
         ledger = self._ledgers.get(str(target_id))
         if ledger is None:
             return {"applied": False, "reason": "target bot has no ledger"}
@@ -700,31 +740,40 @@ class PaperWireManager:
             return UNCAPPED_OUTFLOW_PCT
         return compute_safe_outflow_pct(scrum_profit_usd=float(profit_usd), **inputs)
 
-    def distribute_sale_surplus(
-        self, source_id: str, surplus_usd: float, ref: str = ""
-    ) -> list[dict]:
-        """Route each wire's share of ``source_id``'s ``surplus_usd`` to the
-        target and answer one result row per wire.
+    def _land_booked(
+        self, source_id: str, target_id: str, booked_usd: Decimal, ref: str
+    ) -> dict:
+        """Land ``booked_usd`` on ``target_id`` through ``apply_wire_income``, else ``_park_credit``, and answer the landing."""
+        if booked_usd <= 0:
+            return {"applied": True, "placement": "carried"}
+        target = self._bot_refs.get(str(target_id))
+        landed: dict = {"applied": False, "reason": "target bot not attached"}
+        if target is not None:
+            landed = apply_wire_income(
+                target, float(booked_usd), source=source_id, ref=ref
+            )
+        if not landed.get("applied"):
+            landed = self._park_credit(target_id, float(booked_usd), source_id, ref)
+        return landed
 
-        A share is capped by ``_safe_outflow_pct`` divided across the outbound
-        wires, scaled so the wires carry no more than the whole surplus, skipped
-        under ``_min_wire``, and booked by ``_book`` onto both
-        ledgers with one ``PaperWireTransaction``; no failure raises.
+    def distribute_sale_profit(
+        self, source_id: str, profit_usd: float, ref: str = ""
+    ) -> list[dict]:
+        """Route each wire's share of ``source_id``'s ``profit_usd`` to the target and answer one result row per wire.
+
+        A share is capped by ``_safe_outflow_pct``, joins the wire's ``WireCarries`` dollars, and ``wire_booking`` books their whole ``_min_wire`` steps through ``_land_booked`` and ``_book``; no failure raises.
         """
         results: list[dict] = []
-        try:
-            surplus = float(surplus_usd)
-        except (TypeError, ValueError):
-            return results
-        if not math.isfinite(surplus) or surplus <= 0:
+        profit = profit_held_usd(profit_usd)
+        if profit <= 0:
             return results
         outgoing = self._wires.get(str(source_id))
         if not outgoing:
             return results
-        safe_pct = self._safe_outflow_pct(source_id, surplus)
+        safe_pct = self._safe_outflow_pct(source_id, float(profit))
         per_wire_safe_pct = safe_pct / max(1, len(outgoing))
         total_pct = wire_total_pct(outgoing.values())
-        routed = 0.0
+        routed = Decimal(0)
         for target_id, raw_pct in outgoing.items():
             admitted_pct = routable_pct(raw_pct)
             if admitted_pct is None:
@@ -747,53 +796,54 @@ class PaperWireManager:
                 )
                 continue
             pct = min(scaled_wire_pct(admitted_pct, total_pct), per_wire_safe_pct)
-            share = min(surplus * pct / 100.0, surplus - routed)
+            share = wire_share_usd(profit, pct, profit - routed)
             if not self._same_wallet(source_id, target_id):
                 results.append(
                     {
                         "target_id": target_id,
                         "pct": pct,
-                        "share": share,
+                        "share": float(share),
                         "applied": False,
                         "reason": "target trades another wallet",
                     }
                 )
                 continue
-            if share < self._min_wire:
-                results.append(
-                    {
-                        "target_id": target_id,
-                        "pct": pct,
-                        "share": share,
-                        "applied": False,
-                        "reason": "below min_wire_amount",
-                    }
-                )
-                continue
-            target = self._bot_refs.get(str(target_id))
-            landed: dict = {"applied": False, "reason": "target bot not attached"}
-            if target is not None:
-                landed = apply_wire_income(target, share, source=source_id, ref=ref)
-            if not landed.get("applied"):
-                landed = self._park_credit(target_id, share, source_id, ref)
+            before = self._carries.carried(source_id, target_id)
+            booked, after = wire_booking(before, share, self._min_wire)
+            landed = self._land_booked(source_id, target_id, booked, ref)
             if not landed.get("applied"):
                 results.append(
                     {
                         "target_id": target_id,
                         "pct": pct,
-                        "share": share,
+                        "share": float(share),
                         "applied": False,
                         "reason": landed.get("reason", "target refused the share"),
                     }
                 )
                 continue
-            self._book(source_id, target_id, share, pct, ref)
+            if booked > 0:
+                self._book(source_id, target_id, float(booked), pct, ref)
+            self._carries.hold(source_id, target_id, after)
             routed += share
+            logger.info(
+                "paper wire: %s -> %s took $%.4f of a $%.4f Profit at %.2f%%; "
+                "$%.4f booked and $%.4f carried on the wire",
+                source_id,
+                target_id,
+                float(share),
+                float(profit),
+                pct,
+                float(booked),
+                float(after),
+            )
             results.append(
                 {
                     "target_id": target_id,
                     "pct": pct,
-                    "share": share,
+                    "share": float(share),
+                    "booked": float(booked),
+                    "carried": float(after),
                     "applied": True,
                     "placement": landed.get("placement", ""),
                     "result": landed,
@@ -821,7 +871,7 @@ class PaperWireManager:
                 target_bot=str(target_id),
                 amount=float(share),
                 wire_type=SALE_WIRE_TYPE,
-                reason=f"sale_surplus pct={pct} ref={ref}",
+                reason=f"sale_profit pct={pct} ref={ref}",
             )
         )
 

@@ -1,32 +1,10 @@
-"""Paper Mode: the shipped gate chains ticked at Live's cadence over the paper
-exchange adapter, filled at the book against the unbounded fake budget.
+"""Paper Mode: ``PaperRunner`` ticks each ``running`` paper bot every ``TICK_INTERVAL_S`` on one worker thread, reading the adapter's ``ticker`` and ``candles`` and evaluating ``paper_tape_context`` with ``latch``.
 
-``PaperRunner`` is the forked shape of the Simulator's ``_walk_bot``: one
-worker thread per Start Paper Run that ticks every ``running`` paper bot each
-``TICK_INTERVAL_S`` and works one every ``read_tick_skip`` ticks, reading the
-adapter's ``ticker`` and ``candles`` on that thread and never on the GUI
-thread. ``tick`` builds a ``GateContext`` through ``paper_tape_context``,
-which prices the position at the ticker's last as Live's tick does and leaves
-the candle window to the indicators, and evaluates it with ``latch``;
-``apply_scrum`` and ``apply_fold`` are the Simulator's two fills forked over
-``src.trading.scrumming.sizing`` and a ``FakeBalance``, a scrum filling at the
-tick's ``best_bid`` and a fold at its ``best_ask`` with ``taker_fee_pct`` and
-then compounding its surplus into the target through ``grow_target``.
-``record`` files each ``PaperTick`` on the ``PaperRun`` with one ``paper_log``
-row, the only file a run writes, and ``post_stats`` hands ``on_stats`` the
-``stats_snapshot`` a host writes into the held record.
+``apply_scrum`` and ``apply_fold`` fill on ``run_market_rules`` through ``sized_order`` and a ``FakeBalance`` at the tick's ``best_bid`` and ``best_ask``, each ``PaperTrade`` carrying its ``rule_source``, and ``grow_target`` compounds a fold's surplus into the target.
 
-OVERTAKEN: "``apply_scrum`` and ``apply_fold`` are the Simulator's two fills
-forked over ``src.trading.scrumming.sizing`` and a ``FakeBalance``".
-``run_market_rules`` reads the ``MarketRules`` recorded for every bot's market at
-``start``, and ``sized_order`` sizes both fills on those rules where they were
-recorded and on the cited unit rule where they were not. Every ``PaperTrade``
-carries the ``rule_source`` that sized it.
+``record`` files each ``PaperTick`` with one ``paper_log`` row, and ``post_stats`` hands ``on_stats`` the ``stats_snapshot`` a host writes into the held record.
 
-``route_sale_surplus`` hands a sale's ``restored_sale_surplus_usd`` to a
-``PaperWireManager``, which moves each wire's share onto another paper bot's
-fold tranches, and ``land_wire_credits`` spreads a pool parked for a bot whose
-balance was not yet open.
+A ``PaperWireManager`` moves each wire's share of a sale's Profit onto another paper bot's fold tranches, and ``land_wire_credits`` spreads a pool parked for a bot whose balance was not yet open.
 """
 
 from __future__ import annotations
@@ -90,7 +68,7 @@ from ..trading.scrumming.sizing import (
     position_minimum_refusal,
     priced_usd,
     ratio_to_ceiling,
-    restored_sale_surplus_usd,
+    sale_profit_usd,
     sale_proceeds_usd,
     scrumming_interval_usd,
     settle_fold_plan,
@@ -399,20 +377,18 @@ def paper_tape_context(
     )
 
 
-def route_sale_surplus(
+def route_sale_profit(
     wires: Any,
     bot: PaperBot,
     proceeds_usd: float,
     units: float,
     price: float,
 ) -> float:
-    """Hand one sale's ``restored_sale_surplus_usd`` to
-    ``wires.distribute_sale_surplus``, as ``_route_scrum_proceeds_via_wires`` routes
-    a live sale, and answer the USD that left the sale.
+    """Hand one sale's Profit to ``wires.distribute_sale_profit``, as a live sale routes it, and answer the USD that left the sale, booked and carried.
 
-    A refused read answers 0.0, leaving every dollar with the sale.
+    A ``wires`` call that raises answers 0.0, leaving every dollar with the sale.
     """
-    surplus = restored_sale_surplus_usd(
+    profit = sale_profit_usd(
         proceeds_usd,
         units,
         price,
@@ -421,9 +397,9 @@ def route_sale_surplus(
         ),
     )
     try:
-        rows = wires.distribute_sale_surplus(
+        rows = wires.distribute_sale_profit(
             source_id=str(bot.bot_id),
-            surplus_usd=surplus,
+            profit_usd=profit,
             ref=f"scrum@{float(price):.8f}",
         )
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
@@ -471,20 +447,10 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[PaperTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, the tick's ``best_bid``,
-    under ``rule`` from the highest-priced ``main_lots`` first, and queue the
-    proceeds ``sale_proceeds_usd`` leaves after ``estimated_fee_usd`` as one
-    fold tranche per lot sold from, the Simulator's ``apply_scrum`` over a
-    ``FakeBalance``; nothing fills when the balance holds fewer units than
-    the sell needs or a whole-unit ``delta`` buys under one unit.
+    """Sell ``scrum_units`` of ``delta`` at ``price``, the tick's ``best_bid`` that ``booked_price`` moves onto ``MarketRules.price_increment``, from the highest-priced ``main_lots`` first, and queue the proceeds ``sale_proceeds_usd`` leaves after ``estimated_fee_usd`` as one fold tranche per lot sold from; nothing fills when the balance holds fewer units than the sell needs or a whole-unit ``delta`` buys under one unit.
 
-    A ``wires`` manager takes the sale's surplus through ``route_sale_surplus``
-    and lands its parked credits on the tranches the sale builds through
-    ``land_wire_credits``.
-
-    ``price`` is the figure the venue would book, which ``booked_price`` moves
-    onto ``MarketRules.price_increment``, so the sale's units and proceeds are
-    priced as Live's are."""
+    A ``wires`` manager takes each wire's share of the sale's Profit before the tranches queue, and ``land_wire_credits`` lands its parked credits on the tranches the sale builds.
+    """
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(now_s)):
         logger.info(
@@ -531,7 +497,7 @@ def apply_scrum(
     fee = estimated_fee_usd(notional, taker_fee_pct(bot))
     proceeds = sale_proceeds_usd(notional, fee)
     if wires is not None:
-        proceeds -= route_sale_surplus(wires, bot, proceeds, units, float(price))
+        proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     balance.units -= units
     balance.cash_usd += proceeds
     balance.last_trade_price = float(price)
@@ -1063,7 +1029,7 @@ class PaperRunner:
     loop ends, ``say`` each line, and ``clock`` is the one seam time is read
     through.
 
-    ``wires`` is the ``PaperWireManager`` the run routes sale surplus over: each
+    ``wires`` is the ``PaperWireManager`` the run routes sale Profit over: each
     balance is held through ``attach_bot`` on the tick that opens it and given
     back through ``release_bot`` when the loop ends."""
 
@@ -1108,7 +1074,7 @@ class PaperRunner:
 
     @property
     def wires(self) -> Optional[PaperWireManager]:
-        """The ``PaperWireManager`` this run routes sale surplus over, or None."""
+        """The ``PaperWireManager`` this run routes sale Profit over, or None."""
         return self._wires
 
     @property
@@ -1329,7 +1295,7 @@ __all__ = [
     "paper_scrum_excess_usd",
     "record",
     "refusal_for",
-    "route_sale_surplus",
+    "route_sale_profit",
     "run_market_rules",
     "run_rule",
     "start",
