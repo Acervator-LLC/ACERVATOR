@@ -339,8 +339,8 @@ _NO_DATA_CAUSE_TEXT: dict[str, str] = {
     "Its first votes arrive the next time it checks the market. "
     "Nothing for you to do.",
     "fetch_failed": "The last candle fetch for {symbol} on {timeframe} failed, so "
-    "this bot has no new vote. The fetch said: {error}. It fetches again on "
-    "its next tick.",
+    "this bot has no new vote. The fetch said: {error}. It asks again once the "
+    "data pool's cool-off ends.",
 }
 
 #: Causes worth showing a stored reading for; a cause with no bot
