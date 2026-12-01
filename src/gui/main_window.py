@@ -2177,7 +2177,7 @@ if _HAS_QT:
                 )
 
         def _ivp_cached_candle_count(self, bot) -> int | None:
-            """Candles MarketDataPool holds for this bot; None when it has no slot."""
+            """Intervals ``_ivp_pool_vote_candles`` reads for this bot; None when the pool has no slot."""
             try:
                 pool = _ammo_price_pool()
                 if pool is None:
@@ -2192,10 +2192,29 @@ if _HAS_QT:
                 entry = getattr(pool, "_candles", {}).get(key)
                 if entry is None:
                     return None
-                return len(getattr(entry, "candles", None) or [])
-            except (AttributeError, ImportError, TypeError) as exc:
+                return len(self._ivp_pool_vote_candles(bot, entry.candles))
+            except (AttributeError, ImportError, TypeError, ValueError) as exc:
                 logger.debug("IVP: candle count unavailable: %s", exc)
                 return None
+
+        def _ivp_pool_vote_candles(self, bot, raw) -> list:
+            """``vote_candles`` of the pool rows ``raw`` at this bot's TA timeframe and last read price."""
+            import time as _clock
+
+            from ..trading.band_touch import MS_PER_S, vote_candles
+            from ..trading.candle_feed import VOTE_CANDLES
+            from ..trading.phantom_balance import TIMEFRAME_SECONDS
+            from ..trading.ta_engine import candles_from_raw
+
+            timeframe = getattr(bot.config, "ta_timeframe", "1h") or "1h"
+            seconds = TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"])
+            return vote_candles(
+                candles_from_raw(raw or []),
+                self._ivp_last_read_price(bot),
+                _clock.time() * MS_PER_S,
+                seconds * MS_PER_S,
+                VOTE_CANDLES,
+            )
 
         def _ivp_last_read_price(self, bot) -> float:
             """The last price this bot read from its venue, 0.0 when it has read none.
@@ -2226,12 +2245,12 @@ if _HAS_QT:
             so the panel draws votes from the candles the platform already has.
             A bot that is not running is refused, because the states
             ``_ivp_empty_state_cause`` names ``not_running`` and ``bot_error``
-            read no market. No venue call is made.
+            read no market, and so is a bot whose own ``ta_feed`` read gave no
+            vote. No venue call is made.
             """
             from ..trading.ta_engine import (
                 MIN_CANDLES_FOR_TA,
                 VotingEngine,
-                candles_from_raw,
             )
             from .main_tabs.main_window_surface import (
                 ERROR_STATE,
@@ -2242,6 +2261,8 @@ if _HAS_QT:
                 state = str(getattr(getattr(bot, "state", None), "value", "")).lower()
                 if state in NOT_RUNNING_STATES or state == ERROR_STATE:
                     return None
+                if getattr(bot, "ta_feed", None) is not None:
+                    return None
                 pool = _ammo_price_pool()
                 if pool is None:
                     return None
@@ -2251,7 +2272,7 @@ if _HAS_QT:
                     getattr(bot.config, "symbol", ""),
                     timeframe,
                 )
-                candles = candles_from_raw(raw or [])
+                candles = self._ivp_pool_vote_candles(bot, raw)
                 if len(candles) < MIN_CANDLES_FOR_TA:
                     return None
                 return VotingEngine().compute_all(
@@ -2281,6 +2302,13 @@ if _HAS_QT:
                     getattr(getattr(bot, "stats", None), "last_error", "") or ""
                 )
                 return "bot_error", detail
+
+            feed = getattr(bot, "ta_feed", None)
+            feed_cause, feed_detail = feed.cause() if feed is not None else ("", {})
+            if feed_cause:
+                detail.update(feed_detail)
+                detail["symbol"] = getattr(bot.config, "symbol", "") or ""
+                return feed_cause, detail
 
             try:
                 parked_ticks = int(getattr(bot, "_at_target_counter", 0) or 0)
