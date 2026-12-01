@@ -101,7 +101,10 @@ logger = logging.getLogger("acervator.gui")
 FOLD_HEADER_LABELS = fold_surface.COLUMNS
 EXTRACTOR_CELL_TOOLTIPS = {
     column: PROJECTED_EXTRACTOR_TOOLTIP
-    for column in (*fold_surface.PROJECTION_COLUMN_INDEXES, fold_surface.WIRE_COLUMN_INDEX)
+    for column in (
+        *fold_surface.PROJECTION_COLUMN_INDEXES,
+        fold_surface.WIRE_COLUMN_INDEX,
+    )
 }
 
 
@@ -1062,6 +1065,9 @@ class FoldTranchesTabMixin:
                     set_description(_head, _tip)
 
             table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+            table.horizontalHeader().setMinimumSectionSize(
+                fold_surface.MINIMUM_SECTION_PX
+            )
             # Extractor rows come last, so a fold row number is its tranches index.
             table.setRowCount(len(tranches) + len(ext_rows))
             # setFixedHeight makes the height a floor; _wrap_scrollable scrolls a taller table.

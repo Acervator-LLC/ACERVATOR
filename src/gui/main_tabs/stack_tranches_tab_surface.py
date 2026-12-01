@@ -39,15 +39,12 @@ from .fold_tranches_tab_surface import (
 )
 
 PROJECTED_HEADER_TOOLTIP = (
-    "Projected Accumulation: the tokens each sale's Surplus buys at Re-zero $ "
-    "after the buy fee, held to the Cap room. Surplus is what the sale nets after "
-    "its fee, past buying its size back at Re-zero $ with the buy fee. Wire "
-    "Credits are the credits loaded into the tranche."
+    "Projected Accumulation: tokens the Surplus buys at Re-zero $ after the buy "
+    "fee, held to the Cap room."
 )
 PROJECTED_STACK_TOOLTIP_FORMAT = (
-    "Sold at ${sale:.8f} it nets ${dollars:,.4f}. Surplus ${surplus:,.4f} buys "
-    "{gain:,.8f} at Re-zero ${price:.8f} after the {fee:g}% buy fee; Cap room "
-    "${room_usd:,.4f} buys {room:,.8f}. The smaller shows."
+    "Sale nets ${dollars:,.4f}. Surplus ${surplus:,.4f} buys {gain:,.8f} at "
+    "Re-zero ${price:.8f}, {fee:g}% fee; Cap room ${room_usd:,.4f} buys {room:,.8f}."
 )
 PROJECTED_CANCELLED = "No figure: this rung is cancelled and sells nothing."
 PROJECTED_NO_SIZE = "No figure: this rung holds no readable size."
@@ -157,7 +154,9 @@ def shadow_row_cells(bot: Any, now_ts: float) -> list:
                 (
                     NO_VALUE
                     if otd_pct is None
-                    else CELL_PRICE_FORMAT.format(value=opposing_sale_price(paid, otd_pct))
+                    else CELL_PRICE_FORMAT.format(
+                        value=opposing_sale_price(paid, otd_pct)
+                    )
                 ),
                 CELL_SIZE_FORMAT.format(value=units),
                 SHADOW_MODE,

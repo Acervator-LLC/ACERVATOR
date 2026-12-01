@@ -123,9 +123,7 @@ def tranche_row_page_px(fold: Any, stack: Any, measure: TextMeasure) -> float:
     """The widest tranche row the ``fold`` and ``stack`` tab payloads draw on the page."""
     table = fold.get("table") if isinstance(fold, dict) else None
     detail = stack.get("detail") if isinstance(stack, dict) else None
-    return max(
-        fold_table_page_px(table, measure), stack_lines_page_px(detail, measure)
-    )
+    return max(fold_table_page_px(table, measure), stack_lines_page_px(detail, measure))
 
 
 def page_open_width_px(row_px: float) -> int:
@@ -148,6 +146,7 @@ def tranche_payload_row_px(
     return tranche_row_page_px(
         built.get(TAB_FOLD_TRANCHES), built.get(TAB_STACK_TRANCHES), measure
     )
+
 
 BOT_ID_SHORT_LENGTH = 8
 

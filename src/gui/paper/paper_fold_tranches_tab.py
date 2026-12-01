@@ -137,7 +137,7 @@ class PaperFoldTranchesTabMixin:
         n = len(tranches)
         usd = sum(float(t.get("usd", 0) or 0) for t in tranches)
         units = sum(float(t.get("units", 0) or 0) for t in tranches)
-        parked = float(getattr(bot, "_pending_wire_credits", 0.0) or 0.0)
+        parked = fold_surface.parked_wire_usd(bot)
 
         body = [
             f"Discard {n} queued fold tranche(s) for "
@@ -153,10 +153,10 @@ class PaperFoldTranchesTabMixin:
             "",
             "This cannot be undone.",
         ]
-        if parked > 1e-9:
+        if fold_surface.parked_credit_stands(parked):
             body += [
                 "",
-                f"WARNING — this bot also holds ${parked:,.4f} in "
+                f"WARNING — this bot also holds {fold_surface.usd_cell(parked)} in "
                 f"pending wire credits. Clearing opens the absorb "
                 f"window, and the next SCRUM will move that entire "
                 f"amount into a SINGLE tranche. If it exceeds the "
@@ -215,9 +215,9 @@ class PaperFoldTranchesTabMixin:
         from PySide6.QtWidgets import QMessageBox
 
         bot = self._bot
-        parked = float(getattr(bot, "_pending_wire_credits", 0.0) or 0.0)
+        parked = fold_surface.parked_wire_usd(bot)
         entries = len(getattr(bot, "_pending_wire_ledger", []) or [])
-        if parked <= 1e-9 and not entries:
+        if not fold_surface.parked_credit_stands(parked) and not entries:
             QMessageBox.information(
                 self, "Clear wire credits", "This bot has no parked wire credits."
             )
@@ -236,7 +236,7 @@ class PaperFoldTranchesTabMixin:
         box.setText(
             "\n".join(
                 [
-                    f"Discard ${parked:,.4f} of parked Smart Wire credit for "
+                    f"Discard {fold_surface.usd_cell(parked)} of parked Smart Wire credit for "
                     f"{getattr(bot.config, 'symbol', '')}?",
                     "",
                     f"    ledger entries   {entries}",
@@ -269,7 +269,7 @@ class PaperFoldTranchesTabMixin:
         # Same three steps as `_on_clear_fold_tranches`, then
         # `_settle_after_clear` reports the outcome.
         _settled = self._settle_after_clear("Clear wire credits")
-        _now_parked = float(getattr(bot, "_pending_wire_credits", 0.0) or 0.0)
+        _now_parked = fold_surface.parked_wire_usd(bot)
         QMessageBox.information(
             self,
             "Clear wire credits",
@@ -277,7 +277,7 @@ class PaperFoldTranchesTabMixin:
                 [
                     f"Cleared ${float(report.get('usd', 0)):,.4f} of "
                     f"parked Smart Wire credit.",
-                    f"This bot now has ${_now_parked:,.4f} parked.",
+                    f"This bot now has {fold_surface.usd_cell(_now_parked)} parked.",
                     "\n".join(_settled),
                     "No funds moved. This released an EARMARK only, so "
                     "the cash returns to ordinary spendable balance.",
@@ -622,7 +622,7 @@ class PaperFoldTranchesTabMixin:
 
         shows = self._fold_panel_shows()
         _open = len(getattr(self._bot, "_fold_tranches", []) or [])
-        _parked = float(getattr(self._bot, "_pending_wire_credits", 0.0) or 0.0)
+        _parked = fold_surface.parked_wire_usd(self._bot)
         with contextlib.suppress(Exception):
             from src.core.signal_contract import emit as _fold_emit
 
@@ -639,7 +639,7 @@ class PaperFoldTranchesTabMixin:
                     "fold_rows": _open,
                     "open_tranches_label": str(_open),
                     "clear_button_enabled": bool(_open),
-                    "wire_button_enabled": _parked > 1e-9,
+                    "wire_button_enabled": fold_surface.parked_credit_stands(_parked),
                     "saved": True,
                 },
                 duration=_elapsed,
@@ -953,13 +953,13 @@ class PaperFoldTranchesTabMixin:
 
         # Parked credit is a percent of gross proceeds, not profit,
         # cleared by its own button, not the tranche clear.
-        parked = float(getattr(self._bot, "_pending_wire_credits", 0.0) or 0.0)
+        parked = fold_surface.parked_wire_usd(self._bot)
         wire_btn = QPushButton(
             f"Clear ${parked:,.2f} Wire Credits"
-            if parked > 1e-9
+            if parked is not None and parked > fold_surface.WIRE_CREDIT_FLOOR_USD
             else "Clear Wire Credits"
         )
-        wire_btn.setEnabled(parked > 1e-9)
+        wire_btn.setEnabled(fold_surface.parked_credit_stands(parked))
         set_description(wire_btn, FOLD_TRANCHES_TAB_DESCRIPTIONS["wire_btn"])
         wire_btn.setStyleSheet(
             f"QPushButton {{ background: {ds.SETTINGS_DANGER_SURFACE}; color: {ds.FOLD_RATIO_AMBER}; "
@@ -1028,6 +1028,9 @@ class PaperFoldTranchesTabMixin:
                     set_description(_head, _tip)
 
             table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+            table.horizontalHeader().setMinimumSectionSize(
+                fold_surface.MINIMUM_SECTION_PX
+            )
             # Extractor rows come last, so a fold row number is its tranches index.
             table.setRowCount(len(tranches) + len(ext_rows))
             # setFixedHeight makes the height a floor; _wrap_scrollable scrolls a taller table.

@@ -42,7 +42,6 @@ from ...trading.otd_math import (
 )
 from ...trading.scrumming.sizing import (
     fold_cap_remaining_usd,
-    tranche_rebuy_price,
     tranche_restore_price,
     tranche_surplus_usd,
     tranche_wire_usd,
@@ -51,6 +50,18 @@ from ...trading.scrumming.sizing import (
 )
 from ...trading.stack_math import is_shadow
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
+
+
+def rezero_rebuy_price(tranche: dict, reading: Any) -> float:
+    """``fold_rebuy_price`` of ``tranche``'s ``REF_KEY`` at ``rezero_distance_pct``, held down to ``tranche_restore_price``."""
+    floor = fold_rebuy_price(
+        float(tranche.get(REF_KEY, 0) or 0.0), rezero_distance_pct(reading)
+    )
+    restore = tranche_restore_price(tranche)
+    if restore is None or not math.isfinite(floor):
+        return floor
+    return min(floor, restore)
+
 
 PROJECTED_COLUMN_HEADER = "Projected Accumulation"
 SURPLUS_COLUMN_HEADER = "Surplus"
@@ -67,18 +78,11 @@ SHOWN_PRICE_DECIMALS = 8
 SHOWN_MONEY_DECIMALS = 4
 PROJECTED_FORMAT = "{units:,.8f}"
 PROJECTED_FOLD_TOOLTIP_FORMAT = (
-    "Surplus ${surplus:,.4f} buys {gain:,.8f} at Re-zero ${price:.8f} after the "
-    "{fee:g}% buy fee; Cap room ${room_usd:,.4f} buys {room:,.8f}. The smaller "
-    "shows."
+    "Surplus ${surplus:,.4f} buys {gain:,.8f} at Re-zero ${price:.8f}, {fee:g}% "
+    "fee; Cap room ${room_usd:,.4f} buys {room:,.8f}."
 )
-PROJECTED_SHADOW_TOOLTIP_FORMAT = (
-    "Surplus ${surplus:,.4f} buys {gain:,.8f} at Re-zero ${price:.8f} after the "
-    "{fee:g}% buy fee, for its Shadow Tranche; Cap room ${room_usd:,.4f} buys "
-    "{room:,.8f}. The smaller shows."
-)
-PROJECTED_QUOTE_TOOLTIP_FORMAT = (
-    " Cap room is in dollars and buys at {quote:g} dollars a quote unit."
-)
+PROJECTED_SHADOW_TOOLTIP_FORMAT = "Shadow Tranche. " + PROJECTED_FOLD_TOOLTIP_FORMAT
+PROJECTED_QUOTE_TOOLTIP_FORMAT = " Quote: {quote:g} dollars."
 PROJECTED_DISTANCE_UNREAD_FORMAT = (
     "No figure: the setting {setting} holds no number, so no buy-back price "
     "or fee can be read."
@@ -157,10 +161,10 @@ def projection_reading(bot: Any) -> ProjectionReading:
 
 
 def rezero_distance_pct(reading: ProjectionReading) -> float:
-    """``reading.distance`` with no band: the distance the opposing-trade check in ``ScrummingBot.tick`` re-zeros at."""
+    """``rezero_pct`` of ``reading.distance``, the distance ``ScrummingBot.tick`` and a wire's Profit re-zero at."""
     if reading.distance is None:
         return 0.0
-    return reading.distance.distance_pct()
+    return reading.distance.rezero_pct()
 
 
 def shown_price(price: float) -> float:
@@ -206,7 +210,7 @@ def held_projection(
 def fold_projected_accumulation(
     tranche: dict, reading: ProjectionReading
 ) -> Projection:
-    """``held_projection`` of ``tranche_surplus_usd`` of ``tranche`` at its ``tranche_rebuy_price`` with no band, the price the bot re-zeros at."""
+    """``held_projection`` of ``tranche_surplus_usd`` of ``tranche`` at its ``rezero_rebuy_price``, the price the bot re-zeros at."""
     if reading.distance is None:
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
     dollars = finite_number(tranche.get(USD_KEY))
@@ -218,7 +222,7 @@ def fold_projected_accumulation(
         return Projection(reason=PROJECTED_NO_UNITS)
     if ref is None or ref <= 0.0:
         return Projection(reason=PROJECTED_NO_SALE_PRICE)
-    price = shown_price(tranche_rebuy_price(tranche, reading.distance))
+    price = shown_price(rezero_rebuy_price(tranche, reading))
     restored = units_at_scrum(tranche)
     surplus = tranche_surplus_usd(dollars, restored, price, reading.distance.fee_pct)
     return held_projection(reading, [dollars, restored, ref], price, surplus)
@@ -256,7 +260,9 @@ def fold_projection_cells(tranche: dict, reading: ProjectionReading) -> list:
         if is_shadow(tranche)
         else PROJECTED_FOLD_TOOLTIP_FORMAT
     )
-    return projection_cells(fold_projected_accumulation(tranche, reading), tooltip_format)
+    return projection_cells(
+        fold_projected_accumulation(tranche, reading), tooltip_format
+    )
 
 
 def shown_wire_usd(tranche: dict) -> float:
@@ -360,6 +366,8 @@ ARBITER_COLUMN_INDEX = COLUMNS.index(ARBITER_COLUMN_HEADER)
 COLUMN_COUNT = len(COLUMNS)
 
 HEADER_RESIZE_MODE = "ResizeToContents"
+#: The column floor the Qt tables set; 0 leaves each column at its contents' width.
+MINIMUM_SECTION_PX = 0
 EDIT_TRIGGERS = "NoEditTriggers"
 ALTERNATING_ROW_COLORS = True
 SHOW_GRID = False
@@ -375,13 +383,13 @@ COLUMN_TOOLTIPS = (
     "Cash parked for this tranche's buy-back.",
     "Price per unit at which the scrum sold.",
     (
-        "Tokens the Surplus buys at Re-zero $ after the buy fee, held to the "
-        "Cap room, the smaller of the two."
+        "Tokens the Surplus buys at Re-zero $ after the buy fee, or the Cap room "
+        "buys if smaller."
     ),
     "Cash this tranche keeps after it buys its units back at Re-zero $, buy fee included.",
     (
-        "Sell ref less the Minimum Opposing Trade Distance with no band: the "
-        "price the bot re-zeros at."
+        "The price the bot re-zeros this tranche at: Sell ref less the plain "
+        "Minimum Opposing Trade Distance."
     ),
     "Growth this cycle may still add, under Max Growth Per Cycle.",
     "Wire Credits loaded into this tranche.",
@@ -1179,13 +1187,18 @@ def parked_usd_text(tranches: Any) -> str:
     return text
 
 
+def parked_wire_usd(bot: Any) -> Optional[float]:
+    """The Wire Credits parked in ``bot``'s bucket, ``WIRE_CREDITS_ATTRIBUTE`` through ``finite_number``."""
+    return finite_number(getattr(bot, WIRE_CREDITS_ATTRIBUTE, 0.0))
+
+
 def wire_credit_split(bot: Any) -> list:
-    """``[stored, distributed]``: ``_pending_wire_credits`` through ``finite_number``, and the sum of each open Fold Tranche's ``shown_wire_usd``."""
+    """``[stored, distributed]``: ``parked_wire_usd``, and the sum of each open Fold Tranche's ``shown_wire_usd``."""
     tranches = getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None) or []
     distributed = math.fsum(
         shown_wire_usd(one) for one in tranches if isinstance(one, dict)
     )
-    return [finite_number(getattr(bot, WIRE_CREDITS_ATTRIBUTE, 0.0)), distributed]
+    return [parked_wire_usd(bot), distributed]
 
 
 def wire_field_text(bot: Any) -> str:
@@ -2234,7 +2247,7 @@ class FoldTranchesTabModel:
         return list(getattr(self.bot, FOLD_TRANCHES_ATTRIBUTE, []) or [])
 
     def parked(self) -> Optional[float]:
-        return finite_number(getattr(self.bot, WIRE_CREDITS_ATTRIBUTE, 0.0))
+        return parked_wire_usd(self.bot)
 
     def counter_values(self) -> dict:
         return {

@@ -235,16 +235,8 @@ FOLD_WIRE_CREDIT_FLOOR_USD = 1e-9
 
 
 def fold_parked_credit(bot: object) -> float | None:
-    """A bot's parked wire credit, or None where `as_finite_float` refuses
-    the stored value.
-
-    Every Fold Tranches control that prints or gates on the credit reads it
-    here, so a refused figure cannot price one control and vanish from
-    another.
-    """
-    from ...trading.bot_container import as_finite_float
-
-    return as_finite_float(getattr(bot, "_pending_wire_credits", 0.0))
+    """A bot's parked wire credit, ``fold_surface.parked_wire_usd`` of ``bot``; None where it refuses the stored value."""
+    return fold_surface.parked_wire_usd(bot)
 
 
 def fold_parked_credit_stands(credit: float | None) -> bool:

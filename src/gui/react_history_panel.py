@@ -204,7 +204,7 @@ def panel_html(theme: object = None) -> str:
     return page_html((STYLE_ASSET,), ASSET_NAMES, '<div id="root"></div>', theme)
 
 
-#: ``page_text_px`` reads text at this pixel size and scales it, so no hinting rounds it.
+#: ``page_text_px`` reads text at this pixel size and scales it to the size asked.
 PAGE_TEXT_REFERENCE_PX = 1200
 
 #: One ``QFontMetricsF`` per family list and weight ``page_text_metrics`` has built.
