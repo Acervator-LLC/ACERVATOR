@@ -1025,10 +1025,10 @@ flowchart LR
 
 ### BUYERS and SELLERS with Paper in front
 
-With Paper in front, BUYERS and SELLERS read a dash in both builds. The strip
+With Paper in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds. The strip
 reads no fleet rows from this tab, so neither side holds a bot
 (`src/gui/main_window.py, in MainWindow._fleet_rows`). The fleet source still
-publishes the paper fleet's total and its two bot counts, and BUYERS and
+publishes the paper fleet's total and its two bot counts, and AMMO TOTAL, BUYERS and
 SELLERS do not read them.
 
 `src/paper/fleet_source.py` — `aggregate_stats`

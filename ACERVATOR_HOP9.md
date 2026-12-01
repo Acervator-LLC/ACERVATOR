@@ -709,7 +709,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and the Timing row read that one count
   (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
   count's mouse-over lists its bots by phase
-  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`).
+  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`). Row 22 is
+  built: AMMO TOTAL sits on top of the AMMO column, over BUYERS and SELLERS,
+  each caption level with SCRUMMED, FOLDED and ACCUMULATED. It shows BUYERS
+  plus SELLERS and draws green or red by the side that holds more bots, and
+  plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
+  ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
+  SELLERS do.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
