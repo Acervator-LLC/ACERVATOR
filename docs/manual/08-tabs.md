@@ -684,6 +684,14 @@ The footer names the auto-refresh period and the adopt route. The status bar
 under it carries the API load pill, drawn green below half load, amber above
 it, and red past the monitor's safety percentage, then the `AI:` state label.
 
+**The words "drawn green below half load, amber above it, and red past the monitor's safety percentage" above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour moves along the one gradient every bar takes, from green with no load to red at the monitor's safety percentage, and it stays red above that percentage (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
 React draws this screen. Both halves are one web page inside a single view,
 and the build decides which class the tab builder makes.
 `src/gui/main_tabs/market_inspector_tab.py` — `_build_market_inspector_tab`
