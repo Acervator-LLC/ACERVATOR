@@ -43,7 +43,10 @@ PER_BOT_SOURCES = (CYCLE_STARTS_KEY,)
 
 def panel_bot() -> str:
     """The bot ``indicator_panel_surface.PANEL_MODEL`` holds, the one the page's Bot selector draws."""
-    return str(getattr(indicator_panel_surface.PANEL_MODEL, "selected_bot_id", "") or "")
+    return str(
+        getattr(indicator_panel_surface.PANEL_MODEL, "selected_bot_id", "") or ""
+    )
+
 
 EMPTY_TEXT = _ABSENT_TEXT
 MONEY_PREFIX = "$"

@@ -1553,7 +1553,7 @@ if _HAS_QT:
             sum whole and a key the fleet never published both draw the dash.
             ``statuses`` names the fleet's rows and scopes the AMMO column to
             the sector in front. ``_tick_trading_timer`` draws ``TICKED_KEYS``,
-            and ``_draw_cycle_clock`` draws CYCLE TIME again from the ``agg`` held here.
+            and draws CYCLE TIME from ``agg``, which this holds as ``_strip_stats``.
             """
             self._strip_stats = agg
             for model in header_strip_surface.COUNTER_CARDS:
@@ -1574,7 +1574,6 @@ if _HAS_QT:
             self._spendable_widget.update_profits(
                 header_strip_surface.profits_payload(agg, exchanges, statuses)
             )
-            self._draw_cycle_clock()
 
         def _strip_cell_text(self, model: dict, raw) -> str:
             """One counter card's text from ``raw``, or the strip's empty marker.
