@@ -28,7 +28,7 @@ root still resolves it correctly.
 | `gui/live_bot_window.py` | A single window that ran one `ScrummingBot` live. |
 | `gui/react_crypto_news_ticker.py` | The exchange header's news strip, drawn by React in a web view. |
 | `gui/react_simulator_tab.py` | The Sim tab, drawn by React in a web view. |
-| `gui/react_status_log.py` | The Activity Log pane, drawn by React in a web view. |
+| `gui/react_status_log.py` | The Trading Gate Activity pane, drawn by React in a web view. |
 | `gui/stock_main_window.py` | The equities main window: dashboard, charts and stock bot management. |
 | `gui/usb_auth_widget.py` | The USB hardware key panel: detect a drive, export credentials to it. |
 | `stocks/stock_assets.py` | Stock lists by sector, market cap and index, for the bot wizard. |

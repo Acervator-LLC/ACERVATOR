@@ -21,7 +21,7 @@ and ``update_bot_filter``.
 ``src.core.desktop_bridge`` registers ``view_model`` as the handler for
 the ``journal_tab.state`` method, which is how the Electron renderer
 reaches it. Every value below is written out here rather than read from
-``src.gui.journal_tab``, and nothing compares the two copies. Nothing
+``unreached.gui.journal_tab``, and nothing compares the two copies. Nothing
 here imports Qt.
 """
 

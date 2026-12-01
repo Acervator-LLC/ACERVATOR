@@ -236,7 +236,7 @@ dev = [
     # The manual-producer tests reach reportlab through
     # tools/build_product_manual.py. They and
     # tests/test_design_system_chart_tokens.py reach matplotlib through
-    # src/design_system.py.
+    # tools/design_system.py.
     "acervator[report]",
     "acervator[charts]",
     # tests/test_build_product_manual*.py import PIL to write a fixture PNG.
