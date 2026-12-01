@@ -1040,6 +1040,19 @@ filled_candles={
 },
 ```
 
+Now: the candle fetch first brings every tracked Stone Tablet to the newest closed five-minute candle the venue holds, and only then fills the candle cache, for the slots the tablets still lack. A failed request ends the fetch before the cache asks the venue for anything (`tools/build_product_manual.py, in main`).
+
+```python
+if args.fetch_candles:
+    from src.trading.stone_tablets.catch_up import run_catch_up
+
+    if run_catch_up(TABLETS_DIR):
+        return 1
+    for line in fill_candle_cache(args.evidence_dir):
+        print(console_safe(line), flush=True)
+    return 0
+```
+
 `window_candles` takes a chart's candles from its first fill to its last, led by the 19 candles before the first. Then `candle_band` hands them to the platform's own band and returns one entry for each candle the band covers.
 
 ```python

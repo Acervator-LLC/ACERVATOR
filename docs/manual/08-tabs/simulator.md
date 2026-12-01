@@ -243,7 +243,7 @@ While the program runs, the tablet of each market the fleet trades gains each 5m
 
 No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
 
-From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach.
+From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, so the tracked folder reaches the newest closed candle each time the evidence is rebuilt.
 
 ```
 python -m src.trading.stone_tablets.fetcher catch-up

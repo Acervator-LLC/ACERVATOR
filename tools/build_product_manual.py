@@ -4233,7 +4233,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fetch-candles",
         action="store_true",
-        help="fill the five-minute candle cache from the venue, and build no PDF",
+        help=(
+            "bring every tracked Stone Tablet to the newest closed candle, then fill "
+            "the five-minute candle cache from the venue, and build no PDF"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -4243,6 +4246,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.fetch_candles:
+        from src.trading.stone_tablets.catch_up import run_catch_up
+
+        if run_catch_up(TABLETS_DIR):
+            return 1
         for line in fill_candle_cache(args.evidence_dir):
             print(console_safe(line), flush=True)
         return 0
