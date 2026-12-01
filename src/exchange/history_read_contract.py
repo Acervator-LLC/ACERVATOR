@@ -30,6 +30,7 @@ from src.exchange.history_helpers import (
     voting_cell_text,
     voting_cell_tooltip,
 )
+from src.exchange.history_store import YEAR_START_LOCAL
 
 PAGE_SIZE = 100
 """Rows per page, the same 100 ``HistoryTab.PAGE_SIZE`` holds."""
@@ -45,13 +46,13 @@ ROW_ORDER = "timestamp_desc"
 """Newest first. ``fetch_all_history_chunked`` sorts ``reverse=True``,
 ``HistoryTab`` calls no ``setSortingEnabled``, and nothing re-sorts."""
 
-DEFAULT_FROM_LOCAL = (2026, 4, 1, 0, 0, 0)
+DEFAULT_FROM_LOCAL = YEAR_START_LOCAL
 """The From date the tab opens and resets to, as LOCAL wall-clock parts.
 
-``HistoryTab`` builds ``QDateTime(QDate(2026, 4, 1), QTime(0, 0, 0))`` with
-no timezone and reads it back with ``toSecsSinceEpoch()``, which Qt takes as
-local time. ``history_helpers.DEFAULT_START_DATE`` is the same wall clock in
-UTC and a different instant everywhere but UTC."""
+``HistoryTab`` builds its From ``QDateTime`` from these parts with no timezone
+and reads it back with ``toSecsSinceEpoch()``, which Qt takes as local time.
+``history_helpers.DEFAULT_START_DATE`` is the same wall clock in UTC and a
+different instant everywhere but UTC."""
 
 FETCH_POLL_INTERVAL_S = 0.4
 """``HistoryTab`` polls the fetch future on a 400 ms timer, so an observed
@@ -60,10 +61,11 @@ fetch latency is the true latency plus up to one interval."""
 FETCH_TIMEOUT_S = 300.0
 """``HistoryTab`` abandons a fetch after 300 s.
 
-The same 300 s ``_on_main_tab_changed`` treats a fetch as stale after, so the
-tab stops waiting exactly when what the fetch would deliver is no longer
-current. ``fetch_all_history_chunked`` waits per symbol for a free venue call
-queue, so a fetch under load takes longer than the venue calls alone."""
+``fetch_all_history_chunked`` waits per symbol for a free venue call queue, so a
+fetch under load takes longer than the venue calls alone."""
+
+STORE_FOLLOW_S = 2.0
+"""``HistoryTab`` reads ``history_store`` again on this interval while it shows, where the store moved."""
 
 STATUS_TEXT = {
     "idle": "No history loaded yet — click Refresh.",
@@ -338,28 +340,43 @@ def page_label(page: int, total: int) -> str:
     if total == 0:
         return "No matches"
     page = clamp_page(page, total)
-    return f"Page {page + 1} / {page_count(total)} ({total} trades)"
+    return f"Page {page + 1} / {page_count(total)} ({total} fills)"
 
 
 @dataclass(frozen=True)
 class SummaryTotals:
-    """The BUY and SELL counts and dollar totals ``summary_text`` prints."""
+    """The BUY and SELL order counts and dollar totals, and the orders, fills and orders no bot made ``summary_text`` prints."""
 
     buy_count: int = 0
     buy_usd: float = 0
     sell_count: int = 0
     sell_usd: float = 0
+    orders: int = 0
+    fills: int = 0
+    orders_no_bot: int = 0
 
 
 def summary_totals(filtered: list[dict]) -> SummaryTotals:
-    """The ``SummaryTotals`` of ``filtered``, summing the ``cost`` field
-    ``_cost_cell`` renders."""
+    """The ``SummaryTotals`` of ``filtered``: ``trade_counts`` of every row and of each side, and the ``cost`` field ``_cost_cell`` renders, summed."""
+    from src.exchange.history_store import trade_counts
+
+    every = trade_counts(filtered)
+    buys = [r for r in filtered if r.get("side") == "BUY"]
+    sells = [r for r in filtered if r.get("side") == "SELL"]
     return SummaryTotals(
-        buy_count=sum(1 for r in filtered if r.get("side") == "BUY"),
-        buy_usd=sum(r.get("cost", 0) for r in filtered if r.get("side") == "BUY"),
-        sell_count=sum(1 for r in filtered if r.get("side") == "SELL"),
-        sell_usd=sum(r.get("cost", 0) for r in filtered if r.get("side") == "SELL"),
+        buy_count=trade_counts(buys).orders,
+        buy_usd=sum(r.get("cost", 0) for r in buys),
+        sell_count=trade_counts(sells).orders,
+        sell_usd=sum(r.get("cost", 0) for r in sells),
+        orders=every.orders,
+        fills=every.fills,
+        orders_no_bot=every.orders_no_bot,
     )
+
+
+def counted(count: int, noun: str) -> str:
+    """``count`` and ``noun``, the noun plural unless ``count`` is one."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 def summary_text(
@@ -369,19 +386,28 @@ def summary_text(
     last_fetched_ts: float = 0.0,
     now_ts: Optional[float] = None,
 ) -> str:
-    """The line above the table from ``total`` retained rows, their ``totals``
-    and the fetch age."""
+    """The line above the table from ``total`` shown fills, their ``totals`` and the fetch age.
+
+    Orders and the fills they hold read as two figures where they differ, and the orders no bot made follow the two sides.
+    """
     if now_ts is None:
         now_ts = time.time()
     if last_fetched_ts > 0:
         fetched_str = f"fetched {int(now_ts - last_fetched_ts)}s ago"
     else:
         fetched_str = "no fetch yet"
+    if totals.orders == total:
+        shown = counted(total, "trade")
+    else:
+        shown = f"{counted(totals.orders, 'order')} in {counted(total, 'fill')}"
+    no_bot = ""
+    if totals.orders_no_bot:
+        no_bot = f"{counted(totals.orders_no_bot, 'order')} no bot made · "
     return (
-        f"{total} of {loaded} trades shown · "
+        f"{shown} shown, of {counted(loaded, 'fill')} loaded · "
         f"BUYs: {totals.buy_count} (${totals.buy_usd:,.2f}) · "
         f"SELLs: {totals.sell_count} (${totals.sell_usd:,.2f}) · "
-        f"{fetched_str}"
+        f"{no_bot}{fetched_str}"
     )
 
 
@@ -421,10 +447,31 @@ def _plain_cell(key: str, row: dict, field_name: str) -> HistoryCell:
     return HistoryCell(key, raw, raw)
 
 
+NO_BOT_LABEL = "no bot"
+"""The Bot cell of an order no bot made."""
+
+
+def row_bot_label(bot_manager: Any, row: dict) -> str:
+    """The Bot cell of ``row``: ``NO_BOT_LABEL`` for an order no bot made, else its booking bot's label, else ``resolve_bot_label``."""
+    from src.exchange.history_store import BOT_KEY, NO_BOT_KEY
+
+    if row.get(NO_BOT_KEY):
+        return NO_BOT_LABEL
+    symbol = str(row.get("symbol", "") or "")
+    bot_id = str(row.get(BOT_KEY, "") or "")
+    if not bot_id:
+        return resolve_bot_label(bot_manager, str(row.get("exchange", "")), symbol)
+    ticker = symbol.split("/")[0] if "/" in symbol else symbol
+    for bot in list(getattr(bot_manager, "_bots", {}).values()) if bot_manager else []:
+        if str(getattr(bot, "bot_id", "") or "") == bot_id:
+            named = str(getattr(getattr(bot, "config", None), "target_asset", "") or "")
+            ticker = named or ticker
+            break
+    return f"{ticker}/{bot_id[-4:]}"
+
+
 def _bot_cell(row: dict, bot_manager: Any) -> HistoryCell:
-    label = resolve_bot_label(
-        bot_manager, str(row.get("exchange", "")), str(row.get("symbol", ""))
-    )
+    label = row_bot_label(bot_manager, row)
     return HistoryCell("bot", label, label)
 
 
@@ -740,11 +787,7 @@ def csv_rows(filtered: list[dict], bot_manager: Any = None) -> list[list[str]]:
                 ts_str,
                 str(row.get("exchange", "")),
                 str(row.get("symbol", "")),
-                resolve_bot_label(
-                    bot_manager,
-                    str(row.get("exchange", "")),
-                    str(row.get("symbol", "")),
-                ),
+                row_bot_label(bot_manager, row),
                 str(row.get("side", "")),
                 f"{row.get('amount', 0):.8f}",
                 f"{row.get('price', 0):.8f}",
@@ -770,11 +813,13 @@ __all__ = [
     "ROW_ORDER",
     "SIDES",
     "STATUS_TEXT",
+    "STORE_FOLLOW_S",
     "HistoryCell",
     "HistoryColumn",
     "HistoryFilters",
     "HistoryPage",
     "HistoryRow",
+    "NO_BOT_LABEL",
     "SummaryTotals",
     "apply_filters",
     "build_join_indexes",

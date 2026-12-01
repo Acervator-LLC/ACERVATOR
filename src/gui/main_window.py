@@ -622,16 +622,10 @@ if _HAS_QT:
                 hist = getattr(self, "_history_tab", None)
                 if hist is not None:
                     try:
-                        last_ts = getattr(hist, "_last_fetched_ts", 0.0)
-                        in_flight = getattr(hist, "_fetch_in_flight", False)
-                        import time as _t
-
-                        is_stale = last_ts == 0 or _t.time() - last_ts > 300
-                        if is_stale and not in_flight:
-                            hist.refresh()
-                    except Exception as _hexc:
+                        hist.follow_store()
+                    except (AttributeError, RuntimeError) as _hexc:
                         logger.debug(
-                            "History auto-refresh on tab-activate " "skipped: %s", _hexc
+                            "History store read on tab-activate skipped: %s", _hexc
                         )
 
         def _drain_signals(self) -> None:
@@ -4588,6 +4582,7 @@ if _HAS_QT:
                         total=total,
                         started=total,
                     )
+                    self._scan_history_after_sequence()
                     return
                 if self.fleet_locked() or getattr(
                     self._bot_manager, "_start_all_cancel", False
@@ -4598,6 +4593,7 @@ if _HAS_QT:
                         total=total,
                         started=idx,
                     )
+                    self._scan_history_after_sequence()
                     return
                 bot = eligible[idx]
                 bus.emit(
@@ -4647,6 +4643,7 @@ if _HAS_QT:
                             total=total,
                             started=idx,
                         )
+                        self._scan_history_after_sequence()
                         return
                     if bot.start_settled():
                         hold = bot.order_hold_reason()
@@ -4680,6 +4677,18 @@ if _HAS_QT:
 
             _move_one(0)
             return total
+
+        def _scan_history_after_sequence(self) -> None:
+            """The fleet sequence's last step: ``_history_tab.refresh``, which asks each market for the span ``history_store`` lacks."""
+            hist = getattr(self, "_history_tab", None)
+            if hist is None:
+                return
+            try:
+                hist.refresh()
+            except (AttributeError, RuntimeError) as exc:
+                logger.warning(
+                    "The History scan after the fleet sequence did not start: %s", exc
+                )
 
         def _global_bot_cmd(self, command: str) -> None:
             """One all-bots command from the command bar's SHIFT press.

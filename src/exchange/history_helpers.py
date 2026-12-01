@@ -1,8 +1,8 @@
 """Pure helpers behind the History tab's trade rows.
 
 ``normalize_trade`` turns one exchange trade into a row dict and
-``fetch_all_history_chunked`` collects those rows for every (exchange, symbol)
-pair a bot manager exposes. ``build_page_gate_index`` and
+``fetch_all_history_chunked`` reads the rows ``history_store`` lacks for every
+(exchange, symbol) pair a bot manager exposes. ``build_page_gate_index`` and
 ``build_page_voting_index`` bucket log entries by ``(bot_id, ts // 60)`` so
 ``lookup_gate_entry`` and ``lookup_voting_entry`` can pick the closest one.
 ``gate_cell_text`` and ``voting_cell_text`` render the cell, ``gate_cell_tooltip``
@@ -141,23 +141,58 @@ def _bots_of(bot_manager: Any) -> list:
         return []
 
 
+POOL_TARGET = "*"
+"""The ``target_asset`` an Extractor's config holds, which ``BotConfig.validate_mode_shape`` requires; it names no one market."""
+
+
+def market_of(bot: Any) -> Optional[tuple[str, str]]:
+    """The ``(exchange id, symbol)`` ``bot`` trades, or None where its config names no symbol or targets ``POOL_TARGET``."""
+    cfg = getattr(bot, "config", None)
+    symbol = str(getattr(cfg, "symbol", "") or "")
+    if not symbol or str(getattr(cfg, "target_asset", "") or "") == POOL_TARGET:
+        return None
+    exch_id = str(getattr(cfg, "exchange_id", "") or "")
+    return (exch_id or type(getattr(bot, "exchange", None)).__name__, symbol)
+
+
+def fleet_markets(bot_manager: Any) -> dict[tuple[str, str], int]:
+    """Each ``market_of`` the bots ``bot_manager`` holds, to how many of them trade it."""
+    markets: dict[tuple[str, str], int] = {}
+    for bot in _bots_of(bot_manager):
+        market = market_of(bot)
+        if market is not None:
+            markets[market] = markets.get(market, 0) + 1
+    return markets
+
+
+def store_reads(
+    exchange_id: str, symbol: str, trades: Any, span: Optional[tuple] = None
+) -> int:
+    """Store each of ``trades`` as ``normalize_trade`` reads it, with ``span`` answered whole; answers the rows stored."""
+    from .history_store import get_store
+
+    rows = []
+    for trade in trades or ():
+        row = normalize_trade(trade, exchange_id)
+        if row is not None and row["id"] and row["symbol"] == symbol:
+            rows.append(row)
+    return get_store().record_fills(exchange_id, symbol, rows, span)
+
+
 def _pairs_from_bot_manager(bot_manager: Any) -> dict[str, tuple[Any, set[str]]]:
+    """Each exchange id ``market_of`` names, to the first of its bots' connectors that serves ``get_my_trades`` and every symbol its bots trade."""
     by_exchange: dict[str, tuple[Any, set[str]]] = {}
     for bot in _bots_of(bot_manager):
-        try:
-            exch = getattr(bot, "exchange", None)
-            cfg = getattr(bot, "config", None)
-            if exch is None or cfg is None:
-                continue
-            symbol = str(getattr(cfg, "symbol", "") or "")
-            if not symbol:
-                continue
-            exch_id = str(getattr(cfg, "exchange_id", "") or "") or type(exch).__name__
-            if exch_id not in by_exchange:
-                by_exchange[exch_id] = (exch, set())
-            by_exchange[exch_id][1].add(symbol)
-        except Exception as _bx:
-            logger.debug("history_helpers: bot enumeration skipped one entry: %s", _bx)
+        exch = getattr(bot, "exchange", None)
+        market = market_of(bot)
+        if exch is None or market is None:
+            continue
+        exch_id, symbol = market
+        held, symbols = by_exchange.get(exch_id, (exch, set()))
+        if not hasattr(held, "get_my_trades"):
+            held = exch
+        symbols.add(symbol)
+        by_exchange[exch_id] = (held, symbols)
     return by_exchange
 
 
@@ -201,8 +236,8 @@ async def _one_page(
     symbol: str,
     since_ts: float,
     per_page_limit: int,
-) -> list[Any]:
-    """One ``get_my_trades`` call for ``symbol`` with ``paginate`` set."""
+) -> tuple[list[Any], bool]:
+    """One ``get_my_trades`` call for ``symbol`` with ``paginate`` set, and whether it read every fill from ``since_ts``."""
     try:
         trades = await exch.get_my_trades(
             symbol=symbol,
@@ -210,6 +245,7 @@ async def _one_page(
             limit=per_page_limit,
             params={"paginate": True},
         )
+        return list(trades or []), True
     except TypeError:
         # A connector without a ``params`` kwarg returns at most
         # ``per_page_limit`` trades from ``since_ts``.
@@ -218,7 +254,8 @@ async def _one_page(
             since=since_ts if since_ts > 0 else None,
             limit=per_page_limit,
         )
-    return list(trades or [])
+    held = list(trades or [])
+    return held, len(held) < per_page_limit
 
 
 async def _fetch_paginated(
@@ -226,15 +263,13 @@ async def _fetch_paginated(
     symbol: str,
     since_ts: float,
     per_page_limit: int = CHUNK_PER_CALL_LIMIT,
-) -> list[Any]:
-    """``_one_page`` for ``symbol``, each attempt behind ``_await_slot``.
+) -> Optional[tuple[list[Any], bool]]:
+    """``_one_page`` for ``symbol``, each attempt behind ``_await_slot``; None where the venue refused.
 
-    ``BULK_READ_ATTEMPTS`` bounds the attempts and ``_is_queue_full`` decides
-    which refusal earns another; an ``exch`` without ``get_my_trades``, and a
-    raising call, both give an empty list.
+    ``BULK_READ_ATTEMPTS`` bounds the attempts and ``_is_queue_full`` decides which refusal earns another.
     """
     if not hasattr(exch, "get_my_trades"):
-        return []
+        return None
     for attempt in range(BULK_READ_ATTEMPTS):
         await _await_slot(exch, symbol)
         try:
@@ -254,8 +289,8 @@ async def _fetch_paginated(
                 since_ts,
                 exc,
             )
-            return []
-    return []
+            return None
+    return None
 
 
 async def fetch_all_history_chunked(
@@ -264,57 +299,43 @@ async def fetch_all_history_chunked(
     chunk_days: int = CHUNK_WINDOW_DAYS,
     max_chunks: int = 48,
 ) -> list[dict]:
-    """One ``_fetch_paginated`` call per (exchange, symbol) pair, newest first.
+    """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first.
 
-    Rows repeat no ``(exchange, symbol, id)`` triple and drop below
-    ``since_ts``; ``chunk_days`` and ``max_chunks`` are accepted and discarded.
+    ``chunk_days`` and ``max_chunks`` are accepted and discarded.
     """
+    from .history_store import get_store
+
     del chunk_days, max_chunks
     if bot_manager is None:
         return []
     if since_ts <= 0:
         since_ts = DEFAULT_START_DATE.timestamp()
-
-    by_exchange = _pairs_from_bot_manager(bot_manager)
-    if not by_exchange:
-        return []
-
-    dedupe_key: set = set()
-    all_trades: list[dict] = []
-
-    for exch_id, (exch, symbols) in by_exchange.items():
+    store = get_store()
+    for exch_id, (exch, symbols) in _pairs_from_bot_manager(bot_manager).items():
         if not hasattr(exch, "get_my_trades"):
             logger.debug(
                 "history_helpers: exchange %s has no get_my_trades; skipping", exch_id
             )
             continue
         for symbol in sorted(symbols):
-            trades = await _fetch_paginated(exch, symbol, since_ts)
-            if not trades:
+            start = store.read_from(exch_id, symbol, since_ts)
+            asked_s = datetime.now(timezone.utc).timestamp()
+            read = await _fetch_paginated(exch, symbol, start)
+            if read is None:
                 continue
-            new_this_call = 0
-            for t in trades:
-                rec = normalize_trade(t, exch_id)
-                if rec is None:
-                    continue
-                if rec["timestamp"] > 0 and rec["timestamp"] < since_ts:
-                    continue
-                key = (exch_id, rec["symbol"], rec["id"])
-                if not rec["id"] or key in dedupe_key:
-                    continue
-                dedupe_key.add(key)
-                all_trades.append(rec)
-                new_this_call += 1
+            trades, whole = read
+            stored = store_reads(
+                exch_id, symbol, trades, (start, asked_s) if whole else None
+            )
             logger.debug(
-                "history_helpers: paginated %s %s → %d raw, " "%d new after dedupe",
+                "history_helpers: read %s %s from %.0f: %d fills, %d new to the store",
                 exch_id,
                 symbol,
+                start,
                 len(trades),
-                new_this_call,
+                stored,
             )
-
-    all_trades.sort(key=lambda r: r.get("timestamp", 0), reverse=True)
-    return all_trades
+    return store.rows(since_ts, fleet_markets(bot_manager))
 
 
 def resolve_bot_label(bot_manager: Any, exchange_id: str, symbol: str) -> str:
@@ -701,6 +722,9 @@ __all__ = [
     "JOIN_TOLERANCE_SECONDS",
     "normalize_trade",
     "fetch_all_history_chunked",
+    "fleet_markets",
+    "market_of",
+    "store_reads",
     "resolve_bot_label",
     "resolve_bot_id_for_row",
     "build_page_gate_index",

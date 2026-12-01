@@ -33,6 +33,7 @@ from ..core.event_bus import get_event_bus
 from ..core.price_age import PriceRead, ReadMoment
 from ..exchange.base import OrderRefused, OrderStatus, order_turn
 from ..exchange.data_pool import BALANCE_TTL_SECONDS, TICKER_TTL_SECONDS
+from ..exchange.history_store import DUST_UNITS
 from ..exchange.timeframes import ALL_TIMEFRAMES
 from .container import (
     BotRegistryMixin,
@@ -88,8 +89,8 @@ TICKER_REFRESH_INTERVAL_S = min(TICKER_TTL_SECONDS, BALANCE_TTL_SECONDS) / 2.0
 #: Shortest rest ``_refresh_exchange`` takes after a turn that overran its period.
 REFRESH_MIN_SLEEP_S = 0.1
 
-#: Units below which an unfilled remainder or a newly filled piece counts as none.
-FILL_DUST_UNITS = 1e-12
+#: Units below which an unfilled remainder or a newly filled piece counts as none, ``history_store.DUST_UNITS``.
+FILL_DUST_UNITS = DUST_UNITS
 
 #: Times ``_read_settled_order`` re-reads an order the venue has not settled.
 SETTLE_REREADS = 3
@@ -264,8 +265,6 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
-        # Each order _write_fill_figures counted, keyed as _ytd_tally keys it, to its first fill's time.
-        self._order_first_fill_s: dict[tuple, float] = {}
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual fire hook; the base implementation does nothing."""
@@ -494,8 +493,8 @@ class BotContainer:
                 self._bus.emit(FILL_TOPIC, **sent.payload())
 
     def _write_fill_figures(self, fill: SettledFill) -> None:
-        """Count ``fill`` into the trade tally once per order, stamp ``last_trade_time``, then
-        call ``_write_clock_figures`` and each sibling's ``_join_walk_readings``.
+        """Store ``fill`` through ``_store_piece``, count it into the trade tally once per order, stamp ``last_trade_time``,
+        then call ``_write_clock_figures`` and each sibling's ``_join_walk_readings``.
 
         ``_last_settled_order`` is the order body that settled ``fill``, and
         ``fill.venue_order_id`` its id.
@@ -505,23 +504,33 @@ class BotContainer:
         filled = max(order_filled_and_average(order)[0], units)
         now = time.time()
         order_id = fill.venue_order_id
+        self._store_piece(fill, filled, now)
         if filled - units <= FILL_DUST_UNITS:
             self.stats.total_trades += 1
             if fill.side == FILL_BUY:
                 self.stats.total_buys += 1
             else:
                 self.stats.total_sells += 1
-            order_key = (
-                ("order", order_id)
-                if order_id
-                else ("piece", len(self._order_first_fill_s))
-            )
-            self._order_first_fill_s.setdefault(order_key, now)
         self.stats.last_trade_time = now
         rests = self._order_rests(order, filled, filled)
         self._write_clock_figures(fill, order_id, filled, rests)
         for sibling in self._symbol_siblings(fill.symbol):
             sibling._join_walk_readings(fill, order_id, filled, rests)
+
+    def _store_piece(self, fill: SettledFill, filled: float, at: float) -> None:
+        """Append ``fill`` to ``history_store``, its order ``filled`` units in at ``at``; a refusal is logged and books nothing else."""
+        from ..exchange.history_store import get_store
+
+        try:
+            get_store().record_piece(fill, filled, at)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning(
+                "Bot %s %s fill of %.8f was not stored in the trade record: %s",
+                self.bot_id,
+                fill.side,
+                fill.amount,
+                exc,
+            )
 
     def _symbol_siblings(self, symbol: str) -> list:
         """The other bots ``_bot_manager`` holds on ``config.exchange_id`` and ``symbol``."""
@@ -532,13 +541,33 @@ class BotContainer:
             bot for bot in lookup(self.config.exchange_id, symbol) if bot is not self
         ]
 
-    def _order_first_fills(self) -> dict:
-        """Each order ``stats.total_trades`` counts, to its first fill's unix seconds."""
-        return self._order_first_fill_s
+    def stored_trade_stats(self) -> dict:
+        """This bot's ``market_of`` counts in ``history_store`` since ``year_start_s``, under ``ORDERS_KEY``, ``FILLS_KEY`` and ``COMPLETE_KEY``.
 
-    def trades_since(self, start_s: float) -> int:
-        """How many orders ``_order_first_fills`` holds whose first fill is at or after ``start_s``."""
-        return sum(1 for at in self._order_first_fills().values() if at >= start_s)
+        A bot ``market_of`` names no market for keeps ``stats.total_trades`` under both counts.
+        """
+        from ..exchange.history_helpers import market_of
+        from ..exchange.history_store import (
+            COMPLETE_KEY,
+            FILLS_KEY,
+            ORDERS_KEY,
+            get_store,
+            year_start_s,
+        )
+
+        market = market_of(self)
+        if market is None:
+            booked = int(self.stats.total_trades)
+            return {ORDERS_KEY: booked, FILLS_KEY: booked, COMPLETE_KEY: True}
+        store = get_store()
+        start = year_start_s()
+        exchange, symbol = market
+        counted = store.counts(exchange, symbol, start)
+        return {
+            ORDERS_KEY: counted.orders,
+            FILLS_KEY: counted.fills,
+            COMPLETE_KEY: store.read_whole_since_open(exchange, symbol, start),
+        }
 
     def cycle_spans(self) -> tuple:
         """Each cycle this bot completed; a bot that runs no exchange walk counts none."""
@@ -2061,13 +2090,7 @@ class BotContainer:
             # 1.0 for USD-quoted pairs.
             "quote_to_usd": float(getattr(self, "_quote_to_usd", 1.0) or 1.0),
             "stats": {
-                # Prefer the exchange's trade count once a refresh has landed.
-                "total_trades": (
-                    int(getattr(self.stats, "exchange_trade_count", 0) or 0)
-                    if float(getattr(self.stats, "exchange_data_fresh_ts", 0.0) or 0.0)
-                    > 0
-                    else self.stats.total_trades
-                ),
+                **self.stored_trade_stats(),
                 "trade_volume": round(self.stats.trade_volume, 2),
                 "realised_pnl": round(self.stats.realised_pnl, 4),
                 "unrealised_pnl": round(self.stats.unrealised_pnl, 4),
@@ -2112,11 +2135,6 @@ class BotContainer:
                 ),
                 "exchange_data_fresh_ts": float(
                     getattr(self.stats, "exchange_data_fresh_ts", 0.0) or 0.0
-                ),
-                # The fills behind total_trades, published beside it so a
-                # multi-piece order is readable as one trade and several fills.
-                "exchange_fill_count": int(
-                    getattr(self.stats, "exchange_fill_count", 0) or 0
                 ),
                 # Saved beside the figure it describes, so a restart draws the
                 # last complete reading instead of recomputing a short one.

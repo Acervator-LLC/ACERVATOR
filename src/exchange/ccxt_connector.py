@@ -2930,14 +2930,28 @@ class CCXTConnector(ExchangeInterface):
         symbol: str,
         analysis: HistoryAnalysis,
     ) -> None:
-        """Called by scan_on_connect for each symbol as it completes."""
+        """Called by scan_on_connect for each symbol as it completes; ``_store_history_scan`` keeps its fills."""
         self._note_history_progress()
         self._history_analyses[symbol] = analysis
+        self._store_history_scan(symbol, analysis)
         if self._on_history_ready:
             try:
                 self._on_history_ready(symbol, analysis)
             except Exception as e:
                 logger.warning("history callback error: %s", e)
+
+    def _store_history_scan(self, symbol: str, analysis: HistoryAnalysis) -> None:
+        """Store ``analysis.raw_trades`` under ``_exchange_id`` and ``symbol``, claiming no span read whole; a refusal is logged."""
+        from .history_helpers import store_reads
+
+        try:
+            store_reads(self._exchange_id, symbol, analysis.raw_trades)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning(
+                "TradeHistorian: %s fills were not stored in the trade record: %s",
+                symbol,
+                exc,
+            )
 
     def add_scan_symbol(self, symbol: str):
         """Register *symbol* for history scans, scanning it now if already connected."""

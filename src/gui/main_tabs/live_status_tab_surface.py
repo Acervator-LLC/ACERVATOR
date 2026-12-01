@@ -359,9 +359,9 @@ class LiveStatusTabModel:
         else:
             self.calls.append([BUILD_NO_EXCHANGE_STATS])
 
-        self.rows.append(
-            row(TOTAL_TRADES_ROW_LABEL, str(stats.get(TOTAL_TRADES_KEY, DEFAULT_COUNT)))
-        )
+        from ...exchange.history_store import stats_figure
+
+        self.rows.append(row(TOTAL_TRADES_ROW_LABEL, stats_figure(stats)))
         self.calls.append([BUILD_TOTAL_TRADES])
         self.rows.append(
             row(ACTIVE_BUYS_ROW_LABEL, str(stats.get(ACTIVE_BUYS_KEY, DEFAULT_COUNT)))
