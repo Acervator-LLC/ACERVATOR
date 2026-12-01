@@ -434,7 +434,9 @@
         fontWeight: NORMAL,
         fontSize: length(head.title_font_px),
         lineHeight: length(head.title_line_px),
-        whiteSpace: NO_WRAP
+        whiteSpace: NO_WRAP,
+        color: text(head.text_color),
+        flex: GROW
       }
     };
     titleProps[PART_ATTR] = TITLE_PART;
@@ -447,10 +449,8 @@
   var TIMING_FILL_PART = "indicator-timing-fill";
   var TIMING_FIGURE_PART = "indicator-timing-figure";
   var TIMING_BARS_PART = "indicator-timing-bars";
-  var TIMING_GAUGE_PART = "indicator-timing-gauge";
   var TIMING_BARS = "bars";
   var NO_WRAP = "nowrap";
-  var WRAP = "wrap";
   var ANYWHERE = "anywhere";
   var FULL_HEIGHT = "100%";
 
@@ -459,9 +459,9 @@
     var trackProps = {
       key: TIMING_TRACK_PART + at,
       style: {
-        width: length(row.bar_width_px),
+        flex: GROW,
+        minWidth: length(row.bar_width_px),
         height: length(row.bar_height_px),
-        flexShrink: NO_SHRINK,
         backgroundColor: text(row.track_color)
       }
     };
@@ -478,20 +478,20 @@
     return element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null));
   }
 
-  // The Timing row: timing_payload's words, then one bar for each phase it
-  // shows and the phase figure, under one tooltip. Where the part is narrower
-  // than all three, the bars and figure move under the words.
+  // The Timing row: timing_payload's phase words, then its bar across the
+  // width the part leaves beside them, then the phase figure, under one
+  // tooltip, at the header's one text size.
   function TimingRow(props) {
     var row = objectField(props.model, TIMING);
+    var size = length(props.textPx || row.font_px);
     var rowProps = {
       style: {
         display: FLEX,
-        flexWrap: WRAP,
         alignItems: CENTER,
-        justifyContent: CENTER,
         gap: length(row.spacing_px),
+        flex: GROW,
         minWidth: ZERO,
-        fontSize: length(row.font_px),
+        fontSize: size,
         color: text(row.text_color)
       }
     };
@@ -511,7 +511,7 @@
     wordsProps[PART_ATTR] = TIMING_TEXT_PART;
     var barsProps = {
       key: TIMING_BARS_PART,
-      style: { display: FLEX, gap: length(row.bar_gap_px), flexShrink: NO_SHRINK }
+      style: { display: FLEX, flex: GROW, minWidth: ZERO }
     };
     barsProps[PART_ATTR] = TIMING_BARS_PART;
     var figureProps = {
@@ -519,29 +519,17 @@
       style: {
         flexShrink: NO_SHRINK,
         whiteSpace: NO_WRAP,
-        fontSize: length(row.figure_font_px)
+        fontSize: size
       }
     };
     figureProps[PART_ATTR] = TIMING_FIGURE_PART;
-    var gaugeProps = {
-      key: TIMING_GAUGE_PART,
-      style: {
-        display: FLEX,
-        alignItems: CENTER,
-        gap: length(row.spacing_px),
-        flexShrink: NO_SHRINK
-      }
-    };
-    gaugeProps[PART_ATTR] = TIMING_GAUGE_PART;
     var bars = listField(row, TIMING_BARS).map(function (bar, at) {
       return timingBar(row, bar, at);
     });
     return element(DIV_TAG, rowProps, [
       element(SPAN_TAG, wordsProps, text(row[TEXT])),
-      element(DIV_TAG, gaugeProps, [
-        element(DIV_TAG, barsProps, bars),
-        element(SPAN_TAG, figureProps, text(row.figure_text))
-      ])
+      element(DIV_TAG, barsProps, bars),
+      element(SPAN_TAG, figureProps, text(row.figure_text))
     ]);
   }
 
@@ -667,7 +655,8 @@
         paddingRight: length(FACE_TEXT_SIDE_PX),
         textAlign: placed,
         background: FACE_BACKGROUND,
-        fontSize: length(head.text_font_px),
+        fontSize: length(props.textPx || head.text_font_px),
+        color: text(head.text_color),
         whiteSpace: NORMAL,
         overflowWrap: ANYWHERE
       }
@@ -677,6 +666,48 @@
       element(SELECT_TAG, selectProps, drawn),
       element(SPAN_TAG, textProps, shownText(model))
     ]);
+  }
+
+  var FIT_SIDES_PX = FACE_INSET_PX + FACE_ARROW_ROOM_PX + 2 * FACE_TEXT_SIDE_PX;
+  var CANVAS_TAG = "canvas";
+  var PIXEL_FONT = "px ";
+  var fitContext = null;
+
+  // The width every selector entry needs at the context's font, rounded up
+  // with one pixel more, as header_parts.text_width measures it in Qt.
+  function widestEntry(context, entries) {
+    return entries.reduce(function (most, one) {
+      return Math.max(most, Math.ceil(context.measureText(one).width) + FULL);
+    }, ALPHA_FLOOR);
+  }
+
+  // The size every header text but the title draws at: from text_font_px down
+  // to text_floor_px, the largest at which the widest entry fits the room the
+  // selector's words have, as header_text_px decides it in Python.
+  function fittedTextPx(model, node) {
+    var head = objectField(model, HEADER);
+    var start = number(head.text_font_px, FULL);
+    var floor = number(head.text_floor_px, start);
+    var box = node
+      ? node.querySelector("[" + PART_ATTR + "=\"" + SELECT_BOX_PART + "\"]")
+      : null;
+    var room = box ? box.clientWidth - FIT_SIDES_PX : ALPHA_FLOOR;
+    if (!(room > ALPHA_FLOOR)) {
+      return start;
+    }
+    var face = box.querySelector("[" + PART_ATTR + "=\"" + SELECT_TEXT_PART + "\"]");
+    var family = face ? global.getComputedStyle(face).fontFamily : EMPTY;
+    fitContext = fitContext || global.document.createElement(CANVAS_TAG).getContext("2d");
+    var entries = listField(model, SELECTOR).map(function (one) {
+      return text(one[TEXT]);
+    });
+    for (var size = start; size > floor; size -= FULL) {
+      fitContext.font = String(size) + PIXEL_FONT + family;
+      if (widestEntry(fitContext, entries) <= room) {
+        return size;
+      }
+    }
+    return floor;
   }
 
   // The place the dropdown holds in the list the arrows walk, and how
@@ -776,10 +807,17 @@
     var measuredState = global.React.useState(UNMEASURED);
     var measured = measuredState[0];
     var setMeasured = measuredState[1];
+    var fitState = global.React.useState(number(head.text_font_px, FULL));
+    var textPx = fitState[0];
+    var setTextPx = fitState[1];
     global.React.useLayoutEffect(function () {
       var now = headerFloors(holder.current);
       if (now.floor !== measured.floor || now.single !== measured.single || now.spread !== measured.spread) {
         setMeasured(now);
+      }
+      var fitted = fittedTextPx(model, holder.current);
+      if (fitted !== textPx) {
+        setTextPx(fitted);
       }
     });
     var names = listField(head, "parts");
@@ -796,8 +834,10 @@
     var place = selectorPlace(model);
     var seated = {
       title: [element(Title, { key: TITLE_PART, model: model })],
-      timing: [element(TimingRow, { key: TIMING_PART, model: model })],
-      selector: selectorWidgets(props, place)
+      timing: [
+        element(TimingRow, { key: TIMING_PART, model: model, textPx: textPx })
+      ],
+      selector: selectorWidgets(props, place, textPx)
     };
     return element(DIV_TAG, headProps, names.map(function (name) {
       return element(HeaderPart, { key: name, name: name, model: model }, seated[name] || []);
@@ -805,7 +845,7 @@
   }
 
   // The left arrow, the dropdown, the right arrow and the dot, in that order.
-  function selectorWidgets(props, place) {
+  function selectorWidgets(props, place, textPx) {
     var model = props.model;
     return [
       element(ArrowButton, {
@@ -819,7 +859,8 @@
       element(BotSelector, {
         key: SELECTOR_PART,
         model: model,
-        onSelect: props.onSelect
+        onSelect: props.onSelect,
+        textPx: textPx
       }),
       element(ArrowButton, {
         key: NEXT_PART,
@@ -1013,10 +1054,11 @@
     return element(TABLE_TAG, tableProps, [head, body]);
   }
 
-  function barColour(model, bars, one, byte) {
-    var table = objectField(bars, COLORS);
-    var channels = table[text(one[DIRECTION])];
-    return rgba(model, channels, byte);
+  var BAR_RGB = "rgb";
+  var NO_SHADOW = "none";
+
+  function barColour(model, one, byte) {
+    return rgba(model, listField(one, BAR_RGB), byte);
   }
 
   // Qt tests an ornament against the bar it painted, so a measured
@@ -1038,17 +1080,15 @@
     var stops = listField(paint, GRADIENT_STOPS);
     var alphas = listField(paint, GRADIENT_ALPHAS);
     var faces = stops.map(function (stop, at) {
-      return (
-        barColour(model, bars, one, alphas[at]) + SPACE + percent(model, stop)
-      );
+      return barColour(model, one, alphas[at]) + SPACE + percent(model, stop);
     });
     var filled = Math.min(
       Math.max(number(one[CONFIDENCE], ALPHA_FLOOR), ALPHA_FLOOR),
       FULL
     );
-    var painted = Math.max(
-      number(shape.min_height_px, ALPHA_FLOOR), filled * areaHeight
-    );
+    var painted = filled * areaHeight;
+    // An empty bar draws no border and no glow, so it paints no pixel.
+    var hasBody = filled > ALPHA_FLOOR;
     var style = {
       height: percent(model, filled),
       // Qt pads each side by column_pad_fraction and never under
@@ -1058,25 +1098,25 @@
         percent(model, number(shape[COLUMN_PAD_FRACTION], ALPHA_FLOOR)) +
         CLOSE + CLOSE,
       alignSelf: CENTER,
-      minHeight: length(shape.min_height_px),
       minWidth: length(shape.min_width_px),
       borderRadius: length(shape[BODY_RADIUS_PX]),
       backgroundImage:
         GRADIENT_OPEN + faces.join(COMMA_SPACE) + CLOSE,
       // Qt fills a rounded rect glow_inset_px outside the body, not a blur.
-      boxShadow:
-        ZERO +
-        SPACE +
-        ZERO +
-        SPACE +
-        ZERO +
-        SPACE +
-        length(shape[GLOW_INSET_PX]) +
-        SPACE +
-        barColour(model, bars, one, paint[GLOW_ALPHA]),
+      boxShadow: hasBody
+        ? ZERO +
+          SPACE +
+          ZERO +
+          SPACE +
+          ZERO +
+          SPACE +
+          length(shape[GLOW_INSET_PX]) +
+          SPACE +
+          barColour(model, one, paint[GLOW_ALPHA])
+        : NO_SHADOW,
       borderStyle: SOLID,
-      borderWidth: length(FULL),
-      borderColor: barColour(model, bars, one, paint[OUTLINE_ALPHA]),
+      borderWidth: length(hasBody ? FULL : ALPHA_FLOOR),
+      borderColor: barColour(model, one, paint[OUTLINE_ALPHA]),
       position: RELATIVE
     };
     var barProps = { style: style };
@@ -1366,11 +1406,14 @@
     var faces = stops.map(function (stop, at) {
       return rgba(model, channels, alphas[at]) + SPACE + percent(model, stop);
     });
+    var share = number(spec[PILLAR_FRACTION], ALPHA_FLOOR);
+    // An empty pillar draws no border and no glow, so it paints no pixel.
+    var drawn = share > ALPHA_FLOOR;
     var bodyProps = {
       style: {
         gridColumn: cell,
         gridRow: PILLAR_ROWS,
-        height: percent(model, number(spec[PILLAR_FRACTION], ALPHA_FLOOR)),
+        height: percent(model, share),
         alignSelf: END,
         marginLeft: pad,
         marginRight: pad,
@@ -1378,14 +1421,15 @@
         backgroundImage: GRADIENT_OPEN + faces.join(COMMA_SPACE) + CLOSE,
         // Qt widens the glow rect by glow_inset_px each side and leaves its
         // ceiling and floor where the body has them.
-        boxShadow:
-          "-" + length(pillars[GLOW_INSET_PX]) + SPACE + ZERO + SPACE + ZERO +
-          SPACE + ZERO + SPACE + rgba(model, channels, pillars.glow_alpha) +
-          COMMA_SPACE +
-          length(pillars[GLOW_INSET_PX]) + SPACE + ZERO + SPACE + ZERO +
-          SPACE + ZERO + SPACE + rgba(model, channels, pillars.glow_alpha),
+        boxShadow: drawn
+          ? "-" + length(pillars[GLOW_INSET_PX]) + SPACE + ZERO + SPACE +
+            ZERO + SPACE + ZERO + SPACE +
+            rgba(model, channels, pillars.glow_alpha) + COMMA_SPACE +
+            length(pillars[GLOW_INSET_PX]) + SPACE + ZERO + SPACE + ZERO +
+            SPACE + ZERO + SPACE + rgba(model, channels, pillars.glow_alpha)
+          : NO_SHADOW,
         borderStyle: SOLID,
-        borderWidth: length(FULL),
+        borderWidth: length(drawn ? FULL : ALPHA_FLOOR),
         borderColor: rgba(model, channels, pillars[OUTLINE_ALPHA])
       }
     };

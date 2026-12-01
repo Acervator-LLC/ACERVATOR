@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 try:
-    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
+    from PySide6.QtGui import QColor, QPainter
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
     _HAS_QT = True
 except ImportError:
@@ -11,52 +12,60 @@ except ImportError:
 
 
 if _HAS_QT:
+    from .. import bar_gradient as gradient
     from ..tooltips import set_description
-    from .header_parts import CentredFlow, WrappedLabel
+    from .header_parts import WrappedLabel
 
-    TRACK_NAME = "timing-track"
-    FILL_NAME = "timing-fill"
-
-    class ZoneTimingRow(QWidget):
-        """Draws one ``timing_payload``: its words, then each phase bar and the phase figure, which flow under the words when narrow."""
+    class TimingBar(QWidget):
+        """The phase bar: ``track_color`` across its width, then ``color`` over ``share`` of it as ``gradient.fill_px`` rounds."""
 
         def __init__(self, parent=None):
             super().__init__(parent)
-            self._layout = CentredFlow(self)
+            self._share = gradient.EMPTY_SHARE
+            self._color = QColor(gradient.UNREADABLE_COLOR)
+            self._track = QColor(gradient.UNREADABLE_COLOR)
+            self.setSizePolicy(QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed))
+
+        def set_bar(self, bar: dict, track_color: str, least_px: int, tall_px: int) -> None:
+            """Hold ``bar``'s ``share`` and ``color``, the ``track_color``, ``least_px`` wide at least and ``tall_px`` high."""
+            self._share = float(bar["share"])
+            self._color = QColor(str(bar["color"]))
+            self._track = QColor(track_color)
+            self.setMinimumWidth(least_px)
+            self.setFixedHeight(tall_px)
+            self.setAccessibleName(str(bar["accessible_name"]))
+            self.update()
+
+        def fill_px(self) -> int:
+            """The pixels the fill covers: ``share`` of the drawn width."""
+            return gradient.fill_px(self._share, self.width())
+
+        def paintEvent(self, _event) -> None:
+            """Fill the track, then the fill from the left edge."""
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), self._track)
+            painter.fillRect(0, 0, self.fill_px(), self.height(), self._color)
+            painter.end()
+
+    class ZoneTimingRow(QWidget):
+        """Draws one ``timing_payload``: its phase words, the bar across the width left beside them, and the phase figure."""
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self._line = QHBoxLayout(self)
+            self._line.setContentsMargins(0, 0, 0, 0)
             self._words = WrappedLabel("", self)
-            self._gauge = QWidget(self)
-            self._gauge_row = QHBoxLayout(self._gauge)
-            self._gauge_row.setContentsMargins(0, 0, 0, 0)
-            self._bars_row = QHBoxLayout()
-            self._bars_row.setContentsMargins(0, 0, 0, 0)
-            self._tracks: list = []
-            self._fills: list = []
-            self._figure = QLabel("", self._gauge)
-            self._gauge_row.addLayout(self._bars_row)
-            self._gauge_row.addWidget(self._figure)
-            self._layout.addWidget(self._words)
-            self._layout.addWidget(self._gauge)
+            self._bar = TimingBar(self)
+            self._figure = QLabel("", self)
+            self._line.addWidget(self._words)
+            self._line.addWidget(self._bar, 1)
+            self._line.addWidget(self._figure)
             self._row: dict = {}
 
-        def _bar(self, at: int) -> tuple:
-            """The track and fill of phase bar ``at``, built the first time a row shows that many bars."""
-            while len(self._tracks) <= at:
-                track = QFrame(self._gauge)
-                track.setObjectName(TRACK_NAME)
-                fill = QFrame(track)
-                fill.setObjectName(FILL_NAME)
-                self._bars_row.addWidget(track)
-                self._tracks.append(track)
-                self._fills.append(fill)
-            return self._tracks[at], self._fills[at]
-
         def draw(self, row: dict) -> None:
-            """Show ``row``'s words, each phase bar's fill and colour, the phase figure, the tooltip and the accessible name."""
+            """Show ``row``'s words, its bar's fill and colour, the phase figure, the tooltip and the accessible name."""
             self._row = dict(row)
-            spacing = int(row["spacing_px"])
-            self._layout.setSpacing(spacing)
-            self._gauge_row.setSpacing(spacing)
-            self._bars_row.setSpacing(int(row["bar_gap_px"]))
+            self._line.setSpacing(int(row["spacing_px"]))
             color = row["text_color"]
             self._words.setStyleSheet(f"color: {color}; font-size: {row['font_px']}px;")
             self._words.setText(str(row["text"]))
@@ -65,41 +74,34 @@ if _HAS_QT:
             )
             self._figure.setText(str(row["figure_text"]))
             bars = list(row["bars"])
-            width = int(row["bar_width_px"])
-            height = int(row["bar_height_px"])
-            for at, bar in enumerate(bars):
-                track, fill = self._bar(at)
-                track.setFixedSize(width, height)
-                track.setStyleSheet(
-                    f"QFrame#{TRACK_NAME} {{ background: {row['track_color']}; border: none; }}"
+            if bars:
+                self._bar.set_bar(
+                    bars[0],
+                    str(row["track_color"]),
+                    int(row["bar_width_px"]),
+                    int(row["bar_height_px"]),
                 )
-                track.setAccessibleName(str(bar["accessible_name"]))
-                fill.setGeometry(0, 0, int(bar["fill_px"]), height)
-                fill.setStyleSheet(
-                    f"QFrame#{FILL_NAME} {{ background: {bar['color']}; border: none; }}"
-                )
-                track.show()
-            for track in self._tracks[len(bars) :]:
-                track.hide()
+                self._bar.show()
+            else:
+                self._bar.hide()
             set_description(self, str(row["tooltip"]))
             self.setAccessibleName(str(row["accessible_name"]))
-            self._layout.invalidate()
             self.updateGeometry()
 
         def reading(self) -> dict:
-            """The words, the phase figure and its size, each shown bar's name, fill and width, and the tooltip this row draws."""
+            """The words, the phase figure and its size, the shown bar's name, fill and width, and the tooltip this row draws."""
+            shown = [] if self._bar.isHidden() else [self._bar]
             return {
                 "text": self._words.text(),
                 "figure_text": self._figure.text(),
                 "figure_font_px": int(self._row.get("figure_font_px", 0)),
                 "bars": [
                     {
-                        "accessible_name": track.accessibleName(),
-                        "fill_px": fill.width(),
-                        "width_px": track.width(),
+                        "accessible_name": bar.accessibleName(),
+                        "fill_px": bar.fill_px(),
+                        "width_px": bar.width(),
                     }
-                    for track, fill in zip(self._tracks, self._fills, strict=True)
-                    if not track.isHidden()
+                    for bar in shown
                 ],
                 "tooltip": self.toolTip(),
                 "state": str(self._row.get("state", "")),

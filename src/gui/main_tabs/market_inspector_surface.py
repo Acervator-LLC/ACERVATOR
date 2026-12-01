@@ -2120,11 +2120,11 @@ def panel_header_row(subset: Any, aggregates: Any) -> list:
     )
 
 
-def panel_aggregate_cells(row: Any, widths: Any, first: Any) -> list:
-    """The Net, Comp and Conf cells one table row closes with."""
+def panel_aggregate_cells(row: Any, widths: Any, first: Any, rows: Any) -> list:
+    """The Net, Comp and Conf cells one table row closes with, Comp over every row of ``rows``."""
     cells: list = []
-    for at, built in enumerate((ivp.net_cell, ivp.comp_cell, ivp.conf_cell)):
-        written = built(row)
+    built = (ivp.net_cell(row), ivp.comp_cell(row, rows), ivp.conf_cell(row))
+    for at, written in enumerate(built):
         cells.append(
             panel_cell(
                 widths[first + at],
@@ -2137,8 +2137,10 @@ def panel_aggregate_cells(row: Any, widths: Any, first: Any) -> list:
     return cells
 
 
-def panel_timeframe_row(row: Any, timeframe: Any, subset: Any, aggregates: Any) -> list:
-    """One timeframe's row across one table, the TF name first."""
+def panel_timeframe_row(
+    row: Any, timeframe: Any, subset: Any, aggregates: Any, rows: Any
+) -> list:
+    """One timeframe's row across one table, the TF name first, its Comp over every row of ``rows``."""
     widths = panel_column_widths(subset, aggregates)
     signals = ivp.signals_by_indicator(row)
     cells = [
@@ -2159,7 +2161,7 @@ def panel_timeframe_row(row: Any, timeframe: Any, subset: Any, aggregates: Any) 
             )
         )
     if aggregates:
-        cells.extend(panel_aggregate_cells(row, widths, len(list(subset)) + 1))
+        cells.extend(panel_aggregate_cells(row, widths, len(list(subset)) + 1, rows))
     return panel_row(cells)
 
 
@@ -2167,7 +2169,7 @@ def panel_table(rows: Any, subset: Any, aggregates: Any) -> list:
     """One table: its header row, then one row per timeframe scanned."""
     built = [panel_header_row(subset, aggregates)]
     built.extend(
-        panel_timeframe_row(rows[timeframe], timeframe, subset, aggregates)
+        panel_timeframe_row(rows[timeframe], timeframe, subset, aggregates, rows)
         for timeframe in ivp.ordered_timeframes(rows)
     )
     return built
@@ -2884,13 +2886,13 @@ def timeframe_rows(reads: Any) -> dict:
     return ata_gate_scan.composite_rows(rows)
 
 
-def read_text(timeframe: Any, row: Any) -> str:
+def read_text(timeframe: Any, row: Any, rows: Any) -> str:
     """One timeframe's Comp and Conf in ``PHANTOM_READ_FORMAT``, each
-    ``ABSENT_CELL_TEXT`` while ``row`` holds no reading."""
+    ``ABSENT_CELL_TEXT`` while ``row`` holds no reading; Comp reads over ``rows``."""
     confidence = ivp.as_finite_float((row or {}).get("confidence"))
     return PHANTOM_READ_FORMAT.format(
         timeframe=timeframe,
-        comp=ivp.comp_cell(row or {})["text"],
+        comp=ivp.comp_cell(row or {}, rows)["text"],
         conf=(
             ivp.ABSENT_CELL_TEXT
             if confidence is None
@@ -3022,7 +3024,7 @@ def phantom_entry(bot: Any) -> dict:
     return zone_entry(
         PHANTOM_HEADLINE_FORMAT.format(symbol=symbol, primary=primary, phantom=phantom),
         PHANTOM_PART_JOIN.join(
-            read_text(one, rows.get(one)) for one in (primary, phantom)
+            read_text(one, rows.get(one), rows) for one in (primary, phantom)
         ),
         detail=[
             detail_row(

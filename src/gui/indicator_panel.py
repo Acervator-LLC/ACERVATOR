@@ -33,6 +33,7 @@ from pathlib import Path
 
 from ..core.io_utils import atomic_write_json
 from ..trading.ta_engine import MIN_CANDLES_FOR_TA
+from . import bar_gradient as gradient
 from .main_tabs import indicator_panel_surface as ivp
 from .widgets.privacy_dot import PrivacyDot
 
@@ -42,6 +43,9 @@ from ..core.privacy_mask_registry import get_privacy_mask_registry
 from .descriptions import INDICATOR_PANEL_DESCRIPTIONS
 
 logger = logging.getLogger("acervator.gui")
+
+#: The channels a bar with no ``rgb`` of its own draws in.
+_UNREADABLE_RGB = gradient.rgb_of(gradient.UNREADABLE_COLOR)
 
 #: Sidecar directory name, created under the live StateManager's dir.
 _TA_SNAPSHOT_DIRNAME = "ta_snapshots"
@@ -511,12 +515,6 @@ if _HAS_QT:
         Bars smoothly animate to target heights over ~400ms.
         Columns align to the table header above when positions are provided."""
 
-        BAR_COLORS = {
-            "BULLISH": (0, 255, 136),
-            "BEARISH": (255, 51, 102),
-            "NEUTRAL": (80, 80, 120),
-        }
-
         def __init__(self, parent=None):
             super().__init__(parent)
             self._bars: list[dict] = []  # [{name, confidence, direction}]
@@ -529,9 +527,8 @@ if _HAS_QT:
             self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
             set_description(
                 self,
-                "Animated bar graph: per-indicator vote confidence for "
-                "the parent bot's timeframe, colour-coded by direction "
-                "(green=bullish, red=bearish, grey=neutral).",
+                "Each voter's confidence for the bot's timeframe: red strong "
+                "bearish, yellow no vote, green strong bullish.",
             )
             self.setAccessibleName("Indicator Confidence Bar Graph")
 
@@ -546,7 +543,7 @@ if _HAS_QT:
             self.update()
 
         def set_bars(self, bars: list[dict]):
-            """Set target bar values — animation interpolates to these."""
+            """Set target bar values — animation interpolates the height; each bar takes its target's ``rgb`` at once."""
             self._target_bars = bars
             # Initialize anim_bars if first data
             if not self._anim_bars or len(self._anim_bars) != len(bars):
@@ -554,6 +551,8 @@ if _HAS_QT:
                     {"name": b["name"], "confidence": 0.0, "direction": b["direction"]}
                     for b in bars
                 ]
+            for drawn, target in zip(self._anim_bars, bars, strict=True):
+                drawn["rgb"] = target.get("rgb")
             if not self._anim_timer.isActive():
                 self._anim_timer.start(16)
 
@@ -650,23 +649,26 @@ if _HAS_QT:
                 direction = bar.get("direction", "NEUTRAL")
                 name = bar.get("name", "?")
 
-                bar_h = max(2, conf * max_h)
+                bar_h = gradient.fill_px(conf, max_h)
                 y = h - margin_bottom - bar_h
 
-                r, g, b = self.BAR_COLORS.get(direction, (80, 80, 120))
+                r, g, b = bar.get("rgb") or _UNREADABLE_RGB
 
-                glow_color = QColor(r, g, b, 30)
-                p.setPen(Qt.NoPen)
-                p.setBrush(glow_color)
-                p.drawRoundedRect(QRectF(x - 3, y - 3, bar_w + 6, bar_h + 6), 6, 6)
+                if bar_h > 0:
+                    glow_color = QColor(r, g, b, 30)
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(glow_color)
+                    p.drawRoundedRect(
+                        QRectF(x - 3, y - 3, bar_w + 6, bar_h + 6), 6, 6
+                    )
 
-                grad = QLinearGradient(x, y, x, h - margin_bottom)
-                grad.setColorAt(0, QColor(r, g, b, 220))
-                grad.setColorAt(0.6, QColor(r, g, b, 160))
-                grad.setColorAt(1, QColor(r, g, b, 60))
-                p.setBrush(grad)
-                p.setPen(QPen(QColor(r, g, b, 180), 1))
-                p.drawRoundedRect(QRectF(x, y, bar_w, bar_h), 3, 3)
+                    grad = QLinearGradient(x, y, x, h - margin_bottom)
+                    grad.setColorAt(0, QColor(r, g, b, 220))
+                    grad.setColorAt(0.6, QColor(r, g, b, 160))
+                    grad.setColorAt(1, QColor(r, g, b, 60))
+                    p.setBrush(grad)
+                    p.setPen(QPen(QColor(r, g, b, 180), 1))
+                    p.drawRoundedRect(QRectF(x, y, bar_w, bar_h), 3, 3)
 
                 if bar_h > 8:
                     shine = QLinearGradient(x, y, x, y + min(bar_h * 0.3, 20))
@@ -775,18 +777,19 @@ if _HAS_QT:
                 width = one["width"]
                 name = one["name"]
                 pad = max(2, width * PILLAR_PAD_FRACTION)
-                stands = max(2, (base - top) * float(one["fraction"]))
+                stands = gradient.fill_px(one["fraction"], base - top)
                 body = QRectF(x + pad, base - stands, max(2, width - pad * 2), stands)
-                p.setPen(Qt.NoPen)
-                p.setBrush(QColor(r, g, b, PILLAR_GLOW_ALPHA))
-                p.drawRoundedRect(body.adjusted(-3, 0, 3, 0), 6, 6)
-                grad = QLinearGradient(body.x(), body.top(), body.x(), base)
-                grad.setColorAt(0, QColor(r, g, b, 220))
-                grad.setColorAt(0.6, QColor(r, g, b, 160))
-                grad.setColorAt(1, QColor(r, g, b, 60))
-                p.setBrush(grad)
-                p.setPen(QPen(QColor(r, g, b, 180), 1))
-                p.drawRoundedRect(body, 3, 3)
+                if stands > 0:
+                    p.setPen(Qt.NoPen)
+                    p.setBrush(QColor(r, g, b, PILLAR_GLOW_ALPHA))
+                    p.drawRoundedRect(body.adjusted(-3, 0, 3, 0), 6, 6)
+                    grad = QLinearGradient(body.x(), body.top(), body.x(), base)
+                    grad.setColorAt(0, QColor(r, g, b, 220))
+                    grad.setColorAt(0.6, QColor(r, g, b, 160))
+                    grad.setColorAt(1, QColor(r, g, b, 60))
+                    p.setBrush(grad)
+                    p.setPen(QPen(QColor(r, g, b, 180), 1))
+                    p.drawRoundedRect(body, 3, 3)
                 p.setPen(QPen(QColor(160, 160, 190)))
                 p.setFont(QFont("Consolas", 8, QFont.Bold))
                 p.drawText(
@@ -818,7 +821,7 @@ if _HAS_QT:
             # the Net, Comp and Conf columns.
             self._symbol: str = ""
             self._vote_totals: tuple = (0, 0, 0)
-            self._pillar_specs: list = ivp.collated_pillars({})
+            self._pillar_specs: list = ivp.collated_pillars({}, {})
             self._last_bot_ids: list[str] = []
             self._bot_timeframes: dict[str, str] = {}  # bot_id → ta_timeframe
             self._bot_symbols: dict[str, str] = {}
@@ -859,12 +862,13 @@ if _HAS_QT:
             self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
             self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
-            self._header.seat("title", self._title)
+            self._header.seat("title", self._title, 1)
 
+            self._header_text_px = ivp.HEADER_TEXT_FONT_PX
             self._timing: dict | None = None
             self._timing_row = ZoneTimingRow(self)
             self._timing_row.draw(ivp.timing_payload(None, ""))
-            self._header.seat("timing", self._timing_row)
+            self._header.seat("timing", self._timing_row, 1)
 
             selector_part: QHBoxLayout = self._header.part("selector")
             self._prev_bot_btn = self._build_bot_arrow(
@@ -1269,10 +1273,31 @@ if _HAS_QT:
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:
-            """Draw ``timing_payload`` of the held reading at the selected bot, and answer it."""
+            """Draw ``timing_payload`` of the held reading at the selected bot at ``_header_text_px``, and answer it."""
             row = ivp.timing_payload(self._timing, self._selected_bot_id)
+            row["font_px"] = row["figure_font_px"] = self._header_text_px
             self._timing_row.draw(row)
             return row
+
+        def _fit_header_text(self) -> int:
+            """Set the selector and the Timing row to ``ivp.header_text_px`` of the selector's widest entry, and answer it."""
+            from .widgets.header_parts import text_width
+
+            face = self._bot_selector.font()
+            count = self._bot_selector.count()
+            entries = [self._bot_selector.itemText(at) for at in range(count)]
+
+            def widest_at(size: int) -> int:
+                face.setPixelSize(size)
+                return max((text_width(one, face) for one in entries), default=0)
+
+            room = self._bot_selector.text_area().width()
+            size = ivp.header_text_px(widest_at, room)
+            if size != self._header_text_px:
+                self._header_text_px = size
+                self._bot_selector.set_text_px(size)
+                self._draw_timing()
+            return size
 
         def timing_reading(self) -> dict:
             """What the Timing row draws, read off ``ZoneTimingRow``."""
@@ -1755,6 +1780,7 @@ if _HAS_QT:
                 self._apply_privacy_mask()
             except Exception as _pm_exc:  # noqa: BLE001 - mask best-effort
                 logger.debug("privacy mask re-apply raised: %s", _pm_exc)
+            self._fit_header_text()
             self._on_bot_selected()
 
         def update_data(self, multi_tf_summary: dict, symbol: str = "") -> None:
@@ -1854,25 +1880,8 @@ if _HAS_QT:
                     )
             if rows:
                 tf_data = rows[0]["reading"]
-                signals = rows[0]["signals"]
-
-                def _bars_for(subset):
-                    return [
-                        {
-                            "name": short_name,
-                            "confidence": (
-                                signals.get(ind_key, {}).get("confidence", 0)
-                            ),
-                            "direction": (
-                                signals.get(ind_key, {}).get("direction", "NEUTRAL")
-                            ),
-                            "group": grp,
-                        }
-                        for ind_key, short_name, grp in subset
-                    ]
-
-                self._conf_bars_a.set_bars(_bars_for(_ROW_A_INDICATOR_COLS))
-                self._conf_bars_b.set_bars(_bars_for(_ROW_B_INDICATOR_COLS))
+                self._conf_bars_a.set_bars(ivp.bars_for(_ROW_A_INDICATOR_COLS, tf_data))
+                self._conf_bars_b.set_bars(ivp.bars_for(_ROW_B_INDICATOR_COLS, tf_data))
                 self._pillar_specs = self._collated_bars(tf_data)
                 # Deferred one event-loop tick so the tables finish
                 # laying out columns before bars align to them.
@@ -1888,8 +1897,6 @@ if _HAS_QT:
             grp,
             sig,
         ) -> None:
-            if sig is None:
-                sig = {"direction": "NEUTRAL", "confidence": 0}
             cell = QTableWidgetItem(ivp.indicator_cell_text(ind_key, sig))
             cell.setTextAlignment(Qt.AlignCenter)
             colors = ivp.indicator_cell_colors(sig)
@@ -1903,9 +1910,10 @@ if _HAS_QT:
             """_AGGREGATE_TITLES pillars, each drawn from its own reading.
 
             ``ivp.collated_pillars`` settles the height fraction and the
-            colour, so this host and the page draw one definition.
+            colour over the whole reading, so this host and the page draw one
+            definition.
             """
-            return ivp.collated_pillars(tf_data)
+            return ivp.collated_pillars(tf_data, self._data)
 
         def _place_aggregate_cell(self, table, row, col, cell) -> QTableWidgetItem:
             """Put one built aggregate cell on the grid and hand it back.
@@ -1926,7 +1934,9 @@ if _HAS_QT:
             self._place_aggregate_cell(table, row, col, ivp.net_cell(tf_data))
 
         def _populate_comp_net_cell(self, table, row, col, tf_data) -> None:
-            self._place_aggregate_cell(table, row, col, ivp.comp_cell(tf_data))
+            self._place_aggregate_cell(
+                table, row, col, ivp.comp_cell(tf_data, self._data)
+            )
 
         def _populate_conf_cell(self, table, row, col, tf_data) -> None:
             item = self._place_aggregate_cell(table, row, col, ivp.conf_cell(tf_data))
@@ -2004,6 +2014,7 @@ if _HAS_QT:
             super().resizeEvent(event)
             QTimer.singleShot(50, self._sync_bar_columns)
             QTimer.singleShot(50, self._emit_fit_resized)
+            QTimer.singleShot(50, self._fit_header_text)
 
         def showEvent(self, event):
             """Emit the fit measurement on show, matching resizeEvent's timing.

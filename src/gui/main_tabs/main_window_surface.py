@@ -313,10 +313,6 @@ API_PILL_SECONDS_FORMAT = "{seconds} s"
 API_PILL_NO_FIGURE = "—"
 API_PILL_REFUSED_FORMAT = ", {queue_refusals} refused"
 API_PILL_WAITS_FORMAT = ", waits: reads every {pace_s} s"
-API_PILL_AMBER_ABOVE = 0.5
-API_PILL_RED_COLOUR = ds.ERROR
-API_PILL_AMBER_COLOUR = ds.FOLD_RATIO_AMBER
-API_PILL_GREEN_COLOUR = ds.SUCCESS
 
 AI_OFF_TEXT = "AI: OFF"
 AI_OFF_COLOUR = ds.TEXT_PLACEHOLDER
@@ -898,14 +894,12 @@ def api_pill(sample: Any, safety_pct: Any) -> dict:
     The text names the call rate, the share of the window a connector worker was
     busy and ``max_latency_ms`` in seconds, appends the refused count when
     ``queue_refusals`` is above zero, and the pace while ``reads_pace_s`` passes
-    ``reads_interval_s``.
+    ``reads_interval_s``. Its colour is ``API_FIGURE``'s at ``load_score`` from 0
+    to ``safety_pct``.
     """
-    if sample.load_score > safety_pct:
-        colour = API_PILL_RED_COLOUR
-    elif sample.load_score > API_PILL_AMBER_ABOVE:
-        colour = API_PILL_AMBER_COLOUR
-    else:
-        colour = API_PILL_GREEN_COLOUR
+    from ..bar_gradient import API_FIGURE, bar_reading
+
+    colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
     seconds = API_PILL_NO_FIGURE
     if getattr(sample, "call_count", 0):
         seconds = pill_figure(getattr(sample, "max_latency_ms", 0.0), 1, 0.001)
@@ -933,8 +927,8 @@ def api_pill_tooltip(safety_pct: Any) -> str:
     """The pill's tooltip, naming the red threshold its load monitor holds.
 
     ``safety_pct`` is the monitor's own ``safety_pct``, the share of the
-    ceiling ``api_pill`` paints red above, so the sentence and the colour
-    read the same figure.
+    ceiling at which ``api_pill``'s colour reaches red, so the sentence and the
+    colour read the same figure.
     """
     return API_PILL_TOOLTIP + API_PILL_TOOLTIP_SAFETY_FORMAT.format(
         safety_pct=100.0 * float(safety_pct)
