@@ -42,9 +42,10 @@ from ...trading.otd_math import (
 )
 from ...trading.scrumming.sizing import (
     fold_cap_remaining_usd,
-    gain_after_fees_usd,
     tranche_rebuy_price,
     tranche_restore_price,
+    tranche_surplus_usd,
+    tranche_wire_usd,
     units_at_scrum,
     units_bought_after_fee,
 )
@@ -52,22 +53,37 @@ from ...trading.stack_math import is_shadow
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
 
 PROJECTED_COLUMN_HEADER = "Projected Accumulation"
+SURPLUS_COLUMN_HEADER = "Surplus"
+REZERO_COLUMN_HEADER = "Re-zero $"
+CAP_ROOM_COLUMN_HEADER = "Cap room"
+WIRE_COLUMN_HEADER = "Wire Credits"
+PROJECTION_COLUMNS = (
+    PROJECTED_COLUMN_HEADER,
+    SURPLUS_COLUMN_HEADER,
+    REZERO_COLUMN_HEADER,
+    CAP_ROOM_COLUMN_HEADER,
+)
+SHOWN_PRICE_DECIMALS = 8
+SHOWN_MONEY_DECIMALS = 4
 PROJECTED_FORMAT = "{units:,.8f}"
 PROJECTED_FOLD_TOOLTIP_FORMAT = (
-    "Its ${dollars:,.4f} rebuys {bought:,.8f} at ${price:.8f} against {sold:,.8f} "
-    "sold: gain {gain:,.8f}. Growth room left buys {room:,.8f}."
+    "Surplus ${surplus:,.4f} buys {gain:,.8f} at Re-zero ${price:.8f} after the "
+    "{fee:g}% buy fee; Cap room ${room_usd:,.4f} buys {room:,.8f}. The smaller "
+    "shows."
 )
 PROJECTED_SHADOW_TOOLTIP_FORMAT = (
-    "Its ${dollars:,.4f} rebuys {bought:,.8f} at ${price:.8f} against {sold:,.8f} "
-    "sold: gain {gain:,.8f} for its Shadow Tranche. Growth room left buys "
-    "{room:,.8f}."
+    "Surplus ${surplus:,.4f} buys {gain:,.8f} at Re-zero ${price:.8f} after the "
+    "{fee:g}% buy fee, for its Shadow Tranche; Cap room ${room_usd:,.4f} buys "
+    "{room:,.8f}. The smaller shows."
+)
+PROJECTED_QUOTE_TOOLTIP_FORMAT = (
+    " Cap room is in dollars and buys at {quote:g} dollars a quote unit."
 )
 PROJECTED_DISTANCE_UNREAD_FORMAT = (
     "No figure: the setting {setting} holds no number, so no buy-back price "
     "or fee can be read."
 )
 PROJECTED_NO_SETTINGS = "No figure: this bot holds no distance settings."
-PROJECTED_BAND_UNREAD = "No figure: the Bollinger Band reading is not a number."
 PROJECTED_ROOM_UNREAD = "No figure: the room left under the growth cap cannot be read."
 PROJECTED_QUOTE_UNREAD = "No figure: the quote currency's dollar rate is not a number."
 PROJECTED_NO_DOLLARS = "No figure: this tranche holds no readable dollars."
@@ -80,16 +96,14 @@ PROJECTED_EXTRACTOR_TOOLTIP = (
 )
 
 VENUE_FEE_ATTRIBUTE = "highest_venue_fee_pct"
-BAND_ATTRIBUTE = "_last_bb"
 QUOTE_RATE_ATTRIBUTE = "_quote_to_usd"
 
 
 @dataclass(frozen=True)
 class ProjectionReading:
-    """The ``distance``, ``band``, ``room_usd`` and ``quote_to_usd`` one draw prices rows at, or its ``reason``."""
+    """The ``distance``, ``room_usd`` and ``quote_to_usd`` one draw prices rows at, or its ``reason``."""
 
     distance: Optional[DistanceSettings] = None
-    band: Any = None
     room_usd: float = 0.0
     quote_to_usd: float = 1.0
     reason: str = ""
@@ -97,14 +111,17 @@ class ProjectionReading:
 
 @dataclass(frozen=True)
 class Projection:
-    """One row's Projected Accumulation ``figure`` in tokens and the parts behind it, or its ``reason``."""
+    """One row's Projected Accumulation ``figure`` in tokens and the shown figures it is worked from, or its ``reason``."""
 
     figure: Optional[float] = None
     sale_price: float = 0.0
     price: float = 0.0
     dollars: float = 0.0
     sold: float = 0.0
-    bought: float = 0.0
+    surplus: float = 0.0
+    room_usd: float = 0.0
+    fee: float = 0.0
+    quote_to_usd: float = 1.0
     gain: float = 0.0
     room: float = 0.0
     reason: str = ""
@@ -125,7 +142,7 @@ def bot_distance(bot: Any) -> tuple:
 
 
 def projection_reading(bot: Any) -> ProjectionReading:
-    """``bot_distance``, ``_last_bb`` and ``fold_cap_remaining_usd`` of ``cycle_growth_cap_usd`` and ``_fold_cycle_cap_consumed``."""
+    """``bot_distance`` and ``fold_cap_remaining_usd`` of ``cycle_growth_cap_usd`` and ``_fold_cycle_cap_consumed``."""
     distance, reason = bot_distance(bot)
     if distance is None:
         return ProjectionReading(reason=reason)
@@ -136,34 +153,51 @@ def projection_reading(bot: Any) -> ProjectionReading:
     quote = finite_number(getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0) or 1.0)
     if quote is None or quote <= 0.0:
         return ProjectionReading(reason=PROJECTED_QUOTE_UNREAD)
-    return ProjectionReading(
-        distance,
-        getattr(bot, BAND_ATTRIBUTE, None),
-        fold_cap_remaining_usd(cap, spent),
-        quote,
-    )
+    return ProjectionReading(distance, fold_cap_remaining_usd(cap, spent), quote)
+
+
+def rezero_distance_pct(reading: ProjectionReading) -> float:
+    """``reading.distance`` with no band: the distance the opposing-trade check in ``ScrummingBot.tick`` re-zeros at."""
+    if reading.distance is None:
+        return 0.0
+    return reading.distance.distance_pct()
+
+
+def shown_price(price: float) -> float:
+    """``price`` as a price cell shows it, at ``SHOWN_PRICE_DECIMALS``."""
+    return round(price, SHOWN_PRICE_DECIMALS)
+
+
+def shown_money(usd: float) -> float:
+    """``usd`` as a money cell shows it, at ``SHOWN_MONEY_DECIMALS``."""
+    return round(usd, SHOWN_MONEY_DECIMALS)
 
 
 def held_projection(
     reading: ProjectionReading,
     sale: list,
     price: float,
-    gain_usd: float,
+    surplus_usd: float,
 ) -> Projection:
-    """``gain_usd`` and ``reading.room_usd`` as ``units_bought_after_fee`` at ``price``; ``sale`` is dollars, units, price."""
+    """``surplus_usd`` and ``reading.room_usd`` as the row shows them, each as ``units_bought_after_fee`` at ``price``; ``sale`` is dollars, units, price."""
     if reading.distance is None or not math.isfinite(price) or price <= 0.0:
         return Projection(reason=PROJECTED_NO_PRICE)
     fee = reading.distance.fee_pct
     dollars, sold, sale_price = sale
-    gain = units_bought_after_fee(gain_usd, price, fee)
-    room = units_bought_after_fee(reading.room_usd, price, fee, reading.quote_to_usd)
+    surplus = shown_money(surplus_usd)
+    room_usd = shown_money(reading.room_usd)
+    gain = units_bought_after_fee(surplus, price, fee)
+    room = units_bought_after_fee(room_usd, price, fee, reading.quote_to_usd)
     return Projection(
         figure=min(gain, room),
         sale_price=sale_price,
         price=price,
         dollars=dollars,
         sold=sold,
-        bought=units_bought_after_fee(dollars, price, fee),
+        surplus=surplus,
+        room_usd=room_usd,
+        fee=fee,
+        quote_to_usd=reading.quote_to_usd,
         gain=gain,
         room=room,
     )
@@ -172,7 +206,7 @@ def held_projection(
 def fold_projected_accumulation(
     tranche: dict, reading: ProjectionReading
 ) -> Projection:
-    """``held_projection`` of ``gain_after_fees_usd`` of ``tranche`` at its ``tranche_rebuy_price``."""
+    """``held_projection`` of ``tranche_surplus_usd`` of ``tranche`` at its ``tranche_rebuy_price`` with no band, the price the bot re-zeros at."""
     if reading.distance is None:
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
     dollars = finite_number(tranche.get(USD_KEY))
@@ -184,46 +218,62 @@ def fold_projected_accumulation(
         return Projection(reason=PROJECTED_NO_UNITS)
     if ref is None or ref <= 0.0:
         return Projection(reason=PROJECTED_NO_SALE_PRICE)
-    try:
-        price = tranche_rebuy_price(tranche, reading.distance, reading.band)
-    except (TypeError, ValueError):
-        return Projection(reason=PROJECTED_BAND_UNREAD)
+    price = shown_price(tranche_rebuy_price(tranche, reading.distance))
     restored = units_at_scrum(tranche)
-    gain_usd = gain_after_fees_usd(dollars, restored, price, reading.distance.fee_pct)
-    return held_projection(reading, [dollars, restored, ref], price, gain_usd)
+    surplus = tranche_surplus_usd(dollars, restored, price, reading.distance.fee_pct)
+    return held_projection(reading, [dollars, restored, ref], price, surplus)
 
 
-def projected_cell(projection: Projection, tooltip_format: str) -> list:
-    """``PROJECTED_FORMAT`` of ``projection`` and ``tooltip_format`` filled from it, or the dash and its reason."""
+def projection_cells(projection: Projection, tooltip_format: str) -> list:
+    """``[text, tooltip]`` for the ``PROJECTION_COLUMNS`` cells of ``projection``, or a dash and its reason in each."""
     if projection.figure is None:
-        return [NO_VALUE_TEXT, projection.reason]
+        return [[NO_VALUE_TEXT, projection.reason] for _name in PROJECTION_COLUMNS]
     tooltip = tooltip_format.format(
         sale=projection.sale_price,
         price=projection.price,
         dollars=projection.dollars,
         sold=projection.sold,
-        bought=projection.bought,
+        surplus=projection.surplus,
+        room_usd=projection.room_usd,
+        fee=projection.fee,
         gain=projection.gain,
         room=projection.room,
     )
-    return [PROJECTED_FORMAT.format(units=projection.figure), tooltip]
+    if projection.quote_to_usd != 1.0:
+        tooltip += PROJECTED_QUOTE_TOOLTIP_FORMAT.format(quote=projection.quote_to_usd)
+    return [
+        [PROJECTED_FORMAT.format(units=projection.figure), tooltip],
+        [USD_FORMAT.format(usd=projection.surplus), tooltip],
+        [PRICE_FORMAT.format(price=projection.price), tooltip],
+        [USD_FORMAT.format(usd=projection.room_usd), tooltip],
+    ]
 
 
-def projected_accumulation_cell(tranche: dict, reading: ProjectionReading) -> list:
-    """The Projected Accumulation cell and mouse-over of one fold row, from ``fold_projected_accumulation``."""
+def fold_projection_cells(tranche: dict, reading: ProjectionReading) -> list:
+    """``projection_cells`` of ``fold_projected_accumulation`` of one fold row."""
     tooltip_format = (
         PROJECTED_SHADOW_TOOLTIP_FORMAT
         if is_shadow(tranche)
         else PROJECTED_FOLD_TOOLTIP_FORMAT
     )
-    projection = fold_projected_accumulation(tranche, reading)
-    return projected_cell(projection, tooltip_format)
+    return projection_cells(fold_projected_accumulation(tranche, reading), tooltip_format)
 
 
-def row_tooltips(projected_tooltip: str) -> list:
-    """One row's ``COLUMN_COUNT`` cell mouse-overs: ``projected_tooltip`` at ``PROJECTED_COLUMN_INDEX``, None elsewhere."""
+def shown_wire_usd(tranche: dict) -> float:
+    """``tranche_wire_usd`` of ``tranche`` as its Wire Credits cell shows it."""
+    return shown_money(tranche_wire_usd(tranche))
+
+
+def wire_cell(tranche: dict) -> str:
+    """The Wire Credits cell of one tranche row."""
+    return USD_FORMAT.format(usd=shown_wire_usd(tranche))
+
+
+def row_tooltips(projection: Any) -> list:
+    """One row's ``COLUMN_COUNT`` cell mouse-overs: each ``projection`` pair's tooltip at its ``PROJECTION_COLUMN_INDEXES`` place, None elsewhere."""
     tooltips: list = [None] * COLUMN_COUNT
-    tooltips[PROJECTED_COLUMN_INDEX] = projected_tooltip
+    for column, pair in zip(PROJECTION_COLUMN_INDEXES, projection):
+        tooltips[column] = pair[1]
     return tooltips
 
 
@@ -280,24 +330,34 @@ TRANCHE_TABLE_VISIBLE_ROWS = 18
 TRANCHE_TABLE_FRAME_PX = 4
 TRANCHE_TABLE_HEADER_PX = 24
 
+MIN_REBUY_COLUMN_HEADER = "Min rebuy $"
+STATUS_COLUMN_HEADER = "Status"
+SOURCE_COLUMN_HEADER = "Source"
+FIRE_COLUMN_HEADER = "Fire"
+ARBITER_COLUMN_HEADER = "Arbiter"
 COLUMNS = (
     "#",
     "Age",
     "Units",
     "USD parked",
     "Sell ref $",
-    PROJECTED_COLUMN_HEADER,
-    "Min rebuy $",
-    "Status",
-    "Source",
-    "Fire",
-    "Arbiter",
+    *PROJECTION_COLUMNS,
+    WIRE_COLUMN_HEADER,
+    MIN_REBUY_COLUMN_HEADER,
+    STATUS_COLUMN_HEADER,
+    SOURCE_COLUMN_HEADER,
+    FIRE_COLUMN_HEADER,
+    ARBITER_COLUMN_HEADER,
 )
-PROJECTED_COLUMN_INDEX = 5
-ARBITER_COLUMN_INDEX = 10
-ARBITER_COLUMN_HEADER = "Arbiter"
-FIRE_COLUMN_INDEX = 9
-COLUMN_COUNT = 11
+PROJECTED_COLUMN_INDEX = COLUMNS.index(PROJECTED_COLUMN_HEADER)
+PROJECTION_COLUMN_INDEXES = tuple(COLUMNS.index(name) for name in PROJECTION_COLUMNS)
+WIRE_COLUMN_INDEX = COLUMNS.index(WIRE_COLUMN_HEADER)
+MIN_REBUY_COLUMN_INDEX = COLUMNS.index(MIN_REBUY_COLUMN_HEADER)
+STATUS_COLUMN_INDEX = COLUMNS.index(STATUS_COLUMN_HEADER)
+SOURCE_COLUMN_INDEX = COLUMNS.index(SOURCE_COLUMN_HEADER)
+FIRE_COLUMN_INDEX = COLUMNS.index(FIRE_COLUMN_HEADER)
+ARBITER_COLUMN_INDEX = COLUMNS.index(ARBITER_COLUMN_HEADER)
+COLUMN_COUNT = len(COLUMNS)
 
 HEADER_RESIZE_MODE = "ResizeToContents"
 EDIT_TRIGGERS = "NoEditTriggers"
@@ -315,9 +375,16 @@ COLUMN_TOOLTIPS = (
     "Cash parked for this tranche's buy-back.",
     "Price per unit at which the scrum sold.",
     (
-        "Tokens the buy-back gains at the Minimum Opposing Trade Distance, after "
-        "the buy fee, held to Max Growth Per Cycle."
+        "Tokens the Surplus buys at Re-zero $ after the buy fee, held to the "
+        "Cap room, the smaller of the two."
     ),
+    "Cash this tranche keeps after it buys its units back at Re-zero $, buy fee included.",
+    (
+        "Sell ref less the Minimum Opposing Trade Distance with no band: the "
+        "price the bot re-zeros at."
+    ),
+    "Growth this cycle may still add, under Max Growth Per Cycle.",
+    "Wire Credits loaded into this tranche.",
     "Sell ref less the opposing trade distance. The fold gate needs it.",
     "Price gate only. A minus is the fall still needed.",
     "The action that created this tranche.",
@@ -328,6 +395,9 @@ COLUMN_TOOLTIPS = (
 EM_DASH = "—"
 ARBITER_NOT_APPLICABLE = EM_DASH
 NO_VALUE_TEXT = EM_DASH
+EXTRACTOR_PROJECTION_CELLS = tuple(
+    [NO_VALUE_TEXT, PROJECTED_EXTRACTOR_TOOLTIP] for _name in PROJECTION_COLUMNS
+)
 EXTRACTOR_ROW_NUMBER = "EXT"
 
 QUEUE_NUMBER_FORMAT = "{number}"
@@ -404,6 +474,7 @@ ARBITER_TOOLTIP_FORMAT = (
 OPEN_COUNT_ROW = "Open tranches:"
 SCRUM_SELLS_ROW = "Standing vs scrums that opened them:"
 PARKED_USD_ROW = "Parked USD (in fold queue):"
+WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
 DESPAWN_TIMER_ROW = "Tranche despawn timer:"
@@ -423,6 +494,11 @@ SCRUM_SELLS_TOOLTIP = (
     "expected only in a strong trend."
 )
 PARKED_USD_TOOLTIP = "Total cash parked by every open fold tranche."
+WIRE_FIELD_TOOLTIP = (
+    "Wire Credits parked for this bot, over the Wire Credits loaded into its "
+    "open Fold Tranches."
+)
+WIRE_FIELD_FORMAT = "{stored} / {distributed}"
 OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."
@@ -1103,6 +1179,23 @@ def parked_usd_text(tranches: Any) -> str:
     return text
 
 
+def wire_credit_split(bot: Any) -> list:
+    """``[stored, distributed]``: ``_pending_wire_credits`` through ``finite_number``, and the sum of each open Fold Tranche's ``shown_wire_usd``."""
+    tranches = getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None) or []
+    distributed = math.fsum(
+        shown_wire_usd(one) for one in tranches if isinstance(one, dict)
+    )
+    return [finite_number(getattr(bot, WIRE_CREDITS_ATTRIBUTE, 0.0)), distributed]
+
+
+def wire_field_text(bot: Any) -> str:
+    """The Wire Credits field: ``wire_credit_split`` of ``bot`` as stored over distributed."""
+    stored, distributed = wire_credit_split(bot)
+    return WIRE_FIELD_FORMAT.format(
+        stored=usd_cell(stored), distributed=usd_cell(distributed)
+    )
+
+
 def format_age(seconds: float) -> str:
     """One age in the tab's own words: seconds, minutes, hours or days."""
     if seconds < 60:
@@ -1574,7 +1667,7 @@ def fold_row_cells(
     otd_pct: Optional[float],
     reading: ProjectionReading,
 ) -> list:
-    """The eleven cell texts one fold tranche fills a table row with."""
+    """The ``COLUMN_COUNT`` cell texts one fold tranche fills a table row with."""
     stamp = finite_number(tranche.get(CREATED_TS_KEY))
     age = format_age(now - stamp) if stamp is not None and stamp > 0 else NO_VALUE_TEXT
     ref = finite_number(tranche.get(REF_KEY, 0))
@@ -1585,7 +1678,8 @@ def fold_row_cells(
         units_cell(tranche)[0],
         usd_cell(tranche.get(USD_KEY, 0)),
         price_cell(tranche.get(REF_KEY, 0)),
-        projected_accumulation_cell(tranche, reading)[0],
+        *[text for text, _tip in fold_projection_cells(tranche, reading)],
+        wire_cell(tranche),
         min_rebuy_cell(ref, otd_pct, restore)[0],
         status_cell(price, ref, otd_pct, restore)[0],
         source_label(tranche),
@@ -1600,14 +1694,14 @@ def fold_row_colors(tranche: dict, price: float, otd_pct: Optional[float]) -> li
     ref = finite_number(tranche.get(REF_KEY, 0))
     status = status_cell(price, ref, otd_pct, tranche_restore_price(tranche))[1]
     if status is not NO_CELL_COLOR:
-        colors[7] = status
+        colors[STATUS_COLUMN_INDEX] = status
     if source_label(tranche) == SOURCE_MANUAL_SCRUM:
-        colors[8] = FOLD_SOURCE_MANUAL_FG_HEX
+        colors[SOURCE_COLUMN_INDEX] = FOLD_SOURCE_MANUAL_FG_HEX
     return colors
 
 
 def extractor_row_cells(row: dict, now: float) -> list:
-    """The eleven cell texts one Extractor Tranche fills a row with.
+    """The ``COLUMN_COUNT`` cell texts one Extractor Tranche fills a row with.
 
     ``Age``, ``Units`` and the money cell all read through
     ``finite_number``, so each prints an em dash on a stored value that
@@ -1625,6 +1719,7 @@ def extractor_row_cells(row: dict, now: float) -> list:
         guarded_extractor_units(row),
         USD_FORMAT.format(usd=mark) if mark is not None else NO_VALUE_TEXT,
         NO_VALUE_TEXT,
+        *[NO_VALUE_TEXT for _name in PROJECTION_COLUMNS],
         NO_VALUE_TEXT,
         NO_VALUE_TEXT,
         str(row.get(EXTRACTOR_STATE_KEY, "") or NO_VALUE_TEXT),
@@ -2205,6 +2300,7 @@ class FoldTranchesTabModel:
             parked_usd_text(tranches),
             PARKED_USD_STYLE_FORMAT.format(colour=FOLD_RATIO_AMBER_FG_HEX),
         )
+        self.add_health_row(WIRE_FIELD_ROW, wire_field_text(self.bot), NO_CELL_COLOR)
         self.add_health_row(
             OLDEST_AGE_ROW, oldest_age_text(tranches, self.now), NO_CELL_COLOR
         )
@@ -2327,7 +2423,7 @@ class FoldTranchesTabModel:
                 )
             )
             self.cell_tooltips.append(
-                row_tooltips(projected_accumulation_cell(tranche, reading)[1])
+                row_tooltips(fold_projection_cells(tranche, reading))
             )
             self.row_colors.append(
                 fold_row_colors(
@@ -2341,7 +2437,7 @@ class FoldTranchesTabModel:
             self.calls.append([BUILD_ROW, queue_index, queue_index + 1])
         for one in rows:
             self.rows.append(extractor_row_cells(one, self.now))
-            self.cell_tooltips.append(row_tooltips(PROJECTED_EXTRACTOR_TOOLTIP))
+            self.cell_tooltips.append(row_tooltips(EXTRACTOR_PROJECTION_CELLS))
             self.row_colors.append(extractor_row_colors())
             self.row_backgrounds.append(EXTRACTOR_TRANCHE_BG_HEX)
             identity = [
@@ -3025,6 +3121,7 @@ def build_view_model(
             OPEN_COUNT_ROW,
             SCRUM_SELLS_ROW,
             PARKED_USD_ROW,
+            WIRE_FIELD_ROW,
             OLDEST_AGE_ROW,
             UNITS_MARKED_ROW,
             DESPAWN_TIMER_ROW,
@@ -3042,6 +3139,7 @@ def build_view_model(
             OPEN_COUNT_TOOLTIP,
             SCRUM_SELLS_TOOLTIP,
             PARKED_USD_TOOLTIP,
+            WIRE_FIELD_TOOLTIP,
             OLDEST_AGE_TOOLTIP,
             UNITS_MARKED_TOOLTIP,
             DESPAWN_ROW_TOOLTIP,

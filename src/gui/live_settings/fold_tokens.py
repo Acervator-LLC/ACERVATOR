@@ -10,6 +10,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from .. import design_system as ds
+from ..main_tabs import fold_tranches_tab_surface as fold_surface
 from ..main_tabs.fold_tokens_surface import (
     ARBITER_TOOLTIP_FORMAT as _ARBITER_TOOLTIP_FORMAT,
     FOLD_CLOSE_RATIO_TOOLTIP as _FOLD_CLOSE_RATIO_TOOLTIP,
@@ -60,9 +61,8 @@ TRANCHE_ROW_HEIGHT_PX = 30
 TRANCHE_FIRE_BTN_INSET_PX = 8
 
 
-# Appended after column 9 (Fire), which dispatches a real market buy.
-ARBITER_COLUMN_INDEX = 10
-ARBITER_COLUMN_HEADER = "Arbiter"
+ARBITER_COLUMN_INDEX = fold_surface.ARBITER_COLUMN_INDEX
+ARBITER_COLUMN_HEADER = fold_surface.ARBITER_COLUMN_HEADER
 
 # A fold tranche has no Arbiter; only an Extractor Tranche does.
 ARBITER_NOT_APPLICABLE = "—"
@@ -549,57 +549,8 @@ def _format_tranche_age(seconds: float) -> str:
 
 
 def _compose_extractor_tranche_cells(row: dict, now_ts: float) -> list[str]:
-    """Return the ten cell strings for one Extractor Tranche row.
-
-    Pure, so the row's content is testable without Qt, using the fold
-    table's own columns.
-
-    Sell ref $, Projected Accumulation and Min rebuy $ price the parent's
-    asset; an Extractor Tranche prices in base per ALT, a different
-    pair, so those three cells print an em dash instead of mixing
-    denominations. The alt-side figures are in the tooltip instead.
-
-    Units is the parent's base currency out on lease. USD parked
-    carries the marked value once the child has priced the position,
-    and an em dash rather than cost basis when it has not.
-
-    Age, Units and USD parked each print an em dash when the stored
-    value is not a finite number, so no cell reads as a quantity or an
-    age the bot does not hold.
-    """
-    # Exact type and finite; deferred, like every other trading import
-    # in this module.
-    from ...trading.bot_container import as_finite_float
-
-    # as_finite_float refuses bool, nan, inf and int overflow.
-    opened = as_finite_float(row.get("opened_at"))
-    age = (
-        _format_tranche_age(now_ts - opened)
-        if opened is not None and opened > 0
-        else "—"
-    )
-
-    units = as_finite_float(row.get("base_deployed"))
-    units_text = f"{units:.6f}" if units is not None else "—"
-
-    mark_usd = as_finite_float(row.get("mark_value_usd"))
-    usd_text = f"${mark_usd:,.4f}" if mark_usd is not None else "—"
-
-    state = str(row.get("state", "") or "—")
-    pair = str(row.get("pair", "") or "?")
-
-    return [
-        "EXT",  # 0  "#" — not a fold index; never a fire target
-        age,  # 1  Age
-        units_text,  # 2  Units (parent's base currency on lease)
-        usd_text,  # 3  USD parked -> marked value, or em dash
-        "—",  # 4  Sell ref $   (parent-asset price; N/A)
-        "—",  # 5  Projected Accumulation (parent-asset tokens; N/A)
-        "—",  # 6  Min rebuy $ (parent-asset price; N/A)
-        state,  # 7  Status -> the child's position state
-        f"extractor {pair}",  # 8  Source
-        "—",  # 9  Fire -> the parent cannot fire a child
-    ]
+    """The cell texts of one Extractor Tranche row before the Arbiter column: ``extractor_row_cells``, the cells the React page draws."""
+    return fold_surface.extractor_row_cells(row, now_ts)[:ARBITER_COLUMN_INDEX]
 
 
 def _compose_extractor_tranche_tooltip(row: dict) -> str:
