@@ -41,6 +41,12 @@ ZONE_BOTS_KEY = "zone_bots"
 #: The published map of each bot id to its ``cycle_start_s``; the header strip's CYCLE TIME reads the selected bot's.
 CYCLE_STARTS_KEY = "cycle_starts"
 
+#: The published ``published_figure`` of the fleet's markets from ``year_start_s``; the header strip's TOTAL TRADES draws it.
+TRADES_FIGURE_KEY = "trades_figure"
+
+#: The published ``published_figure`` of the fleet's markets from ``local_day_start_s``; TRADES PER DAY draws it.
+TRADES_TODAY_FIGURE_KEY = "trades_today_figure"
+
 
 def local_day_start_s(now_s: float) -> float:
     """Unix seconds of 00:00 on ``now_s``'s date, in the time zone ``time.localtime`` reads from the system clock."""
@@ -113,8 +119,6 @@ STATS_TOTALS = tuple(
         + FRESHNESS_TOTALS
         + (
             "total_realised_pnl",
-            "total_trades",
-            "trades_today",
             "total_errors_lifetime",
             "total_realized_exchange",
             "total_unrealized_exchange",
@@ -736,11 +740,16 @@ class FleetAggregationMixin:
         return cached if cached is not None else 0.0
 
     def _read_one_bot(self, bot: Any, totals: FleetTotals, carry: dict) -> None:
-        """Add one bot's admitted figures into ``carry``.
+        """Add one bot's admitted figures into ``carry``, and its ``market_of`` to ``carry["markets"]``.
 
         A figure ``totals`` refuses adds nothing and marks every total it feeds,
         and an unreachable ``stats`` marks ``STATS_TOTALS``.
         """
+        from ...exchange.history_helpers import market_of
+
+        market = market_of(bot)
+        if market is not None:
+            carry["markets"].add(market)
         try:
             stats = bot.stats
         except Exception as _stats_exc:  # noqa: BLE001 - one bot, not the fleet
@@ -798,28 +807,6 @@ class FleetAggregationMixin:
             }
         )
 
-    @staticmethod
-    def _bot_trades_today(
-        bot: Any, day_start_s: float, totals: FleetTotals
-    ) -> Optional[int]:
-        """``bot.trades_since(day_start_s)`` admitted by ``totals``; None after marking ``trades_today``."""
-        reader = getattr(bot, "trades_since", None)
-        if not callable(reader):
-            return 0
-        try:
-            counted = reader(day_start_s)
-        except (AttributeError, TypeError, ValueError) as exc:
-            totals.unreadable.add("trades_today")
-            logger.warning(
-                "Fleet totals: bot %s's orders since 00:00 could not be counted "
-                "(%s: %s). Trades Per Day is marked unreadable.",
-                getattr(bot, "bot_id", "?"),
-                type(exc).__name__,
-                exc,
-            )
-            return None
-        return totals.count(counted, "trades_today")
-
     def newest_fill(self) -> tuple:
         """The newest ``stats.last_trade_time`` any bot in ``_bots`` holds and that bot's
         asset class, or ``(None, "")`` while no bot holds a fill."""
@@ -845,7 +832,7 @@ class FleetAggregationMixin:
     ) -> None:
         """Add one bot's ``stats`` figures into ``carry``, each admitted first.
 
-        The money sums, the two counts, the position value, the maturity
+        The money sums, the error count, the position value, the maturity
         reading and the Ammo reading all come from here.
         """
         for field, name, keys in (
@@ -865,12 +852,6 @@ class FleetAggregationMixin:
             amount = totals.money(getattr(stats, field, 0.0), *keys)
             if amount is not None:
                 carry[name] += amount
-        trades = totals.count(getattr(stats, "total_trades", 0), "total_trades")
-        if trades is not None:
-            carry["trades"] += trades
-        today = self._bot_trades_today(bot, carry["day_start_s"], totals)
-        if today is not None:
-            carry["trades_today"] += today
         errors = totals.count(
             getattr(stats, "total_errors", 0), "total_errors_lifetime"
         )
@@ -926,6 +907,21 @@ class FleetAggregationMixin:
             return
         carry["ammo_readings"].append((position_usd, live_target, configured))
 
+    @staticmethod
+    def _trade_figures(markets: set, day_start_s: float) -> dict:
+        """TOTAL TRADES and TRADES PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""
+        from ...exchange.history_store import get_store, published_figure, year_start_s
+
+        store = get_store()
+        year, year_counting = store.fleet_counts(markets, year_start_s())
+        today, today_counting = store.fleet_counts(markets, day_start_s)
+        return {
+            "total_trades": year.orders,
+            "trades_today": today.orders,
+            TRADES_FIGURE_KEY: published_figure(year, year_counting),
+            TRADES_TODAY_FIGURE_KEY: published_figure(today, today_counting),
+        }
+
     def get_aggregate_stats(self) -> dict:
         """Compute totals across all bots for the main dashboard.
 
@@ -936,8 +932,7 @@ class FleetAggregationMixin:
         totals = FleetTotals()
         carry: dict = {
             "pnl": 0.0,
-            "trades": 0,
-            "trades_today": 0,
+            "markets": set(),
             "day_start_s": local_day_start_s(time.time()),
             "running": 0,
             "errored": 0,
@@ -967,7 +962,7 @@ class FleetAggregationMixin:
             self._read_one_bot(bot, totals, carry)
 
         total_pnl = carry["pnl"]
-        total_trades = carry["trades"]
+        trade_figures = self._trade_figures(carry["markets"], carry["day_start_s"])
         running = carry["running"]
         errored = carry["errored"]
         total_scrummed = carry["scrummed"]
@@ -1035,9 +1030,8 @@ class FleetAggregationMixin:
             **{key: ammo[key] for key in AMMO_TOTALS},
             # The header strip's ACCUMULATED column draws this sum.
             "total_accrued_usd": total_accrued_usd,
-            "total_trades": total_trades,
-            # The header strip's Trades segment draws these three beside TOTAL TRADES.
-            "trades_today": carry["trades_today"],
+            # The header strip's Trades segment draws the two figure maps beside its timer.
+            **trade_figures,
             "last_trade_time": last_trade_time,
             "last_trade_class": last_trade_class,
             # Falls back to the platform-run accumulator when the YTD sum

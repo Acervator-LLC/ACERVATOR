@@ -1736,12 +1736,14 @@ class BotStatusTableModel:
         eth_text, eth_color = self.cells.target_denom_cell(
             QUOTE_ETH, base_asset, exchange_id, target_val
         )
+        from ...exchange.history_store import stats_figure
+
         logo_asset = icon_asset_of(symbol)
         texts = [
             mask_or(logo_asset, PRIVACY_FIELD_BY_COL[0]),
             mask_or(status.get("symbol", EMPTY_TEXT), PRIVACY_FIELD_BY_COL[1]),
             mask_or(position["text"], PRIVACY_FIELD_BY_COL[2]),
-            mask_or(str(stats.get("total_trades", NO_TRADES)), PRIVACY_FIELD_BY_COL[3]),
+            mask_or(stats_figure(stats), PRIVACY_FIELD_BY_COL[3]),
             mask_or(target_text(target_val), PRIVACY_FIELD_BY_COL[4]),
             mask_or(btc_text, PRIVACY_FIELD_BY_COL[5]),
             mask_or(eth_text, PRIVACY_FIELD_BY_COL[6]),

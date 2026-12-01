@@ -520,6 +520,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   figure, then the opposing order and the pair's accumulation and profit
   (`src/trading/trade_calculator.py, in calculation_steps`). The pairing rule
   lives in `src/trading/order_pairing.py`, and the manual builder imports it.
+  Rows 10 and 11 are built: one stored trade record, one file per market, takes
+  every venue read and every verified fill (`src/exchange/history_store.py, in
+  HistoryStore`). Opening History reads it and asks no venue, and the scan for
+  the span each market lacks runs at the end of each fleet start
+  (`src/gui/main_window.py, in MainWindow._scan_history_after_sequence`).
+  History, the header, the bot list and the Status tab count one trade per venue
+  order with one function, show the fills after a slash where more, and name the
+  orders no bot made (`src/exchange/history_store.py, in trade_counts`). He
+  checks the figures against his venue statement after the build.
   Next, row 9: his retained record read through the window, which the body
   records he agreed to on 2026-11-26.
 - **#1843, the currency rate strip. Rows 1 and 2 are built.** The shared rate
@@ -762,7 +771,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   cycle_start_s`), and no average of cycle times appears on the header. The
   window reads the bot the TA-IVP holds and every bot list highlights, and
   after a bot is created each venue's bot list takes its row and highlights
-  it (`src/gui/main_window.py, in MainWindow._seed_panel_for`).
+  it (`src/gui/main_window.py, in MainWindow._seed_panel_for`). Row 23 is
+  built: TRADES PER DAY and TOTAL TRADES read the stored trade record, each
+  market once, so a restart keeps both, and while a market has had no whole read
+  since launch the figure ends in + (`src/exchange/history_store.py, in
+  HistoryStore.fleet_counts`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

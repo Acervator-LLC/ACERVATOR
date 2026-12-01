@@ -92,7 +92,9 @@ class StatusTabMixin:
                 )
                 sf.addRow("Realised P/L:", pending_lbl)
 
-        sf.addRow("Total Trades:", QLabel(str(stats.get("total_trades", 0))))
+        from ...exchange.history_store import stats_figure
+
+        sf.addRow("Total Trades:", QLabel(stats_figure(stats)))
         sf.addRow("Active Buys:", QLabel(str(stats.get("active_buys", 0))))
         sf.addRow("Active Sells:", QLabel(str(stats.get("active_sells", 0))))
 

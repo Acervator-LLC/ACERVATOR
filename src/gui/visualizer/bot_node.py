@@ -248,8 +248,10 @@ if _HAS_QT:
             state = shown_state(data) or "idle"
             symbol = data.get("symbol", "???")
             mode = data.get("mode", "scrumming")
+            from ...exchange.history_store import stats_figure
+
             pnl = stats.get("realised_pnl", 0)
-            trades = stats.get("total_trades", 0)
+            trades = stats_figure(stats)
             price = stats.get("current_price", 0)
             volume = stats.get("trade_volume", 0)
 

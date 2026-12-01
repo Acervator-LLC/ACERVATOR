@@ -394,7 +394,68 @@ if _HAS_QT:
             self._history_scanned: set[str] = set()
             self._history_refused: set[str] = set()
             self._calculators: list = []
+            self._loaded_since: Optional[float] = None
+            self._store_version: int = -1
+            self._keep_page = False
             self._build_ui()
+            self._store_timer = QTimer(self)
+            self._store_timer.setInterval(int(hrc.STORE_FOLLOW_S * 1000))
+            self._store_timer.timeout.connect(self._follow_store_tick)
+            self._store_timer.start()
+
+        def show_stored(self, keep_page: bool = False) -> None:
+            """Land the rows ``history_store`` holds from the From bound, asking no venue; ``keep_page`` keeps the page in view."""
+            from src.exchange.history_helpers import fleet_markets
+            from src.exchange.history_store import get_store
+
+            if self._bot_manager is None:
+                self._set_status(hrc.STATUS_TEXT["no_bot_manager"])
+                return
+            store = get_store()
+            version = store.rows_version
+            since_ts = self._since_ts()
+            started = time.monotonic()
+            rows = store.rows(since_ts, fleet_markets(self._bot_manager))
+            self._keep_page = keep_page
+            self._land_rows(
+                rows, since_ts, time.monotonic() - started, store.last_read_s(), version
+            )
+
+        def follow_store(self) -> bool:
+            """``show_stored`` where ``history_store`` moved past ``_store_version``; False while a fetch is in flight or nothing moved."""
+            from src.exchange.history_store import get_store
+
+            if self._fetch_in_flight or self._store_version == get_store().rows_version:
+                return False
+            self.show_stored(keep_page=self._store_version >= 0)
+            return True
+
+        def _follow_store_tick(self) -> None:
+            """``follow_store`` at each ``hrc.STORE_FOLLOW_S`` tick while this tab is visible."""
+            if self.isVisible():
+                self.follow_store()
+
+        def _land_rows(
+            self,
+            rows: list,
+            since_ts: float,
+            fetch_s: float,
+            fetched_ts: float,
+            version: int,
+        ) -> None:
+            """Hold ``rows`` read from ``since_ts`` at store ``version``, send them on ``history_refreshed``, and start ``_start_landing_build``."""
+            self._all_trades = rows
+            self._view = None
+            self._join_due = True
+            self._last_fetched_ts = fetched_ts
+            self._loaded_since = since_ts
+            self._store_version = version
+            if self.history_refreshed is not None:
+                try:
+                    self.history_refreshed.emit(list(rows))
+                except (RuntimeError, TypeError) as _sig_exc:
+                    logger.debug("history_refreshed emit failed: %s", _sig_exc)
+            self._start_landing_build(since_ts, fetch_s)
 
         def set_bot_manager(self, bot_manager) -> None:
             self._bot_manager = bot_manager
@@ -456,11 +517,13 @@ if _HAS_QT:
             fl = QHBoxLayout(filt)
             fl.setContentsMargins(8, 6, 8, 6)
 
-            # Local-time QDateTime so _default_from reads 2026-04-01 00:00 anywhere.
+            # Local-time QDateTime so _default_from reads hrc.DEFAULT_FROM_LOCAL in any time zone.
             from PySide6.QtCore import QDate, QTime
 
             fl.addWidget(QLabel("From:"))
-            _default_from = QDateTime(QDate(2026, 4, 1), QTime(0, 0, 0))
+            _default_from = QDateTime(
+                QDate(*hrc.DEFAULT_FROM_LOCAL[:3]), QTime(*hrc.DEFAULT_FROM_LOCAL[3:])
+            )
             self._from_dt = QDateTimeEdit(_default_from)
             self._from_dt.setCalendarPopup(True)
             self._from_dt.setDisplayFormat("yyyy-MM-dd HH:mm")
@@ -617,7 +680,12 @@ if _HAS_QT:
             """Return the five filters to the values the tab opens on."""
             from PySide6.QtCore import QDate, QTime
 
-            self._from_dt.setDateTime(QDateTime(QDate(2026, 4, 1), QTime(0, 0, 0)))
+            self._from_dt.setDateTime(
+                QDateTime(
+                    QDate(*hrc.DEFAULT_FROM_LOCAL[:3]),
+                    QTime(*hrc.DEFAULT_FROM_LOCAL[3:]),
+                )
+            )
             self._to_dt.setDateTime(QDateTime.currentDateTime())
             self._remember_to_bound()
             self._exch_combo.setCurrentIndex(0)
@@ -740,7 +808,9 @@ if _HAS_QT:
 
             try:
                 from src.exchange.history_helpers import fetch_all_history_chunked
+                from src.exchange.history_store import get_store
 
+                version = get_store().rows_version
                 future = asyncio.run_coroutine_threadsafe(
                     fetch_all_history_chunked(self._bot_manager, since_ts), loop
                 )
@@ -765,19 +835,13 @@ if _HAS_QT:
                             self._set_status(f"Fetch raised: {type(rx).__name__}: {rx}")
                             logger.warning("history fetch raised: %s", rx)
                             return
-                        self._all_trades = list(result or [])
-                        self._view = None
-                        self._join_due = True
-                        _dur_elapsed = time.monotonic() - start_ts
-                        self._last_fetched_ts = time.time()
-                        if self.history_refreshed is not None:
-                            try:
-                                self.history_refreshed.emit(list(self._all_trades))
-                            except Exception as _sig_exc:  # noqa: BLE001
-                                logger.debug(
-                                    "history_refreshed emit failed: %s", _sig_exc
-                                )
-                        self._start_landing_build(since_ts, _dur_elapsed)
+                        self._land_rows(
+                            list(result or []),
+                            since_ts,
+                            time.monotonic() - start_ts,
+                            time.time(),
+                            version,
+                        )
                         return
                     if time.monotonic() - start_ts > hrc.FETCH_TIMEOUT_S:
                         poll_timer.stop()
@@ -826,17 +890,15 @@ if _HAS_QT:
                 )
 
         def _apply_filters(self) -> None:
-            # Apply with no prior fetch starts one; its poll re-enters here.
+            """``_start_view_build``, after ``show_stored`` lands rows from a From bound earlier than ``_loaded_since``."""
             if (
-                self._last_fetched_ts == 0
-                and not self._fetch_in_flight
+                not self._fetch_in_flight
                 and self._bot_manager is not None
-            ):
-                logger.info(
-                    "history: Apply pressed with no prior fetch; "
-                    "kicking implicit fetch"
+                and (
+                    self._loaded_since is None or self._since_ts() < self._loaded_since
                 )
-                self._kick_async_fetch()
+            ):
+                self.show_stored()
                 return
             self._start_view_build()
 
@@ -963,7 +1025,9 @@ if _HAS_QT:
                     },
                     duration=view.seconds,
                 )
-            self._page = 0
+            if not self._keep_page:
+                self._page = 0
+            self._keep_page = False
             self._render_page()
 
         def _hold_rows(self, rows: list, totals: hrc.SummaryTotals) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from typing import Any, Optional
 
 from ...core.privacy_mask_registry import (
@@ -10,8 +11,14 @@ from ...core.privacy_mask_registry import (
     get_privacy_mask_registry,
     mask_or,
 )
+from ...exchange.history_store import YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
-from ...trading.container.aggregation import CYCLE_STARTS_KEY, ZONE_BOTS_KEY
+from ...trading.container.aggregation import (
+    CYCLE_STARTS_KEY,
+    TRADES_FIGURE_KEY,
+    TRADES_TODAY_FIGURE_KEY,
+    ZONE_BOTS_KEY,
+)
 from ...trading.container.config import (
     CASH_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
@@ -40,6 +47,15 @@ METHOD = "header.strip"
 #: The published figures held per bot id, each read for the bot the bot list and the Voting Panel hold.
 PER_BOT_SOURCES = (CYCLE_STARTS_KEY,)
 
+#: ``YEAR_START_LOCAL`` as the trade lines' mouse-overs name it, day then month.
+YEAR_START_WORDS = "{0.day} {0:%B}".format(datetime(*YEAR_START_LOCAL))
+
+#: The words each trade line's mouse-over names its window by, keyed by the ``published_figure`` it draws.
+TRADE_WINDOW_WORDS = {
+    TRADES_FIGURE_KEY: "since " + YEAR_START_WORDS,
+    TRADES_TODAY_FIGURE_KEY: "since 00:00",
+}
+
 
 def panel_bot() -> str:
     """The bot ``indicator_panel_surface.PANEL_MODEL`` holds, the one the page's Bot selector draws."""
@@ -55,6 +71,9 @@ COUNT_FORMAT = "str"
 
 #: The format a ``COUNTER_CARDS`` entry names to draw ``timer_text`` of its figure.
 TIMER_FORMAT = "timer"
+
+#: The format a ``COUNTER_CARDS`` entry names to draw ``trades_text`` of its ``published_figure``.
+TRADE_COUNT_FORMAT = "trades"
 
 #: Each ZONE line's ``ZONE_BOTS_KEY`` count, by its ``COUNTER_CARDS`` key.
 ZONE_LINE_COUNTS = {
@@ -104,8 +123,49 @@ def zone_listing(bots: list, field_id: str) -> str:
     return "\n".join(lines)
 
 
+def trades_text(figure: Any) -> str:
+    """``published_text`` of a trade line's ``figure``, or ``EMPTY_TEXT`` where ``published_counts`` refuses it."""
+    from ...exchange.history_store import published_text
+
+    text = published_text(figure)
+    return EMPTY_TEXT if text is None else text
+
+
+def trades_listing(card: dict, figure: Any) -> str:
+    """A trade line's mouse-over within ``DESCRIPTION_WORD_LIMIT`` words: ``figure``'s orders, fills, orders no bot made and markets still counting.
+
+    A masked line, or a ``figure`` ``published_counts`` refuses, keeps ``card["tooltip"]``.
+    """
+    from ...exchange.history_read_contract import counted
+    from ...exchange.history_store import COUNTING_KEY, published_counts
+
+    held = published_counts(figure)
+    if held is None or is_masked(card["field_id"]):
+        return card["tooltip"]
+    window = TRADE_WINDOW_WORDS[card["source_key"]]
+    text = f"{counted(held.orders, 'order')} in {counted(held.fills, 'fill')} {window}."
+    if held.orders_no_bot:
+        text += f" {counted(held.orders_no_bot, 'order')} no bot made."
+    counting = [str(one) for one in figure.get(COUNTING_KEY) or ()]
+    if not counting:
+        return text
+    text += " Still counting:"
+    left = DESCRIPTION_WORD_LIMIT - words_in(text)
+    shown: list = []
+    for at, market in enumerate(counting):
+        if words_in(market) + (1 if at < len(counting) - 1 else 0) > left:
+            break
+        shown.append(market)
+        left -= words_in(market)
+    if len(shown) < len(counting):
+        shown.append(f"+{len(counting) - len(shown)}")
+    return f"{text} {', '.join(shown)}."
+
+
 def counter_tooltip(card: dict, stats: Optional[dict]) -> str:
-    """One ``COUNTER_CARDS`` line's mouse-over: a ZONE line's ``zone_listing`` of its bots, else its ``tooltip``."""
+    """One ``COUNTER_CARDS`` line's mouse-over: a trade line's ``trades_listing``, a ZONE line's ``zone_listing`` of its bots, else its ``tooltip``."""
+    if card["source_key"] in TRADE_WINDOW_WORDS:
+        return trades_listing(card, aggregate_amount(stats, card["source_key"]))
     count = ZONE_LINE_COUNTS.get(card["key"])
     held = aggregate_amount(stats, ZONE_BOTS_KEY)
     if count is None or not isinstance(held, list):
@@ -658,12 +718,12 @@ FOLDED_TOOLTIP = (
     "history. It survives a restart."
 )
 TRADES_TOOLTIP = (
-    "Orders filled for every bot this year, one per order. A bot the exchange "
-    "has not fully answered counts nothing."
+    f"Orders filled since {YEAR_START_WORDS} on the fleet's markets, then fills "
+    "where they differ; + while still counting."
 )
 TRADES_TODAY_TOOLTIP = (
-    "Orders filled for every bot since 00:00 on this computer's clock, in its "
-    "own time zone, one per order."
+    "Orders filled since 00:00 on this computer's clock, then fills where they "
+    "differ; + while still counting."
 )
 TIMER_TOOLTIP = (
     "Counts up each second from the newest verified fill on any venue, "
@@ -825,8 +885,8 @@ COUNTER_CARDS = (
         "field_id": "counter.trades",
         "clickable": False,
         "cursor": "arrow",
-        "source_key": "trades_today",
-        "format": COUNT_FORMAT,
+        "source_key": TRADES_TODAY_FIGURE_KEY,
+        "format": TRADE_COUNT_FORMAT,
     },
     {
         "key": "trades",
@@ -836,8 +896,8 @@ COUNTER_CARDS = (
         "field_id": "counter.trades",
         "clickable": False,
         "cursor": "arrow",
-        "source_key": "total_trades",
-        "format": COUNT_FORMAT,
+        "source_key": TRADES_FIGURE_KEY,
+        "format": TRADE_COUNT_FORMAT,
     },
     {
         "key": TIMER_KEY,
@@ -1381,6 +1441,8 @@ def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
         return count_text(raw)
     if card["format"] == TIMER_FORMAT:
         return timer_text(raw, now_s)
+    if card["format"] == TRADE_COUNT_FORMAT:
+        return trades_text(raw)
     return money_text(raw)
 
 
