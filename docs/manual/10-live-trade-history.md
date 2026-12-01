@@ -98,7 +98,7 @@ The note under the axis reads:
 Now: the legend sits below the plot, in four columns, and covers no line (`tools/build_product_manual.py, in _draw_combined`).
 
 Five pens carry the eight lines. The chart takes the series palette from
-`src/design_system.py` and keeps only the colours reaching a contrast ratio of
+`tools/design_system.py` and keeps only the colours reaching a contrast ratio of
 3.0 against the page background. Five of the eight qualify. The five run solid
 for the first five assets and dashed for the last three.
 
@@ -350,7 +350,7 @@ sold quantity, running — in `COLORS["accent"]`, filled down to zero. It answer
 what the price panel cannot: whether the base position grew.
 
 Every chart in this part draws its colours, its type sizes and its page size
-from `src/design_system.py`, which holds them under five names.
+from `tools/design_system.py`, which holds them under five names.
 
 ```python
 COLORS = {"bg": ..., "ink": ..., "accent": ..., "series": [...]}
@@ -444,11 +444,15 @@ The charts use one-day bars.
 
 Now: the charts use five-minute candles. On those candles, 10 of the 1,598,134 bands the 40 charts draw have no width (`tools/build_product_manual.py, in band_tally`).
 
+Now: the tracked Stone Tablets reach the newest closed candle, and 11 charts take more of their candles from them. On those candles, 489 of the 1,621,485 bands the 40 charts draw have no width (`tools/build_product_manual.py, in band_tally`).
+
 The cost of the coarse bar is the warm-up. Twenty one-day bars must close
 before the first band appears, so the first twenty days of each asset carry no
 channel, and 4,955 of the 6,997 fills land in a bar that has one.
 
 Now: `window_candles` leads each chart with the 19 candles before its first fill, so the channel starts at the first fill. 9,353 of the 9,630 fills sit on a candle that carries a band (`tools/build_product_manual.py, in band_tally`).
+
+Now: with the tablets caught up, 9,368 of the 9,630 fills sit on a candle that carries a band (`tools/build_product_manual.py, in band_tally`).
 
 ### The band edges, counted over every base
 
@@ -502,6 +506,8 @@ lower one. A02 and A11 sell into the top most often, at 57 and 49. A01 buys
 into the bottom most often, at 56.
 
 Now: on five-minute candles across the 40 charts, 1,604 fills sit at or above the upper band and 1,608 at or below the lower one. A01 and A02 sell into the top most often, at 141 and 124, and buy into the bottom most often, at 140 and 94 (`tools/build_product_manual.py, in band_tally`).
+
+Now: with the tablets caught up, 1,615 fills sit at or above the upper band and 1,616 at or below the lower one. A01 and A02 sell into the top most often, at 141 and 125, and buy into the bottom most often, at 140 and 95 (`tools/build_product_manual.py, in band_tally`).
 
 ## The newest export, beside the one the figures above measure
 
@@ -1040,6 +1046,19 @@ filled_candles={
 },
 ```
 
+Now: the candle fetch first brings every tracked Stone Tablet to the newest closed five-minute candle the venue holds, and only then fills the candle cache, for the slots the tablets still lack. A failed request ends the fetch before the cache asks the venue for anything (`tools/build_product_manual.py, in main`).
+
+```python
+if args.fetch_candles:
+    from src.trading.stone_tablets.catch_up import run_catch_up
+
+    if run_catch_up(TABLETS_DIR):
+        return 1
+    for line in fill_candle_cache(args.evidence_dir):
+        print(console_safe(line), flush=True)
+    return 0
+```
+
 `window_candles` takes a chart's candles from its first fill to its last, led by the 19 candles before the first. Then `candle_band` hands them to the platform's own band and returns one entry for each candle the band covers.
 
 ```python
@@ -1054,6 +1073,8 @@ def window_candles(
 ```
 
 The 40 charts draw 1,598,134 band entries, and 10 of them have no width. Each chart's title ends "Bollinger 20 / 2 on five-minute candles". The grey lines behind the band are the candles themselves, each drawn from its low to its high.
+
+Now: with the tablets caught up, the 40 charts draw 1,621,485 band entries, and 489 of them have no width (`tools/build_product_manual.py, in candle_band`).
 
 ### Each Scrum-Fold pair and its percent change
 

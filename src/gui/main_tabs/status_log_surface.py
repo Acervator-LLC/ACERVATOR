@@ -1,5 +1,5 @@
-"""Activity Log line styles and ``StatusLogModel`` state, served to the bridge as
-``METHOD`` by ``view_model``."""
+"""Trading Gate Activity line styles and ``StatusLogModel`` state, served to the
+bridge as ``METHOD`` by ``view_model``."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ METHOD = "status_log.lines"
 ACCESSIBLE_NAME = "Status Log"
 READ_ONLY = True
 MAX_HEIGHT_PX = 150
-PLACEHOLDER_TEXT = "Activity log..."
+PLACEHOLDER_TEXT = "Trading Gate Activity..."
 MAX_BLOCKS = 5000
 PAUSE_BUFFER_CAP = 2000
 
@@ -366,8 +366,8 @@ def notice_line(text: str) -> dict:
 
 
 class StatusLogModel:
-    """The Activity Log's ``lines`` up to ``max_blocks``, its ``pause_buffer`` and its
-    render counters."""
+    """The Trading Gate Activity's ``lines`` up to ``max_blocks``, its
+    ``pause_buffer`` and its render counters."""
 
     def __init__(
         self,
@@ -597,6 +597,20 @@ def build_view_model(
         "light_label_color": list(rgb(LIGHT_LABEL_COLOR)),
         "bank_marker_color": list(rgb(BANK_MARKER_COLOR)),
     }
+
+
+def waiting_models(waiting: dict, fresh: dict, log_method: str) -> dict:
+    """``waiting`` under ``fresh``; a ``log_method`` batch keeps the ``document``
+    lines held before it."""
+    held = dict(waiting)
+    for name, body in fresh.items():
+        earlier = held.get(name) if name == log_method else None
+        if isinstance(earlier, dict) and isinstance(body, dict):
+            lines = list((earlier.get("document") or {}).get("lines") or [])
+            lines += list((body.get("document") or {}).get("lines") or [])
+            body = {**body, "document": {"lines": lines[-MAX_BLOCKS:]}}
+        held[name] = body
+    return held
 
 
 def view_model(params: dict) -> dict:

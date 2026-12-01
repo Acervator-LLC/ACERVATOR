@@ -23,11 +23,13 @@ copies. Nothing here imports Qt.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+import math
+from typing import Any, Callable, Optional
 
 from .. import design_system as ds
 from ..color_alpha import rgba
 from .bot_status_table_surface import STATE_HELD
+from .stack_tranches_tab_surface import MONOSPACE_FAMILY
 
 METHOD = "bot_live_settings.state"
 
@@ -38,6 +40,113 @@ DIALOG_SCREEN_MARGIN_H_PX = 72
 
 MINIMUM_W_PX = 640
 MINIMUM_H_PX = 720
+
+#: ``th`` and ``td`` padding in ``bot_live_settings.css``, both sides.
+PAGE_CELL_PADDING_W_PX = 12
+#: The Fire and Arbiter button padding and border, both sides.
+PAGE_BUTTON_CHROME_W_PX = 18
+#: The Stack Tranches header and line padding, both sides.
+PAGE_LINE_HEAD_PADDING_W_PX = 4
+PAGE_LINE_PADDING_W_PX = 2
+#: The window root and tab page padding in ``bot_live_settings.css``, both sides.
+PAGE_CHROME_W_PX = 24
+#: The tab pages' vertical scroll bar, measured on the page.
+PAGE_SCROLL_BAR_W_PX = 15
+#: Qt measured page text at most 0.18px narrower than the page drew it.
+PAGE_TEXT_SLACK_PX = 0.5
+
+PAGE_TEXT_FAMILIES = ("Segoe UI", "Helvetica Neue", "Arial", "sans-serif")
+PAGE_TEXT_PX = 12.0
+#: The page draws a button in the browser's own 13.333px Arial, measured.
+PAGE_BUTTON_FAMILIES = ("Arial",)
+PAGE_BUTTON_PX = 40 / 3
+PAGE_LINE_FAMILIES = tuple(
+    one.strip().strip("'\"") for one in MONOSPACE_FAMILY.split(",")
+)
+
+PAGE_FONT_CELL = "cell"
+PAGE_FONT_HEAD = "head"
+PAGE_FONT_BUTTON = "button"
+PAGE_FONT_LINE = "line"
+PAGE_FONT_LINE_HEAD = "line_head"
+PAGE_FONTS = {
+    PAGE_FONT_CELL: (PAGE_TEXT_FAMILIES, PAGE_TEXT_PX, False),
+    PAGE_FONT_HEAD: (PAGE_TEXT_FAMILIES, PAGE_TEXT_PX, True),
+    PAGE_FONT_BUTTON: (PAGE_BUTTON_FAMILIES, PAGE_BUTTON_PX, False),
+    PAGE_FONT_LINE: (PAGE_LINE_FAMILIES, PAGE_TEXT_PX, False),
+    PAGE_FONT_LINE_HEAD: (PAGE_LINE_FAMILIES, PAGE_TEXT_PX, True),
+}
+
+TextMeasure = Callable[[str, tuple, float, bool], float]
+
+
+def page_text_width_px(text: Any, font: str, measure: TextMeasure) -> float:
+    """``measure`` of ``text`` in the ``PAGE_FONTS`` entry ``font``, plus ``PAGE_TEXT_SLACK_PX``."""
+    families, size_px, bold = PAGE_FONTS[font]
+    return measure(str(text), families, size_px, bold) + PAGE_TEXT_SLACK_PX
+
+
+def fold_table_page_px(table: Any, measure: TextMeasure) -> float:
+    """The Fold Tranches table's page width, each column as wide as its widest text."""
+    if not isinstance(table, dict) or table.get("shown") is not True:
+        return 0.0
+    rows = [list(row) for row in table.get("rows") or ()]
+    buttons = (table.get("fire_column"), table.get("arbiter_column"))
+    total = 0.0
+    for at, name in enumerate(table.get("columns") or ()):
+        widest = page_text_width_px(name, PAGE_FONT_HEAD, measure)
+        for row in rows:
+            text = row[at] if at < len(row) else ""
+            if at in buttons:
+                drawn = page_text_width_px(text or name, PAGE_FONT_BUTTON, measure)
+                widest = max(widest, drawn + PAGE_BUTTON_CHROME_W_PX)
+            else:
+                widest = max(widest, page_text_width_px(text, PAGE_FONT_CELL, measure))
+        total += math.ceil(widest) + PAGE_CELL_PADDING_W_PX
+    return total
+
+
+def stack_lines_page_px(detail: Any, measure: TextMeasure) -> float:
+    """The widest Stack Tranches line on the page, its header included."""
+    if not isinstance(detail, dict) or detail.get("shown") is not True:
+        return 0.0
+    header = detail.get("header_text") or ""
+    widest = page_text_width_px(header, PAGE_FONT_LINE_HEAD, measure)
+    widest += PAGE_LINE_HEAD_PADDING_W_PX
+    for line in detail.get("rows") or ():
+        drawn = page_text_width_px(line, PAGE_FONT_LINE, measure)
+        widest = max(widest, drawn + PAGE_LINE_PADDING_W_PX)
+    return float(math.ceil(widest))
+
+
+def tranche_row_page_px(fold: Any, stack: Any, measure: TextMeasure) -> float:
+    """The widest tranche row the ``fold`` and ``stack`` tab payloads draw on the page."""
+    table = fold.get("table") if isinstance(fold, dict) else None
+    detail = stack.get("detail") if isinstance(stack, dict) else None
+    return max(fold_table_page_px(table, measure), stack_lines_page_px(detail, measure))
+
+
+def page_open_width_px(row_px: float) -> int:
+    """The window width that shows a ``row_px`` wide tranche row whole."""
+    return int(math.ceil(row_px)) + PAGE_CHROME_W_PX + PAGE_SCROLL_BAR_W_PX
+
+
+def tranche_payload_row_px(
+    bot: Any, shown: Any, plan: Any, payload: Any, measure: TextMeasure, now_ts: float
+) -> Optional[float]:
+    """``tranche_row_page_px`` of the ``payload`` each shown tranche tab in ``plan`` builds, or None."""
+    modules = {one[0]: one[-1] for one in plan}
+    built = {
+        name: payload(modules[name], bot, now_ts)
+        for name in (TAB_FOLD_TRANCHES, TAB_STACK_TRANCHES)
+        if name in shown and name in modules
+    }
+    if not built:
+        return None
+    return tranche_row_page_px(
+        built.get(TAB_FOLD_TRANCHES), built.get(TAB_STACK_TRANCHES), measure
+    )
+
 
 BOT_ID_SHORT_LENGTH = 8
 
@@ -752,19 +861,27 @@ class BotLiveSettingsModel:
         return None
 
     def open_at_content_size(
-        self, pages: Any = None, hint: Any = None, available: Any = None
+        self,
+        pages: Any = None,
+        hint: Any = None,
+        available: Any = None,
+        row_px: Any = None,
     ) -> tuple:
         """The size the window opens at, given what its tabs ask for.
 
         Not a minimum. The window can still be shrunk to the floor it
         already carried.
         """
-        if not pages or hint is None:
+        if row_px is not None and not pages:
+            needed_w = page_open_width_px(row_px)
+            needed_h = self.minimum_size_px[1]
+        elif not pages or hint is None:
             return self.minimum_size_px
-        content_w, content_h, page_w, page_h = tab_content_demand_px(pages)
-        needed_w, needed_h = dialog_content_size_px(
-            hint[0], hint[1], page_w, page_h, content_w, content_h
-        )
+        else:
+            content_w, content_h, page_w, page_h = tab_content_demand_px(pages)
+            needed_w, needed_h = dialog_content_size_px(
+                hint[0], hint[1], page_w, page_h, content_w, content_h
+            )
         if available is None:
             available = (needed_w, needed_h)
         return dialog_open_size_px(

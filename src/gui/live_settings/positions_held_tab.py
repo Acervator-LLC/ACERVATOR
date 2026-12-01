@@ -76,7 +76,7 @@ class PositionsHeldTabMixin:
             self,
             "Manual Fire dispatched",
             f"Close dispatched for <b>{pair_to_fire}</b>. "
-            f"Watch the Activity Log for the completion "
+            f"Watch the Trading Gate Activity for the completion "
             f"line. Re-open this dialog after the order "
             f"settles to see updated state.",
         )

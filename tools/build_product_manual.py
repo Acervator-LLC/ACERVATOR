@@ -58,13 +58,6 @@ from reportlab.platypus import (
 from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
-from src.design_system import (
-    COLORS,
-    GRID,
-    TYPE,
-    apply_rcparams,
-    validate_contrast,
-)
 from src.trading import trade_grader
 from src.trading.ata_gate_scan import band_touch
 from src.trading.indicators.bollinger import BollingerBands
@@ -101,6 +94,13 @@ from tools.build_vwap_deck import (
     source_note,
     table,
     text_box,
+)
+from tools.design_system import (
+    COLORS,
+    GRID,
+    TYPE,
+    apply_rcparams,
+    validate_contrast,
 )
 
 if TYPE_CHECKING:
@@ -4233,7 +4233,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--fetch-candles",
         action="store_true",
-        help="fill the five-minute candle cache from the venue, and build no PDF",
+        help=(
+            "bring every tracked Stone Tablet to the newest closed candle, then fill "
+            "the five-minute candle cache from the venue, and build no PDF"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -4243,6 +4246,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.fetch_candles:
+        from src.trading.stone_tablets.catch_up import run_catch_up
+
+        if run_catch_up(TABLETS_DIR):
+            return 1
         for line in fill_candle_cache(args.evidence_dir):
             print(console_safe(line), flush=True)
         return 0

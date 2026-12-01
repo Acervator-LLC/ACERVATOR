@@ -11,7 +11,7 @@ from ...core.privacy_mask_registry import (
     mask_or,
 )
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
-from ...trading.container.aggregation import ZONE_BOTS_KEY
+from ...trading.container.aggregation import CYCLE_STARTS_KEY, ZONE_BOTS_KEY
 from ...trading.container.config import (
     CASH_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
@@ -28,6 +28,7 @@ from ..descriptions import DESCRIPTION_WORD_LIMIT
 from . import (
     asset_class_surface,
     class_filter_surface,
+    indicator_panel_surface,
     main_window_surface,
     privacy_dot_surface,
 )
@@ -35,6 +36,17 @@ from .bot_status_table_surface import ammo_reading
 from .indicator_panel_surface import selector_labels
 
 METHOD = "header.strip"
+
+#: The published figures held per bot id, each read for the bot the bot list and the Voting Panel hold.
+PER_BOT_SOURCES = (CYCLE_STARTS_KEY,)
+
+
+def panel_bot() -> str:
+    """The bot ``indicator_panel_surface.PANEL_MODEL`` holds, the one the page's Bot selector draws."""
+    return str(
+        getattr(indicator_panel_surface.PANEL_MODEL, "selected_bot_id", "") or ""
+    )
+
 
 EMPTY_TEXT = _ABSENT_TEXT
 MONEY_PREFIX = "$"
@@ -167,6 +179,7 @@ RENDER_MONEY = "money"
 RENDER_COUNT = "count"
 RENDER_BUYERS = "buyers"
 RENDER_SELLERS = "sellers"
+RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
 
@@ -367,8 +380,13 @@ AMMO_UNKNOWN_TOOLTIP = (
 #: The Ammo total's own format: whole dollars, with a thousands mark.
 AMMO_FORMAT = ",.0f"
 
+AMMO_TOTAL_LABEL = "AMMO TOTAL"
 AMMO_BUYERS_LABEL = "BUYERS"
 AMMO_SELLERS_LABEL = "SELLERS"
+AMMO_TOTAL_TOOLTIP = (
+    "BUYERS plus SELLERS, in whole dollars. Green when more bots sit above "
+    "their Target, red when more sit below."
+)
 BUYERS_TOOLTIP = (
     "Dollars the bots below their Target are short, added together, "
     "in whole dollars."
@@ -380,7 +398,7 @@ SELLERS_TOOLTIP = (
 NO_BUYERS_TOOLTIP = "No bot sits below its Target."
 NO_SELLERS_TOOLTIP = "No bot sits above its Target."
 
-#: The ``fleet_ammo`` keys BUYERS and SELLERS read, in one answer.
+#: The ``fleet_ammo`` keys the AMMO column reads, in one answer.
 AMMO_KEYS = (
     "total_target_delta_usd",
     "buyers_short_usd",
@@ -389,10 +407,12 @@ AMMO_KEYS = (
     "seller_bots",
 )
 
-#: The payload keys ``profits_payload`` fills for the AMMO column's two lines.
+#: The payload keys ``profits_payload`` fills for the AMMO column's three lines.
 AMMO_READ_KEY = "ammo_read"
+AMMO_TOTAL_KEY = "ammo_total"
 AMMO_BUYERS_KEY = "ammo_buyers"
 AMMO_SELLERS_KEY = "ammo_sellers"
+AMMO_MAJORITY_KEY = "ammo_majority"
 
 QUINT_LABEL = "QUINT"
 QUINT_TOOLTIP = (
@@ -475,6 +495,15 @@ KPI_LINES = tuple(
             "render": RENDER_COUNT,
         },
         {
+            "key": AMMO_TOTAL_KEY,
+            "label": AMMO_TOTAL_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": AMMO_TOTAL_TOOLTIP,
+            "initial_skin": VALUE_SKIN_MUTED,
+            "source_key": AMMO_TOTAL_KEY,
+            "render": RENDER_AMMO_TOTAL,
+        },
+        {
             "key": AMMO_BUYERS_KEY,
             "label": AMMO_BUYERS_LABEL,
             "caption_colour": ds.CARD_METRIC_LABEL,
@@ -514,7 +543,7 @@ KPI_COLUMNS = (
     {
         "key": "ammo",
         "field_id": "kpi.ammo",
-        "lines": (AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
+        "lines": (AMMO_TOTAL_KEY, AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
     },
 )
 
@@ -637,8 +666,8 @@ TRADES_TODAY_TOOLTIP = (
     "own time zone, one per order."
 )
 TIMER_TOOLTIP = (
-    "Time since the newest verified fill on any venue, counting each second. "
-    "It flashes in the colour of that fill's Market Sector."
+    "Counts up each second from the newest verified fill on any venue, "
+    "flashing in that fill's Market Sector colour."
 )
 
 ZONE_TRADE_NOW_TOOLTIP = (
@@ -662,15 +691,18 @@ CYCLES_TOOLTIP = (
     "point, three points one cycle."
 )
 CYCLE_TIME_TOOLTIP = (
-    "Mean time from a cycle's first order to the order that completes it, "
-    "over every cycle this year."
+    "Time since the first order of the selected bot's cycle in progress, "
+    "counted each second; a dash with none."
 )
-
-#: The format a ``COUNTER_CARDS`` entry names to draw ``duration_text`` of its figure.
-DURATION_FORMAT = "duration"
 
 #: The ``COUNTER_CARDS`` key of the Trading Timer line, which ``timer_cell`` draws each tick.
 TIMER_KEY = "trading_timer"
+
+#: The ``COUNTER_CARDS`` key of the CYCLE TIME line, which ``cycle_clock_text`` draws each tick.
+CYCLE_CLOCK_KEY = "cycle_time"
+
+#: The lines the window draws at each ``TIMER_TICK_MS`` tick rather than at each refresh.
+TICKED_KEYS = (TIMER_KEY, CYCLE_CLOCK_KEY)
 BOTS_TOOLTIP = "Bots currently in RUNNING state (actively trading)."
 ERRORS_TOOLTIP = "Errors across all bots since the last reset."
 ERRORS_CLICK_TOOLTIP = "Press to open the Error Log, where Reset clears them."
@@ -775,15 +807,15 @@ COUNTER_CARDS = (
         "format": COUNT_FORMAT,
     },
     {
-        "key": "cycle_time",
+        "key": CYCLE_CLOCK_KEY,
         "label": "CYCLE TIME",
         "initial_text": EMPTY_TEXT,
         "tooltip": CYCLE_TIME_TOOLTIP,
         "field_id": "counter.cycles",
         "clickable": False,
         "cursor": "arrow",
-        "source_key": "mean_cycle_s",
-        "format": DURATION_FORMAT,
+        "source_key": CYCLE_STARTS_KEY,
+        "format": TIMER_FORMAT,
     },
     {
         "key": "trades_today",
@@ -847,7 +879,7 @@ COUNTER_CARDS = (
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -1349,8 +1381,6 @@ def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
         return count_text(raw)
     if card["format"] == TIMER_FORMAT:
         return timer_text(raw, now_s)
-    if card["format"] == DURATION_FORMAT:
-        return duration_text(raw)
     return money_text(raw)
 
 
@@ -1416,6 +1446,43 @@ def ammo_sides(held: Any) -> Optional[tuple]:
     for at in larger_first[: max(left, 0)]:
         shares[at] += 1
     return tuple(share if count else None for share, count in zip(shares, bots))
+
+
+def majority_side(buyer_bots: int, seller_bots: int) -> str:
+    """``RENDER_SELLERS`` or ``RENDER_BUYERS`` for the side holding more bots, or ``""`` where both hold as many."""
+    if seller_bots > buyer_bots:
+        return RENDER_SELLERS
+    if buyer_bots > seller_bots:
+        return RENDER_BUYERS
+    return ""
+
+
+def ammo_column(held: Any) -> Optional[dict]:
+    """AMMO TOTAL, BUYERS, SELLERS and ``majority_side`` from one ``fleet_ammo`` answer, or None where ``ammo_sides`` reads none."""
+    sides = ammo_sides(held)
+    if sides is None:
+        return None
+    buyers, sellers = sides
+    return {
+        AMMO_TOTAL_KEY: (buyers or 0) + (sellers or 0),
+        AMMO_BUYERS_KEY: buyers,
+        AMMO_SELLERS_KEY: sellers,
+        AMMO_MAJORITY_KEY: majority_side(
+            whole_count(held.get("buyer_bots")) or 0,
+            whole_count(held.get("seller_bots")) or 0,
+        ),
+    }
+
+
+def ammo_total_cell(value: Any, read: Any, side: Any, field_id: Any) -> dict:
+    """AMMO TOTAL's whole dollars in ``side``'s ``AMMO_SIDES`` skin, ``VALUE_SKIN_DEFAULT`` on a tie, or the muted dash."""
+    dollars = whole_count(value) if read else None
+    if dollars is None:
+        return skinned(EMPTY_TEXT, VALUE_SKIN_MUTED, AMMO_UNKNOWN_TOOLTIP)
+    held = AMMO_SIDES.get(side) if isinstance(side, str) else None
+    skin = VALUE_SKIN_DEFAULT if held is None else held[0]
+    text = f"{MONEY_PREFIX}{dollars:{AMMO_FORMAT}}"
+    return skinned(mask_or(text, field_id), skin, "")
 
 
 def is_masked(field_id: Any) -> bool:
@@ -1499,6 +1566,10 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     kind = line["render"]
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
+    if kind == RENDER_AMMO_TOTAL:
+        return ammo_total_cell(
+            raw, data.get(AMMO_READ_KEY), data.get(AMMO_MAJORITY_KEY), field_id
+        )
     if kind in AMMO_SIDES:
         return ammo_side_cell(kind, raw, data.get(AMMO_READ_KEY), field_id)
     if kind == RENDER_INACTIVE:
@@ -1538,29 +1609,31 @@ def strip_column_views(cells: dict) -> list:
     return views
 
 
-def counter_amount(stats: Optional[dict], card: dict) -> Any:
-    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``.
+def counter_amount(stats: Optional[dict], card: dict, bot_id: Any = "") -> Any:
+    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``PER_BOT_SOURCES`` figure is ``bot_id``'s entry."""
+    held = aggregate_amount(stats, card["source_key"])
+    if card["source_key"] not in PER_BOT_SOURCES:
+        return held
+    if not bot_id or not isinstance(held, dict):
+        return None
+    return held.get(str(bot_id))
 
-    ``aggregate_amount`` is given no default, so a fleet publishing no
-    ``source_key`` of its own answers ``None`` and the card draws ``EMPTY_TEXT``.
-    """
-    return aggregate_amount(stats, card["source_key"])
 
-
-def counter_cells(stats: Optional[dict], now_s: Any = None) -> dict:
-    """Every counter card's rendered value for one aggregate snapshot, timed at ``now_s``.
-
-    Each ``COUNTER_CARDS`` entry is read through ``counter_amount`` and
-    rendered on its own pass through ``card_text``, so one unreadable figure
-    costs its own card.
-    """
+def counter_cells(stats: Optional[dict], now_s: Any = None, bot_id: Any = "") -> dict:
+    """Each ``COUNTER_CARDS`` entry's ``card_text`` of ``counter_amount`` at ``now_s``, ``bot_id`` naming the selected bot."""
     return {
         card["key"]: mask_or(
-            card_text(card, counter_amount(stats, card), now_s),
+            card_text(card, counter_amount(stats, card, bot_id), now_s),
             card["field_id"],
         )
         for card in COUNTER_CARDS
     }
+
+
+def cycle_clock_text(stats: Optional[dict], bot_id: Any, now_s: Any = None) -> str:
+    """CYCLE TIME's text: ``card_text`` of ``bot_id``'s ``counter_amount`` at ``now_s``, unmasked."""
+    card = next(one for one in COUNTER_CARDS if one["key"] == CYCLE_CLOCK_KEY)
+    return card_text(card, counter_amount(stats, card, bot_id), now_s)
 
 
 def exchange_amount(stats: Optional[dict], key: str) -> Any:
@@ -1603,15 +1676,12 @@ def sector_ammo(statuses: Any, sector: Any = None) -> Optional[dict]:
     return fleet_ammo(readings)
 
 
-def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[tuple]:
-    """BUYERS and SELLERS by ``ammo_sides``, over ``sector_ammo`` of ``statuses`` wherever it names the fleet's rows.
-
-    A caller naming no rows reads the ``AMMO_KEYS`` the fleet published, through ``aggregate_amount``.
-    """
+def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
+    """``ammo_column`` over ``sector_ammo`` of ``statuses`` where given, else over the ``AMMO_KEYS`` the fleet published."""
     if statuses is not None:
-        return ammo_sides(sector_ammo(statuses))
+        return ammo_column(sector_ammo(statuses))
     data = stats if isinstance(stats, dict) else {}
-    return ammo_sides({key: aggregate_amount(data, key) for key in AMMO_KEYS})
+    return ammo_column({key: aggregate_amount(data, key) for key in AMMO_KEYS})
 
 
 def profits_payload(
@@ -1621,7 +1691,7 @@ def profits_payload(
 
     ``money_amount`` and ``whole_count`` admit each figure on its own, so an
     unreadable ``wallet_cash_usd`` reaches ``spendable_cell`` alone and
-    ``ammo_figures`` reads the AMMO column's pair.
+    ``ammo_figures`` reads the AMMO column's three lines.
     """
     data = stats if isinstance(stats, dict) else {}
     cash_published = aggregate_amount(data, "wallet_cash_usd")
@@ -1629,7 +1699,8 @@ def profits_payload(
     wallet_cash = money_amount(cash_published)
     position_value = money_amount(locked_published)
     known = (wallet_cash or 0.0) > 0 or (position_value or 0.0) > 0
-    sides = ammo_figures(data, statuses)
+    column = ammo_figures(data, statuses)
+    held = column if column is not None else {}
     return {
         "spendable": cash_published if known else None,
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
@@ -1637,9 +1708,11 @@ def profits_payload(
         "unrealised": unrealised_amount(data),
         "mature": exchange_amount(data, "total_mature_exchange"),
         "exchange_count": whole_count(exchange_count),
-        AMMO_READ_KEY: sides is not None,
-        AMMO_BUYERS_KEY: None if sides is None else sides[0],
-        AMMO_SELLERS_KEY: None if sides is None else sides[1],
+        AMMO_READ_KEY: column is not None,
+        AMMO_TOTAL_KEY: held.get(AMMO_TOTAL_KEY),
+        AMMO_BUYERS_KEY: held.get(AMMO_BUYERS_KEY),
+        AMMO_SELLERS_KEY: held.get(AMMO_SELLERS_KEY),
+        AMMO_MAJORITY_KEY: held.get(AMMO_MAJORITY_KEY, ""),
     }
 
 
@@ -1694,6 +1767,9 @@ TIMER_TICK_MS = 1000
 #: The ``header.strip`` request field naming the newest fill time the page last drew.
 SEEN_PARAM = "seen_trade_time"
 
+#: The ``header.strip`` request field naming the bot CYCLE TIME reads.
+SELECTED_BOT_PARAM = "selected_bot_id"
+
 
 def build_view_model(
     stats: Optional[dict] = None,
@@ -1703,6 +1779,7 @@ def build_view_model(
     profits: Optional[dict] = None,
     statuses: Any = None,
     seen_trade_time: Any = None,
+    selected_bot_id: Any = "",
 ) -> dict:
     """Return the whole strip state as one serialisable dict.
 
@@ -1716,7 +1793,7 @@ def build_view_model(
     )
     cells = kpi_cells(payload)
     now = time.time()
-    values = counter_cells(stats, now)
+    values = counter_cells(stats, now, selected_bot_id)
     timer = timer_cell(
         aggregate_amount(stats, "last_trade_time"),
         aggregate_amount(stats, "last_trade_class"),
@@ -1778,6 +1855,7 @@ def view_model(params: dict) -> dict:
         seen_trade_time=params.get(SEEN_PARAM),
         profits=params.get("profits"),
         statuses=params.get(STATUSES_PARAM),
+        selected_bot_id=params.get(SELECTED_BOT_PARAM, ""),
     )
 
 
@@ -1837,6 +1915,8 @@ def live_view_model(params: dict, live: Any) -> dict:
         rows = fleet_statuses(live)
         if rows is not None:
             asked[STATUSES_PARAM] = rows
+    if asked.get(SELECTED_BOT_PARAM) is None:
+        asked[SELECTED_BOT_PARAM] = panel_bot()
     return view_model(asked)
 
 

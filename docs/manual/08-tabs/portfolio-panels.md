@@ -167,8 +167,8 @@ is not one of them." and "`spendable_profits_surface.py, in COLUMNS` declares th
 same six".
 
 True today: the strip draws seven columns, the six `KPI_COLUMNS` declares and
-then QUINT, and REALISED is still not one of them. The AMMO column holds two
-lines, BUYERS and SELLERS. Both builds draw one column per entry of the same
+then QUINT, and REALISED is still not one of them. The AMMO column holds three
+lines, AMMO TOTAL, BUYERS and SELLERS. Both builds draw one column per entry of the same
 list.
 
 `src/gui/main_tabs/spendable_profits_surface.py` — `COLUMNS`
@@ -417,7 +417,7 @@ segment that shows figures. See
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},

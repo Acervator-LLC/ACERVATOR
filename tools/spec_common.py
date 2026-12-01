@@ -711,11 +711,10 @@ def hiddenimports_for(platform: str) -> list[str]:
 #
 #   tkinter, IPython, jupyter, notebook, pytest, sphinx, setuptools
 #            0 importing files each.
-#   matplotlib  src/design_system.py, at module load. Its only importer is
-#            tools/build_product_manual.py, which no spec collects, so the
+#   matplotlib  tools/design_system.py, at module load. Its only importer is
+#            tools/build_product_manual.py, and no spec collects tools/, so the
 #            frozen application never reaches the import.
-#   PIL      src/core/mini_display.py in `render`, which no module imports, and
-#            seven functions of src/gui/main_tabs/splash_screen_painter.py that
+#   PIL      seven functions of src/gui/main_tabs/splash_screen_painter.py that
 #            only `compose_still` calls, which nothing calls. main.py reaches
 #            `mark_ops` in that module, and `mark_ops` is Qt alone.
 # `scipy` and `statsmodels` are deliberately NOT in the list. The Opposing Pairs

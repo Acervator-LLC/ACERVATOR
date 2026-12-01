@@ -362,15 +362,13 @@
   var FLEX = "flex";
   var ROW_DIRECTION = "row";
   var COLUMN_DIRECTION = "column";
-  var FIXED = "fixed";
-  var FULL = "100%";
   var COLLAPSE = "collapse";
   var SOLID = "solid";
   var NOWRAP = "nowrap";
   var NORMAL = "normal";
-  var HIDDEN = "hidden";
   var AUTO = "auto";
-  var ELLIPSIS = "ellipsis";
+  var CENTER = "center";
+  var MAX_CONTENT = "max-content";
 
   var ZERO = Number(EMPTY);
   var STEP = Number(true);
@@ -1069,7 +1067,7 @@
   function HeaderCell(props) {
     var headProps = {
       className: TAB_CLASS,
-      style: { whiteSpace: NOWRAP, overflow: HIDDEN, textOverflow: ELLIPSIS },
+      style: { whiteSpace: NOWRAP, textAlign: CENTER },
       title: label(columnTooltip(props.at))
     };
     headProps[PART_ATTR] = HEADER_CELL_PART;
@@ -1160,7 +1158,7 @@
     var column = props.column;
     var painted = listField(table, ROW_COLORS)[at];
     var value = Array.isArray(painted) ? painted[column] : undefined;
-    var style = { whiteSpace: NOWRAP, overflow: HIDDEN, textOverflow: ELLIPSIS };
+    var style = { whiteSpace: NOWRAP, textAlign: CENTER };
     if (value !== noCellColour() && value !== undefined) {
       style.color = colour(value);
     }
@@ -1255,7 +1253,7 @@
     bodyProps[COUNT_ATTR] = text(table[ROW_COUNT]);
     var tableProps = {
       className: TAB_CLASS,
-      style: { tableLayout: FIXED, width: FULL, borderCollapse: COLLAPSE }
+      style: { tableLayout: AUTO, width: MAX_CONTENT, borderCollapse: COLLAPSE }
     };
     tableProps[PART_ATTR] = TABLE_PART;
     tableProps[GRID_ATTR] = text(table[SHOW_GRID]);

@@ -464,7 +464,7 @@ TICKER_JOIN = "/"
 
 A name the chosen class does not hold but another class does moves the class box
 to the class holding it, redraws the four timeframe buttons for that class, and
-writes one line to the Activity Log.
+writes one line to the Trading Gate Activity.
 
 `src/trading/ata_spm.py` — the line a move writes
 
@@ -702,7 +702,7 @@ Every mention of the Simulator in those words names this tab.
 
 The button is disabled and reads `Scanning…` from the press until the answer or
 the failure crosses back. A press made while a scan runs writes a busy line to the
-Activity Log at warning.
+Trading Gate Activity at warning.
 
 `src/trading/ata_spm.py` — the label a running scan draws
 
@@ -863,8 +863,8 @@ def candle_served(symbol: Any, read: Any = None) -> bool:
 
 ### A hit, and the target that stops a walk
 
-A hit is a vote the live trade gates would fire on. The zone's count, the Activity
-Log's hit lines and the approval bucket count one thing.
+A hit is a vote the live trade gates would fire on. The zone's count, the Trading Gate
+Activity's hit lines and the approval bucket count one thing.
 
 `src/trading/ata_gate_scan.py` — the one verdict
 
@@ -1001,7 +1001,7 @@ def panel_rows_for(symbol: Any, timeframes: Any) -> dict:
 ```
 
 The per-market read line still exists, with the same four things, written to the
-Activity Log instead of the field.
+Trading Gate Activity instead of the field.
 
 `src/trading/ata_spm.py` — the line each market read writes
 
@@ -1064,7 +1064,7 @@ def inspector_scan_age(inspector: Any) -> float:
     """The seconds since the Market Inspector's last universe scan."""
 ```
 
-A scan ends with one note on the Activity Log. The note names the markets no venue
+A scan ends with one note on the Trading Gate Activity. The note names the markets no venue
 lists, the timeframes no venue serves, the markets that answered no candle, and
 each market no built bot variant trades with that market's own reason.
 
@@ -1140,7 +1140,7 @@ SCAN_EMPTY_TEXT = "ATA-SPM scan finished: no sector to scan"
 SCAN_FAILED_TEXT = "ATA-SPM scan failed: {error}"
 ```
 
-Each line crosses to the Activity Log on one signal carrying the message and its
+Each line crosses to the Trading Gate Activity on one signal carrying the message and its
 level. A read that answered candles draws at info. A read that answered none, the
 busy line, and a finished line with no vote draw at warning. A scan that raised
 draws at error.
@@ -2117,7 +2117,7 @@ def proposal_push_candidates(proposal: Any) -> dict:
 ```
 
 An asset no Stone Tablet names has no tape for Back Test to walk, so the push is
-refused whole. The Activity Log names the asset, nothing is held, and the run
+refused whole. The Trading Gate Activity names the asset, nothing is held, and the run
 mode does not move. The same refusal is written when no Simulator tab is built.
 
 `src/gui/simulator/sim_trading_tab_surface.py` — the refusal the operator reads
@@ -2150,7 +2150,7 @@ A Target Balance is refused the same way, and on both destinations by the same
 rule. Each candidate row names one market and one dollar target, and both
 pushes read that target through one admission: an endless figure, a figure that
 is not a number, a stored flag, a negative figure and text no dollar can be
-read from are each refused, the Activity Log names every market refused,
+read from are each refused, the Trading Gate Activity names every market refused,
 nothing is held and the run mode does not move. A row naming no target, or
 naming zero, takes the configured default instead, which is the
 `target_balance` field default `BotConfig` itself declares, so a push and the
@@ -2222,7 +2222,7 @@ def push_candidate(
 ) -> dict:
 ```
 
-No run mode is named anywhere on this press, and the Activity Log line names
+No run mode is named anywhere on this press, and the Trading Gate Activity line names
 none. [The Paper Trader page](paper-trader.md) carries what the spawned bots
 read and what each refusal says. Live still takes no push.
 
@@ -3153,7 +3153,7 @@ PRUNE_LOG = (
 ```
 
 The Chart Folder button opens the root, so every venue folder is in view, and the
-press writes one Activity Log line naming the folder it opened. The folder's
+press writes one Trading Gate Activity line naming the folder it opened. The folder's
 address is handed to the operating system's own handler. No browser is driven and
 nothing is typed into one.
 
@@ -3337,7 +3337,7 @@ def post_text(post: Any) -> str:
 ```
 
 Every press runs on its own thread, one per press, and records cross back to the
-window thread. A press made while one runs is refused on the Activity Log.
+window thread. A press made while one runs is refused on the Trading Gate Activity.
 
 `src/gui/market_inspector.py` — the hand-off thread
 
@@ -3382,7 +3382,7 @@ thread. The receiver refuses any other thread and writes a violation file instea
 ```
 
 The scan's own progress and its failure cross the same way, and the tab hands the
-inspector the Live tab's Activity Log pane. Where that pane is absent the phase
+inspector the Live tab's Trading Gate Activity pane. Where that pane is absent the phase
 lines reach the log alone, and the tab says so.
 
 `src/gui/market_inspector.py` — the three signals and the log the tab writes to
@@ -3833,7 +3833,7 @@ FOLLOW_UP_RETRY_CAP = 5
 The tab's own clock wakes once a second and hands every due timer to one worker
 thread. The worker reads the market's newest candles through the scan's own route
 and judges the call. The outcome crosses back to the window thread, which writes the
-entry, the field, the Activity Log and the emitter row.
+entry, the field, the Trading Gate Activity and the emitter row.
 
 The clock starts that thread only after the thread before it has ended. One read has a
 limit: 128.4 seconds for each of the three quotes at each connected exchange, 385.2
@@ -3977,7 +3977,7 @@ running."
 The cross opens one pop-up naming the pair. No leaves the tile, its countdown and
 its timer standing. Yes removes that tile and its timer and nothing else: the call
 keeps its entry in the bucket, the bucket keeps its count, and every other tile
-keeps its countdown. The Activity Log records the removal.
+keeps its countdown. The Trading Gate Activity records the removal.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the cross and its question
 
@@ -4095,7 +4095,7 @@ Charts tab does with the list is on [the Charts tab page](asset-charts.md).
 
 ## Multi-Exchange Arbitrage
 
-`src/trading/arbitrage.py` holds the cross-exchange price monitor and its spread
+`unreached/trading/arbitrage.py` holds the cross-exchange price monitor and its spread
 tracking. No module under `src/` imports it. The zone names the venues in reach and
 stops there: it draws no arbitrage panel. The first two proposal forms are on screen;
 the third is not.
@@ -4656,7 +4656,7 @@ row and the settings rows inside their zone.
     def _drop_panel_box(self) -> None:
 ```
 
-`src/gui/main_tabs/market_inspector_tab.py` — where the Activity Log pane is handed over
+`src/gui/main_tabs/market_inspector_tab.py` — where the Trading Gate Activity pane is handed over
 
 ```python
     def _wire_ata_activity_log(self) -> None:

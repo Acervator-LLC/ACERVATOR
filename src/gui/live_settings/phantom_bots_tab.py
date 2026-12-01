@@ -345,7 +345,7 @@ class PhantomBotsTabMixin:
                     "Phantoms enabled but not yet started. They "
                     "spin up automatically on the first tick after "
                     "bot is running. If this persists, check the "
-                    "Activity Log for phantom-startup errors."
+                    "Trading Gate Activity for phantom-startup errors."
                 )
             else:
                 msg = QLabel(

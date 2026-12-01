@@ -566,7 +566,7 @@ TRADE_PUSH_INTERVAL_MS = DASHBOARD_TICK_MS
 def log_payload(
     log: status_log_surface.StatusLogModel, asked: Optional[dict] = None
 ) -> dict:
-    """The Activity Log's payload under ``LOG_METHOD`` after one request, the
+    """The Trading Gate Activity's payload under ``LOG_METHOD`` after one request, the
     lines ``log_at`` painted since the last push ahead of this request's batch."""
     request = dict(asked or {})
     paused = request.get("paused")
@@ -928,7 +928,8 @@ if _HAS_WEBENGINE:
 
         #: Fired by whatever loads a fleet; the venue sub-tabs re-seat on it.
         fleet_changed = Signal()
-        #: One Activity Log line and its level from the Battery's worker thread.
+        #: One Trading Gate Activity line and its level from the Battery's worker
+        #: thread.
         battery_line = Signal(str, str)
         #: One ``SimTrade`` the Battery's walk filled on the worker thread.
         battery_trade = Signal(object)
@@ -941,7 +942,7 @@ if _HAS_WEBENGINE:
         #: written, as the worker thread leaves it; the slot writes the report
         #: line and clears.
         battery_portfolio_finished = Signal(str, object)
-        #: One Activity Log line and its level from a Validation or Back Test
+        #: One Trading Gate Activity line and its level from a Validation or Back Test
         #: run's worker thread.
         run_line = Signal(str, str)
         #: One ``SimTrade`` a Validation or Back Test run filled on its worker
@@ -954,7 +955,8 @@ if _HAS_WEBENGINE:
         #: ``STATS_TOPIC``, re-emitted off the worker thread so the record is
         #: written on the GUI thread.
         bot_stats = Signal(object)
-        #: One Activity Log line and its level from a retrieval's worker thread.
+        #: One Trading Gate Activity line and its level from a retrieval's worker
+        #: thread.
         retrieval_line = Signal(str, str)
         #: One ``VenueCall`` the read-only connector made on the worker thread.
         retrieval_call = Signal(object)
@@ -1260,7 +1262,7 @@ if _HAS_WEBENGINE:
             ``_generate_from_ytd``, Run Portfolio and Run Every Portfolio run
             ``_run_battery``; every other action asks ``FleetSource`` for it
             by name, which raises ``SendRefused``, and the refusal is logged
-            to the Activity Log."""
+            to the Trading Gate Activity."""
             if action == sim.CLEAR_FLEET_ACTION:
                 self._clear_fleet()
                 return
@@ -1567,8 +1569,8 @@ if _HAS_WEBENGINE:
             """Import Live Fleet: ``exchange_choice`` over the exchanges
             ``FleetSource.stored_exchanges`` names, ``SimExchangeChoiceDialog``
             when it prompts, then ``FleetSource.import_live_fleet`` on the
-            exchange chosen, one Activity Log line and ``fleet_changed``; a file
-            naming no bot and a cancelled chooser each write one line and move
+            exchange chosen, one Trading Gate Activity line and ``fleet_changed``; a
+            file naming no bot and a cancelled chooser each write one line and move
             nothing."""
             options = self._fleet_source.stored_exchanges()
             if not options:
@@ -1665,7 +1667,7 @@ if _HAS_WEBENGINE:
             }
 
         def log_report(self, report: ParityReport) -> None:
-            """One Activity Log line, ``report_line`` over ``report``, through
+            """One Trading Gate Activity line, ``report_line`` over ``report``, through
             ``log`` at the ``success`` level ``_import_live_fleet`` uses."""
             self.log(report_line(report), "success")
 
@@ -1902,7 +1904,7 @@ if _HAS_WEBENGINE:
             self._battery_outcome = None
 
         def log_trade(self, trade: SimTrade) -> None:
-            """One Activity Log line per ``SimTrade``: ``trade_line`` under
+            """One Trading Gate Activity line per ``SimTrade``: ``trade_line`` under
             ``trade_stamp`` through ``SimStatusLogModel.log_at`` at
             ``TRADE_LINE_LEVEL``, pushed by ``_push_pending_log`` one
             ``TRADE_PUSH_INTERVAL_MS`` later, and the trade appended to
@@ -1986,7 +1988,9 @@ if _HAS_WEBENGINE:
                 return False
             self._models.update(held)
             if not (self._page_ready and self._web is not None):
-                self._waiting.update(held)
+                self._waiting = status_log_surface.waiting_models(
+                    self._waiting, held, LOG_METHOD
+                )
                 return True
             self._web.page().runJavaScript(models_script(held))
             return True
@@ -2221,7 +2225,7 @@ if _HAS_WEBENGINE:
 
         def _on_bot_fire(self, bot_id: str) -> None:
             """Manual Fire on a sim bot: ask ``FleetSource`` to ``fire`` and log the
-            refusal to the Activity Log, as the window logs a failed Fire."""
+            refusal to the Trading Gate Activity, as the window logs a failed Fire."""
             try:
                 self._fleet_source.fire(bot_id)
             except SendRefused as exc:
@@ -2232,13 +2236,13 @@ if _HAS_WEBENGINE:
         def log(
             self, message: str, level: str = "info", kind: str | None = None
         ) -> None:
-            """One Activity Log line through ``show_log_call``, the ``log`` a
+            """One Trading Gate Activity line through ``show_log_call``, the ``log`` a
             venue's ``ExchangeTabModel`` calls on its ``status_log``."""
             self.show_log_call("log", message, level, kind)
 
         def _notify(self, message: str, level: str) -> None:
             """Write the window notification's line, ``notification_line``, into
-            the Activity Log as a notice through ``show_log_call``."""
+            the Trading Gate Activity as a notice through ``show_log_call``."""
             self.show_log_call("notice", tab_surface.notification_line(message, level))
 
         def set_activity_paused(self, paused: bool) -> bool:
@@ -2276,7 +2280,7 @@ if _HAS_WEBENGINE:
             self.show_tab({tab_surface.API_LINES_PARAM: [tab_surface.api_block(entry)]})
 
         def _activity_log_watchdog(self) -> None:
-            """One tick of Live's Activity-Log watchdog over the tab's
+            """One tick of Live's Trading Gate Activity watchdog over the tab's
             ``StatusLogModel`` and ``SimBotManager.bots``: each line
             ``watchdog_lines`` answers is pushed as a ``force_log`` and written
             to the file logger."""
@@ -2298,7 +2302,7 @@ if _HAS_WEBENGINE:
         def _on_bot_command(self, bot_id: str, command: str) -> None:
             """One command-bar press on ``bot_id``: the window's
             ``_on_bot_command`` forked over ``SimBotManager``, with no venue
-            connect, Live's Activity Log lines, Live's sounds and Live's Delete
+            connect, Live's Trading Gate Activity lines, Live's sounds and Live's Delete
             box, and ``fleet_changed`` fired when the state moved or the record
             left."""
             bot = self._bot_manager.get_bot(bot_id)

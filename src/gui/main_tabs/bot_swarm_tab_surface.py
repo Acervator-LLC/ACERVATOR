@@ -29,10 +29,9 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from .. import design_system as ds
-from ...trading.smart_wire import IDLE_NO_BOT, IDLE_UNDER_FLOOR, MIN_WIRE_USD
+from ...trading.smart_wire import IDLE_NO_BOT
 
-CARRIES_FORMAT = "Yes: ${share:.4f} of ${surplus:.4f}"
-UNDER_FLOOR_FORMAT = "No: ${share:.4f} of ${surplus:.4f} is under ${floor:.2f}"
+CARRIES_FORMAT = "Yes: ${share:.4f} of ${profit:.4f} Profit, ${carried:.4f} carried"
 IDLE_FORMAT = "No: {reason}"
 
 
@@ -52,10 +51,8 @@ def carry_text(carry: Any) -> str:
     if carry is None:
         return NO_VALUE
     if carry.idle_reason is None:
-        return CARRIES_FORMAT.format(share=carry.share_usd, surplus=carry.surplus_usd)
-    if carry.idle_reason == IDLE_UNDER_FLOOR:
-        return UNDER_FLOOR_FORMAT.format(
-            share=carry.share_usd, surplus=carry.surplus_usd, floor=MIN_WIRE_USD
+        return CARRIES_FORMAT.format(
+            share=carry.share_usd, profit=carry.profit_usd, carried=carry.carried_usd
         )
     return IDLE_FORMAT.format(reason=carry.idle_reason)
 
@@ -221,8 +218,8 @@ PENDING_HEADERS = ("Age", "Source", "USD", "Ref")
 TRANSACTIONS_HEADERS = ("Age", "Direction", "Other Bot", "USD", "Type")
 
 CARRIES_HEADER_TOOLTIP = (
-    "Yes, with the dollars this wire takes from the surplus of a sale the size "
-    "of the scrumming interval, or No and the reason it carries nothing."
+    "Yes: this wire's share of an interval sale's Profit and the dollars it "
+    "carries; No: why it carries nothing."
 )
 OUTBOUND_HEADER_TOOLTIPS = (
     "The bot this wire carries profit to, with its asset when known.",
@@ -663,7 +660,9 @@ class BotSwarmTabModel:
                 + (NET_POSITIVE_COLOUR if net_flow >= 0 else NET_NEGATIVE_COLOUR),
             )
 
-        pending_usd = as_finite_float(getattr(self.bot, WIRE_CREDITS_ATTRIBUTE, 0))
+        from .fold_tranches_tab_surface import parked_wire_usd
+
+        pending_usd = parked_wire_usd(self.bot)
         self._add_summary(
             PENDING_ROW_LABEL,
             NO_VALUE if pending_usd is None else MONEY_FORMAT.format(value=pending_usd),

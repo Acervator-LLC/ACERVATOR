@@ -178,6 +178,10 @@ class DistanceSettings:
             float(getattr(band, "middle", 0.0) or 0.0),
         )
 
+    def rezero_pct(self) -> float:
+        """``distance_pct`` with no band: the distance the opposing-trade check and a wire's Profit both read."""
+        return self.distance_pct()
+
 
 def distance_settings(config: object, venue_fee_pct: float = 0.0) -> DistanceSettings:
     """The ``DistanceSettings`` ``config`` holds, with ``trading_fee_pct_from_config`` raising the fee to ``venue_fee_pct``."""

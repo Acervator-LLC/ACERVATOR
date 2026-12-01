@@ -854,7 +854,7 @@ def sized_order(units: float, rule: Optional[str], rules: Any = None) -> SizedOr
 
 Every fill row on a Back Test report carries a **sized by** cell reading either
 `recorded venue rules` or `cited unit rule`. Every bot row carries an **orders
-refused** count, and the Activity Log names the reason behind each count.
+refused** count, and the Trading Gate Activity names the reason behind each count.
 
 Measured on `A34_5m_2026_coinbase`, 5,102 bars rolled to one hour, one bot at a
 $350 target, sockets refused and the home redirected:
@@ -2116,7 +2116,7 @@ Driven over the recording, the note names the 100 dated contracts and no others.
 | markets named read and not traded | 325 | 100 |
 | characters of note | 4,923 | 2,204 |
 
-The Simulator's Activity Log is unchanged. `back_test.variant_line` reads
+The Simulator's Trading Gate Activity is unchanged. `back_test.variant_line` reads
 `variant_holds_market` and its 1,146 lines hash the same before and after, 1,046
 trading and 100 not traded.
 

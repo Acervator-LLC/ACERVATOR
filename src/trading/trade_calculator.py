@@ -19,7 +19,6 @@ from src.trading.container.config import as_finite_float
 from src.trading.otd_math import (
     DistanceSettings,
     DistanceSettingUnreadable,
-    fold_rebuy_price,
 )
 from src.trading.scrumming.execution import SettledFillFee, venue_fee_pct
 from src.trading.scrumming.sizing import (
@@ -29,8 +28,9 @@ from src.trading.scrumming.sizing import (
     growth_surplus_usd,
     priced_usd,
     restore_cost_usd,
-    restored_sale_surplus_usd,
+    rezero_price,
     routed_share_pct,
+    sale_profit_usd,
     sale_proceeds_usd,
     target_growth_applied,
 )
@@ -650,7 +650,7 @@ def fold_steps(growth: TargetGrowth) -> list[Step]:
 
 
 def scrum_steps(line: TradeLine, distance: Optional[DistanceSettings]) -> list[Step]:
-    """Each step of one Scrum line, through the functions ``_book_scrum_fill`` and ``_sale_surplus_usd`` call."""
+    """Each step of one Scrum line, through the functions ``_book_scrum_fill`` and ``_sale_profit_usd`` call."""
     gross = priced_usd(line.amount, line.price)
     fee = line.fee_usd or 0.0
     proceeds = sale_proceeds_usd(gross, fee)
@@ -678,15 +678,15 @@ def scrum_steps(line: TradeLine, distance: Optional[DistanceSettings]) -> list[S
             Step("Queued for the fold", "", "the line's dollars", "usd", None, line.usd)
         )
     if distance is None:
-        steps.append(Step("Surplus", "restored_sale_surplus_usd", NO_BOT, "usd"))
+        steps.append(Step("Profit", "sale_profit_usd", NO_BOT, "usd"))
         return steps
-    motd = distance.distance_at_band(None)
-    rezero = fold_rebuy_price(line.price, motd)
+    motd = distance.rezero_pct()
+    rezero = rezero_price(line.price, distance)
     steps.extend(
         [
             Step(
                 "Price that re-zeroes its units",
-                "fold_rebuy_price",
+                "rezero_price",
                 f"sale {price_text(line.price)} less MOTD {pct_text(motd)}, {MOTD_OF_BOT}",
                 "price",
                 rezero,
@@ -699,11 +699,11 @@ def scrum_steps(line: TradeLine, distance: Optional[DistanceSettings]) -> list[S
                 restore_cost_usd(line.amount, rezero, distance.fee_pct),
             ),
             Step(
-                "Surplus",
-                "restored_sale_surplus_usd",
+                "Profit",
+                "sale_profit_usd",
                 f"proceeds {usd_text(proceeds)} past the dollars that re-zero its units",
                 "usd",
-                restored_sale_surplus_usd(proceeds, line.amount, line.price, distance),
+                sale_profit_usd(proceeds, line.amount, line.price, distance),
             ),
         ]
     )

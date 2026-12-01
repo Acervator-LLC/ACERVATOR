@@ -25,20 +25,17 @@ from PySide6.QtGui import QBrush, QColor
 
 from ...trading.scrumming.sizing import tranche_restore_price
 from .. import design_system as ds
+from ..main_tabs import fold_tranches_tab_surface as fold_surface
 from ..main_tabs.fold_tokens_surface import FOLD_COLUMN_TOOLTIPS
 from ..main_tabs.fold_tranches_tab_surface import (
-    PROJECTED_COLUMN_HEADER,
-    PROJECTED_COLUMN_INDEX,
     PROJECTED_EXTRACTOR_TOOLTIP,
     fold_distance_pct,
     min_rebuy_cell,
-    projected_accumulation_cell,
     projection_reading,
     status_cell,
     units_cell,
 )
 from .fold_tokens import (
-    ARBITER_COLUMN_HEADER,
     ARBITER_COLUMN_INDEX,
     ARBITER_NOT_APPLICABLE,
     EXTRACTOR_TRANCHE_BG_HEX,
@@ -101,32 +98,34 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("acervator.gui")
 
-FOLD_HEADER_LABELS = (
-    "#",
-    "Age",
-    "Units",
-    "USD parked",
-    "Sell ref $",
-    PROJECTED_COLUMN_HEADER,
-    "Min rebuy $",
-    "Status",
-    "Source",
-    "Fire",
-    ARBITER_COLUMN_HEADER,
-)
-EXTRACTOR_CELL_TOOLTIPS = {PROJECTED_COLUMN_INDEX: PROJECTED_EXTRACTOR_TOOLTIP}
+FOLD_HEADER_LABELS = fold_surface.COLUMNS
+EXTRACTOR_CELL_TOOLTIPS = {
+    column: PROJECTED_EXTRACTOR_TOOLTIP
+    for column in (
+        *fold_surface.PROJECTION_COLUMN_INDEXES,
+        fold_surface.WIRE_COLUMN_INDEX,
+    )
+}
 
 
 def projected_items(bot: Any, tranches: list) -> list:
-    """One ``QTableWidgetItem`` per tranche: ``projected_accumulation_cell`` at one ``projection_reading`` of ``bot``."""
+    """One ``{column: QTableWidgetItem}`` per tranche: ``fold_projection_cells`` at one ``projection_reading`` of ``bot``, and ``wire_cell``."""
     reading = projection_reading(bot)
-    items = []
+    rows = []
     for tranche in tranches:
-        text, tooltip = projected_accumulation_cell(tranche, reading)
-        item = QTableWidgetItem(text)
-        set_description(item, tooltip)
-        items.append(item)
-    return items
+        cells = {}
+        for column, (text, tooltip) in zip(
+            fold_surface.PROJECTION_COLUMN_INDEXES,
+            fold_surface.fold_projection_cells(tranche, reading),
+        ):
+            item = QTableWidgetItem(text)
+            set_description(item, tooltip)
+            cells[column] = item
+        cells[fold_surface.WIRE_COLUMN_INDEX] = QTableWidgetItem(
+            fold_surface.wire_cell(tranche)
+        )
+        rows.append(cells)
+    return rows
 
 
 class FoldTranchesTabMixin:
@@ -452,6 +451,7 @@ class FoldTranchesTabMixin:
                 cell = QTableWidgetItem("")
                 table.setItem(row, col, cell)
             cell.setBackground(bg)
+            cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             if cell.foreground().style() == Qt.BrushStyle.NoBrush:
                 cell.setForeground(fg)
 
@@ -479,6 +479,7 @@ class FoldTranchesTabMixin:
                 cell = QTableWidgetItem(text)
                 cell.setBackground(bg)
                 cell.setForeground(fg)
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
                 set_description(cell, EXTRACTOR_CELL_TOOLTIPS.get(col, tip))
                 table.setItem(target_row, col, cell)
 
@@ -486,6 +487,7 @@ class FoldTranchesTabMixin:
             arb_cell = QTableWidgetItem(_arbiter_label(arb_value))
             arb_cell.setBackground(bg)
             arb_cell.setForeground(fg)
+            arb_cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             set_description(arb_cell, _compose_arbiter_tooltip(arb_value))
             table.setItem(target_row, ARBITER_COLUMN_INDEX, arb_cell)
 
@@ -838,6 +840,12 @@ class FoldTranchesTabMixin:
         install_health_row(
             sf, "Parked USD (in fold queue):", parked_lbl, FOLD_PARKED_USD_TOOLTIP
         )
+        install_health_row(
+            sf,
+            fold_surface.WIRE_FIELD_ROW,
+            QLabel(fold_surface.wire_field_text(self._bot)),
+            fold_surface.WIRE_FIELD_TOOLTIP,
+        )
 
         install_health_row(
             sf, "Oldest tranche age:", QLabel(oldest_str), FOLD_OLDEST_AGE_TOOLTIP
@@ -1048,7 +1056,7 @@ class FoldTranchesTabMixin:
             _otd_pct = fold_distance_pct(self._bot)
 
             table = QTableWidget()
-            table.setColumnCount(ARBITER_COLUMN_INDEX + 1)
+            table.setColumnCount(fold_surface.COLUMN_COUNT)
             table.setHorizontalHeaderLabels(list(FOLD_HEADER_LABELS))
 
             for _col, _tip in enumerate(FOLD_COLUMN_TOOLTIPS):
@@ -1057,6 +1065,9 @@ class FoldTranchesTabMixin:
                     set_description(_head, _tip)
 
             table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+            table.horizontalHeader().setMinimumSectionSize(
+                fold_surface.MINIMUM_SECTION_PX
+            )
             # Extractor rows come last, so a fold row number is its tranches index.
             table.setRowCount(len(tranches) + len(ext_rows))
             # setFixedHeight makes the height a floor; _wrap_scrollable scrolls a taller table.
@@ -1132,7 +1143,8 @@ class FoldTranchesTabMixin:
                     QTableWidgetItem(f"${ref_v:.8f}" if ref_v is not None else "—"),
                 )
 
-                table.setItem(row, PROJECTED_COLUMN_INDEX, _projected[row])
+                for _column, _item in _projected[row].items():
+                    table.setItem(row, _column, _item)
 
                 # min_rebuy_cell is the one declaration of this cell;
                 # the React page draws the same call's answer.
@@ -1141,10 +1153,11 @@ class FoldTranchesTabMixin:
                 mr_item = QTableWidgetItem(_rebuy[0])
                 if _rebuy[1] is not None:
                     set_description(mr_item, _rebuy[1])
-                table.setItem(row, 6, mr_item)
+                table.setItem(row, fold_surface.MIN_REBUY_COLUMN_INDEX, mr_item)
 
+                _status_at = fold_surface.STATUS_COLUMN_INDEX
                 if _otd_pct is None:
-                    table.setItem(row, 7, QTableWidgetItem("—"))
+                    table.setItem(row, _status_at, QTableWidgetItem("—"))
                 elif cur_price > 0 and ref_v is not None and ref_v > 0 and _otd_pct > 0:
                     _status = status_cell(cur_price, ref_v, _otd_pct, _restore)
                     si_status = QTableWidgetItem(_status[0])
@@ -1152,7 +1165,7 @@ class FoldTranchesTabMixin:
                     set_description(
                         si_status, FOLD_TRANCHES_TAB_DESCRIPTIONS["si_status"]
                     )
-                    table.setItem(row, 7, si_status)
+                    table.setItem(row, _status_at, si_status)
                 elif cur_price > 0 and ref_v is not None and ref_v > 0:
                     # OTD == 0: no per-tranche threshold; shows
                     # ref-relative status instead.
@@ -1167,9 +1180,9 @@ class FoldTranchesTabMixin:
                     si_status.setForeground(
                         QColor(ds.SUCCESS if below_ref else ds.FOLD_RATIO_AMBER)
                     )
-                    table.setItem(row, 7, si_status)
+                    table.setItem(row, _status_at, si_status)
                 else:
-                    table.setItem(row, 7, QTableWidgetItem("—"))
+                    table.setItem(row, _status_at, QTableWidgetItem("—"))
 
                 # The Source label names the action that CREATED
                 # this row, not what a fold-back removes it with.
@@ -1180,7 +1193,7 @@ class FoldTranchesTabMixin:
                     # `_paint_fold_tranche_row` never overwrites a
                     # cell that already owns a foreground brush.
                     si.setForeground(QColor(FOLD_SOURCE_MANUAL_FG_HEX))
-                table.setItem(row, 8, si)
+                table.setItem(row, fold_surface.SOURCE_COLUMN_INDEX, si)
 
                 # Captures the tranche dict by identity, so a
                 # post-click index lookup survives list mutation.
@@ -1205,7 +1218,7 @@ class FoldTranchesTabMixin:
                         tr, shown
                     )
                 )
-                table.setCellWidget(row, 9, fire_btn)
+                table.setCellWidget(row, fold_surface.FIRE_COLUMN_INDEX, fire_btn)
 
                 arb_na = QTableWidgetItem(ARBITER_NOT_APPLICABLE)
                 set_description(arb_na, FOLD_TRANCHES_TAB_DESCRIPTIONS["arb_na"])
@@ -1514,7 +1527,7 @@ class FoldTranchesTabMixin:
                 self,
                 "Manual Fire dispatched",
                 f"Fold-back dispatched on tranche #{_row_no}.\n\n"
-                f"Watch the Activity Log for the outcome. The "
+                f"Watch the Trading Gate Activity for the outcome. The "
                 f"result dialog will appear here when the buy "
                 f"completes (no time limit — Coinbase market "
                 f"orders may take several seconds during busy "
@@ -1522,7 +1535,7 @@ class FoldTranchesTabMixin:
             )
 
             # Polls every 500ms and stops after 120 seconds; the
-            # Activity Log stays authoritative either way.
+            # Trading Gate Activity stays authoritative either way.
             from PySide6.QtCore import QTimer as _QTimer
 
             _start_ts = __import__("time").monotonic()
@@ -1543,7 +1556,7 @@ class FoldTranchesTabMixin:
                                 f"Tranche #{_row_no} fold-back "
                                 f"raised:\n\n"
                                 f"{type(_rx).__name__}: {_rx}\n\n"
-                                f"See Activity Log for full trace.",
+                                f"See Trading Gate Activity for full trace.",
                             )
                             return
                         if isinstance(result, dict) and result.get("applied"):

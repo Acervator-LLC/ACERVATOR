@@ -12,6 +12,7 @@ and ``build`` takes the epoch second it ages tranches against.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...trading.otd_math import fold_rebuy_price
@@ -19,30 +20,31 @@ from ...trading.scrumming.sizing import (
     estimated_fee_usd,
     priced_usd,
     sale_proceeds_usd,
-    sale_surplus_usd,
+    tranche_surplus_usd,
 )
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from .fold_tranches_tab_surface import (
-    PROJECTED_BAND_UNREAD,
-    PROJECTED_COLUMN_HEADER,
     PROJECTED_NO_SETTINGS,
+    PROJECTION_COLUMNS,
+    WIRE_COLUMN_HEADER,
     Projection,
     ProjectionReading,
     held_projection,
-    projected_cell,
+    projection_cells,
     projection_reading,
+    rezero_distance_pct,
+    shown_price,
+    wire_cell,
 )
 
-PROJECTED_HEADER_TAIL = "     |  " + PROJECTED_COLUMN_HEADER
 PROJECTED_HEADER_TOOLTIP = (
-    "Projected Accumulation: tokens each sale gains, rebought at Minimum Opposing "
-    "Trade Distance after fees, capped by Max Growth Per Cycle."
+    "Projected Accumulation: tokens the Surplus buys at Re-zero $ after the buy "
+    "fee, held to the Cap room."
 )
 PROJECTED_STACK_TOOLTIP_FORMAT = (
-    "Sold at ${sale:.8f} it nets ${dollars:,.4f}, which rebuys {bought:,.8f} at "
-    "${price:.8f} against {sold:,.8f}: gain {gain:,.8f}. Growth room left buys "
-    "{room:,.8f}."
+    "Sale nets ${dollars:,.4f}. Surplus ${surplus:,.4f} buys {gain:,.8f} at "
+    "Re-zero ${price:.8f}, {fee:g}% fee; Cap room ${room_usd:,.4f} buys {room:,.8f}."
 )
 PROJECTED_CANCELLED = "No figure: this rung is cancelled and sells nothing."
 PROJECTED_NO_SIZE = "No figure: this rung holds no readable size."
@@ -50,6 +52,22 @@ PROJECTED_NO_RUNG_PRICE = "No figure: this rung holds no readable price."
 PROJECTED_SHADOW_ROW_TOOLTIP = (
     "No figure: a Shadow Tranche holds its units, and no sale may sell them."
 )
+
+STACK_COLUMNS = (
+    "#",
+    "Target Price",
+    "Size",
+    "Mode",
+    "Status",
+    "Fill Price",
+    "Age",
+    *PROJECTION_COLUMNS,
+    WIRE_COLUMN_HEADER,
+)
+COLUMN_JOIN = " | "
+CELL_INDEX_FORMAT = "{value}"
+CELL_PRICE_FORMAT = "${value:.8f}"
+CELL_SIZE_FORMAT = "{value:.6f}"
 
 
 def rung_sale_price(rung: dict) -> Optional[float]:
@@ -62,7 +80,7 @@ def rung_sale_price(rung: dict) -> Optional[float]:
 
 
 def stack_projected_accumulation(rung: dict, reading: ProjectionReading) -> Projection:
-    """``held_projection`` of ``sale_surplus_usd`` of ``rung``'s sale, bought back at ``fold_rebuy_price``."""
+    """``held_projection`` of ``tranche_surplus_usd`` of ``rung``'s sale, bought back at ``fold_rebuy_price`` of ``rezero_distance_pct``."""
     if reading.distance is None:
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
     if str(rung.get(STATUS_KEY)) == STATUS_CANCELLED:
@@ -73,28 +91,135 @@ def stack_projected_accumulation(rung: dict, reading: ProjectionReading) -> Proj
     sale = rung_sale_price(rung)
     if sale is None or sale <= 0.0:
         return Projection(reason=PROJECTED_NO_RUNG_PRICE)
-    try:
-        distance_pct = reading.distance.distance_at_band(reading.band)
-    except (TypeError, ValueError):
-        return Projection(reason=PROJECTED_BAND_UNREAD)
     fee = reading.distance.fee_pct
     gross = priced_usd(size, sale)
     dollars = sale_proceeds_usd(gross, estimated_fee_usd(gross, fee))
-    price = fold_rebuy_price(sale, distance_pct)
-    gain_usd = sale_surplus_usd(dollars, size, price, fee)
-    return held_projection(reading, [dollars, size, sale], price, gain_usd)
+    price = shown_price(fold_rebuy_price(sale, rezero_distance_pct(reading)))
+    surplus = tranche_surplus_usd(dollars, size, price, fee)
+    return held_projection(reading, [dollars, size, sale], price, surplus)
 
 
-def stack_projected_cells(bot: Any, tranches: list) -> list:
-    """``projected_cell`` of ``stack_projected_accumulation`` for each rung, at one ``projection_reading`` of ``bot``."""
-    reading = projection_reading(bot)
+def stack_projection_cells(rung: dict, reading: ProjectionReading) -> list:
+    """``projection_cells`` of ``stack_projected_accumulation`` of one Stack Tranche."""
+    return projection_cells(
+        stack_projected_accumulation(rung, reading), PROJECTED_STACK_TOOLTIP_FORMAT
+    )
+
+
+def stack_row_cells(rung: dict, now_ts: float, projection: list) -> list:
+    """The ``STACK_COLUMNS`` cell texts of one Stack Tranche, with its ``projection`` pairs in their places."""
+    index = as_finite_float(rung.get(INDEX_KEY, 0))
+    price = as_finite_float(rung.get(PRICE_KEY, 0))
+    size = tranche_size(rung)
+    stored_fill = rung.get(FILL_PRICE_KEY)
+    fill = as_finite_float(stored_fill) if stored_fill else None
+    opened = as_finite_float(rung.get(OPENED_TS_KEY))
     return [
-        projected_cell(
-            stack_projected_accumulation(rung, reading),
-            PROJECTED_STACK_TOOLTIP_FORMAT,
-        )
-        for rung in tranches
+        NO_VALUE if index is None else CELL_INDEX_FORMAT.format(value=int(index)),
+        NO_VALUE if price is None else CELL_PRICE_FORMAT.format(value=price),
+        NO_VALUE if size is None else CELL_SIZE_FORMAT.format(value=size),
+        MODE_VISIBLE if rung.get(VISIBLE_KEY) else MODE_INVISIBLE,
+        str(rung.get(STATUS_KEY, STATUS_UNKNOWN)),
+        NO_VALUE if fill is None else FILL_FORMAT.format(value=fill),
+        (
+            format_age(now_ts - opened)
+            if opened is not None and opened > 0
+            else NO_VALUE
+        ),
+        *[text for text, _tip in projection],
+        wire_cell(rung),
     ]
+
+
+def shadow_row_cells(bot: Any, now_ts: float) -> list:
+    """The ``STACK_COLUMNS`` cell texts of each Shadow Tranche ``bot`` holds: its sale floor, its units and what it paid."""
+    from ...trading.bot_container import as_finite_float as admitted
+    from ...trading.otd_math import DistanceSettingUnreadable, opposing_sale_price
+
+    rows = list(getattr(bot, SHADOW_ATTRIBUTE, None) or [])
+    if not rows:
+        return []
+    try:
+        otd_pct = float(bot.opposing_trade_distance_pct())
+    except (AttributeError, DistanceSettingUnreadable):
+        otd_pct = None
+    cells = []
+    for number, row in enumerate(rows, start=1):
+        units = admitted(row.get("units", 0)) or 0.0
+        paid = admitted(row.get("price", 0)) or 0.0
+        created = admitted(row.get("created_ts"))
+        cells.append(
+            [
+                SHADOW_INDEX_FORMAT.format(number=number),
+                (
+                    NO_VALUE
+                    if otd_pct is None
+                    else CELL_PRICE_FORMAT.format(
+                        value=opposing_sale_price(paid, otd_pct)
+                    )
+                ),
+                CELL_SIZE_FORMAT.format(value=units),
+                SHADOW_MODE,
+                SHADOW_STATUS,
+                FILL_FORMAT.format(value=paid),
+                (
+                    format_age(now_ts - created)
+                    if created is not None and created > 0
+                    else NO_VALUE
+                ),
+                *[NO_VALUE for _name in PROJECTION_COLUMNS],
+                NO_VALUE,
+            ]
+        )
+    return cells
+
+
+def centred_lines(rows: list) -> list:
+    """``STACK_COLUMNS`` and each of ``rows`` as one line, each field centred in a column as wide as its widest text."""
+    widths = [max(len(text) for text in column) for column in zip(STACK_COLUMNS, *rows)]
+    return [
+        COLUMN_JOIN.join(text.center(width) for text, width in zip(line, widths))
+        for line in (STACK_COLUMNS, *rows)
+    ]
+
+
+def detail_style(rung: dict) -> str:
+    """The style one Stack Tranche's line is drawn in, by its ``STATUS_KEY``."""
+    status = str(rung.get(STATUS_KEY, STATUS_UNKNOWN))
+    if status == STATUS_FILLED:
+        return ROW_BASE_STYLE + ROW_FILLED_STYLE
+    if status == STATUS_CANCELLED:
+        return ROW_BASE_STYLE + ROW_CANCELLED_STYLE
+    return ROW_BASE_STYLE + ROW_PLAIN_STYLE
+
+
+@dataclass(frozen=True)
+class StackDetail:
+    """The Stack table one draw shows: its ``header`` and ``rows`` as centred lines, with each row's ``tooltips`` and ``styles``."""
+
+    header: str
+    rows: tuple
+    tooltips: tuple
+    styles: tuple
+
+
+def stack_detail(bot: Any, tranches: list, now_ts: float) -> StackDetail:
+    """``centred_lines`` of each Stack Tranche's ``stack_row_cells`` and each ``shadow_row_cells`` row, at one ``projection_reading`` of ``bot``."""
+    reading = projection_reading(bot)
+    rows: list = []
+    tooltips: list = []
+    styles: list = []
+    for rung in tranches:
+        projection = stack_projection_cells(rung, reading)
+        rows.append(stack_row_cells(rung, now_ts, projection))
+        tooltips.append(projection[0][1])
+        styles.append(detail_style(rung))
+    for cells in shadow_row_cells(bot, now_ts):
+        rows.append(cells)
+        tooltips.append(PROJECTED_SHADOW_ROW_TOOLTIP)
+        styles.append(ROW_BASE_STYLE + ROW_PLAIN_STYLE)
+    lines = centred_lines(rows)
+    return StackDetail(lines[0], tuple(lines[1:]), tuple(tooltips), tuple(styles))
 
 
 METHOD = "stack_tranches_tab.state"
@@ -200,30 +325,17 @@ EMPTY_STYLE = f"color: {ds.CARD_METRIC_LABEL}; padding: 12px;"
 EMPTY_WORD_WRAP = True
 
 DETAIL_GROUP_TITLE_FORMAT = "Tranches ({count})"
-HEADER_TEXT = (
-    "  #  |  Target Price  |    Size      |  Mode     |  "
-    "Status     |  Fill Price   |  Age" + PROJECTED_HEADER_TAIL
-)
+MONOSPACE_FAMILY = "Consolas, 'Courier New', monospace"
 HEADER_STYLE = (
-    "font-family: monospace; font-weight: bold; "
+    f"font-family: {MONOSPACE_FAMILY}; font-weight: bold; "
     f"color: {ds.TEXT_INFO_SOFT}; padding: 2px;"
 )
 
-ROW_FORMAT = (
-    "  {index} |  {price}  |  {size}  |  {mode:<9}|  "
-    "{status:<10} |  {fill:<12} |  {age:<8}|  {projected}"
-)
-ROW_BASE_STYLE = "font-family: monospace; padding: 1px;"
+ROW_BASE_STYLE = f"font-family: {MONOSPACE_FAMILY}; padding: 1px;"
 ROW_FILLED_STYLE = f" color: {ds.SUCCESS};"
 ROW_CANCELLED_STYLE = f" color: {ds.ERROR};"
 ROW_PLAIN_STYLE = ""
 
-INDEX_FORMAT = "{value:>2}"
-INDEX_REFUSED_FORMAT = "{dash:>2}"
-PRICE_FORMAT = "${value:>10.8f}"
-PRICE_REFUSED_FORMAT = "{dash:>11}"
-SIZE_FORMAT = "{value:>10.6f}"
-SIZE_REFUSED_FORMAT = "{dash:>10}"
 FILL_FORMAT = "${value:.8f}"
 
 SHADOW_SUMMARY_FORMAT = "{count} holding {units:,.6f} base units"
@@ -710,6 +822,7 @@ class TabState:
         self.clear_button_enabled = False
         self.counters_button_text = COUNTERS_BUTTON_PLAIN_TEXT
         self.counters_button_enabled = False
+        self.detail_header = COLUMN_JOIN.join(STACK_COLUMNS)
         self.detail_rows: list = []
         self.detail_styles: list = []
         self.detail_tooltips: list = []
@@ -853,14 +966,11 @@ class StackTranchesTabModel:
         self.state.detail_title = DETAIL_GROUP_TITLE_FORMAT.format(
             count=len(tranches) + len(shadow_lines)
         )
-        for row, cell in zip(tranches, stack_projected_cells(self.bot, tranches)):
-            self.state.detail_rows.append(self._detail_line(row, now_ts, cell[0]))
-            self.state.detail_styles.append(self._detail_style(row))
-            self.state.detail_tooltips.append(cell[1])
-        for line in shadow_lines:
-            self.state.detail_rows.append(line)
-            self.state.detail_styles.append(ROW_BASE_STYLE + ROW_PLAIN_STYLE)
-            self.state.detail_tooltips.append(PROJECTED_SHADOW_ROW_TOOLTIP)
+        detail = stack_detail(self.bot, tranches, now_ts)
+        self.state.detail_header = detail.header
+        self.state.detail_rows = list(detail.rows)
+        self.state.detail_styles = list(detail.styles)
+        self.state.detail_tooltips = list(detail.tooltips)
         return self
 
     def _add_row(self, label: str, value: str, style: str = RATIO_NO_STYLE) -> None:
@@ -891,55 +1001,6 @@ class StackTranchesTabModel:
         if filled < opened * RATIO_AMBER_BELOW:
             return RATIO_STYLE_FORMAT.format(colour=RATIO_AMBER)
         return RATIO_STYLE_FORMAT.format(colour=RATIO_GREEN)
-
-    def _detail_line(self, row: dict, now_ts: float, projected: str) -> str:
-        index = as_finite_float(row.get(INDEX_KEY, 0))
-        index_text = (
-            INDEX_FORMAT.format(value=int(index))
-            if index is not None
-            else INDEX_REFUSED_FORMAT.format(dash=NO_VALUE)
-        )
-        price = as_finite_float(row.get(PRICE_KEY, 0))
-        price_text = (
-            PRICE_FORMAT.format(value=price)
-            if price is not None
-            else PRICE_REFUSED_FORMAT.format(dash=NO_VALUE)
-        )
-        size = tranche_size(row)
-        size_text = (
-            SIZE_FORMAT.format(value=size)
-            if size is not None
-            else SIZE_REFUSED_FORMAT.format(dash=NO_VALUE)
-        )
-        status = str(row.get(STATUS_KEY, STATUS_UNKNOWN))
-        mode = MODE_VISIBLE if row.get(VISIBLE_KEY) else MODE_INVISIBLE
-        stored_fill = row.get(FILL_PRICE_KEY)
-        fill = as_finite_float(stored_fill) if stored_fill else None
-        fill_text = FILL_FORMAT.format(value=fill) if fill is not None else NO_VALUE
-        opened = as_finite_float(row.get(OPENED_TS_KEY))
-        age_text = (
-            format_age(now_ts - opened)
-            if opened is not None and opened > 0
-            else NO_VALUE
-        )
-        return ROW_FORMAT.format(
-            index=index_text,
-            price=price_text,
-            size=size_text,
-            mode=mode,
-            status=status,
-            fill=fill_text,
-            age=age_text,
-            projected=projected,
-        )
-
-    def _detail_style(self, row: dict) -> str:
-        status = str(row.get(STATUS_KEY, STATUS_UNKNOWN))
-        if status == STATUS_FILLED:
-            return ROW_BASE_STYLE + ROW_FILLED_STYLE
-        if status == STATUS_CANCELLED:
-            return ROW_BASE_STYLE + ROW_CANCELLED_STYLE
-        return ROW_BASE_STYLE + ROW_PLAIN_STYLE
 
     def refresh(self) -> str:
         """Rebuild the tab in place and report why it could not."""
@@ -1154,49 +1215,17 @@ def pane_model() -> StackTranchesTabModel:
 
 
 def compose_shadow_rows(bot: Any, now_ts: float) -> tuple:
-    """The ``SHADOW_ROW_LABEL`` text and one ``ROW_FORMAT`` line per row of ``bot``.
-
-    A line's price is the row's sale floor and its fill is what the row paid. ``""``
-    and no lines answer a bot with no row; the Qt tab and the React page draw this.
-    """
+    """The ``SHADOW_ROW_LABEL`` text and ``shadow_row_cells`` of ``bot``; ``""`` and no rows answer a bot with no Shadow Tranche."""
     from ...trading.bot_container import as_finite_float as admitted
-    from ...trading.otd_math import DistanceSettingUnreadable, opposing_sale_price
 
     rows = list(getattr(bot, SHADOW_ATTRIBUTE, None) or [])
     if not rows:
         return "", []
-    try:
-        otd_pct = float(bot.opposing_trade_distance_pct())
-    except (AttributeError, DistanceSettingUnreadable):
-        otd_pct = None
-    lines = []
-    total = 0.0
-    for number, row in enumerate(rows, start=1):
-        units = admitted(row.get("units", 0)) or 0.0
-        paid = admitted(row.get("price", 0)) or 0.0
-        created = admitted(row.get("created_ts"))
-        total += units
-        lines.append(
-            ROW_FORMAT.format(
-                index=SHADOW_INDEX_FORMAT.format(number=number),
-                price=(
-                    PRICE_REFUSED_FORMAT.format(dash=NO_VALUE)
-                    if otd_pct is None
-                    else PRICE_FORMAT.format(value=opposing_sale_price(paid, otd_pct))
-                ),
-                size=SIZE_FORMAT.format(value=units),
-                mode=SHADOW_MODE,
-                status=SHADOW_STATUS,
-                fill=FILL_FORMAT.format(value=paid),
-                age=(
-                    format_age(now_ts - created)
-                    if created is not None and created > 0
-                    else NO_VALUE
-                ),
-                projected=NO_VALUE,
-            )
-        )
-    return SHADOW_SUMMARY_FORMAT.format(count=len(rows), units=total), lines
+    total = sum(admitted(row.get("units", 0)) or 0.0 for row in rows)
+    return (
+        SHADOW_SUMMARY_FORMAT.format(count=len(rows), units=total),
+        shadow_row_cells(bot, now_ts),
+    )
 
 
 def payload_labels() -> dict:
@@ -1267,13 +1296,10 @@ def payload_formats() -> dict:
         "clear_button_counted": CLEAR_BUTTON_COUNTED_FORMAT,
         "counters_button_counted": COUNTERS_BUTTON_COUNTED_FORMAT,
         "detail_group_title": DETAIL_GROUP_TITLE_FORMAT,
-        "row": ROW_FORMAT,
-        "index": INDEX_FORMAT,
-        "index_refused": INDEX_REFUSED_FORMAT,
-        "price": PRICE_FORMAT,
-        "price_refused": PRICE_REFUSED_FORMAT,
-        "size": SIZE_FORMAT,
-        "size_refused": SIZE_REFUSED_FORMAT,
+        "column_join": COLUMN_JOIN,
+        "index": CELL_INDEX_FORMAT,
+        "price": CELL_PRICE_FORMAT,
+        "size": CELL_SIZE_FORMAT,
         "fill": FILL_FORMAT,
         "age_seconds": AGE_SECONDS_FORMAT,
         "age_minutes": AGE_MINUTES_FORMAT,
@@ -1459,7 +1485,7 @@ def build_view_model(model: StackTranchesTabModel) -> dict:
         "detail": {
             "shown": model.state.detail_shown,
             "title": model.state.detail_title,
-            "header_text": HEADER_TEXT,
+            "header_text": model.state.detail_header,
             "header_tooltip": PROJECTED_HEADER_TOOLTIP,
             "header_style": HEADER_STYLE,
             "rows": list(model.state.detail_rows),

@@ -2305,7 +2305,7 @@
   }
 
   // `indicator_panel.js` draws its own votes into the slot this tab keeps,
-  // through the panel host on the same terms as the Activity Log.
+  // through the panel host on the same terms as the Trading Gate Activity.
   function renderIndicatorPanel(target, model) {
     var host = global.acervatorPanelHost;
     var slot = target.querySelector(
@@ -2379,7 +2379,7 @@
     return Promise.all(asked);
   }
 
-  // Qt builds the voting panel and the activity log inside this tab, so each
+  // Qt builds the voting panel and the Trading Gate Activity inside this tab, so each
   // one is asked for its own view model and drawn into the slot kept for it.
   function mountChildren(target) {
     var children = [

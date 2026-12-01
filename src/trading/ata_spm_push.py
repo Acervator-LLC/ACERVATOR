@@ -1498,7 +1498,7 @@ class FollowUpTimer:
         return not self.reading and float(now) >= self.next_read_ts
 
     def timer_line(self) -> str:
-        """The Activity Log line naming this timer and its next read."""
+        """The Trading Gate Activity line naming this timer and its next read."""
         return FOLLOW_UP_TIMER_LINE_FORMAT.format(
             symbol=self.call.symbol,
             label=self.label,
@@ -1506,7 +1506,7 @@ class FollowUpTimer:
         )
 
     def read_line(self) -> str:
-        """The Activity Log line the last read leaves: the state and the next read or the close."""
+        """The Trading Gate Activity line the last read leaves: the state and the next read or the close."""
         if self.outcome is not None and self.outcome.settled:
             return FOLLOW_UP_READ_SETTLED_LINE_FORMAT.format(
                 symbol=self.call.symbol,
@@ -1522,7 +1522,8 @@ class FollowUpTimer:
         )
 
     def stopped_line(self, reason: str) -> str:
-        """The Activity Log line a timer leaves when it stops before settling."""
+        """The Trading Gate Activity line a timer leaves when it stops before
+        settling."""
         return FOLLOW_UP_STOPPED_LINE_FORMAT.format(
             symbol=self.call.symbol, label=self.label, reason=reason
         )
@@ -1734,7 +1735,7 @@ class DeliveryRecord:
 
     @property
     def line(self) -> str:
-        """This record as the one line the Activity Log and the zone read back.
+        """This record as the one line the Trading Gate Activity and the zone read back.
 
         An intent reads ``opened`` only when the press handed it to the OS;
         a release, or a Post All that opened the root, reads ``ready``.
@@ -2824,7 +2825,7 @@ class PushBoard:
         return self.bucket.release(self.sender, self.settings, self.clock)
 
     def press_lines(self, key: Any, records: Any) -> list:
-        """The Activity Log lines one Ready to Send press leaves.
+        """The Trading Gate Activity lines one Ready to Send press leaves.
 
         ``records`` are what the press answered; a Post All with none says
         ``NOTHING_APPROVED_TEXT`` and a Full Auto press says its state.

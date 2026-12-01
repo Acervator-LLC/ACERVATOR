@@ -20,7 +20,7 @@ The React page sends its presses to Python (`src/gui/simulator/sim_react_trading
 
 ### The three run modes
 
-The tab opens on the mode the sim fleet file names, else Validation (`src/simulator/fleet_source.py, in _read_sim_mode`). Each mode holds its own fleet. A mode press draws that fleet and writes one line on the Activity Log (`src/gui/simulator/sim_trading_tab.py, in SimTradingTab.set_mode`).
+The tab opens on the mode the sim fleet file names, else Validation (`src/simulator/fleet_source.py, in _read_sim_mode`). Each mode holds its own fleet. A mode press draws that fleet and writes one line on the Trading Gate Activity (`src/gui/simulator/sim_trading_tab.py, in SimTradingTab.set_mode`).
 
 | Mode | What a run does and what it reads |
 | --- | --- |
@@ -102,7 +102,7 @@ Both tables are Live's. The Scrumming table is Live's own class with three readi
 | Current Position Value | Held units at the row's own last price, which a walk writes. No age check applies. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable._display_price` |
 | Target A15, Target A14 | The target at the rate of the A15 or A14 row in this table, with no 24-hour drift. It reads pending with no such row or with no price on that row, and it never reads Live's unlisted dash. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table_surface.py, in sim_target_denom_cell` |
 | Ammo | Live's cell, over the row's own last price. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
-| Fire | A press on a running or paused bot writes one refusal line on the Activity Log and moves nothing. A stored record arms nothing, so Live's solid, dashed and ceiling looks do not draw. See [The Fire button](../06-trading-tab.md#the-fire-button). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_fire`, `src/simulator/fleet_source.py, in row_status` |
+| Fire | A press on a running or paused bot writes one refusal line on the Trading Gate Activity and moves nothing. A stored record arms nothing, so Live's solid, dashed and ceiling looks do not draw. See [The Fire button](../06-trading-tab.md#the-fire-button). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_fire`, `src/simulator/fleet_source.py, in row_status` |
 | Detail button | Opens the [Bot Settings window](#how-to-use-the-bot-settings-window-on-this-tab). See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_detail` |
 
 | Extractor Bots column | What differs from Live |
@@ -144,6 +144,14 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 
 Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
 
+**The words "each phase with its own bar" above, and in the Bars row "In the Qt build each pillar fills the panel's height and takes its direction's colour" and "On the React page each pillar draws as an outline with no colour", are overtaken.** They are not edited and not removed.
+
+Now: the panel draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. Each pillar fills its own reading's share and takes the gradient's colour at that share. The Timing row shows one bar, filled to its printed percent. The Bot: label draws at the header's one size, in the colour of the rest of the header (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+
+```python
+stands = gradient.fill_px(one.get("fraction"), base - top)
+```
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.
@@ -160,7 +168,7 @@ The flip button's Replay face swaps the panel for this layer.
 
 | Control | What differs from Live |
 | --- | --- |
-| Activity Log | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A walk's trade line carries its candle's time and a Validation trade line its fill's time, and each run adds its own lines. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`, `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
+| Trading Gate Activity | The same pane as [Live's](../06-trading-tab.md#the-two-log-panes), with no gate lights. A walk's trade line carries its candle's time and a Validation trade line its fill's time, and each run adds its own lines. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.log_trade`, `src/gui/simulator/sim_status_log.py, in SimStatusLog.log` |
 | Pause Console, Resume Console | The same hold and buffer as [Live's](../06-trading-tab.md#the-two-log-panes), and both presses work in both builds. On the React page a trade line held during the pause stops Resume Console at that line: it and the held lines after it are lost. `src/gui/simulator/sim_status_log.py, in SimStatusLogModel.log_at`, `src/gui/main_tabs/status_log_surface.py, in StatusLogModel.resume` |
 | API Interaction Log | The same block as [Live's](../06-trading-tab.md#the-two-log-panes), and it takes two entries: one per Stone Tablet call and one per Generate From YTD read. Any other entry is refused. `src/simulator/sim_api_log.py, in SimApiLog.record` |
 | Pause API Log, Resume API Log | Both presses work in both builds. The Qt build holds as [Live's](../06-trading-tab.md#the-two-log-panes) does, and a full buffer drops the oldest. On the React page a full buffer drops the newest. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_api_event`, `src/gui/main_tabs/trading_tab_surface.py, in ApiPauseBuffer.hold` |
@@ -176,7 +184,7 @@ The strip reads the fleet of the mode in force and repaints as [Live's strip](..
 | LOCKED | Each bot's units at its own price, else its stored position value, summed. A dash until cash or positions read above zero, as on Live. `src/simulator/fleet_source.py, in aggregate_stats`, `src/gui/main_tabs/header_strip_surface.py, in profits_payload` |
 | MATURE | A dash until a held record carries a venue stamp. `src/simulator/fleet_source.py, in aggregate_stats` |
 | EXCH | Venues seated on the Crypto layer. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.exchange_count` |
-| BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| AMMO TOTAL, BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
 | QUINT | A dash with no dot, as on Live, until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | The fleet's sum of this year's dollars, and the sum of lifetime dollars while that reads zero. A walk writes lifetime dollars. `src/simulator/fleet_source.py, in aggregate_stats` |
 | ACCUMULATED | A dash. The sim fleet publishes no such figure. `src/gui/main_tabs/header_strip_surface.py, in COUNTER_CARDS` |
@@ -197,7 +205,7 @@ A bot imported from Live matches gate rows by its own id. Any other bot matches 
 
 ### Which markets a run can walk
 
-Each bot trades under a unit rule, fractional or whole, read from one table by class and venue. A bot whose class and venue hold no row walks nothing. Back Test names it on the Activity Log. Portfolio Battery names it in `diagnostics.log` and counts its asset on one Activity Log line (`src/simulator/back_test.py, in cited_rule_for`, `src/trading/scrumming/sizing.py, in CITED_UNIT_RULES`).
+Each bot trades under a unit rule, fractional or whole, read from one table by class and venue. A bot whose class and venue hold no row walks nothing. Back Test names it on the Trading Gate Activity. Portfolio Battery names it in `diagnostics.log` and counts its asset on one Trading Gate Activity line (`src/simulator/back_test.py, in cited_rule_for`, `src/trading/scrumming/sizing.py, in CITED_UNIT_RULES`).
 
 Where the market recording holds the venue's size step for the pair, a walk floors each order onto that step, and a recorded minimum amount refuses an order under it. A whole-unit rule overrides a fractional step, and a recorded minimum with no step leaves the sizing to the unit rule. With neither recorded, the unit rule sizes the order (`src/trading/scrumming/sizing.py, in sized_order`). A Back Test writes one line for each bot it walks, naming the recorded figures where either is held and the unit rule otherwise (`src/simulator/back_test.py, in rule_source_line`). A walk needs at least 30 bars, and a bot with no bar at its timeframe walks nothing (`src/simulator/back_test.py, in walk`).
 
@@ -207,11 +215,11 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 
 | Output | What it holds |
 | --- | --- |
-| Activity Log | One line per fill a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. `src/gui/simulator/sim_trading_tab_surface.py, in trade_line` |
+| Trading Gate Activity | One line per fill a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. `src/gui/simulator/sim_trading_tab_surface.py, in trade_line` |
 | The bot rows | A walk writes each bot's figures into its record, once per two seconds on screen. Validation and Back Test leave their bots stopped. Under Portfolio Battery a walk's end stops its bot, a bot that walked nothing keeps its state, and Run Every Portfolio clears each fleet. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`, `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
-| Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder, named for the mode, the subject, the span and the time. The Activity Log names it. Run Every Portfolio writes one pair per portfolio and one summary pair. A pass that raises writes a partial report where it can, and the Activity Log gets the failed line in place of the report's name. `src/simulator/parity_report.py, in report_name`, `src/simulator/parity_report.py, in write_partial` |
+| Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder, named for the mode, the subject, the span and the time. The Trading Gate Activity names it. Run Every Portfolio writes one pair per portfolio and one summary pair. A pass that raises writes a partial report where it can, and the Trading Gate Activity gets the failed line in place of the report's name. `src/simulator/parity_report.py, in report_name`, `src/simulator/parity_report.py, in write_partial` |
 | The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate/<exchange>/<sector>/gate.log` under `sim` in the log folder. `src/simulator/sim_bus.py, in sim_log_paths` |
-| The sim signal file | `signals/session.jsonl` under `sim`. A run's worker thread sends its signals here, the Activity Log names the path at the start, and the main signal file gains one row at the end. `src/simulator/sim_bus.py, in routed_run` |
+| The sim signal file | `signals/session.jsonl` under `sim`. A run's worker thread sends its signals here, the Trading Gate Activity names the path at the start, and the main signal file gains one row at the end. `src/simulator/sim_bus.py, in routed_run` |
 | The sim fleet file | `sim_fleet.json` under `sim`, with each mode's fleet, wires and wire ledgers. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._hold_run_wires`, `src/simulator/fleet_source.py, in FleetSource.save` |
 
 ### Where the data comes from
@@ -223,13 +231,58 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. `src/simulator/gate_log_source.py, in GateLogSource` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
+### The Stone Tablets kept current
+
+> Another thing we probably have not been doing is updating our Stone Tablets.
+
+Now: at the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks. The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026.
+
+The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue no longer lists answers 404, and the catch-up goes on to the next tablet.
+
+While the program runs, the tablet of each market the fleet trades gains each 5m candle as it closes. The candle comes from the fetch the bot already makes, so the tablet makes no venue call for it.
+
+No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
+
+From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, so the tracked folder reaches the newest closed candle each time the evidence is rebuilt.
+
+```
+python -m src.trading.stone_tablets.fetcher catch-up
+```
+
+```python
+# src/trading/stone_tablets/catch_up.py
+PUBLIC_CANDLES_PER_REQUEST: int = 300
+PUBLIC_REQUESTS_PER_SECOND: float = 10.0
+CATCH_UP_SHARE: int = 5
+REQUEST_SPACING_S: float = CATCH_UP_SHARE / PUBLIC_REQUESTS_PER_SECOND
+MARGIN_STEPS: int = 1
+WINDOW_STEPS: int = PUBLIC_CANDLES_PER_REQUEST - 2 * MARGIN_STEPS
+NOT_LISTED_STATUS: int = 404
+TABLET_QUOTES: tuple[str, ...] = ("USD", "USDC")
+
+# the end of boot: main.py, in main
+_splash._on_finished_callback = catch_up_after_boot(
+    _splash._on_finished_callback,
+    bus,
+    _start_all.TOPIC,
+    _start_all.BEGIN,
+    (_start_all.DONE, _start_all.CANCELLED),
+    _trading_connectors,
+)
+
+# each closed candle: src/exchange/data_pool.py, in MarketDataPool.get_or_fetch_ohlcv
+note_closed_candles(
+    exchange_id, symbol, timeframe, candles or [], time.time()
+)
+```
+
 ### The YTD trade files
 
 One file holds one exchange, one symbol and one year, and a manifest beside the files lists them. Each row holds a fill's id, time, side, amount, price, cost, fee and fee currency (`src/exchange/ytd_trade_store.py, in YtdTrade`).
 
-A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`src/exchange/ytd_csv_import.py, in _store_year`, `src/exchange/ytd_csv_import.py, in _edge_gaps`).
+A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`unreached/exchange/ytd_csv_import.py, in _store_year`, `unreached/exchange/ytd_csv_import.py, in _edge_gaps`).
 
-The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`src/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`src/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
+The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`unreached/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`unreached/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
 
 ## How to use the Bot Wizard on this tab
 

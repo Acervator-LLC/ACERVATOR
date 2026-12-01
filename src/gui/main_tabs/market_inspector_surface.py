@@ -941,7 +941,7 @@ PUSH_TO_SIM_TOOLTIP = (
 )
 PUSH_TO_SIM_WIDTH_PX = 108
 
-#: The Activity Log lines a Push to Sim press leaves on both Inspector hosts.
+#: The Trading Gate Activity lines a Push to Sim press leaves on both Inspector hosts.
 PUSH_NO_CANDIDATE_TEXT = "Push to Sim: nothing is on show to push."
 PUSH_UNWIRED_TEXT = (
     "Push to Sim: no Simulator is wired, so nothing was pushed and no mode moved."
@@ -960,7 +960,7 @@ PUSH_TO_PAPER_TOOLTIP = (
 )
 PUSH_TO_PAPER_WIDTH_PX = 120
 
-#: The Activity Log lines a Push to Paper press leaves on both Inspector hosts.
+#: The Trading Gate Activity lines a Push to Paper press leaves on both Inspector hosts.
 PUSH_PAPER_NO_CANDIDATE_TEXT = "Push to Paper: nothing is on show to push."
 PUSH_PAPER_UNWIRED_TEXT = (
     "Push to Paper: no Paper Trader is wired, so nothing was pushed and no "
@@ -974,7 +974,7 @@ PUSH_PAPER_PUSHED_FORMAT = (
 
 
 def push_failed_line(error: Any) -> str:
-    """The Activity Log line for a Push to Sim whose handler raised."""
+    """The Trading Gate Activity line for a Push to Sim whose handler raised."""
     return PUSH_FAILED_FORMAT.format(error=error)
 
 
@@ -985,7 +985,7 @@ def push_paper_failed_line(error: Any) -> str:
 
 
 def push_paper_outcome_line(answered: Any) -> str:
-    """The Activity Log line for what the Push to Paper handler answered.
+    """The Trading Gate Activity line for what the Push to Paper handler answered.
 
     A ``refused`` text is echoed as it stands, and otherwise
     ``PUSH_PAPER_PUSHED_FORMAT`` reports the spawned count, the venue and the
@@ -1003,7 +1003,7 @@ def push_paper_outcome_line(answered: Any) -> str:
 
 
 def push_outcome_line(answered: Any) -> str:
-    """The Activity Log line for what the Push to Sim handler answered.
+    """The Trading Gate Activity line for what the Push to Sim handler answered.
 
     A ``refused`` text is echoed as it stands, so the Inspector reports the
     refusal the Simulator wrote; otherwise the held count and the mode in force
@@ -2120,11 +2120,11 @@ def panel_header_row(subset: Any, aggregates: Any) -> list:
     )
 
 
-def panel_aggregate_cells(row: Any, widths: Any, first: Any) -> list:
-    """The Net, Comp and Conf cells one table row closes with."""
+def panel_aggregate_cells(row: Any, widths: Any, first: Any, rows: Any) -> list:
+    """The Net, Comp and Conf cells one table row closes with, Comp over every row of ``rows``."""
     cells: list = []
-    for at, built in enumerate((ivp.net_cell, ivp.comp_cell, ivp.conf_cell)):
-        written = built(row)
+    built = (ivp.net_cell(row), ivp.comp_cell(row, rows), ivp.conf_cell(row))
+    for at, written in enumerate(built):
         cells.append(
             panel_cell(
                 widths[first + at],
@@ -2137,8 +2137,10 @@ def panel_aggregate_cells(row: Any, widths: Any, first: Any) -> list:
     return cells
 
 
-def panel_timeframe_row(row: Any, timeframe: Any, subset: Any, aggregates: Any) -> list:
-    """One timeframe's row across one table, the TF name first."""
+def panel_timeframe_row(
+    row: Any, timeframe: Any, subset: Any, aggregates: Any, rows: Any
+) -> list:
+    """One timeframe's row across one table, the TF name first, its Comp over every row of ``rows``."""
     widths = panel_column_widths(subset, aggregates)
     signals = ivp.signals_by_indicator(row)
     cells = [
@@ -2159,7 +2161,7 @@ def panel_timeframe_row(row: Any, timeframe: Any, subset: Any, aggregates: Any) 
             )
         )
     if aggregates:
-        cells.extend(panel_aggregate_cells(row, widths, len(list(subset)) + 1))
+        cells.extend(panel_aggregate_cells(row, widths, len(list(subset)) + 1, rows))
     return panel_row(cells)
 
 
@@ -2167,7 +2169,7 @@ def panel_table(rows: Any, subset: Any, aggregates: Any) -> list:
     """One table: its header row, then one row per timeframe scanned."""
     built = [panel_header_row(subset, aggregates)]
     built.extend(
-        panel_timeframe_row(rows[timeframe], timeframe, subset, aggregates)
+        panel_timeframe_row(rows[timeframe], timeframe, subset, aggregates, rows)
         for timeframe in ivp.ordered_timeframes(rows)
     )
     return built
@@ -2884,13 +2886,13 @@ def timeframe_rows(reads: Any) -> dict:
     return ata_gate_scan.composite_rows(rows)
 
 
-def read_text(timeframe: Any, row: Any) -> str:
+def read_text(timeframe: Any, row: Any, rows: Any) -> str:
     """One timeframe's Comp and Conf in ``PHANTOM_READ_FORMAT``, each
-    ``ABSENT_CELL_TEXT`` while ``row`` holds no reading."""
+    ``ABSENT_CELL_TEXT`` while ``row`` holds no reading; Comp reads over ``rows``."""
     confidence = ivp.as_finite_float((row or {}).get("confidence"))
     return PHANTOM_READ_FORMAT.format(
         timeframe=timeframe,
-        comp=ivp.comp_cell(row or {})["text"],
+        comp=ivp.comp_cell(row or {}, rows)["text"],
         conf=(
             ivp.ABSENT_CELL_TEXT
             if confidence is None
@@ -3022,7 +3024,7 @@ def phantom_entry(bot: Any) -> dict:
     return zone_entry(
         PHANTOM_HEADLINE_FORMAT.format(symbol=symbol, primary=primary, phantom=phantom),
         PHANTOM_PART_JOIN.join(
-            read_text(one, rows.get(one)) for one in (primary, phantom)
+            read_text(one, rows.get(one), rows) for one in (primary, phantom)
         ),
         detail=[
             detail_row(
@@ -4056,7 +4058,7 @@ def open_chart_folder() -> str:
 def chart_folder_line(path: Any) -> str:
     """The line a Chart Folder press leaves, naming the root opened.
 
-    The host writes it to the Activity Log and to the log in one call, so
+    The host writes it to the Trading Gate Activity and to the log in one call, so
     ``open_chart_folder`` itself logs only a refusal.
     """
     return CHART_FOLDER_OPENED_LOG % (path,)
@@ -4071,7 +4073,7 @@ PRESS_KEYS = {
 
 
 def push_press_lines(board: Any, key: Any, answered: Any) -> list:
-    """The Activity Log lines one Ready to Send press leaves, both hosts alike.
+    """The Trading Gate Activity lines one Ready to Send press leaves, both hosts alike.
 
     A post press hands its records to ``PushBoard.press_lines``; the Chart
     Folder press names the root it opened; every other press leaves none.

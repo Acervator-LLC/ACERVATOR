@@ -108,6 +108,35 @@ the screen's state.
 | [08-tabs/promotion-pipeline.md](08-tabs/promotion-pipeline.md) | How a strategy earns its way to real money |
 | [08-tabs/alerts.md](08-tabs/alerts.md) | Notifications and Alerts: the Event Routing table, which events reach the message channels, and the engine that runs without the screen |
 
+## Part 3 structure maps
+
+Drawn by `python -m tools.butterfly_charts` from the code as it stands, one
+chart for each module and each script.
+[18-program-structure.md](18-program-structure.md) is the contents page.
+
+| File | Covers |
+| ---- | ------ |
+| [18-program-structure.md](18-program-structure.md) | The contents page: the command, the tool, the page table and each cycle group as a chart |
+| [18-program-structure/src.md](18-program-structure/src.md) | The modules at the top of `src/` |
+| [18-program-structure/src-core.md](18-program-structure/src-core.md) | The modules in `src/core/` |
+| [18-program-structure/src-exchange.md](18-program-structure/src-exchange.md) | The modules in `src/exchange/` |
+| [18-program-structure/src-gui.md](18-program-structure/src-gui.md) | The modules at the top of `src/gui/` |
+| [18-program-structure/src-gui-live_settings.md](18-program-structure/src-gui-live_settings.md) | The modules in `src/gui/live_settings/` |
+| [18-program-structure/src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | The modules in `src/gui/main_tabs/` |
+| [18-program-structure/src-gui-paper.md](18-program-structure/src-gui-paper.md) | The modules in `src/gui/paper/` |
+| [18-program-structure/src-gui-simulator.md](18-program-structure/src-gui-simulator.md) | The modules in `src/gui/simulator/` |
+| [18-program-structure/src-gui-visualizer.md](18-program-structure/src-gui-visualizer.md) | The modules in `src/gui/visualizer/` |
+| [18-program-structure/src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | The modules in `src/gui/widgets/` |
+| [18-program-structure/src-paper.md](18-program-structure/src-paper.md) | The modules in `src/paper/` |
+| [18-program-structure/src-simulator.md](18-program-structure/src-simulator.md) | The modules in `src/simulator/` |
+| [18-program-structure/src-stocks.md](18-program-structure/src-stocks.md) | The modules in `src/stocks/` |
+| [18-program-structure/src-trading.md](18-program-structure/src-trading.md) | The modules at the top of `src/trading/` |
+| [18-program-structure/src-trading-container.md](18-program-structure/src-trading-container.md) | The modules in `src/trading/container/` |
+| [18-program-structure/src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | The modules in `src/trading/indicators/` |
+| [18-program-structure/src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | The modules in `src/trading/scrumming/` |
+| [18-program-structure/src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | The modules in `src/trading/stone_tablets/` |
+| [18-program-structure/scripts.md](18-program-structure/scripts.md) | The scripts in `src/gui/web/` |
+
 ## Part 10 sigil pages
 
 Written from each sigil's module and the card its command prints. Each file is
@@ -224,7 +253,7 @@ notices in [02-legal.md](02-legal.md), the run stays one paragraph.
 
 `tools/build_product_manual.py` renders this directory back into a PDF through
 reportlab, taking its colours, type sizes and page grid from
-`src/design_system.py`.
+`tools/design_system.py`.
 
 ```
 python -m tools.build_product_manual

@@ -175,7 +175,7 @@ STACK_TRANCHES_TAB_DESCRIPTIONS = {
 }
 
 TRADING_TAB_DESCRIPTIONS = {
-    "activity_pause_btn": "Pauses the Activity Log so errors stop scrolling away. Up to 2000 messages buffer and flush in order on resume.",
+    "activity_pause_btn": "Pauses Trading Gate Activity so errors stop scrolling away. Up to 2000 messages buffer and flush in order on resume.",
     "api_log_view": "Every API call: endpoint, reason, result, timing, data usage",
     "api_pause_btn": "Freezes the API Interaction Log so an error stays on screen. Events keep happening; only the view stops updating.",
 }

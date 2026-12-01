@@ -3,7 +3,7 @@
 Describes the whole tab as plain data: one exchange layer per layered
 asset class and the stack that holds them, each layer's add button and
 empty-state card, the indicator panel beside the stack, the four
-splitters and their sizes, the Activity Log pane with its pause toggle
+splitters and their sizes, the Trading Gate Activity pane with its pause toggle
 and the API Interaction Log pane with its own. Colours, paddings and
 fonts come from ``design_system`` tokens, so a page carries the values
 the Qt tab paints rather than a second palette.
@@ -11,7 +11,7 @@ the Qt tab paints rather than a second palette.
 It also holds the behaviours the tab owns rather than describes: the two
 pause buttons' captions, the API pause buffer and the resume marker it
 writes, the capped block buffer behind the API log view, and the
-Activity-Log watchdog that turns one health reading into the warning
+Trading Gate Activity watchdog that turns one health reading into the warning
 lines it writes.
 
 ``src.core.desktop_bridge`` registers ``view_model`` as the handler for
@@ -161,7 +161,7 @@ HEADER_ROW_LAYOUT = {"margins_px": [0, 0, 0, 0], "spacing_px": 2}
 
 PANE_LABEL_STYLE = f"color: {ds.PRIMARY}; font-weight: bold;"
 
-ACTIVITY_LABEL_TEXT = "Activity Log"
+ACTIVITY_LABEL_TEXT = "Trading Gate Activity"
 API_LABEL_TEXT = "API Interaction Log"
 
 ACTIVITY_PAUSE_TEXT = "⏸  Pause Console"
@@ -201,7 +201,7 @@ WATCHDOG_SILENCE_SEC = 600
 WATCHDOG_CRITICAL_SEC = 1800
 WATCHDOG_ALERT_THROTTLE_SEC = 600
 WATCHDOG_CRITICAL_THROTTLE_SEC = 1800
-WATCHDOG_STAT_FAILURE_FORMAT = "Activity-Log watchdog stat fetch failed: %s"
+WATCHDOG_STAT_FAILURE_FORMAT = "Trading Gate Activity watchdog stat fetch failed: %s"
 
 RENDER_ERROR_LEVEL = "error"
 SILENCE_LEVEL = "warning"
@@ -519,7 +519,7 @@ def exchange_row_view() -> dict:
 
 
 def activity_pause_button(checked: bool = False) -> dict:
-    """The Activity Log pause toggle in one of its two states."""
+    """The Trading Gate Activity pause toggle in one of its two states."""
     return {
         "text": ACTIVITY_RESUME_TEXT if checked else ACTIVITY_PAUSE_TEXT,
         "checkable": True,
@@ -540,7 +540,7 @@ def activity_pause_button(checked: bool = False) -> dict:
 
 
 def activity_toggle(checked: bool) -> dict:
-    """What one Activity Log pause toggle does.
+    """What one Trading Gate Activity pause toggle does.
 
     The handler makes one call on the status log and sets one caption, so
     a page that owns its own log knows which call to make.
@@ -680,7 +680,7 @@ class ApiPauseBuffer:
 def render_error_text(delta: int, total: int, last_error: Any) -> str:
     """The line the watchdog writes when new render errors appeared."""
     return (
-        f"⚠ ACTIVITY-LOG WATCHDOG: {delta} new render "
+        f"⚠ TRADING GATE ACTIVITY WATCHDOG: {delta} new render "
         f"error(s) since last check (total {total}). "
         f"Last: {last_error}. "
         f"Output messages may be missing — see "
@@ -693,7 +693,7 @@ def silence_text(
 ) -> str:
     """The line the watchdog writes after ten minutes without a render."""
     return (
-        f"⚠ ACTIVITY-LOG WATCHDOG: no new log "
+        f"⚠ TRADING GATE ACTIVITY WATCHDOG: no new log "
         f"messages for {age:.0f}s while {running} "
         f"bot(s) running. paused={paused}, "
         f"buffered={buffered}, "
@@ -704,7 +704,7 @@ def silence_text(
 def critical_text(age: float) -> str:
     """The line the watchdog writes after thirty minutes without a render."""
     return (
-        f"\U0001f6a8 ACTIVITY-LOG WATCHDOG CRITICAL: no "
+        f"\U0001f6a8 TRADING GATE ACTIVITY WATCHDOG CRITICAL: no "
         f"new log messages for {age:.0f}s. Likely "
         f"silent failure — check acervator.log "
         f"and bot status panels directly."
@@ -712,7 +712,7 @@ def critical_text(age: float) -> str:
 
 
 class WatchdogState:
-    """The three counters the Activity-Log watchdog carries between ticks.
+    """The three counters the Trading Gate Activity watchdog carries between ticks.
 
     ``last_errors`` is the render-error total the previous tick saw. The
     two timestamps throttle the silence and critical lines, so a log that

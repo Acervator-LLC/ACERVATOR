@@ -603,7 +603,9 @@ Now: no Trend Strength Threshold row exists; the Extractor reads only the bullis
 
 This spool displays the trading logic and gate activity.
 
-![The Activity Log pane.](p26-i1.png)
+![The Trading Gate Activity pane.](p26-i1.png)
+
+Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs in both builds, and an empty pane reads Trading Gate Activity... (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`). On the React build, each tab's page keeps every line sent to it while the page loads (`src/gui/main_tabs/status_log_surface.py, in waiting_models`).
 
 #### API Interaction Log
 
@@ -645,6 +647,14 @@ Every press on this page runs the same handler on both builds. The React page se
 | Help > About | Shows the version and a feature list. `src/gui/main_tabs/main_window_surface.py, in about_text` |
 | API load pill | Names the busiest exchange, its calls per minute, its busy share, its answer time and any refused calls. Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute. Reads each call the exchange's worker ran in the last 60 seconds, a call still running included. The busy share is the time those calls held the worker, and the answer time is the slowest answer among them. A venue with no such worker is read from the API log. While the shared reads come less often than each 2.5 seconds, the pill adds "waits" and the seconds from one shared read to the next. `src/exchange/api_load_monitor.py, in APILoadMonitor.sample` |
 | AI state label | Shows AI: OFF, READY or NO PACKAGE, then AUTH or UNAUTH once feedback arrives. Reads the `ai_monitor` settings and `ai.feedback` events. `src/gui/main_window.py, in MainWindow._on_ai_feedback` |
+
+**The words "Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute" in the API load pill row above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour moves along the one gradient every bar takes, from green with no load, through yellow and orange, to red. It reaches red at the share where new phantom sets are refused, which its mouse-over names, and it stays red above that share (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
 
 ### The calls behind the API load pill
 
@@ -711,7 +721,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER and CYCLE TIME repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -720,6 +730,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | LOCKED | Dollar value of all positions: holdings times price times the quote's dollar rate, summed. A dash until cash or positions read above zero. `src/trading/container/aggregation.py, in FleetAggregationMixin._bot_position_usd` |
 | MATURE | Position value above three times cost, summed, once an exchange answers. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_bot_stats` |
 | EXCH | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
+| AMMO TOTAL | BUYERS plus SELLERS as drawn, in whole dollars. Green when more bots sit above their Target than below, red when more sit below, and plain text when the two counts are equal. A dash, in the caption colour, while the fleet reports no reading. `src/gui/main_tabs/header_strip_surface.py, in ammo_column` |
 | BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
@@ -730,7 +741,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | OUTSIDE | Running Scrumming bots whose MOTD + BBEx is unmet, whose price is in Zone Approach, or whose newest read has no phase, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
 | CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Hours, minutes and seconds since the first order of the selected bot's cycle in progress: the bot the bot list highlights and the TA-IVP's Bot selector shows. It counts up each second, as TRADING TIMER does. A dash with no bot selected, while the selected bot holds no fill, from the order that completes its cycle until its next point opens, and with Sim or Paper in front. `src/core/trade_historian.py, in cycle_start_s` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -747,7 +758,7 @@ TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
 ```
 
-The AMMO column holds two figures, each under its caption, and each caption is its word alone. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
+The AMMO column holds three figures, each under its caption: AMMO TOTAL on top, then BUYERS, then SELLERS. No caption carries a colour word. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
 
 `src/trading/target_bands.py, in fleet_ammo`
 
@@ -776,6 +787,33 @@ larger_first = sorted(
 )
 for at in larger_first[: max(left, 0)]:
     shares[at] += 1
+```
+
+AMMO TOTAL shows BUYERS plus SELLERS as drawn, a dash counting as no dollars, so it is the rounded total. It takes its colour from the side that holds more bots, counted in bots and never in dollars: green when more bots sit above their Target, red when more sit below, and the plain text of LOCKED and MATURE when the two counts are equal. It counts the bots that BUYERS and SELLERS sum. So a bot inside its parking band, 0.1% of its Target, counts on its side here, as it does under BUYERS or SELLERS, while its own Ammo cell in the bot list draws grey. With no reading, AMMO TOTAL shows a dash in the caption colour.
+
+`src/gui/main_tabs/header_strip_surface.py, in ammo_column`
+
+```python
+buyers, sellers = sides
+return {
+    AMMO_TOTAL_KEY: (buyers or 0) + (sellers or 0),
+    AMMO_BUYERS_KEY: buyers,
+    AMMO_SELLERS_KEY: sellers,
+    AMMO_MAJORITY_KEY: majority_side(
+        whole_count(held.get("buyer_bots")) or 0,
+        whole_count(held.get("seller_bots")) or 0,
+    ),
+}
+```
+
+`src/gui/main_tabs/header_strip_surface.py, in majority_side`
+
+```python
+if seller_bots > buyer_bots:
+    return RENDER_SELLERS
+if buyer_bots > seller_bots:
+    return RENDER_BUYERS
+return ""
 ```
 
 QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live.
@@ -823,7 +861,7 @@ floors = max(
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -844,7 +882,7 @@ def panel_rows(height: Any) -> list:
     return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
 ```
 
-The AMMO column's two pairs use rows 2 to 5, BUYERS above SELLERS, on the same seven rows as the grey panel's text. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
+The AMMO column's three pairs use rows 1 to 6, AMMO TOTAL above BUYERS above SELLERS, on the same seven rows as the grey panel's text, so each AMMO caption sits level with SCRUMMED, FOLDED or ACCUMULATED. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
 
 `src/gui/main_tabs/header_strip_surface.py, in line_rows`
 
@@ -895,7 +933,7 @@ if fresh.phase == PHASE_TRAVEL:
 return ZoneCount(ZONE_OUTSIDE, "", fresh.phase, read, fresh)
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME counts up each second from the first order of the selected bot's cycle in progress. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -936,6 +974,28 @@ return tuple(
 )
 ```
 
+A cycle in progress is the one or two points after a bot's last completed cycle, and CYCLE TIME counts from the first order of the first of them. Each bot keeps that start beside its cycle count, counted again at each walk and each verified fill. The fleet figures carry each bot's start, and no average of cycle times appears on the header.
+
+`src/core/trade_historian.py, in cycle_start_s`
+
+```python
+points = zigzag_points(fills)
+begun = len(points) % POINTS_PER_CYCLE
+return points[-begun][0] if begun else None
+```
+
+CYCLE TIME reads one bot: the one the TA-IVP's Bot selector shows and every bot list highlights. The window draws it each second and at each change of selection, and the strip's page, `header_strip.js`, asks for the same figure each second. After a bot is created, each venue's bot list takes its row and highlights it, so the bot list, the TA-IVP and CYCLE TIME name one bot.
+
+`src/gui/main_window.py, in MainWindow._draw_cycle_clock`
+
+```python
+link = getattr(self, "_bot_list_link", None)
+text = header_strip_surface.cycle_clock_text(
+    getattr(self, "_strip_stats", None), "" if link is None else link.bot_id
+)
+line.set_value(text)
+```
+
 The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
 
 `src/core/trade_historian.py, in HistoryAnalysis.summary`
@@ -962,7 +1022,11 @@ Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197, at 14
 
 Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 and at the narrowest window, with every figure at its widest: no caption, dot or rule in the money strip asks more room than it holds. In DejaVu Sans at 1484 pixels, each of SPENDABLE, P/L, LOCKED and MATURE shrinks its widest figure, $999,999.99 or $-999,999.99, to fit its 90 pixels, as the fit rule draws it, and no figure is cut.
 
-With Paper or Sim in front, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+Read again with AMMO TOTAL, in both builds at 1536 by 937 at 125 percent, at 1440 by 900, which the header holds at 1452 pixels wide, and at 1452 pixels wide, the narrowest window, over twelve fleets with Live in front and two with Paper and Sim in front, with the privacy mask off and on. Each AMMO caption's top sits level with SCRUMMED, FOLDED or ACCUMULATED, 0 pixels apart, where BUYERS and SELLERS sat one row, 20.5 to 21 pixels, below them before. AMMO TOTAL equals BUYERS plus SELLERS as drawn on every fleet, and draws green, red or plain text by the side that holds more bots. No other caption or figure of either panel moves, and the narrowest window stays 1452 pixels. The AMMO TOTAL caption needs 67 pixels in Qt and 64 on the page in Segoe UI, 77 in DejaVu Sans Bold and 80 in DejaVu Serif Bold, in a column 90 pixels wide.
+
+With Paper or Sim in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+
+Read again with CYCLE TIME counting, in both builds, over nine fleets: a bot one point into its cycle, one two points in, one whose cycle has just completed, no bot selected, a bot with no fill, a change of selection, fills that complete a cycle and open the next, and Sim and Paper in front. Each of the 232 figures drawn reads the whole seconds from the selected bot's start to the moment it is drawn, and each start is the first order of that bot's cycle in progress. Two readings three ticks apart read 3 seconds apart. A change of selection moves the figure at once, and the other cases draw a dash. The bot list, the TA-IVP and CYCLE TIME name one bot after each press, each arrow or dropdown move and the creation of a bot, and the strip's page reads the window's figure at each move. No venue call and no bot figure differs from the build before, and the header row's slots read the same in DejaVu Sans at 1600 by 700 and 900 by 700.
 
 ### The asset class group
 
@@ -1141,7 +1205,7 @@ else:
     )
 ```
 
-Now: while a batch is on its way, a second +Fleet or +Bot press writes one Activity Log line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
+Now: while a batch is on its way, a second +Fleet or +Bot press writes one Trading Gate Activity line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
 
 Now: each bot takes every setting of the Preset but its two hedging settings, the menu's venue, Base Currency, asset, Target Balance and Hedging box, and the tab's sector. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
 
@@ -1378,7 +1442,7 @@ START_ENDED_FORMAT = (
 
 A bot waits when Settings holds no API keys for its exchange. The check reads the same stored fields that a Start reads (`src/exchange/api_access.py, in api_access_required`). A bot whose exchange has keys starts as before.
 
-A waiting bot stays Idle. A press of its own Start or Restart writes one Activity Log line and opens no window. Start All, Restart All and the launch auto-start pass the bot at once. The progress window lists it as held: API Access Required, and the next bot starts.
+A waiting bot stays Idle. A press of its own Start or Restart writes one Trading Gate Activity line and opens no window. Start All, Restart All and the launch auto-start pass the bot at once. The progress window lists it as held: API Access Required, and the next bot starts.
 
 Each exchange that a saved bot names gets its own sub-tab, so a waiting bot is always on a screen. The API ACCESS REQUIRED line on that sub-tab counts the bots that wait. An imported fleet brings no keys, so each of its exchanges that Settings does not already hold shows this line until its keys are saved.
 
@@ -1393,7 +1457,7 @@ def api_access_required(settings: Any, exchange_id: Any, sector: Any = "") -> bo
 
 Saving an exchange's keys offers to start the bots that waited on it. The Settings window notes the waiting bots when it opens. When it closes after a save that gives their exchange keys, a box asks "Start the waiting bots?" (`src/gui/main_window.py, in MainWindow._offer_released_starts`). The box names each bot on that exchange that waited with API Access Required. It names no bot on another exchange, and no running or paused bot. A save that leaves no bot waiting shows no box.
 
-The box has two buttons. Start runs the named bots through the Start All sequence, one at a time, with its progress window. Not now starts none, and the bots stay Idle until Start or Start All. Each answer writes one Activity Log line. With either answer the API ACCESS REQUIRED line is gone, because the exchange now has keys.
+The box has two buttons. Start runs the named bots through the Start All sequence, one at a time, with its progress window. Not now starts none, and the bots stay Idle until Start or Start All. Each answer writes one Trading Gate Activity line. With either answer the API ACCESS REQUIRED line is gone, because the exchange now has keys.
 
 ```python
 def released_bots(
@@ -1421,19 +1485,19 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | Bar | Where it opens | What follows it |
 | --- | --- | --- |
 | Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 949 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
-| Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
+| Bar above the Trading Gate Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
 | Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 
 ### The two log panes
 
 | Control | What it does and what it reads |
 | --- | --- |
-| Activity Log | Timestamped bot lines, gate lights and system messages. It keeps 5,000 lines. `src/gui/widgets/status_log.py, in StatusLog` |
+| Trading Gate Activity | Timestamped bot lines, gate lights and system messages. It keeps 5,000 lines. `src/gui/widgets/status_log.py, in StatusLog` |
 | Pause Console | Holds new lines until Resume Console. The buffer holds 2,000, and a full buffer drops the newest. `src/gui/widgets/status_log.py, in StatusLog.log` |
 | API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
-Now: a bot past its interval whose vote cannot read writes one Activity Log line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+Now: a bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
 
@@ -1468,7 +1532,7 @@ if self.error:
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
 
-Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Activity Log line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
+Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Trading Gate Activity line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
 
 `src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`
 
@@ -1503,6 +1567,47 @@ Now: inside the zone, the words add what the read did, in short words: waiting, 
 PHASE_MOTD: str = "MOTD + BBEx"
 PHASE_APPROACH: str = "Zone Approach"
 PHASE_TRAVEL: str = "Zone Travel"
+```
+
+**The words "larger than the header's other text at 10 pixels" in the Title row, "Its words draw at 10 pixels" in the Bot selector row, and "Where the part is too narrow, the bar and its figure move under the words" in the Timing row above are overtaken.** They are not edited and not removed.
+
+Now: the header's three parts each fill a third of its width. Every header text draws in the colour of the Bot selector's arrows. All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit. The title keeps 12 pixels. A selector entry still too wide at 9 pixels wraps onto a second line (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+
+```python
+def header_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+**The words "gives each phase its own bar" and "A figure of three digits draws one pixel smaller" above, and the Colour column of the phase table, are overtaken.** They are not edited and not removed.
+
+Now: the Timing row shows the phase's name, one bar and the percent, on one line. The bar is the bar of the phase the name gives, and it takes the width its third leaves. It fills exactly the percent the figure prints, so 13% fills 13% of the bar. A phase not yet reached reads at most 99%, and its bar stops there. The bar's colour is the gradient's at that percent, red at 0% and green at 100%. What the read did, such as held by Minimum Opposing Trade Distance, moves to the mouse-over (`src/gui/main_tabs/indicator_panel_surface.py, in timing_share`).
+
+```python
+def timing_share(bar: dict) -> Optional[float]:
+    if bar.get("reached") is True:
+        return gradient.FULL_SHARE
+    read = gradient.bar_reading(gradient.TIMING_BAR, bar.get("share"))
+    if not read.readable:
+        return None
+    percent = min(TIMING_UNREACHED_CEILING, gradient.whole(read.share * PERCENT_SCALE))
+    return percent / PERCENT_SCALE
+```
+
+Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar and the Conf cell's block bar fill the confidence and read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+number = as_finite_float(value)
+low = as_finite_float(lowest)
+high = as_finite_float(highest)
+if number is None or low is None or high is None or high == low:
+    return BarReading(
+        EMPTY_SHARE, rgb_of(UNREADABLE_COLOR), UNREADABLE_COLOR, False
+    )
+share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
+rgb = gradient_rgb(color_position(bar, share, direction))
+return BarReading(share, rgb, color_of(rgb), True)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
@@ -1739,27 +1844,30 @@ These sit on the Settings tab beside the wizard's rows.
 | Status | Read-only at open: realised profit and loss, trades, open orders, price, uptime and last error. `src/gui/live_settings/status_tab.py, in StatusTabMixin._create_status_tab` |
 | Fold Tranches | The queued buy-backs and their counters. Fire buys one tranche with its own sale dollars, skipping the vote and Target Delta gates. While the hard breaker holds it refuses and leaves the tranche as it is, so press it again after the reset. On a paused bot it still buys, and its Stack rungs do not open. Each Clear button asks first and places no order. `src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`. On a price past its age limit Fire refuses and leaves the tranche as it is, so press it again once a fresh price is in. `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
 | Fold Tranches: Projected Accumulation | The tokens a tranche's buy-back gains at the Minimum Opposing Trade Distance after the buy fee, held to Max Growth Per Cycle. It stands where Original cost stood. A row with no figure shows a dash, and its mouse-over says why. `src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation` |
+| Fold Tranches: Surplus, Re-zero $, Cap room | Surplus is what the tranche keeps after it re-zeroes its units at Re-zero $, buy fee included. Re-zero $ is the tranche's buy-back price at the distance the bot re-zeros at, which is the plain Minimum Opposing Trade Distance. A tranche whose dollars cannot buy its units back there shows the lower price where they can. Cap room is the room Max Growth Per Cycle leaves this cycle. Projected Accumulation is the smaller of Surplus and Cap room, divided by Re-zero $ times one plus the buy fee. Each figure works from the value the row shows, so the sum checks by hand. `src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection` |
+| Fold Tranches: Wire Credits column | The credits loaded into that tranche. `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_cell` |
+| Fold Tranches: Wire Credits field | The Fold-Tranche Cycle Health box shows the credits parked in the bot's Wire Credit bucket over the credits loaded into its open Fold Tranches. The parked figure is the Pending wire credits figure on the Bot Swarm tab, and the loaded figure is the sum of the Wire Credits column. `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_credit_split` |
 | Fold Tranches: Order, Filter | Order sets the row order, and Filter hides rows that do not match. `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Fold Tranches: Arbiter button | Flips one label on an Extractor tranche and moves no money. `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_arbiter_toggle_clicked` |
 | Stack Tranches | The rising sell levels and their counters. Clear keeps a tranche that holds a resting order, and Clear Lifetime Counters asks first. `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches` |
 | Stack Tranches: Projected Accumulation | The tokens a level's sale gains when its dollars buy back at its price less the Minimum Opposing Trade Distance, after both fees, held to Max Growth Per Cycle. It follows Age. A cancelled level and a Shadow Tranche show a dash, and the mouse-over says why. `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_projected_accumulation` |
+| Stack Tranches: Surplus, Re-zero $, Cap room, Wire Credits | Each Stack Tranche line shows these four fields beside Projected Accumulation, worked out the same way as on a Fold Tranche row. Re-zero $ is the Stack Tranche's sale price less the distance the bot re-zeros at. `src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_row_cells` |
 | Stack Tranches: Shadow Tranches | A summary row and one detail row for each Shadow Tranche the bot holds. `src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows` |
+| Fold Tranches, Stack Tranches: layout | Every field of a tranche row sits centred in a column as wide as its widest text. On both builds the window opens wide enough to show a whole tranche row, up to the width of the screen. `src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px` |
 | Bot Swarm | Read-only: wires, lifetime totals, pending credits and recent transfers. Wires change on the main Swarm tab. `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 
-Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from a sale the size of the scrumming interval; No names why it carries nothing: its share is under the $0.01 floor, its target trades another wallet, or no bot with that id is in the fleet (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
+Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from the Profit of a sale the size of the scrumming interval, and the dollars it carries now until they reach a whole cent; No names why it carries nothing: its target trades another wallet, no bot with that id is in the fleet, or such a sale leaves no Profit (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 
 `src/gui/main_tabs/bot_swarm_tab_surface.py` — `carry_text`
 
 ```python
 if carry.idle_reason is None:
-    return CARRIES_FORMAT.format(share=carry.share_usd, surplus=carry.surplus_usd)
-if carry.idle_reason == IDLE_UNDER_FLOOR:
-    return UNDER_FLOOR_FORMAT.format(
-        share=carry.share_usd, surplus=carry.surplus_usd, floor=MIN_WIRE_USD
+    return CARRIES_FORMAT.format(
+        share=carry.share_usd, profit=carry.profit_usd, carried=carry.carried_usd
     )
 return IDLE_FORMAT.format(reason=carry.idle_reason)
 ```
