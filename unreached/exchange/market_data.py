@@ -8,7 +8,7 @@ Falls back gracefully if unavailable.
 
 from __future__ import annotations
 
-from ..core.safe_url import safe_urlopen
+from src.core.safe_url import safe_urlopen
 import logging
 import time
 
@@ -27,7 +27,7 @@ def _load_coingecko_ids() -> None:
     if _COINGECKO_IDS:
         return
     try:
-        from .crypto_assets import ASSETS
+        from src.exchange.crypto_assets import ASSETS
 
         for sym, asset in ASSETS.items():
             if asset.coingecko_id:

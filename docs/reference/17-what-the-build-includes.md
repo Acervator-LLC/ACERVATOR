@@ -171,6 +171,32 @@ Market Inspector imports its chime. `src.gui.alerts_tab` now leaves the build.
 The window never builds the Alerts screen, and the one path to that module is a
 loader that no screen asks for.
 
+**Read on the current tree.** The source folder holds **448** modules, **446**
+of them reached and **2** not. Of the modules the lists above name, 21 sit
+under `unreached/`, each with a row in `unreached/README.md`; the manual
+builder's chart module is `tools/design_system.py`; and `src.core.mini_display`,
+`src.gui.analytics_tab`, `src.stocks.stock_accumulation_bot` and
+`src.trading.mr_inspector` no longer exist. A command outside the window runs
+each of the two left:
+
+| module | what runs it |
+| --- | --- |
+| `src.core.usb_auth` | `deploy/kiosk/systemd/acervator-preflight.sh` |
+| `src.trading.logo_library` | `python -m src.trading.logo_library`, typed by hand |
+
+`tools/spec_common.py` — `report_unreachable`, the build log on this tree
+
+```
+  [spec] 2 of 448 src modules unreached, left out:
+  [spec]   src.core.usb_auth
+  [spec]   src.trading.logo_library
+  [spec] 7 of 448 src modules reached only through a screen the window never builds, left out:
+  ...
+```
+
+Each module's callers and callees are drawn in
+[the program structure maps](../manual/18-program-structure.md).
+
 ## What the reading cannot see
 
 The reading is taken from the text of the files, not from a running program. It

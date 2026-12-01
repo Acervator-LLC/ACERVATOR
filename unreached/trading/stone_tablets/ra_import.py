@@ -20,7 +20,7 @@ from typing import Optional, Sequence
 
 from src.simulator.portfolios import PERIODS, SYMBOLS, is_crypto
 
-from .ra_fetcher import (
+from src.trading.stone_tablets.ra_fetcher import (
     RA_STONE_TABLETS_DIR,
     RA_TIMEFRAME,
     CoinbasePublicCandles,
@@ -31,7 +31,7 @@ from .ra_fetcher import (
     YearBuild,
     read_gaps,
 )
-from .storage import TabletEntry, read_manifest
+from src.trading.stone_tablets.storage import TabletEntry, read_manifest
 
 logger = logging.getLogger("acervator.stone_tablets.ra_import")
 

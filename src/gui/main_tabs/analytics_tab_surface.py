@@ -8,8 +8,7 @@ The card values, the table cells and the chart geometry are built from
 the numbers an analytics source hands over. Nine colours come from
 ``src.gui.design_system``, which holds the only copy of each. Every
 other colour, layout number, column heading and number format is
-written out here rather than read from ``src.gui.analytics_tab``, and
-nothing compares the two copies.
+written out here.
 
 ``AnalyticsTabModel`` holds the source the tab was built with.
 ``refresh`` reads the four number sets the tab shows and returns them,

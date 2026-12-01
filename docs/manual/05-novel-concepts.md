@@ -1997,7 +1997,7 @@ accepts one and every caller leaves it unset, so each bot resolves the
 process-wide registry instead.
 
 ```
-src/gui/live_bot_window.py, in _run_bot                    builds a bot, passes no registry
+unreached/gui/live_bot_window.py, in _run_bot              builds a bot, passes no registry
 src/gui/main_window.py, in _create_bot                     builds a bot, passes no registry
 src/trading/container/restore.py, in restore_bots_from_state  builds a bot, passes no registry
 src/trading/scrumming_bot.py, in ScrummingBot.__init__     capital_registry defaults to None
@@ -2009,7 +2009,7 @@ has no caller. A sale is therefore admitted against the process-wide table
 rather than an injected one.
 
 The first anchor in the block above named a line that had moved. The bot it
-means is built in `src/gui/live_bot_window.py`, in `_run_bot`, and that is the
+means is built in `unreached/gui/live_bot_window.py`, in `_run_bot`, and that is the
 anchor the block now carries.
 
 **The issue #367 clause above is overtaken.** It is not edited and not removed.
@@ -3296,7 +3296,7 @@ tracks anything now. Both screens are in the tree:
 `src/gui/paper/paper_trading_tab.py` and
 `src/gui/paper/paper_react_trading_tab.py` draw Paper, and
 `src/gui/main_tabs/simulator_tab_surface.py` with
-`src/gui/react_simulator_tab.py` draw the Simulator.
+`src/gui/simulator/sim_react_trading_tab.py` draw the Simulator.
 
 Today the workflow runs Market Inspector, then Simulator, then Paper, then Live.
 Every stage has a screen.

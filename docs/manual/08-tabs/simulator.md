@@ -235,9 +235,9 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 
 One file holds one exchange, one symbol and one year, and a manifest beside the files lists them. Each row holds a fill's id, time, side, amount, price, cost, fee and fee currency (`src/exchange/ytd_trade_store.py, in YtdTrade`).
 
-A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`src/exchange/ytd_csv_import.py, in _store_year`, `src/exchange/ytd_csv_import.py, in _edge_gaps`).
+A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`unreached/exchange/ytd_csv_import.py, in _store_year`, `unreached/exchange/ytd_csv_import.py, in _edge_gaps`).
 
-The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`src/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`src/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
+The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`unreached/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`unreached/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
 
 ## How to use the Bot Wizard on this tab
 

@@ -251,22 +251,6 @@ DEPS="$(acervator_deps "$PYTHON" "${SOURCE_DIR}/tools/deps.py" os)" || \
 # shellcheck disable=SC2086
 acervator_run "$PIP" install $DEPS --quiet
 
-# The mini-panel libraries are a separate step because failure is
-# tolerated here: a Pi with no panel is a supported machine, and
-# src/core/mini_display.py imports each of them inside a try block that
-# returns False. They are the `display` extra, without the core set.
-info "Installing mini display libraries (optional, safe to skip if no displays)..."
-DISPLAY_DEPS="$(acervator_deps "$PYTHON" "${SOURCE_DIR}/tools/deps.py" display --extras-only)" || \
-    DISPLAY_DEPS=""
-if [[ -n "$DISPLAY_DEPS" ]]; then
-    # shellcheck disable=SC2086
-    acervator_run "$PIP" install $DISPLAY_DEPS --quiet 2>/dev/null || true
-fi
-# st7789 and waveshare_epd stay out of pyproject.toml on purpose: they
-# are hardware-specific and this script never installed them either.
-# pip install st7789         (for ST7789 TFT)
-# pip install waveshare_epd  (for e-Paper - see waveshare wiki)
-
 ok "Python dependencies installed"
 
 # Enable I2C on Raspberry Pi (required for OLED and character LCD detection)
