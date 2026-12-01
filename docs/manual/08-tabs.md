@@ -191,6 +191,8 @@ from the newest verified fill.
 The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
 bots counted by the phase of their newest read and the order it sends. The CYCLES segment holds Cycles Today, Total Cycles
 and Cycle Time, counted on each bot's zig-zag of orders, three points to a cycle.
+Cycle Time counts up each second from the first order of the selected bot's cycle
+in progress.
 Each has one privacy dot that masks its three figures.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
@@ -624,7 +626,7 @@ new_count = len(new_bots)
 ```
 
 Two of the three proposal forms reach the screen. Exchange comparison arbitrage
-has a module, `src/trading/arbitrage.py`, and no importer under `src/`; the tab
+has a module, `unreached/trading/arbitrage.py`, and no importer under `src/`; the tab
 draws no arbitrage panel.
 
 In development.
@@ -681,6 +683,14 @@ place of the count, and the card stays hidden for the session.
 The footer names the auto-refresh period and the adopt route. The status bar
 under it carries the API load pill, drawn green below half load, amber above
 it, and red past the monitor's safety percentage, then the `AI:` state label.
+
+**The words "drawn green below half load, amber above it, and red past the monitor's safety percentage" above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour moves along the one gradient every bar takes, from green with no load to red at the monitor's safety percentage, and it stays red above that percentage (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
 
 React draws this screen. Both halves are one web page inside a single view,
 and the build decides which class the tab builder makes.
@@ -1369,7 +1379,7 @@ rather than typed.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `splash_screen.py` | no | - | yes | no | no | - | no | shelved |
 | `src/gui/alerts_tab.py` | `alerts_tab.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/analytics_tab.py` | `analytics_tab.js` | yes | yes | yes | no | yes | no | shelved |
+| `analytics_tab.py` | `analytics_tab.js` | yes | yes | yes | no | yes | no | shelved |
 | `src/gui/audio_suite.py` | `audio_suite.js` | yes | yes | yes | no | yes | no | shelved |
 | `src/gui/bot_live_settings.py` | `bot_live_settings.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `bot_swarm_list` | removed | - | - | - | - | - | - | deleted |
@@ -1381,11 +1391,11 @@ rather than typed.
 | `src/gui/history_qt_table.py` | no | - | no | no | no | - | no | React side |
 | `src/gui/history_tab.py` | `history_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/indicator_panel.py` | `indicator_panel.js` | yes | yes | yes | yes | yes | shell | in scope |
-| `src/gui/init_wizard.py` | `init_wizard.js` | yes | yes | yes | no | yes | no | shelved |
+| `unreached/gui/init_wizard.py` | `init_wizard.js` | yes | yes | yes | no | yes | no | shelved |
 | `src/gui/instance_consent_dialog.py` | `instance_consent_dialog.js` | yes | no | yes | no | yes | no | shelved |
-| `src/gui/journal_tab.py` | `journal_tab.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/launcher.py` | `launcher.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/live_bot_window.py` | no | - | yes | no | no | - | no | shelved |
+| `unreached/gui/journal_tab.py` | `journal_tab.js` | yes | yes | yes | no | yes | no | shelved |
+| `unreached/gui/launcher.py` | `launcher.js` | yes | yes | yes | no | yes | no | shelved |
+| `unreached/gui/live_bot_window.py` | no | - | yes | no | no | - | no | shelved |
 | `src/gui/live_settings/bot_swarm_tab.py` | `bot_swarm_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/live_settings/fold_chrome.py` | `fold_chrome.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/live_settings/fold_tokens.py` | `fold_tokens.js` | yes | yes | yes | no | yes | no | not a screen |
@@ -1413,7 +1423,7 @@ rather than typed.
 | `src/gui/qt_safe_events.py` | no | - | yes | no | no | - | no | not a screen |
 | `src/gui/react_history_panel.py` | no | - | yes | no | no | - | no | React side |
 | `src/gui/react_history_tab.py` | no | - | no | no | no | - | no | React side |
-| `src/gui/react_simulator_tab.py` | no | - | no | no | no | - | no | React side |
+| `unreached/gui/react_simulator_tab.py` | no | - | no | no | no | - | no | React side |
 | `src/gui/react_system_status_tab.py` | no | - | no | no | no | - | no | React side |
 | `src/gui/settings_dialog.py` | `settings_dialog.js` | yes | yes | yes | - | yes | yes | in scope |
 | `src/gui/simulator_tab.py` | `simulator_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
@@ -1423,9 +1433,9 @@ rather than typed.
 | `sim_stat_strip` | `sim_stat_strip.js` | yes | yes | yes | no | no | yes | shelved |
 | `SimulatorTab` | `simulator_tab.js` | yes | yes | yes | yes | yes | yes | shelved |
 | `src/gui/start_all_progress_dialog.py` | `start_all_progress.js` | yes | yes | yes | - | yes | yes | in scope |
-| `src/gui/stock_main_window.py` | no | - | yes | no | no | - | no | shelved |
+| `unreached/gui/stock_main_window.py` | no | - | yes | no | no | - | no | shelved |
 | `src/gui/tradingview_chart.py` | `tradingview_chart.js` | yes | yes | yes | no | yes | no | shelved |
-| `src/gui/usb_auth_widget.py` | `usb_auth_widget.js` | yes | yes | yes | no | yes | no | shelved |
+| `unreached/gui/usb_auth_widget.py` | `usb_auth_widget.js` | yes | yes | yes | no | yes | no | shelved |
 | `src/gui/visualizer/bot_node.py` | `bot_node.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/visualizer/quick_routing.py` | `quick_routing.js` | yes | yes | yes | yes | yes | yes | in scope |
 | `src/gui/visualizer/themes.py` | `visualizer_themes.js` | - | yes | yes | yes | yes | yes | in scope |
@@ -1445,6 +1455,10 @@ rather than typed.
 | `src/gui/widgets/status_log.py` | `status_log.js` | yes | yes | yes | yes | yes | shell | in scope |
 | `src/gui/widgets/trade_charts_tab.py` | `trade_charts_tab.js` | yes | yes | yes | yes | yes | yes | in scope |
 The Simulator rebuild removed the files above; they are not in the tree.
+
+The Qt file of the `analytics_tab.py` row is deleted, and the row keeps its bare
+name so the totals below still count it. Seven rows name a Qt file under
+`unreached/gui/`, and no module imports any of the seven.
 
 The Capital Registry row names a file the tree no longer holds. The registry it
 drew was built nowhere, so the table could draw no row. Four modules went
@@ -2098,7 +2112,6 @@ than a screen, and it stays where it is.
 | Qt module | Why it is out of scope |
 | --------- | ---------------------- |
 | `alerts_tab.py` | Not reachable from a live tab |
-| `analytics_tab.py` | Not reachable from a live tab |
 | `audio_suite.py` | Not reachable from a live tab |
 | `init_wizard.py` | Not reachable from a live tab |
 | `journal_tab.py` | Not reachable from a live tab |

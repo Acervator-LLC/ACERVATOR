@@ -184,6 +184,12 @@ if _HAS_QT:
                 face.setPixelSize(self._text_font_px)
             return face
 
+        def set_text_px(self, text_font_px: int) -> None:
+            """Draw the face at ``text_font_px`` from now on, and lay it out again."""
+            self._text_font_px = int(text_font_px)
+            self.updateGeometry()
+            self.update()
+
         def _reflow(self, _text: str = "") -> None:
             """Ask the layout for the height the new text needs."""
             self.updateGeometry()

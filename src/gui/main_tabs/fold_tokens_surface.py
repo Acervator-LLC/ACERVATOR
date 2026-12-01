@@ -41,6 +41,7 @@ from .fold_tranches_tab_surface import (
     ARBITER_TOOLTIP_FORMAT,
     CLOSE_RATIO_TOOLTIP,
     COLUMN_TOOLTIPS,
+    COLUMNS,
     SCRUM_SELLS_TOOLTIP,
     SOURCE_TOOLTIPS,
 )
@@ -65,8 +66,8 @@ TRANCHE_ROW_BORDER_PX = 2
 TRANCHE_ROW_HEIGHT_PX = 30
 TRANCHE_FIRE_BTN_INSET_PX = 8
 
-ARBITER_COLUMN_INDEX = 10
 ARBITER_COLUMN_HEADER = "Arbiter"
+ARBITER_COLUMN_INDEX = COLUMNS.index(ARBITER_COLUMN_HEADER)
 
 # Six places print an em dash, for six unrelated reasons. Each keeps
 # its own name so a change to one cannot move the other five.
@@ -515,7 +516,7 @@ def format_tranche_age(seconds: Any) -> str:
 
 
 def extractor_tranche_cells(row: dict, now_ts: float) -> list:
-    """The ten cell strings for one Extractor Tranche row.
+    """The cell strings for one Extractor Tranche row, one per ``COLUMNS`` entry before the Arbiter column.
 
     Every column that would mix denominations prints an em dash: the
     price columns carry the parent asset's price per unit, and an
@@ -548,18 +549,17 @@ def extractor_tranche_cells(row: dict, now_ts: float) -> list:
     )
     state = str(row.get("state", "") or CELL_NOT_APPLICABLE)
     pair = str(row.get("pair", "") or EXTRACTOR_UNKNOWN_PAIR)
-    return [
-        EXTRACTOR_ROW_INDEX_TEXT,
-        age,
-        units_text,
-        usd_text,
-        CELL_NOT_APPLICABLE,
-        CELL_NOT_APPLICABLE,
-        CELL_NOT_APPLICABLE,
-        state,
-        EXTRACTOR_SOURCE_FORMAT.format(pair=pair),
-        CELL_NOT_APPLICABLE,
-    ]
+    cells = [CELL_NOT_APPLICABLE] * ARBITER_COLUMN_INDEX
+    for header, text in (
+        ("#", EXTRACTOR_ROW_INDEX_TEXT),
+        ("Age", age),
+        ("Units", units_text),
+        ("USD parked", usd_text),
+        ("Status", state),
+        ("Source", EXTRACTOR_SOURCE_FORMAT.format(pair=pair)),
+    ):
+        cells[COLUMNS.index(header)] = text
+    return cells
 
 
 def extractor_tranche_tooltip(row: dict) -> str:

@@ -3,66 +3,37 @@
 `main` writes `STAMP_PATH` with the HEAD sha only on a green run of a clean
 tree, and `clear_stamp` removes it otherwise. `SIDECAR_PATH` carries a version
 and a test count but names no commit, which is what `head_sha` supplies.
-`commit_stamp` and `tree_is_dirty` are the git calls `src/_version.py` reaches
-for; neither reads a tag, a branch or the history above HEAD.
+`head_sha` and `tree_is_dirty` read git through `src._version.git_output`;
+neither reads a tag, a branch or the history above HEAD.
 
     python -m tools.gate
 """
 
 # ruff: noqa: S603
-# `_GIT` is a variable, and every argv here carries one.
+# `sys.executable` is a variable, and the argv in `main` carries it.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src._version import git_output
+from src._version import tree_is_dirty as _tree_is_dirty
+
 REPO = Path(__file__).resolve().parent.parent
 STAMP_PATH = REPO / ".gate_stamp.json"
 SIDECAR_PATH = REPO / ".release_ready.json"
 
-_GIT = shutil.which("git")
-
-
-def _git(*args: str) -> str:
-    """Run git in `REPO` and return stripped stdout, or '' on failure.
-
-    Returns '' when `_GIT` is None, which every caller treats as unknown.
-    """
-    if _GIT is None:
-        return ""
-    try:
-        out = subprocess.run(
-            [_GIT, *args],
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return ""
-    return out.stdout.strip() if out.returncode == 0 else ""
-
 
 def head_sha() -> str:
-    return _git("rev-parse", "HEAD")
+    return git_output(REPO, "rev-parse", "HEAD")
 
 
 def tree_is_dirty(root: str | Path | None = None) -> bool:
-    """True when tracked content differs from HEAD, in `root` or in `REPO`.
-
-    Untracked files do not count: `_git` is called with `--untracked-files=no`.
-    """
-    where = [] if root is None else ["-C", str(root)]
-    return bool(_git(*where, "status", "--porcelain", "--untracked-files=no"))
-
-
-def commit_stamp(root: str | Path) -> str:
-    """Return HEAD's committer time in seconds since 1970 and its full id at `root`, or ''."""
-    return _git("-C", str(root), "log", "-1", "--format=%ct %H")
+    """True when tracked content differs from HEAD, in `root` or in `REPO`."""
+    return _tree_is_dirty(REPO if root is None else root)
 
 
 def clear_stamp(reason: str) -> None:

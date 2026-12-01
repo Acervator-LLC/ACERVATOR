@@ -18,7 +18,7 @@ import matplotlib.pyplot as plt
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Rectangle
 
-from .core.contrast import (
+from src.core.contrast import (
     _hex_to_rgb,
     _relative_luminance,
     contrast_ratio,

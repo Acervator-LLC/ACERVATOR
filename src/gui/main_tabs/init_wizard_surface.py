@@ -30,7 +30,7 @@ fields are held as text for the length of one call.
 ``src.core.desktop_bridge`` registers ``view_model`` as the handler for
 the ``init_wizard.state`` method, which is how the Electron renderer
 reaches it. Every value below is written out here rather than read from
-``src.gui.init_wizard`` or from ``src.gui.design_system``, and nothing
+``unreached.gui.init_wizard`` or from ``src.gui.design_system``, and nothing
 compares the two copies. The venue list and the passphrase set are not
 written out and so cannot drift: ``exchange_ids`` reads
 ``asset_class_surface`` and ``passphrase_exchange_ids`` reads

@@ -295,6 +295,15 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#34, the Status Tab's living issue.** Row 23 is built:
+  `python -m tools.butterfly_charts` draws one butterfly chart per module and
+  per script under [docs/manual/18-program-structure.md](docs/manual/18-program-structure.md),
+  from pydeps for the Python and a name reading for the scripts. Rows 25 to 41
+  hold what that audit found and row 23 did not carry: 14 cycle groups, the
+  trading folder's imports of the GUI folder, and the GUI imports of
+  `src/core/desktop_bridge.py`, which only an archetype unit may move. Row 22
+  is next, then row 24 (`gh issue view 34`, the Status column).
+
 - **#117, the Simulator Tab's living issue.** Row 43 is built: comment
   7269346154 measures each decision a Back Test walk takes against the code
   Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
@@ -489,6 +498,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Order Book Stack Tranche grows by one more open order at its price, joined to
   it under `joined_orders`, and every reader of its order reads that one too
   (`src/trading/stack_math.py, in order_records`).
+  Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
+  Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,
+  and the shown figures check by hand
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection`).
+  Re-zero $ reads the distance the bot re-zeros at
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rezero_distance_pct`). The
+  Fold-Tranche Cycle Health box shows Wire Credits stored over distributed, and
+  every screen that shows the parked credit reads one function
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in parked_wire_usd`). Every
+  field sits centred, and both builds open the window wide enough for a whole
+  tranche row
+  (`src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and
@@ -565,8 +586,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   The React selector draws no browser arrow, as the Qt one draws none, and the
   React Sim pane stops at 347 pixels, where its flip button and the title fit.
   Row 20 is built: the Timing row names the phase in the strategy's terms, MOTD
-  + BBEx, Zone Approach or Zone Travel, each with its own bar and a percent
-  figure, read from the bot's last read, its standing tranche and its distance
+  + BBEx, Zone Approach or Zone Travel, with that phase's one bar and its
+  percent, read from the bot's last read, its standing tranche and its distance
   settings (`src/trading/zone_phase.py, in bot_zone_phase`). Row 65 is built:
   +Fleet carries a Hedging box under Target Balance, checked at each open, and
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
@@ -578,7 +599,23 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   failed fetch, a short answer and a market under 30 intervals each write their
   own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
   waits out the pool's cool-off before its next ask
-  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`).
+  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`). Row 68 is built:
+  each voter, Net, Comp and Conf figure draws in its own bar's colour
+  (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_colors`).
+  Row 69 is built: the header's title, Timing row and Bot selector each fill a
+  third, every header text draws in the selector arrows' colour at one size, 10
+  pixels or 9 where the widest entry needs it, and the title keeps 12. The
+  Timing row shows the phase's name, one bar across the width its third leaves,
+  and the percent the bar fills
+  (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+- **#23, the second build variant. Row 63 is built:** every bar the platform
+  draws fills its value's share of its range and takes its colour from one red,
+  orange, yellow and green gradient, through one function and one list
+  (`src/gui/bar_gradient.py, in bar_reading`, `in BARS`). A bar whose value
+  carries a direction reads the signed share, so a strong bearish vote is red
+  and no vote is yellow. The Timing bar fills, colours and prints one whole
+  percent, and the status bar's API figure reaches red at the share where new
+  phantom sets are refused.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -719,7 +756,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   plus SELLERS and draws green or red by the side that holds more bots, and
   plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
   ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
-  SELLERS do.
+  SELLERS do. Row 24 is built: CYCLE TIME counts up each second from the first
+  order of the selected bot's cycle in progress, the one or two zig-zag points
+  after its last completed cycle (`src/core/trade_historian.py, in
+  cycle_start_s`), and no average of cycle times appears on the header. The
+  window reads the bot the TA-IVP holds and every bot list highlights, and
+  after a bot is created each venue's bot list takes its row and highlights
+  it (`src/gui/main_window.py, in MainWindow._seed_panel_for`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

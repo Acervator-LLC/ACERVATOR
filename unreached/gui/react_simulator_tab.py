@@ -14,9 +14,9 @@ import json
 import logging
 from typing import Optional
 
-from ..simulator.tablet_source import TabletSource
-from .main_tabs import simulator_tab_surface as surface
-from .react_history_panel import page_html
+from src.simulator.tablet_source import TabletSource
+from src.gui.main_tabs import simulator_tab_surface as surface
+from src.gui.react_history_panel import page_html
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage

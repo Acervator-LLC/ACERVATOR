@@ -144,6 +144,14 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 
 Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
 
+**The words "each phase with its own bar" above, and in the Bars row "In the Qt build each pillar fills the panel's height and takes its direction's colour" and "On the React page each pillar draws as an outline with no colour", are overtaken.** They are not edited and not removed.
+
+Now: the panel draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. Each pillar fills its own reading's share and takes the gradient's colour at that share. The Timing row shows one bar, filled to its printed percent. The Bot: label draws at the header's one size, in the colour of the rest of the header (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+
+```python
+stands = gradient.fill_px(one.get("fraction"), base - top)
+```
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.
@@ -272,9 +280,9 @@ note_closed_candles(
 
 One file holds one exchange, one symbol and one year, and a manifest beside the files lists them. Each row holds a fill's id, time, side, amount, price, cost, fee and fee currency (`src/exchange/ytd_trade_store.py, in YtdTrade`).
 
-A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`src/exchange/ytd_csv_import.py, in _store_year`, `src/exchange/ytd_csv_import.py, in _edge_gaps`).
+A gap record marks a year the export covers with no trade for a symbol, and the covered days before that symbol's first row and after its last. A quiet stretch between two trades writes no gap (`unreached/exchange/ytd_csv_import.py, in _store_year`, `unreached/exchange/ytd_csv_import.py, in _edge_gaps`).
 
-The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`src/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`src/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
+The import reads an exchange's export through that exchange's column map. A map exists for Coinbase, and an exchange with no map is refused by name (`unreached/exchange/ytd_csv_import.py, in export_map_for`). Nothing in the running program calls the import (`unreached/exchange/ytd_csv_import.py, in import_ytd_csv`). The Sim tab reads the files through one reader, which writes no trade file (`src/simulator/ytd_trade_source.py, in YtdTradeSource`).
 
 ## How to use the Bot Wizard on this tab
 

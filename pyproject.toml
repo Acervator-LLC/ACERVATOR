@@ -68,20 +68,15 @@ dependencies = [
 #            keeps this extra. Two reached files import reportlab:
 #            tools/build_product_manual.py and
 #            deploy/kiosk/splash/generate_splash.py.
-#   charts   src/design_system.py imports matplotlib at module level with
+#   charts   tools/design_system.py imports matplotlib at module level with
 #            NO guard. It is an extra and not a core dependency for a
 #            different reason: one tracked module imports
-#            `src.design_system`, tools/build_product_manual.py:51, and
-#            `EXCLUDES` in tools/spec_common.py -- which both .spec files
-#            pass to PyInstaller -- names 'matplotlib', so the frozen
-#            application never reaches that import.
-#            Measured on the published Windows bundle: it carries
-#            src.design_system and 0 matplotlib modules, and it does not
-#            carry tools.build_product_manual. The module ships and
-#            nothing in the bundle imports it.
+#            `tools.design_system`, tools/build_product_manual.py, neither
+#            .spec file collects tools/, and `EXCLUDES` in
+#            tools/spec_common.py -- which both .spec files pass to
+#            PyInstaller -- names 'matplotlib'.
 #            src/gui/design_system.py is a different module with 110
-#            importers and no matplotlib import. A relative import in a
-#            package __init__ resolves to it, not to src/design_system.py.
+#            importers and no matplotlib import.
 #   cointegration  `engle_granger_p_value` and `johansen_trace` in
 #            src/trading/pair_selection.py import statsmodels, and
 #            `cointegration_test` lets the ImportError out rather than
@@ -141,12 +136,6 @@ dependencies = [
 #            `.[dev]` and mypy and pyright read the builders' pptx imports. No
 #            shipping consumer names it: `build` and `os` both run with the
 #            package absent, and nothing in the product imports it.
-#   display  src/core/mini_display.py imports luma, ST7789, RPLCD and
-#            smbus2, each inside `try:` with an `except` that returns
-#            False, so a machine with no panel reports "not connected".
-#            Raspberry Pi only. ST7789 and waveshare_epd stay out of the
-#            extra: `deploy/kiosk/install.sh` says they are
-#            hardware-specific and installs neither.
 #   build    PyInstaller host only. The TARGET never needs it.
 #   dev      the tools `dev_harness/harness/coding_archetype.py` and
 #            `docs_archetype.py` spawn, plus the type stubs two files
@@ -168,12 +157,6 @@ charts = ["matplotlib>=3.8.0"]
 slides = ["python-pptx>=1.0.2"]
 cointegration = ["statsmodels>=0.15.0"]
 monitor = ["httpx>=0.27.0"]
-display = [
-    "luma.oled>=3.13.0",
-    "RPLCD>=1.3.1",
-    "smbus2>=0.4.3",
-    "pillow>=13.0.0",
-]
 build = ["pyinstaller>=6.0.0", "pillow>=13.0.0"]
 dev = [
     # PEP 621 self-reference: dev is a strict superset of test.
@@ -210,6 +193,10 @@ dev = [
     # analyzer here that reads a tree rather than one file, because a repeated
     # block needs a second site. 4.1.3 is the version measured over src/.
     "pylint>=4.1.3",
+    # tools/butterfly_charts.py runs pydeps on src/ and on each outside file
+    # that imports it, and draws docs/manual/18-program-structure/ from what
+    # pydeps reads. 3.0.9 is the version measured over src/ on 2026-11-30.
+    "pydeps>=3.0.9",
     # coding_archetype.py spawns shellcheck on a .sh target and yamllint on a
     # .yml target. shellcheck-py ships the shellcheck binary as a console
     # script, so `_resolve_executable("shellcheck")` finds it on PATH; without
@@ -249,7 +236,7 @@ dev = [
     # The manual-producer tests reach reportlab through
     # tools/build_product_manual.py. They and
     # tests/test_design_system_chart_tokens.py reach matplotlib through
-    # src/design_system.py.
+    # tools/design_system.py.
     "acervator[report]",
     "acervator[charts]",
     # tests/test_build_product_manual*.py import PIL to write a fixture PNG.
