@@ -1790,7 +1790,7 @@ class ScrummingBot(
                 "reason": (
                     "_execute_buy refused or failed (Smart "
                     "Ceiling / fail-closed buy safety / P0b guard, or "
-                    "exchange rejection); the activity log names the outcome"
+                    "exchange rejection); the Trading Gate Activity names the outcome"
                 ),
             }
         return {

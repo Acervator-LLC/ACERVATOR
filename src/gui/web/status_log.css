@@ -1,4 +1,4 @@
-/* React Activity Log chrome: the page ground, the read-only pane
+/* React Trading Gate Activity chrome: the page ground, the read-only pane
  * `status_log.js` paints its lines into, and the placeholder that stands in
  * for an empty pane. Every line's stamp and body carry their own `color` on
  * a `style` attribute from the Python payload, so no rule here may set one

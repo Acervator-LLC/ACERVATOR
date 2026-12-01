@@ -658,8 +658,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
-  their last column's right rule. Do not work on PoA or the Quint Wallet beyond the
-  two tabs.
+  their last column's right rule. Row 52 is built: the log pane reads Trading Gate
+  Activity on the Live, Sim and Paper tabs in both builds, in its title, its empty
+  text, its tooltip and each message that names it
+  (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`), and a React
+  tab keeps every log line sent while its page loads
+  (`src/gui/main_tabs/status_log_surface.py, in waiting_models`). Do not work on PoA
+  or the Quint Wallet beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square

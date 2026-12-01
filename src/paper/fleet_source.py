@@ -141,7 +141,7 @@ DEFAULT_QUOTE = "USD"
 #: The characters of ``uuid4`` a live bot keeps as its ``bot_id``.
 BOT_ID_LENGTH = 8
 
-#: The Activity Log lines a Push to Paper press leaves. Paper declares no run
+#: The Trading Gate Activity lines a Push to Paper press leaves. Paper declares no run
 #: mode, so no line names one: a push spawns the bots and nothing else moves.
 PUSH_NO_CANDIDATE_TEXT = "Push to Paper: nothing is on show to push."
 PUSH_SPAWNED_FORMAT = (
@@ -618,7 +618,7 @@ def push_configs(candidates: Any, exchange_id: str, ta_timeframe: str) -> tuple:
 
 
 def push_target_refused_line(reasons: Any) -> str:
-    """The Activity Log line for a push whose markets ``push_configs`` refused
+    """The Trading Gate Activity line for a push whose markets ``push_configs`` refused
     a Target Balance for, listing each reason."""
     named = [str(one) for one in (reasons or []) if str(one)]
     return PUSH_TARGET_REFUSED_FORMAT.format(count=len(named), reasons="; ".join(named))
@@ -684,7 +684,7 @@ def undeliverable_wires(wires: Any, configs: Any) -> list:
 
 
 def push_spawned_line(symbols: Any, exchange_id: Any) -> str:
-    """The Activity Log line for the paper bots a push spawned on
+    """The Trading Gate Activity line for the paper bots a push spawned on
     ``exchange_id``."""
     named = [str(one) for one in (symbols or []) if str(one)]
     return PUSH_SPAWNED_FORMAT.format(
@@ -693,14 +693,14 @@ def push_spawned_line(symbols: Any, exchange_id: Any) -> str:
 
 
 def push_wire_refused_line(reasons: Any) -> str:
-    """The Activity Log line for a push whose wires ``undeliverable_wires``
+    """The Trading Gate Activity line for a push whose wires ``undeliverable_wires``
     named, listing each reason."""
     named = [str(one) for one in (reasons or []) if str(one)]
     return PUSH_WIRE_REFUSED_FORMAT.format(count=len(named), reasons="; ".join(named))
 
 
 def push_wired_line(registered: Any) -> str:
-    """The Activity Log line for the wires a push registered between the paper
+    """The Trading Gate Activity line for the wires a push registered between the paper
     bots it spawned, each as ``PUSH_WIRE_FORMAT``."""
     rows = [
         PUSH_WIRE_FORMAT.format(

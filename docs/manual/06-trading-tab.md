@@ -603,7 +603,9 @@ Now: no Trend Strength Threshold row exists; the Extractor reads only the bullis
 
 This spool displays the trading logic and gate activity.
 
-![The Activity Log pane.](p26-i1.png)
+![The Trading Gate Activity pane.](p26-i1.png)
+
+Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs in both builds, and an empty pane reads Trading Gate Activity... (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`). On the React build, each tab's page keeps every line sent to it while the page loads (`src/gui/main_tabs/status_log_surface.py, in waiting_models`).
 
 #### API Interaction Log
 
@@ -1171,7 +1173,7 @@ else:
     )
 ```
 
-Now: while a batch is on its way, a second +Fleet or +Bot press writes one Activity Log line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
+Now: while a batch is on its way, a second +Fleet or +Bot press writes one Trading Gate Activity line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
 
 Now: each bot takes every setting of the Preset but its two hedging settings, the menu's venue, Base Currency, asset, Target Balance and Hedging box, and the tab's sector. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
 
@@ -1408,7 +1410,7 @@ START_ENDED_FORMAT = (
 
 A bot waits when Settings holds no API keys for its exchange. The check reads the same stored fields that a Start reads (`src/exchange/api_access.py, in api_access_required`). A bot whose exchange has keys starts as before.
 
-A waiting bot stays Idle. A press of its own Start or Restart writes one Activity Log line and opens no window. Start All, Restart All and the launch auto-start pass the bot at once. The progress window lists it as held: API Access Required, and the next bot starts.
+A waiting bot stays Idle. A press of its own Start or Restart writes one Trading Gate Activity line and opens no window. Start All, Restart All and the launch auto-start pass the bot at once. The progress window lists it as held: API Access Required, and the next bot starts.
 
 Each exchange that a saved bot names gets its own sub-tab, so a waiting bot is always on a screen. The API ACCESS REQUIRED line on that sub-tab counts the bots that wait. An imported fleet brings no keys, so each of its exchanges that Settings does not already hold shows this line until its keys are saved.
 
@@ -1423,7 +1425,7 @@ def api_access_required(settings: Any, exchange_id: Any, sector: Any = "") -> bo
 
 Saving an exchange's keys offers to start the bots that waited on it. The Settings window notes the waiting bots when it opens. When it closes after a save that gives their exchange keys, a box asks "Start the waiting bots?" (`src/gui/main_window.py, in MainWindow._offer_released_starts`). The box names each bot on that exchange that waited with API Access Required. It names no bot on another exchange, and no running or paused bot. A save that leaves no bot waiting shows no box.
 
-The box has two buttons. Start runs the named bots through the Start All sequence, one at a time, with its progress window. Not now starts none, and the bots stay Idle until Start or Start All. Each answer writes one Activity Log line. With either answer the API ACCESS REQUIRED line is gone, because the exchange now has keys.
+The box has two buttons. Start runs the named bots through the Start All sequence, one at a time, with its progress window. Not now starts none, and the bots stay Idle until Start or Start All. Each answer writes one Trading Gate Activity line. With either answer the API ACCESS REQUIRED line is gone, because the exchange now has keys.
 
 ```python
 def released_bots(
@@ -1451,19 +1453,19 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | Bar | Where it opens | What follows it |
 | --- | --- | --- |
 | Vertical bar, between the bot pane and the voting panel | The bot pane and the voting panel at 949 to 566. The bot pane never draws narrower than 792 pixels. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`. In the React build, the voting panel keeps the width of the TA-IVP header's three parts side by side only where the bot pane's 792 pixels leave room for it. `src/gui/web/trading_tab.js, in Splitter` | The main tabs. `src/gui/main_tab_book.py, in HandleEdgeFollower`, `src/gui/react_trading_tab.py, in TradingTabReact.show_bot_pane_edge` |
-| Bar above the Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
+| Bar above the Trading Gate Activity and API logs | The panes above and below it at 558 to 115. `src/gui/main_tabs/trading_tab_surface.py, in LIVE_MAIN_SPLITTER_SIZES_PX` | Nothing else moves. |
 | Bar between the two logs | Half to each log. `src/gui/main_tabs/trading_tab_surface.py, in LOG_SPLITTER_SIZES_PX` | Nothing else moves. |
 
 ### The two log panes
 
 | Control | What it does and what it reads |
 | --- | --- |
-| Activity Log | Timestamped bot lines, gate lights and system messages. It keeps 5,000 lines. `src/gui/widgets/status_log.py, in StatusLog` |
+| Trading Gate Activity | Timestamped bot lines, gate lights and system messages. It keeps 5,000 lines. `src/gui/widgets/status_log.py, in StatusLog` |
 | Pause Console | Holds new lines until Resume Console. The buffer holds 2,000, and a full buffer drops the newest. `src/gui/widgets/status_log.py, in StatusLog.log` |
 | API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
-Now: a bot past its interval whose vote cannot read writes one Activity Log line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+Now: a bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
 
@@ -1498,7 +1500,7 @@ if self.error:
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
 
-Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Activity Log line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
+Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Trading Gate Activity line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
 
 `src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`
 

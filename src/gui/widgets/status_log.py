@@ -35,7 +35,7 @@ if _HAS_QT:
             self.setAccessibleName("Status Log")
             self.setReadOnly(True)
             self.setMaximumHeight(150)
-            self.setPlaceholderText("Activity log...")
+            self.setPlaceholderText(surface.PLACEHOLDER_TEXT)
             self._paused: bool = False
             self._pause_buffer: list[tuple] = []
             self._pause_buffer_cap: int = 2000

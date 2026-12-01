@@ -295,11 +295,11 @@ for at in range(count // 2):
         pairs.append((low_id, high_id))
 ```
 
-Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100% of its surplus. Each skip writes one line to the Activity Log that names the reason. No operator wire changes, and the share cap and the booking are as they were.
+Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100% of its surplus. Each skip writes one line to the Trading Gate Activity that names the reason. No operator wire changes, and the share cap and the booking are as they were.
 
 Each change goes out on the bus with the maker Dynamic ReWire, as the two wire messages every press sends. The wire manager registers it, both grids draw it, and the fleet save writes it with its maker (`src/trading/dynamic_rewire.py, in DynamicRewire._send`).
 
-The Activity Log lines of a pass, read on a made-up fleet
+The Trading Gate Activity lines of a pass, read on a made-up fleet
 
 ```
 DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: the operator made a wire on this pair.
@@ -310,7 +310,7 @@ DYNAMIC REWIRE: no wallet holds two live bots with a profit reading over the las
 
 #### When a Dynamic ReWire pass runs
 
-Turning the switch on runs a pass at once. While the switch is on, a timer asks each minute whether a pass is due, and a pass falls due one time frame after the last one. A pass that finds no wallet with two readings moves no wire, writes one Activity Log line, and is tried again at the next check. Turning the switch off stops the passes, and Dynamic ReWire's wires stay as they are.
+Turning the switch on runs a pass at once. While the switch is on, a timer asks each minute whether a pass is due, and a pass falls due one time frame after the last one. A pass that finds no wallet with two readings moves no wire, writes one Trading Gate Activity line, and is tried again at the next check. Turning the switch off stops the passes, and Dynamic ReWire's wires stay as they are.
 
 `src/trading/dynamic_rewire.py` — `DynamicRewire.tick`
 
@@ -347,7 +347,7 @@ Read in both builds, offscreen, on a made-up fleet of five bots in a scratch hom
 | The same; Lowest to highest | Removed those two, and made D to A and C to B |
 | A 10, B 5, C 5, D 0 | Made A to D. B and C tie, so no wire joins them. |
 | All four at 0, after a pass that wired A to D | Removed A to D. The operator wire B to C at 10 % stayed. |
-| One bot | Moved no wire, and wrote one Activity Log line |
+| One bot | Moved no wire, and wrote one Trading Gate Activity line |
 | A carries operator wires of 60 % and 40 % | Skipped A to D with the 100 % refusal, and made B to C |
 | An operator wire A to D at 15 % | Skipped A to D. Its share and its maker stayed. |
 
