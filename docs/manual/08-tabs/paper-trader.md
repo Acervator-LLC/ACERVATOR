@@ -1134,7 +1134,7 @@ into the source's target balance, the wire's share of that same figure is
 credited to the other bot. The source keeps its own growth whole and the share is
 new money at the destination, which is how the live fold route behaves.
 
-Now: a paper fold sends no wire. A paper sale sends each wire its share of the sale's surplus, as a live sale does, and those dollars leave the source's cash for the target's. A share that parks leaves the source's cash at the sale and joins the target's when it lands (`src/paper/paper_run.py, in route_sale_surplus`).
+Now: a paper fold sends no wire. A paper sale sends each wire its share of the sale's Profit, as a live sale does, in whole cents with the rest carried on the wire, and those dollars leave the source's cash for the target's. A share that parks leaves the source's cash at the sale and joins the target's when it lands (`src/paper/paper_run.py, in route_sale_profit`).
 
 The share lands in the target's standing fold tranches, split evenly, the way
 wire credits land on a live bot. A paper balance opens on the target's first
@@ -1152,12 +1152,12 @@ per paper bot.
 | `unregister_wire` | drops one route |
 | `attach_bot` | holds the fake balance of an open paper bot a share can reach |
 | `release_bot` | gives that balance back when the run ends |
-| `distribute_sale_surplus` | moves each wire's share of one sale's surplus |
+| `distribute_sale_profit` | moves each wire's share of one sale's Profit, in whole cents with the rest carried |
 | `land_parked_credits` | spreads a parked pool over standing tranches |
 | `export_wires`, `import_wires` | the routes the paper fleet file carries |
 | `export_ledgers`, `import_ledgers` | the ledgers the paper fleet file carries |
 
-The wire call in the fold code below is gone, and a paper sale hands its surplus on instead (`src/paper/paper_run.py, in route_sale_surplus`).
+The wire call in the fold code below is gone, and a paper sale hands its Profit on instead (`src/paper/paper_run.py, in route_sale_profit`).
 
 ```python
     growth = grow_target(bot, balance, units, slices, float(price), int(candle_ts_ms))
