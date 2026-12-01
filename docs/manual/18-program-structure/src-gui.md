@@ -1,6 +1,6 @@
 # Structure Map of src/gui
 
-Reference. One chart for each of the 63 Python modules in `src/gui/`.
+Reference. One chart for each of the 64 Python modules in `src/gui/`.
 An arrow from A to B means that A imports B.
 The modules that import a module are on its left.
 The modules it imports are on its right.
@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/gui/__init__.py
 
-Imported by 138. Imports 0.
+Imported by 143. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -19,11 +19,13 @@ flowchart LR
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui___init___py
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src_gui___init___py
     n_src_gui_audio_suite_py["src/gui/audio_suite.py"] --> n_src_gui___init___py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_gui___init___py
     n_src_gui_bot_live_settings_py["src/gui/bot_live_settings.py"] --> n_src_gui___init___py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_gui___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui___init___py
     n_src_gui_fleet_import_dialog_py["src/gui/fleet_import_dialog.py"] --> n_src_gui___init___py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_gui___init___py
+    n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui___init___py
     n_src_gui_instance_consent_dialog_py["src/gui/instance_consent_dialog.py"] --> n_src_gui___init___py
     n_src_gui_live_settings_bot_swarm_tab_py["src/gui/live_settings/bot_swarm_tab.py"] --> n_src_gui___init___py
     n_src_gui_live_settings_denom_rows_py["src/gui/live_settings/denom_rows.py"] --> n_src_gui___init___py
@@ -101,6 +103,7 @@ flowchart LR
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_gui___init___py
     n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src_gui___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_gui___init___py
+    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui___init___py
     n_src_gui_paper_paper_market_inspector_tab_py["src/gui/paper/paper_market_inspector_tab.py"] --> n_src_gui___init___py
     n_src_gui_paper_paper_phantom_bots_tab_py["src/gui/paper/paper_phantom_bots_tab.py"] --> n_src_gui___init___py
     n_src_gui_paper_paper_positions_held_tab_py["src/gui/paper/paper_positions_held_tab.py"] --> n_src_gui___init___py
@@ -120,6 +123,7 @@ flowchart LR
     n_src_gui_simulator_sim_exchange_tab_py["src/gui/simulator/sim_exchange_tab.py"] --> n_src_gui___init___py
     n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src_gui___init___py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui___init___py
+    n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui___init___py
     n_src_gui_simulator_sim_market_inspector_tab_py["src/gui/simulator/sim_market_inspector_tab.py"] --> n_src_gui___init___py
     n_src_gui_simulator_sim_phantom_bots_tab_py["src/gui/simulator/sim_phantom_bots_tab.py"] --> n_src_gui___init___py
     n_src_gui_simulator_sim_positions_held_tab_py["src/gui/simulator/sim_positions_held_tab.py"] --> n_src_gui___init___py
@@ -142,6 +146,7 @@ flowchart LR
     n_src_gui_widgets_notification_spool_py["src/gui/widgets/notification_spool.py"] --> n_src_gui___init___py
     n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"] --> n_src_gui___init___py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui___init___py
+    n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src_gui___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_gui___init___py
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_gui___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_gui___init___py
@@ -183,6 +188,27 @@ flowchart LR
     n_src_gui_audio_suite_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_audio_suite_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_audio_suite_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
+```
+
+## src/gui/bar_gradient.py
+
+Imported by 6. Imports 6.
+
+```mermaid
+flowchart LR
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
+    n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_bar_gradient_py --> n_src___init___py["src/__init__.py"]
+    n_src_gui_bar_gradient_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_bar_gradient_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_bar_gradient_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_bar_gradient_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_bar_gradient_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
 ## src/gui/boost_box.py
@@ -415,13 +441,14 @@ flowchart LR
 
 ## src/gui/design_system.py
 
-Imported by 108. Imports 1.
+Imported by 109. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src_gui_design_system_py
     n_src_gui_audio_suite_py["src/gui/audio_suite.py"] --> n_src_gui_design_system_py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_gui_design_system_py
     n_src_gui_bot_live_settings_py["src/gui/bot_live_settings.py"] --> n_src_gui_design_system_py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_gui_design_system_py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui_design_system_py
@@ -659,7 +686,7 @@ flowchart LR
 
 ## src/gui/indicator_panel.py
 
-Imported by 3. Imports 17.
+Imported by 3. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -674,6 +701,8 @@ flowchart LR
     n_src_gui_indicator_panel_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
     n_src_gui_indicator_panel_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_indicator_panel_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
+    n_src_gui_indicator_panel_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_indicator_panel_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]

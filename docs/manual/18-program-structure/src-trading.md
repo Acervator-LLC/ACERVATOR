@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/__init__.py
 
-Imported by 119. Imports 0.
+Imported by 120. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,7 @@ flowchart LR
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_trading___init___py
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_trading___init___py
     n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading___init___py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_trading___init___py
     n_src_gui_boost_box_py["src/gui/boost_box.py"] --> n_src_trading___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading___init___py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_trading___init___py

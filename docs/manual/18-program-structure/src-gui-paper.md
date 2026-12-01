@@ -109,7 +109,7 @@ flowchart LR
 
 ## src/gui/paper/paper_bot_swarm_tab.py
 
-Imported by 1. Imports 9.
+Imported by 1. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -120,6 +120,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"]
+    n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -302,15 +303,18 @@ flowchart LR
 
 ## src/gui/paper/paper_indicator_panel.py
 
-Imported by 2. Imports 11.
+Imported by 2. Imports 14.
 
 ```mermaid
 flowchart LR
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"]
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_paper_paper_indicator_panel_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_paper_paper_indicator_panel_py
+    n_src_gui_paper_paper_indicator_panel_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_paper_paper_indicator_panel_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_paper_paper_indicator_panel_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
+    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
     n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_indicator_panel_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]

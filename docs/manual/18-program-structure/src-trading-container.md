@@ -9,13 +9,14 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/container/__init__.py
 
-Imported by 60. Imports 3.
+Imported by 61. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container___init___py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container___init___py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_trading_container___init___py
     n_src_gui_boost_box_py["src/gui/boost_box.py"] --> n_src_trading_container___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading_container___init___py
     n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"] --> n_src_trading_container___init___py
@@ -101,13 +102,14 @@ flowchart LR
 
 ## src/trading/container/config.py
 
-Imported by 64. Imports 5.
+Imported by 65. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container_config_py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container_config_py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_trading_container_config_py
     n_src_gui_boost_box_py["src/gui/boost_box.py"] --> n_src_trading_container_config_py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading_container_config_py
     n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"] --> n_src_trading_container_config_py

@@ -171,7 +171,7 @@ Market Inspector imports its chime. `src.gui.alerts_tab` now leaves the build.
 The window never builds the Alerts screen, and the one path to that module is a
 loader that no screen asks for.
 
-**Read on the current tree.** The source folder holds **447** modules, **445**
+**Read on the current tree.** The source folder holds **448** modules, **446**
 of them reached and **2** not. Of the modules the lists above name, 21 sit
 under `unreached/`, each with a row in `unreached/README.md`; the manual
 builder's chart module is `tools/design_system.py`; and `src.core.mini_display`,
@@ -187,10 +187,10 @@ each of the two left:
 `tools/spec_common.py` — `report_unreachable`, the build log on this tree
 
 ```
-  [spec] 2 of 447 src modules unreached, left out:
+  [spec] 2 of 448 src modules unreached, left out:
   [spec]   src.core.usb_auth
   [spec]   src.trading.logo_library
-  [spec] 7 of 447 src modules reached only through a screen the window never builds, left out:
+  [spec] 7 of 448 src modules reached only through a screen the window never builds, left out:
   ...
 ```
 

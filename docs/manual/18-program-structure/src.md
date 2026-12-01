@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/__init__.py
 
-Imported by 199. Imports 1.
+Imported by 203. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -34,6 +34,7 @@ flowchart LR
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src___init___py
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src___init___py
     n_src_gui_audio_suite_py["src/gui/audio_suite.py"] --> n_src___init___py
+    n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src___init___py
     n_src_gui_bot_live_settings_py["src/gui/bot_live_settings.py"] --> n_src___init___py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src___init___py
@@ -121,6 +122,7 @@ flowchart LR
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src___init___py
+    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src___init___py
     n_src_gui_paper_paper_market_inspector_tab_py["src/gui/paper/paper_market_inspector_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_phantom_bots_tab_py["src/gui/paper/paper_phantom_bots_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_positions_held_tab_py["src/gui/paper/paper_positions_held_tab.py"] --> n_src___init___py
@@ -144,6 +146,7 @@ flowchart LR
     n_src_gui_simulator_sim_exchange_tab_py["src/gui/simulator/sim_exchange_tab.py"] --> n_src___init___py
     n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src___init___py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src___init___py
+    n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src___init___py
     n_src_gui_simulator_sim_market_inspector_tab_py["src/gui/simulator/sim_market_inspector_tab.py"] --> n_src___init___py
     n_src_gui_simulator_sim_phantom_bots_tab_py["src/gui/simulator/sim_phantom_bots_tab.py"] --> n_src___init___py
     n_src_gui_simulator_sim_positions_held_tab_py["src/gui/simulator/sim_positions_held_tab.py"] --> n_src___init___py
@@ -170,6 +173,7 @@ flowchart LR
     n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"] --> n_src___init___py
     n_src_gui_widgets_status_log_py["src/gui/widgets/status_log.py"] --> n_src___init___py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src___init___py
+    n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src___init___py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src___init___py

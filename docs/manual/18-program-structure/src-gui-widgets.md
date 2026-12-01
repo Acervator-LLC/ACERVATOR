@@ -329,7 +329,7 @@ flowchart LR
 
 ## src/gui/widgets/zone_timing_row.py
 
-Imported by 3. Imports 2.
+Imported by 3. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -337,6 +337,9 @@ flowchart LR
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_zone_timing_row_py
+    n_src_gui_widgets_zone_timing_row_py --> n_src___init___py["src/__init__.py"]
+    n_src_gui_widgets_zone_timing_row_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_widgets_zone_timing_row_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
     n_src_gui_widgets_zone_timing_row_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_widgets_zone_timing_row_py --> n_src_gui_widgets_header_parts_py["src/gui/widgets/header_parts.py"]
 ```

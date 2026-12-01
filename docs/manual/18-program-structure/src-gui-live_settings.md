@@ -24,7 +24,7 @@ flowchart LR
 
 ## src/gui/live_settings/bot_swarm_tab.py
 
-Imported by 1. Imports 8.
+Imported by 1. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -35,6 +35,7 @@ flowchart LR
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"]
+    n_src_gui_live_settings_bot_swarm_tab_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_live_settings_bot_swarm_tab_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
@@ -82,7 +83,7 @@ flowchart LR
 
 ## src/gui/live_settings/fold_tokens.py
 
-Imported by 5. Imports 11.
+Imported by 5. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -97,6 +98,7 @@ flowchart LR
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui_main_tabs_fold_tokens_surface_py["src/gui/main_tabs/fold_tokens_surface.py"]
+    n_src_gui_live_settings_fold_tokens_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
