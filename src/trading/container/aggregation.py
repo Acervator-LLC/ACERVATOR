@@ -38,6 +38,9 @@ ZONE_TOTALS = {
 #: The published list of each running Scrumming bot's symbol, ZONE count and phase, for the ZONE mouse-overs.
 ZONE_BOTS_KEY = "zone_bots"
 
+#: The published map of each bot id to its ``cycle_start_s``; the header strip's CYCLE TIME reads the selected bot's.
+CYCLE_STARTS_KEY = "cycle_starts"
+
 
 def local_day_start_s(now_s: float) -> float:
     """Unix seconds of 00:00 on ``now_s``'s date, in the time zone ``time.localtime`` reads from the system clock."""
@@ -752,9 +755,7 @@ class FleetAggregationMixin:
             stats = None
         if stats is not None:
             self._add_bot_stats(bot, stats, totals, carry)
-        spans = getattr(bot, "cycle_spans", None)
-        if callable(spans):
-            carry["cycle_spans"].extend(spans())
+        self._add_cycle_reading(bot, carry)
         try:
             state = bot.state
         except Exception as _state_exc:  # noqa: BLE001 - one bot, not the fleet
@@ -771,6 +772,17 @@ class FleetAggregationMixin:
             self._add_zone_reading(bot, carry)
         if state == BotState.ERROR:
             carry["errored"] += 1
+
+    @staticmethod
+    def _add_cycle_reading(bot: Any, carry: dict) -> None:
+        """Add ``bot``'s ``cycle_spans`` to ``carry``, and its ``cycle_start_s`` under its ``bot_id``."""
+        spans = getattr(bot, "cycle_spans", None)
+        if callable(spans):
+            carry["cycle_spans"].extend(spans())
+        start = getattr(bot, "cycle_start_s", None)
+        started = start() if callable(start) else None
+        if started is not None:
+            carry[CYCLE_STARTS_KEY][str(getattr(bot, "bot_id", ""))] = started
 
     def _add_zone_reading(self, bot: Any, carry: dict) -> None:
         """Count one running bot under ``ZONE_TOTALS`` by its ``zone_count`` and list it; a bot with no ``zone_count`` counts nowhere."""
@@ -948,6 +960,7 @@ class FleetAggregationMixin:
             "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
             ZONE_BOTS_KEY: [],
             "cycle_spans": [],
+            CYCLE_STARTS_KEY: {},
         }
 
         for bot in self._bots.values():
@@ -977,7 +990,7 @@ class FleetAggregationMixin:
         ammo = fleet_ammo(carry["ammo_readings"])
         total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
         last_trade_time, last_trade_class = self.newest_fill()
-        cycles_today, total_cycles, mean_cycle_s = cycle_figures(
+        cycles_today, total_cycles = cycle_figures(
             carry["cycle_spans"], carry["day_start_s"]
         )
         unreadable_totals = sorted(totals.unreadable)
@@ -988,10 +1001,10 @@ class FleetAggregationMixin:
             # The header strip's ZONE segment draws these three.
             **carry["zone"],
             ZONE_BOTS_KEY: carry[ZONE_BOTS_KEY],
-            # The header strip's CYCLES segment draws these three.
+            # The header strip's CYCLES segment draws these two, and CYCLE TIME the selected bot's start.
             "cycles_today": cycles_today,
             "total_cycles": total_cycles,
-            "mean_cycle_s": mean_cycle_s,
+            CYCLE_STARTS_KEY: carry[CYCLE_STARTS_KEY],
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),

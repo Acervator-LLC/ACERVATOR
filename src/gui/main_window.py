@@ -422,6 +422,7 @@ if _HAS_QT:
             self._bus.subscribe(
                 _ivp_surface.BOT_SELECTED_TOPIC, self._bot_list_link.panel_selected
             )
+            self._bus.subscribe(_ivp_surface.BOT_SELECTED_TOPIC, self._draw_cycle_clock)
 
         def _bot_list_hosts(self) -> list:
             """Every venue tab that draws a bot list, on every layer of ``_class_layers``."""
@@ -439,6 +440,35 @@ if _HAS_QT:
             found = self._bot_list_link.row_selected(bot_id)
             self._publish_votes()
             return found
+
+        def _draw_cycle_clock(self, event: object = None) -> str:
+            """Draw CYCLE TIME from ``_strip_stats`` for the bot ``_bot_list_link`` holds, and answer its text."""
+            del event
+            line = (getattr(self, "_stat_cards", None) or {}).get(
+                header_strip_surface.CYCLE_CLOCK_KEY
+            )
+            if line is None:
+                return ""
+            link = getattr(self, "_bot_list_link", None)
+            text = header_strip_surface.cycle_clock_text(
+                getattr(self, "_strip_stats", None), "" if link is None else link.bot_id
+            )
+            line.set_value(text)
+            return text
+
+        def _seed_panel_for(self, bot_id: str, symbol: str, ta_timeframe: str) -> str:
+            """Draw a created bot on the Voting Panel and each venue's bot list, highlight the panel's bot there, and draw CYCLE TIME."""
+            self._indicator_panel.update_bot_list(self._bot_manager.list_bots())
+            self._indicator_panel.force_refresh(
+                bot_id=bot_id, symbol=symbol, ta_timeframe=ta_timeframe
+            )
+            for eid, tab in self._exchange_tabs.items():
+                tab.update_bots(self._venue_statuses(eid))
+            link = getattr(self, "_bot_list_link", None)
+            shown = "" if link is None else link.panel_moved(link.bot_id)
+            self._draw_cycle_clock()
+            self._publish_votes()
+            return shown
 
         def set_async_loop(self, loop) -> None:
             """Store the asyncio loop `main.py` runs every coroutine on, with no read held from an earlier one."""
@@ -1063,10 +1093,11 @@ if _HAS_QT:
             self._trading_timer.start(header_strip_surface.TIMER_TICK_MS)
 
         def _tick_trading_timer(self) -> None:
-            """Draw the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
+            """Draw CYCLE TIME through ``_draw_cycle_clock``, and the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
 
             ``_timer_seen`` holds the newest fill time drawn, so the figure flashes once per newer fill.
             """
+            self._draw_cycle_clock()
             line = (getattr(self, "_stat_cards", None) or {}).get(
                 header_strip_surface.TIMER_KEY
             )
@@ -1521,10 +1552,12 @@ if _HAS_QT:
             unreadable figure costs one cell, and a total the fleet could not
             sum whole and a key the fleet never published both draw the dash.
             ``statuses`` names the fleet's rows and scopes the AMMO column to
-            the sector in front. ``_tick_trading_timer`` alone draws ``TIMER_KEY``.
+            the sector in front. ``_tick_trading_timer`` draws ``TICKED_KEYS``,
+            and ``_draw_cycle_clock`` draws CYCLE TIME again from the ``agg`` held here.
             """
+            self._strip_stats = agg
             for model in header_strip_surface.COUNTER_CARDS:
-                if model["key"] == header_strip_surface.TIMER_KEY:
+                if model["key"] in header_strip_surface.TICKED_KEYS:
                     continue
                 line = self._stat_cards[model["key"]]
                 line.set_value(
@@ -1541,6 +1574,7 @@ if _HAS_QT:
             self._spendable_widget.update_profits(
                 header_strip_surface.profits_payload(agg, exchanges, statuses)
             )
+            self._draw_cycle_clock()
 
         def _strip_cell_text(self, model: dict, raw) -> str:
             """One counter card's text from ``raw``, or the strip's empty marker.
@@ -5638,15 +5672,9 @@ if _HAS_QT:
 
                 if bot_config.mode == BotMode.SCRUMMING:
                     try:
-                        self._indicator_panel.update_bot_list(
-                            self._bot_manager.list_bots()
+                        self._seed_panel_for(
+                            bot.bot_id, bot_config.symbol, bot_config.ta_timeframe
                         )
-                        self._indicator_panel.force_refresh(
-                            bot_id=bot.bot_id,
-                            symbol=bot_config.symbol,
-                            ta_timeframe=bot_config.ta_timeframe,
-                        )
-                        self._publish_votes()
                     except Exception as panel_seed_exc:
                         logger.debug(
                             "indicator panel seed for the new bot failed: %s",
