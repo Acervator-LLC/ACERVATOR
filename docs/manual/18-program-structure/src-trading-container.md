@@ -81,11 +81,12 @@ flowchart LR
 
 ## src/trading/container/aggregation.py
 
-Imported by 1. Imports 9.
+Imported by 2. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_container_aggregation_py
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_aggregation_py
     n_src_trading_container_aggregation_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_aggregation_py --> n_src_core_trade_historian_py["src/core/trade_historian.py"]

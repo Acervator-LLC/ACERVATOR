@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/exchange/__init__.py
 
-Imported by 98. Imports 0.
+Imported by 99. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -106,6 +106,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_exchange___init___py
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange___init___py
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_exchange___init___py
     n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_exchange___init___py
     n_tools_exchange_diagnostic_py["tools/exchange_diagnostic.py"] --> n_src_exchange___init___py
     n_unreached_exchange_market_data_py["unreached/exchange/market_data.py"] --> n_src_exchange___init___py
@@ -487,7 +488,7 @@ flowchart LR
 
 ## src/exchange/idempotency.py
 
-Imported by 6. Imports 0.
+Imported by 7. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -498,6 +499,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_idempotency_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_idempotency_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_idempotency_py
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_exchange_idempotency_py
 ```
 
 ## src/exchange/lazy_singleton.py

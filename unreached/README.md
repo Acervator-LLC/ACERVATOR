@@ -43,9 +43,9 @@ root still resolves it correctly.
 ## The modules the butterfly audit moved
 
 The 21 rows from `core/system_load_oscillator.py` down left `src/` together. No
-module of the shipped program imports any of them. pydeps 3.0.9, walked from
-`main.py`, reaches none of the 21, and
-`tools/spec_common.py, in unreachable_src_modules` names all 21.
+file under `src/` imports any of them, and neither does `main.py`. Each one that
+imports a `src/` module is drawn as a caller on that module's chart in
+[the program structure maps](../docs/manual/18-program-structure.md).
 
 Each relative import in them was rewritten to the absolute name it named, so
 each one still imports from the repository root:

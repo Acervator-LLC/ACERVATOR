@@ -333,7 +333,7 @@ flowchart LR
 
 ## src/gui/main_tabs/bot_status_table_surface.py
 
-Imported by 25. Imports 19.
+Imported by 25. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -382,6 +382,8 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ## src/gui/main_tabs/bot_swarm_tab.py
@@ -863,7 +865,7 @@ flowchart LR
 
 ## src/gui/main_tabs/header_strip_surface.py
 
-Imported by 10. Imports 17.
+Imported by 10. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -883,18 +885,23 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_privacy_dot_surface_py["src/gui/main_tabs/privacy_dot_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ## src/gui/main_tabs/history_tab.py
@@ -930,7 +937,7 @@ flowchart LR
 
 ## src/gui/main_tabs/indicator_panel_surface.py
 
-Imported by 17. Imports 15.
+Imported by 18. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -939,6 +946,7 @@ flowchart LR
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
     n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_gui_main_tabs_indicator_panel_surface_py

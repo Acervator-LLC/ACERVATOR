@@ -79,7 +79,7 @@ flowchart LR
 
 ## src/gui/widgets/bot_status_table.py
 
-Imported by 6. Imports 15.
+Imported by 6. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,6 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_exchange_exchange_chart_urls_py["src/exchange/exchange_chart_urls.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui___init___py["src/gui/__init__.py"]
-    n_src_gui_widgets_bot_status_table_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]

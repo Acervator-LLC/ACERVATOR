@@ -32,18 +32,18 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 6 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 42 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 43 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 446 Python modules and 94 scripts.
+The pages draw 447 Python modules and 94 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 56 Modules
+### Group 1, 58 Modules
 
 ```mermaid
 flowchart LR
@@ -116,6 +116,7 @@ flowchart LR
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
+    n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
@@ -130,7 +131,10 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
@@ -166,7 +170,9 @@ flowchart LR
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"]
+    n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
@@ -229,6 +235,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
@@ -250,7 +257,9 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
@@ -264,6 +273,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core_state_manager_py["src/core/state_manager.py"]
@@ -273,6 +283,11 @@ flowchart LR
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
 ### Group 2, 13 Modules

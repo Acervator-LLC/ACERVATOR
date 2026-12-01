@@ -389,6 +389,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_descriptions_py
     n_src_gui_main_tabs_fold_tokens_surface_py["src/gui/main_tabs/fold_tokens_surface.py"] --> n_src_gui_descriptions_py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_gui_descriptions_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_gui_descriptions_py
     n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"] --> n_src_gui_descriptions_py
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_gui_descriptions_py
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_gui_descriptions_py
@@ -410,7 +411,6 @@ flowchart LR
     n_src_gui_simulator_sim_stack_tranches_tab_py["src/gui/simulator/sim_stack_tranches_tab.py"] --> n_src_gui_descriptions_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_descriptions_py
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_descriptions_py
-    n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui_descriptions_py
 ```
 
 ## src/gui/design_system.py
@@ -726,7 +726,7 @@ flowchart LR
 
 ## src/gui/main_window.py
 
-Imported by 3. Imports 97.
+Imported by 3. Imports 99.
 
 ```mermaid
 flowchart LR
@@ -819,7 +819,9 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"]
     n_src_gui_main_window_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_window_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
+    n_src_gui_main_window_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_main_window_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_gui_main_window_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_main_window_py --> n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"]
     n_src_gui_main_window_py --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
     n_src_gui_main_window_py --> n_src_trading_market_inspector_py["src/trading/market_inspector.py"]

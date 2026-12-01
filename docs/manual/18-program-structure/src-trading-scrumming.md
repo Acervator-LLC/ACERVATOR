@@ -318,7 +318,7 @@ flowchart LR
 
 ## src/trading/scrumming/tick_phases.py
 
-Imported by 2. Imports 23.
+Imported by 2. Imports 24.
 
 ```mermaid
 flowchart LR
@@ -333,6 +333,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_tick_phases_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
