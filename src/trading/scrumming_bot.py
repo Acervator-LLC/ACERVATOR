@@ -3326,7 +3326,6 @@ class ScrummingBot(
             self._target_balance, _distance.interval_pct
         )
 
-        ta_tf = self.config.ta_timeframe or "1h"
         feed = self.ta_feed
         candles = self._vote_candles
         summary = self._last_summary if feed is not None and feed.votes else None
