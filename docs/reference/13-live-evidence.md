@@ -864,6 +864,15 @@ ratio                                   1.0720
 Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
+Now: the tracked Stone Tablets reach the newest closed candle. Eleven bases, A02,
+A03, A04, A07, A10, A11, A15, A20, A32, A34 and A35, take their final recorded
+price from 2026-12-01, and the other 27 still end on 2026-10-02. Valued that
+way, held now reads 1.1040 of the baseline, so the difference is 0.1040 and the
+ratio 1.1040. Across all 38 bases the platform holds 0.8773 times the net cash
+it committed (`tools/build_product_manual.py, in hodl_rows`). The unit figures
+above do not move, because they read each base's close on the baseline day and
+no recorded candle changed.
+
 Read the two together. The dollar figure is one number and it rides whatever the
 market did; the unit figure is 34 separate answers to the question the engine is
 built to answer. Eight of those answers go the other way, and they are in the

@@ -1937,8 +1937,27 @@ def main() -> int:
         except Exception:
             QTimer.singleShot(9500, _offer_fleet_import)
 
+    from src.gui.main_tabs import start_all_progress_surface as _start_all
+    from src.trading.stone_tablets.catch_up import catch_up_after_boot, get_keeper
+
+    def _trading_connectors() -> list:
+        """Every connector ``crypto_window`` and the bots hold, read at each ask."""
+        held = dict(getattr(crypto_window, "_exchange_connectors", {}) or {})
+        bots = list(bot_manager._bots.values())
+        return [*held.values(), *(getattr(bot, "exchange", None) for bot in bots)]
+
+    _splash._on_finished_callback = catch_up_after_boot(
+        _splash._on_finished_callback,
+        bus,
+        _start_all.TOPIC,
+        _start_all.BEGIN,
+        (_start_all.DONE, _start_all.CANCELLED),
+        _trading_connectors,
+    )
+
     log_manager.info("Application ready — main window displayed")
     result = app.exec()
+    get_keeper().stop()
 
     log_manager.info("Saving state before shutdown...")
     bot_manager.save_all_state()

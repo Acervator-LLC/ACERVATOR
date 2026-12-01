@@ -1697,11 +1697,12 @@ flowchart LR
 
 ## src/gui/main_tabs/start_all_progress_surface.py
 
-Imported by 3. Imports 6.
+Imported by 4. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"]
+    n_main_py["main.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py

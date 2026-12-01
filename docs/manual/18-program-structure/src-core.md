@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/core/__init__.py
 
-Imported by 142. Imports 0.
+Imported by 143. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -142,6 +142,7 @@ flowchart LR
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core___init___py
+    n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_core___init___py
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core___init___py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_core___init___py
@@ -420,7 +421,7 @@ flowchart LR
 
 ## src/core/io_utils.py
 
-Imported by 16. Imports 0.
+Imported by 17. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -439,6 +440,7 @@ flowchart LR
     n_src_trading_capital_reservation_py["src/trading/capital_reservation.py"] --> n_src_core_io_utils_py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core_io_utils_py
+    n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core_io_utils_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_io_utils_py
 ```
