@@ -430,6 +430,11 @@ jobs:
           LOG_MARKS = ("[INFO]", "[WARNING]", "[ERROR]", "[DEBUG]",
                        "acervator.")
           STAMP = re.compile(r"^(?:\S+:? )?\[?\d\d:\d\d:\d\d")
+          ROW_MARK = chr(30)
+          FIELD_MARK = chr(31)
+          READ_SECONDS = 600
+          STEP_READ_SECONDS = 60
+          FIND_SECONDS = 300
 
           FIND = """
             set pidNo to (item 1 of argv) as integer
@@ -439,7 +444,7 @@ jobs:
               set winRef to missing value
               repeat with eachWin in (every window of procRef)
                 if ((name of eachWin) as text) starts with namePrefix then
-                  set winRef to eachWin
+                  set winRef to contents of eachWin
                   exit repeat
                 end if
               end repeat
@@ -477,82 +482,158 @@ jobs:
               return nameRows as text
             end run
           """,
-              "tree": "on run argv" + FIND + """
+              "walk": "on run argv" + FIND + """
               if winRef is missing value then return "NO WINDOW " & namePrefix
-              with timeout of 900 seconds
-                set elemList to entire contents of winRef
-              end timeout
+              set startPath to item 3 of argv
+              set secondsBudget to (item 4 of argv) as integer
+              set wantedRole to item 5 of argv
+              set wantedLabel to item 6 of argv
+              set actionKind to item 7 of argv
+              set leafRoles to {"AXStaticText", "AXButton", "AXCheckBox"}
+              set leafRoles to leafRoles & {"AXRadioButton", "AXMenuButton"}
+              set leafRoles to leafRoles & {"AXPopUpButton", "AXComboBox"}
+              set leafRoles to leafRoles & {"AXTextField", "AXTextArea"}
+              set leafRoles to leafRoles & {"AXSearchField", "AXImage"}
+              set leafRoles to leafRoles & {"AXSlider", "AXIncrementor"}
+              set leafRoles to leafRoles & {"AXValueIndicator", "AXScrollBar"}
+              set leafRoles to leafRoles & {"AXProgressIndicator", "AXLink"}
+              set leafRoles to leafRoles & {"AXCell", "AXHeading", "AXMenuItem"}
+              set leafRoles to leafRoles & {"AXDisclosureTriangle"}
+              set fieldMark to character id 31
+              set startDate to my nowDate()
               set outRows to {}
-              repeat with elemRef in elemList
-                set outRow to ""
+              set readCount to 0
+              set failCount to 0
+              set stopNote to "complete"
+              if startPath is "root" then
+                set queuePaths to {""}
+              else
+                set queuePaths to {startPath}
+              end if
+              set headNo to 1
+              repeat while headNo is not greater than (count of queuePaths)
+                set spentSeconds to (my nowDate()) - startDate
+                if spentSeconds is greater than secondsBudget then
+                  set stopNote to "time budget"
+                  exit repeat
+                end if
+                set nodePath to item headNo of queuePaths
+                set headNo to headNo + 1
+                set nodeRef to winRef
+                if nodePath is not "" then
+                  set AppleScript's text item delimiters to "."
+                  set pathItems to text items of nodePath
+                  set AppleScript's text item delimiters to ""
+                  repeat with idxText in pathItems
+                    set idxNo to (contents of idxText) as integer
+                    set nodeRef to a reference to (UI element idxNo of nodeRef)
+                  end repeat
+                end if
+                set roleList to {}
                 try
-                  set outRow to (role of elemRef) as text
+                  with timeout of 60 seconds
+                    set roleList to role of every UI element of nodeRef
+                  end timeout
+                on error
+                  set failCount to failCount + 1
                 end try
-                try
-                  set outRow to outRow & tab & ((name of elemRef) as text)
-                end try
-                try
-                  set outRow to outRow & tab & ((value of elemRef) as text)
-                end try
-                try
-                  set elemDesc to (description of elemRef) as text
-                  set outRow to outRow & tab & elemDesc
-                end try
-                set end of outRows to outRow
-              end repeat
-            end tell
-            set AppleScript's text item delimiters to linefeed
-            return outRows as text
-          end run
-          """,
-              "click": "on run argv" + FIND + """
-              if winRef is missing value then return "NO WINDOW " & namePrefix
-              set wantedLabel to item 3 of argv
-              set wantedRole to item 4 of argv
-              set elemList to entire contents of winRef
-              repeat with elemRef in elemList
-                set elemName to ""
-                set elemDesc to ""
-                try
-                  if (role of elemRef) is wantedRole then
-                    set elemName to (name of elemRef) as text
-                    set elemDesc to (description of elemRef) as text
-                  end if
-                end try
-                if elemName is wantedLabel or elemDesc is wantedLabel then
-                  set {xPos, yPos} to position of elemRef
-                  set {elemWidth, elemHeight} to size of elemRef
-                  set xMid to xPos + (elemWidth div 2)
-                  set yMid to yPos + (elemHeight div 2)
-                  tell procRef to click at {xMid, yMid}
-                  return "clicked " & wantedLabel & " at " & xMid & "," & yMid
+                set kidTotal to count of roleList
+                if kidTotal is greater than 0 then
+                  set nameList to {}
+                  try
+                    with timeout of 60 seconds
+                      set nameList to name of every UI element of nodeRef
+                    end timeout
+                  on error
+                    set failCount to failCount + 1
+                  end try
+                  set valueList to {}
+                  try
+                    with timeout of 60 seconds
+                      set valueList to value of every UI element of nodeRef
+                    end timeout
+                  on error
+                    set failCount to failCount + 1
+                  end try
+                  set descList to {}
+                  try
+                    with timeout of 60 seconds
+                      set descList to description of every UI element of nodeRef
+                    end timeout
+                  on error
+                    set failCount to failCount + 1
+                  end try
+                  repeat with kidNo from 1 to kidTotal
+                    set kidRole to my textOf(item kidNo of roleList)
+                    set kidName to my itemText(nameList, kidNo, kidTotal)
+                    set kidValue to my itemText(valueList, kidNo, kidTotal)
+                    set kidDesc to my itemText(descList, kidNo, kidTotal)
+                    if nodePath is "" then
+                      set kidPath to kidNo as text
+                    else
+                      set kidPath to nodePath & "." & kidNo
+                    end if
+                    set readCount to readCount + 1
+                    set kidRow to kidPath & fieldMark & kidRole
+                    set kidRow to kidRow & fieldMark & kidName
+                    set kidRow to kidRow & fieldMark & kidValue
+                    set end of outRows to kidRow & fieldMark & kidDesc
+                    set isWanted to false
+                    if kidRole is wantedRole then
+                      if kidName is wantedLabel or kidDesc is wantedLabel then
+                        set isWanted to true
+                      end if
+                    end if
+                    if isWanted then
+                      set hitRef to a reference to (UI element kidNo of nodeRef)
+                      if actionKind is "press" then
+                        perform action "AXPress" of hitRef
+                        return "pressed " & wantedLabel & " at " & kidPath
+                      end if
+                      set {xPos, yPos} to position of hitRef
+                      set {elemWidth, elemHeight} to size of hitRef
+                      set xMid to xPos + (elemWidth div 2)
+                      set yMid to yPos + (elemHeight div 2)
+                      tell procRef to click at {xMid, yMid}
+                      return "clicked " & wantedLabel & " at " & kidPath
+                    end if
+                    if leafRoles does not contain kidRole then
+                      set end of queuePaths to kidPath
+                    end if
+                  end repeat
                 end if
               end repeat
             end tell
-            return "NO " & wantedRole & " " & wantedLabel
+            if wantedRole is not "-" then
+              set missNote to "NO " & wantedRole & " " & wantedLabel
+              return missNote & " in " & readCount & " elements, " & stopNote
+            end if
+            set walkNote to "WALKED" & fieldMark & readCount & fieldMark
+            set walkNote to walkNote & stopNote & fieldMark & failCount
+            set end of outRows to walkNote
+            set AppleScript's text item delimiters to (character id 30)
+            set outText to outRows as text
+            set AppleScript's text item delimiters to ""
+            return outText
           end run
-          """,
-              "press": "on run argv" + FIND + """
-              if winRef is missing value then return "NO WINDOW " & namePrefix
-              set wantedLabel to item 3 of argv
-              set elemList to entire contents of winRef
-              repeat with elemRef in elemList
-                set elemName to ""
-                set elemDesc to ""
-                try
-                  if (role of elemRef) is "AXButton" then
-                    set elemName to (name of elemRef) as text
-                    set elemDesc to (description of elemRef) as text
-                  end if
-                end try
-                if elemName is wantedLabel or elemDesc is wantedLabel then
-                  perform action "AXPress" of elemRef
-                  return "pressed " & wantedLabel
-                end if
-              end repeat
-            end tell
-            return "NO BUTTON " & wantedLabel
-          end run
+
+          on nowDate()
+            return current date
+          end nowDate
+
+          on textOf(rawValue)
+            try
+              if rawValue is missing value then return "missing value"
+              return rawValue as text
+            on error
+              return ""
+            end try
+          end textOf
+
+          on itemText(valueList, itemNo, itemTotal)
+            if (count of valueList) is not itemTotal then return ""
+            return my textOf(item itemNo of valueList)
+          end itemText
           """,
               "goto": """
             on run argv
@@ -582,6 +663,9 @@ jobs:
           errors = []
           last_rows = []
           table_reads = {}
+          window_reads = []
+          osa_calls = {}
+          launched = [time.monotonic()]
 
 
           class Refused(RuntimeError):
@@ -590,6 +674,7 @@ jobs:
 
           def osa(key, *args):
               """Run one script through osascript and answer its stdout."""
+              begun = time.monotonic()
               done = subprocess.run(
                   ["osascript", str(scripts / f"{key}.applescript")]
                   + [str(one) for one in args],
@@ -597,6 +682,9 @@ jobs:
                   text=True,
                   timeout=1200,
               )
+              spent = time.monotonic() - begun
+              count, total, longest = osa_calls.get(key, (0, 0.0, 0.0))
+              osa_calls[key] = (count + 1, total + spent, max(longest, spent))
               if done.returncode != 0:
                   said = done.stderr.strip()
                   told = f"osascript {key} exit {done.returncode}: {said}"
@@ -659,10 +747,73 @@ jobs:
               return [one for one in osa("windows", pid).splitlines() if one]
 
 
-          def tree(pid, prefix):
+          def walk(pid, prefix, what, start="root", seconds=READ_SECONDS):
+              """Rows and element paths under start, and one reading."""
+              begun = time.monotonic()
+              out = osa("walk", pid, prefix, start, seconds, "-", "-", "read")
+              spent = round(time.monotonic() - begun, 1)
+              reading = {
+                  "read": what,
+                  "at seconds": round(begun - launched[0]),
+                  "seconds": spent,
+              }
+              window_reads.append(reading)
+              records = out.split(ROW_MARK)
+              tail = records.pop().split(FIELD_MARK)
+              rows = []
+              places = {}
+              if tail[0] != "WALKED":
+                  reading["stopped"] = out[:200]
+                  print(f"READ {what}: no rows in {spent} s: {out[:200]}",
+                        flush=True)
+                  return rows, places
+              for record in records:
+                  fields = (record.split(FIELD_MARK) + [""] * 5)[:5]
+                  path, role, name, value, desc = fields
+                  text = "\t".join((role, name, value, desc))
+                  lines = [line for line in text.splitlines() if line.strip()]
+                  rows += [" ".join(line.split()) for line in lines]
+                  places.setdefault((role, name), path)
+                  places.setdefault((role, desc), path)
+              reading["elements"] = int(tail[1])
+              reading["stopped"] = tail[2]
+              reading["failed reads"] = int(tail[3])
+              print(
+                  f"READ {what}: {tail[1]} elements in {spent} s, "
+                  f"{tail[2]}, {tail[3]} failed reads",
+                  flush=True,
+              )
+              return rows, places
+
+
+          def tree(pid, prefix, what):
               """Each row of role, name, value and description in a window."""
-              rows = osa("tree", pid, prefix).splitlines()
-              return [" ".join(row.split()) for row in rows if row.strip()]
+              return walk(pid, prefix, what)[0]
+
+
+          def act(pid, prefix, role, label, how, what, near="root"):
+              """Press or click one element of role and label, from near."""
+              begun = time.monotonic()
+              target = (FIND_SECONDS, role, label, how)
+              said = osa("walk", pid, prefix, near, *target)
+              if said.startswith("NO ") and near != "root":
+                  said = osa("walk", pid, prefix, "root", *target)
+              spent = round(time.monotonic() - begun, 1)
+              window_reads.append({
+                  "read": what,
+                  "at seconds": round(begun - launched[0]),
+                  "seconds": spent,
+                  "said": said,
+              })
+              print(f"ACT {what}: {said} in {spent} s", flush=True)
+              return said
+
+
+          def parent(path):
+              """The path of the element that holds path, or root."""
+              if not path or "." not in path:
+                  return "root"
+              return path.rsplit(".", 1)[0]
 
 
           def bot_rows(rows, symbol):
@@ -688,25 +839,34 @@ jobs:
               return [row for row in rows if row.startswith(kinds)]
 
 
-          def listing(pid, main, symbols, home):
+          def listing(variant, pid, main, symbols, home):
               """Rows naming each symbol as NEXT steps the menu, else None."""
               table_reads.clear()
-              rows = tree(pid, main)
+              rows, places = walk(pid, main, f"{variant} main window, imported")
               steps = []
               # The bot menu stops at each end, so it steps back, then forward.
               arrows = [PREV] * len(symbols) + [NEXT] * len(symbols)
               for index, arrow in enumerate(arrows):
-                  steps.append(osa("click", pid, main, arrow, "AXButton"))
+                  near = parent(places.get(("AXButton", arrow)))
+                  said = act(
+                      pid, main, "AXButton", arrow, "click",
+                      f"{variant} click {arrow}", near,
+                  )
+                  steps.append(said)
+                  if said.startswith("clicked "):
+                      near = parent(said.rsplit(" at ", 1)[-1])
                   time.sleep(6)
                   capture(home, f"3-step-{index}")
-                  rows += tree(pid, main)
+                  stepped = f"{variant} main window after step {index + 1}"
+                  more, _ = walk(pid, main, stepped, near, STEP_READ_SECONDS)
+                  rows += more
               # macOS React exposes one bot table row here; the voting
               # panel's label names each other bot.
               table_reads["after stepping"] = table_rows(rows)
               last_rows[:] = steps + rows
               named = {one: bot_rows(rows, one) for one in symbols}
               loaded = [row for row in rows if LOADED in row]
-              if all(named.values()):
+              if named and all(named.values()):
                   return {"bot rows": named, "loaded line": loaded}
               return None
 
@@ -722,10 +882,13 @@ jobs:
               subprocess.run(["screencapture", "-x", str(shot)], check=False)
 
 
-          def pick(pid, dialog, path, seen, label):
+          def pick(variant, pid, dialog, path, seen, label):
               """Press IMPORT, then answer the open panel with path."""
               shown = windows(pid)
-              seen[f"{label} press"] = osa("press", pid, dialog, IMPORT)
+              seen[f"{label} press"] = act(
+                  pid, dialog, "AXButton", IMPORT, "press",
+                  f"{variant} press import",
+              )
               panel = wait_for(
                   lambda: [one for one in windows(pid) if one not in shown], 30
               )
@@ -736,7 +899,10 @@ jobs:
               time.sleep(3)
               still = [one for one in windows(pid) if one in panel]
               if still:
-                  seen[f"{label} open"] = osa("press", pid, still[0], OPEN)
+                  seen[f"{label} open"] = act(
+                      pid, still[0], "AXButton", OPEN, "press",
+                      f"{variant} press open",
+                  )
               gone = wait_for(
                   lambda: not [one for one in windows(pid) if one in panel], 30
               )
@@ -773,22 +939,24 @@ jobs:
               if expected.exists():
                   failures.append(f"{variant}: a fleet appeared unpressed")
               begun = time.monotonic()
-              before = tree(pid, main)
+              before = tree(pid, main, f"{variant} main window before import")
               seen["main window rows read"] = len(before)
               seen["main window read seconds"] = int(time.monotonic() - begun)
               seen["bot rows before"] = {
                   one: bot_rows(before, one) for one in symbols.values()
               }
               seen["screen strings, open"] = wait_for(
-                  lambda: tree(pid, dialog), 30
+                  lambda: tree(pid, dialog, f"{variant} import screen"), 30
               )
               capture(home, "1-open")
 
-              pick(pid, dialog, bad, seen, "bad file")
+              pick(variant, pid, dialog, bad, seen, "bad file")
               shown = []
 
               def refusal():
-                  shown[:] = tree(pid, dialog)
+                  shown[:] = tree(
+                      pid, dialog, f"{variant} import screen after the bad file"
+                  )
                   return [row for row in shown if REFUSAL in row]
 
               said = wait_for(refusal, 30) or []
@@ -802,7 +970,7 @@ jobs:
               if expected.exists():
                   failures.append(f"{variant}: the bad file wrote the place")
 
-              pick(pid, dialog, good, seen, "good file")
+              pick(variant, pid, dialog, good, seen, "good file")
               closed = wait_for(lambda: dialog not in windows(pid), 60)
               seen["screen closed after good file"] = bool(closed)
               written = wait_for(expected.exists, 30)
@@ -813,8 +981,12 @@ jobs:
               seen["expected place sha256"] = sha(expected)
               if seen["expected place sha256"] != seen["good file sha256"]:
                   failures.append(f"{variant}: the written bytes differ")
+              if not symbols:
+                  failures.append(f"{variant}: the fleet file names no bot")
+                  return
               found = wait_for(
-                  lambda: listing(pid, main, symbols.values(), home), 180
+                  lambda: listing(variant, pid, main, symbols.values(), home),
+                  180,
               )
               seen["main window after good file"] = found
               seen["table rows and their cells"] = dict(table_reads)
@@ -845,6 +1017,9 @@ jobs:
                       "--force-renderer-accessibility"
                   )
               console = (home / "import-console.txt").open("w")
+              window_reads.clear()
+              osa_calls.clear()
+              launched[0] = time.monotonic()
               proc = subprocess.Popen(
                   [str(binary)], env=env, stdout=console, stderr=console
               )
@@ -862,6 +1037,15 @@ jobs:
                   for name in (app.stem, "QtWebEngineProcess"):
                       subprocess.run(["pkill", "-f", name], check=False)
                   console.close()
+              seen["window reads"] = list(window_reads)
+              seen["osascript calls"] = {
+                  key: {
+                      "calls": count,
+                      "seconds": round(total, 1),
+                      "longest seconds": round(longest, 1),
+                  }
+                  for key, (count, total, longest) in osa_calls.items()
+              }
               out = home / "import-readings.json"
               out.write_text(json.dumps(seen, indent=2), "utf-8")
               return seen
