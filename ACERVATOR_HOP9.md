@@ -787,6 +787,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and each booking writes a line to the Trading Gate Activity
   (`src/trading/smart_wire.py, in wire_booking`).
   Row 4, the Inspector methodology, is not built.
+- **#1911, the harness and gates. Row 44 is built.** The macOS build check
+  reads the built window one level at a time, so its fleet import finishes in
+  both variants (`.github/workflows/macos-build.yml`, in the step "Press the
+  fleet import in each bundle and read what it wrote"). Each read prints its
+  element count and its seconds. A Qt read takes minutes, because the Qt build
+  holds one core near 100% from launch:
+
+  ```
+  gh run view 46594245196 --log | grep -E "READ |ACT "   # each read, both variants
+  gh run view 46589079050 --log | grep "CPU qt"          # the Qt build's core use
+  gh issue view 1911                                     # every row's status
+  ```
 - The rest of the queue: read each body.
 
 ---
