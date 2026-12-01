@@ -60,11 +60,11 @@ def resolve_version(root: str | Path | None = None) -> str: ...
 __version__ = resolve_version()             # src/__init__.py
 ```
 
-Two git calls answer those facts, and both live in the gate wrapper.
+Two git calls answer those facts, and both live in `src/_version.py`.
 
 ```python
-def commit_stamp(root: str | Path) -> str: ...    # tools/gate.py
-def tree_is_dirty(root: str | Path | None = None) -> bool: ...
+def commit_stamp(root: str | Path) -> str: ...    # src/_version.py
+def tree_is_dirty(root: str | Path) -> bool: ...
 ```
 
 ### The three resolver checks, overtaken
@@ -169,8 +169,8 @@ own abbreviation grows with a clone's object count and would otherwise give one
 commit two widths.
 
 ```python
-def commit_stamp(root: str | Path) -> str:      # tools/gate.py
-    return _git("-C", str(root), "log", "-1", "--format=%ct %H")
+def commit_stamp(root: str | Path) -> str:      # src/_version.py
+    return git_output(root, "log", "-1", "--format=%ct %H")
 
 def utc_moment(seconds: str) -> str:            # src/_version.py
     ...
@@ -298,7 +298,7 @@ def about_box() -> dict:
     return {"title": ABOUT_TITLE, "text": about_text()}
 ```
 
-`src/gui/stock_main_window.py` — the window draws what the surface hands it
+`unreached/gui/stock_main_window.py` — the window draws what the surface hands it
 
 ```python
 def _show_about(self):
@@ -732,9 +732,9 @@ that no bundle carries. The bundle holds the chart module and nothing inside the
 bundle ever asks for it.
 
 ```
-src/design_system.py        imports matplotlib when it loads
+tools/design_system.py      imports matplotlib when it loads
   its one importer           tools/build_product_manual.py, not in any bundle
-  in the bundle              the module is there, matplotlib is not
+  in the bundle              neither the module nor matplotlib
 ```
 
 The httpx row is different, and it is live. The AI feedback loop calls out over

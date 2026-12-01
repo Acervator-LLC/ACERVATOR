@@ -205,33 +205,7 @@ sudo ufw status verbose
 
 ## Mini Display Support
 
-AcervatorOS can output trade alerts, bot state, price tickers, and status
-messages to connected mini displays. I2C displays are auto-detected on boot.
-
-### Supported Display Types
-
-| Type | Model | Interface | Auto-detect | Color | Refresh |
-|------|-------|-----------|-------------|-------|---------|
-| OLED Mono | SSD1306 128×64 | I2C 0x3C/0x3D | ✅ | Mono | Fast |
-| OLED Color | SSD1351 128×128 | SPI | Config | Color | Fast |
-| TFT LCD | ST7789 / ILI9341 | SPI | Config | Color | Fast |
-| Character LCD | HD44780 16×2 / 20×4 | I2C 0x27/0x3F | ✅ | None | Fast |
-| e-Paper | WaveShare any size | SPI | Config | Mono/Grey | 2–30s |
-
-### Message Compatibility
-
-Some message types are excluded from certain displays by design:
-
-| Message | OLED Mono | TFT Color | Char LCD | e-Paper |
-|---------|-----------|-----------|----------|---------|
-| Trade Alert | ✓ | ✓ | ✓ | ✓ |
-| Bot State | ✓ | ✓ | ✓ | ✓ |
-| Status Line | ✓ | ✓ | ✓ | ✓ |
-| Price Ticker | ✓ | ✓ | ✓ | ✗ (e-ink wear) |
-| Error | ✓ | ✓ | ✓ | ✓ |
-| Chart Mini | ✓ | ✓ | ✗ (no pixels) | ✗ (e-ink wear) |
-| Animation | ✗ | ✓ | ✗ | ✗ (too slow) |
-| Rich Text | ✗ (mono) | ✓ | ✗ (ASCII only) | ✓ (stripped) |
+I2C displays are auto-detected on boot.
 
 ### Quick Setup
 
@@ -251,25 +225,6 @@ Set `"enabled": true` for the relevant display type and provide the model.
 **Test detection:**
 ```bash
 acervator-display-detect
-```
-
-**Install display libraries:**
-```bash
-# Auto-installed: luma.oled, RPLCD, smbus2, Pillow
-# Manual for ST7789:    pip install st7789
-# Manual for e-Paper:   see waveshare wiki
-```
-
-### Python Integration
-
-```python
-from src.core.mini_display import init_displays, MessageType
-
-mgr = init_displays()          # detects and starts routing thread
-mgr.notify_trade("SELL", "BTC", 0.001, 45000.0, 0.045)
-mgr.notify_bot_state("TRADING", "BTC")
-mgr.notify_price("ETH", 2500.0, +1.35)
-mgr.notify_error("Exchange", "Rate limit hit")
 ```
 
 ## Troubleshooting

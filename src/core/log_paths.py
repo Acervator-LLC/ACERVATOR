@@ -346,7 +346,7 @@ def get_exchange_history_dir() -> Path:
 
     ``src.exchange.ytd_trade_store`` writes one JSON file per exchange,
     symbol and year here, beside its MANIFEST.json and GAPS.json, and
-    ``src.exchange.ytd_csv_import`` fills them from a transactions CSV
+    ``unreached.exchange.ytd_csv_import`` fills them from a transactions CSV
     export. ``ytd_trade_store.get_ytd_root`` resolves this path and
     accepts the ``ACERVATOR_YTD_TRADES_ROOT`` override.
     """

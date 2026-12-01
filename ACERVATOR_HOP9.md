@@ -295,10 +295,23 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
+- **#34, the Status Tab's living issue.** Row 23 is built:
+  `python -m tools.butterfly_charts` draws one butterfly chart per module and
+  per script under [docs/manual/18-program-structure.md](docs/manual/18-program-structure.md),
+  from pydeps for the Python and a name reading for the scripts. Rows 25 to 41
+  hold what that audit found and row 23 did not carry: 14 cycle groups, the
+  trading folder's imports of the GUI folder, and the GUI imports of
+  `src/core/desktop_bridge.py`, which only an archetype unit may move. Row 22
+  is next, then row 24 (`gh issue view 34`, the Status column).
+
 - **#117, the Simulator Tab's living issue.** Row 43 is built: comment
   7269346154 measures each decision a Back Test walk takes against the code
   Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
   and read that comment first (`gh issue view 117`, the Status column).
+  Row 54 keeps the Stone Tablets current: `src/trading/stone_tablets/catch_up.py,
+  in catch_up` runs after each boot, and `note_closed_candles` appends each
+  closed pool candle. `python -m src.trading.stone_tablets.fetcher catch-up`
+  brings the tracked `stone_tablets` folder to the newest closed candle.
 
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
@@ -774,6 +787,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and each booking writes a line to the Trading Gate Activity
   (`src/trading/smart_wire.py, in wire_booking`).
   Row 4, the Inspector methodology, is not built.
+- **#1911, the harness and gates. Row 44 is built.** The macOS build check
+  reads the built window one level at a time, so its fleet import finishes in
+  both variants (`.github/workflows/macos-build.yml`, in the step "Press the
+  fleet import in each bundle and read what it wrote"). Each read prints its
+  element count and its seconds. A Qt read takes minutes, because the Qt build
+  holds one core near 100% from launch:
+
+  ```
+  gh run view 46594245196 --log | grep -E "READ |ACT "   # each read, both variants
+  gh run view 46589079050 --log | grep "CPU qt"          # the Qt build's core use
+  gh issue view 1911                                     # every row's status
+  ```
 - The rest of the queue: read each body.
 
 ---

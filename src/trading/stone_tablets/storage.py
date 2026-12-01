@@ -4,7 +4,8 @@
 memory under ``STONE_TABLETS_DIR``, at the name ``tablet_filename`` builds from
 ``asset``, ``timeframe``, ``year`` and ``exchange_id``. ``read_manifest`` and
 ``write_manifest`` carry the ``TabletEntry`` index that ``entry_from_tablet``
-fills in from a ``Tablet``.
+fills in from a ``Tablet``. ``add_rows`` writes new candle rows into a tablet
+file and copies the bytes of every row the file already holds.
 """
 
 from __future__ import annotations
@@ -12,14 +13,16 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 import os
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from ..._version import is_frozen, project_root
-from ...core.io_utils import atomic_write_json
+from ...core.io_utils import atomic_write_bytes, atomic_write_json
 
 logger = logging.getLogger("acervator.stone_tablets.storage")
 
@@ -43,6 +46,15 @@ MANIFEST_PATH: Path = STONE_TABLETS_DIR / "MANIFEST.json"
 SCRATCH_DIR: Path = STONE_TABLETS_DIR / "_scratch"
 
 SCHEMA_VERSION: int = 2
+
+CANDLES_OPEN: bytes = b'"candles":['
+"""The bytes before the first candle row of a file ``write_tablet`` wrote."""
+
+ROWS_CLOSE: bytes = b"]]"
+"""The bytes closing the last candle row and the candle array."""
+
+COMPACT: tuple[str, str] = (",", ":")
+"""The JSON separators ``write_tablet`` and ``add_rows`` write."""
 
 
 @dataclass
@@ -144,6 +156,16 @@ class Tablet:
         return d
 
 
+@dataclass
+class TabletFile:
+    """One compact tablet file: its fields before ``candles``, its ``schema_version``,
+    and each candle row's stored bytes, brackets included."""
+
+    head: dict[str, Any]
+    schema_version: int
+    rows: list[bytes] = field(default_factory=list)
+
+
 def tablet_filename(
     asset: str,
     timeframe: str,
@@ -217,8 +239,171 @@ def write_tablet(tab: Tablet, root: Optional[Path] = None) -> Path:
     path = tablet_path(
         tab.asset, tab.timeframe, tab.year, root=r, exchange_id=tab.exchange_id
     )
-    atomic_write_json(path, tab.to_dict(), indent=None, separators=(",", ":"))
+    atomic_write_json(path, tab.to_dict(), indent=None, separators=COMPACT)
     return path
+
+
+def encoded_row(row: Sequence[float]) -> bytes:
+    """``row`` as ``write_tablet`` writes it: compact JSON, brackets included."""
+    return json.dumps(list(row), separators=COMPACT).encode("utf-8")
+
+
+def row_stamp(row: bytes) -> int:
+    """The open time, epoch milliseconds, of one stored candle row."""
+    return int(float(row[1 : row.index(b",")]))
+
+
+def read_tablet_file(path: Path) -> Optional[TabletFile]:
+    """The ``TabletFile`` at ``path``, decoding no candle row.
+
+    None for an absent or unreadable file, and for one ``write_tablet`` did not
+    write.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    opened = raw.find(CANDLES_OPEN)
+    if opened < 0:
+        return None
+    start = opened + len(CANDLES_OPEN)
+    rows: list[bytes] = []
+    after = start + 1
+    if raw[start : start + 1] != b"]":
+        closed = raw.find(ROWS_CLOSE, start)
+        if closed < 0:
+            return None
+        body = raw[start + 1 : closed]
+        rows = [b"[" + one + b"]" for one in body.split(b"],[")]
+        after = closed + len(ROWS_CLOSE)
+    try:
+        head = json.loads(raw[:opened] + CANDLES_OPEN + b"]}")
+        tail = json.loads(b"{" + raw[after + 1 :])
+    except ValueError:
+        return None
+    if not isinstance(head, dict) or not isinstance(tail, dict):
+        return None
+    head.pop("candles", None)
+    return TabletFile(
+        head=head,
+        schema_version=int(tail.get("schema_version", SCHEMA_VERSION)),
+        rows=rows,
+    )
+
+
+def stored_stamps(path: Path) -> Optional[list[int]]:
+    """Each candle row's open time in the file at ``path``, in file order.
+
+    None where ``read_tablet_file`` reads no ``TabletFile``.
+    """
+    held = read_tablet_file(path)
+    if held is None:
+        return None
+    return [row_stamp(row) for row in held.rows]
+
+
+def valid_row(row: Sequence[Any]) -> bool:
+    """True for ``[ts_ms, open, high, low, close, volume]`` with finite values,
+    ``low`` at or under ``high``, and ``volume`` not negative."""
+    try:
+        values = [float(cell) for cell in row[:6]]
+    except (TypeError, ValueError):
+        return False
+    if len(values) < 6 or not all(math.isfinite(value) for value in values):
+        return False
+    _, _, high, low, _, volume = values
+    return low <= high and volume >= 0.0
+
+
+def _merged_rows(stored: list[bytes], added: list[list[float]]) -> list[bytes]:
+    """``stored`` with ``added`` encoded and placed by open time; ``stored`` bytes copied."""
+    encoded = [encoded_row(row) for row in added]
+    if not stored or int(added[0][0]) > row_stamp(stored[-1]):
+        return stored + encoded
+    keyed = [(row_stamp(row), row) for row in stored]
+    keyed += [(int(row[0]), text) for row, text in zip(added, encoded)]
+    keyed.sort(key=lambda pair: pair[0])
+    return [text for _, text in keyed]
+
+
+def add_rows(
+    asset: str,
+    timeframe: str,
+    year: int,
+    rows: Sequence[Sequence[Any]],
+    source: str,
+    root: Optional[Path] = None,
+    exchange_id: str = "coinbase",
+) -> tuple[Optional[TabletEntry], list[list[float]]]:
+    """Write each ``valid_row`` of ``rows`` the tablet file lacks by open time, copying every
+    stored row's bytes, into a new file under ``source`` where none exists.
+
+    Returns the MANIFEST row and the rows written, or ``(None, [])`` when none is written
+    or ``read_tablet_file`` reads nothing.
+    """
+    r = ensure_root(root)
+    path = tablet_path(asset, timeframe, year, root=r, exchange_id=exchange_id)
+    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    held: Optional[TabletFile] = TabletFile(
+        head={
+            "asset": asset.upper(),
+            "exchange_id": exchange_id,
+            "timeframe": timeframe,
+            "year": int(year),
+            "source": source,
+            "fetched_at": fetched_at,
+        },
+        schema_version=SCHEMA_VERSION,
+    )
+    if path.exists():
+        held = read_tablet_file(path)
+    if held is None:
+        logger.warning("stone_tablets: %s is not a compact tablet; nothing added", path)
+        return None, []
+    by_stamp: dict[int, list[float]] = {}
+    for row in rows:
+        if valid_row(row):
+            by_stamp.setdefault(int(row[0]), [float(cell) for cell in row[1:6]])
+    present: set[int] = set()
+    if held.rows and by_stamp and min(by_stamp) <= row_stamp(held.rows[-1]):
+        present = {row_stamp(row) for row in held.rows}
+    added = [
+        [stamp, *by_stamp[stamp]] for stamp in sorted(by_stamp) if stamp not in present
+    ]
+    if not added:
+        return None, []
+    merged = _merged_rows(held.rows, added)
+    candles = b"[" + b",".join(merged) + b"]"
+    checksum = hashlib.sha256(candles).hexdigest()
+    first_ms = row_stamp(merged[0])
+    last_ms = row_stamp(merged[-1])
+    head = {**held.head, "fetched_at": fetched_at}
+    tail = {
+        "schema_version": held.schema_version,
+        "candle_count": len(merged),
+        "first_ts_ms": first_ms,
+        "last_ts_ms": last_ms,
+        "listed_at_ms": first_ms,
+        "checksum_sha256": checksum,
+    }
+    head_bytes = json.dumps(head, separators=COMPACT).encode("utf-8")[:-1]
+    tail_bytes = json.dumps(tail, separators=COMPACT).encode("utf-8")[1:]
+    atomic_write_bytes(path, head_bytes + b',"candles":' + candles + b"," + tail_bytes)
+    entry = TabletEntry(
+        asset=str(head["asset"]),
+        exchange_id=str(head["exchange_id"]),
+        timeframe=str(head["timeframe"]),
+        year=int(head["year"]),
+        file=path.name,
+        checksum_sha256=checksum,
+        candle_count=len(merged),
+        first_ts_ms=first_ms,
+        last_ts_ms=last_ms,
+        fetched_at=fetched_at,
+        source=str(head["source"]),
+        listed_at_ms=first_ms,
+    )
+    return entry, added
 
 
 def read_manifest(
@@ -297,19 +482,28 @@ def entry_from_tablet(tab: Tablet) -> TabletEntry:
 
 
 __all__ = [
+    "CANDLES_OPEN",
     "HOME_TABLETS_DIR",
     "MANIFEST_PATH",
+    "ROWS_CLOSE",
     "SCHEMA_VERSION",
     "SCRATCH_DIR",
     "STONE_TABLETS_DIR",
     "Tablet",
     "TabletEntry",
+    "TabletFile",
+    "add_rows",
+    "encoded_row",
     "ensure_root",
     "entry_from_tablet",
     "read_manifest",
     "read_tablet",
+    "read_tablet_file",
+    "row_stamp",
+    "stored_stamps",
     "tablet_filename",
     "tablet_path",
+    "valid_row",
     "write_manifest",
     "write_tablet",
 ]

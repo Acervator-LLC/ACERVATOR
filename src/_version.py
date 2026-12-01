@@ -10,6 +10,8 @@ date and its own id, as a PEP 440 local segment after a ``+``.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +31,8 @@ MOMENT_FORMAT = "%Y%m%d.%H%M"
 COMMIT_DIGITS = 12
 
 _STAMP_PARTS = 2
+
+_GIT = shutil.which("git")
 
 
 def is_frozen() -> bool:
@@ -59,19 +63,39 @@ def utc_moment(seconds: str) -> str:
     return moment.strftime(MOMENT_FORMAT)
 
 
+def git_output(root: str | Path, *args: str) -> str:
+    """Return the stripped output of git ``args`` run at ``root``, or '' when ``_GIT`` is absent or fails."""
+    if _GIT is None:
+        return ""
+    try:
+        done = subprocess.run(
+            [_GIT, "-C", str(root), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def tree_is_dirty(root: str | Path) -> bool:
+    """True when tracked content at ``root`` differs from HEAD; ``git_output`` skips untracked files."""
+    return bool(git_output(root, "status", "--porcelain", "--untracked-files=no"))
+
+
+def commit_stamp(root: str | Path) -> str:
+    """Return HEAD's committer time in seconds since 1970 and its full id at ``root``, or ''."""
+    return git_output(root, "log", "-1", "--format=%ct %H")
+
+
 def read_stamp(root: str | Path) -> str:
     """Return HEAD's ``utc_moment`` and id at ``root``, with ``DIRTY_SUFFIX``, or ''.
 
-    ``tools.gate`` holds both git calls and is imported lazily for a frozen
-    bundle that ships no ``tools`` package, and a tree with no ``.git``
-    answers ''.
+    A tree with no ``.git`` answers '' before ``commit_stamp`` runs.
     """
     base = Path(root)
     if not (base / ".git").exists():
-        return ""
-    try:
-        from tools.gate import commit_stamp, tree_is_dirty
-    except ImportError:
         return ""
     seconds, _, commit = commit_stamp(base).partition(" ")
     moment = utc_moment(seconds)
