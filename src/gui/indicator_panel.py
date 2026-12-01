@@ -338,6 +338,9 @@ _NO_DATA_CAUSE_TEXT: dict[str, str] = {
     "new_bot": "This bot was created just now and has not read the market yet. "
     "Its first votes arrive the next time it checks the market. "
     "Nothing for you to do.",
+    "fetch_failed": "The last candle fetch for {symbol} on {timeframe} failed, so "
+    "this bot has no new vote. The fetch said: {error}. It asks again once the "
+    "data pool's cool-off ends.",
 }
 
 #: Causes worth showing a stored reading for; a cause with no bot
@@ -349,6 +352,7 @@ _CAUSES_THAT_MAY_SHOW_STORED = frozenset(
         "cold_start",
         "too_few_candles",
         "new_bot",
+        "fetch_failed",
     }
 )
 
