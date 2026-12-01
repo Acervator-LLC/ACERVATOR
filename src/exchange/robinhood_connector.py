@@ -1179,6 +1179,8 @@ class RobinhoodCryptoConnector(ExchangeInterface):
     """
 
     def __init__(self, exchange_id: str = VENUE_ID) -> None:
+        from .base import SharedCall
+
         self._exchange_id = str(exchange_id or VENUE_ID)
         self._api_key = ""
         self._private_key_b64 = ""
@@ -1190,6 +1192,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         self._history_callback: Any = None
         self._sent_at_s: deque = deque()
         self._session: Any = None
+        self._open_orders_call = SharedCall()
 
     @property
     def exchange_id(self) -> str:
@@ -1792,15 +1795,26 @@ class RobinhoodCryptoConnector(ExchangeInterface):
 
         The list takes ``ORDER_STATE_QUERY_KEY`` and ``SYMBOL_QUERY_KEY`` as
         published filters, and ``symbol`` rides as the second where it is held.
+        Asks for one ``symbol`` share one read through ``_open_orders_call``.
         """
         refusal = self._signing_refusal("the open orders")
         if refusal:
             raise RobinhoodReadRefused(refusal)
-        filters = [(ORDER_STATE_QUERY_KEY, ORDER_STATE_OPEN)]
-        named = venue_symbol(symbol)
-        if named:
-            filters.append((SYMBOL_QUERY_KEY, named))
-        records = await self._read_pages(order_list_path(self._account_number, filters))
+
+        async def start(went_out: Callable[[], None]) -> list[dict]:
+            import asyncio
+
+            await asyncio.sleep(0)
+            went_out()
+            filters = [(ORDER_STATE_QUERY_KEY, ORDER_STATE_OPEN)]
+            named = venue_symbol(symbol)
+            if named:
+                filters.append((SYMBOL_QUERY_KEY, named))
+            return await self._read_pages(
+                order_list_path(self._account_number, filters)
+            )
+
+        records = await self._open_orders_call.ask(symbol, start)
         return [order_from_record(record) for record in records]
 
     async def get_asset_logo_url(self, currency: str) -> str:

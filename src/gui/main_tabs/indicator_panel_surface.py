@@ -278,8 +278,13 @@ TIMING_OUTSIDE_TOOLTIP = (
 )
 TIMING_NO_READING_TOOLTIP = "No zone reading for this bot yet."
 
+#: The zone states whose words say an order goes out; ``counted_state`` shows them only on a Trade Now count.
+SENDING_STATES = (zone.ZONE_TRADE_NOW, zone.ZONE_LATE_TURN)
+#: The hold ``counted_state`` names when the gate chain fired and no order to re-zero went out.
+UNSENT_HOLD = "unsent"
 #: The row's short name and the tooltip's full name of each holding gate ``timing_payload`` names.
 HOLD_WORDS = {
+    UNSENT_HOLD: ("check", "a check after the gate chain"),
     HysteresisGate("scrum").name: ("MOTD", "Minimum Opposing Trade Distance"),
     HysteresisGate("fold").name: ("MOTD", "Minimum Opposing Trade Distance"),
     CircuitBreakerGate("scrum").name: ("CB", "Circuit Breaker"),
@@ -337,8 +342,24 @@ def timing_words(held: dict) -> tuple[str, str]:
     )
 
 
-def timing_reading(bot_id: Any, state: Any, phase: Any = None) -> Optional[dict]:
-    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id`` and ``phase``, else ``state_zone_phase`` of it; None with no state."""
+def counted_state(fields: dict, count: Any) -> dict:
+    """The ``state`` and ``hold`` that make ``fields`` agree with ``count``, a ``zone_phase.ZoneCount``, else nothing."""
+    state = str(fields.get("state", EMPTY_TEXT))
+    trade_now = str(getattr(count, "count", EMPTY_TEXT)) == zone.ZONE_TRADE_NOW
+    if trade_now and state not in SENDING_STATES:
+        return {"state": zone.ZONE_TRADE_NOW, "hold": EMPTY_TEXT}
+    if not trade_now and state in SENDING_STATES:
+        return {"state": zone.ZONE_HELD, "hold": UNSENT_HOLD}
+    outside = str(getattr(count, "count", EMPTY_TEXT)) == zone.ZONE_OUTSIDE
+    if outside and state == zone.ZONE_WAITING:
+        return {"state": zone.ZONE_OUTSIDE}
+    return {}
+
+
+def timing_reading(
+    bot_id: Any, state: Any, phase: Any = None, count: Any = None
+) -> Optional[dict]:
+    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id``, ``phase`` and ``counted_state`` of ``count``; None with no state."""
     if is_dataclass(state) and not isinstance(state, type):
         fields = asdict(state)
     elif isinstance(state, dict):
@@ -347,7 +368,13 @@ def timing_reading(bot_id: Any, state: Any, phase: Any = None) -> Optional[dict]
         return None
     fields["bot_id"] = str(bot_id or EMPTY_TEXT)
     found = phases.state_zone_phase(state) if phase is None else phase
+    if count is not None and not phases.state_figures(found).get("phase"):
+        held = getattr(count, "figures", None)
+        if held is not None and getattr(count, "count", None) != zone.ZONE_OUTSIDE:
+            found = held
     fields["phase"] = phases.state_figures(found)
+    if count is not None:
+        fields.update(counted_state(fields, count))
     return fields
 
 

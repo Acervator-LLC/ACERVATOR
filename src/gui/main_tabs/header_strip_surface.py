@@ -11,6 +11,7 @@ from ...core.privacy_mask_registry import (
     mask_or,
 )
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
+from ...trading.container.aggregation import ZONE_BOTS_KEY
 from ...trading.container.config import (
     CASH_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
@@ -18,9 +19,12 @@ from ...trading.container.config import (
     as_whole_count,
 )
 from ...trading.target_bands import ammo_target, fleet_ammo
+from ...trading.vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
+from ...trading.zone_phase import PHASES
 
 from .. import design_system as ds
 from ..color_alpha import css_colours, rgba
+from ..descriptions import DESCRIPTION_WORD_LIMIT
 from . import (
     asset_class_surface,
     class_filter_surface,
@@ -28,6 +32,7 @@ from . import (
     privacy_dot_surface,
 )
 from .bot_status_table_surface import ammo_reading
+from .indicator_panel_surface import selector_labels
 
 METHOD = "header.strip"
 
@@ -38,6 +43,71 @@ COUNT_FORMAT = "str"
 
 #: The format a ``COUNTER_CARDS`` entry names to draw ``timer_text`` of its figure.
 TIMER_FORMAT = "timer"
+
+#: Each ZONE line's ``ZONE_BOTS_KEY`` count, by its ``COUNTER_CARDS`` key.
+ZONE_LINE_COUNTS = {
+    "zone_trade_now": ZONE_TRADE_NOW,
+    "zone_waiting": ZONE_WAITING,
+    "zone_outside": ZONE_OUTSIDE,
+}
+
+#: The phases a ZONE mouse-over lists, in ``PHASES`` order, then a read with no phase.
+ZONE_LISTED_PHASES = (*PHASES, "")
+
+#: The words a ZONE mouse-over names a read with no phase by.
+NO_PHASE_WORDS = "No phase"
+
+
+def words_in(text: str) -> int:
+    """The words of ``text`` as ``DESCRIPTION_WORD_LIMIT`` counts them, split on white space."""
+    return len(str(text).split())
+
+
+def zone_listing(bots: list, field_id: str) -> str:
+    """One line per phase of ``bots``: the phase, its count and labels, within ``DESCRIPTION_WORD_LIMIT`` words; masked, no label."""
+    groups = []
+    for phase in ZONE_LISTED_PHASES:
+        labels = [bot["label"] for bot in bots if bot["phase"] == phase]
+        if labels:
+            groups.append((phase or NO_PHASE_WORDS, labels))
+    heads = [
+        f"{phase} {mask_or(str(len(labels)), field_id)}" for phase, labels in groups
+    ]
+    if is_masked(field_id):
+        return "\n".join(heads)
+    left = DESCRIPTION_WORD_LIMIT - sum(words_in(head) for head in heads)
+    lines = []
+    for head, (_phase, labels) in zip(heads, groups):
+        shown: list = []
+        for at, label in enumerate(labels):
+            if words_in(label) + (1 if at < len(labels) - 1 else 0) > left:
+                break
+            shown.append(label)
+            left -= words_in(label)
+        rest = len(labels) - len(shown)
+        if shown and rest:
+            shown.append(f"+{rest}")
+            left -= 1
+        lines.append(f"{head}: {', '.join(shown)}" if shown else head)
+    return "\n".join(lines)
+
+
+def counter_tooltip(card: dict, stats: Optional[dict]) -> str:
+    """One ``COUNTER_CARDS`` line's mouse-over: a ZONE line's ``zone_listing`` of its bots, else its ``tooltip``."""
+    count = ZONE_LINE_COUNTS.get(card["key"])
+    held = aggregate_amount(stats, ZONE_BOTS_KEY)
+    if count is None or not isinstance(held, list):
+        return card["tooltip"]
+    rows = [one for one in held if isinstance(one, dict)]
+    bots = [
+        {
+            "label": label,
+            "phase": one.get("phase") if one.get("phase") in PHASES else "",
+        }
+        for one, label in zip(rows, selector_labels(rows))
+        if one.get("count") == count
+    ]
+    return zone_listing(bots, card["field_id"]) if bots else card["tooltip"]
 
 
 def duration_text(seconds: Any) -> str:
@@ -572,15 +642,16 @@ TIMER_TOOLTIP = (
 )
 
 ZONE_TRADE_NOW_TOOLTIP = (
-    "Running bots whose trade fires on their last read inside the BB Tolerance "
-    "zone, a late turn among them."
+    "Running bots whose order to re-zero the venue answered on their newest read. "
+    "Their Fire buttons glow solid."
 )
 ZONE_WAITING_TOOLTIP = (
-    "Running bots in the BB Tolerance zone that did not trade: the vote reads "
-    "deeper, or a gate holds them."
+    "Running bots in Zone Travel with no order sent, kept until price leaves the "
+    "zone or falls back inside MOTD."
 )
 ZONE_OUTSIDE_TOOLTIP = (
-    "Running bots outside the BB Tolerance zone on their last read, or not read yet."
+    "Running bots whose MOTD + BBEx is unmet, in Zone Approach, or with no phase "
+    "on their last read."
 )
 CYCLES_TODAY_TOOLTIP = (
     "Cycles completed since 00:00 on this computer's clock, in its own time "
@@ -1674,6 +1745,7 @@ def build_view_model(
         "counters": [
             {
                 **card,
+                "tooltip": counter_tooltip(card, stats),
                 "text": values[card["key"]],
                 "value_skin": timer["skin"] if card["key"] == TIMER_KEY else "",
                 "dot": privacy_dot(card["field_id"]),
