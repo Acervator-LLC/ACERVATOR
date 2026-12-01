@@ -841,12 +841,14 @@ if _HAS_QT:
             target_eth_text, target_eth_color = self._denom_cell(
                 "ETH", base_asset, exchange_id, target_val
             )
+            from ...exchange.history_store import stats_figure
+
             logo_asset = icon_asset_of(symbol)
             items = [
                 mask_or(logo_asset, "bot_table.bot_id"),
                 mask_or(status.get("symbol", ""), "bot_table.symbol"),
                 mask_or(_position["text"], "bot_table.ammo"),
-                mask_or(str(stats.get("total_trades", 0)), "bot_table.trades"),
+                mask_or(stats_figure(stats), "bot_table.trades"),
                 mask_or(target_text, "bot_table.target"),
                 mask_or(target_btc_text, "bot_table.target"),
                 mask_or(target_eth_text, "bot_table.target"),

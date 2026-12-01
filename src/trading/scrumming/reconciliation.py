@@ -16,6 +16,7 @@ from typing import Any, Callable, Optional
 from ...core.emit_contracts import FILL_BUY, SettledFill
 from ...core.trade_historian import cycle_spans, cycle_start_s
 from ...exchange.base import OrderSide, Trade, order_turn, read_turn
+from ...exchange.history_store import SETTLE_LAG_S, unread_units
 from ...exchange.idempotency import get_idempotency_layer
 from ..bot_container import FILL_DUST_UNITS
 from .sizing import (
@@ -52,13 +53,6 @@ class YtdTally:
     quote_to_usd: float
 
 
-def unread_units(units: float, filled: float, held: float) -> float:
-    """The part of a ``units`` piece, ending at ``filled`` units of its order, past the
-    ``held`` units of that order a reading already counts.
-    """
-    return max(0.0, min(float(units), float(filled) - float(held)))
-
-
 class ReconciliationEngineMixin:
     """Reconcile ``_current_holdings`` and ``_main_lots`` against the exchange.
 
@@ -82,7 +76,6 @@ class ReconciliationEngineMixin:
     _get_ticker: Callable[..., Any]
     _main_lots: list[dict]
     _order_asked_units: Callable[..., float]
-    _order_first_fill_s: dict
     _quote_to_usd: float
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_fee: Callable[..., None]
@@ -136,12 +129,35 @@ class ReconciliationEngineMixin:
     EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC = 300.0
 
     async def fetch_fill_history(self) -> Optional[list]:
-        """Every fill for ``config.symbol`` from ``_fill_history``, refreshed; None when the exchange answers None."""
+        """Every fill for ``config.symbol`` from ``_fill_history``, refreshed and passed to ``_store_walk_page``; None when the exchange answers None."""
         if self._fill_history is None:
             from ...exchange.fill_history import FillHistory
 
             self._fill_history = FillHistory(self.config.symbol)
-        return await self._fill_history.refresh(self.exchange)
+        asked_s = time.time()
+        fills = await self._fill_history.refresh(self.exchange)
+        if fills is not None:
+            whole = bool(self._fill_history.complete)
+            self._store_walk_page(fills, (0.0, asked_s) if whole else None)
+        return fills
+
+    def _store_walk_page(self, page: list, span: Optional[tuple]) -> None:
+        """Store ``page`` under ``market_of`` this bot with ``span`` answered whole; a refusal is logged and stores nothing."""
+        from ...exchange.history_helpers import market_of, store_reads
+
+        market = market_of(self)
+        if market is None:
+            return
+        try:
+            store_reads(market[0], market[1], page, span)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning(
+                "Bot %s: %d fills read from the venue were not stored in the "
+                "trade record: %s",
+                self.bot_id,
+                len(page),
+                exc,
+            )
 
     async def fetch_spot_positions(self) -> Optional[dict]:
         """The venue's open spot positions keyed by asset from ``exchange.get_spot_positions``, or None when the venue did not answer.
@@ -353,7 +369,7 @@ class ReconciliationEngineMixin:
 
     YTD_BULK_READ_ATTEMPTS = 2
 
-    YTD_SETTLE_LAG_SEC = 7 * 24 * 3600.0
+    YTD_SETTLE_LAG_SEC = SETTLE_LAG_S
     YTD_FULL_REWALK_SEC = 3600.0
 
     # Seconds between two fill walks of refresh_exchange_position_health.
@@ -709,6 +725,9 @@ class ReconciliationEngineMixin:
                 _next_cursor, _window_whole = self._ytd_next_cursor(
                     _page, _cursor, _end
                 )
+                self._store_walk_page(
+                    _page, (_cursor, _next_cursor) if _window_whole else None
+                )
                 _every_window_whole = _every_window_whole and _window_whole
                 _read.append(
                     {
@@ -769,7 +788,6 @@ class ReconciliationEngineMixin:
             self.stats.ytd_scrummed_usd = YTD_USD_NO_READING
             self.stats.ytd_folded_usd = YTD_USD_NO_READING
             self._ytd_tally = None
-            self._order_first_fill_s = {}
             self._count_cycle_fills(())
             return None
         self.stats.exchange_trade_count = _order_count
@@ -1287,11 +1305,6 @@ class ReconciliationEngineMixin:
         self._join_ytd_tally(fill, order_id, filled)
         self._join_fill_history(fill, order_id, filled)
         self._join_open_order(order_id, fill.side.lower(), fill.symbol, rests)
-
-    def _order_first_fills(self) -> dict:
-        """``_ytd_tally.order_keys`` once a whole walk has landed, else ``_order_first_fill_s``."""
-        tally = self._ytd_tally
-        return self._order_first_fill_s if tally is None else tally.order_keys
 
     def cycle_spans(self) -> tuple:
         """``_cycle_spans``: each cycle's completing ``timestamp_ms`` and the milliseconds from its first order to that one."""
