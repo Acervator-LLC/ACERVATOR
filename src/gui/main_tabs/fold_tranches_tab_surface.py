@@ -914,7 +914,7 @@ FIRE_NO_LOOP_TEXT = (
 FIRE_SCHEDULE_FAILED_FORMAT = "Could not schedule the fold-back:\n\n{error}: {message}"
 FIRE_DISPATCHED_TEXT_FORMAT = (
     "Fold-back dispatched on tranche #{number}.\n\n"
-    "Watch the Activity Log for the outcome. The "
+    "Watch the Trading Gate Activity for the outcome. The "
     "result dialog will appear here when the buy "
     "completes (no time limit — Coinbase market "
     "orders may take several seconds during busy "
@@ -923,7 +923,7 @@ FIRE_DISPATCHED_TEXT_FORMAT = (
 FIRE_RAISED_TEXT_FORMAT = (
     "Tranche #{number} fold-back raised:\n\n"
     "{error}: {message}\n\n"
-    "See Activity Log for full trace."
+    "See Trading Gate Activity for full trace."
 )
 FIRE_COMPLETE_TEXT_FORMAT = (
     "Tranche #{number} fold-back filled.\n\n"

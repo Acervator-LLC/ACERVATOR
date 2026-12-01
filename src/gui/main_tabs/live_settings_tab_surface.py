@@ -237,7 +237,7 @@ REFUSED_FORMAT = f"Nothing was sold and nothing changed: {{reason}}. {PRESS_AGAI
 DISPATCHED_TITLE = "Self-Destruct Dispatched"
 DISPATCHED_TEXT_FORMAT = (
     "Self-destruct dispatched for bot {bot_id} — "
-    "check the Activity Log for SELF-DESTRUCT FIRING "
+    "check the Trading Gate Activity for SELF-DESTRUCT FIRING "
     "or SELF-DESTRUCT FAILED to confirm outcome.\n"
     "Bot will be PAUSED on completion."
 )

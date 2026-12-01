@@ -1521,7 +1521,7 @@ class FoldTranchesTabMixin:
                 self,
                 "Manual Fire dispatched",
                 f"Fold-back dispatched on tranche #{_row_no}.\n\n"
-                f"Watch the Activity Log for the outcome. The "
+                f"Watch the Trading Gate Activity for the outcome. The "
                 f"result dialog will appear here when the buy "
                 f"completes (no time limit — Coinbase market "
                 f"orders may take several seconds during busy "
@@ -1529,7 +1529,7 @@ class FoldTranchesTabMixin:
             )
 
             # Polls every 500ms and stops after 120 seconds; the
-            # Activity Log stays authoritative either way.
+            # Trading Gate Activity stays authoritative either way.
             from PySide6.QtCore import QTimer as _QTimer
 
             _start_ts = __import__("time").monotonic()
@@ -1550,7 +1550,7 @@ class FoldTranchesTabMixin:
                                 f"Tranche #{_row_no} fold-back "
                                 f"raised:\n\n"
                                 f"{type(_rx).__name__}: {_rx}\n\n"
-                                f"See Activity Log for full trace.",
+                                f"See Trading Gate Activity for full trace.",
                             )
                             return
                         if isinstance(result, dict) and result.get("applied"):

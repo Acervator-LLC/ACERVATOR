@@ -568,6 +568,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Rows 66 and 67 are built: the vote reads 100 candles of the TA timeframe, each
+  interval with no trade filled at the close before it, and the newest price
+  closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
+  failed fetch, a short answer and a market under 30 intervals each write their
+  own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
+  waits out the pool's cool-off before its next ask
+  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -651,8 +658,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
-  their last column's right rule. Do not work on PoA or the Quint Wallet beyond the
-  two tabs.
+  their last column's right rule. Row 52 is built: the log pane reads Trading Gate
+  Activity on the Live, Sim and Paper tabs in both builds, in its title, its empty
+  text, its tooltip and each message that names it
+  (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`), and a React
+  tab keeps every log line sent while its page loads
+  (`src/gui/main_tabs/status_log_surface.py, in waiting_models`). Do not work on PoA
+  or the Quint Wallet beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square
@@ -697,7 +709,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and the Timing row read that one count
   (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
   count's mouse-over lists its bots by phase
-  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`).
+  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`). Row 22 is
+  built: AMMO TOTAL sits on top of the AMMO column, over BUYERS and SELLERS,
+  each caption level with SCRUMMED, FOLDED and ACCUMULATED. It shows BUYERS
+  plus SELLERS and draws green or red by the side that holds more bots, and
+  plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
+  ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
+  SELLERS do.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

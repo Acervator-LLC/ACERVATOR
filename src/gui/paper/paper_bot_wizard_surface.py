@@ -203,7 +203,7 @@ def extractor_parent_refusal(
 
 
 def created_line(bot: PaperBot) -> str:
-    """The Activity Log line Live writes for a created bot."""
+    """The Trading Gate Activity line Live writes for a created bot."""
     return CREATED_FORMAT.format(bot_id=bot.bot_id, symbol=bot.symbol, mode=bot.mode)
 
 

@@ -1,9 +1,9 @@
 """``PaperStatusLog`` renders timestamped, colour-coded lines into a read-only pane.
 
 A fork of ``src/gui/widgets/status_log.py`` ``StatusLog`` under the Paper Trader's
-name; the Paper Trader's Activity Log spool. ``PaperStatusLogModel`` is the fork of
-``StatusLogModel`` the React host holds. Both add ``log_at``, a ``log`` whose
-stamp the caller gives, which a paper trade's line needs for its fill time.
+name; the Paper Trader's Trading Gate Activity spool. ``PaperStatusLogModel`` is
+the fork of ``StatusLogModel`` the React host holds. Both add ``log_at``, a ``log``
+whose stamp the caller gives, which a paper trade's line needs for its fill time.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ if _HAS_QT:
             self.setAccessibleName("Status Log")
             self.setReadOnly(True)
             self.setMaximumHeight(150)
-            self.setPlaceholderText("Activity log...")
+            self.setPlaceholderText(surface.PLACEHOLDER_TEXT)
             self._paused: bool = False
             self._pause_buffer: list[tuple[str, str, str, str | None]] = []
             self._pause_buffer_cap: int = 2000

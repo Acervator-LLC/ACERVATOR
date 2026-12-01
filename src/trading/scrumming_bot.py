@@ -433,8 +433,9 @@ class ScrummingBot(
         self._ta_weights = ta_weights
         self._voting_engine = VotingEngine(weights=ta_weights)
         self._last_summary: Optional[VotingSummary] = None
-        # Newest candle the last _refresh_market_reading compute saw.
-        self._reading_candle_stamp: float = 0.0
+        self._reading_key: tuple = ()
+        self._vote_candles: list = []
+        self.ta_feed: Optional[Any] = None
         self._tick_candles: list = []
         self._last_bb: Optional[BBProximityResult] = None
         self._last_gate_state: dict = {
@@ -1789,7 +1790,7 @@ class ScrummingBot(
                 "reason": (
                     "_execute_buy refused or failed (Smart "
                     "Ceiling / fail-closed buy safety / P0b guard, or "
-                    "exchange rejection); the activity log names the outcome"
+                    "exchange rejection); the Trading Gate Activity names the outcome"
                 ),
             }
         return {
@@ -2120,55 +2121,61 @@ class ScrummingBot(
         self._phantom_locked = bool(timeframe)
         self._phantom_lock_timeframe = timeframe
 
-    async def _refresh_market_reading(self, symbol: str) -> bool:
-        """Write ``_last_summary`` and ``_last_bb`` from the pooled candles for
-        ``symbol``, and answer whether a summary was written.
+    async def _refresh_market_reading(self, symbol: str, price: float = 0.0) -> bool:
+        """Write ``ta_feed``, ``_vote_candles``, ``_last_summary`` and ``_last_bb`` from
+        the pooled candles for ``symbol`` at ``price``, and answer whether this read votes.
 
-        ``tick`` calls this above every early return, so a bot parked at
-        target or answering a manual fire still holds a current reading for
-        the Indicator Voting Panel to draw. The shared
-        ``MarketDataPool`` slot lives one timeframe, so a tick that finds the
-        slot fresh makes no venue call. ``_tick_smart_cartridge_pct`` reads
-        ``_last_bb`` earlier in the tick than ``_tick_main`` writes it, so the
-        band is written here, from the same candles, before that read.
-
-        ``_reading_candle_stamp`` holds the newest candle the last compute saw.
-        Candles with that stamp again give the same summary, so the compute is
-        skipped and the reading already on the panel stands. ``_tick_candles``
-        keeps the fetched candles for ``_tick_breaker_holds``.
+        ``tick`` calls this above every early return, so the TA-IVP draws this
+        read's vote, or the cause ``ta_feed`` names. ``vote_candles`` fills the
+        intervals with no trade and closes the forming candle at ``price``, so
+        the vote, the zone and the band touch read one copy, which the shared
+        ``MarketDataPool`` slot still fetches once per candle.
+        ``_reading_key`` skips the compute while the copy and the price stand,
+        and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
         """
+        from .band_touch import MS_PER_S, vote_candles
+        from .candle_feed import VOTE_CANDLES, FeedRead, fill_empty_intervals
+
         ta_tf = self.config.ta_timeframe or "1h"
         self._tick_candles = []
+        self._vote_candles = []
         try:
-            raw = await self._get_ohlcv(symbol, timeframe=ta_tf, limit=100)
+            raw = await self._get_ohlcv(symbol, timeframe=ta_tf, limit=VOTE_CANDLES)
             candles = candles_from_raw(raw)
         except Exception as exc:
-            logger.debug(
-                "Bot %s market reading unavailable (%s): %s",
-                self.bot_id,
-                type(exc).__name__,
-                exc,
-            )
+            self.ta_feed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
+            self._last_summary = None
             return False
         self._tick_candles = candles
-        if len(candles) < MIN_CANDLES_FOR_TA:
+        timeframe_ms = TIMEFRAME_SECONDS.get(ta_tf, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
+        intervals = len(fill_empty_intervals(candles, timeframe_ms, VOTE_CANDLES))
+        self.ta_feed = FeedRead(ta_tf, VOTE_CANDLES, len(candles), intervals)
+        if not self.ta_feed.votes:
+            self._last_summary = None
             return False
+        read = vote_candles(
+            candles, float(price), time.time() * MS_PER_S, timeframe_ms, VOTE_CANDLES
+        )
+        self._vote_candles = read
         self._last_bb = bb_tolerance_reading(
-            candles,
+            read,
             self.config.bb_tolerance_pct,
             self.config.bb_landing_strip_candles,
         )
-        stamp = float(getattr(candles[-1], "timestamp", 0) or 0)
-        if (
-            self._last_summary is not None
-            and stamp > 0
-            and stamp == getattr(self, "_reading_candle_stamp", 0.0)
-        ):
+        key = (
+            read[0].timestamp,
+            read[-1].timestamp,
+            read[-1].close,
+            read[-1].high,
+            read[-1].low,
+            len(read),
+        )
+        if self._last_summary is not None and key == self._reading_key:
             return True
-        self._reading_candle_stamp = stamp
+        self._reading_key = key
         try:
             self._last_summary = self._voting_engine.compute_all(
-                candles, ta_tf, symbol=self.config.symbol
+                read, ta_tf, symbol=self.config.symbol
             )
         except Exception as exc:
             logger.warning(
@@ -2177,6 +2184,7 @@ class ScrummingBot(
                 type(exc).__name__,
                 exc,
             )
+            self._last_summary = None
             return False
         return True
 
@@ -3180,7 +3188,7 @@ class ScrummingBot(
                 logger.debug("Bot %s periodic reconcile raised: %s", self.bot_id, exc)
 
         ticker = await self._get_ticker(symbol)
-        await self._refresh_market_reading(symbol)
+        await self._refresh_market_reading(symbol, float(ticker.last or 0.0))
         try:
             await self._refresh_quote_to_usd()
         except Exception as _sup:
@@ -3318,31 +3326,10 @@ class ScrummingBot(
             self._target_balance, _distance.interval_pct
         )
 
-        ta_tf = self.config.ta_timeframe or "1h"
-        try:
-            raw_candles = await self._get_ohlcv(
-                symbol,
-                timeframe=ta_tf,
-                limit=100,
-            )
-            candles = candles_from_raw(raw_candles)
-        except Exception:
-            candles = []
-
-        summary = None
-        bb_result = None
-        if len(candles) >= MIN_CANDLES_FOR_TA:
-            summary = self._voting_engine.compute_all(
-                candles, ta_tf, symbol=self.config.symbol
-            )
-            self._last_summary = summary
-
-            bb_result = bb_tolerance_reading(
-                candles,
-                self.config.bb_tolerance_pct,
-                self.config.bb_landing_strip_candles,
-            )
-            self._last_bb = bb_result
+        feed = self.ta_feed
+        candles = self._vote_candles
+        summary = self._last_summary if feed is not None and feed.votes else None
+        bb_result = self._last_bb if summary is not None else None
 
         below_interval = delta_below_interval(delta, _interval_usd)
 
@@ -3378,16 +3365,23 @@ class ScrummingBot(
             )
 
         if not summary:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message="Insufficient candle data for TA (need 30+)",
+            fed = feed is not None and not feed.votes
+            line = (
+                feed.line()
+                if fed
+                else "TA NOT READ: the vote could not be computed on this read. "
+                "No vote and no trade this tick."
             )
+            kind = feed.kind() if fed else "compute"
+            if self._refusal_is_new(f"ta_feed_{kind}", ticker.last):
+                self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
             self._emit_gate_decision_at_quiet_tick(
-                f"no-ta-summary(candles<{MIN_CANDLES_FOR_TA})"
+                feed.tick_exit() if fed else "no-ta-summary(compute failed)"
             )
             self._last_price = ticker.last
             return
+        if feed.filled and self._refusal_is_new("ta_feed_filled", ticker.last):
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=feed.line())
 
         if bb_result and bb_result.landing_strip:
             self._bus.emit(
@@ -4485,8 +4479,11 @@ class ScrummingBot(
         if elapsed >= latch_ttl:
             self._detonation_last_signal_bullish = False
 
+        from .band_touch import MS_PER_S
+        from .candle_feed import VOTE_CANDLES, fill_empty_intervals
+
         try:
-            candles = await self._get_ohlcv(self.config.symbol, tf, limit=100)
+            candles = await self._get_ohlcv(self.config.symbol, tf, limit=VOTE_CANDLES)
         except Exception as exc:
             self._bus.emit(
                 "bot.log",
@@ -4498,12 +4495,17 @@ class ScrummingBot(
             )
             return False
 
-        if not candles or len(candles) < MIN_CANDLES_FOR_TA:
+        if not candles:
             return False
 
         try:
             engine = VotingEngine(weights=self._ta_weights)
-            parsed = candles_from_raw(candles)
+            seconds = TIMEFRAME_SECONDS.get(tf, TIMEFRAME_SECONDS["1d"])
+            parsed = fill_empty_intervals(
+                candles_from_raw(candles), seconds * MS_PER_S, VOTE_CANDLES
+            )
+            if len(parsed) < MIN_CANDLES_FOR_TA:
+                return False
             summary = engine.compute_all(parsed, tf)
         except Exception as exc:
             self._bus.emit(
@@ -4584,18 +4586,25 @@ class ScrummingBot(
         tf = getattr(self.config, "detonation_timeframe", "1d") or "1d"
         regime = REGIME_NONE
         try:
-            candles = await self._get_ohlcv(self.config.symbol, tf, limit=100)
-            if candles and len(candles) >= MIN_CANDLES_FOR_TA:
+            from .band_touch import MS_PER_S
+            from .candle_feed import VOTE_CANDLES, fill_empty_intervals
+
+            candles = await self._get_ohlcv(self.config.symbol, tf, limit=VOTE_CANDLES)
+            seconds = TIMEFRAME_SECONDS.get(tf, TIMEFRAME_SECONDS["1d"])
+            parsed = fill_empty_intervals(
+                candles_from_raw(candles or []), seconds * MS_PER_S, VOTE_CANDLES
+            )
+            if len(parsed) >= MIN_CANDLES_FOR_TA:
                 engine = VotingEngine(weights=self._ta_weights)
-                regime = regime_of(engine.compute_all(candles_from_raw(candles), tf))
+                regime = regime_of(engine.compute_all(parsed, tf))
             else:
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
                         f"SHADOW REGIME: the venue served {len(candles or [])} {tf} "
-                        f"candles and a vote needs {MIN_CANDLES_FOR_TA}, so no "
-                        f"regime reads. Will retry in 1h."
+                        f"candles over {len(parsed)} intervals and a vote needs "
+                        f"{MIN_CANDLES_FOR_TA}, so no regime reads. Will retry in 1h."
                     ),
                 )
         except Exception as exc:

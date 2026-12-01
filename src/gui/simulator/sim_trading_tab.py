@@ -2,7 +2,7 @@
 
 ``SimTradingTab`` is ``TradingTabMixin._build_trading_tab`` from
 ``src/gui/main_tabs/trading_tab.py`` as a widget of its own: the exchange layer
-stack, the forked ``SimIndicatorVotingPanel``, and the Activity Log and API
+stack, the forked ``SimIndicatorVotingPanel``, and the Trading Gate Activity and API
 Interaction Log spools, in Live's four splitters at Live's sizes.
 ``add_exchange_tab`` is the window's method of that name, forked, and seats a
 ``SimExchangeTab``; ``_sync_exchange_tabs`` seats one per exchange
@@ -53,7 +53,7 @@ the ``plan_run`` bots through ``FleetSource.hold_battery_fleet`` under Run
 Portfolio and none under Run Every Portfolio, fires
 ``fleet_changed`` and runs ``_compute_battery`` on a daemon thread, whose
 ``battery_line``, ``battery_trade`` and ``battery_finished`` signals reach the
-Activity Log, ``log_trade`` and ``_take_battery`` on the GUI thread; the
+Trading Gate Activity, ``log_trade`` and ``_take_battery`` on the GUI thread; the
 thread walks one portfolio at a time, ``battery_portfolio_started`` reaching
 ``_battery_portfolio_started``, which holds that portfolio's bots through
 ``FleetSource.hold_battery_fleet`` and fires ``fleet_changed``, and
@@ -180,6 +180,7 @@ from ..main_tabs import asset_class_surface as acs
 from ..main_tabs import class_filter_surface
 from ..main_tabs import simulator_tab_surface as surface
 from ..main_tabs.trading_tab_surface import (
+    ACTIVITY_LABEL_TEXT,
     BOTTOM_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
     MAIN_SPLITTER_SIZES_PX,
@@ -302,7 +303,7 @@ class SimTradingTab(QWidget):
 
     #: Fired by whatever loads a fleet; the venue sub-tabs re-seat on it.
     fleet_changed = Signal()
-    #: One Activity Log line and its level from the Battery's worker thread.
+    #: One Trading Gate Activity line and its level from the Battery's worker thread.
     battery_line = Signal(str, str)
     #: One ``SimTrade`` the Battery's walk filled on the worker thread.
     battery_trade = Signal(object)
@@ -314,7 +315,7 @@ class SimTradingTab(QWidget):
     #: One portfolio's name and its own ``BatteryRun``, its report written, as
     #: the worker thread leaves it; the slot writes the report line and clears.
     battery_portfolio_finished = Signal(str, object)
-    #: One Activity Log line and its level from a Validation or Back Test
+    #: One Trading Gate Activity line and its level from a Validation or Back Test
     #: run's worker thread.
     run_line = Signal(str, str)
     #: One ``SimTrade`` a Validation or Back Test run filled on its worker
@@ -327,7 +328,7 @@ class SimTradingTab(QWidget):
     #: ``STATS_TOPIC``, re-emitted off the worker thread so the record is
     #: written on the GUI thread.
     bot_stats = Signal(object)
-    #: One Activity Log line and its level from a retrieval's worker thread.
+    #: One Trading Gate Activity line and its level from a retrieval's worker thread.
     retrieval_line = Signal(str, str)
     #: One ``VenueCall`` the read-only connector made on the worker thread.
     retrieval_call = Signal(object)
@@ -680,7 +681,7 @@ class SimTradingTab(QWidget):
         ``_import_live_fleet``, Generate From YTD runs ``_generate_from_ytd``,
         Run Portfolio and Run Every Portfolio run ``_run_battery``; every other
         action asks ``FleetSource`` for it by name, which raises
-        ``SendRefused``, and the refusal is logged to the Activity Log."""
+        ``SendRefused``, and the refusal is logged to the Trading Gate Activity."""
         if action == surface.CLEAR_FLEET_ACTION:
             self._clear_fleet()
             return
@@ -987,7 +988,7 @@ class SimTradingTab(QWidget):
         """Import Live Fleet: ``exchange_choice`` over the exchanges
         ``FleetSource.stored_exchanges`` names, ``SimExchangeChoiceDialog`` when
         it prompts, then ``FleetSource.import_live_fleet`` on the exchange chosen,
-        one Activity Log line and ``fleet_changed``; a file naming no bot and a
+        one Trading Gate Activity line and ``fleet_changed``; a file naming no bot and a
         cancelled chooser each write one line and move nothing."""
         options = self._fleet_source.stored_exchanges()
         if not options:
@@ -1065,7 +1066,7 @@ class SimTradingTab(QWidget):
         }
 
     def log_report(self, report: ParityReport) -> None:
-        """One Activity Log line, ``report_line`` over ``report``, through
+        """One Trading Gate Activity line, ``report_line`` over ``report``, through
         ``SimStatusLog.log`` at the ``success`` level ``_import_live_fleet`` uses."""
         self._status_log.log(report_line(report), "success")
 
@@ -1305,7 +1306,7 @@ class SimTradingTab(QWidget):
         self._battery_outcome = None
 
     def log_trade(self, trade: SimTrade) -> None:
-        """One Activity Log line per ``SimTrade``: ``trade_line`` under
+        """One Trading Gate Activity line per ``SimTrade``: ``trade_line`` under
         ``trade_stamp`` through ``SimStatusLog.log_at`` at ``TRADE_LINE_LEVEL``,
         and the trade appended to ``_fills`` for the replay layer's marks."""
         self._fills.append(trade)
@@ -1535,7 +1536,7 @@ class SimTradingTab(QWidget):
         activity_layout.setSpacing(2)
         # The pause toggle freezes the spool so the operator can read errors.
         activity_header_row = QHBoxLayout()
-        activity_label = QLabel("Activity Log")
+        activity_label = QLabel(ACTIVITY_LABEL_TEXT)
         activity_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
         activity_header_row.addWidget(activity_label)
         activity_header_row.addStretch()
@@ -2160,7 +2161,7 @@ class SimTradingTab(QWidget):
 
     def _on_bot_fire(self, bot_id: str) -> None:
         """Manual Fire on a sim bot: ask ``FleetSource`` to ``fire`` and log the
-        refusal to the Activity Log, as the window logs a failed Fire."""
+        refusal to the Trading Gate Activity, as the window logs a failed Fire."""
         try:
             self._fleet_source.fire(bot_id)
         except SendRefused as exc:
@@ -2168,11 +2169,11 @@ class SimTradingTab(QWidget):
 
     def _notify(self, message: str, level: str) -> None:
         """Write the window notification's line, ``notification_line``, into
-        the Activity Log through ``SimStatusLog.notice``."""
+        the Trading Gate Activity through ``SimStatusLog.notice``."""
         self._status_log.notice(notification_line(message, level))
 
     def _activity_log_watchdog(self) -> None:
-        """One tick of Live's Activity-Log watchdog over ``SimStatusLog`` and
+        """One tick of Live's Trading Gate Activity watchdog over ``SimStatusLog`` and
         ``SimBotManager.bots``: each line ``watchdog_lines`` answers is written
         through ``force_log`` and to the file logger."""
         try:
@@ -2216,8 +2217,8 @@ class SimTradingTab(QWidget):
 
     def _on_bot_command(self, bot_id: str, command: str) -> None:
         """One command-bar press on ``bot_id``: the window's ``_on_bot_command``
-        forked over ``SimBotManager``, with no venue connect, Live's Activity
-        Log lines, Live's sounds and Live's Delete box, and ``fleet_changed``
+        forked over ``SimBotManager``, with no venue connect, Live's Trading Gate
+        Activity lines, Live's sounds and Live's Delete box, and ``fleet_changed``
         fired when the state moved or the record left."""
         bot = self._bot_manager.get_bot(bot_id)
         if not bot:

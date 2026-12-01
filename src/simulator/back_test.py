@@ -202,7 +202,7 @@ WALK_SECONDS_PER_THOUSAND = 5.4
 #: The signal one bot's whole walk emits through ``signal_contract``.
 BOT_WALKED_SIGNAL = "sim.backtest.bot_walked"
 
-#: The Activity Log line ``run`` writes once, naming the weighting the rerun
+#: The Trading Gate Activity line ``run`` writes once, naming the weighting the rerun
 #: votes at. No gate record carries the weighting its decision was made under,
 #: so this reading is today's figures over past candles.
 WEIGHTING_LINE_FORMAT = (
@@ -212,7 +212,7 @@ WEIGHTING_LINE_FORMAT = (
     "weight you have changed since then moves this reading."
 )
 
-#: The Activity Log lines one bot's Back Test walk writes through ``progress``.
+#: The Trading Gate Activity lines one bot's Back Test walk writes through ``progress``.
 WALK_STARTED_LINE_FORMAT = (
     "Walking {bot_id} ({symbol}) at {timeframe} on {exchange_id}: {files} "
     "file(s), {bars:,} bar(s), {evaluations:,} evaluation(s) to make."
@@ -714,7 +714,7 @@ def venue_rules_for(asset: str, exchange_id: str, symbol: str) -> MarketRules:
 def rule_source_line(
     bot_id: str, symbol: str, venue: str, rules: Any, rule: str
 ) -> str:
-    """The Activity Log line naming which rule will size ``bot_id``'s orders.
+    """The Trading Gate Activity line naming which rule will size ``bot_id``'s orders.
 
     A ``rules`` carrying a recorded size step or minimum names both figures and
     the ``venue`` they came from; anything else names ``rule`` from the cited
@@ -755,8 +755,8 @@ def variant_line(
     venue: str = "",
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> str:
-    """The Activity Log line naming the variant ``symbol``'s own rules select at
-    ``price``, and naming ``untradeable_reason`` for a variant the program does
+    """The Trading Gate Activity line naming the variant ``symbol``'s own rules select
+    at ``price``, and naming ``untradeable_reason`` for a variant the program does
     not hold for ``asset_class`` on ``venue``.
 
     ``excess_usd`` is the asking bot's own scrum excess, which
@@ -775,14 +775,14 @@ def variant_line(
 
 
 def order_refusal_line(bot_id: str, symbol: str, refusals: dict) -> str:
-    """The Activity Log line naming how many of ``bot_id``'s latched orders were
-    refused on ``symbol``, and the count behind each reason."""
+    """The Trading Gate Activity line naming how many of ``bot_id``'s latched orders
+    were refused on ``symbol``, and the count behind each reason."""
     named = ", ".join(f"{count} {reason}" for reason, count in sorted(refusals.items()))
     return f"{bot_id}: {symbol} refused {sum(refusals.values())} order(s): {named}."
 
 
 def uncited_rule_line(result: Any) -> str:
-    """The Activity Log line for one ``UNCITED_RULE`` result, named by its
+    """The Trading Gate Activity line for one ``UNCITED_RULE`` result, named by its
     ``bot_id`` for a ``BotResult`` and by its ``asset`` for a ``SymbolRun``."""
     name = getattr(result, "bot_id", "") or getattr(result, "asset", "")
     return (

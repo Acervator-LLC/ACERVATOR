@@ -71,11 +71,13 @@ class MarketInspectorTabMixin:
         """Point ``inspector``'s scan phase lines at the Live tab's ``StatusLog``.
 
         The Live tab is built first, so ``_status_log`` is the pane every
-        other Activity Log writer already calls.
+        other Trading Gate Activity writer already calls.
         """
         pane = getattr(self, "_status_log", None)
         if pane is None or not hasattr(inspector, "set_activity_log"):
-            logger.debug("no Activity Log pane; ATA-SPM phase lines reach the log only")
+            logger.debug(
+                "no Trading Gate Activity pane; ATA-SPM phase lines reach the log only"
+            )
             return
         inspector.set_activity_log(pane.log)
 

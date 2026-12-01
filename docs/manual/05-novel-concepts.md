@@ -700,7 +700,7 @@ return [active], set_aside
 | name it in the Simulator | `src/simulator/back_test.py` | `phantom_timeframes_for` |
 
 **Nothing is dropped in silence.** A name the limit holds back is drawn on its
-own status row, and the bot writes the same sentence to its Activity Log on the
+own status row, and the bot writes the same sentence to its Trading Gate Activity on the
 tick that starts its phantom.
 
 ```
@@ -709,7 +709,7 @@ a bot given 6h and 1d, read off the page and the log
 the picker                       1d
 Configured timeframes:           6h, 1d
 Set aside, one runs:             6h
-the Activity Log line            Phantom timeframes set aside: 6h
+the Trading Gate Activity line   Phantom timeframes set aside: 6h
 ```
 
 **Two sentences below are overtaken.** Neither is edited and neither is removed.
