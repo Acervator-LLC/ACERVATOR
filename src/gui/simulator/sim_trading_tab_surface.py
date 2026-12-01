@@ -12,13 +12,13 @@ are held, the watchdog and the API-log listener not carried,
 and ``replay_layer``, ``flip_button``, ``layer_splitter`` and ``replay_header``
 added. ``SimTradingTabState`` owns the run mode, the ``ApiPauseBuffer`` and
 ``ApiLogPane`` one host reads and the venues it has seated; ``way_in_refused_line``
-is the Activity Log line both hosts write for a way-in whose run has not
+is the Trading Gate Activity line both hosts write for a way-in whose run has not
 landed, ``imported_line`` and ``no_stored_bot_line`` the lines Import Live
 Fleet writes, ``generated_line``, ``no_target_line``, ``ytd_root_line``,
 ``ytd_no_pair_line`` and ``ytd_file_missing_line`` the lines Generate From YTD
 writes, and ``exchange_choice_options`` and ``exchange_prompt_text``
 what ``SimExchangeChoiceDialog`` lists. ``ivp_feed`` and ``rate_snapshot`` are the
-voting panel's feed, read by both hosts; ``watchdog_lines`` is the Activity-Log
+voting panel's feed, read by both hosts; ``watchdog_lines`` is the Trading Gate Activity
 watchdog's tick over the sim bots, run by both hosts every
 ``WATCHDOG_INTERVAL_MS``. ``api_block`` and ``api_event_off_thread`` are the
 two halves of Live's ``_on_api_event`` both hosts run over their own
@@ -69,7 +69,7 @@ WAY_IN_TEXT = {
     row["action"]: row["text"] for rows in sim.ROWS_FOR_MODE.values() for row in rows
 }
 
-#: The Activity Log line for a way-in whose run has not landed.
+#: The Trading Gate Activity line for a way-in whose run has not landed.
 WAY_IN_REFUSED_FORMAT = "{text} refused: {error}"
 
 #: The way-in row above the exchange tab bar, at the corner's own margins and
@@ -161,7 +161,7 @@ PCT_FORMAT = "{value:+.2f}%"
 #: monospace theme at the window's floor.
 TABLET_CHOOSER_WIDTH_PX = 240
 
-#: The Activity Log lines a tablet retrieval writes on both hosts.
+#: The Trading Gate Activity lines a tablet retrieval writes on both hosts.
 RETRIEVAL_STARTED_FORMAT = (
     "Stone Tablet {key}: {verb} {asset}/{quote} {timeframe} candles on "
     "{exchange_id} from {since} to {until}."
@@ -258,14 +258,14 @@ def way_in_buttons(mode: str = sim.MODES[0], held: int = 0) -> list:
 
 
 def way_in_refused_line(action: str, error: Any) -> str:
-    """The Activity Log line for ``action`` refused with ``error``: the button's
-    text over the ``SendRefused`` ``FleetSource`` raised."""
+    """The Trading Gate Activity line for ``action`` refused with ``error``: the
+    button's text over the ``SendRefused`` ``FleetSource`` raised."""
     return WAY_IN_REFUSED_FORMAT.format(
         text=WAY_IN_TEXT.get(action, action), error=error
     )
 
 
-#: The Activity Log lines Import Live Fleet writes on both hosts.
+#: The Trading Gate Activity lines Import Live Fleet writes on both hosts.
 IMPORTED_FORMAT = "Imported {count} bot(s) from {file} on {exchange}."
 NO_STORED_BOT_FORMAT = "{file} holds no bot to import."
 IMPORT_CANCELLED_TEXT = "Import Live Fleet cancelled."
@@ -300,7 +300,7 @@ def exchange_prompt_text(options: Any) -> str:
 
 
 def imported_line(count: int, exchange_id: Any) -> str:
-    """The Activity Log line for ``count`` records copied from
+    """The Trading Gate Activity line for ``count`` records copied from
     ``BOT_STATE_NAME`` on ``exchange_id``."""
     return IMPORTED_FORMAT.format(
         count=int(count), file=BOT_STATE_NAME, exchange=exchange_id
@@ -308,11 +308,11 @@ def imported_line(count: int, exchange_id: Any) -> str:
 
 
 def no_stored_bot_line() -> str:
-    """The Activity Log line for a ``BOT_STATE_NAME`` naming no bot."""
+    """The Trading Gate Activity line for a ``BOT_STATE_NAME`` naming no bot."""
     return NO_STORED_BOT_FORMAT.format(file=BOT_STATE_NAME)
 
 
-#: The Activity Log lines a Push to Sim writes on both hosts.
+#: The Trading Gate Activity lines a Push to Sim writes on both hosts.
 PUSH_NO_CANDIDATE_TEXT = "Push to Sim: the candidate names no asset; nothing pushed."
 PUSH_NO_TABLET_FORMAT = (
     "Push to Sim refused: no Stone Tablet names {assets}, so Back Test has no "
@@ -441,7 +441,7 @@ def push_configs(candidates: Any, entries: Any) -> tuple:
 
 
 def push_refused_line(missing: Any) -> str:
-    """The Activity Log line for a push whose assets no Stone Tablet names."""
+    """The Trading Gate Activity line for a push whose assets no Stone Tablet names."""
     named = [str(one) for one in (missing or []) if str(one)]
     if not named:
         return PUSH_NO_CANDIDATE_TEXT
@@ -449,14 +449,14 @@ def push_refused_line(missing: Any) -> str:
 
 
 def push_target_refused_line(reasons: Any) -> str:
-    """The Activity Log line for a push whose markets ``push_configs`` refused
+    """The Trading Gate Activity line for a push whose markets ``push_configs`` refused
     a Target Balance for, listing each reason."""
     named = [str(one) for one in (reasons or []) if str(one)]
     return PUSH_TARGET_REFUSED_FORMAT.format(count=len(named), reasons="; ".join(named))
 
 
 def push_held_line(configs: Any) -> str:
-    """The Activity Log line for the bots a push held under Back Test."""
+    """The Trading Gate Activity line for the bots a push held under Back Test."""
     held = [str((one or {}).get("symbol") or "") for one in (configs or [])]
     named = [one for one in held if one]
     return PUSH_HELD_FORMAT.format(count=len(named), assets=", ".join(named))
@@ -522,14 +522,14 @@ def _is_wire_rate(pct: Any) -> bool:
 
 
 def push_wire_refused_line(reasons: Any) -> str:
-    """The Activity Log line for a push whose wires ``undeliverable_wires``
+    """The Trading Gate Activity line for a push whose wires ``undeliverable_wires``
     named, listing each reason."""
     named = [str(one) for one in (reasons or []) if str(one)]
     return PUSH_WIRE_REFUSED_FORMAT.format(count=len(named), reasons="; ".join(named))
 
 
 def push_wired_line(registered: Any) -> str:
-    """The Activity Log line for the wires a push registered between the bots
+    """The Trading Gate Activity line for the wires a push registered between the bots
     it held, each as ``PUSH_WIRE_FORMAT``."""
     rows = [
         PUSH_WIRE_FORMAT.format(
@@ -580,7 +580,7 @@ def register_pushed_wires(manager: Any, wires: Any, bot_ids: Any) -> list:
     return out
 
 
-#: The Activity Log lines Generate From YTD writes on both hosts.
+#: The Trading Gate Activity lines Generate From YTD writes on both hosts.
 GENERATED_FORMAT = (
     "Generated {count} bot(s) from {files} YTD trade file(s) on {exchange}."
 )
@@ -605,7 +605,7 @@ YTD_ROOT_LINE_FORMATS = {
 
 
 def ytd_root_line(state: str, path: Any) -> str:
-    """The Activity Log line for a ``root_state`` that is not ``ROOT_READY``,
+    """The Trading Gate Activity line for a ``root_state`` that is not ``ROOT_READY``,
     naming ``path``; empty for ``ROOT_READY``."""
     line_format = YTD_ROOT_LINE_FORMATS.get(str(state))
     if line_format is None:
@@ -614,13 +614,14 @@ def ytd_root_line(state: str, path: Any) -> str:
 
 
 def ytd_no_pair_line(path: Any) -> str:
-    """The Activity Log line for a ``MANIFEST_NAME`` under ``path`` naming no
+    """The Trading Gate Activity line for a ``MANIFEST_NAME`` under ``path`` naming no
     traded pair."""
     return YTD_NO_PAIR_FORMAT.format(manifest=MANIFEST_NAME, path=path)
 
 
 def ytd_file_missing_line(entry: Any) -> str:
-    """The Activity Log line for a manifest row ``entry`` whose file is absent."""
+    """The Trading Gate Activity line for a manifest row ``entry`` whose file is
+    absent."""
     return YTD_FILE_MISSING_FORMAT.format(
         file=entry.file,
         manifest=MANIFEST_NAME,
@@ -630,15 +631,15 @@ def ytd_file_missing_line(entry: Any) -> str:
 
 
 def generated_line(count: int, files: int, exchange_id: Any) -> str:
-    """The Activity Log line for ``count`` records held from ``files`` YTD trade
-    files on ``exchange_id``."""
+    """The Trading Gate Activity line for ``count`` records held from ``files`` YTD
+    trade files on ``exchange_id``."""
     return GENERATED_FORMAT.format(
         count=int(count), files=int(files), exchange=exchange_id
     )
 
 
 def no_target_line(count: int) -> str:
-    """The Activity Log line for ``count`` generated records holding no Target
+    """The Trading Gate Activity line for ``count`` generated records holding no Target
     Balance."""
     return NO_TARGET_FORMAT.format(count=int(count))
 
@@ -653,7 +654,7 @@ PORTFOLIO_PROMPT_TEXT = "Choose the historical portfolio and the span to run."
 EVERY_PORTFOLIO_PROMPT_TEXT = "Choose the span every historical portfolio runs over."
 PORTFOLIO_OPTION_FORMAT = "{name} — {count} symbols: {description}"
 
-#: The Activity Log lines the Portfolio Battery writes on both hosts.
+#: The Trading Gate Activity lines the Portfolio Battery writes on both hosts.
 BATTERY_STARTED_FORMAT = (
     "Portfolio Battery: {subject} over {span}; {bots} bot(s) {origins}; "
     "budget ${budget:,.2f}, the sum of their Target Balances."
@@ -696,7 +697,7 @@ def span_choice_options(spans: Any) -> list:
 def battery_started_line(
     subject: str, span: str, bots: int, origins: Any, budget_usd: float
 ) -> str:
-    """The Activity Log line for a Battery press: ``subject`` over ``span``,
+    """The Trading Gate Activity line for a Battery press: ``subject`` over ``span``,
     ``bots`` counted, each origin word in ``origins`` spelled through
     ``BATTERY_ORIGIN_TEXT`` and ``budget_usd``."""
     spelled = " and ".join(
@@ -715,7 +716,7 @@ def battery_started_line(
 
 
 def battery_failed_line(error: Any) -> str:
-    """The Activity Log line for a Battery run that raised ``error``."""
+    """The Trading Gate Activity line for a Battery run that raised ``error``."""
     return BATTERY_FAILED_FORMAT.format(error=error)
 
 
@@ -731,7 +732,7 @@ BATTERY_STOPPING_FORMAT = (
 
 
 def battery_loaded_line(name: str, bots: Any, budget_usd: float = 0.0) -> str:
-    """The Activity Log line ``_battery_portfolio_started`` writes: ``name``,
+    """The Trading Gate Activity line ``_battery_portfolio_started`` writes: ``name``,
     how many of ``bots`` were held, the venues they sit on and ``budget_usd``,
     the sum of their Target Balances."""
     venues = sorted({str(bot.exchange_id) for bot in bots})
@@ -744,13 +745,13 @@ def battery_loaded_line(name: str, bots: Any, budget_usd: float = 0.0) -> str:
 
 
 def battery_cleared_line(name: str) -> str:
-    """The Activity Log line ``_battery_portfolio_finished`` writes when it
+    """The Trading Gate Activity line ``_battery_portfolio_finished`` writes when it
     clears ``name``'s fleet before the next portfolio."""
     return BATTERY_CLEARED_FORMAT.format(name=name)
 
 
 def battery_stopping_line(bot_id: Any) -> str:
-    """The Activity Log line written when Stop on ``bot_id`` asks the Battery
+    """The Trading Gate Activity line written when Stop on ``bot_id`` asks the Battery
     to end."""
     return BATTERY_STOPPING_FORMAT.format(bot_id=bot_id)
 
@@ -781,7 +782,7 @@ RUN_THREAD_NAME = "sim-mode-run"
 #: dashboard interval, ``MainWindow._timer.start(2000)``.
 STATS_REDRAW_MS = 2000
 
-#: The Activity Log lines a walk's opening and closing snapshots write.
+#: The Trading Gate Activity lines a walk's opening and closing snapshots write.
 WALK_STARTED_FORMAT = (
     "{bot_id} walking {symbol} {timeframe} from {candle}: target ${target:,.2f}, "
     "{units} units at ${price}."
@@ -840,7 +841,7 @@ def back_test_cost_text(cost: Any) -> str:
 def run_started_line(
     mode: str, exchange_id: Any, bots: int, budget_usd: float, cost: Any = None
 ) -> str:
-    """The Activity Log line for a Start in ``mode``: the exchange, the bot
+    """The Trading Gate Activity line for a Start in ``mode``: the exchange, the bot
     count and the mode's funding through ``RUN_FUNDING_TEXT``, the Validation
     text carrying ``budget_usd``, and ``back_test_cost_text`` over ``cost``
     when one is handed."""
@@ -856,7 +857,7 @@ def run_started_line(
 
 
 def run_no_bot_line(mode: str, exchange_id: Any) -> str:
-    """The Activity Log line for a Start in ``mode`` on a page holding no
+    """The Trading Gate Activity line for a Start in ``mode`` on a page holding no
     scrumming bot."""
     return RUN_NO_BOT_FORMAT.format(
         mode=sim.MODE_TEXT.get(mode, mode), exchange=exchange_id
@@ -864,7 +865,7 @@ def run_no_bot_line(mode: str, exchange_id: Any) -> str:
 
 
 def run_in_flight_line(mode: str, bots: int, command: str) -> str:
-    """The Activity Log line for a bar press other than Stop on a run row
+    """The Trading Gate Activity line for a bar press other than Stop on a run row
     while a run in ``mode`` is in flight."""
     return RUN_IN_FLIGHT_FORMAT.format(
         mode=sim.MODE_TEXT.get(mode, mode), bots=int(bots), command=str(command)
@@ -907,17 +908,17 @@ def walk_ended_line(snapshot: Any) -> str:
 
 
 def run_stopping_line(mode: str, bot_id: Any) -> str:
-    """The Activity Log line written when Stop on ``bot_id`` asks a run in
+    """The Trading Gate Activity line written when Stop on ``bot_id`` asks a run in
     ``mode`` to end."""
     return RUN_STOPPING_FORMAT.format(mode=sim.MODE_TEXT.get(mode, mode), bot_id=bot_id)
 
 
 def run_failed_line(mode: str, error: Any) -> str:
-    """The Activity Log line for a run in ``mode`` that raised ``error``."""
+    """The Trading Gate Activity line for a run in ``mode`` that raised ``error``."""
     return RUN_FAILED_FORMAT.format(mode=sim.MODE_TEXT.get(mode, mode), error=error)
 
 
-#: Clear Fleet's box, in Live's ``Delete Bot`` shape, and its Activity Log
+#: Clear Fleet's box, in Live's ``Delete Bot`` shape, and its Trading Gate Activity
 #: lines on both hosts.
 CLEAR_FLEET_BOX_TITLE = sim.CLEAR_FLEET_TEXT
 CLEAR_FLEET_QUESTION_FORMAT = (
@@ -948,7 +949,7 @@ MODE_SHOWN_FORMAT = "{mode} fleet shown: {count} bot(s) on {venues}."
 
 
 def mode_shown_line(mode: str, count: int, venues: Any) -> str:
-    """The Activity Log line for the fleet of ``mode`` drawn with ``count``
+    """The Trading Gate Activity line for the fleet of ``mode`` drawn with ``count``
     records on ``venues``."""
     return MODE_SHOWN_FORMAT.format(
         mode=sim.MODE_TEXT.get(mode, mode), count=int(count), venues=venues_text(venues)
@@ -1060,7 +1061,7 @@ def clear_fleet_question(count: int, venues: Any, mode: str = sim.MODES[0]) -> s
 
 
 def cleared_line(count: int, venues: Any, mode: str = sim.MODES[0]) -> str:
-    """The Activity Log line for ``count`` records removed from ``venues`` in
+    """The Trading Gate Activity line for ``count`` records removed from ``venues`` in
     the fleet of ``mode``."""
     return CLEARED_FORMAT.format(
         count=int(count),
@@ -1159,7 +1160,7 @@ def replay_model(feed: Any, choices: Any = (), running: bool = False) -> dict:
 def retrieval_started_line(
     key: str, asset: str, exchange_id: str, on_disk: bool, since_ms: int, until_ms: int
 ) -> str:
-    """The Activity Log line for one retrieval press."""
+    """The Trading Gate Activity line for one retrieval press."""
     return RETRIEVAL_STARTED_FORMAT.format(
         key=key,
         verb=RETRIEVAL_VERB[bool(on_disk)],
@@ -1173,13 +1174,13 @@ def retrieval_started_line(
 
 
 def retrieval_current_line(key: str, until_ms: int) -> str:
-    """The Activity Log line for a press on a tablet that already holds the
+    """The Trading Gate Activity line for a press on a tablet that already holds the
     newest closed candle."""
     return RETRIEVAL_CURRENT_FORMAT.format(key=key, until=iso_stamp(until_ms))
 
 
 def retrieval_progress_line(key: str, call: Any) -> str:
-    """The Activity Log line for one venue call that answered rows."""
+    """The Trading Gate Activity line for one venue call that answered rows."""
     rows = list(getattr(call, "rows", None) or [])
     first = iso_stamp(rows[0][0]) if rows else ""
     last = iso_stamp(rows[-1][0]) if rows else ""
@@ -1189,7 +1190,7 @@ def retrieval_progress_line(key: str, call: Any) -> str:
 
 
 def retrieval_finished_line(key: str, outcome: Any, file: str, root: Any) -> str:
-    """The Activity Log line for a walk that ended, refused or whole."""
+    """The Trading Gate Activity line for a walk that ended, refused or whole."""
     if outcome.refused:
         return RETRIEVAL_REFUSED_FORMAT.format(
             key=key,
@@ -1302,7 +1303,7 @@ NOTIFICATION_PREFIX = "[notification] "
 
 
 def notification_line(*parts: Any) -> str:
-    """The Activity Log line ``_NotifyStub.notify`` writes for a window
+    """The Trading Gate Activity line ``_NotifyStub.notify`` writes for a window
     notification, ``NOTIFICATION_PREFIX`` over ``parts`` joined by ``" | "``;
     both Sim hosts hand it to their log's ``notice``."""
     return NOTIFICATION_PREFIX + " | ".join(

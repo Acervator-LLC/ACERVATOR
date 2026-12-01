@@ -468,7 +468,7 @@ def panel_payload(panel: indicator_panel_surface.IndicatorPanelModel) -> dict:
 def log_payload(
     log: status_log_surface.StatusLogModel, asked: Optional[dict] = None
 ) -> dict:
-    """The Activity Log's payload under ``LOG_METHOD`` after one request, the
+    """The Trading Gate Activity's payload under ``LOG_METHOD`` after one request, the
     lines ``log_at`` painted since the last push ahead of this request's batch."""
     request = dict(asked or {})
     paused = request.get("paused")
@@ -1127,7 +1127,7 @@ if _HAS_WEBENGINE:
             """Import Live Fleet: ``exchange_choice`` over the exchanges
             ``PaperFleetSource.stored_exchanges`` names, ``PaperExchangeChoiceDialog``
             when it prompts, then ``PaperFleetSource.import_live_fleet`` on the
-            exchange chosen, one Activity Log line and ``fleet_changed``.
+            exchange chosen, one Trading Gate Activity line and ``fleet_changed``.
 
             ``asset_class`` narrows the options to the venues serving that class.
             """
@@ -1160,7 +1160,7 @@ if _HAS_WEBENGINE:
             ``{"held", "wires", "wired", "venue", "symbols", "refused"}``.
 
             ``candidate`` is the Inspector's ``{"bots", "wires"}`` payload. A
-            refusal writes its own Activity Log line and spawns nothing; a push
+            refusal writes its own Trading Gate Activity line and spawns nothing; a push
             that lands writes ``push_spawned_line``, writes ``push_wired_line``
             when the candidate carried wires, fires ``fleet_changed`` so the
             venue tables re-seat, and reads the venue feed for the pushed
@@ -1202,7 +1202,7 @@ if _HAS_WEBENGINE:
             ).start()
 
         def _on_feed_read(self, summary: dict) -> None:
-            """Write one ``feed_line`` for ``summary`` on the Activity Log."""
+            """Write one ``feed_line`` for ``summary`` on the Trading Gate Activity."""
             text, level = tab_surface.feed_line(summary)
             self.log(text, level)
 
@@ -1214,7 +1214,9 @@ if _HAS_WEBENGINE:
                 return False
             self._models.update(held)
             if not (self._page_ready and self._web is not None):
-                self._waiting.update(held)
+                self._waiting = status_log_surface.waiting_models(
+                    self._waiting, held, LOG_METHOD
+                )
                 return True
             self._web.page().runJavaScript(models_script(held))
             return True
@@ -1448,13 +1450,13 @@ if _HAS_WEBENGINE:
         def log(
             self, message: str, level: str = "info", kind: str | None = None
         ) -> None:
-            """One Activity Log line through ``show_log_call``, the ``log`` a
+            """One Trading Gate Activity line through ``show_log_call``, the ``log`` a
             venue's ``ExchangeTabModel`` calls on its ``status_log``."""
             self.show_log_call("log", message, level, kind)
 
         def _notify(self, message: str, level: str) -> None:
             """Write the window notification's line, ``notification_line``, into
-            the Activity Log as a notice through ``show_log_call``."""
+            the Trading Gate Activity as a notice through ``show_log_call``."""
             self.show_log_call("notice", tab_surface.notification_line(message, level))
 
         def set_activity_paused(self, paused: bool) -> bool:
@@ -1494,7 +1496,7 @@ if _HAS_WEBENGINE:
             self.show_tab({tab_surface.API_LINES_PARAM: [tab_surface.api_block(entry)]})
 
         def _activity_log_watchdog(self) -> None:
-            """One tick of Live's Activity-Log watchdog over the tab's
+            """One tick of Live's Trading Gate Activity watchdog over the tab's
             ``StatusLogModel`` and ``PaperBotManager.bots``: each line
             ``watchdog_lines`` answers is pushed as a ``force_log`` and written
             to the file logger."""
@@ -1516,7 +1518,7 @@ if _HAS_WEBENGINE:
         def _on_bot_command(self, bot_id: str, command: str) -> None:
             """One command-bar press on ``bot_id``: the window's
             ``_on_bot_command`` forked over ``PaperBotManager``, with no venue
-            connect, Live's Activity Log lines, Live's sounds and Live's Delete
+            connect, Live's Trading Gate Activity lines, Live's sounds and Live's Delete
             box, and ``fleet_changed`` fired when the state moved or the record
             left."""
             bot = self._bot_manager.get_bot(bot_id)

@@ -10,11 +10,11 @@ the ``ApiPauseBuffer`` and ``ApiLogPane`` the React host reads and the venues
 it has seated and ``run_running``, which turns the run button's face to
 ``STOP_RUN_BUTTON`` through ``run_buttons``; ``imported_line``,
 ``no_stored_bot_line``, ``run_started_line``,
-``run_no_rule_line`` and ``run_ended_line`` are the Activity Log lines both
+``run_no_rule_line`` and ``run_ended_line`` are the Trading Gate Activity lines both
 hosts write, ``running_bot_ids`` names the records the runner ticks, and
 ``exchange_choice_options`` and ``exchange_prompt_text`` what
 ``PaperExchangeChoiceDialog`` lists. ``rate_snapshot`` feeds the voting panel's
-rate strip, ``watchdog_lines`` is the Activity-Log watchdog's tick over the
+rate strip, ``watchdog_lines`` is the Trading Gate Activity watchdog's tick over the
 paper bots, and ``api_block`` and ``api_event_off_thread`` are the two halves
 of Live's ``_on_api_event`` both hosts run over their own ``APIInteractionLog``.
 """
@@ -81,7 +81,7 @@ CORNER_BUTTONS = (
     (START_RUN_ACTION, START_RUN_TEXT),
 )
 
-#: The Activity Log line a class whose stored fleet names no venue writes.
+#: The Trading Gate Activity line a class whose stored fleet names no venue writes.
 NO_CLASS_VENUE_FORMAT = "{file} names no {name} venue to add."
 
 #: The second button's face while a run is up: the same seat, Stop.
@@ -137,12 +137,12 @@ ACTIONS = {
     "watchdog_timer.timeout": "run_activity_log_watchdog",
 }
 
-#: The Activity Log lines Import Live Fleet writes on both hosts.
+#: The Trading Gate Activity lines Import Live Fleet writes on both hosts.
 IMPORTED_FORMAT = "Imported {count} bot(s) from {file} on {exchange}."
 NO_STORED_BOT_FORMAT = "{file} holds no bot to import."
 IMPORT_CANCELLED_TEXT = "Import Live Fleet cancelled."
 
-#: The Activity Log lines the paper run writes: at Start Paper Run, at a
+#: The Trading Gate Activity lines the paper run writes: at Start Paper Run, at a
 #: fleet holding no record, at a venue with no cited unit rule, at Stop
 #: Paper Run, and when the runner ends.
 RUN_STARTED_FORMAT = (
@@ -170,7 +170,7 @@ PUSH_NO_PAPER_TAB_TEXT = (
 #: Live's own dashboard interval and the Simulator's ``STATS_REDRAW_MS``.
 STATS_REDRAW_MS = 2000
 
-#: The Activity Log lines a runner's ``running`` and ``stopped`` marks write,
+#: The Trading Gate Activity lines a runner's ``running`` and ``stopped`` marks write,
 #: Live's own two per bot.
 BOT_RUNNING_FORMAT = "✓ Bot {bot_id} RUNNING."
 BOT_STOPPED_FORMAT = "Bot {bot_id} stopped."
@@ -183,7 +183,7 @@ BOT_ENDED_FORMAT = (
     "${target_end:,.4f}, position ${position:,.4f}, {tranches} tranche(s) queued."
 )
 
-#: The Activity Log line one fill writes, ``_emit_trade_notification``'s own
+#: The Trading Gate Activity line one fill writes, ``_emit_trade_notification``'s own
 #: shape, at the kind ``line_style`` reads and the level a plain line takes.
 FILL_LINE_KIND = LINE_KIND_TRADE
 FILL_LINE_LEVEL = "info"
@@ -335,7 +335,8 @@ def layer_card(
 
 
 def no_class_venue_line(asset_class: Any) -> str:
-    """The Activity Log line for a stored fleet naming no venue of one class."""
+    """The Trading Gate Activity line for a stored fleet naming no venue of one
+    class."""
     from ..main_tabs import asset_class_surface as acs
 
     return NO_CLASS_VENUE_FORMAT.format(
@@ -366,7 +367,7 @@ def exchange_prompt_text(options: Any) -> str:
 
 
 def imported_line(count: int, exchange_id: Any) -> str:
-    """The Activity Log line for ``count`` records copied from
+    """The Trading Gate Activity line for ``count`` records copied from
     ``BOT_STATE_NAME`` on ``exchange_id``."""
     return IMPORTED_FORMAT.format(
         count=int(count), file=BOT_STATE_NAME, exchange=exchange_id
@@ -374,12 +375,12 @@ def imported_line(count: int, exchange_id: Any) -> str:
 
 
 def no_stored_bot_line() -> str:
-    """The Activity Log line for a ``BOT_STATE_NAME`` naming no bot."""
+    """The Trading Gate Activity line for a ``BOT_STATE_NAME`` naming no bot."""
     return NO_STORED_BOT_FORMAT.format(file=BOT_STATE_NAME)
 
 
 def run_started_line(held: int, running: int, target_usd: float) -> str:
-    """The Activity Log line Start Paper Run writes, ``RUN_STARTED_FORMAT``
+    """The Trading Gate Activity line Start Paper Run writes, ``RUN_STARTED_FORMAT``
     over the ``held`` records, the ``running`` ones, the fleet ``target_usd``,
     ``paper_run.TICK_INTERVAL_S``, ``RUN_THREAD_NAME`` and ``paper_run.TAKER_FEE_PCT``.
     """
@@ -394,7 +395,7 @@ def run_started_line(held: int, running: int, target_usd: float) -> str:
 
 
 def run_no_rule_line(venue: str) -> str:
-    """The Activity Log line for a ``venue`` with no cited unit rule,
+    """The Trading Gate Activity line for a ``venue`` with no cited unit rule,
     ``paper_run.NO_UNIT_RULE_FORMAT`` over ``CLASS_CRYPTO``."""
     from ...trading.scrumming.sizing import CLASS_CRYPTO
 
@@ -402,7 +403,7 @@ def run_no_rule_line(venue: str) -> str:
 
 
 def run_ended_line(run: Any) -> str:
-    """The Activity Log line the runner's end writes, ``RUN_ENDED_FORMAT``
+    """The Trading Gate Activity line the runner's end writes, ``RUN_ENDED_FORMAT``
     over ``run.summary``."""
     counts = run.summary
     return RUN_ENDED_FORMAT.format(
@@ -459,8 +460,8 @@ def bot_ended_line(snapshot: Any) -> str:
 
 
 def fill_stamp(trade: Any) -> str:
-    """The stamp a fill's Activity Log line carries: ``TIMESTAMP_FORMAT`` over the
-    trade's ``wall_ms``, the fill's own time rather than the clock."""
+    """The stamp a fill's Trading Gate Activity line carries: ``TIMESTAMP_FORMAT``
+    over the trade's ``wall_ms``, the fill's own time rather than the clock."""
     return datetime.fromtimestamp(int(trade.wall_ms) / 1000.0).strftime(
         TIMESTAMP_FORMAT
     )
@@ -501,7 +502,7 @@ FEED_THREAD_NAME = "paper-feed-import"
 
 
 def feed_line(summary: dict) -> tuple[str, str]:
-    """The Activity Log line and level for one ``read_fleet`` ``summary``:
+    """The Trading Gate Activity line and level for one ``read_fleet`` ``summary``:
     ``FEED_LINE_FORMAT`` with ``FEED_UNTRADED_FORMAT`` appended when a symbol
     is untraded, ``FEED_NO_PRODUCTS_FORMAT`` when ``products_answered`` is
     False, ``warning`` unless every product traded and every ticker answered."""
@@ -535,7 +536,7 @@ NOTIFICATION_PREFIX = "[notification] "
 
 
 def notification_line(*parts: Any) -> str:
-    """The Activity Log line ``_NotifyStub.notify`` writes for a window
+    """The Trading Gate Activity line ``_NotifyStub.notify`` writes for a window
     notification, ``NOTIFICATION_PREFIX`` over ``parts`` joined by ``" | "``."""
     return NOTIFICATION_PREFIX + " | ".join(
         str(one) for one in parts if one is not None

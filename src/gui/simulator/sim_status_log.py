@@ -1,9 +1,10 @@
 """``SimStatusLog`` renders timestamped, colour-coded lines into a read-only pane.
 
 A fork of ``src/gui/widgets/status_log.py`` ``StatusLog`` under the Simulator's
-name; the Simulator's Activity Log spool. ``SimStatusLogModel`` is the fork of
-``StatusLogModel`` the React host holds. Both add ``log_at``, a ``log`` whose
-stamp the caller gives, which a simulated trade's line needs for its candle time.
+name; the Simulator's Trading Gate Activity spool. ``SimStatusLogModel`` is the
+fork of ``StatusLogModel`` the React host holds. Both add ``log_at``, a ``log``
+whose stamp the caller gives, which a simulated trade's line needs for its candle
+time.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ if _HAS_QT:
             self.setAccessibleName("Status Log")
             self.setReadOnly(True)
             self.setMaximumHeight(150)
-            self.setPlaceholderText("Activity log...")
+            self.setPlaceholderText(surface.PLACEHOLDER_TEXT)
             self._paused: bool = False
             self._pause_buffer: list[tuple[str, str, str, str | None]] = []
             self._pause_buffer_cap: int = 2000

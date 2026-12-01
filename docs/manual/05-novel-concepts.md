@@ -700,7 +700,7 @@ return [active], set_aside
 | name it in the Simulator | `src/simulator/back_test.py` | `phantom_timeframes_for` |
 
 **Nothing is dropped in silence.** A name the limit holds back is drawn on its
-own status row, and the bot writes the same sentence to its Activity Log on the
+own status row, and the bot writes the same sentence to its Trading Gate Activity on the
 tick that starts its phantom.
 
 ```
@@ -709,7 +709,7 @@ a bot given 6h and 1d, read off the page and the log
 the picker                       1d
 Configured timeframes:           6h, 1d
 Set aside, one runs:             6h
-the Activity Log line            Phantom timeframes set aside: 6h
+the Trading Gate Activity line   Phantom timeframes set aside: 6h
 ```
 
 **Two sentences below are overtaken.** Neither is edited and neither is removed.
@@ -1514,7 +1514,7 @@ return gain_after_fees_usd(
 
 Now: the share a wire takes is a share of the sale's Profit, not of Surplus. A sale's Profit prices the buy-back at the Minimum Opposing Trade Distance before any fold happens. Surplus is what a Fold Tranche still holds after a fold re-zeroes the Target Delta at its own price, and only Surplus grows the Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
-Now: a wire books whole cents and carries the rest. A share under one cent waits on its wire until the carried total reaches one cent, and every share writes one line in the Activity Log (`src/trading/smart_wire.py, in wire_booking`).
+Now: a wire books whole cents and carries the rest. A share under one cent waits on its wire until the carried total reaches one cent, and every share writes one line to the Trading Gate Activity (`src/trading/smart_wire.py, in wire_booking`).
 
 Now: a bot's wires together carry at most 100% of its Profit, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it stores the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A set saved past 100% before this check still loads, and each sale scales every share by 100 divided by the total, so the wires carry the whole Profit and no more (`src/trading/smart_wire.py, in scaled_wire_pct`).
 

@@ -2006,7 +2006,7 @@ class MainWindowModel:
         return is_equity_exchange(exchange_id, self.equity_exchange_ids)
 
     def log(self, text: Any, level: Any = "info") -> None:
-        """One line on the activity log."""
+        """One line on the Trading Gate Activity."""
         self.log_lines.append({"text": text, "level": level})
 
     def spool(self, text: Any, level: Any = "info") -> None:
