@@ -507,6 +507,18 @@ conf_bar = "█" * int(conf * 10) + "░" * (10 - int(conf * 10))
 item = QTableWidgetItem(f"{conf_bar} {conf:.0%}")
 ```
 
+**The words "The bar fills one block per tenth. Green from 0.6, amber from 0.3, grey below that." above are overtaken.** They are not edited and not removed.
+
+Now: the bar fills its ten cells to the nearest half cell, so a confidence of 0.13 draws one full cell and half of the next. Half a cell is the finest step the cell's font, Consolas, draws: it holds the full and the half block and no finer one. The cell's text takes the Conf pillar's colour: the gradient at the confidence, signed by the panel's direction (`src/gui/main_tabs/indicator_panel_surface.py, in confidence_bar`).
+
+```python
+share = gradient.bar_reading(gradient.CONF_BLOCK_BAR, confidence).share
+halves = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_HALVES))
+full, part = divmod(halves, len(CONF_BAR_HALVES))
+drawn = CONF_BAR_FILLED * full + CONF_BAR_HALVES[part]
+return drawn + CONF_BAR_EMPTY * (CONF_BAR_CELLS - len(drawn))
+```
+
 Sling - CM (Chris Moody) Slingshot -
 
 https://www.tradingview.com/script/GE7tSQK1-CM-Sling-Shot-System/
@@ -2580,6 +2592,19 @@ A pillar carries no height reading. The value stays in the table cell above it,
 and `AGGREGATE_TITLES` names the pillar once, at its base. `RULED_COLUMNS`
 keeps the row partition, the plot baseline and the dotted increments on TF and
 the twelve, so none of them crosses a pillar.
+
+**The words "A pillar carries no height reading." above are overtaken.** They are not edited and not removed.
+
+Now: each pillar stands at its own reading's share of the span. Net stands at Net's share of minus to plus the weight that voted on its row, half way up at zero. Comp does the same against the largest weight of the rows it blends. Conf stands at the confidence. Each takes the gradient's colour at its share, and Conf's colour is signed by the direction (`src/gui/main_tabs/indicator_panel_surface.py, in net_reading`).
+
+```python
+return gradient.bar_reading(
+    gradient.NET_PILLAR,
+    span_value(entry.get("net_score"), vote_span(entry)),
+    SPAN_LOWEST,
+    SPAN_HIGHEST,
+)
+```
 
 **When a cell cannot read its figure.** `net_cell`, `comp_cell` and `conf_cell`
 admit a reading through `as_finite_float` before printing it. A reading that is

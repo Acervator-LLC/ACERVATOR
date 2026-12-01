@@ -569,8 +569,23 @@ def _build() -> dict:
         # -- sizing, which the Qt side takes off its tab pages -----------
 
         def open_at_content_size(self, available: tuple | None = None) -> tuple:
-            """Open at the size the surface asks for and report it."""
-            width, height = self._model.open_at_content_size(available=available)
+            """Open wide enough for the widest tranche row, capped by the screen, and report it."""
+            import time
+
+            from ..react_history_panel import page_text_px, screen_available_px
+
+            row_px = surface.tranche_payload_row_px(
+                self._bot,
+                self._tabs._names,
+                TAB_PLAN,
+                tab_payload,
+                page_text_px,
+                time.time(),
+            )
+            width, height = self._model.open_at_content_size(
+                available=available or screen_available_px(self), row_px=row_px
+            )
+            self._model.opened_size_px = (int(width), int(height))
             self.resize(int(width), int(height))
             return int(width), int(height)
 

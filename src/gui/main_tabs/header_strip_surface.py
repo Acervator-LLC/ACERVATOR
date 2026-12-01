@@ -11,7 +11,7 @@ from ...core.privacy_mask_registry import (
     mask_or,
 )
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
-from ...trading.container.aggregation import ZONE_BOTS_KEY
+from ...trading.container.aggregation import CYCLE_STARTS_KEY, ZONE_BOTS_KEY
 from ...trading.container.config import (
     CASH_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
@@ -28,6 +28,7 @@ from ..descriptions import DESCRIPTION_WORD_LIMIT
 from . import (
     asset_class_surface,
     class_filter_surface,
+    indicator_panel_surface,
     main_window_surface,
     privacy_dot_surface,
 )
@@ -35,6 +36,17 @@ from .bot_status_table_surface import ammo_reading
 from .indicator_panel_surface import selector_labels
 
 METHOD = "header.strip"
+
+#: The published figures held per bot id, each read for the bot the bot list and the Voting Panel hold.
+PER_BOT_SOURCES = (CYCLE_STARTS_KEY,)
+
+
+def panel_bot() -> str:
+    """The bot ``indicator_panel_surface.PANEL_MODEL`` holds, the one the page's Bot selector draws."""
+    return str(
+        getattr(indicator_panel_surface.PANEL_MODEL, "selected_bot_id", "") or ""
+    )
+
 
 EMPTY_TEXT = _ABSENT_TEXT
 MONEY_PREFIX = "$"
@@ -679,15 +691,18 @@ CYCLES_TOOLTIP = (
     "point, three points one cycle."
 )
 CYCLE_TIME_TOOLTIP = (
-    "Mean time from a cycle's first order to the order that completes it, "
-    "over every cycle this year."
+    "Time since the first order of the selected bot's cycle in progress, "
+    "counted each second; a dash with none."
 )
-
-#: The format a ``COUNTER_CARDS`` entry names to draw ``duration_text`` of its figure.
-DURATION_FORMAT = "duration"
 
 #: The ``COUNTER_CARDS`` key of the Trading Timer line, which ``timer_cell`` draws each tick.
 TIMER_KEY = "trading_timer"
+
+#: The ``COUNTER_CARDS`` key of the CYCLE TIME line, which ``cycle_clock_text`` draws each tick.
+CYCLE_CLOCK_KEY = "cycle_time"
+
+#: The lines the window draws at each ``TIMER_TICK_MS`` tick rather than at each refresh.
+TICKED_KEYS = (TIMER_KEY, CYCLE_CLOCK_KEY)
 BOTS_TOOLTIP = "Bots currently in RUNNING state (actively trading)."
 ERRORS_TOOLTIP = "Errors across all bots since the last reset."
 ERRORS_CLICK_TOOLTIP = "Press to open the Error Log, where Reset clears them."
@@ -792,15 +807,15 @@ COUNTER_CARDS = (
         "format": COUNT_FORMAT,
     },
     {
-        "key": "cycle_time",
+        "key": CYCLE_CLOCK_KEY,
         "label": "CYCLE TIME",
         "initial_text": EMPTY_TEXT,
         "tooltip": CYCLE_TIME_TOOLTIP,
         "field_id": "counter.cycles",
         "clickable": False,
         "cursor": "arrow",
-        "source_key": "mean_cycle_s",
-        "format": DURATION_FORMAT,
+        "source_key": CYCLE_STARTS_KEY,
+        "format": TIMER_FORMAT,
     },
     {
         "key": "trades_today",
@@ -864,7 +879,7 @@ COUNTER_CARDS = (
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -1366,8 +1381,6 @@ def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
         return count_text(raw)
     if card["format"] == TIMER_FORMAT:
         return timer_text(raw, now_s)
-    if card["format"] == DURATION_FORMAT:
-        return duration_text(raw)
     return money_text(raw)
 
 
@@ -1596,29 +1609,31 @@ def strip_column_views(cells: dict) -> list:
     return views
 
 
-def counter_amount(stats: Optional[dict], card: dict) -> Any:
-    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``.
+def counter_amount(stats: Optional[dict], card: dict, bot_id: Any = "") -> Any:
+    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``PER_BOT_SOURCES`` figure is ``bot_id``'s entry."""
+    held = aggregate_amount(stats, card["source_key"])
+    if card["source_key"] not in PER_BOT_SOURCES:
+        return held
+    if not bot_id or not isinstance(held, dict):
+        return None
+    return held.get(str(bot_id))
 
-    ``aggregate_amount`` is given no default, so a fleet publishing no
-    ``source_key`` of its own answers ``None`` and the card draws ``EMPTY_TEXT``.
-    """
-    return aggregate_amount(stats, card["source_key"])
 
-
-def counter_cells(stats: Optional[dict], now_s: Any = None) -> dict:
-    """Every counter card's rendered value for one aggregate snapshot, timed at ``now_s``.
-
-    Each ``COUNTER_CARDS`` entry is read through ``counter_amount`` and
-    rendered on its own pass through ``card_text``, so one unreadable figure
-    costs its own card.
-    """
+def counter_cells(stats: Optional[dict], now_s: Any = None, bot_id: Any = "") -> dict:
+    """Each ``COUNTER_CARDS`` entry's ``card_text`` of ``counter_amount`` at ``now_s``, ``bot_id`` naming the selected bot."""
     return {
         card["key"]: mask_or(
-            card_text(card, counter_amount(stats, card), now_s),
+            card_text(card, counter_amount(stats, card, bot_id), now_s),
             card["field_id"],
         )
         for card in COUNTER_CARDS
     }
+
+
+def cycle_clock_text(stats: Optional[dict], bot_id: Any, now_s: Any = None) -> str:
+    """CYCLE TIME's text: ``card_text`` of ``bot_id``'s ``counter_amount`` at ``now_s``, unmasked."""
+    card = next(one for one in COUNTER_CARDS if one["key"] == CYCLE_CLOCK_KEY)
+    return card_text(card, counter_amount(stats, card, bot_id), now_s)
 
 
 def exchange_amount(stats: Optional[dict], key: str) -> Any:
@@ -1752,6 +1767,9 @@ TIMER_TICK_MS = 1000
 #: The ``header.strip`` request field naming the newest fill time the page last drew.
 SEEN_PARAM = "seen_trade_time"
 
+#: The ``header.strip`` request field naming the bot CYCLE TIME reads.
+SELECTED_BOT_PARAM = "selected_bot_id"
+
 
 def build_view_model(
     stats: Optional[dict] = None,
@@ -1761,6 +1779,7 @@ def build_view_model(
     profits: Optional[dict] = None,
     statuses: Any = None,
     seen_trade_time: Any = None,
+    selected_bot_id: Any = "",
 ) -> dict:
     """Return the whole strip state as one serialisable dict.
 
@@ -1774,7 +1793,7 @@ def build_view_model(
     )
     cells = kpi_cells(payload)
     now = time.time()
-    values = counter_cells(stats, now)
+    values = counter_cells(stats, now, selected_bot_id)
     timer = timer_cell(
         aggregate_amount(stats, "last_trade_time"),
         aggregate_amount(stats, "last_trade_class"),
@@ -1836,6 +1855,7 @@ def view_model(params: dict) -> dict:
         seen_trade_time=params.get(SEEN_PARAM),
         profits=params.get("profits"),
         statuses=params.get(STATUSES_PARAM),
+        selected_bot_id=params.get(SELECTED_BOT_PARAM, ""),
     )
 
 
@@ -1895,6 +1915,8 @@ def live_view_model(params: dict, live: Any) -> dict:
         rows = fleet_statuses(live)
         if rows is not None:
             asked[STATUSES_PARAM] = rows
+    if asked.get(SELECTED_BOT_PARAM) is None:
+        asked[SELECTED_BOT_PARAM] = panel_bot()
     return view_model(asked)
 
 

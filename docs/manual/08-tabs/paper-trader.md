@@ -808,6 +808,15 @@ each phase with its own bar. A Paper tick arms no Minimum Opposing Trade
 Distance, so the row starts at Zone Approach, and reads the band and the price
 its zone test read (`src/trading/zone_phase.py, in state_zone_phase`).
 
+**The words "each phase with its own bar" above are overtaken.** They are not edited and not removed.
+
+Now: the panel draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. The Timing row shows one bar, filled to its printed percent. Every bar takes its colour from the one gradient. The Bot: label draws at the header's one size, in the colour of the rest of the header (`src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel._fit_header_text`).
+
+```python
+room = self._bot_selector.text_area().width()
+size = ivp.header_text_px(widest_at, room)
+```
+
 Three positions differ from Live by ruling, the ruling unit 7 of issue #117
 made for the Simulator. The corner Live gives `＋ Add Crypto Exchange` holds
 Import Live Fleet and Start Paper Run, each at Live's corner-button width. The

@@ -2211,6 +2211,28 @@ draw the same call's answer.
         figure=min(gain, room),
 ```
 
+**The two blocks above are overtaken.** Neither is edited and neither is removed.
+
+Now: each Fold Tranche row and each Stack Tranche line shows Surplus, Re-zero $ and Cap room beside Projected Accumulation, and its Wire Credits after them. Surplus is what the tranche keeps after it re-zeroes its units at Re-zero $, buy fee included. Projected Accumulation is the smaller of Surplus and Cap room, divided by Re-zero $ times one plus the buy fee, so the shown figures check by hand (`src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection`).
+
+`src/gui/main_tabs/fold_tranches_tab_surface.py` — `fold_projected_accumulation` and `held_projection`
+
+```python
+    price = shown_price(rezero_rebuy_price(tranche, reading))
+    restored = units_at_scrum(tranche)
+    surplus = tranche_surplus_usd(dollars, restored, price, reading.distance.fee_pct)
+    return held_projection(reading, [dollars, restored, ref], price, surplus)
+```
+
+```python
+    surplus = shown_money(surplus_usd)
+    room_usd = shown_money(reading.room_usd)
+    gain = units_bought_after_fee(surplus, price, fee)
+    room = units_bought_after_fee(room_usd, price, fee, reading.quote_to_usd)
+```
+
+Now: Re-zero $ is the buy-back price at the distance the bot re-zeros at, the plain Minimum Opposing Trade Distance, and it moves when that distance moves (`src/gui/main_tabs/fold_tranches_tab_surface.py, in rezero_distance_pct`).
+
 ### What sets the Details window's opening width
 
 The Fold Tranches tab is the widest tab, and the Fold-Tranche Cycle Health box
@@ -2221,6 +2243,8 @@ by 1080 display `src/gui/bot_live_settings.py`, in `open_at_content_size`, then
 opens the window at its full content width with a whole tranche row inside it.
 The screen clamp in `dialog_open_size_px` stays, because the operator cannot
 drag back a window wider than the display.
+
+Now: the browser build opens its window as wide as the widest Fold Tranche row or Stack Tranche line it draws, up to the width of the screen (`src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`).
 
 ### Every tranche names the opposing event that produced it
 
