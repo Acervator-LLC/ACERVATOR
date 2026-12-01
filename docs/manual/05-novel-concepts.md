@@ -20,6 +20,8 @@ Now: a buy-back waits for this distance, wired or not, because a wire takes only
 
 Now: a buy-back waits for this distance, wired or not, because a wire takes only a share of what a sale leaves past buying its units back at this distance with the buy fee, and a tranche whose own dollars cannot restore its units at this distance waits until they can (`src/trading/scrumming/sizing.py, in sale_surplus_usd` and `tranche_rebuy_price`).
 
+Now: a fold spends the dollars of each queued Fold Tranche its price reaches, at its own price, and a fold from the tick leaves a marked one queued. What those dollars hold past the cost of the fold, fee included, is Surplus, and only Surplus grows the Target Balance, up to the Maximum Target Growth Per Cycle (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+
 The harvest-fold method itself was manually executed and tested on a multiple cryptocurrency pairs throughout 2023~2026 but it has always been the aspiration to automate it and have it executed at a high rate of frequency with the operating theory that this approach to investment, being a hybrid a HODL and active trading, creates frontline area of support for whatever markets in which it participates long term. It does this by maintaining and, utilizing as directed, all earned profits. It turns any user into an active participant and liquidity provider.
 
 After entering the space full time in 2017, I immediately began to parse and breakdown how price charts were being interpreted. This also allowed me to perform ever deeper introspections on my own response to how my mind was responding to the value of my portfolio fluctuating. I did myself absolutely no psychological favors in this pursuit but, as you will see, I had plenty of reasons to take this reckless approach. By this point, my undiagnosed and untreated military injuries had worn me down to the point where I realized I was running out of time to continue working as normal. I had, by then, been walking a torsioned pelvis for 17 years that had seized in place and, by 2020, would be causing enough pain to induce panic attacks. I could have joined the pill-mill club but I declined. In combination with the pain, the forced TA self-training, physical job, and broken marriage, I also assembled an entire GPU-based mining farm…alone. I had some business partners but their participation was basically nonexistent. The VA was providing no support and would not until 2022. The Navy and Pentagon had spit in my face by sending me PDBR paperwork that they had no intention of ever honoring no matter what I wrote down. My family more or less remained ignorant of all my turmoil while I kept the paychecks coming. So really the story of Acervator’s and Harvest-Fold is one of betrayal to a degree that allowed me to see through things more clearly than would otherwise have been possible. It has been invented out of necessity and it is my intuition that Acervator can become that necessary tool for other people as well.
@@ -242,6 +244,23 @@ midline_scrum overridden by ripe_harvest_override: scrum_ok=False(bb_pos=1.23)
 scrum_ok=False(bb_pos=-0.22) [override not applied: ripe_harvest_override]
 ```
 
+**Current reading.** The ripe-harvest override is gone, so no run writes either
+line above. Inside the BB Tolerance zone and out, the midline gate holds a trade
+on the phantom lock.
+
+`src/trading/gate_chain.py` — `ZONE_RELEASED_GATES`, which leaves the midline
+gate out
+
+```python
+"scrum": (
+    TADirectionGate("scrum").name,
+    TrendHoldGate.name,
+    ADXTrendSuppressionGate.name,
+    EfficiencyRatioRegimeGate.name,
+    ZScoreExtremityGate.name,
+),
+```
+
 **What is still open, and it is his.** The open decision on the midline rule is
 whether the band should hold a ripe scrum at all. It is not a decision about the
 higher timeframe. The reading above moves the ground under it: the band does not
@@ -252,6 +271,15 @@ are described in [Part 6, the Trading tab](06-trading-tab.md).
 
 Which gate each override covers is on the gate table in
 [Part 7, Indicators](07-indicators.md).
+
+**The current reading and the open decision above are overtaken.** Neither is
+edited and neither is removed.
+
+Now: the Detect line and the BB Midline Gate are retired, so no running bot, no
+Simulator walk and no Paper run sets the ripe-harvest override. Inside the BB
+Tolerance zone on the Target Delta's side the chain passes the phantom lock,
+trend hold, ADX, the efficiency ratio and the higher-timeframe defer, and it
+still asks the vote to top what two indicators reach on it (`src/trading/gate_chain.py, in GateChain.releases`).
 
 #### The first buy reads three agreeing indicators
 
@@ -290,6 +318,46 @@ made its first buy and buys back here votes with its own weights, and at twelve
 zeros it waits for Save. Only a first buy's entry fill restarts the opposing
 trade distance.
 
+**The four paragraphs above that name the Max Cartridge rebalance, the Detect
+distance and the Fire Threshold are overtaken.** None is edited and none is
+removed.
+
+Now: while a bot owes a first buy, its calibrating fold, its hedge top-up and
+its fold wait for one read. Price must sit inside BB Tolerance of the lower band.
+Inside it the first buy waits only while zone timing reads price going deeper,
+and it buys otherwise, as every fold does (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+
+**The words "the first buy waits only while zone timing reads price going
+deeper" in the Now line above are overtaken at the band itself.** They are not
+edited and not removed.
+
+Now: at the first read where price sits at or past the live lower band, the
+first buy clears whatever the vote reads. A band that moved past 4.58 times its
+normal pace since the last read holds it, as it holds every fold (`src/trading/band_touch.py, in touch_read`).
+
+Now: once the read clears, a bot under target with no tranche queued buys the
+whole Target Delta as one FOLD when the Target Delta is at or past Max Cartridge
+Size and price sits inside BB Tolerance of the lower band, under every gate the
+fold chain keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
+Now: once the read clears, a bot under target buys the whole Target Delta as
+one FOLD whatever Fold Tranches are queued, when the Target Delta is past the
+Scrumming Interval and the read inside the lower zone reads price slipping. The
+Fold Tranches stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
+
+**The sentence "The Fold Tranches stay queued unchanged" in the Now line above is
+overtaken.** It is not edited and not removed.
+
+Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price
+reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
+Now: the fold buys the same whole Target Delta at the first read where price
+sits at or past the live lower band, whatever the vote reads (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
+
+Now: under 1% of target, a bot takes the first entry with the same read and buys
+its Target Delta, the target less what it holds. Its wallet must hold that buy
+and the trading fee on it after what the other bots claim (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`).
+
 Both routes refuse a buy while the venue holds more of the coin than the book
 shows, past other bots on that venue and by more than 1% of target, or omits the
 coin from its balance reply. The holdings audit books those coins on its own
@@ -306,6 +374,35 @@ above zero that the vote ran at. A read that clears in front of the rebalance, t
 hedge top-up or the fold writes FIRST BUY READ CLEARED. A read that clears on the
 first entry writes that all 4 gates pass.
 
+Now: a read that clears on the first entry writes INITIAL ENTRY, zone timing
+reads price slipping, and names the vote against the zone timing bar. A read
+inside the zone that waits writes that zone timing reads price going deeper.
+
+Now: a read that clears at the band writes INITIAL ENTRY or FIRST BUY READ
+CLEARED with the words "price sits at or past the lower band, whatever the vote
+reads". A read that a racing band holds writes how many times its normal pace
+the band moved, and that the buy waits for a read where the band steadies (`src/trading/scrumming/tick_phases.py, in FirstBuyRead.cleared_by`).
+
+Now: while a hold stands, the bot's row names it as well as the log. Each of
+the 15 holds has one exit and one line of words, in one table. The bot keeps the
+exit of the hold that stands, and its status carries the words for that exit
+(`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
+
+`src/trading/gate_vocabulary.py` — `FIRST_BUY_HOLD_WORDS`
+
+```python
+FIRST_BUY_ZONE_TIMING: "zone timing reads price going deeper",
+FIRST_BUY_WALLET_SHORT: "the wallet cannot pay the Target Delta and its fee",
+```
+
+**The count of 15 holds in the Now line above is overtaken.** It is not edited
+and not removed. The table holds 16 now, and a band racing past its normal pace
+is the new one (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
+
+```python
+FIRST_BUY_BAND_PACE: "the lower band moves past its normal pace, a large candle",
+```
+
 When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in
 its log. The line says what decided it: the saved record, or, where the record
 saves no such field, its fills, tranches and holding.
@@ -321,7 +418,7 @@ summary = self._voting_engine.compute_all(
 ```
 
 ```python
-if not three_agree(summary.consensus_confidence, summary.signals):
+waits = zone.fold_deeper and not touched
 ```
 
 The hold the rebalance, the hedge top-up and the fold ask:
@@ -331,7 +428,7 @@ The hold the rebalance, the hedge top-up and the fold ask:
 ```python
 if self._first_buy_made:
     return True
-read = await self._first_buy_read(ticker, symbol)
+read = await self._first_buy_read(ticker, symbol, current_value, cartridge_pct)
 terms = self._first_buy_terms(read, cartridge_pct)
 if not read.refusal:
     if self._first_buy_line_is_new(FIRST_BUY_CLEARED, ticker.last):
@@ -339,8 +436,8 @@ if not read.refusal:
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"FIRST BUY READ CLEARED: TA=BEARISH at confidence "
-                f"{read.summary.consensus_confidence:.4f}. BB OK "
+                f"FIRST BUY READ CLEARED: {read.cleared_by}, "
+                f"{self._zone_vote_text(read.summary, read.bar)}. BB OK "
                 f"(pos={read.bb_pos:.2f}, dist={read.dist_down:.0%}). {terms}"
             ),
         )
@@ -437,6 +534,17 @@ self._phantom_timeframes = list(
     phantom_timeframes
     or default_phantom_timeframes(config.ta_timeframe, _offered)
 )
+```
+
+A phantom reads its candles through its bot's own read, from the shared store, so a
+set its bot or another phantom already holds is not asked for again. The store keeps
+each set for one candle of its timeframe, as
+[the candles a phantom reads](08-tabs/history.md#the-candles-a-phantom-reads) states.
+
+`src/trading/phantom_balance.py, in PhantomBot._tick`
+
+```python
+raw = await self.read_candles(self.symbol, self.timeframe, 100)
 ```
 
 **Design intention.** The inhibition the entry describes runs today. A bullish
@@ -943,6 +1051,27 @@ return scan_gates(
 The six gates that read the position do not run at the phantom read. No timeframe
 above the phantom's is weighed there.
 
+Now: the phantom's gate reading judges the band by BB Tolerance alone, as the bot
+does. Its band gate, its FIRE gate and its zone timing read the bot's own zone,
+ramp and timing functions on the phantom's candles. Each chain reads its own side
+of the Target Delta, and the reading still decides no trade.
+
+`src/trading/ata_gate_scan.py, in side_zone`
+
+```python
+zone = read_zone(
+    getattr(summary, "signals", None) or [],
+    getattr(summary, "consensus_direction", None),
+    float(getattr(summary, "consensus_confidence", NO_WEIGHT)),
+    float(delta),
+    list(candles or []),
+    tolerance_pct=float(settings.bb_tolerance_pct),
+    taper_minimum=int(settings.bb_landing_strip_candles),
+    figures=boost_figures(settings),
+    cartridge=float(cartridge),
+)
+```
+
 ## 3 - The Landing Strip
 
 Perhaps the earliest assumption that hit me the most and really presented the catalyzing challenge to creating all of my alternate trading methods, is that you cannot predict what the market will do and after only a short while of actively trading I asked the questions: “But what if I don’t have to?” “What if I decide that I do not have to speculate at all?” I do not remember exactly when I first used the term but I think it was when I was trading A34 and A27 some years ago while participating in a Telegram group with some psytrance friends and associations called the Better Bitcoin Bureau. The name changed a few times but this is the one I recall.
@@ -1044,6 +1173,19 @@ Driven on a stand-in exchange at a lower strip, with the twelve published
 weights. Two agreeing indicators read 0.1966 and the fold waited. Three read
 0.2821 and the fold went through. The code before this change, taken from git,
 folded on both.
+
+Now: the four tightening constants left the Market Inspector scan with its strip
+favour. The scan's floor takes the favours the live tick's floor takes, and
+neither adds a strip favour. Neither hands a band to the vote, so a strip sets
+no side there. The Landing Strip reaches the vote as Landing Strip Boost, inside
+the zone.
+
+`src/trading/ata_gate_scan.py, in confidence_floor`
+
+```python
+skew = voter_favour(summary, position) + swing_favour(candles, position)
+return _skewed_confidence_floor(skew, getattr(summary, "signals", None) or [])
+```
 
 ## 4 - Bollinger Band Travel Detection
 
@@ -1287,6 +1429,8 @@ The Bot Swarm, which is how I presented the concept to Claude, is my version of 
 
 Now: only a fold spends wire credits, under the Maximum Target Growth Per Cycle, and a tranche whose own sale dollars are spent or sold ends and returns its credit to the pool for a later tranche (`src/trading/scrumming/wire_routing.py, in _return_wire_credits_to_pool`).
 
+Now: a fold from the tick spends the wire credits of each Fold Tranche it pays, in the same share as that tranche's dollars, so a credit counts in that fold's Surplus (`src/trading/scrumming/sizing.py, in settle_fold_plan`).
+
 In combination with the Market Inspector, the Bot Swarm can receive and deploy groups of pre-configured and pre-connected bot clusters that immediately begin participating in the market. This layer, along with future portfolio-level algorithms, will enable the fully automated and persistent execution of complex trading strategies from a single terminal window.
 
 **Functional.** The wire manager holds the topology and one ledger for each bot.
@@ -1365,6 +1509,8 @@ if units <= 0.0 or price <= 0.0:
     return 0.0
 return gain_after_fees_usd(proceeds, units, price, buy_fee_pct)
 ```
+
+Now: the share a wire takes is a share of the sale's surplus, not of Surplus. A sale's surplus prices the buy-back at the Minimum Opposing Trade Distance before any fold happens. Surplus is what a Fold Tranche still holds after a fold re-zeroes the Target Delta at its own price, and only Surplus grows the Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
 Now: a bot's wires together carry at most 100% of its surplus, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it stores the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A set saved past 100% before this check still loads, and each sale scales every share by 100 divided by the total, so the wires carry the whole surplus and no more (`src/trading/smart_wire.py, in scaled_wire_pct`).
 
@@ -1552,6 +1698,22 @@ _floor_no_hunger = _skewed_confidence_floor(
 )
 ```
 
+**Current reading, the floor today.** The BB priority skew, the Landing Strip
+favour and the ripe-harvest and deep-fold overrides are gone, so the code in the
+three blocks above no longer runs. The floor reads the position boost and hunger
+alone. Inside the BB Tolerance zone the TA gate passes, and the vote sets only
+when the bot trades, against the three-indicator line, which hunger does not
+move.
+
+`src/trading/scrumming_bot.py` — `ScrummingBot.tick`
+
+```python
+_eff_conf_floor = _skewed_confidence_floor(
+    position_boost + hunger_skew, summary.signals
+)
+_floor_no_hunger = _skewed_confidence_floor(position_boost, summary.signals)
+```
+
 The count follows his entry. A new candle adds one only in the dead zone: the
 delta at the interval or past it, the opposing trade distance clear on its side,
 and the price still inside the band on that side. A candle inside the interval,
@@ -1682,6 +1844,20 @@ what the delta names and leaves no units past its tranche. A stack rung sale
 queues no fold tranche, so on a Stack Mode bot only a cartridge sale can mark a
 row (`src/trading/scrumming_bot.py, in ScrummingBot._book_stack_spend`).
 
+**The two sentences above that name a cartridge buy and a cartridge sale are
+overtaken.** Neither is edited and neither is removed.
+
+Now: no order goes out on a cartridge path. A calibrating fold buys the whole
+Target Delta with no tranche queued, so it leaves no units past a tranche, and on
+a Stack Mode bot a plain scrum sale is the sale that can mark a row (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_calibrating_fill`).
+
+Now: every fold from the tick is a calibrating fold. It buys the whole Target
+Delta while Fold Tranches are queued, and it spends none of them (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
+**The words "and it spends none of them" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: that fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A marked Fold Tranche stays queued, so it sends no units to a Shadow Tranche, and a Manual Fire buy pays it like any other (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
 A self-destruct or an
 expiry close returns every row to the lots first, so that exit sells them
 (`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._return_shadows_to_lots`).
@@ -1733,6 +1909,26 @@ build.
 The term tranche emerged in Acervator as the concept of placing soft boundaries around where an opposing trade 1) can initially happen in terms of price level, 2) denote the amount of the position expected to be transacted once the price thresholds are met or exceeded, 3) allows wire credits to be fed into Fold Tranches (Buys) and Extractor Tranche profits to be distributed across Stack Tranches (Scrums / Sells) for additional accumulation and profit optimization. For the sake of clarity, Fold Tranches spawn after a Scrum (Sell) occurs; Stack Tranches spawn after a Fold (Buy) occurs; and Extractor Tranches spawn when an Extractor Bot finds a favorable Alternate Currency entry on its chosen timeframe and these tranches remain until the acquired Alternate Currency stack is sold by either the Extractor Bot (Sibling) or its corresponding Scrumming Bot (Parent). All Tranches will persist under a bot’s Details > Tranches Tab.
 
 Now: Shadow Tranches are listed on the bot's Stack Tranches tab, each with SHADOW in its Mode column (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`).
+
+Now: on a bot with Stack Mode on, every filled buy opens a Stack ladder above its fill from the units it bought: a fold, a tranche Fire, the first buy, a hedge buy, a Manual Fire, a calibrating fold and a lost buy the holdings audit books. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
+
+Now: only a buy opens Stack Tranches. A scrum sells the units above the Target as one sale, which re-zeroes the Target Delta, and opens none. Each new Stack Tranche is sized to the units above the Target at its own price, and one under the venue's minimum is not placed. Each read, the first after a restart included, cancels a resting one whose fill would take the held units below the Target, lowest price first (`src/trading/scrumming/sizing.py, in sales_within_target`).
+
+Now: a filled Stack rung takes its units off the bot's lots in the booking that lowers its holdings. It takes them as a sale does, from the lot bought at the highest price first, so the lots and the holdings stay equal and the next buy is not refused for a gap between them (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
+
+Now: a rung's record holds the size the venue rests, and each piece of its fill is booked once, as the venue reports it. A scrum read counts a pending rung by the units it still rests, its size less the units already filled (`src/trading/stack_math.py, in rung_open_units`).
+
+**The words "every filled buy opens a Stack ladder above its fill from the units it bought" in the first Now line above are overtaken.** They are not edited and not removed.
+
+Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persists, and the next trade that would open a tranche on its side opens none. A fold writes on each Fold Tranche it leaves that it left it, and the next sale grows the one with the highest sale price by that sale's profit against the fold. A scrum writes the same on each Stack Tranche it leaves, and the next buy grows the lowest-priced Internal-mode one by that scrum's profit against the buy, in units. In Order Book mode the buy places one more open order of those units at the lowest-priced one's price, joined to it. A side's tranches so hold no more than the budget they were opened from and the profits added (`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`).
+
+`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`
+
+```python
+    return sale_surplus_usd(
+        proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
+    )
+```
 
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
@@ -1984,6 +2180,33 @@ tables, so a tranche carries one number on all three screens. Both forks also
 draw the standing-against-sells row from `compose_scrum_sells_row`, the function
 named in the section above, rather than composing a row of their own.
 
+### The Projected Accumulation column
+
+Each Fold Tranche row and each Stack Tranche row shows Projected Accumulation:
+the tokens its opposing trade gains at the Minimum Opposing Trade Distance, held
+to the room Max Growth Per Cycle leaves this cycle. A Fold Tranche's dollars buy
+back at its rebuy price after the buy fee. A Stack rung's sale dollars, after the
+sale fee, buy back at its price less the distance after the buy fee. The gain and
+the room left under the growth cap each become the units they buy at that price,
+and the cell shows the smaller. A row with no figure shows a dash, and its
+mouse-over names the reason. Both windows, and the Paper and Simulator windows,
+draw the same call's answer.
+
+`src/gui/main_tabs/fold_tranches_tab_surface.py` — `fold_projected_accumulation` and `held_projection`
+
+```python
+    restored = units_at_scrum(tranche)
+    gain_usd = gain_after_fees_usd(dollars, restored, price, reading.distance.fee_pct)
+    return held_projection(reading, [dollars, restored, ref], price, gain_usd)
+```
+
+```python
+    gain = units_bought_after_fee(gain_usd, price, fee)
+    room = units_bought_after_fee(reading.room_usd, price, fee, reading.quote_to_usd)
+    return Projection(
+        figure=min(gain, room),
+```
+
 ### What sets the Details window's opening width
 
 The Fold Tranches tab is the widest tab, and the Fold-Tranche Cycle Health box
@@ -2023,7 +2246,7 @@ distribution phase and the operator's Manual Fire. All three now call this one
 function. The second value it returns is the units a sale sold that no lot
 covered, and each site writes a FOLD ALIGNMENT SHORT line naming that figure.
 
-`src/trading/scrumming_bot.py`, in `_open_stack_from_scrum`, is the one place a
+`src/trading/scrumming_bot.py`, in `_open_fold_stack`, is the one place a
 stack tranche is built, and it writes the same three fields from the fold fill
 that spawned the ladder.
 
@@ -2037,6 +2260,8 @@ what the events that produced it acquired, from
 `src/gui/main_tabs/stack_tranches_tab_surface.py`, in
 `compose_event_alignment_row`. The row draws red while the standing size passes
 what was produced.
+
+Now: the units a later buy's profit added to a Stack Tranche count as produced, so the row reads a grown Stack Tranche as aligned (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_event_alignment_row`).
 
 ### Marked units above held units, and what produces it
 
@@ -2063,9 +2288,11 @@ sized against a guess.
 
 `src/trading/stack_math.py`, in `split_scrum_into_tranches`, refuses a minimum
 that is not a positive finite number, and `src/trading/scrumming_bot.py`, in
-`_open_stack_from_scrum`, passes the venue's own figure through unmasked so an
-absent rule arrives as the absence it is. The scrum still sells as one undivided
-order; only the split is refused.
+`_open_fold_stack`, passes the venue's own figure through unmasked so an
+absent rule arrives as the absence it is. The fold's units stay in the position;
+only the split is refused.
+
+Now: every piece must also reach the venue's minimum order cost at the ladder's own base price, so a small ladder holds fewer and larger pieces (`src/trading/scrumming/sizing.py, in rung_floor_units`).
 
 **The signature in the code block at the head of this entry is overtaken.** It is
 not edited and not removed. It read:
@@ -2142,6 +2369,22 @@ try:
     floor = opposing_sale_price(floor_ref, self.opposing_trade_distance_pct())
 ```
 
+**The two sentences of the Current reading above that begin "In Internal mode" and "It stays activated", and the code block under it, are overtaken.** They are not edited and not removed.
+
+Now: in Internal mode no rung is spent on its own, and no floor holds one back. Each settled piece of a scrum spends the pending rungs at or under its price, lowest price first, by the units it sells. The scrum's own gates decide whether it sells and how much (`src/trading/stack_math.py, in sale_rung_spend`).
+
+`src/trading/stack_math.py, in sale_rung_spend`
+
+```python
+    left = max(0.0, _record_float(units) or 0.0)
+    spend: list[tuple[dict, float]] = []
+    for rung in reached:
+        take = min(rung_open_units(rung), left)
+        spend.append((rung, take))
+        left -= take
+    return spend
+```
+
 ### What this changes for a queue that is already aligned
 
 Three sales at prices a percent apart, driven through the real queueing path,
@@ -2182,6 +2425,8 @@ sale dollars / (units x sale rate)  =  1 - trading fee / 100
 ```
 
 Now: a record that a wired sale queues carries the share the wire took, and the relation reads its dollars against units times price less the fee and that share. A record holding fewer dollars than that stays queued, because it waits until its dollars restore its units, so the sweep keeps both (`src/trading/scrumming/sizing.py, in unaligned_fold_tranches`).
+
+Now: the dollars a later sale's profit added to a Fold Tranche sit apart from its own sale dollars, so the relation reads its dollars less the wired-in dollars and that profit, and the sweep keeps a grown record (`src/trading/scrumming/sizing.py, in tranche_sale_usd`).
 
 `src/trading/scrumming/sizing.py`, in `unproduced_fold_amount`, reads that and
 answers why no sale produced a record's amount, or nothing where one could.
@@ -2321,14 +2566,14 @@ sell never reaches the book. Neither has units left to deliver.
 So the sweep measures the stack queue on its pending rungs alone, and it retires
 only pending rungs. A filled or cancelled rung stays in the queue, and the log
 line counts how many stood outside the stack total. The sell for each rung, and
-the `opened_ts` stamp the ordering reads, come from `_open_stack_from_scrum`; the
+the `opened_ts` stamp the ordering reads, come from `_open_fold_stack`; the
 ladder arithmetic the clause names places nothing.
 
 ```
 src/trading/stack_math.py, in rung_is_pending                          the one reading of a pending rung
 src/trading/stack_math.py, in _rung_is_order_free                      reads rung_is_pending
 src/trading/scrumming/fold_tranches.py, in retire_tranches_above_held  measures and retires those rungs only
-src/trading/scrumming_bot.py, in _open_stack_from_scrum                places each rung's sell, writes opened_ts
+src/trading/scrumming_bot.py, in _open_fold_stack                      places each rung's sell, writes opened_ts
 ```
 
 `src/trading/stack_math.py` — `rung_is_pending`
@@ -2503,11 +2748,20 @@ if not any(sig.weight > 0.0 for sig in signals):
 return confidence > two_indicator_ceiling(signals)
 ```
 
+Now: a bot's first buy no longer asks three agreeing indicators of its own.
+Inside BB Tolerance of the lower band it waits only while the vote is bearish and
+tops what two indicators reach, raised by the boost, and buys otherwise (`src/trading/vote_boost.py, in zone_timing`).
+
+Now: the vote that read is the TA-IVP as an early reversal radar. A Vortex
+downward line at its ceiling, a MACD histogram rising below zero, a Stochastic
+RSI %K under 15 and a falling ADX with -DI on top each count as a vote for the
+turn, not as a bearish vote (`src/trading/vote_boost.py, in radar_signals`).
+
 ## 13 - Initial-Purchase-Price Floor on Folds
 
 This rule asserts that a subsequent Fold occurring after a Scrum MUST be less than sell. This, of course, is asserted by Bollinger Band Travel, Minimum Opposing Trade Distance, Target Balance Not Zero, etc.
 
-Now: every fold path, the cartridge included, pays a tranche back only at or under its own sale price less the distance, wired or not (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
+Now: every fold path pays a tranche back only at or under its own sale price less the distance, wired or not (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
 
 **Functional.** The floor runs, and it lives on the tranche. Every fold tranche
 stores the price of the scrum that spawned it. The row is released only when
@@ -2628,6 +2882,20 @@ the stored row, and never from the price first paid. A row shows both: the Sell
 ref column holds the first and the Original cost column holds the second. A
 guide above the cost basis is normal, because a bot that sold high can buy back
 above its own cost and still gain units.
+
+**Current reading.** No Original cost column stands. Projected Accumulation
+stands in its place, and the price first paid stays on the stored row and in the
+Fire confirmation.
+
+`src/gui/main_tabs/fold_tranches_tab_surface.py` — `FIRE_CONFIRM_TEXT_FORMAT`
+
+```python
+FIRE_CONFIRM_TEXT_FORMAT = (
+    "Fire tranche #{number}?\n\n"
+    "  USD parked:    ${usd:.4f}\n"
+    "  Sell ref:      ${ref:.8f}\n"
+    "  Original cost: ${cost:.8f}\n\n"
+```
 
 `src/trading/otd_math.py` — the guide, from the sell reference
 
@@ -2869,71 +3137,11 @@ The sentence above stands as written. This is the reading that replaced it.
 
 This is another one of the larger and more distinguishing features of the platform. At this point, it is a design proposal for a blockchain that provides certified trade performance between competitors without revealing their specific strategy tunings within Acervator or their identity. When this blockchain is initiated, ZERO tokens for it will exist in the world. I intend it to be, much like A15 to 1) have a fixed supply, 2) mean something through its generation and acquisition. Tokens are only created through the PoA tournaments and defeating Token Beasts or inflicting the most damage to them in a colosseum format. Additional functions would allow PoA tokens to be socketed into the platform to change its appearance and identify a user as a victor.
 
-**Functional.** The competition package is the Proof of Accumulation package,
-and its engine runs without a screen. The engine walks a competition through
-registration, active trading, submission and adjudication, and hashes each
-entrant's config so a strategy proves consistency without publishing itself. A
-Merkle log produces the root that stands in for the trade record.
+Now: no Proof of Accumulation code is in the tree. The bar draws a PoA tab and a
+Quint tab between Swarm and History, and neither one opens
+(`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`).
 
-The token ledger is append-only and hard-capped. Balances come from replaying
-the log, and no operation edits one. An award that would cross the cap raises
-rather than trimming, and an award id repeats at most once.
-
-`src/competition/token_ledger.py` — `TokenLedger.award`
-
-```python
-event_id = self._event_id(bot_id, competition_id, tier.name)
-if event_id in self._seen:
-    return None
-
-if self.total_minted() + tier.base_value > TOTAL_SUPPLY_CAP:
-    raise OverflowError(
-        f"Supply cap {TOTAL_SUPPLY_CAP:,} ACRV would be exceeded. "
-        f"Only {self.remaining_ever()} tokens remain mintable."
-    )
-```
-
-**Design intention.** The fixed supply is the whole point of the token, so the
-cap is a constant the ledger reads rather than a policy a caller can pass. It
-reads ten million.
-
-`src/competition/season_schedule.py` — `TOTAL_SUPPLY_CAP`
-
-```python
-TOTAL_SUPPLY_CAP = 10_000_000  # Hard cap — immutable
-```
-
-Nothing in the running platform starts a competition. Every module that would
-request one sits outside the running application, and the retired-tab sentinels
-assign nothing to the competition and testnet tabs. The canonical tab order now
-lists an Accumulation tab, and that tab is empty: it draws its
-name, one sentence saying it is not built, and issue #147, which covers the
-build-out.
-
-`src/competition/local_testnet.py` — the in-platform chain, built every session
-
-```python
-MAX_SUPPLY_WEI = TOTAL_SUPPLY_CAP * (10**TOKEN_DECIMALS)
-```
-
-Read on the current tree, no session builds the chain. The main window no
-longer installs the testnet bridge at launch, so the bridge and the eleven
-competition parts it installs stay unbuilt, and its 250 ms timer never starts.
-The competition package stays on disk while Proof of Accumulation is paused.
-
-`src/gui/main_window.py` — `MainWindow._setup_ui`, the first two build steps
-
-```python
-            main_layout = self._timed_build_step(
-                "header strip", self._build_header_strip
-            )
-
-            self._main_tabs = _main_tab_book_class()()
-```
-
-The trophy generator draws the trophy as vector art and letters SOLVE ET COAGULA
-around its rim. No module imports it. Token Beasts and the colosseum appear in
-no Python file at all.
+In development.
 
 ## 16 - Technical Analysis, Goodness of Fit, and the Confidence Index
 
@@ -3023,7 +3231,8 @@ CANONICAL_TAB_ORDER = (
     CHARTS_TAB,
     INSPECTOR_TAB,
     SWARM_TAB,
-    ACCUMULATION_TAB,
+    POA_TAB,
+    QUINT_TAB,
     HISTORY_TAB,
     STATUS_TAB,
     CONSOLE_TAB,

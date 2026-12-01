@@ -1,7 +1,7 @@
 // One per-exchange screen of the Simulator tab, drawn from the payload METHOD
 // names. Forked from exchange_tab.js: the header holds the three mode buttons
-// where Live draws Privacy Mode and the news line, the active run mode's
-// button carrying Live's ON sheet and aria-pressed as the Privacy button does.
+// at its left end, the active run mode's button carrying Live's ON sheet and
+// aria-pressed as the Privacy button does.
 (function (global) {
   "use strict";
   var METHOD = "sim_exchange_tab.state";
@@ -608,9 +608,9 @@
     );
   }
 
-  // One of the three mode buttons, where Live draws Privacy Mode and the
-  // news line; it carries the sheet the payload gives it, Live's ON sheet on
-  // the active run mode and OFF on the rest, and Live's focus policy.
+  // One of the three mode buttons at the header's left end; it carries the
+  // sheet the payload gives it, Live's ON sheet on the active run mode and
+  // OFF on the rest, and Live's focus policy.
   function ModeButton(props) {
     var model = props.model;
     var button = isPlainObject(props.button) ? props.button : {};
@@ -675,7 +675,7 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
-  // The mode buttons, the stretch, then "+ New Bot" where Live draws it.
+  // The mode buttons, the stretch, then "+ New Bot" at the right end.
   function Header(props) {
     var model = props.model;
     var rowProps = { style: { display: FLEX, flexDirection: ROW, alignItems: CENTER } };

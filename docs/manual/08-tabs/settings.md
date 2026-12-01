@@ -10,7 +10,7 @@ This page is for lookup. Each row of a control table names a control or a group 
 | --- | --- |
 | User | Your name and the Fleet Lock password. |
 | Exchanges | Each venue's keys, for the asset class active when the window opened, or the bot's own class when Start opened it. |
-| Trading | Where a new bot's wizard opens: target, order visibility and aggressive mode. |
+| Trading | Where a new bot's wizard opens: target, order visibility and aggressive mode. And the price age limit every running bot obeys. |
 | TA Indicators | How far each of the twelve indicator votes counts. |
 | Phantom Bots | Where a new bot's phantom choices open. |
 | Theme | The colour theme and the accent colour. |
@@ -27,7 +27,7 @@ The React page draws a second title line. It reads Settings — Crypto Wing on C
 | Route | What opens and what follows |
 | --- | --- |
 | File > Settings | Opens on the User page. `src/gui/main_window.py, in MainWindow._open_settings` |
-| Exchange > Add Exchange, or an Add button on the Trading tab | Opens on the Exchanges page. `src/gui/main_window.py, in MainWindow._add_exchange` |
+| Exchange > Add Exchange, a venue row's +Exchange, or the Get Started Add button on the Trading tab | Opens on the Exchanges page. `src/gui/main_window.py, in MainWindow._add_exchange` |
 | Start on a broker, or on Robinhood on the Crypto class, with no stored key | Opens on the Exchanges page with that venue pressed, for the bot's asset class. A class that does not list the venue gives way to the first class that does. A venue no class lists stays unpressed unless the store holds it, and a stored one is pressed on its not-offered row. In both cases the feedback line says why. Start tries again when the window closes. `src/gui/main_window.py, in MainWindow._ask_for_venue_connection`, `src/gui/main_tabs/settings_dialog_surface.py, in wing_showing_venue` |
 
 One method builds the window on all three routes (`src/gui/main_window.py, in MainWindow._run_settings_window`). On each one, a Save reaches the running window at once.
@@ -37,7 +37,7 @@ Each press that opens the window gives that method its own route name, and one t
 ```python
 SETTINGS_MENU_ROUTE = "File > Settings"
 ADD_EXCHANGE_MENU_ROUTE = "Exchange > Add Exchange"
-LIVE_CORNER_ROUTE = "the Live tab corner Add button"
+LIVE_EXCHANGE_ROW_ROUTE = "the Live venue row +Exchange button"
 GET_STARTED_ROUTE = "the Get Started Add button"
 REACT_LIVE_ROUTE = "the React Live page Add button"
 START_ROUTE = "Start with no stored key"
@@ -46,7 +46,7 @@ START_ROUTE = "Start with no stored key"
 ROUTE_PAGES = {
     SETTINGS_MENU_ROUTE: USER_TAB,
     ADD_EXCHANGE_MENU_ROUTE: EXCHANGE_TAB,
-    LIVE_CORNER_ROUTE: EXCHANGE_TAB,
+    LIVE_EXCHANGE_ROW_ROUTE: EXCHANGE_TAB,
     GET_STARTED_ROUTE: EXCHANGE_TAB,
     REACT_LIVE_ROUTE: EXCHANGE_TAB,
     START_ROUTE: EXCHANGE_TAB,
@@ -87,13 +87,15 @@ The Twilio Auth Token, SMTP Password and Anthropic API Key rows hide only the sc
 | --- | --- | --- |
 | User | `username` | At Save. Fleet Lock writes its own key file. |
 | Exchanges | `exchanges` | At each press, with no Save. |
-| Trading | `default_target_balance`, `bot_visibility`, `aggressive_trading` | At the next bot wizard. |
+| Trading | `default_target_balance`, `bot_visibility`, `aggressive_trading`, `price_age_limit_s` | At the next bot wizard. The price age limit at Save, on every running bot. |
 | TA Indicators | `ta_indicator_weights` | At Save, on every Scrumming bot. |
 | Phantom Bots | `default_enable_phantoms`, `default_phantom_timeframe`, `default_lock_candle_count` | At the next bot wizard. |
 | Theme | `theme`, `accent_color` | At Save. |
 | Sound | `sound` | At each tick, and Save keeps it. |
 | SMS | `message_channels` | At Save. |
 | AI Monitor | `ai_monitor` | At Save. |
+
+The Trading page's Price Age Limit row writes `price_age_limit_s`. It is the most seconds old a price may be when an order starts on it, 20 at the start ([the Trading tab page](../06-trading-tab.md#an-order-and-the-age-of-its-price)). It takes effect at each read (`src/core/price_age.py, in price_age_limit_s`).
 
 | Control | What it does and what it reads |
 | --- | --- |
@@ -144,10 +146,10 @@ The figure shows a drop-down and a list of stored exchanges. The drawn page puts
 | API Secret (text, empty) | The venue's secret or private key. Escaped newlines in a pasted PEM key turn into real ones. The React build hides what you type, and the Qt build shows it. `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS`, `src/gui/settings_dialog.py, in SettingsDialog._typed_secret` |
 | This exchange uses an API passphrase (off) | Shows the passphrase row. A press on a venue that needs one ticks it for you. `src/gui/settings_dialog.py, in SettingsDialog._on_exchange_changed` |
 | Passphrase (hidden, empty) | The passphrase set on the API key. Test refuses a venue that needs one when this row is empty. `src/exchange/api_validator.py, in validate_credentials` |
-| Verification Code (hidden, empty) | Shows for a venue that grants access only on a pasted code. The first Add press returns an address. Open it, approve, paste the code and press Add again. The code is used once and never stored. `src/gui/main_tabs/settings_dialog_surface.py, in connect_verification_code_venue` |
-| Test Connection | Checks the typed key and secret and shows the balances. It stores no key, and it colours the button by the venue's answer. A hand-written connector checks the key's shape alone and asks no venue. It greys for a venue with no check path, and it refuses with no venue pressed or a blank row. `src/gui/settings_dialog.py, in SettingsDialog._test_api_connection` |
-| Test and Add Exchange | A typed key and secret on a venue Test can check must pass first, or nothing is stored. A venue with no check path stores them unchecked, except E*TRADE, which stores them only after the venue accepts the pasted code. With either row blank, Add runs no check and stores no typed key, and a stored venue keeps its key. A verification-code venue refuses a blank row and stores nothing. Keys are stored encrypted. A passing Add shows Exchange Added and closes the window. The box says the tab will appear for a venue the store did not hold and no saved bot names, and says it is already in the main window for any other. When bots on that venue waited with API Access Required, a second box then offers to start them, as [A bot whose exchange has no keys](../06-trading-tab.md#a-bot-whose-exchange-has-no-keys) says. `src/gui/settings_dialog.py, in SettingsDialog._add_exchange`, `src/gui/settings_dialog.py, in SettingsDialog._connect_verification_code_venue` |
-| Connect with a Browser | Replaces Test and Add for a venue that signs in at a browser, on the classes that sign in that way. The key rows hide and Test greys. Approve at the venue's page, and the feedback line names its trade-approval setting. The window and every bot wait until the venue answers, up to 180 seconds, and then this window stays open. On Robinhood's Crypto class the key rows show, and the feedback line asks for the API key and secret. `src/gui/settings_dialog.py, in SettingsDialog._connect_browser_venue`, `src/trading/ata_spm_signin.py, in LoopbackReceiver.wait`, `src/gui/main_tabs/settings_dialog_surface.py, in venue_form_bound` |
+| Verification Code (hidden, empty) | Shows for a venue that grants access only on a pasted code. The first Add press returns an address. Open it, approve, paste the code and press Add again. The code is used once and never stored. The sign-in asks the venue off the window's thread. `src/gui/main_tabs/settings_dialog_surface.py, in connect_verification_code_venue` |
+| Test Connection | Checks the typed key and secret and shows the balances. It stores no key, and it colours the button by the venue's answer. A hand-written connector checks the key's shape alone and asks no venue. It greys for a venue with no check path, and it refuses with no venue pressed or a blank row. The check asks the venue off the window's thread, and the feedback line says each second what it waits for. A venue with no answer in 332.2 seconds ends the check as Test failed. `src/gui/settings_dialog.py, in SettingsDialog._test_api_connection` |
+| Test and Add Exchange | A typed key and secret on a venue Test can check must pass first, or nothing is stored. A second press while that check waits writes one line, and closing the window while it waits stores nothing. A venue with no check path stores them unchecked, except E*TRADE, which stores them only after the venue accepts the pasted code. With either row blank, Add runs no check and stores no typed key, and a stored venue keeps its key. A verification-code venue refuses a blank row and stores nothing. Keys are stored encrypted. A passing Add shows Exchange Added and closes the window. The box says the tab will appear for a venue the store did not hold and no saved bot names, and says it is already in the main window for any other. When bots on that venue waited with API Access Required, a second box then offers to start them, as [A bot whose exchange has no keys](../06-trading-tab.md#a-bot-whose-exchange-has-no-keys) says. `src/gui/settings_dialog.py, in SettingsDialog._add_exchange`, `src/gui/settings_dialog.py, in SettingsDialog._connect_verification_code_venue` |
+| Connect with a Browser | Replaces Test and Add for a venue that signs in at a browser, on the classes that sign in that way. The key rows hide and Test greys. Approve at the venue's page, and the feedback line names its trade-approval setting. This window waits until the venue answers, up to 180 seconds, while the main window and every bot go on, and then this window stays open. On Robinhood's Crypto class the key rows show, and the feedback line asks for the API key and secret. `src/gui/settings_dialog.py, in SettingsDialog._connect_browser_venue`, `src/trading/ata_spm_signin.py, in LoopbackReceiver.wait`, `src/gui/main_tabs/settings_dialog_surface.py, in venue_form_bound` |
 | Feedback line | Shows the last answer: blue for a note, green for success, amber for a warning and red for an error. `src/gui/settings_dialog.py, in SettingsDialog._set_feedback` |
 | Remove Selected | Removes the pressed venue's stored entry and its colour at once, with no Save. The press then lets go of the venue, on both builds, and the form returns to its opening shape. With no venue pressed it asks you to press one. It refuses while a bot on that venue is neither idle nor stopped, while a Start is taking a bot there through its connect, and while the fleet is sealed. The line names each bot, or says to unlock first. With orders or Stack rungs of a stopped bot resting at the venue it asks Yes or No. The box names how many rest, and says they stay at the venue and that nothing will read their fills. Yes reads the fleet again and then removes the venue, and No keeps it. Each press on a venue writes VENUE KEPT or VENUE REMOVED to the system log, naming the refusal, or any Yes or No and the orders resting there. `src/gui/settings_dialog.py, in SettingsDialog._remove_exchange`, `src/gui/main_tabs/settings_dialog_surface.py, in remove_refusal`, `src/gui/main_tabs/settings_dialog_surface.py, in remove_question`, `src/gui/main_tabs/settings_dialog_surface.py, in venue_line` |
 
@@ -155,15 +157,16 @@ The figure shows a drop-down and a list of stored exchanges. The drawn page puts
 
 ![Settings, the Trading page.](p36-i0.png)
 
-The figure shows Position Distance, Increment Style and Default Positions rows the page does not draw.
+The figure shows Position Distance, Increment Style and Default Positions rows the page does not draw. The drawn page adds the Price Age Limit group under its three rows.
 
-Each row sets where a bot wizard opens. A running bot keeps its own value.
+Each row but the last sets where a bot wizard opens. A running bot keeps its own value.
 
 | Row | What it does and what it reads |
 | --- | --- |
 | Default Target Balance ($1 to $1,000,000, $200) | Opens the wizard's Target Balance. A wizard opened by a Market Inspector topology Adopt press opens on the proposal's suggested target instead. Reads `default_target_balance`. `src/gui/bot_wizard.py, in _show_stored_target`, `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_target_balance`, `src/gui/main_window.py, in MainWindow._adopt_topology_proposal` |
 | Bot Visibility (orderbook or internal, orderbook) | Opens the wizard's Order Visibility. Reads `bot_visibility`. `src/gui/bot_wizard.py, in TradingParamsPage`, `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel._apply_stored_visibility` |
-| Enable aggressive trading mode (off) | Opens the wizard's Aggressive Trading. The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one. The mouse-over says it changes every buy and sell. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_stack_from_scrum` |
+| Enable aggressive trading mode (off) | Opens the wizard's Aggressive Trading. The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one. The mouse-over says it changes every buy and sell. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack` |
+| Price Age Limit (10 to 60 sec, 20) | The oldest price an order starts on, and the oldest a Current Position Value cell draws. It sits in the group Acts on the Running Fleet at Save. Save hands it to every running bot, and the next check of each order and the next paint read it. Under 20, it is also the longest rest of each exchange's shared reads after a throttled or lost answer ([the History page](history.md#the-pace-of-the-shared-reads), `src/exchange/data_pool.py, in longest_period_s`). 10 is two lifetimes of a stored price, and 60 is the age at which the platform reports that fetching stopped. At 10, a buy that asks for other bots' resting sales is held beside more than 16 of them while its price is 5 seconds old. A stored value the row cannot hold reads as 20. Reads `price_age_limit_s`. `src/core/price_age.py, in limit_range_s` |
 
 ### Settings > TA Indicators
 
@@ -191,11 +194,16 @@ Each slider runs 0.00 to 2.00 and sets how far that indicator's vote counts. Sav
 | A running Scrumming bot | These sliders. `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
 | A new Scrumming bot from the Live wizard | Twelve zeros until the next Save on this window. It has no vote, so it makes no first buy. If it holds a position, a landing strip still sets its side. `src/gui/main_tabs/bot_wizard_surface.py, in with_new_bot_weights` |
 | A running phantom | The figures its set was built with, so a wizard bot started before that Save keeps a twelve-zero phantom until it stops. `src/trading/scrumming_bot.py, in ScrummingBot.set_ta_weights` |
-| A bot's first-entry check | These sliders, through the same vote as its later trades, at every Max Cartridge Size. It waits for a third indicator. A bot at twelve zeros waits for Save, and its line says so. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
+| A bot's first-entry check | These sliders, through the same vote as its later trades, at every Max Cartridge Size. Inside BB Tolerance of the lower band it waits only while zone timing reads price going deeper. A bot at twelve zeros waits for Save, and its line says so. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read` |
 | A Simulator run | These sliders, read from the file when the run starts. `src/simulator/back_test.py, in walk` |
 | A Paper run | The start figures. `src/paper/paper_run.py, in PaperRunner.__init__` |
 | An Extractor | The start figures. `src/trading/extractor_bot.py, in ExtractorBot.__init__` |
 | A Market Inspector scan | The start figures. `src/trading/ata_spm.py, in evaluate` |
+
+**The words "it waits only while zone timing reads price going deeper" in the
+first-entry row above are overtaken at the band itself.** They are not edited
+and not removed. At the first read where price sits at or past the live lower
+band, the first entry buys whatever the vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 [07-indicators.md](../07-indicators.md) holds the indicator formulae.
 
@@ -251,7 +259,7 @@ These clips play on Windows alone, and each clip cuts off the one before, so a F
 | Bot state changes (on) | Plays a click when Start, Pause, Stop, Restart or Delete works on one bot, when a bot is built, when Apply changes a running bot, and when a venue connection drops. Pause All and Stop All on the Live tab play nothing. On the Paper tab each plays this click. Reads `bot_state_sound`. `src/gui/main_window.py, in MainWindow._on_bot_command`, `src/gui/main_window.py, in MainWindow._global_bot_cmd`, `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._global_bot_cmd`, `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._global_bot_cmd` |
 | Scrum/Fold Fire (on) | Plays a rifle shot on a SCRUM, FOLD or DIST fill, and on a Manual Fire press. Reads `fire_sound`. `src/gui/main_window.py, in MainWindow._on_bot_fire` |
 | Tracking beeps (on) | Beeps once per two-second refresh for the hottest Scrumming bot of the active asset class, running or paused, in TRACK or FIRE. SEARCH and a bot the hard breaker holds stay silent, and the rate does not rise in FIRE. Reads `track_sound`. `src/gui/main_window.py, in MainWindow._dispatch_tracking_beep` |
-| P/L increase (on) | Plays coins when a fill reports a profit above zero. The growth a fold, a cartridge, a Manual Fire or a manual tranche fire reports is each tranche's own sale dollars less what buying its units back cost with the buy fee, so a buy-back the two trading fees ate reports none. Reads `profit_sound`. `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds`, `src/trading/scrumming/sizing.py, in gain_after_fees_usd`, `src/trading/scrumming_bot.py, in ScrummingBot._book_manual_tranche_fill` |
+| P/L increase (on) | Plays coins when a fill reports a profit above zero. The growth a fold, a Manual Fire or a manual tranche fire reports is each tranche's own sale dollars less what buying its units back cost with the buy fee, so a buy-back the two trading fees ate reports none. Reads `profit_sound`. `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds`, `src/trading/scrumming/sizing.py, in gain_after_fees_usd`, `src/trading/scrumming_bot.py, in ScrummingBot._book_manual_tranche_fill` |
 | Accumulation (on) | Plays a water drip on a FOLD fill. Reads `drip_sound`. `src/gui/main_tabs/main_window_surface.py, in trade_filled_sounds` |
 | SFX Volume (0 to 100%, 70%) | Sets the loudness of every clip. A move reaches the engine at once, and the engine remakes each clip at that level. Reads `volume`. `src/core/sound_engine.py, in SoundEngine.update_config` |
 | Test Buy, Test Sell, Test Fire, Test Track, Test Profit, Test Drip | Each hands the engine the page's boxes, then plays its clip. The master box and that clip's own box still apply. `src/gui/settings_dialog.py, in SettingsDialog._test_sound` |

@@ -167,18 +167,16 @@ class StackTranchesTabMixin:
     def _on_clear_stack_tranches(self: BotLiveSettingsDialog) -> None:
         """Confirm, then call ``bot.clear_stack_tranches``.
 
-        A pending tranche carrying an ``order_id`` is kept, and the
-        confirm box states that count.
+        A tranche ``holds_live_order`` reads is kept, and the confirm box
+        states that count.
         """
+        from ...trading.stack_math import holds_live_order
+
         QMessageBox = self._message_boxes()
 
         bot = self._bot
         tranches = list(getattr(bot, "_stack_tranches", []) or [])
-        _live = [
-            _t
-            for _t in tranches
-            if _t.get("status") == "pending" and _t.get("order_id")
-        ]
+        _live = [_t for _t in tranches if holds_live_order(_t)]
         _droppable = len(tranches) - len(_live)
         if not _droppable:
             QMessageBox.information(
@@ -386,16 +384,9 @@ class StackTranchesTabMixin:
         filled = [t for t in tranches if t.get("status") == "filled"]
         cancelled = [t for t in tranches if t.get("status") == "cancelled"]
 
-        # A size `as_finite_float` refuses is counted in
-        # `pending_size_unreadable`, never dropped.
-        pending_size_total = 0.0
-        pending_size_unreadable = 0
-        for _pending in pending:
-            _pending_size = _as_finite_float(_pending.get("size", 0))
-            if _pending_size is None:
-                pending_size_unreadable += 1
-            else:
-                pending_size_total += _pending_size
+        from ..main_tabs.stack_tranches_tab_surface import pending_size_reading
+
+        pending_size_total, pending_size_unreadable = pending_size_reading(tranches)
         if created_lifetime is None:
             filled_ratio_str = f"{NO_VALUE}  (opened count unreadable)"
         elif created_lifetime > 0:
@@ -479,13 +470,9 @@ class StackTranchesTabMixin:
 
         # `_droppable` and both buttons are built above the
         # empty-ledger return below.
-        _droppable = len(
-            [
-                _t
-                for _t in tranches
-                if not (_t.get("status") == "pending" and _t.get("order_id"))
-            ]
-        )
+        from ..main_tabs.stack_tranches_tab_surface import droppable_count
+
+        _droppable = droppable_count(tranches)
         stack_clear_btn = QPushButton(
             f"Clear {_droppable} Stack Tranche(s)"
             if _droppable
@@ -533,23 +520,29 @@ class StackTranchesTabMixin:
         layout.addLayout(stack_btn_row)
 
         if not tranches and not shadow_lines:
-            empty_lbl = QLabel(
-                "No stack tranches yet. When Stack Mode is enabled "
-                "and a SCRUM fires, tranches will appear here."
-            )
+            from ..main_tabs.stack_tranches_tab_surface import EMPTY_TEXT
+
+            empty_lbl = QLabel(EMPTY_TEXT)
             empty_lbl.setStyleSheet(f"color: {ds.CARD_METRIC_LABEL}; padding: 12px;")
             empty_lbl.setWordWrap(True)
             layout.addWidget(empty_lbl)
             layout.addStretch()
             return w
 
+        from ..main_tabs.stack_tranches_tab_surface import (
+            HEADER_TEXT,
+            PROJECTED_HEADER_TOOLTIP,
+            PROJECTED_SHADOW_ROW_TOOLTIP,
+            ROW_FORMAT,
+            stack_projected_cells,
+            tranche_size,
+        )
+
         detail_group = QGroupBox(f"Tranches ({len(tranches) + len(shadow_lines)})")
         dg = QVBoxLayout(detail_group)
 
-        header = QLabel(
-            "  #  |  Target Price  |    Size      |  Mode     |  "
-            "Status     |  Fill Price   |  Age"
-        )
+        header = QLabel(HEADER_TEXT)
+        set_description(header, PROJECTED_HEADER_TOOLTIP)
         header.setStyleSheet(
             "font-family: monospace; font-weight: bold; "
             f"color: {ds.TEXT_INFO_SOFT}; padding: 2px;"
@@ -559,12 +552,12 @@ class StackTranchesTabMixin:
         # A value `as_finite_float` refuses renders `no_value`,
         # padded to the width its valid rendering occupies.
         no_value = "—"
-        for t in tranches:
+        for t, projected in zip(tranches, stack_projected_cells(self._bot, tranches)):
             _idx = _as_finite_float(t.get("index", 0))
             idx_str = f"{int(_idx):>2}" if _idx is not None else f"{no_value:>2}"
             _price = _as_finite_float(t.get("price", 0))
             price_str = f"${_price:>10.8f}" if _price is not None else f"{no_value:>11}"
-            _size = _as_finite_float(t.get("size", 0))
+            _size = tranche_size(t)
             size_str = f"{_size:>10.6f}" if _size is not None else f"{no_value:>10}"
             status = str(t.get("status", "unknown"))
             mode = "VISIBLE" if t.get("visible") else "INVISIBLE"
@@ -577,9 +570,18 @@ class StackTranchesTabMixin:
                 self._format_age(now_ts - ots) if ots is not None and ots > 0 else "—"
             )
             row = QLabel(
-                f"  {idx_str} |  {price_str}  |  {size_str}  |  "
-                f"{mode:<9}|  {status:<10} |  {fill_str:<12} |  {age_str}"
+                ROW_FORMAT.format(
+                    index=idx_str,
+                    price=price_str,
+                    size=size_str,
+                    mode=mode,
+                    status=status,
+                    fill=fill_str,
+                    age=age_str,
+                    projected=projected[0],
+                )
             )
+            set_description(row, projected[1])
             row.setStyleSheet(
                 "font-family: monospace; padding: 1px;"
                 + (
@@ -591,6 +593,7 @@ class StackTranchesTabMixin:
             dg.addWidget(row)
         for line in shadow_lines:
             row = QLabel(line)
+            set_description(row, PROJECTED_SHADOW_ROW_TOOLTIP)
             row.setStyleSheet("font-family: monospace; padding: 1px;")
             dg.addWidget(row)
 

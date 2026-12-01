@@ -25,14 +25,20 @@ class _StoredWriter:
     """Puts one stored figure into a numeric control, admitting it first.
 
     ``as_box_figure`` is the admission, read against the control's own span
-    divided by ``scale``; a refused figure raises ``ValueError`` for
-    ``SettingsDialog._show_stored``, which reads ``box`` off this writer to mark
-    the control.
+    divided by ``scale``, and ``admits`` where given; a refused figure raises
+    ``ValueError`` for ``SettingsDialog._show_stored``, which reads ``box`` off
+    this writer to mark the control.
     """
 
-    def __init__(self, box: object, scale: float = 1.0) -> None:
+    def __init__(
+        self,
+        box: object,
+        scale: float = 1.0,
+        admits: Callable[[object], bool] | None = None,
+    ) -> None:
         self.box = box
         self.scale = scale
+        self.admits = admits
 
     def __call__(self, value: object) -> None:
         from src.trading.container.config import as_box_figure
@@ -43,7 +49,7 @@ class _StoredWriter:
         low = box.minimum() / self.scale
         high = box.maximum() / self.scale
         read = as_box_figure(value, low, high)
-        if read is None:
+        if read is None or (self.admits is not None and not self.admits(value)):
             raise ValueError(REFUSED_SPAN.format(found=value, low=low, high=high))
         decimals = getattr(box, "decimals", None)
         if callable(decimals):
@@ -103,6 +109,7 @@ try:
         QMessageBox,
     )
     from PySide6.QtCore import Qt, Signal
+    from PySide6.QtGui import QValidator
 
     from .tooltips import set_description
 
@@ -116,6 +123,64 @@ if _HAS_QT:
 
     from .main_tabs import asset_class_surface as acs
     from .main_tabs import settings_dialog_surface as sds
+
+    #: The dynamic property a dashed number box keeps the operator's last typed text in.
+    TYPED_TEXT_PROPERTY = "typed_text"
+
+    def _accepts(box: object, text: str) -> bool:
+        """Whether ``box.validate`` reads ``text`` as a figure the box takes."""
+        answer = box.validate(text, 0)
+        state = answer[0] if isinstance(answer, tuple) else answer
+        return bool(state == QValidator.State.Acceptable)
+
+    class SpanSpinBox(QSpinBox):
+        """A ``QSpinBox`` holding a typed whole number outside its span until left.
+
+        Leaving the box puts the old figure back, and ``refused`` carries the
+        typed figure, for each control ``sds.SHOWS_TYPED_REFUSAL`` names;
+        ``taken`` says a typed figure was kept.
+        """
+
+        refused = Signal(object)
+        taken = Signal()
+
+        def __init__(self, name: str) -> None:
+            super().__init__()
+            self.setAccessibleName(name)
+            self._typed: str | None = None
+            self.lineEdit().textEdited.connect(self._hold_typed)
+            self.editingFinished.connect(self._judge_typed)
+
+        def _hold_typed(self, text: str) -> None:
+            """Keep ``text``, the box's text as the operator last typed it."""
+            self._typed = text
+
+        def _judge_typed(self) -> None:
+            """Emit ``taken`` when the text typed since the last leave is a figure the box takes."""
+            typed, self._typed = self._typed, None
+            if typed is not None and _accepts(self, typed):
+                self.taken.emit()
+
+        def outside(self, text: str) -> int | None:
+            """The whole number in ``text`` where it lies outside this box's span."""
+            figure = text.removesuffix(self.suffix()).strip()
+            if not figure.removeprefix("-").isdigit():
+                return None
+            number = int(figure)
+            return None if self.minimum() <= number <= self.maximum() else number
+
+        def validate(self, text: str, pos: int) -> tuple[QValidator.State, str, int]:
+            """``QSpinBox.validate``, with a whole number outside the span intermediate."""
+            if self.outside(text) is not None:
+                return QValidator.State.Intermediate, text, pos
+            return super().validate(text, pos)
+
+        def fixup(self, text: str) -> str:
+            """Emit ``refused`` for a whole number outside the span, and keep ``text``."""
+            number = self.outside(text)
+            if number is not None:
+                self.refused.emit(number)
+            return text
 
     class VenueArrayPanel(QWidget):
         """The Exchange Status array, one segment per venue of one sector.
@@ -212,6 +277,8 @@ if _HAS_QT:
             # token between the press that opens the page and the press that
             # sends the code back.
             self._authorizing: dict = {}
+            self._venue_waits: dict = {}
+            self.finished.connect(self._end_venue_waits)
             # _sync_credential_kind hides each row's label beside its row, and
             # only _create_exchange_tab holds one. The React build draws no Qt
             # form and reaches that method through the Add press, so the three
@@ -798,8 +865,9 @@ if _HAS_QT:
             self._add_btn.setText(str(form["add_text"]))
             set_description(self._test_btn, str(form["test_tip"]))
             set_description(self._add_btn, str(form["add_tip"]))
-            self._add_btn.setEnabled(bool(form["add_enabled"]))
-            self._test_btn.setEnabled(bool(form["test_enabled"]))
+            waiting = any(wait.on_way for wait in self._venue_waits.values())
+            self._add_btn.setEnabled(bool(form["add_enabled"]) and not waiting)
+            self._test_btn.setEnabled(bool(form["test_enabled"]) and not waiting)
 
         def _sync_passphrase_row(self) -> None:
             """Draw ``_new_passphrase`` while ``_pp_check`` is ticked.
@@ -822,11 +890,64 @@ if _HAS_QT:
                 return unescape_pem_newlines(typed)
             return typed
 
+        def _venue_wait_on_way(self) -> bool:
+            """Write ``on_way_line`` and answer True while a wait in ``_venue_waits`` is on its way."""
+            for wait in self._venue_waits.values():
+                if wait.on_way:
+                    self._set_feedback(wait.on_way_line(), "warning")
+                    return True
+            return False
+
+        def _ask_venue(
+            self, eid: str, doing: str, call, done, failed, tell=None
+        ) -> None:
+            """Start one ``VenueWait`` for *eid*; its words go to *tell*, else the feedback line."""
+            from .venue_wait import VenueWait
+
+            wait = VenueWait(
+                self,
+                eid.capitalize(),
+                doing,
+                call,
+                done,
+                failed,
+                tell or self._tell_waiting,
+            )
+            self._venue_waits[eid] = wait
+            wait.start()
+
+        def _tell_waiting(self, words: str) -> None:
+            """Write one ``VenueWait`` line in the feedback line."""
+            self._set_feedback(words, "info")
+
+        def _keep_feedback(self, words: str) -> None:
+            """Leave the feedback line as it stands while a browser sign-in waits."""
+            del words
+
+        def _end_venue_waits(self, code: int = 0) -> None:
+            """End every wait in ``_venue_waits`` once the dialog closes with *code*."""
+            del code
+            from .venue_wait import WINDOW_CLOSED_ENDS_WAIT
+
+            for wait in self._venue_waits.values():
+                if not wait.on_way:
+                    continue
+                wait.end()
+                ended = wait.ended_line(WINDOW_CLOSED_ENDS_WAIT)
+                logger.warning(ended)
+                if self._status_log:
+                    self._status_log.log(ended, "warning")
+
         def _test_api_connection(self):
+            """Start the Test Connection press's credential check."""
+            self._start_test(None)
+
+        def _start_test(self, then) -> None:
+            """Start ``validate_credentials`` for the bound venue off the window's thread; a pass runs *then*."""
             eid = self._bound_venue()
             if not eid:
                 self._set_feedback(sds.NO_VENUE_FEEDBACK, "error")
-                return None
+                return
             key = self._new_api_key.text().strip()
             secret = self._typed_secret()
             pp = (
@@ -837,17 +958,35 @@ if _HAS_QT:
 
             if not key or not secret:
                 self._set_feedback("Enter API key and secret first.", "error")
-                return None
+                return
+            if self._venue_wait_on_way():
+                return
 
             self._set_feedback(f"Testing connection to {eid.capitalize()}...", "info")
             self._test_btn.setEnabled(False)
             self._add_btn.setEnabled(False)
             safe_process_events("legacy processEvents site")
 
-            try:
-                from src.exchange.api_validator import validate_credentials
+            from src.exchange.api_validator import validate_credentials
 
-                result = validate_credentials(eid, key, secret, pp)
+            self._ask_venue(
+                eid,
+                f"Testing connection to {eid.capitalize()}",
+                lambda: validate_credentials(eid, key, secret, pp),
+                lambda result: self._tested(eid, result, then),
+                self._test_failed,
+            )
+
+        def _test_failed(self, exc: BaseException) -> None:
+            """Write a check that raised or gave no answer in time, as ``Test failed``."""
+            self._set_feedback(f"Test failed: {exc}", "error")
+            self._last_validation = None
+            self._refresh_exchange_status()
+            self._sync_credential_kind(self._bound_venue())
+
+        def _tested(self, eid: str, result, then) -> None:
+            """Write the landed ``validate_credentials`` answer for *eid*; a pass then runs *then*."""
+            try:
                 if result.success:
                     msg = result.message
                     if result.details:
@@ -858,7 +997,6 @@ if _HAS_QT:
                         if result.details:
                             self._status_log.log(f"Balances: {result.details}", "info")
                     self._last_validation = result
-                    return result
                 else:
                     msg = result.message
                     if result.details:
@@ -869,14 +1007,16 @@ if _HAS_QT:
                             f"API failed ({eid}): {result.message}", "error"
                         )
                     self._last_validation = None
-                    return None
+                    return
             except Exception as exc:
                 self._set_feedback(f"Test failed: {exc}", "error")
                 self._last_validation = None
-                return None
+                return
             finally:
                 self._refresh_exchange_status()
                 self._sync_credential_kind(self._bound_venue())
+            if then is not None:
+                then()
 
         def _set_feedback(self, message: str, level: str = "info") -> None:
             colors = {
@@ -889,6 +1029,8 @@ if _HAS_QT:
             self._api_feedback.setStyleSheet(f"color: {colors.get(level, '#e0e0f0')};")
 
         def _add_exchange(self) -> None:
+            if self._venue_wait_on_way():
+                return
             # Prevent duplicate clicks
             self._add_btn.setEnabled(False)
             self._test_btn.setEnabled(False)
@@ -913,19 +1055,27 @@ if _HAS_QT:
                     else ""
                 )
 
+                def store() -> None:
+                    self._store_exchange(eid, key, secret, pp)
+
                 if sds.takes_verification_code(eid):
                     # The code leg is this venue's own credential test, so the
                     # key and secret are not tested a second time.
                     if not (key and secret):
                         self._set_feedback(sds.MISSING_CREDENTIALS_FEEDBACK, "error")
                         return
-                    if not self._connect_verification_code_venue(eid, key, secret):
-                        return
-                elif key and secret and sds.credential_route_held(eid):
-                    result = self._test_api_connection()
-                    if result is None or not result.success:
-                        return
+                    self._connect_verification_code_venue(eid, key, secret, store)
+                    return
+                if key and secret and sds.credential_route_held(eid):
+                    self._start_test(store)
+                    return
+                store()
+            finally:
+                self._sync_credential_kind(self._bound_venue())
 
+        def _store_exchange(self, eid: str, key: str, secret: str, pp: str) -> None:
+            """Store *eid* with its typed credentials, once any test of them has passed."""
+            try:
                 from src.core.settings import ExchangeConfig
 
                 config = ExchangeConfig(exchange_id=eid, display_name=eid.capitalize())
@@ -976,10 +1126,10 @@ if _HAS_QT:
                 self._sync_credential_kind(self._bound_venue())
 
         def _connect_verification_code_venue(
-            self, eid: str, key: str, secret: str
-        ) -> bool:
-            """Walk one leg of this venue's verification-code sign-in and answer
-            whether it granted a session.
+            self, eid: str, key: str, secret: str, then
+        ) -> None:
+            """Walk one leg of this venue's verification-code sign-in off the
+            window's thread, and run *then* once it grants a session.
 
             The connector is held per venue, because the request token leg one
             takes must outlive the press that walked it — the operator opens the
@@ -994,35 +1144,48 @@ if _HAS_QT:
             built = broker_connector_class(eid)
             if built is None:
                 self._set_feedback(sds.NO_VENUE_FEEDBACK, "error")
-                return False
+                return
             held = self._authorizing.get(eid)
             if held is None:
                 held = built()
                 self._authorizing[eid] = held
-            try:
-                answered = sds.connect_verification_code_venue(
+            code = self._new_verification_code.text()
+            self._ask_venue(
+                eid,
+                f"Signing in to {eid.capitalize()}",
+                lambda: sds.connect_verification_code_venue(
                     eid,
-                    self._new_verification_code.text(),
+                    code,
                     lambda: asyncio.run(held.begin_authorization(key, secret)),
                     lambda given: asyncio.run(held.complete_authorization(given)),
-                )
-            except (OSError, ValueError, KeyError) as exc:
-                self._set_feedback(f"{eid.capitalize()} not authorized: {exc}", "error")
-                return False
+                ),
+                lambda answered: self._signed_in(answered, then),
+                lambda exc: self._not_signed_in(eid, exc),
+            )
+
+        def _signed_in(self, answered: dict, then) -> None:
+            """Write the venue's answer to the code leg; a granted session runs *then*."""
             self._new_verification_code.clear()
             self._set_feedback(str(answered["words"]), str(answered["level"]))
-            return bool(answered["granted"])
+            self._sync_credential_kind(self._bound_venue())
+            if answered["granted"]:
+                then()
+
+        def _not_signed_in(self, eid: str, exc: BaseException) -> None:
+            """Write a code leg that raised or gave no answer in time."""
+            self._set_feedback(f"{eid.capitalize()} not authorized: {exc}", "error")
+            self._sync_credential_kind(self._bound_venue())
 
         def _connect_browser_venue(self, eid: str) -> None:
-            """Sign one browser-authorization venue in, store what it issued and
-            write the venue's own trade-approval setting to the feedback row.
+            """Sign one browser-authorization venue in off the window's thread;
+            ``_browser_connected`` stores what it issued and writes the venue's
+            own trade-approval setting to the feedback row.
 
             No API key or secret row is read, and a refusal leaves the stored
             credential exactly as it was.
             """
-            from src.core.encryption import decrypt, encrypt, vault_phrase
-            from src.core.settings import ExchangeConfig
-            from src.trading.ata_spm_signin import SignInError, build_connector
+            from src.core.encryption import decrypt, vault_phrase
+            from src.trading.ata_spm_signin import build_connector
 
             from .sign_in_view import sign_in_session
 
@@ -1042,17 +1205,31 @@ if _HAS_QT:
                     return
             self._set_feedback(sds.browser_waiting_words(eid), "info")
             safe_process_events("legacy processEvents site")
-            try:
-                answered = sds.connect_browser_venue(
-                    eid, build_connector(sign_in_session()), client_id
+            connect_one = build_connector(sign_in_session())
+            self._ask_venue(
+                eid,
+                f"Signing in to {eid.capitalize()} in the browser",
+                lambda: sds.connect_browser_venue(eid, connect_one, client_id),
+                lambda answered: self._browser_connected(eid, master, answered),
+                lambda exc: self._browser_not_connected(eid, exc),
+                self._keep_feedback,
+            )
+
+        def _browser_not_connected(self, eid: str, exc: BaseException) -> None:
+            """Write a browser sign-in that was refused or gave no answer in time."""
+            self._set_feedback(f"{eid.capitalize()} not connected: {exc}", "error")
+            if self._status_log:
+                self._status_log.log(
+                    f"{eid.capitalize()} sign-in refused: {exc}", "error"
                 )
-            except (SignInError, OSError, ValueError, KeyError) as exc:
-                self._set_feedback(f"{eid.capitalize()} not connected: {exc}", "error")
-                if self._status_log:
-                    self._status_log.log(
-                        f"{eid.capitalize()} sign-in refused: {exc}", "error"
-                    )
-                return
+            self._sync_credential_kind(self._bound_venue())
+
+        def _browser_connected(self, eid: str, master: str, answered: dict) -> None:
+            """Store what one browser sign-in of *eid* issued and write its words."""
+            from src.core.encryption import encrypt
+            from src.core.settings import ExchangeConfig
+
+            self._sync_credential_kind(self._bound_venue())
             config = ExchangeConfig(exchange_id=eid, display_name=eid.capitalize())
             config.mcp_client_id_enc = encrypt(answered["client_id"], master)
             config.mcp_bearer_enc = encrypt(answered["bearer"], master)
@@ -1169,7 +1346,36 @@ if _HAS_QT:
             form.addRow("Bot Visibility:", self._visibility)
             self._aggressive = QCheckBox("Enable aggressive trading mode")
             form.addRow(self._aggressive)
+            spec = sds.spec_for("price_age_limit")
+            fleet = QGroupBox(spec["group"])
+            fleet_form = QFormLayout(fleet)
+            self._price_age_limit = SpanSpinBox(spec["label"].rstrip(":"))
+            self._price_age_limit.setKeyboardTracking(False)
+            self._price_age_limit.setRange(*spec["range"])
+            self._price_age_limit.setSuffix(spec["suffix"])
+            self._price_age_limit.setValue(spec["value"])
+            self._price_age_limit.refused.connect(
+                lambda typed: self._show_typed_refusal(spec["name"], typed)
+            )
+            self._price_age_limit.valueChanged.connect(
+                lambda _v: self._show_description(spec["name"])
+            )
+            self._price_age_limit.taken.connect(
+                lambda: self._show_description(spec["name"])
+            )
+            fleet_form.addRow(spec["label"], self._price_age_limit)
+            form.addRow(fleet)
             return w
+
+        def _show_typed_refusal(self, name: str, typed: object) -> None:
+            """Name the refused ``typed`` figure in the mouse-over of the control ``name``."""
+            set_description(getattr(self, "_" + name), sds.typed_refusal(name, typed))
+
+        def _show_description(self, name: str) -> None:
+            """Put the spec's own mouse-over back where a typed refusal hangs on ``name``."""
+            held = getattr(self, "_" + name)
+            if sds.is_typed_refusal(name, held.toolTip()):
+                set_description(held, sds.spec_for(name)["tooltip"])
 
         def _create_ta_tab(self) -> QWidget:
             w = QWidget()
@@ -1701,11 +1907,13 @@ if _HAS_QT:
             key. ``_save`` and ``_load_current`` walk these same rows, so no row
             can be written without also being loaded.
             """
+            from src.core.price_age import PRICE_AGE_SETTING, is_usable_limit
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
                 LOCK_CANDLE_DEFAULT,
                 PHANTOM_ENABLE_DEFAULT,
                 PHANTOM_TIMEFRAME_DEFAULT,
+                PRICE_AGE_LIMIT_DEFAULT,
                 THEME_DEFAULT,
             )
 
@@ -1733,6 +1941,12 @@ if _HAS_QT:
                     self._aggressive.isChecked,
                     lambda value: self._aggressive.setChecked(bool(value)),
                     False,
+                ),
+                (
+                    PRICE_AGE_SETTING,
+                    self._price_age_limit.value,
+                    self._put_stored(self._price_age_limit, admits=is_usable_limit),
+                    PRICE_AGE_LIMIT_DEFAULT,
                 ),
                 (
                     "default_enable_phantoms",
@@ -1962,17 +2176,21 @@ if _HAS_QT:
             )
 
         def _put_stored(
-            self, box: object, scale: float = 1.0
+            self,
+            box: object,
+            scale: float = 1.0,
+            admits: Callable[[object], bool] | None = None,
         ) -> Callable[[object], None]:
             """A writer that puts one stored figure into ``box``, admitted first.
 
             ``as_box_figure`` is the admission, read against ``box``'s own span
             divided by ``scale``, so a slider holding whole percent admits the
-            fraction the engine stores. A refused figure raises for
-            ``_show_stored`` to catch, and the returned writer carries ``box``
-            so ``_show_stored`` can mark the control it left behind.
+            fraction the engine stores, and ``admits`` refuses more where given.
+            A refused figure raises for ``_show_stored`` to catch, and the
+            returned writer carries ``box`` so ``_show_stored`` can mark the
+            control it left behind.
             """
-            return _StoredWriter(box, scale)
+            return _StoredWriter(box, scale, admits)
 
         def _show_stored(
             self,
@@ -2025,17 +2243,33 @@ if _HAS_QT:
             if callable(getattr(box, "setSpecialValueText", None)):
                 box.setSpecialValueText(REFUSED_FIGURE_TEXT)
                 box.setValue(box.minimum())
-                box.valueChanged.connect(lambda _v, _b=box: self._clear_refused(_b))
+                box.valueChanged.connect(
+                    lambda _v, _b=box, _k=key: self._clear_refused(_b, _k)
+                )
+                box.lineEdit().textEdited.connect(
+                    lambda typed, _b=box: _b.setProperty(TYPED_TEXT_PROPERTY, typed)
+                )
+                box.editingFinished.connect(
+                    lambda _b=box, _k=key: self._clear_typed(_b, _k)
+                )
             if callable(getattr(box, "setStyleSheet", None)):
                 box.setStyleSheet(f"color: {REFUSED_FIGURE_COLOR};")
             if callable(getattr(box, "setToolTip", None)):
                 set_description(box, said())
 
-        @staticmethod
-        def _clear_refused(box: object) -> None:
-            """Take the dash off ``box`` so a figure the operator set draws as one."""
+        def _clear_refused(self, box: object, key: str) -> None:
+            """Take the dash off ``box`` and drop ``key`` from ``_refused``, so Save
+            writes the figure the operator set, its lowest one included."""
             box.setSpecialValueText("")
             box.setStyleSheet("")
+            self._refused.pop(key, None)
+
+        def _clear_typed(self, box: object, key: str) -> None:
+            """Take the dash off ``box`` when the text typed into it is a figure it takes."""
+            typed = box.property(TYPED_TEXT_PROPERTY)
+            box.setProperty(TYPED_TEXT_PROPERTY, None)
+            if isinstance(typed, str) and _accepts(box, typed):
+                self._clear_refused(box, key)
 
         def _untouched_since_refusal(
             self, key: str, read: Callable[[], object]

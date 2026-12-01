@@ -362,6 +362,10 @@ its fold wait for one read. Price must sit in the lowest 30% of the band, past
 the Detect distance or within the Fire Threshold of the lower band. The bot's own
 vote must then be bearish and top what two indicators reach on that same vote.
 
+Now: price must sit inside BB Tolerance of the lower band. Inside it the first
+buy waits only while zone timing reads price going deeper, and it buys
+otherwise, as every fold does.
+
 A new bot holds twelve zeros, so it has no vote. It makes no first buy until you
 press Save on the TA Indicators page, and its line in the log says so. Twelve
 zeros never read as made, whatever the bot holds. After Save, a bot that finds
@@ -382,6 +386,10 @@ made its first buy and buys back here votes with its own weights, and at twelve
 zeros it waits for Save. Only a first buy's entry fill restarts the opposing
 trade distance.
 
+Now: the first entry buys its Target Delta, the target less what it holds. Its
+wallet must hold that buy and the trading fee on it after what the other bots
+claim.
+
 Both routes refuse a buy while the venue holds more of the coin than the book
 shows, past other bots on that venue and by more than 1% of target, or omits the
 coin from its balance reply. The holdings audit books those coins on its own
@@ -390,7 +398,7 @@ count.
 `src/trading/scrumming/tick_phases.py` — `TickPhaseMixin._first_buy_read`
 
 ```python
-if not three_agree(summary.consensus_confidence, summary.signals):
+if zone.fold_deeper:
 ```
 
 ### 2 - The Phantom Bot
@@ -1234,6 +1242,10 @@ if not any(sig.weight > 0.0 for sig in signals):
 return confidence > two_indicator_ceiling(signals)
 ```
 
+Now: a bot's first buy no longer asks three agreeing indicators of its own.
+Inside BB Tolerance of the lower band it waits only while the vote is bearish and
+tops what two indicators reach, raised by the boost, and buys otherwise.
+
 ### 13 - Initial-Purchase-Price Floor on Folds
 
 This rule asserts that a subsequent Fold occurring after a Scrum MUST be less than sell. This, of course, is asserted by Bollinger Band Travel, Minimum Opposing Trade Distance, Target Balance Not Zero, etc.
@@ -1355,55 +1367,11 @@ code compares against the bullish direction.
 
 This is another one of the larger and more distinguishing features of the platform. At this point, it is a design proposal for a blockchain that provides certified trade performance between competitors without revealing their specific strategy tunings within Acervator or their identity. When this blockchain is initiated, ZERO tokens for it will exist in the world. I intend it to be, much like BTC to 1) have a fixed supply, 2) mean something through its generation and acquisition. Tokens are only created through the PoA tournaments and defeating Token Beasts or inflicting the most damage to them in a colosseum format. Additional functions would allow PoA tokens to be socketed into the platform to change its appearance and identify a user as a victor.
 
-**Functional.** The competition package is the Proof of Accumulation package,
-and its engine runs without a screen. The engine walks a competition through
-registration, active trading, submission and adjudication, and hashes each
-entrant's config so a strategy proves consistency without publishing itself. A
-Merkle log produces the root that stands in for the trade record.
+Now: no Proof of Accumulation code is in the tree. The bar draws a PoA tab and a
+Quint tab between Swarm and History, and neither one opens
+(`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`).
 
-The token ledger is append-only and hard-capped. Balances come from replaying
-the log, and no operation edits one. An award that would cross the cap raises
-rather than trimming, and an award id repeats at most once.
-
-`src/competition/token_ledger.py` — `TokenLedger.award`
-
-```python
-event_id = self._event_id(bot_id, competition_id, tier.name)
-if event_id in self._seen:
-    return None
-
-if self.total_minted() + tier.base_value > TOTAL_SUPPLY_CAP:
-    raise OverflowError(
-        f"Supply cap {TOTAL_SUPPLY_CAP:,} ACRV would be exceeded. "
-        f"Only {self.remaining_ever()} tokens remain mintable."
-    )
-```
-
-**Design intention.** The fixed supply is the whole point of the token, so the
-cap is a constant the ledger reads rather than a policy a caller can pass. It
-reads ten million.
-
-`src/competition/season_schedule.py` — `TOTAL_SUPPLY_CAP`
-
-```python
-TOTAL_SUPPLY_CAP = 10_000_000  # Hard cap — immutable
-```
-
-Nothing in the running platform starts a competition. Every module that would
-request one sits outside the running application, the retired-tab sentinels
-assign nothing to the competition and testnet tabs, and the canonical tab order
-lists seven tabs, none of them PoA. Issue #147 covers the tab as an initial
-implementation.
-
-`src/competition/local_testnet.py` — the in-platform chain, built every session
-
-```python
-MAX_SUPPLY_WEI = TOTAL_SUPPLY_CAP * (10**TOKEN_DECIMALS)
-```
-
-The trophy generator draws the trophy as vector art and letters SOLVE ET COAGULA
-around its rim. No module imports it. Token Beasts and the colosseum appear in
-no Python file at all.
+In development.
 
 ### 16 - Technical Analysis, Goodness of Fit, and the Confidence Index
 
@@ -1861,7 +1829,6 @@ in the tree to install from.
 pip install -e ".[report]"    # PDF sweep report — reportlab
 pip install -e ".[charts]"    # chart and PDF tokens — matplotlib
 pip install -e ".[monitor]"   # live monitor HTTP client — httpx
-pip install -e ".[contracts]" # the Solidity toolchain
 pip install -e ".[display]"   # AcervatorOS mini panels — Raspberry Pi
 pip install -e ".[build]"     # PyInstaller host
 pip install -e ".[dev]"       # ruff, mypy, bandit, vulture, pytest, stubs

@@ -176,6 +176,47 @@ def _get_coin_icon(symbol: str, size: int = 20) -> Optional["QIcon"]:
     return QIcon(px)
 
 
+def _markets_on_way(page, exchange_id) -> bool:
+    """True while *page* waits for *exchange_id*'s market rows."""
+    wait = page._market_waits.get(exchange_id)
+    return wait is not None and wait.on_way
+
+
+def _load_markets(page, exchange_id: str, doing: str) -> None:
+    """Run ``page._fetch_markets`` off the window's thread; ``page._draw_markets`` draws the landed rows."""
+    from .venue_wait import VenueWait
+
+    def landed(rows) -> None:
+        page._markets_cache[exchange_id] = rows
+        _draw_landed(page, exchange_id)
+
+    def failed(exc: BaseException) -> None:
+        page._markets_cache[exchange_id] = []
+        _draw_landed(page, exchange_id)
+        if page._exchange.currentData() == exchange_id:
+            page._status.setText(f"Failed to load markets: {str(exc)[:50]}")
+
+    wait = VenueWait(
+        page,
+        exchange_id.capitalize(),
+        doing,
+        lambda: page._fetch_markets(exchange_id),
+        landed,
+        failed,
+        page._status.setText,
+    )
+    page._market_waits[exchange_id] = wait
+    wait.start()
+    page.completeChanged.emit()
+
+
+def _draw_landed(page, exchange_id: str) -> None:
+    """Draw *exchange_id*'s rows on *page* while it is still chosen, and let Next weigh the page."""
+    if page._exchange.currentData() == exchange_id:
+        page._draw_markets(exchange_id)
+    page.completeChanged.emit()
+
+
 if _HAS_QT:
 
     PAGE_ASSET = 0
@@ -232,6 +273,7 @@ if _HAS_QT:
             self._status.setWordWrap(True)
             form.addRow(self._status)
             self._markets_cache: dict = {}
+            self._market_waits: dict = {}
             self._target_symbols: list = []
             self._target_reasons: list = []
             self._descriptions_cache: dict = {}
@@ -258,17 +300,31 @@ if _HAS_QT:
             eid = self._exchange.currentData()
             if not eid:
                 return
+            if _markets_on_way(self, eid):
+                self._status.setText(self._market_waits[eid].on_way_line())
+                return
             self._status.setText(f"Loading from {eid.capitalize()}...")
             self._status.repaint()
             safe_process_events("legacy processEvents site")
             if eid not in self._markets_cache:
-                try:
-                    self._markets_cache[eid] = self._fetch_markets(eid)
-                except Exception as exc:
-                    self._status.setText(f"Failed to load markets: {str(exc)[:50]}")
-                    self._markets_cache[eid] = []
-            self._refill_base(eid)
+                _load_markets(self, eid, f"Loading from {eid.capitalize()}")
+                return
+            self._draw_markets(eid)
+
+        def _draw_markets(self, exchange_id) -> None:
+            """Fill Base Currency and Target Asset from *exchange_id*'s cached rows."""
+            self._refill_base(exchange_id)
             self._filter_assets()
+
+        def isComplete(self) -> bool:
+            """False while the chosen venue's market rows are on their way."""
+            waiting = _markets_on_way(self, self._exchange.currentData())
+            return super().isComplete() and not waiting
+
+        def end_market_waits(self) -> None:
+            """End every market load on its way, so a late answer draws nothing."""
+            for wait in self._market_waits.values():
+                wait.end()
 
         def _refill_base(self, exchange_id):
             """Refill the Base Currency drop-down from the venue's market rows,
@@ -676,6 +732,7 @@ if _HAS_QT:
             )
             self._exchanges = exchanges
             self._markets_cache: dict = {}
+            self._market_waits: dict = {}
 
             outer = QVBoxLayout(self)
             form = QFormLayout()
@@ -717,16 +774,31 @@ if _HAS_QT:
             eid = self._exchange.currentData()
             if not eid:
                 return
+            if _markets_on_way(self, eid):
+                self._status.setText(self._market_waits[eid].on_way_line())
+                return
             self._status.setText(f"Loading {eid.capitalize()} markets...")
             self._status.repaint()
             safe_process_events("legacy processEvents site")
             if eid not in self._markets_cache:
-                try:
-                    self._markets_cache[eid] = self._fetch_markets(eid)
-                except Exception as exc:
-                    self._status.setText(f"Failed to load markets: {str(exc)[:50]}")
-                    self._markets_cache[eid] = []
+                _load_markets(self, eid, f"Loading {eid.capitalize()} markets")
+                return
             self._refresh_alt_list()
+
+        def _draw_markets(self, exchange_id) -> None:
+            """Refill the alt list from the chosen venue's cached rows."""
+            del exchange_id
+            self._refresh_alt_list()
+
+        def isComplete(self) -> bool:
+            """False while the chosen venue's market rows are on their way."""
+            waiting = _markets_on_way(self, self._exchange.currentData())
+            return super().isComplete() and not waiting
+
+        def end_market_waits(self) -> None:
+            """End every market load on its way, so a late answer draws nothing."""
+            for wait in self._market_waits.values():
+                wait.end()
 
         def _fetch_markets(self, exchange_id: str) -> list[dict]:
             """Reuse the same ccxt-based market scan AssetSelectionPage
@@ -954,6 +1026,12 @@ if _HAS_QT:
             self._bb_tolerance.setValue(1.0)
             set_description(self._bb_tolerance, BOT_WIZARD_DESCRIPTIONS["bb_tolerance"])
             sf.addRow("BB Tolerance:", self._bb_tolerance)
+            from .boost_box import BOOST_FIELDS, boost_box
+
+            self._proximity_boost = boost_box(
+                None, "proximity_boost_pct", BOT_WIZARD_DESCRIPTIONS["proximity_boost"]
+            )
+            sf.addRow(BOOST_FIELDS["proximity_boost_pct"][0], self._proximity_boost)
 
             self._ls_candles = QSpinBox()
             self._ls_candles.setRange(2, 10)
@@ -961,6 +1039,14 @@ if _HAS_QT:
             self._ls_candles.setSuffix(" candles")
             set_description(self._ls_candles, BOT_WIZARD_DESCRIPTIONS["ls_candles"])
             sf.addRow("Landing Strip Candles:", self._ls_candles)
+            self._landing_strip_boost = boost_box(
+                None,
+                "landing_strip_boost_pct",
+                BOT_WIZARD_DESCRIPTIONS["landing_strip_boost"],
+            )
+            sf.addRow(
+                BOOST_FIELDS["landing_strip_boost_pct"][0], self._landing_strip_boost
+            )
 
             self._ta_timeframe = QComboBox()
             for _tf in ("1m", "5m", "15m", "30m", "1h", "4h", "1d"):
@@ -1049,41 +1135,28 @@ if _HAS_QT:
             af = _mkform()
             self._adv_group.setLayout(af)
 
-            self._scrum_detect_pct = QSpinBox()
-            self._scrum_detect_pct.setRange(10, 90)
-            self._scrum_detect_pct.setSuffix(" %")
-            self._scrum_detect_pct.setValue(75)
-            set_description(
-                self._scrum_detect_pct, BOT_WIZARD_DESCRIPTIONS["scrum_detect_pct"]
-            )
-            af.addRow("Detect Threshold:", self._scrum_detect_pct)
+            from .read_timeframe_combo import fill_read_combo
 
-            self._scrum_fire_pct = QDoubleSpinBox()
-            self._scrum_fire_pct.setRange(0.1, 10.0)
-            self._scrum_fire_pct.setDecimals(2)
-            self._scrum_fire_pct.setSuffix(" %")
-            self._scrum_fire_pct.setValue(0.5)
-            set_description(
-                self._scrum_fire_pct, BOT_WIZARD_DESCRIPTIONS["scrum_fire_pct"]
+            self._exchange_id = ""
+            self._scrum_read_tf = QComboBox()
+            fill_read_combo(
+                self._scrum_read_tf,
+                self._exchange_id,
+                str(self._ta_timeframe.currentData() or ""),
+                "",
             )
-            af.addRow("Fire Threshold:", self._scrum_fire_pct)
-
-            self._bb_midline_gate = QCheckBox("BB Midline Gate")
-            self._bb_midline_gate.setChecked(True)
             set_description(
-                self._bb_midline_gate, BOT_WIZARD_DESCRIPTIONS["bb_midline_gate"]
+                self._scrum_read_tf, BOT_WIZARD_DESCRIPTIONS["scrum_read_timeframe"]
             )
-            af.addRow(self._bb_midline_gate)
-
-            self._scrum_read_rate_min = QSpinBox()
-            self._scrum_read_rate_min.setRange(1, 60)
-            self._scrum_read_rate_min.setSuffix(" min")
-            self._scrum_read_rate_min.setValue(5)
-            set_description(
-                self._scrum_read_rate_min,
-                BOT_WIZARD_DESCRIPTIONS["scrum_read_rate_min"],
+            self._ta_timeframe.currentIndexChanged.connect(
+                lambda _at: fill_read_combo(
+                    self._scrum_read_tf,
+                    self._exchange_id,
+                    str(self._ta_timeframe.currentData() or ""),
+                    str(self._scrum_read_tf.currentData() or ""),
+                )
             )
-            af.addRow("Read Rate:", self._scrum_read_rate_min)
+            af.addRow("Read Rate:", self._scrum_read_tf)
 
             self._band_travel_pct = QSpinBox()
             self._band_travel_pct.setRange(0, 100)
@@ -1093,13 +1166,6 @@ if _HAS_QT:
                 self._band_travel_pct, BOT_WIZARD_DESCRIPTIONS["band_travel_pct"]
             )
             af.addRow("Band Travel:", self._band_travel_pct)
-
-            self._bb_bullseye_check = QCheckBox("BB Bullseye Check")
-            self._bb_bullseye_check.setChecked(True)
-            set_description(
-                self._bb_bullseye_check, BOT_WIZARD_DESCRIPTIONS["bb_bullseye_check"]
-            )
-            af.addRow(self._bb_bullseye_check)
 
             groups.addWidget(self._adv_group)
 
@@ -1159,6 +1225,10 @@ if _HAS_QT:
                 self._max_cartridge_pct, BOT_WIZARD_DESCRIPTIONS["max_cartridge_pct"]
             )
             cf.addRow("Max Cartridge Size:", self._max_cartridge_pct)
+            self._cartridge_boost = boost_box(
+                None, "cartridge_boost_pct", BOT_WIZARD_DESCRIPTIONS["cartridge_boost"]
+            )
+            cf.addRow(BOOST_FIELDS["cartridge_boost_pct"][0], self._cartridge_boost)
 
             self._cartridge_smart_chk = QCheckBox("Calibrate to BB range")
             self._cartridge_smart_chk.setChecked(False)
@@ -1450,6 +1520,15 @@ if _HAS_QT:
             )
             self._ta_tf_notice.setText(notice)
             self._ta_tf_form.setRowVisible(self._ta_tf_notice, bool(notice))
+            self._exchange_id = str(exchange_id or "")
+            from .read_timeframe_combo import fill_read_combo
+
+            fill_read_combo(
+                self._scrum_read_tf,
+                self._exchange_id,
+                str(self._ta_timeframe.currentData() or ""),
+                str(self._scrum_read_tf.currentData() or ""),
+            )
 
         def set_market(
             self,
@@ -1577,25 +1656,26 @@ if _HAS_QT:
                     "stack_spacing_mode": self._stack_spacing.currentData(),
                     "scrumming_interval_pct": self._scrumming_interval.value(),
                     "bb_tolerance_pct": self._bb_tolerance.value(),
+                    "proximity_boost_pct": self._proximity_boost.value(),
                     "bb_landing_strip_candles": self._ls_candles.value(),
+                    "landing_strip_boost_pct": self._landing_strip_boost.value(),
                     "ta_timeframe": self._ta_timeframe.currentData(),
                     "target_balance": self._target_balance.value(),
                     "max_entry_price": (float(_max_ep) if _max_ep > 0 else None),
                     "min_entry_price": (float(_min_ep) if _min_ep > 0 else None),
                     "trading_fee_pct": self._trading_fee.value(),
                     "max_target_growth_pct": self._max_target_growth_pct.value(),
-                    "scrum_detect_pct": self._scrum_detect_pct.value(),
-                    "scrum_fire_pct": self._scrum_fire_pct.value(),
-                    "bb_midline_gate": self._bb_midline_gate.isChecked(),
-                    "scrum_read_rate_min": self._scrum_read_rate_min.value(),
+                    "scrum_read_timeframe": str(
+                        self._scrum_read_tf.currentData() or ""
+                    ),
                     "band_travel_pct": self._band_travel_pct.value(),
-                    "bb_bullseye_check": self._bb_bullseye_check.isChecked(),
                     "hedge_rebalance_active": self._hedge_rebalance.isChecked(),
                     "hedge_balance": self._hedge_amount.value(),
                     "circuit_breaker_soft_pct": self._cb_soft_pct.value(),
                     "circuit_breaker_hard_pct": self._cb_hard_pct.value(),
                     "circuit_breaker_cooldown_candles": self._cb_cooldown.value(),
                     "max_cartridge_size_pct": self._max_cartridge_pct.value(),
+                    "cartridge_boost_pct": self._cartridge_boost.value(),
                     "max_cartridge_smart": self._cartridge_smart_chk.isChecked(),
                     "max_cartridge_smart_ceiling_pct": self._cartridge_smart_ceiling.value(),
                     "position_ceiling_enabled": self._position_ceiling_enabled.isChecked(),
@@ -1883,6 +1963,13 @@ if _HAS_QT:
             self.setPage(PAGE_PHANTOM, self._phantom_page)
             self.setStartId(PAGE_MODE)
             self.currentIdChanged.connect(self._on_page_changed)
+            self.finished.connect(self._end_market_waits)
+
+        def _end_market_waits(self, code: int = 0) -> None:
+            """End both pages' market loads once the wizard closes with *code*."""
+            del code
+            self._asset_page.end_market_waits()
+            self._extractor_pool_page.end_market_waits()
 
         def _on_page_changed(self, page_id):
             if page_id == PAGE_PARAMS:

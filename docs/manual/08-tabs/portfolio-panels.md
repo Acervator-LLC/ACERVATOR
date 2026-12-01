@@ -31,29 +31,47 @@ TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]
 
 Overtaken, quoted whole: "TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]".
 
-True today: `TOP_ROW_STRETCH` holds eight shares, `[6, 1, 1, 1, 1, 1, 1, 0]`, and
-is not written out. `header_strip_surface.py` builds it from `KPI_COLUMNS` and
-`COUNTER_CARDS` — one share per money column the strip holds, `COUNTER_STRETCH`
-for each card, and `CLASS_GROUP_STRETCH` for the class square. Six columns and
-six cards answer the six, the six ones and the nought, so the list carries one
-share per `TOP_ROW_ORDER` slot by construction. The ACCUMULATED card is the
-sixth, added after this page was written.
+True today: `TOP_ROW_STRETCH` holds two shares, `[1, 1]`. The row has two
+halves: the money strip, and the grey counters panel with the class square
+beside it. One share each draws the halves equal, so the gap between them
+sits at the window's centre.
 
-Each of the six also carries a floor, the width its own whole amounts need, so
-a long figure is never cut.
+Both halves carry one floor, `half_floor_w`, the wider of the money strip's
+whole amounts and the grey panel's segments with the square beside them. So
+the two halves stay equal at every window wide enough to hold them.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
 
 ```python
-card.setMinimumWidth(surface.slot_natural_w(slot))
+counters_half.setMinimumWidth(surface.slot_floor_w(surface.COUNTERS_SLOT))
+```
+
+Overtaken, quoted whole: "Both halves carry one floor, `half_floor_w`, the wider
+of the money strip's whole amounts and the grey panel's segments with the square
+beside them."
+
+True today: the money strip's share of that floor also holds QUINT past the six
+columns: the rule left of it, as wide as its own glyph, and 40 pixels for its
+caption. The two halves still stay equal at every window wide enough to hold
+them.
+
+`src/gui/main_tabs/header_strip_surface.py` — `spendable_floor_w`
+
+```python
+return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
 Overtaken, quoted whole: "The first six divide the whole row between them, at
 three shares for the money strip and one for each card."
 
-True today: the money strip's three shares come out below its own floor at every
-window up to about 1950 pixels wide, so it draws at that floor and the five cards
-take the whole surplus between them.
+True today: the money strip takes the left half of the row. Its columns span
+the width they held beside six separate cards, so the room right of AMMO is empty.
+
+Overtaken, quoted whole: "Its columns span the width they held beside six
+separate cards, so the room right of AMMO is empty."
+
+True today: the six columns keep that span, and QUINT sits in the room right of
+AMMO, drawn inactive with no balance.
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the number the React page sets on the same slot, and the surface serves
@@ -81,8 +99,7 @@ strip 686, each card 217, the square 112."
 True today: both sites read `slot_floor_w`, which answers `slot_natural_w` for
 the money strip and `slot_min_w` for every other slot. `top_row_min_w` adds up
 the same `slot_floor_w`, so the narrowest window the budget names is the
-narrowest the row can draw at — 1384 pixels, which is what Qt reports for the
-real window.
+narrowest the row can draw at — 1428 pixels under the machine's own font.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
 
@@ -99,6 +116,14 @@ card.setMinimumWidth(surface.slot_floor_w(model["key"]))
 Read off the real row on the Qt build, with the machine's own fonts, at a
 1920 pixel window: the money strip 866, each card 144 or 145, the square 148.
 At 1400 the strip reads 668, a card 90 or 91, and the square 148.
+
+Overtaken, quoted whole: "`top_row_min_w` adds up the same `slot_floor_w`, so
+the narrowest window the budget names is the narrowest the row can draw at —
+1428 pixels under the machine's own font."
+
+True today: `slot_floor_w` answers `half_floor_w` for both halves, and that floor
+holds the QUINT caption. The narrowest window is 1452 pixels under the machine's
+own font.
 
 ## Left: the spendable columns
 
@@ -136,6 +161,21 @@ same six, and `spendable_profits.py, in SpendableProfitsWidget._setup_ui` builds
 one column per entry of that list in place of the typed four. The name REALISED
 is spelled in neither file. P/L carries the only profit and loss figure the strip
 draws, and it is the unrealised figure the exchange answers.
+
+Overtaken, quoted whole: "True today: the strip draws six columns and REALISED
+is not one of them." and "`spendable_profits_surface.py, in COLUMNS` declares the
+same six".
+
+True today: the strip draws seven columns, the six `KPI_COLUMNS` declares and
+then QUINT, and REALISED is still not one of them. The AMMO column holds two
+lines, BUYERS and SELLERS. Both builds draw one column per entry of the same
+list.
+
+`src/gui/main_tabs/spendable_profits_surface.py` — `COLUMNS`
+
+```python
+COLUMNS = header.STRIP_COLUMNS
+```
 
 One payload draws all five. A value the payload leaves out draws an em dash
 rather than a zero, which keeps "no reading" and "a reading of nothing" apart.
@@ -360,6 +400,32 @@ Five cards close the row, and each one counts a single thing.
 | Bots | Bots in the RUNNING state |
 | Errors | Errors across every bot since the last reset |
 
+Overtaken, quoted whole: "Five cards close the row, and each one counts a single thing."
+
+True today: one grey panel of six segments follows the money strip. The first
+segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
+next two segments hold ZONE, with Trade Now, Waiting and Outside, and CYCLES,
+with Cycles Today, Total Cycles and Cycle Time. Trades holds three lines: Trades Per Day, Total
+Trades and Trading Timer. Bots and Errors each hold one line. Each
+caption sits on the row above its figure, and one privacy dot sits under each
+segment that shows figures. See
+[06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
+
+`src/gui/main_tabs/header_strip_surface.py` — `COUNTER_SEGMENTS`
+
+```python
+COUNTER_SEGMENTS = (
+    {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
+    {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
+    {"key": "bots", "lines": ("bots",)},
+    {"key": "errors", "lines": ("errors",)},
+)
+```
+
+The Errors segment is the one you can click, anywhere inside it.
+
 Errors is the one card you can click. Arming it takes one call, and the click
 opens the rolling error buffer with its Reset button.
 
@@ -446,21 +512,50 @@ top_row.addWidget(
 
 ## Privacy
 
-Every field on the strip carries its own privacy dot. Attaching one registers
-the field, and from then on the card draws its value through the mask.
+Every field on the strip draws through a privacy dot. Attaching one registers
+the field, and from then on the line draws its value through the mask.
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
 
 ```python
-self._stat_scrummed.attach_privacy_dot("counter.scrummed")
-self._stat_folded.attach_privacy_dot("counter.folded")
-self._stat_trades.attach_privacy_dot("counter.trades")
-self._stat_bots.attach_privacy_dot("counter.bots")
-self._stat_errors.attach_privacy_dot("counter.errors")
+                # set_value renders through mask_or once the dot is attached.
+                line.attach_privacy_dot(model["field_id"])
+                self._stat_cards[key] = line
+```
+
+Overtaken, quoted whole: "Every field on the strip draws through a privacy dot."
+
+True today: every field but QUINT draws through a privacy dot. QUINT reads no
+balance, so it holds no dot and nothing to mask.
+
+`src/gui/widgets/spendable_profits.py` — `SpendableProfitsWidget._setup_ui`
+
+```python
+if column["field_id"]:
+    self._privacy_dots.append(
+        segment.attach_privacy_dot(
+            column["field_id"], on_toggle=self._on_privacy_toggle
+        )
+    )
 ```
 
 The registry behind those field ids is shared. Hide a field here and the same
 field hides on the Bot Swarm tab, because both surfaces ask the one registry.
+
+Every dot in the row, the money strip's six included, sits on the seventh row
+of its panel, under its segment's text. One dot serves Scrummed, Folded and
+Accumulated: the store holds those three field ids as one group, so a press
+masks or shows all three, and a saved state that differs between them loads
+masked.
+
+`src/core/privacy_mask_registry.py` — `PrivacyMaskRegistry.is_masked`
+
+```python
+return any(
+    bool(self._mask_state.get(member, False))
+    for member in mask_group(field_id)
+)
+```
 
 `src/core/privacy_mask_registry.py` — `mask_or`
 

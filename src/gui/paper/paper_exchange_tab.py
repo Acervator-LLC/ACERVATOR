@@ -1,8 +1,8 @@
 """One per-exchange tab holding the Paper Trader's Scrumming and Extractor bot
 tables, a fork of ``src/gui/widgets/exchange_tab.py`` ``ExchangeTab``.
 
-The header row holds Privacy Mode where Live draws it, plain space where Live
-draws the news line, then ``+ New Bot`` where Live draws it; the data-pool row
+The header row holds Privacy Mode at its left end, plain space where Live
+draws the news line, then ``+ New Bot`` at its right end; the data-pool row
 keeps Live's height and holds ``DATA_POOL_ROW_NAME``'s empty label. The two
 tables are ``PaperBotStatusTable`` and ``PaperExtractorBotTable``, and the
 command bar reaches ``on_bot_cmd`` as Live's does, or ``on_fleet_cmd`` while

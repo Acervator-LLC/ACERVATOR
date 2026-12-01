@@ -10,8 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, FILL_SELL
-from ...exchange.base import OrderSide, OrderType
-from ...exchange.ccxt_connector import order_stayed_home
+from ...exchange.base import OrderSide, OrderType, order_turn
 from ..container.config import (
     CEILING_MULTIPLE_MAX,
     CEILING_MULTIPLE_MIN,
@@ -25,22 +24,19 @@ from ..container.config import (
     smart_cartridge_ceiling_pct,
     target_growth_pct,
 )
-from ..indicators.bb_proximity import CONSOLIDATION_THRESHOLD_PCT
+from ..container.order_watch import PRESS_AGAIN_FRESH
 from ..otd_math import (
     DistanceSettings,
     DistanceSettingUnreadable,
-    fold_rebuy_factor_from_pct,
 )
-from ..stack_math import LADDER_STOPPED, rung_is_pending
+from ..stack_math import LADDER_STOPPED, is_shadow, rung_is_pending
 from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
     VotingEngine,
     candles_from_raw,
-    detect_bb_proximity,
-    three_agree,
-    two_indicator_ceiling,
 )
+from ..vote_boost import ZoneRead, boost_figures, cartridge_scale, read_zone
 from .distribution import (
     DIST_FOLD_PRICE_KEY,
     DIST_LADDER_TRIED_KEY,
@@ -56,22 +52,17 @@ from .sizing import (
     ENTRY_BUY,
     EVENT_ID_KEY,
     EXCESS_SALE,
-    FRACTIONAL_UNITS,
-    REBALANCE_REFUSED,
-    REBALANCE_SENT,
     SIDE_BUY,
     WHOLE_UNITS,
-    fold_cap_remaining_usd,
-    fold_decision,
-    fold_spend_usd,
+    cartridge_reached,
+    cartridge_threshold_usd,
     fold_tranche_records,
     market_unit_rule,
     opposing_event_id,
     priced_usd,
-    repeated_fold_decision,
     tranche_short_at_fill,
     routed_share_pct,
-    scrum_units,
+    spend_leaving_held_usd,
     target_delta_usd,
     tranche_rebuy_price,
     units_at_scrum,
@@ -80,17 +71,32 @@ from .sizing import (
 from .snapshots import yes_no as _yes_no
 from .target_ramp import (
     RAMP_FIRE,
-    RAMP_MODES,
     RAMP_SEARCH,
     RAMP_TRACK,
-    next_ramp_mode,
-    retreat_line,
 )
 
 logger = logging.getLogger("acervator.scrumming")
 
-#: The voters ``three_agree`` asks for, which ``_third_indicator_text`` counts against.
-AGREEING_VOTERS = 3
+#: The blocker and the tick exit of a tick that waits for a fresh price.
+PRICE_BLOCKER = "price-too-old"
+
+#: The blocker the Fire button's mouse-over names, with why the tick waits.
+PRICE_BLOCKER_FORMAT = PRICE_BLOCKER + "({wait})"
+
+#: The line of a Manual Fire the tick drops over an old price.
+AGED_FIRE_FORMAT = "MANUAL FIRE REFUSED: {wait}. " + PRESS_AGAIN_FRESH + "."
+
+#: The line a run of waiting ticks writes once.
+PRICE_WAIT_FORMAT = (
+    "PRICE WAIT: {wait}. Nothing is sent and nothing is booked on it. The next tick "
+    "reads the price again."
+)
+
+#: The line of a boot handshake that adopts nothing over an old price.
+INIT_WAIT_FORMAT = (
+    "INIT HANDSHAKE WAITS: {wait}. No unit is adopted and none is claimed at it. "
+    "Retrying next tick."
+)
 
 #: The ``_tick_initial_entry`` exit of a tick whose order may have reached the venue.
 ENTRY_NO_FILL_EXIT = "initial-entry(no-fill)"
@@ -109,6 +115,15 @@ class FirstBuyRead:
     summary: Any = None
     bb_pos: float = 0.0
     dist_down: float = 0.0
+    timing: Any = None
+    touched: bool = False
+
+    @property
+    def cleared_by(self) -> str:
+        """Why an empty ``refusal`` clears: a ``touched`` lower band, or zone timing reading price slipping."""
+        if self.touched:
+            return "price sits at or past the lower band, whatever the vote reads"
+        return "zone timing reads price slipping"
 
 
 class TickPhaseMixin:
@@ -121,6 +136,8 @@ class TickPhaseMixin:
     _anchor_target_balance: float
     _announce_fill: Callable[..., None]
     _apply_fold_target_growth: Callable[..., Any]
+    _band_read: Any
+    _band_touch_now: Any
     _below_min_fold_log_ts: float
     _below_min_scrum_log_ts: float
     _book_shadow_take: Callable[..., None]
@@ -128,11 +145,13 @@ class TickPhaseMixin:
     _asset_class: Callable[..., str]
     _bus: Any
     _cartridge_last_smart_pct: float
+    _cartridge_reached: bool
     _cb_last_candle_ts: float
     _check_detonation_trigger: Callable[..., Any]
     _combine_fold_tranches_within_distance: Callable[..., Any]
     _count_trade_volume: Callable[..., float]
     _current_holdings: float
+    _detonation_last_check_ts: float
     _detonation_last_signal_bullish: bool
     _dist_sets: list[dict]
     _drop_malformed_fold_tranches: Callable[..., int]
@@ -148,13 +167,18 @@ class TickPhaseMixin:
     _expiry_close_sent_units: float
     _expiry_start_s: float
     _first_buy_held_exit: str
+    _first_buy_hold_at_entry: bool
+    _first_buy_hold_exit: str
     _first_buy_made: bool
     _fold_cycle_cap_consumed: float
     _fold_diag_last_blocker_set: str
     _fold_diag_tick: int
+    _fold_discharge_order: Callable[..., list[dict]]
     _fold_eligible_tranches: Callable[..., list[dict]]
-    _fold_gain_usd: Callable[..., float]
+    _fee_pct_read: Callable[..., Optional[float]]
+    _fold_fee_pct: Callable[..., Optional[float]]
     _fold_piece_laddered: bool
+    _offered_dist_set: Optional[dict] = None
     _fold_queue_ref_price: float
     _fill_fee_fields: Callable[..., dict]
     _fold_queue_usd: float
@@ -163,7 +187,9 @@ class TickPhaseMixin:
     _get_market_rules: Callable[..., Any]
     _get_ohlcv: Callable[..., Any]
     _get_ticker: Callable[..., Any]
+    exit_watch: Callable[..., Any]
     guarded_place_order: Callable[..., Any]
+    market_read: Callable[..., Any]
     order_watch: Callable[..., Any]
     _hedge_bal: float
     _hedge_trades: int
@@ -171,6 +197,7 @@ class TickPhaseMixin:
     _initialised: Any
     _invisible: bool
     _land_pending_wire_credits: Callable[..., float]
+    _last_bb: Any
     _last_gate_state: dict
     _last_price: float
     _last_summary: Any
@@ -178,7 +205,8 @@ class TickPhaseMixin:
     _last_trade_side: Optional[str]
     _main_lots: list[dict]
     _manual_fire_pending: bool
-    _open_stack_from_scrum: Callable[..., Any]
+    _clear_room_for_sale: Callable[..., Any]
+    _open_fold_stack: Callable[..., Any]
     _pending_wire_credits: float
     _phantom_gate_logged: bool
     _phantom_mgr: Any
@@ -187,29 +215,37 @@ class TickPhaseMixin:
     _phantom_timeframes: list[str]
     _phantoms_enabled: bool
     _phantoms_started: bool
-    _plan_fold_consumption: Callable[..., Any]
     _quote_to_usd: float
+    _reconcile_resting_orders: Callable[..., Any]
     _record_venue_units_after_fill: Callable[..., float]
     _refresh_quote_to_usd: Callable[..., Any]
     _refusal_is_new: Callable[..., bool]
     _refuse_unreadable_distance: Callable[..., None]
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
+    _resting_sales: Callable[..., list]
+    _resting_units_under: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., float]
+    _sale_room_units: Callable[..., float]
     _scrum_target_mode: str
     _scrum_target_side: Optional[str]
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
+    _spend_rungs_by_sale: Callable[..., tuple]
     _unanswered_sends: Callable[..., list]
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
     _sum_sibling_base_currency_claims: Callable[..., Optional[float]]
     _ta_weights: Any
     _take_filled_units_off_lots: Callable[..., int]
+    _take_opened_stack_events: Callable[..., tuple]
     _target_balance: Any
     _target_grow_last_side: Optional[str]
     _mark_shadow_rows: Callable[..., int]
+    _note_fold_left: Callable[..., None]
+    _note_sale_left: Callable[..., None]
+    _queue_sale_tranches: Callable[..., list]
     _return_shadows_to_lots: Callable[..., float]
     _shadow_take: Callable[..., float]
     _top_up_remnant_fold_tranches: Callable[..., Any]
@@ -218,6 +254,7 @@ class TickPhaseMixin:
     _underfunded_log_counter: int
     _verify_buy_safe_or_refuse: Callable[..., Any]
     _voting_engine: VotingEngine
+    _zone_state: Any
     bot_id: Any
     opposing_distance_settings: Callable[..., Any]
     config: Any
@@ -226,6 +263,9 @@ class TickPhaseMixin:
     opposing_trade_distance_pct: Callable[..., float]
     reset_swos_cycle: Callable[..., None]
     stats: Any
+
+    #: True once a run of ticks that wait for a fresh price has written its line.
+    _price_wait_named: bool = False
 
     @property
     def _hedge_balance_initial(self) -> float:
@@ -247,10 +287,24 @@ class TickPhaseMixin:
         return dist_units(self._dist_sets)
 
     async def _tick_initialise(self, symbol: str) -> None:
-        """Run the boot handshake; the tick ends whatever this decides."""
+        """Run the boot handshake after ``_reconcile_resting_orders``; the tick ends whatever this decides."""
+        from ..bot_container import HeldOrderUnread
+
+        try:
+            await self._reconcile_resting_orders()
+        except HeldOrderUnread as _unread:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"INIT HANDSHAKE HELD: {_unread}, so a fill it holds may not be "
+                    f"booked yet. Bot NOT marked initialised. Retrying next tick."
+                ),
+            )
+            return
         ticker = await self._get_ticker(symbol)
-        self._last_price = ticker.last
-        self.stats.current_price = ticker.last
+        if not self.market_read(ticker).wait():
+            self._last_price = ticker.last
         try:
             await self._refresh_quote_to_usd()
         except Exception as _sup:
@@ -351,6 +405,14 @@ class TickPhaseMixin:
             and float(getattr(self, "_tranches_counters_reset_ts", 0.0) or 0.0) <= 0.0
         )
         if _never_scrummed and _h2 > 0:
+            _wait = self.market_read(ticker).wait()
+            if _wait:
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=INIT_WAIT_FORMAT.format(wait=_wait),
+                )
+                return
             _sib_units = 0.0
             _mgr = getattr(self, "_bot_manager", None)
             if _mgr is not None:
@@ -542,7 +604,7 @@ class TickPhaseMixin:
                 parent_bot_id=self.bot_id,
                 timeframes=self._phantom_timeframes,
                 target_balance=self._target_balance,
-                exchange=self.exchange,
+                read_candles=self._get_ohlcv,
                 symbol=symbol,
                 ta_weights=self._ta_weights,
                 settings=self.config,
@@ -567,6 +629,36 @@ class TickPhaseMixin:
                     bot_id=self.bot_id,
                     message=self._phantom_tf_set_aside_note,
                 )
+
+    def _tick_waits_for_price(self, watch: Any) -> bool:
+        """True where a price ``watch`` stands on is past the age limit, which ends the
+        tick with nothing decided, booked or counted as an error.
+
+        A pending Manual Fire is dropped in words, ``PRICE_WAIT_FORMAT`` is written once a
+        run of such ticks, and both sides of the gate record name ``PRICE_BLOCKER``.
+        """
+        wait = watch.price_wait()
+        if not wait:
+            self._price_wait_named = False
+            return False
+        lines = []
+        if self._manual_fire_pending:
+            self._manual_fire_pending = False
+            lines.append(AGED_FIRE_FORMAT.format(wait=wait))
+        if not self._price_wait_named:
+            self._price_wait_named = True
+            lines.append(PRICE_WAIT_FORMAT.format(wait=wait))
+        for line in lines:
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
+        blockers = [PRICE_BLOCKER_FORMAT.format(wait=wait)]
+        self._last_gate_state.update(
+            scrum_armed=False,
+            fold_armed=False,
+            scrum_blockers=list(blockers),
+            fold_blockers=list(blockers),
+        )
+        self._emit_gate_decision_at_quiet_tick(PRICE_BLOCKER)
+        return True
 
     async def _tick_manual_fire(self, ticker: Any) -> None:
         """Run the operator-invoked rebalance for this tick."""
@@ -658,94 +750,27 @@ class TickPhaseMixin:
                 )
         return _cartridge_pct
 
-    async def _tick_cartridge_fire(
-        self,
-        ticker: Any,
-        _direction: str,
-        _cartridge_delta: float,
-        _cartridge_threshold: float,
-        _cartridge_pct: float,
-    ) -> str:
-        """Answer ``_fire_cartridge``, inside ``queue_cap_waived`` for a ``FOLD``."""
-        from contextlib import nullcontext
-
-        from ...exchange.ccxt_connector import queue_cap_waived
-
-        scope = queue_cap_waived() if _direction == "FOLD" else nullcontext()
-        with scope:
-            return await self._fire_cartridge(
-                ticker,
-                _direction,
-                _cartridge_delta,
-                _cartridge_threshold,
-                _cartridge_pct,
+    def _note_cartridge_reach(self, current_value: float, cartridge_pct: float) -> None:
+        """Set ``_cartridge_reached`` from ``cartridge_reached`` and write one log line each time it turns."""
+        reached = cartridge_reached(current_value, self._target_balance, cartridge_pct)
+        if reached == self._cartridge_reached:
+            return
+        self._cartridge_reached = reached
+        threshold = cartridge_threshold_usd(self._target_balance, cartridge_pct)
+        delta = target_delta_usd(current_value, self._target_balance)
+        if reached:
+            message = (
+                f"MAX CARTRIDGE REACHED: Target Delta ${delta:+.2f} is at or past "
+                f"${threshold:.2f} ({cartridge_pct:.2f}% of target). The bot reads at "
+                f"the TRACK rate, and the gate chain still decides every trade."
             )
-
-    async def _fire_cartridge(
-        self,
-        ticker: Any,
-        _direction: str,
-        _cartridge_delta: float,
-        _cartridge_threshold: float,
-        _cartridge_pct: float,
-    ) -> str:
-        """Fire the max-cartridge rebalance and answer what
-        ``_execute_manual_rebalance`` answers, and where it raised, ``REBALANCE_REFUSED``
-        on ``order_stayed_home`` proof and ``REBALANCE_SENT`` without it."""
-        if _direction == "FOLD":
-            _verified_units, _refuse_msg = await self._verify_buy_safe_or_refuse(
-                path="cartridge_fold", price=ticker.last
+        else:
+            message = (
+                f"MAX CARTRIDGE CLEARED: Target Delta ${delta:+.2f} is under "
+                f"${threshold:.2f} ({cartridge_pct:.2f}% of target). The bot reads at "
+                f"the rate its ramp mode sets."
             )
-            if _refuse_msg:
-                return REBALANCE_REFUSED
-
-        def announce_fire() -> None:
-            """Write the fire line and the ``SENT`` line for the order in hand."""
-            try:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"MAX CARTRIDGE FIRE ({_direction}): "
-                        f"|delta|=${abs(_cartridge_delta):.2f} "
-                        f"≥ threshold ${_cartridge_threshold:.2f} "
-                        f"({_cartridge_pct:.1f}% of target "
-                        f"${self._target_balance:.2f}). "
-                        f"Hysteresis clear. Firing aggressive "
-                        f"rebalance — bypasses BB Detection / "
-                        f"soft CB / higher-TF bias gates. "
-                        f"It does NOT bypass "
-                        f"opposing-direction hysteresis."
-                    ),
-                )
-                self._emit_trade_notification(
-                    f"CARTRIDGE_{_direction}",
-                    "SENT",
-                    f"|delta|=${abs(_cartridge_delta):.2f} ≥ "
-                    f"${_cartridge_threshold:.2f}",
-                )
-            except Exception as _sup:
-                logger.debug(
-                    "suppressed in %s: %s: %s",
-                    "tick",
-                    type(_sup).__name__,
-                    _sup,
-                )
-
-        try:
-            return await self._execute_manual_rebalance(
-                ticker, caller_intent="max_cartridge", on_order=announce_fire
-            )
-        except Exception as exc:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"MAX CARTRIDGE: rebalance raised " f"{type(exc).__name__}: {exc}"
-                ),
-            )
-            logger.exception("Max cartridge rebalance failed")
-            return REBALANCE_REFUSED if order_stayed_home(exc) else REBALANCE_SENT
+        self._bus.emit("bot.log", bot_id=self.bot_id, message=message)
 
     async def _tick_detonation(self, ticker: Any) -> bool:
         """Return True when a detonation fired and the tick must stop.
@@ -754,16 +779,21 @@ class TickPhaseMixin:
         so an executor that refused — most often because the venue balance it
         sizes the sale from could not be read — re-arms
         ``_detonation_last_signal_bullish``, leaving the next check free to
-        fire the same bull run. An executor that raised does not re-arm,
-        because an order may already be at the venue.
+        fire the same bull run. One an old price held gives back its check as
+        well, so the next tick reads it again. An executor that raised does not
+        re-arm, because an order may already be at the venue.
         """
         if getattr(self.config, "detonation_enabled", False):
+            watch = self.order_watch(ticker)
+            checked_ts = self._detonation_last_check_ts
             try:
                 fired = await self._check_detonation_trigger(ticker)
                 if fired:
-                    if await self._execute_detonation(ticker):
+                    if await self._execute_detonation(ticker, watch=watch):
                         return True
                     self._detonation_last_signal_bullish = False
+                    if watch.held_by_age:
+                        self._detonation_last_check_ts = checked_ts
             except Exception as exc:
                 self._bus.emit(
                     "bot.log",
@@ -858,7 +888,7 @@ class TickPhaseMixin:
         )
 
         self._expiry_close_sent_units = held
-        _watch = self.order_watch()
+        _watch = self.exit_watch()
         try:
             order = await self.guarded_place_order(
                 symbol=symbol,
@@ -867,6 +897,7 @@ class TickPhaseMixin:
                 amount=held,
                 price=None,
                 watch=_watch,
+                below_target="expiry close",
             )
         except Exception as exc:
             self._expiry_close_sent_units = 0.0
@@ -953,6 +984,8 @@ class TickPhaseMixin:
             profit=0.0,
             operator_initiated=False,
             fee=self._fill_fee_fields(fill_price),
+            spent_event_ids=(),
+            opened_event_ids=(),
         )
 
     def _entry_buy_word(self) -> str:
@@ -964,11 +997,17 @@ class TickPhaseMixin:
     ) -> Optional[FirstBuyRead]:
         """The refusal no tape lifts: no price, a contract ``expiry_close_decision``
         closes, or every ``indicator_weights`` figure at zero."""
+        from ..gate_vocabulary import (
+            FIRST_BUY_CONTRACT_CLOSING,
+            FIRST_BUY_NO_PRICE,
+            FIRST_BUY_NO_WEIGHTS,
+        )
+
         if not ticker.last or ticker.last <= 0:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: the ticker holds no price, so no "
                 f"{self._entry_buy_word()} is read. Retrying next tick.",
-                "initial-entry(no-price)",
+                FIRST_BUY_NO_PRICE,
                 standing=True,
             )
         try:
@@ -983,163 +1022,184 @@ class TickPhaseMixin:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: {symbol} closes for this bot in "
                 f"{closing['days_left']:.2f} days, so nothing buys this contract.",
-                "initial-entry(contract-closing)",
+                FIRST_BUY_CONTRACT_CLOSING,
                 standing=True,
             )
         weights = self._voting_engine.indicator_weights
         if not any(weight > 0.0 for weight in weights):
             return FirstBuyRead(
-                f"INITIAL ENTRY BLOCKED: TA=NEUTRAL (0%) — need BEARISH. All "
+                f"INITIAL ENTRY BLOCKED: TA=NEUTRAL (0%). All "
                 f"{len(weights)} TA Indicator weights on this bot are zero, so it "
                 f"has no vote and makes no {self._entry_buy_word()}. Press Save on "
                 f"the TA Indicators page of Settings to give it your weights.",
-                "initial-entry(no-weights)",
+                FIRST_BUY_NO_WEIGHTS,
                 standing=True,
             )
         return None
 
-    def _third_indicator_text(self, summary: Any, reach: float) -> str:
-        """Why ``three_agree`` refused ``summary``, with ``reach`` the figure two
-        indicators reach, ``AGREEING_VOTERS`` the count it asks for."""
-        weighted = sum(
-            1 for weight in self._voting_engine.indicator_weights if weight > 0.0
+    def _zone_read(
+        self, summary: Any, candles: list, delta: float, cartridge_pct: float
+    ) -> ZoneRead:
+        """``read_zone`` of ``summary`` on ``candles`` at Target Delta ``delta``, with
+        this bot's BB Tolerance, boosts and ``cartridge_pct``."""
+        return read_zone(
+            summary.signals,
+            summary.consensus_direction,
+            summary.consensus_confidence,
+            delta,
+            candles,
+            tolerance_pct=float(self.config.bb_tolerance_pct),
+            taper_minimum=int(self.config.bb_landing_strip_candles),
+            figures=boost_figures(self.config),
+            cartridge=cartridge_scale(
+                delta, cartridge_threshold_usd(self._target_balance, cartridge_pct)
+            ),
         )
-        if weighted < AGREEING_VOTERS:
-            return (
-                f"{weighted} of {len(self._voting_engine.indicator_weights)} TA "
-                f"Indicator weights sit above zero, so three cannot agree. Give "
-                f"another a weight on the TA Indicators page and press Save."
-            )
-        bearish = sum(
-            1
-            for sig in summary.signals
-            if sig.weight > 0.0 and sig.direction.name == "BEARISH"
-        )
-        if bearish >= AGREEING_VOTERS:
-            return f"{bearish} indicators agree, and their vote must top {reach:.4f}."
-        abstained = [
-            str(sig.indicator)
-            for sig in summary.signals
-            if sig.abstained and sig.weight > 0.0
-        ]
-        waits = f"The {self._entry_buy_word()} waits for a third to agree."
-        if not abstained:
-            return waits
-        return f"{waits} {', '.join(abstained)} abstained on this tape."
 
-    async def _first_buy_read(self, ticker: Any, symbol: str) -> FirstBuyRead:
-        """The band position and own vote a buy clears, read by ``_first_buy_clears``
-        and ``_tick_initial_entry`` alike."""
+    @staticmethod
+    def _zone_vote_text(timing: Any) -> str:
+        """The vote a ``ZoneTiming`` ``timing`` read, its direction and confidence against its ``bar``."""
+        if timing is None:
+            return "vote not read"
+        direction = timing.direction.name if timing.direction is not None else "NONE"
+        return (
+            f"vote {direction} at confidence "
+            f"{timing.confidence:.4f} against {timing.bar:.4f}"
+        )
+
+    async def _first_buy_read(
+        self, ticker: Any, symbol: str, current_value: float, cartridge_pct: float
+    ) -> FirstBuyRead:
+        """The band and the fold side of ``_zone_read`` a buy at ``current_value``
+        clears, read by ``_first_buy_clears`` and ``_tick_initial_entry`` alike."""
+        from ..gate_vocabulary import (
+            FIRST_BUY_BAND_PACE,
+            FIRST_BUY_BAND_UNREAD,
+            FIRST_BUY_CANDLES_UNREAD,
+            FIRST_BUY_DISTANCE,
+            FIRST_BUY_SHORT_CANDLES,
+            FIRST_BUY_ZONE_TIMING,
+        )
+
         standing = await self._first_buy_standing(ticker, symbol)
         if standing is not None:
             return standing
         try:
-            candles = await self._get_ohlcv(symbol, self.config.ta_timeframe, limit=100)
-            if not candles or len(candles) < MIN_CANDLES_FOR_TA:
+            from ..band_touch import MS_PER_S, vote_candles
+            from ..candle_feed import VOTE_CANDLES, fill_empty_intervals
+            from ..phantom_balance import TIMEFRAME_SECONDS
+
+            timeframe = self.config.ta_timeframe or "1h"
+            candles = await self._get_ohlcv(symbol, timeframe, limit=VOTE_CANDLES)
+            sent = candles_from_raw(candles or [])
+            timeframe_ms = (
+                TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
+            )
+            intervals = len(fill_empty_intervals(sent, timeframe_ms, VOTE_CANDLES))
+            if intervals < MIN_CANDLES_FOR_TA:
                 return FirstBuyRead(
-                    f"INITIAL ENTRY BLOCKED: {len(candles or [])} candles on "
-                    f"{self.config.ta_timeframe}, and the vote needs "
+                    f"INITIAL ENTRY BLOCKED: {len(sent)} candles over {intervals} "
+                    f"intervals on {timeframe}, and the vote needs "
                     f"{MIN_CANDLES_FOR_TA}. No {self._entry_buy_word()} until it "
                     f"can vote.",
-                    "initial-entry(short-candles)",
+                    FIRST_BUY_SHORT_CANDLES,
                     standing=True,
                 )
-            parsed = candles_from_raw(candles)
-            summary = self._voting_engine.compute_all(
-                parsed, self.config.ta_timeframe, symbol=self.config.symbol
+            parsed = vote_candles(
+                sent,
+                float(ticker.last),
+                time.time() * MS_PER_S,
+                timeframe_ms,
+                VOTE_CANDLES,
             )
-            _init_bb = detect_bb_proximity(
-                parsed,
-                tolerance_pct=self.config.bb_tolerance_pct,
-                consolidation_threshold=CONSOLIDATION_THRESHOLD_PCT,
-                min_pattern_candles=self.config.bb_landing_strip_candles,
+            summary = self._voting_engine.compute_all(
+                parsed, timeframe, symbol=self.config.symbol
             )
         except Exception as exc:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: candles could not be read "
                 f"({type(exc).__name__}: {exc}). Retrying next tick.",
-                "initial-entry(candles-unread)",
+                FIRST_BUY_CANDLES_UNREAD,
                 standing=True,
             )
         self._last_summary = summary
+        delta = target_delta_usd(current_value, self._target_balance)
+        zone = self._zone_read(summary, parsed, delta, cartridge_pct)
+        touch = self._band_touch_read(parsed, ticker, delta)
+        from dataclasses import replace
 
-        if (
-            _init_bb is None
-            or _init_bb.upper <= 0
-            or _init_bb.lower <= 0
-            or _init_bb.upper <= _init_bb.lower
-        ):
+        from ..band_touch import BAND_PACE_MULTIPLE
+        from ..gate_chain import BandPaceGate
+        from ..vote_boost import FOLD_SIDE, zone_state
+
+        touched = touch.side == FOLD_SIDE
+        racing = touched and touch.racing
+        lower = zone.lower or touched
+        waits = zone.fold_deeper and not touched
+        self._zone_state = zone_state(
+            replace(zone, upper=False, lower=lower),
+            past_interval=True,
+            late_side="",
+            scrum=(False, ()),
+            fold=(
+                lower and not waits and not racing,
+                (BandPaceGate("fold").name,) if racing else (),
+            ),
+        )
+        band = zone.band
+        if band is None or band.lower <= 0:
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: BB data not yet "
                 f"computable — need proper band formation "
                 f"before entry. Price=${ticker.last:.8f}",
-                "initial-entry(band-unread)",
+                FIRST_BUY_BAND_UNREAD,
             )
 
-        _init_price = ticker.last
-        _init_bb_width = _init_bb.upper - _init_bb.lower
-        _init_bb_pos = (_init_price - _init_bb.lower) / max(_init_bb_width, 1e-12)
+        price = ticker.last
+        bb_pos = (price - band.lower) / max(band.upper - band.lower, 1e-12)
+        mid = (band.upper + band.lower) / 2.0
+        dist_down = (mid - price) / max(mid - band.lower, 1e-12)
+        tolerance = float(self.config.bb_tolerance_pct)
 
-        if _init_bb_pos > 0.30:
+        if not lower:
             return FirstBuyRead(
-                f"INITIAL ENTRY BLOCKED: bb_pos="
-                f"{_init_bb_pos:.2f} > 0.30 — price too "
-                f"high in band for structural entry. "
-                f"Waiting for decline to lower third.",
-                "initial-entry(band-position)",
+                f"INITIAL ENTRY BLOCKED: price is not within "
+                f"{tolerance:g}% of price of the "
+                f"lower band. Price=${price:.8f} "
+                f"(lower=${band.lower:.8f}, "
+                f"mid=${mid:.8f})",
+                FIRST_BUY_DISTANCE,
             )
 
-        _detect_pct_frac = self.config.scrum_detect_pct / 100.0
-        _fire_pct_frac = self.config.scrum_fire_pct / 100.0
-        _bb_mid_init = (_init_bb.upper + _init_bb.lower) / 2.0
-        _lower_half = _bb_mid_init - _init_bb.lower
-        _dist_down = (_bb_mid_init - _init_price) / max(_lower_half, 1e-12)
-        _near_lower = (
-            abs(_init_price - _init_bb.lower) / max(_init_bb.lower, 1e-12)
-            <= _fire_pct_frac
+        if racing:
+            return FirstBuyRead(
+                f"INITIAL ENTRY BLOCKED: price ${price:.8f} sits at or past the lower "
+                f"band ${touch.edge:.8f}, and the band moved {touch.pace:.2f} times "
+                f"its normal pace since the last read, past {BAND_PACE_MULTIPLE:g}. "
+                f"The {self._entry_buy_word()} waits for a read where the band "
+                f"steadies.",
+                FIRST_BUY_BAND_PACE,
+                summary=summary,
+            )
+
+        if waits:
+            return FirstBuyRead(
+                f"INITIAL ENTRY BLOCKED: zone timing reads price going deeper "
+                f"within {tolerance:g}% of price of the lower band, "
+                f"{self._zone_vote_text(zone.fold)}, so the "
+                f"{self._entry_buy_word()} waits for the turn. "
+                f"BB OK (pos={bb_pos:.2f}, dist={dist_down:.0%}).",
+                FIRST_BUY_ZONE_TIMING,
+                summary=summary,
+            )
+
+        return FirstBuyRead(
+            summary=summary,
+            bb_pos=bb_pos,
+            dist_down=dist_down,
+            timing=zone.fold,
+            touched=touched,
         )
-
-        if not (
-            _near_lower
-            or (_bb_mid_init - _init_price)
-            >= _detect_pct_frac * max(_lower_half, 1e-12)
-        ):
-            return FirstBuyRead(
-                f"INITIAL ENTRY BLOCKED: distance-down "
-                f"{_dist_down:.0%} < {_detect_pct_frac:.0%} "
-                f"and not within {_fire_pct_frac:.2%} of "
-                f"lower band. Price=${_init_price:.8f} "
-                f"(lower=${_init_bb.lower:.8f}, "
-                f"mid=${_bb_mid_init:.8f})",
-                "initial-entry(distance)",
-            )
-
-        if summary.consensus_direction.name != "BEARISH":
-            return FirstBuyRead(
-                f"INITIAL ENTRY BLOCKED: TA="
-                f"{summary.consensus_direction.name} "
-                f"({summary.consensus_confidence:.0%}) — "
-                f"need BEARISH (accumulation-trading "
-                f"thesis: buy decline, not rally). "
-                f"BB OK (pos={_init_bb_pos:.2f}, "
-                f"dist={_dist_down:.0%}).",
-                "initial-entry(vote)",
-                summary=summary,
-            )
-
-        if not three_agree(summary.consensus_confidence, summary.signals):
-            _reach = two_indicator_ceiling(summary.signals)
-            return FirstBuyRead(
-                f"INITIAL ENTRY BLOCKED: TA=BEARISH at confidence "
-                f"{summary.consensus_confidence:.4f}, and two indicators "
-                f"reach {_reach:.4f} on this vote. "
-                f"{self._third_indicator_text(summary, _reach)} "
-                f"BB OK (pos={_init_bb_pos:.2f}, dist={_dist_down:.0%}).",
-                "initial-entry(three-agree)",
-                summary=summary,
-            )
-
-        return FirstBuyRead(summary=summary, bb_pos=_init_bb_pos, dist_down=_dist_down)
 
     def _first_buy_terms(self, read: FirstBuyRead, cartridge_pct: float) -> str:
         """``cartridge_pct`` and the weights above zero ``read.summary`` voted at."""
@@ -1197,6 +1257,24 @@ class TickPhaseMixin:
             return fresh
         return not repeat
 
+    def first_buy_hold(self) -> str:
+        """``first_buy_hold_words`` of ``_first_buy_hold_exit``, empty once ``_first_buy_made`` is set."""
+        from ..gate_vocabulary import first_buy_hold_words
+
+        if self._first_buy_made:
+            return ""
+        return first_buy_hold_words(self._first_buy_hold_exit)
+
+    def _keep_first_buy_hold(self, tick_exit: str, at_entry: bool) -> None:
+        """Keep ``tick_exit`` as ``_first_buy_hold_exit``, empty for ``ENTRY_NO_FILL_EXIT``; ``at_entry`` marks ``_tick_initial_entry``'s."""
+        self._first_buy_hold_exit = "" if tick_exit == ENTRY_NO_FILL_EXIT else tick_exit
+        self._first_buy_hold_at_entry = at_entry
+
+    def _leave_first_buy_entry(self) -> None:
+        """Drop the hold ``_tick_initial_entry`` kept, at a tick whose position reads not empty."""
+        if self._first_buy_hold_at_entry:
+            self._keep_first_buy_hold("", at_entry=False)
+
     async def _first_buy_clears(
         self, ticker: Any, symbol: str, current_value: float, cartridge_pct: float
     ) -> bool:
@@ -1205,7 +1283,8 @@ class TickPhaseMixin:
         """
         if self._first_buy_made:
             return True
-        read = await self._first_buy_read(ticker, symbol)
+        read = await self._first_buy_read(ticker, symbol, current_value, cartridge_pct)
+        self._keep_first_buy_hold(read.tick_exit, at_entry=False)
         terms = self._first_buy_terms(read, cartridge_pct)
         if not read.refusal:
             if self._first_buy_line_is_new(FIRST_BUY_CLEARED, ticker.last):
@@ -1213,8 +1292,8 @@ class TickPhaseMixin:
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"FIRST BUY READ CLEARED: TA=BEARISH at confidence "
-                        f"{read.summary.consensus_confidence:.4f}. BB OK "
+                        f"FIRST BUY READ CLEARED: {read.cleared_by}, "
+                        f"{self._zone_vote_text(read.timing)}. BB OK "
                         f"(pos={read.bb_pos:.2f}, dist={read.dist_down:.0%}). {terms}"
                     ),
                 )
@@ -1236,7 +1315,7 @@ class TickPhaseMixin:
     ) -> str:
         """Decide and place the structural entry buy for an empty position, and
         answer the gate-record exit of a tick that sent nothing."""
-        read = await self._first_buy_read(ticker, symbol)
+        read = await self._first_buy_read(ticker, symbol, current_value, cartridge_pct)
         terms = self._first_buy_terms(read, cartridge_pct)
         if read.standing:
             if self._first_buy_line_is_new(read.tick_exit, ticker.last):
@@ -1263,6 +1342,16 @@ class TickPhaseMixin:
                 ),
             )
 
+        from ..gate_vocabulary import (
+            FIRST_BUY_CLAIMS_UNREAD,
+            FIRST_BUY_GUARD_A,
+            FIRST_BUY_GUARD_B,
+            FIRST_BUY_OVER_ALLOCATION,
+            FIRST_BUY_POSITION_CEILING,
+            FIRST_BUY_WALLET_SHORT,
+            FIRST_BUY_WALLET_UNREAD,
+        )
+
         if _fresh_units is not None:
             _qrate = float(self._quote_to_usd or 1.0)
             _attributed_units = sum(
@@ -1285,7 +1374,7 @@ class TickPhaseMixin:
                         f"Clear saved state manually before restart."
                     ),
                 )
-                return "initial-entry(guard-a)"
+                return FIRST_BUY_GUARD_A
 
             _value_threshold = max(
                 self._target_balance * 0.25, max(self._target_balance * 0.01, 1.0)
@@ -1304,7 +1393,7 @@ class TickPhaseMixin:
                         f"position instead of initial entry."
                     ),
                 )
-                return "initial-entry(guard-b)"
+                return FIRST_BUY_GUARD_B
 
             if getattr(self.config, "position_ceiling_enabled", False):
                 try:
@@ -1332,7 +1421,7 @@ class TickPhaseMixin:
                                 f"Refusing buy."
                             ),
                         )
-                        return "initial-entry(position-ceiling)"
+                        return FIRST_BUY_POSITION_CEILING
                 except (TypeError, ValueError, AttributeError) as _sup:
                     logger.debug(
                         "suppressed in %s: %s: %s",
@@ -1353,7 +1442,7 @@ class TickPhaseMixin:
                     f"fetch raised ({_qb_exc}). Retrying next tick."
                 ),
             )
-            return "initial-entry(wallet-unread)"
+            return FIRST_BUY_WALLET_UNREAD
 
         _sibling_claims = self._sum_sibling_base_currency_claims()
         if _sibling_claims is None:
@@ -1373,7 +1462,7 @@ class TickPhaseMixin:
                         f"already claimed. Retrying next tick."
                     ),
                 )
-            return "initial-entry(claims-unread)"
+            return FIRST_BUY_CLAIMS_UNREAD
 
         _quote_free = _quote_free_raw - _sibling_claims
         if _quote_free < 0:
@@ -1397,9 +1486,11 @@ class TickPhaseMixin:
                         f"pause a sibling bot to release its claim."
                     ),
                 )
-            return "initial-entry(over-allocation)"
+            return FIRST_BUY_OVER_ALLOCATION
 
-        if _quote_free < self._target_balance:
+        buy_cost = max(0.0, -target_delta_usd(current_value, self._target_balance))
+        fee_pct = self._fee_pct_read() or 0.0
+        if spend_leaving_held_usd(buy_cost, _quote_free, fee_pct) < buy_cost:
             self._underfunded_log_counter = (
                 getattr(self, "_underfunded_log_counter", 0) + 1
             )
@@ -1417,14 +1508,15 @@ class TickPhaseMixin:
                         f"INITIAL ENTRY BLOCKED: insufficient "
                         f"{self.config.base_currency} — have "
                         f"{_have_str}, need "
-                        f"${self._target_balance:.2f}. "
+                        f"${buy_cost * (1.0 + fee_pct / 100.0):.2f}, the "
+                        f"${buy_cost:.2f} Target Delta and its {fee_pct:g}% fee. "
                         f"({self.config.target_asset} position: "
                         f"{self._current_holdings:.6f} @ "
                         f"${ticker.last:.8f} = "
                         f"${current_value:.2f})"
                     ),
                 )
-            return "initial-entry(wallet-short)"
+            return FIRST_BUY_WALLET_SHORT
         self._underfunded_log_counter = 0
 
         if read.refusal:
@@ -1440,16 +1532,15 @@ class TickPhaseMixin:
             return read.tick_exit
 
         self._first_buy_held_exit = FIRST_BUY_CLEARED
-        buy_cost = self._target_balance
         price = ticker.last
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
-            message=f"INITIAL ENTRY: all 4 gates pass — "
+            message=f"INITIAL ENTRY: {read.cleared_by} — "
             f"BB OK, bb_pos={read.bb_pos:.2f}, "
             f"dist_down={read.dist_down:.0%}, "
-            f"TA=BEARISH ({read.summary.consensus_confidence:.0%}). "
-            f"{terms} Acquiring ${buy_cost:.2f} of "
+            f"{self._zone_vote_text(read.timing)}. "
+            f"{terms} Acquiring the Target Delta ${buy_cost:.2f} of "
             f"{self.config.target_asset} @ ${price:.8f}",
         )
         entry_fill = await self._execute_buy(
@@ -1466,6 +1557,7 @@ class TickPhaseMixin:
             booker="_book_entry_fill",
             booking={"buy_cost": float(buy_cost), "intended": float(price)},
             decision=ENTRY_BUY,
+            watch=self.order_watch(ticker),
         )
         if entry_fill is not None and entry_fill > 0:
             return ""
@@ -1532,151 +1624,96 @@ class TickPhaseMixin:
             profit=0.0,
             operator_initiated=False,
             fee=self._fill_fee_fields(entry_fill),
+            spent_event_ids=(),
+            opened_event_ids=self._take_opened_stack_events(),
         )
 
-    def _tick_target_ramp(
-        self,
-        bb_result: Any,
-        ticker: Any,
-        delta: float,
-        delta_pct: float,
-        _interval_usd: float,
-    ) -> bool:
-        """Advance the search/track/fire ramp and return whether it fires."""
-        detect_pct_frac = self.config.scrum_detect_pct / 100.0
-        fire_pct_frac = self.config.scrum_fire_pct / 100.0
+    def _tick_target_ramp(self, upper: bool, lower: bool) -> bool:
+        """Set ``_scrum_target_mode`` to ``zone_ramp_mode`` of the ``upper`` or ``lower`` zone; True when it reads ``RAMP_FIRE``."""
+        from .target_ramp import zone_ramp_mode
 
-        target_fires = True
-        if bb_result is not None and bb_result.upper > 0 and bb_result.lower > 0:
-            _bb_mid = bb_result.middle
-            _bb_upper = bb_result.upper
-            _bb_lower = bb_result.lower
-            _price = ticker.last
-            if _price > _bb_mid:
-                _side = "upper"
-                _band_range = _bb_upper - _bb_mid
-                _band_span = max(_band_range, 1e-12)
-                _dist_abs = _price - _bb_mid
-                _dist_to_band = _dist_abs / _band_span
-                _edge_gap = abs(_price - _bb_upper)
-                _fire_limit = fire_pct_frac * _bb_upper
-            else:
-                _side = "lower"
-                _band_range = _bb_mid - _bb_lower
-                _band_span = max(_band_range, 1e-12)
-                _dist_abs = _bb_mid - _price
-                _dist_to_band = _dist_abs / _band_span
-                _edge_gap = abs(_price - _bb_lower)
-                _fire_limit = fire_pct_frac * _bb_lower
+        mode = zone_ramp_mode(upper or lower, self._cartridge_reached)
+        if upper or lower:
+            self._scrum_target_side = "upper" if upper else "lower"
+        if mode != self._scrum_target_mode:
+            tolerance = f"{float(self.config.bb_tolerance_pct):g}% of price"
+            why = {
+                RAMP_FIRE: (
+                    f"price is within {tolerance} of the {self._scrum_target_side} "
+                    f"band, on the Target Delta's side"
+                ),
+                RAMP_TRACK: (
+                    f"the Target Delta is at or past Max Cartridge Size and price "
+                    f"is not within {tolerance} of its band"
+                ),
+                RAMP_SEARCH: (
+                    f"price is not within {tolerance} of the band on the Target "
+                    f"Delta's side, and the Target Delta is under Max Cartridge Size"
+                ),
+            }[mode]
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"TARGET: {self._scrum_target_mode.upper()}→{mode.upper()} — "
+                    f"{why}."
+                ),
+            )
+        self._scrum_target_mode = mode
+        return mode == RAMP_FIRE
 
-            _prev_side = self._scrum_target_side
-            _mode = self._scrum_target_mode
+    def _band_touch_read(self, candles: list, ticker: Any, delta: float) -> Any:
+        """This read's ``touch_read`` of ``candles`` at ``ticker.last``, kept on ``_band_touch_now``, moving ``_band_read`` on."""
+        if self._band_touch_now is not None:
+            return self._band_touch_now
+        from ..band_touch import touch_read
+        from ..phantom_balance import TIMEFRAME_SECONDS
 
-            if _prev_side is not None and _prev_side != _side:
-                _mode = RAMP_SEARCH
-
-            _next = _mode
-            if _mode in RAMP_MODES:
-                _next = next_ramp_mode(
-                    _mode,
-                    _dist_abs,
-                    detect_pct_frac * _band_span,
-                    retreat_line(detect_pct_frac) * _band_span,
-                    _edge_gap,
-                    _fire_limit,
-                    abs(delta) >= _interval_usd * 0.5,
-                )
-
-            if _next != _mode:
-                if _mode == RAMP_SEARCH:
-                    self._scrum_target_side = _side
-                    _line = (
-                        f"TARGET: SEARCH→FIRE ({_side}) — fast move to band, "
-                        f"Δ {delta_pct:.1f}% ≥ {self.config.scrumming_interval_pct * 0.5:.1f}%"
-                        if _next == RAMP_FIRE
-                        else f"TARGET: SEARCH→TRACK ({_side}) — "
-                        f"BB dist {_dist_to_band:.0%} ≥ {detect_pct_frac:.0%}"
-                    )
-                elif _mode == RAMP_TRACK:
-                    _line = (
-                        f"TARGET: TRACK→FIRE ({_side}) — "
-                        f"within {fire_pct_frac:.2%} of BB band"
-                        if _next == RAMP_FIRE
-                        else f"TARGET: TRACK→SEARCH — retreated "
-                        f"(dist {_dist_to_band:.0%} < {detect_pct_frac * 0.5:.0%})"
-                    )
-                else:
-                    _line = (
-                        f"TARGET: FIRE→TRACK ({_side}) — off band, "
-                        f"still in detect zone (dist {_dist_to_band:.0%})"
-                        if _next == RAMP_TRACK
-                        else f"TARGET: FIRE→SEARCH — retreated "
-                        f"(dist {_dist_to_band:.0%} < {detect_pct_frac * 0.5:.0%})"
-                    )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=_line,
-                )
-
-            self._scrum_target_mode = _next
-            target_fires = _next == RAMP_FIRE
-        return target_fires
+        timeframe = self.config.ta_timeframe or "1h"
+        touch, self._band_read = touch_read(
+            candles,
+            float(ticker.last),
+            float(delta),
+            self._band_read,
+            time.time(),
+            float(TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"])),
+        )
+        self._band_touch_now = touch
+        return touch
 
     def _tick_bullseye_notices(
-        self, bb_result: Any, candles: list, ticker: Any
+        self, touch: Any, side: str, result: Any, delta: float
     ) -> None:
-        """Emit the band-touch notices for this tick's price."""
-        bullseye_upper = False
-        bullseye_upper_wick = False
-        bullseye_lower = False
-        bullseye_lower_wick = False
-        if (
-            self.config.bb_bullseye_check
-            and bb_result is not None
-            and bb_result.upper > 0
-            and bb_result.lower > 0
-        ):
-            _bp = ticker.last
-            _touch_tol = 0.005
-            _wick_tol = 0.002
-            bullseye_upper = abs(_bp - bb_result.upper) / bb_result.upper < _touch_tol
-            bullseye_lower = abs(_bp - bb_result.lower) / bb_result.lower < _touch_tol
-            if candles and not bullseye_upper:
-                _last_high = candles[-1].high
-                bullseye_upper_wick = _last_high >= bb_result.upper * (1.0 - _wick_tol)
-            if candles and not bullseye_lower:
-                _last_low = candles[-1].low
-                bullseye_lower_wick = _last_low <= bb_result.lower * (1.0 + _wick_tol)
+        """One line per new state of a ``touch`` on ``side``: the chain armed, a racing band, or the gate holding it."""
+        from ..band_touch import BAND_PACE_MULTIPLE
+        from ..vote_boost import FOLD_SIDE
 
-        if bullseye_upper or bullseye_upper_wick:
-            _upper_touch = "wick" if bullseye_upper_wick else "close"
-            if self._refusal_is_new(
-                f"state_bullseye_upper_{_upper_touch}", ticker.last
-            ):
-                _ramp = self._scrum_target_mode.upper()
-                _fire_gate = "passes" if _ramp == "FIRE" else "holds"
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=f"BULLSEYE UPPER ({_upper_touch}): "
-                    f"price ${ticker.last:.8f} at BB upper ${bb_result.upper:.8f}. "
-                    f"Ramp at {_ramp}, so the FIRE gate {_fire_gate}.",
-                )
-        if bullseye_lower or bullseye_lower_wick:
-            _lower_touch = "wick" if bullseye_lower_wick else "close"
-            if self._refusal_is_new(
-                f"state_bullseye_lower_{_lower_touch}", ticker.last
-            ):
-                _queued = len(self._fold_tranches or [])
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=f"BULLSEYE LOWER ({_lower_touch}): "
-                    f"price ${ticker.last:.8f} at BB lower ${bb_result.lower:.8f}. "
-                    f"{_queued} tranche(s) queued; a fold needs one whose "
-                    f"reference price the market has fallen past.",
-                )
+        if touch.side != side:
+            return
+        band = "lower" if side == FOLD_SIDE else "upper"
+        if result.should_fire:
+            state = "fires"
+            line = (
+                f"BULLSEYE {side.upper()}: price ${touch.price:.8f} at or past the "
+                f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
+                f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
+            )
+        elif touch.racing:
+            state = "racing"
+            line = (
+                f"BULLSEYE {side.upper()} HELD (large candle): the {band} band moved "
+                f"{touch.pace:.2f} times its normal pace since the last read, past "
+                f"{BAND_PACE_MULTIPLE:g}. The {side} waits for a read where the band "
+                f"steadies."
+            )
+        else:
+            state, message = result.blocked[0]
+            line = (
+                f"BULLSEYE {side.upper()} HELD by {state}: {message}. The {side} "
+                f"fires once it clears."
+            )
+        if self._refusal_is_new(f"state_bullseye_{side}_{state}", touch.price):
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
 
     async def _tick_execute_scrum(
         self,
@@ -1693,8 +1730,16 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell the authorised Target Delta and queue the proceeds as tranches."""
-        scrum_asset = scrum_units(delta, ticker.last, FRACTIONAL_UNITS)
+        """Sell ``_sale_room_units`` at ``ticker.last`` as one sale that re-zeroes the Target Delta and opens no Stack Tranche."""
+        from .sizing import units_above_target
+
+        price = float(ticker.last)
+        scrum_asset = units_above_target(
+            self._current_holdings,
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
         try:
             self._emit_trade_fire_snapshot(
                 "scrum",
@@ -1711,11 +1756,27 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
+        resting = self._resting_units_under(price)
+        unrested = self._sale_room_units(price)
+        if resting > 0.0 and unrested <= 0.0:
+            if self._refusal_is_new("scrum_rungs_resting", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"SCRUM RESTING: sales resting at or under "
+                        f"${price:.8f} hold {resting:.8f} units against the "
+                        f"{scrum_asset:.8f} units above the Target. No sale is "
+                        f"added; a fill or a cancel moves them."
+                    ),
+                )
+            return
+
         _scrum_skipped_below_min = False
         try:
             _qrate_for_cost = float(self._quote_to_usd or 1.0)
             _scrum_notional_usd = priced_usd(
-                scrum_asset, float(ticker.last), _qrate_for_cost
+                unrested, float(ticker.last), _qrate_for_cost
             )
             _rules_sc = await self._get_market_rules(self.config.symbol)
             _min_amt_sc = _rules_sc.min_amount
@@ -1741,9 +1802,14 @@ class TickPhaseMixin:
                         )
                     if _below_min_amt_sc:
                         _reason_parts.append(
-                            f"amount {scrum_asset:.8f} < "
-                            f"min_amount {_min_amt_sc:.8f}"
+                            f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
                         )
+                    _rested_note = (
+                        f" {resting:.8f} of them already rest in sales at or "
+                        f"under this price, so {unrested:.8f} remain to sell."
+                        if resting > 0.0
+                        else ""
+                    )
                     self._bus.emit(
                         "bot.log",
                         bot_id=self.bot_id,
@@ -1751,7 +1817,7 @@ class TickPhaseMixin:
                             f"SCRUM HELD (below min trade size): "
                             f"Target Delta ${abs(delta):.4f} = "
                             f"{scrum_asset:.8f} units × "
-                            f"${float(ticker.last):.8f}. "
+                            f"${float(ticker.last):.8f}.{_rested_note} "
                             f"{self.config.symbol} blockers: "
                             f"{'; '.join(_reason_parts)}. "
                             f"Bot intentionally idle until "
@@ -1770,16 +1836,31 @@ class TickPhaseMixin:
 
         if _scrum_skipped_below_min:
             sell_fill = None
+        elif not await self._clear_room_for_sale(price, unrested):
+            if self._refusal_is_new("scrum_cancel_refused", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"SCRUM HELD (cancel refused): a resting sale whose fill "
+                        f"after this sale of {unrested:.8f} units would take the "
+                        f"held units below the Target could not be cancelled. "
+                        f"Nothing is sold until the next read books what the "
+                        f"venue reports."
+                    ),
+                )
+            return
         else:
             sell_fill = await self._execute_sell(
-                scrum_asset,
+                unrested,
                 ticker.last,
                 summary,
                 label="SCRUM",
                 decision=EXCESS_SALE,
+                watch=self.order_watch(ticker),
                 booker="_book_scrum_fill",
                 booking={
-                    "scrum_asset": float(scrum_asset),
+                    "scrum_asset": float(unrested),
                     "current_value": float(current_value),
                     "delta_pct": float(delta_pct),
                     "direction": str(eff_direction.name),
@@ -1800,7 +1881,7 @@ class TickPhaseMixin:
                     bot_id=self.bot_id,
                     message=(
                         f"SCRUM ABORTED: sell failed for "
-                        f"{scrum_asset:.6f} units @ ${ticker.last:.8f}. "
+                        f"{unrested:.6f} units @ ${ticker.last:.8f}. "
                         f"No tranches queued; main_lots unchanged; "
                         f"no fold profit claimed. Retry next tick."
                     ),
@@ -1832,6 +1913,7 @@ class TickPhaseMixin:
         """
         sell_fill = fill_price
         _sold_units = float(units)
+        _rung_events = self._spend_rungs_by_sale(_sold_units, sell_fill)
         # _settled_sale_proceeds nets the venue's reported fee out
         # of the gross _sold_units * sell_fill.
         scrum_usd = self._settled_sale_proceeds(_sold_units, sell_fill, label="SCRUM")
@@ -1861,6 +1943,7 @@ class TickPhaseMixin:
         _scrum_wire_share = routed_share_pct(scrum_usd, _scrum_routed_total)
 
         scrum_usd = scrum_usd - _scrum_routed_total
+        self._note_sale_left(_sold_units, scrum_usd)
 
         self._main_lots.sort(key=lambda l: l["initial_buy_price"], reverse=True)
         _tranche_count_before = len(self._fold_tranches)
@@ -1874,7 +1957,10 @@ class TickPhaseMixin:
             _scrum_event_ts,
             _scrum_wire_share,
         )
-        self._fold_tranches.extend(_scrum_records)
+        _scrum_records = self._queue_sale_tranches(
+            _scrum_records, scrum_usd, _sold_units
+        )
+        _queued_usd = math.fsum(float(r["usd"]) for r in _scrum_records)
         self._tranches_created_lifetime += len(_scrum_records)
         _first_new_tranche = _scrum_records[0] if _scrum_records else None
         if _scrum_unqueued > 1e-12:
@@ -1922,7 +2008,7 @@ class TickPhaseMixin:
             f"{direction} (conf={confidence:.2f}"
             f"≥floor {conf_floor:.2f}, "
             f"pos_skew={position_boost:+.2f}, bb={bb_pos:.0%}). "
-            f"Fill=${sell_fill:.8f}, queued ${scrum_usd:.4f} for fold.",
+            f"Fill=${sell_fill:.8f}, queued ${_queued_usd:.4f} for fold.",
         )
         self._emit_voting_panel_snapshot_at_fire(side="SELL", trade_action="SCRUM")
         self._emit_gate_decision_at_fire(side="SELL", trade_action="SCRUM")
@@ -1969,6 +2055,8 @@ class TickPhaseMixin:
         self._scrum_target_mode = "search"
         self._scrum_target_side = None
         self._last_trade_price = sell_fill
+        from .sizing import record_event_ids
+
         self._announce_fill(
             kind="SCRUM",
             side=FILL_SELL,
@@ -1978,6 +2066,8 @@ class TickPhaseMixin:
             profit=0.0,
             operator_initiated=False,
             fee=self._fill_fee_fields(sell_fill),
+            spent_event_ids=_rung_events,
+            opened_event_ids=record_event_ids(_scrum_records),
         )
 
     def _tick_fold_diagnostics(
@@ -2025,9 +2115,9 @@ class TickPhaseMixin:
                                 f"fold gate refused. "
                                 f"Blocked by {', '.join(_fold_blockers)}. "
                                 f"BB position {bb_pos:.1%}, TA bearish "
-                                f"{_yes_no(is_bearish)}, midline gate "
-                                f"{_yes_no(fold_ok_midline)}, below the "
-                                f"lower detect line "
+                                f"{_yes_no(is_bearish)}, phantom lock clear "
+                                f"{_yes_no(fold_ok_midline)}, inside the "
+                                f"lower BB Tolerance zone "
                                 f"{_yes_no(_bb_below_lower_dt)}. "
                                 f"Cycle cap used "
                                 f"${self._fold_cycle_cap_consumed:.4f}. "
@@ -2098,18 +2188,35 @@ class TickPhaseMixin:
         except Exception as _diag_exc:
             logger.debug("FOLD DIAG emission failed: %s", _diag_exc)
 
-    async def _tick_execute_fold(
+    async def _tick_fold_target_delta(
         self,
         ticker: Any,
         summary: Any,
         delta: float,
         distance: DistanceSettings,
-        band: Any,
-        _fold_chain_result: Any,
+        chain_result: Any,
     ) -> bool:
-        """Rebuy the tranches ``_fold_eligible_tranches`` names at ``distance`` and
-        ``band``; True means the tick must stop."""
-        _otd_factor = fold_rebuy_factor_from_pct(distance.distance_at_band(band))
+        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
+        from ..gate_vocabulary import (
+            FOLD_AT_CEILING,
+            FOLD_NO_DEFICIT,
+            FOLD_UNDER_INTERVAL,
+        )
+        from .sizing import delta_below_interval, scrumming_interval_usd
+
+        if not delta < 0.0:
+            self._record_fold_hold(FOLD_NO_DEFICIT)
+            return False
+        interval_usd = scrumming_interval_usd(
+            self._target_balance, distance.interval_pct
+        )
+        if delta_below_interval(delta, interval_usd):
+            self._record_fold_hold(FOLD_UNDER_INTERVAL)
+            return False
+        taper = self.fold_size_taper
+        if not taper > 0.0:
+            self._record_fold_hold(FOLD_AT_CEILING)
+            return False
         try:
             self._emit_trade_fire_snapshot(
                 "fold",
@@ -2119,260 +2226,205 @@ class TickPhaseMixin:
                     "delta": round(float(delta), 6),
                     "n_fold_tranches": len(self._fold_tranches or []),
                     "overrides_applied": list(
-                        getattr(_fold_chain_result, "overrides_applied", []) or []
+                        getattr(chain_result, "overrides_applied", []) or []
                     ),
                 },
             )
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
-        self._drop_malformed_fold_tranches()
-        _ask = float(getattr(ticker, "ask", 0.0) or ticker.last)
-        _eligible = [
-            one
-            for one in self._fold_eligible_tranches(ticker.last, distance, band)
-            if not tranche_short_at_fill(one, distance, _ask)
-        ]
-        _repeated = repeated_fold_decision(_eligible, self._unanswered_sends(SIDE_BUY))
+        return await self._tick_calibrating_fold(ticker, summary, delta, taper)
+
+    def _record_fold_hold(self, hold: str) -> None:
+        """Write ``hold`` as the fold bank's one blocker on a gate row, for a fold chain that armed and sent no order."""
+        from .snapshots import GATE_CHAIN_EXIT
+
+        self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
+        self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
+
+    def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
+        """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
         try:
+            distance = self.opposing_distance_settings()
+        except DistanceSettingUnreadable:
+            return []
+        self._drop_malformed_fold_tranches()
+        price = float(ticker.last)
+        ask = float(getattr(ticker, "ask", 0.0) or price)
+        eligible = {
+            id(one)
+            for one in self._fold_eligible_tranches(price, distance, self._last_bb)
+        }
+        reached = [
+            one
+            for one in self._fold_discharge_order()
+            if id(one) in eligible
+            and (with_marked or not is_shadow(one))
+            and not tranche_short_at_fill(one, distance, ask)
+            and units_at_scrum(one) > 0.0
+            and (as_finite_float(one.get("usd")) or 0.0) > 0.0
+        ]
+        return [
+            {
+                "usd": as_finite_float(one.get("usd")) or 0.0,
+                "units": units_at_scrum(one),
+                EVENT_ID_KEY: str(one.get(EVENT_ID_KEY, "") or ""),
+                "ref": one.get("ref"),
+                "initial_buy_price": one.get("initial_buy_price"),
+            }
+            for one in reached
+        ]
+
+    def _pay_reached_tranches(self, plan: list, share: float) -> tuple:
+        """Settle ``share`` of each ``plan`` Fold Tranche still queued; answer the dollars, units, event ids and count settled."""
+        from .sizing import record_event_ids
+
+        found = self._planned_fold_sources(plan, None)
+        settle = [
+            (src, float(entry["usd"]) * share, float(entry["units"]) * share)
+            for src, entry in zip(found, plan, strict=True)
+            if src is not None
+        ]
+        events = record_event_ids([src for src, _usd, _units in settle])
+        removed, _drained = self._settle_fold_plan(settle)
+        self._tranches_closed_lifetime += removed
+        self._fold_queue_usd = math.fsum(t["usd"] for t in self._fold_tranches)
+        if not self._fold_tranches:
+            self._fold_queue_ref_price = 0.0
+        paid_usd = math.fsum(usd for _src, usd, _units in settle)
+        paid_units = math.fsum(units for _src, _usd, units in settle)
+        return paid_usd, paid_units, events, len(settle)
+
+    async def _tick_calibrating_fold(
+        self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
+    ) -> bool:
+        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, whatever Fold Tranches are queued; True means the tick must stop."""
+        from ..gate_vocabulary import FOLD_BUY_REFUSED
+        from ..vote_boost import FOLD_SIDE
+        from .sizing import CALIBRATING_BUY
+
+        buy_cost = abs(float(delta)) * float(taper)
+        if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
+            where = "price sits at or past the lower band, whatever the vote reads"
+        else:
+            where = (
+                f"price is within {float(self.config.bb_tolerance_pct):g}% of price "
+                f"of the lower band and reads as slipping out"
+            )
+        booking: dict[str, Any] = {
+            "buy_cost": float(buy_cost),
+            "intended": float(ticker.last),
+        }
+        plan = self._reached_fold_plan(ticker)
+        if plan:
+            booking["plan"] = plan
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, {where}. "
+                f"Buying ${buy_cost:.2f}, the "
+                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
+                f"under every gate the fold chain keeps. It pays the {len(plan)} "
+                f"queued Fold Tranche(s) its price reaches; the rest stay queued."
+            ),
+        )
+        buy_fill = await self._execute_buy(
+            buy_cost,
+            ticker.last,
+            summary,
+            trace_context={"path": "calibrating_fold", "delta": f"${delta:+.4f}"},
+            booker="_book_calibrating_fill",
+            booking=booking,
+            decision=CALIBRATING_BUY,
+            watch=self.order_watch(ticker),
+        )
+        if buy_fill is not None and buy_fill > 0:
+            return False
+        if self._refusal_is_new("calibrating_fold_refused", ticker.last):
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"FOLD DIAG passed: the fold gate cleared at "
-                    f"${ticker.last:.8f}. "
-                    f"{len(_eligible)} of {len(self._fold_tranches)} "
-                    f"tranche(s) eligible. "
-                    f"Cycle cap used "
-                    f"${self._fold_cycle_cap_consumed:.4f}. "
-                    f"Profit folding "
-                    f"{_yes_no(self.config.profit_folding_active)}."
+                    f"CALIBRATING FOLD ABORTED: the buy of ${buy_cost:.2f} failed at "
+                    f"${ticker.last:.8f}. No lot is booked, and the next tick tries "
+                    f"again while the gates still pass."
                 ),
             )
-        except Exception as _sup:
-            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
-        _excluded = 0
-        _partial_count = 0
-        _taper = 0.0
-        _fold_plan: list[tuple[dict, float, float]] = []
-        if _eligible:
-            # cycle_growth_cap_usd is the bound _plan_fold_consumption
-            # applies; _max_growth_pct only feeds the emit below.
-            _max_growth_pct = float(target_growth_pct(self.config))
-            _cycle_cap_usd = self.cycle_growth_cap_usd
-            # _cycle_open_target only feeds the emit below.
-            _cycle_open_target = max(
-                0.0,
-                float(self._target_balance) - float(self._fold_cycle_cap_consumed),
-            )
-            _cap_remaining_for_queue = fold_cap_remaining_usd(
-                _cycle_cap_usd, self._fold_cycle_cap_consumed
-            )
-            _elig_sorted = sorted(
-                _eligible,
-                key=lambda _t: -float(_t.get("initial_buy_price", _t.get("ref", 0))),
-            )
-            _fold_plan, _elig_capped, _partial_count = self._plan_fold_consumption(
-                _elig_sorted,
-                _cap_remaining_for_queue / float(self._quote_to_usd or 1.0),
-            )
-            _running_usd = sum(_take for _, _take, _ in _fold_plan)
-            _excluded = len(_eligible) - len(_elig_capped)
-            if _excluded > 0 or _partial_count > 0:
-                _excluded_usd = (
-                    sum(float(t.get("usd", 0) or 0) for t in _eligible) - _running_usd
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD CYCLE-CAP: deploying "
-                        f"${_running_usd:.2f} of "
-                        f"${(sum(float(t.get('usd',0) or 0) for t in _eligible)):.2f} "
-                        f"eligible, bounded by the per-cycle growth "
-                        f"cap ${_cycle_cap_usd:.2f} "
-                        f"(${_cap_remaining_for_queue:.2f} remaining "
-                        f"after ${self._fold_cycle_cap_consumed:.2f} "
-                        f"consumed this cycle, "
-                        f"{_max_growth_pct}% of cycle-open target "
-                        f"${_cycle_open_target:.2f}, "
-                        f"anchor ${self._anchor_target_balance:.2f}). "
-                        f"{_partial_count} tranche(s) part-consumed "
-                        f"— each keeps its remaining balance and "
-                        f"stays queued. {_excluded} of "
-                        f"{len(_eligible)} left untouched. "
-                        f"${_excluded_usd:.2f} stays queued in "
-                        f"total for the next TA-validated fold "
-                        f"opportunity."
-                    ),
-                )
-            _eligible = _elig_capped
-        if _eligible:
-            _taper = self.fold_size_taper
-            if _taper <= 0.0:
-                _ratio = self.ceiling_ratio or 0.0
-                _ceiling_pos_usd = priced_usd(
-                    self._current_holdings,
-                    ticker.last,
-                    float(self._quote_to_usd or 1.0),
-                )
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD BLOCKED by position ceiling: "
-                        f"current ${_ceiling_pos_usd:.2f} "
-                        f">= ceiling ${self.position_ceiling_usd:.2f} "
-                        f"({_ratio*100:.1f}% of ceiling). "
-                        f"Scrum still allowed."
-                    ),
-                )
-                _eligible = []
+        self._record_fold_hold(FOLD_BUY_REFUSED)
+        return True
 
-        if _eligible:
-            _fusd = sum(t["usd"] for t in _eligible)
-            sum(t["units"] for t in _eligible)
-            buy_cost = fold_spend_usd(_fusd, _taper)
-            if _taper < 1.0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"FOLD TAPER: ratio "
-                        f"{(self.ceiling_ratio or 0)*100:.1f}% of "
-                        f"ceiling → fold sized at {_taper*100:.0f}% "
-                        f"of eligible (${_fusd:.4f} → "
-                        f"${buy_cost:.4f})."
-                    ),
-                )
+    async def _book_calibrating_fill(
+        self,
+        units: float,
+        fill_price: float,
+        asked: float,
+        _first: bool,
+        *,
+        buy_cost: float,
+        intended: float,
+        plan: Optional[list] = None,
+    ) -> None:
+        """Book an armed fold's settled piece as a lot, settle its share of ``plan``, and grow by its Surplus."""
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
 
-            _fold_skipped_below_min = False
-            try:
-                _qrate_fc = float(self._quote_to_usd or 1.0)
-                _fold_notional_usd = buy_cost * _qrate_fc
-                _rules_fc = await self._get_market_rules(self.config.symbol)
-                _min_amt_fc = _rules_fc.min_amount
-                _min_cost_fc = _rules_fc.min_cost
-                _below_min_cost_fc = (
-                    _min_cost_fc is not None and _fold_notional_usd < _min_cost_fc
-                )
-                _below_min_amt_fc = _min_amt_fc is not None and buy_cost < (
-                    _min_amt_fc * float(ticker.last)
-                )
-                if _below_min_cost_fc or _below_min_amt_fc:
-                    _fold_skipped_below_min = True
-                    import time as _t_fc
-
-                    _now_ts_fc = _t_fc.time()
-                    if (_now_ts_fc - self._below_min_fold_log_ts) >= 300.0:
-                        self._below_min_fold_log_ts = _now_ts_fc
-                        self._bus.emit(
-                            "bot.log",
-                            bot_id=self.bot_id,
-                            message=(
-                                f"FOLD HELD (below min trade size): "
-                                f"{len(_eligible)} eligible tranche(s) "
-                                f"totaling ${_fusd:.4f} (tapered to "
-                                f"${buy_cost:.4f}) is below "
-                                f"{self.config.symbol} min_cost "
-                                f"${_min_cost_fc:.2f}. Bot intentionally "
-                                f"holding; tranches stay queued until "
-                                f"more accumulate or price moves "
-                                f"enough. (Throttled: next emit ~5 min.)"
-                            ),
-                        )
-            except Exception as _mc_fold_exc:
-                logger.debug(
-                    "Bot %s FOLD min_cost pre-check raised: %s "
-                    "(falling through to normal _execute_buy)",
-                    self.bot_id,
-                    _mc_fold_exc,
-                )
-
-            min_ref = min(t["ref"] for t in _eligible)
-            pct_cheaper = (1 - ticker.last / min_ref) * 100
-
-            _intended_min_ref = min(t["ref"] for t in _eligible)
-
-            if _fold_skipped_below_min:
-                buy_fill = None
-            else:
-                buy_fill = await self._execute_buy(
-                    buy_cost,
-                    ticker.last,
-                    summary,
-                    trace_context={
-                        "path": "fold_rebuy",
-                        "eligible_tranches": len(_eligible),
-                        "min_ref": f"${min_ref:.8f}",
-                        "pct_cheaper": f"{pct_cheaper:.2f}%",
-                    },
-                    booker="_book_fold_fill",
-                    booking={
-                        "buy_cost": float(buy_cost),
-                        "intended": float(ticker.last),
-                        "min_ref": float(min_ref),
-                        "intended_min_ref": float(_intended_min_ref),
-                        "otd_factor": float(_otd_factor),
-                        "excluded": int(_excluded),
-                        "partial_count": int(_partial_count),
-                        "eligible": [dict(t) for t in _eligible],
-                        "plan": [
-                            {
-                                "usd": float(take_usd),
-                                "units": float(take_units),
-                                EVENT_ID_KEY: str(src.get(EVENT_ID_KEY, "") or ""),
-                                "ref": float(src.get("ref", 0.0) or 0.0),
-                                "initial_buy_price": float(
-                                    src.get("initial_buy_price", 0.0) or 0.0
-                                ),
-                            }
-                            for src, take_usd, take_units in _fold_plan
-                        ],
-                    },
-                    sources=[src for src, _take_usd, _take_units in _fold_plan],
-                    decision=_repeated
-                    or fold_decision(
-                        [src for src, _take_usd, _take_units in _fold_plan]
-                    ),
-                )
-            if buy_fill is None or buy_fill <= 0:
-                if not _fold_skipped_below_min and self._refusal_is_new(
-                    "fold_rebuy_refused", ticker.last
-                ):
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"FOLD ABORTED: rebuy failed at "
-                            f"${ticker.last:.8f} for "
-                            f"{len(_eligible)} eligible tranches. "
-                            f"Tranches stay queued; no profit booked; "
-                            f"no hedge replenish. Will retry next "
-                            f"tick."
-                        ),
-                    )
-                return True
-
-        else:
-            _min_ref = min(t["ref"] for t in self._fold_tranches)
-            _min_ibp = min(
-                t.get("initial_buy_price", t["ref"]) for t in self._fold_tranches
+        bought_units = float(units)
+        share = min(1.0, bought_units / asked) if asked > 0 else 1.0
+        spent_usd = float(buy_cost) * share
+        self._main_lots.append(
+            {
+                "units": bought_units,
+                "initial_buy_price": fill_price,
+                "read_price": intended,
+            }
+        )
+        paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
+            plan or [], share
+        )
+        self._note_fold_left(bought_units, fill_price, self._fold_fee_pct(fill_price))
+        growth = None
+        if paid_count:
+            fee_pct = self._fold_fee_pct(fill_price)
+            growth = self._apply_fold_target_growth(
+                tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
+                source=ARMED_FOLD_SOURCE,
+                units_bought=bought_units,
+                units_at_scrum=paid_units,
+                fill_price=fill_price,
+                fee_pct=fee_pct,
             )
-            _binding = (
-                "the price it was first bought at"
-                if ticker.last > _min_ibp
-                else "the price its scrum sold at"
-            )
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=f"HOLD FOLD: TA is bearish and all "
-                f"{len(self._fold_tranches)} tranche(s) are gated. "
-                f"Price ${ticker.last:.8f} is above {_binding}. "
-                f"Lowest sell reference ${_min_ref:.8f}, lowest buy "
-                f"price ${_min_ibp:.8f}.",
-            )
-        return False
+        position_usd = priced_usd(
+            self._current_holdings, fill_price, float(self._quote_to_usd or 1.0)
+        )
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CALIBRATING FOLD FILLED: {bought_units:.8f} "
+                f"{self.config.target_asset} @ ${fill_price:.8f} (intended "
+                f"${intended:.8f}). Position ${position_usd:.2f} against target "
+                f"${self._target_balance:.2f}. It paid ${paid_usd:.4f} of "
+                f"{paid_count} queued Fold Tranche(s)."
+            ),
+        )
+        self._emit_voting_panel_snapshot_at_fire(side="BUY", trade_action="FOLD")
+        self._emit_gate_decision_at_fire(side="BUY", trade_action="FOLD")
+        self.stats.total_folded_usd += spent_usd
+        self._last_trade_side = "FOLD"
+        self._last_trade_price = fill_price
+        self._reset_opposing_hysteresis_after_fill()
+        self._announce_fill(
+            kind="FOLD",
+            side=FILL_BUY,
+            units=bought_units,
+            price=fill_price,
+            usd=spent_usd,
+            profit=0.0 if growth is None else growth,
+            operator_initiated=False,
+            fee=self._fill_fee_fields(fill_price),
+            spent_event_ids=paid_events,
+            opened_event_ids=self._take_opened_stack_events(),
+            growth=None if growth is None else growth.record,
+        )
 
     def _planned_fold_sources(self, plan: list, sources: Optional[list]) -> list:
         """The queued tranche each ``plan`` entry settles, None where it left
@@ -2428,13 +2480,15 @@ class TickPhaseMixin:
     ) -> None:
         """Book one settled piece of a fold rebuy: a lot per ``eligible`` tranche,
         ``plan`` settled by the share of ``asked`` filled, and the growth
-        ``_fold_gain_usd`` gives the units at scrum the fill restores.
+        ``tranche_surplus_usd`` gives of the dollars it settled.
 
         ``sources`` holds the queued tranche objects the plan named when the order went
         out; ``_planned_fold_sources`` finds each again for a piece that settles later.
         ``_shadow_take`` of the fill leaves the parent's books for a Shadow Tranche, and
         every figure below ``buy_asset`` reads what stays.
         """
+        from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
+
         buy_fill = fill_price
         _shadow_units = self._shadow_take(units, asked, {"eligible": eligible})
         self._book_shadow_take(_shadow_units, buy_fill)
@@ -2444,9 +2498,6 @@ class TickPhaseMixin:
         asset_at_scrum = sum(units_at_scrum(t) for t in eligible) * _share_filled
         extra_asset = buy_asset - asset_at_scrum
         pct_cheaper = (1 - buy_fill / intended_min_ref) * 100
-        accum_profit = self._fold_gain_usd(
-            priced_usd(buy_asset, buy_fill), asset_at_scrum, buy_fill
-        )
 
         _total_elig_units = sum(t["units"] for t in eligible) + 1e-12
         for _t in eligible:
@@ -2468,7 +2519,16 @@ class TickPhaseMixin:
             for src, entry in zip(_found, plan, strict=True)
             if src is not None
         ]
+        accum_profit = tranche_surplus_usd(
+            math.fsum(usd for _src, usd, _units in _fold_plan),
+            float(units),
+            buy_fill,
+            self._fold_fee_pct(buy_fill),
+        )
         _left_queue = len(plan) - len(_fold_plan)
+        from .sizing import record_event_ids
+
+        _spent_events = record_event_ids([src for src, _usd, _units in _fold_plan])
         if _left_queue:
             self._bus.emit(
                 "bot.log",
@@ -2497,6 +2557,7 @@ class TickPhaseMixin:
         self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
+        self._note_fold_left(buy_asset, buy_fill, self._fold_fee_pct(buy_fill))
 
         _new_surplus_usd = max(0.0, accum_profit * float(self._quote_to_usd or 1.0))
 
@@ -2517,7 +2578,7 @@ class TickPhaseMixin:
                     f"FOLD DIAG surplus: bought at "
                     f"${buy_fill:.8f}, holdings "
                     f"{self._current_holdings:.6f}. "
-                    f"Accumulated profit "
+                    f"Surplus "
                     f"${float(accum_profit):.6f} against target "
                     f"${self._target_balance:.4f} gives new surplus "
                     f"${_new_surplus_usd:+.4f} on standing surplus "
@@ -2533,7 +2594,14 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        _growth_applied = self._apply_fold_target_growth(accum_profit, source="auto")
+        _growth_applied = self._apply_fold_target_growth(
+            accum_profit,
+            source=ARMED_FOLD_SOURCE,
+            units_bought=buy_asset,
+            units_at_scrum=asset_at_scrum,
+            fill_price=buy_fill,
+            fee_pct=self._fold_fee_pct(buy_fill),
+        )
 
         if (
             self.config.hedge_rebalance_active
@@ -2563,7 +2631,7 @@ class TickPhaseMixin:
             f"(intended ${intended:.8f}, "
             f"{pct_cheaper:.1f}% below min tranche ref ${intended_min_ref:.8f}). "
             f"Accumulated +{extra_asset:.6f} extra asset. "
-            f"Profit: ${accum_profit:.4f}. "
+            f"Surplus: ${accum_profit:.4f}. "
             f"Rebought {_n_spent} tranche(s) whole and "
             f"part-consumed {partial_count}, out of "
             f"{_pre_remove} queued "
@@ -2609,7 +2677,7 @@ class TickPhaseMixin:
         self._last_trade_price = buy_fill
         self._reset_opposing_hysteresis_after_fill()
 
-        self._open_dist_set(extra_asset, buy_fill)
+        self._offer_dist_set(extra_asset, buy_fill)
         self._announce_fill(
             kind="FOLD",
             side=FILL_BUY,
@@ -2619,14 +2687,19 @@ class TickPhaseMixin:
             profit=_growth_applied,
             operator_initiated=False,
             fee=self._fill_fee_fields(buy_fill),
+            spent_event_ids=_spent_events,
+            opened_event_ids=self._take_opened_stack_events(),
+            growth=_growth_applied.record,
         )
 
-    def _open_dist_set(self, extra_units: float, fold_price: float) -> None:
-        """Queue ``extra_units`` bought at ``fold_price`` on ``_dist_sets`` unless
-        ``_fold_piece_laddered`` says the fold's ladder holds them."""
-        laddered = self._fold_piece_laddered
-        self._fold_piece_laddered = False
-        record = dist_set(extra_units, fold_price)
+    def _offer_dist_set(self, extra_units: float, fold_price: float) -> None:
+        """Hold the ``dist_set`` of ``extra_units`` at ``fold_price`` on ``_offered_dist_set`` for ``_settle_dist_set``."""
+        self._offered_dist_set = dist_set(extra_units, fold_price)
+
+    def _settle_dist_set(self) -> None:
+        """Queue ``_offered_dist_set`` on ``_dist_sets`` unless ``_fold_piece_laddered`` says the fold's ladder holds it."""
+        record, self._offered_dist_set = self._offered_dist_set, None
+        laddered, self._fold_piece_laddered = self._fold_piece_laddered, False
         if record is None:
             return
         if laddered:
@@ -2655,8 +2728,9 @@ class TickPhaseMixin:
         except DistanceSettingUnreadable as unread:
             self._refuse_unreadable_distance(unread, "DIST", price)
             return
+        watch = self.order_watch(ticker)
         if getattr(self.config, "stack_mode", False):
-            stopped = await self._ladder_dist_sets(price, summary)
+            stopped = await self._ladder_dist_sets(price, summary, watch)
             if stopped or not self._dist_sets:
                 return
         clearing = dist_sets_clearing(self._dist_sets, price, otd_pct)
@@ -2664,14 +2738,17 @@ class TickPhaseMixin:
             self._hold_dist_sets(price, otd_pct)
             return
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
+        dist_asset = min(dist_asset, self._sale_room_units(price))
+        if dist_asset > 0 and not await self._clear_room_for_sale(price, dist_asset):
+            return
         if dist_asset > 0:
             dist_fill = await self._execute_sell(
                 dist_asset,
                 ticker.last,
                 summary,
-                bypass_stack=True,
                 label="DIST",
                 decision=DIST_SALE,
+                watch=watch,
                 booker="_book_dist_fill",
                 booking={
                     "dist_asset": float(dist_asset),
@@ -2697,8 +2774,8 @@ class TickPhaseMixin:
                     ),
                 )
 
-    async def _ladder_dist_sets(self, price: float, summary: Any) -> bool:
-        """Open one ``_open_stack_from_scrum`` ladder per untried set, anchored no
+    async def _ladder_dist_sets(self, price: float, summary: Any, watch: Any) -> bool:
+        """Open one ``_open_fold_stack`` ladder per untried set, anchored no
         lower than its fold price, and drop each set a rung now holds. True where
         ``LADDER_STOPPED`` ended the walk, which leaves that set untried."""
         laddered: set[int] = set()
@@ -2708,12 +2785,13 @@ class TickPhaseMixin:
                 continue
             fold_price = float(record[DIST_FOLD_PRICE_KEY])
             before = len(self._stack_tranches)
-            opened = await self._open_stack_from_scrum(
-                scrum_price=max(price, fold_price),
-                scrum_size=float(record[DIST_UNITS_KEY]),
-                summary=summary,
+            opened = await self._open_fold_stack(
+                base_price=max(price, fold_price),
+                units=float(record[DIST_UNITS_KEY]),
                 origin="dist",
                 floor_ref_price=fold_price,
+                summary=summary,
+                watch=watch,
             )
             if opened == LADDER_STOPPED:
                 stopped = True
@@ -2744,6 +2822,7 @@ class TickPhaseMixin:
             ),
         )
 
+    @order_turn
     async def _dist_balance_cap(self, units: float) -> float:
         """``units`` held to the venue's free balance of the base asset, unchanged
         where that balance cannot be read."""
@@ -2804,6 +2883,9 @@ class TickPhaseMixin:
             float(_venue_rules.smallest_amount or 0.0),
         )
 
+        from .sizing import record_event_ids
+
+        _dist_opened: tuple[str, ...] = ()
         if self.config.profit_folding_active:
             self._main_lots.sort(key=lambda l: l["initial_buy_price"], reverse=True)
             _dist_tranche_count_before = len(self._fold_tranches)
@@ -2816,8 +2898,11 @@ class TickPhaseMixin:
                 opposing_event_id("DIST", _dist_event_ts),
                 _dist_event_ts,
             )
-            self._fold_tranches.extend(_dist_records)
+            _dist_records = self._queue_sale_tranches(
+                _dist_records, dist_usd, _sold_units
+            )
             self._tranches_created_lifetime += len(_dist_records)
+            _dist_opened = record_event_ids(_dist_records)
             if _dist_unqueued > 1e-12:
                 self._bus.emit(
                     "bot.log",
@@ -2844,8 +2929,9 @@ class TickPhaseMixin:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=f"DIST proceeds ${dist_usd:.4f} queued for re-fold "
-                f"(tranche-provenance preserved, fill=${dist_fill:.8f})",
+                message=f"DIST proceeds "
+                f"${math.fsum(float(r['usd']) for r in _dist_records):.4f} queued "
+                f"for re-fold (tranche-provenance preserved, fill=${dist_fill:.8f})",
             )
         self._announce_fill(
             kind="DIST",
@@ -2856,4 +2942,6 @@ class TickPhaseMixin:
             profit=float(self._target_balance) - _target_before,
             operator_initiated=False,
             fee=self._fill_fee_fields(dist_fill),
+            spent_event_ids=(),
+            opened_event_ids=_dist_opened,
         )

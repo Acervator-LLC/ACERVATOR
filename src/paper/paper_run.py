@@ -3,7 +3,7 @@ exchange adapter, filled at the book against the unbounded fake budget.
 
 ``PaperRunner`` is the forked shape of the Simulator's ``_walk_bot``: one
 worker thread per Start Paper Run that ticks every ``running`` paper bot each
-``TICK_INTERVAL_S`` and works one every ``tick_skip`` ticks, reading the
+``TICK_INTERVAL_S`` and works one every ``read_tick_skip`` ticks, reading the
 adapter's ``ticker`` and ``candles`` on that thread and never on the GUI
 thread. ``tick`` builds a ``GateContext`` through ``paper_tape_context``,
 which prices the position at the ticker's last as Live's tick does and leaves
@@ -53,7 +53,6 @@ from ..simulator.back_test import (
     STOPPED_STATE,
     WINDOW_CANDLES,
     BotStatsSnapshot,
-    bb_detect_thresholds,
     grow_target,
     reset_growth_cycle,
     signal_detail,
@@ -63,7 +62,7 @@ from ..simulator.back_test import (
 )
 from ..exchange.base import MarketRules
 from ..exchange.market_rules_store import recorded_rules
-from ..simulator.validation import BB_MIDLINE, bb_reading, latch
+from ..simulator.validation import bb_reading, latch
 from ..trading.container.config import BotState
 from ..trading.gate_chain import GateContext, effective_gate_flags
 from ..trading.otd_math import BAND_TRAVEL_OFF_PCT, DistanceSettings
@@ -113,12 +112,13 @@ from . import paper_log
 from .fake_balance import FakeBalance, PaperLedger, opening_ledger
 from .fleet_source import PaperBot
 from .paper_wire import PaperWireManager
+from ..trading import vote_boost
 
 logger = logging.getLogger("acervator.paper.run")
 
 NO_FEED_TEXT = "The live feed answered no candle."
 NO_BOOK_TEXT = "The venue answered no ticker, so nothing can fill."
-SHORT_FEED_FORMAT = "{symbol} answered {count} candles; {need} are needed."
+SHORT_FEED_FORMAT = "{symbol} holds {count} candles; {need} are needed."
 NO_UNIT_RULE_FORMAT = (
     "{asset_class} on {venue} has no cited unit rule; nothing started."
 )
@@ -205,7 +205,8 @@ class PaperTrade:
 @dataclass(frozen=True)
 class PaperTick:
     """One gate-chain evaluation of one bot against the newest bar, with the
-    ``bid``, ``ask`` and ``last`` of the ticker read that priced it."""
+    ``bid``, ``ask`` and ``last`` of the ticker read that priced it, and the
+    ``zone_state`` the evaluation acted on."""
 
     bot_id: str
     symbol: str
@@ -226,16 +227,14 @@ class PaperTick:
     bid: float = 0.0
     ask: float = 0.0
     last: float = 0.0
+    zone_state: vote_boost.ZoneState = field(default_factory=vote_boost.ZoneState)
 
 
-def tick_skip(scrum_read_rate_min: int, scrum_target_mode: Optional[str]) -> int:
-    """How many ``TICK_INTERVAL_S`` ticks pass between two worked ticks, the
-    rule ``ScrummingBot.tick`` applies: ``scrum_read_rate_min`` minutes over
-    the tick, at least one, a tenth of that in ``TRACK_MODES``."""
-    rate = max(0, int(scrum_read_rate_min or 0))
-    if rate <= 0:
-        return 1
-    base = max(1, int((rate * 60) / max(TICK_INTERVAL_S, 0.1)))
+def read_tick_skip(read_timeframe: str, scrum_target_mode: Optional[str]) -> int:
+    """``TICK_INTERVAL_S`` ticks between two worked ticks: one ``read_timeframe`` candle, a tenth in ``TRACK_MODES``, as ``ScrummingBot.tick`` reads."""
+    from ..trading.phantom_balance import TIMEFRAME_SECONDS
+
+    base = max(1, int(TIMEFRAME_SECONDS[read_timeframe] / max(TICK_INTERVAL_S, 0.1)))
     if str(scrum_target_mode or "") in TRACK_MODES:
         return max(1, base // 10)
     return base
@@ -273,6 +272,28 @@ def fold_taper(bot: PaperBot, balance: FakeBalance) -> float:
     return fold_size_taper(ratio_to_ceiling(value, ceiling))
 
 
+def paper_zone_read(
+    bot: PaperBot,
+    balance: FakeBalance,
+    window: Sequence[Any],
+    summary: Any,
+    ticker_last: float,
+) -> vote_boost.ZoneRead:
+    """``read_zone`` over ``window`` and ``summary``, with the Target Delta of the position priced at ``ticker_last``."""
+    last = float(ticker_last)
+    target_usd = float(getattr(balance, "target_usd", 0.0) or bot.target_usd or 0.0)
+    return vote_boost.read_zone(
+        summary.signals if summary is not None else [],
+        summary.consensus_direction if summary is not None else None,
+        float(summary.consensus_confidence) if summary is not None else 0.0,
+        target_delta_usd(balance.value_usd(last), target_usd),
+        window,
+        tolerance_pct=float(bot.bb_tolerance_pct),
+        taper_minimum=int(bot.bb_landing_strip_candles),
+        figures=vote_boost.boost_figures(bot),
+    )
+
+
 def paper_tape_context(
     bot: PaperBot,
     balance: FakeBalance,
@@ -281,6 +302,7 @@ def paper_tape_context(
     summary: Any,
     ticker_last: float,
     htf_bias_name: Optional[str] = None,
+    zone: Optional[vote_boost.ZoneRead] = None,
 ) -> GateContext:
     """A ``GateContext`` for the newest candle of ``window`` with the position
     priced at ``ticker_last``.
@@ -291,31 +313,27 @@ def paper_tape_context(
     indicators alone, so this fork takes ``ticker_last`` for ``ticker_last``,
     for the ``delta`` against the position's grown ``target_usd`` and for
     ``mem253_current_pos``, and leaves ``reading``, ``summary`` and ``window``
-    to drive ``bb_pos``, every indicator and ``trend_reading``.
+    to drive ``bb_pos``, every indicator and ``trend_reading``. ``zone`` is the
+    ``paper_zone_read`` the caller already holds, read here when None.
     """
     last = float(ticker_last)
     bb_pos = float(reading.bb_position) if reading is not None else 0.0
-    lower_dt, upper_dt = bb_detect_thresholds(bot.scrum_detect_pct)
+    upper_dt = reading.upper_line if reading is not None else 1.0
+    lower_dt = reading.lower_line if reading is not None else 0.0
     target_usd = float(getattr(balance, "target_usd", 0.0) or bot.target_usd or 0.0)
     position_usd = balance.value_usd(last)
     delta = target_delta_usd(position_usd, target_usd)
+    if zone is None:
+        zone = paper_zone_read(bot, balance, window, summary, last)
+    upper_zone, lower_zone = zone.upper, zone.lower
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
     interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
     below_interval = delta_below_interval(delta, interval_usd)
-    is_bullish, is_bearish, direction_name, _confidence = ta_direction(summary, reading)
+    is_bullish, is_bearish, direction_name, _confidence = ta_direction(
+        summary, upper_zone, lower_zone
+    )
     trend_hold, trend_strength = trend_reading(window)
-
-    if bot.bb_midline_gate:
-        scrum_ok = bb_pos > BB_MIDLINE
-        fold_ok_midline = bb_pos < BB_MIDLINE
-    else:
-        scrum_ok = True
-        fold_ok_midline = True
-
-    above_upper = bb_pos >= upper_dt
-    below_lower = bb_pos <= lower_dt
-    banded = reading is not None and reading.upper > 0 and reading.lower > 0
     effective = effective_gate_flags(
         bot,
         is_bullish=is_bullish,
@@ -348,10 +366,10 @@ def paper_tape_context(
         flag_defer_to_htf=bot.scrum_defer_to_htf,
         flag_fold_require_ta_bearish=bot.fold_require_ta_bearish,
         flag_fold_defer_to_htf=bot.fold_defer_to_htf,
-        bb_above_upper_dt=above_upper,
-        bb_below_lower_dt=below_lower,
-        scrum_ok=scrum_ok,
-        fold_ok_midline=fold_ok_midline,
+        bb_above_upper_dt=upper_zone,
+        bb_below_lower_dt=lower_zone,
+        scrum_ok=True,
+        fold_ok_midline=True,
         target_fires=True,
         cb_blocks_scrum=False,
         cb_blocks_fold=False,
@@ -371,11 +389,13 @@ def paper_tape_context(
         htf_blocks_fold=htf_blocks_fold,
         scrumming_interval_pct=float(bot.scrumming_interval_pct),
         trading_fee_pct=float(bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT),
-        ripe_scrum=banded and delta > 0 and not below_interval and above_upper,
-        deep_fold=banded and delta < 0 and not below_interval and below_lower,
         adx=signal_detail(summary, "adx", "adx"),
         efficiency_ratio=signal_detail(summary, "kaufman_er", "er"),
         z_score=signal_detail(summary, "zscore", "z"),
+        bb_upper_zone=upper_zone,
+        bb_lower_zone=lower_zone,
+        zone_deeper=zone.scrum_deeper or zone.fold_deeper,
+        zone_bar=zone.scrum.bar if upper_zone else zone.fold.bar,
     )
 
 
@@ -844,8 +864,18 @@ def tick(
     stamp = int(window[-1].timestamp)
     last = last or close
     reset_growth_cycle(balance, reading)
-    context = paper_tape_context(bot, balance, window, reading, summary, last)
+    zone = paper_zone_read(bot, balance, window, summary, last)
+    context = paper_tape_context(
+        bot, balance, window, reading, summary, last, zone=zone
+    )
     armed = latch(context)
+    state = vote_boost.zone_state(
+        zone,
+        past_interval=not context.below_interval,
+        late_side="",
+        scrum=(bool(armed["scrum_armed"]), armed["scrum_held_by"]),
+        fold=(bool(armed["fold_armed"]), armed["fold_held_by"]),
+    )
     filled = None
     refused: list[str] = []
     if armed["scrum_armed"]:
@@ -892,6 +922,7 @@ def tick(
         bid=bid,
         ask=ask,
         last=last,
+        zone_state=state,
     )
 
 
@@ -913,6 +944,8 @@ class PaperRun:
     trades: list[PaperTrade] = field(default_factory=list)
     ticks: list[PaperTick] = field(default_factory=list)
     refusals: dict[str, str] = field(default_factory=dict)
+    #: The newest ``PaperTick.zone_state`` for each bot, by ``bot_id``.
+    zone_states: dict[str, vote_boost.ZoneState] = field(default_factory=dict)
     ticks_made: int = 0
     #: The ``MarketRules`` recorded for each bot's market, by ``bot_id``, read
     #: once at ``start`` and handed to every ``tick``.
@@ -953,11 +986,19 @@ class PaperRun:
 
 
 def candles_for(feed: Any, bot: PaperBot) -> list[Any]:
-    """``bot``'s live window from ``feed``, parsed for the voting engine."""
+    """``bot``'s live window from ``feed``, parsed and passed through ``fill_empty_intervals`` for the voting engine."""
+    from ..trading.band_touch import MS_PER_S
+    from ..trading.candle_feed import fill_empty_intervals
     from ..trading.indicators.types import candles_from_raw
+    from ..trading.phantom_balance import TIMEFRAME_SECONDS
 
     raw = feed.candles(bot.symbol, bot.ta_timeframe, WINDOW_CANDLES)
-    return list(candles_from_raw(raw)) if raw else []
+    if not raw:
+        return []
+    seconds = TIMEFRAME_SECONDS.get(str(bot.ta_timeframe or ""), 0)
+    return fill_empty_intervals(
+        candles_from_raw(raw), seconds * MS_PER_S, WINDOW_CANDLES
+    )
 
 
 def run_rule(venue: str) -> Optional[str]:
@@ -1001,6 +1042,7 @@ def start(bots: Sequence[PaperBot], rule: str) -> PaperRun:
 def record(run: PaperRun, bot: PaperBot, seen: PaperTick) -> None:
     """File ``seen`` on ``run`` and append its row to the paper log."""
     run.ticks.append(seen)
+    run.zone_states[bot.bot_id] = seen.zone_state
     price = seen.last or seen.price
     if price > 0.0:
         run.last_price[bot.bot_id] = price
@@ -1147,7 +1189,7 @@ class PaperRunner:
 
     def advance(self) -> list[PaperTick]:
         """One tick over every bot whose state reads ``RUNNING_STATE``: each
-        counts one tick and is worked through ``work`` at its ``tick_skip``,
+        counts one tick and is worked through ``work`` at its ``read_tick_skip``,
         the first tick after it starts running always worked, as
         ``ScrummingBot.tick`` throttles; ``on_figures`` is handed the ledger's
         figures when any bot was worked."""
@@ -1158,7 +1200,7 @@ class PaperRunner:
                 self._counters.pop(bot.bot_id, None)
                 continue
             self._run.ticks_made += 1
-            skip = tick_skip(bot.scrum_read_rate_min, bot.scrum_target_mode)
+            skip = read_tick_skip(bot.scrum_read_timeframe, bot.scrum_target_mode)
             counter = self._counters.get(bot.bot_id)
             if counter is not None:
                 counter += 1
@@ -1269,6 +1311,7 @@ __all__ = [
     "STOPPED_STATE",
     "BotStatsSnapshot",
     "paper_tape_context",
+    "paper_zone_read",
     "NO_UNIT_RULE_FORMAT",
     "RUN_STATES",
     "RUN_THREAD_NAME",
@@ -1300,7 +1343,7 @@ __all__ = [
     "start",
     "stop",
     "taker_fee_pct",
+    "read_tick_skip",
     "tick",
-    "tick_skip",
     "wall_clock_ms",
 ]

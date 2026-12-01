@@ -9,12 +9,12 @@ how far that pair has drifted from the same asset priced in dollars.
 
 Eleven things leave this surface. ``position_path`` names which of its
 five paths one Position Value reading takes, and ``two_reads`` answers
-whether the row's Balance figure and its Ammo figure rest on two
-different counts. ``price_pool`` finds the shared price
+whether the exchange's last count differs from the holdings both
+priced cells read. ``price_pool`` finds the shared price
 cache. ``fresh_price`` picks the price the cells are drawn from and
 says how old it is. ``ammo_units_note`` writes the tooltip sentence
-naming which unit count ``target_bands.ammo_units`` picked for the Ammo
-cell, ``ammo_tip`` joins it to the cell's lead and one clause, and
+naming the holdings the Ammo cell measures and the exchange's count, ``ammo_tip``
+joins it to the cell's lead and one clause, and
 ``balance_units_note`` writes the Position Value tooltip's
 clause naming the exchange's own count beside the bot's.
 ``priced_position`` is the one
@@ -34,10 +34,10 @@ from __future__ import annotations
 
 import logging
 import math
-import time
 from typing import Any, Optional
 
 from .. import design_system as ds
+from ...core.price_age import past_age_limit, price_age_limit_s
 from ...trading.target_bands import (
     MANUAL_FIRE_REFUSE_PCT,
     TERRITORY_AT_TARGET,
@@ -67,7 +67,6 @@ AMMO_SCRUM_COLOR = ds.SUCCESS
 AMMO_FOLD_COLOR = ds.ERROR
 AMMO_NEUTRAL_COLOR = ds.TEXT_MED
 
-PRICE_STALE_AFTER_S = 20.0
 MANUAL_FIRE_DUST_PCT = MANUAL_FIRE_REFUSE_PCT
 
 MAGNITUDE_FORMAT = "${magnitude:,.4f}"
@@ -95,16 +94,17 @@ TERRITORY_TIPS = {
 EMPTY_POSITION_TIP = "No position; Ammo is the full target."
 PENDING_PRICE_TIP = "Price pending; Ammo updates next tick."
 MANUAL_FIRE_NOOP_CLAUSE = "Manual Fire no-ops."
-TWO_READS_CLAUSE = "Position Value reads holdings."
+TWO_READS_CLAUSE = "The exchange count differs."
 NO_AMMO_CLAUSE = ""
 STALE_TIP_FORMAT = "STALE: last value ${stats_pv:,.4f}; do not fire."
 AGED_PRICE_TIP_FORMAT = "PRICE {price_age_s:,.0f}s OLD; delta may differ."
+OFF_EXCHANGE_AMMO_TIP = "NO EXCHANGE PRICE; Position Value is blank."
 
 VENUE_UNITS_NOTE_FORMAT = (
-    "Measured on exchange {units:.6f}; holdings {holdings:.6f}, lot book {lots}."
+    "Measured on holdings {holdings:.6f}; exchange {units:.6f}, lot book {lots}."
 )
 ATTRIBUTED_UNITS_NOTE_FORMAT = (
-    "NO EXCHANGE COUNT; holdings {holdings:.6f}, lot book {lots}."
+    "Measured on holdings {holdings:.6f}; NO EXCHANGE COUNT, lot book {lots}."
 )
 LOT_UNITS_FORMAT = "{lots:.6f}"
 NO_LOT_UNITS_TEXT = "unread"
@@ -113,6 +113,9 @@ NO_LOT_UNITS_TEXT = "unread"
 VENUE_HELD_MARKER = "(held)"
 VENUE_HELD_CLAUSE = "Exchange read refused."
 NO_VENUE_REFUSAL = ""
+
+#: Drawn beside a Target-denom figure whose rate reading has ``CurrencyRates.held`` set.
+RATE_HELD_MARKER = "(held)"
 
 AMMO_FIELDS = (
     "text",
@@ -147,7 +150,7 @@ OFF_EXCHANGE_POSITION_TIP = (
     "reading, which is not a current value."
 )
 AGED_POSITION_TIP_FORMAT = (
-    "Exchange price is {price_age_s:,.0f}s old, past the {stale_after_s:,.0f}s "
+    "Exchange price is {price_age_s:,.0f}s old, past the {stale_after_s:g}s "
     "limit. Blank rather than a figure priced off it."
 )
 PRICED_POSITION_TIP_FORMAT = (
@@ -155,7 +158,7 @@ PRICED_POSITION_TIP_FORMAT = (
     "{price_age_s:,.0f}s ago."
 )
 BALANCE_VENUE_AGREES_NOTE_FORMAT = " The exchange agrees at {units:.6f} units."
-BALANCE_VENUE_DIFFERS_NOTE_FORMAT = " TWO READS: Ammo uses the exchange's {units:.6f}."
+BALANCE_VENUE_DIFFERS_NOTE_FORMAT = " TWO READS: the exchange counts {units:.6f}."
 BALANCE_NO_VENUE_NOTE = ""
 
 POSITION_PATH_PRICED = "priced"
@@ -243,8 +246,6 @@ POOL_LOOKUP_FAILED_LOG = "Ammo: pool price lookup failed for %s/%s"
 
 MISSING_PRICE_AGE_S: Optional[float] = None
 MISSING_LAST = 0
-MISSING_FETCH_TIME = 0
-YOUNGEST_AGE_S = 0.0
 
 AMMO_CELL = "ammo"
 TARGET_BTC_CELL = "target_btc"
@@ -295,6 +296,7 @@ AMMO_TERRITORY = "ammo.territory"
 AMMO_NOOP = "ammo.noop"
 AMMO_TWO_READS = "ammo.two_reads"
 AMMO_AGED = "ammo.aged"
+AMMO_OFF_EXCHANGE = "ammo.off_exchange"
 AMMO_VENUE_HELD = "ammo.venue_held"
 AMMO_RETURN = "ammo.return"
 DENOM_START = "denom.start"
@@ -332,11 +334,8 @@ def _lot_units_text(lot_units: Any) -> str:
 def ammo_units_note(
     units: float, holdings: float, from_venue: bool, lot_units: Any = None
 ) -> str:
-    """The tooltip sentence naming which unit count the Ammo cell measured.
-
-    ``holdings`` and the ``lot_units`` total stand beside it, so the exchange
-    count, the holdings figure and the lot book read in one sentence.
-    """
+    """The tooltip sentence naming ``holdings``, which the Ammo cell measures, beside
+    the exchange's ``units`` and the ``lot_units`` total."""
     lots = _lot_units_text(lot_units)
     if from_venue:
         return VENUE_UNITS_NOTE_FORMAT.format(units=units, holdings=holdings, lots=lots)
@@ -421,7 +420,7 @@ def position_path(
         return POSITION_PATH_NO_PRICE
     if price_age_s is None:
         return POSITION_PATH_OFF_EXCHANGE
-    if price_age_s > PRICE_STALE_AFTER_S:
+    if past_age_limit(price_age_s):
         return POSITION_PATH_AGED
     return POSITION_PATH_PRICED
 
@@ -496,18 +495,15 @@ def units_text(units: float) -> str:
     )
 
 
-def held_figure_text(text: str, source: str) -> str:
-    """``text`` with ``HELD_SOURCE_SUFFIX`` on it when ``source`` ends in it.
+def held_figure_text(text: str, held: bool) -> str:
+    """``text`` with ``RATE_HELD_MARKER`` on it while ``held`` is True.
 
-    ``target_denom_cell`` and ``_compose_table_target_denom_cell`` both call
-    it, so a carried rate figure wears the mark the rate strip's own source
-    label wears.
+    ``target_denom_cell`` and ``_compose_table_target_denom_cell`` both pass
+    ``CurrencyRates.held`` here.
     """
-    from src.exchange.currency_rate_monitor import HELD_SOURCE_SUFFIX
-
-    if not text or not str(source or "").endswith(HELD_SOURCE_SUFFIX):
+    if not text or not held:
         return text
-    return text + HELD_SOURCE_SUFFIX
+    return MARKED_FIGURE_FORMAT.format(text=text, marker=RATE_HELD_MARKER)
 
 
 def divergence_colour(delta: float) -> tuple[str, str]:
@@ -578,14 +574,9 @@ class TableCellsModel:
             entry = pool.get_ticker(exchange_id, symbol) if pool else None
             if entry is not None:
                 last = float(getattr(entry, "last", MISSING_LAST) or MISSING_LAST)
-                fetched = float(
-                    getattr(entry, "fetch_time", MISSING_FETCH_TIME)
-                    or MISSING_FETCH_TIME
-                )
-                if last > 0 and fetched > 0:
-                    age = max(YOUNGEST_AGE_S, time.time() - fetched)
+                if last > 0 and entry.has_data:
                     self.calls.append([PRICE_HIT, last])
-                    return self._priced(last, age)
+                    return self._priced(last, entry.age_seconds)
             self.calls.append([PRICE_MISS])
         except Exception:
             logger.debug(
@@ -631,7 +622,7 @@ class TableCellsModel:
                     "text": POSITION_BLANK_TEXT,
                     "color": NO_CELL_COLOR,
                     "tip": AGED_POSITION_TIP_FORMAT.format(
-                        price_age_s=price_age_s, stale_after_s=PRICE_STALE_AFTER_S
+                        price_age_s=price_age_s, stale_after_s=price_age_limit_s()
                     ),
                     "position_val": NO_POSITION_VALUE,
                     "priced": False,
@@ -687,35 +678,34 @@ class TableCellsModel:
         venue_refusal: Any = None,
         lot_units: Any = None,
     ) -> dict:
-        """The Ammo cell: distance from target, and the signal it carries.
+        """The Ammo cell: Current Position Value less the target, and its signal.
 
-        ``ammo_units`` picks the count the distance is measured from,
-        preferring ``venue_units`` over the attributed ``holdings``, and
-        the tooltip names which one it used. Recomputes the position from
-        that count and the price whenever both are present. Falls back to
-        the last known value and marks it stale when they are not.
-        ``venue_refusal`` is the bot's ``venue_units_refusal``: while it
-        carries a reason, the figure keeps the last venue reading and wears
+        The distance is priced from ``holdings``, the units
+        ``position_value_cell`` prices, so the two cells hold one count. The
+        tooltip names ``venue_units`` beside it, and ``two_reads`` reports
+        where they differ. Falls back to ``stats_pv`` marked stale when no
+        price is present. ``venue_refusal`` is the bot's
+        ``venue_units_refusal``: while it carries a reason the figure wears
         ``VENUE_HELD_MARKER``.
         """
         self.calls.append([AMMO_START, stats_pv, holdings, cur_price, qrate])
-        units, from_venue = ammo_units(holdings, venue_units)
-        self.calls.append([AMMO_UNITS, units, from_venue])
-        note = ammo_units_note(units, holdings, from_venue, lot_units)
-        fresh_ok = units > 0 and cur_price > 0
-        fresh_pv = priced_position(units, cur_price, qrate) if fresh_ok else 0.0
+        venue, from_venue = ammo_units(holdings, venue_units)
+        self.calls.append([AMMO_UNITS, holdings, from_venue])
+        note = ammo_units_note(venue, holdings, from_venue, lot_units)
+        fresh_ok = holdings > 0 and cur_price > 0
+        fresh_pv = priced_position(holdings, cur_price, qrate) if fresh_ok else 0.0
         if fresh_ok:
             position_val, stale = fresh_pv, False
             self.calls.append([AMMO_FRESH, position_val])
         else:
             position_val, stale = stats_pv, stats_pv > 0
             self.calls.append([AMMO_CACHED, position_val, stale])
-        if position_val <= 0 and units <= 0:
+        if position_val <= 0 and holdings <= 0:
             return self._empty_cell(position_val, target_val, note)
-        if position_val <= 0 and units > 0:
-            return self._pending_cell(position_val, units, note)
+        if position_val <= 0 and holdings > 0:
+            return self._pending_cell(position_val, holdings, note)
         from_two_reads = two_reads(
-            holdings, units, from_venue, cur_price, qrate, price_age_s
+            holdings, venue, from_venue, cur_price, qrate, price_age_s
         )
         return self._signal_cell(
             stats_pv,
@@ -797,11 +787,16 @@ class TableCellsModel:
             color = AMMO_NEUTRAL_COLOR
             text = MARKED_FIGURE_FORMAT.format(text=text, marker=STALE_MARKER)
             tip = STALE_TIP_FORMAT.format(stats_pv=stats_pv)
-        elif price_age_s is not None and price_age_s > PRICE_STALE_AFTER_S:
+        elif price_age_s is not None and past_age_limit(price_age_s):
             color = AMMO_NEUTRAL_COLOR
             text = MARKED_FIGURE_FORMAT.format(text=text, marker=STALE_MARKER)
             tip = AGED_PRICE_TIP_FORMAT.format(price_age_s=price_age_s)
             self.calls.append([AMMO_AGED, price_age_s])
+        elif price_age_s is None:
+            color = AMMO_NEUTRAL_COLOR
+            text = MARKED_FIGURE_FORMAT.format(text=text, marker=STALE_MARKER)
+            tip = OFF_EXCHANGE_AMMO_TIP
+            self.calls.append([AMMO_OFF_EXCHANGE])
         held_note = venue_held_note(venue_refusal)
         if held_note:
             text = venue_held_figure(text, venue_refusal)
@@ -902,7 +897,7 @@ class TableCellsModel:
         figure = DENOM_TEXT_FORMAT.format(
             units_text=units_text(units), sign=sign, delta=delta
         )
-        drawn = held_figure_text(figure, rates.source)
+        drawn = held_figure_text(figure, rates.held)
         if drawn != figure:
             self.calls.append([DENOM_HELD, rates.source])
         return self._denom_finish(DENOM_PATH_PRICED, color, drawn, units, delta)
@@ -994,7 +989,7 @@ def build_view_model(
         "territory_tips": dict(TERRITORY_TIPS),
         "price": model.price,
         "price_age_s": model.price_age_s,
-        "price_stale_after_s": PRICE_STALE_AFTER_S,
+        "price_stale_after_s": price_age_limit_s(),
         "manual_fire_dust_pct": MANUAL_FIRE_DUST_PCT,
         "stale_marker": STALE_MARKER,
         "pool_found": model.pool_found,

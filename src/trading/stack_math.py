@@ -28,7 +28,10 @@ STACK_SIZE_KEY = "size"
 STACK_ORDER_ID_KEY = "order_id"
 STACK_STATUS_KEY = "status"
 STACK_STATUS_PENDING = "pending"
-#: What ``_open_stack_from_scrum`` answers when ``order_refusal`` stopped it with no rung.
+#: The units of a rung's venue order booked so far, and the venue fee booked with them.
+STACK_FILLED_KEY = "filled_amount"
+STACK_FILLED_FEE_KEY = "filled_fee"
+#: What ``_open_fold_stack`` answers when ``order_refusal`` stopped it with no rung.
 LADDER_STOPPED = -1
 # The buy price a rung's units must clear by the opposing trade distance.
 STACK_FLOOR_REF_KEY = "floor_ref_price"
@@ -394,6 +397,75 @@ def rung_floor_ref(record: dict) -> float:
     """`record`'s `STACK_FLOOR_REF_KEY` as a positive float, 0.0 where it holds none."""
     held = _record_float(record.get(STACK_FLOOR_REF_KEY))
     return held if held is not None and held > 0.0 else 0.0
+
+
+def rung_open_units(record: dict) -> float:
+    """A pending `record`'s `STACK_SIZE_KEY` less its `STACK_FILLED_KEY`, and 0.0 for any other rung."""
+    if not rung_is_pending(record):
+        return 0.0
+    size = _record_float(record.get(STACK_SIZE_KEY)) or 0.0
+    filled = _record_float(record.get(STACK_FILLED_KEY)) or 0.0
+    return max(0.0, size - max(0.0, filled))
+
+
+JOINED_ORDERS_KEY = "joined_orders"
+"""The open orders added at a Stack Tranche's price, each holding units of cycle profit it grew by."""
+
+
+def joined_orders(record: dict) -> list[dict]:
+    """`record`'s `JOINED_ORDERS_KEY` entries that are dicts, empty where it holds none."""
+    held = record.get(JOINED_ORDERS_KEY)
+    return (
+        [one for one in held if isinstance(one, dict)] if isinstance(held, list) else []
+    )
+
+
+def order_records(record: dict) -> list[dict]:
+    """`record` followed by its `joined_orders`."""
+    return [record, *joined_orders(record)]
+
+
+def holds_live_order(record: dict) -> bool:
+    """True where one of `order_records` of `record` reads pending and holds a `STACK_ORDER_ID_KEY`."""
+    return any(
+        rung_is_pending(one) and bool(one.get(STACK_ORDER_ID_KEY))
+        for one in order_records(record)
+    )
+
+
+def joined_units(record: dict) -> float:
+    """The readable `STACK_SIZE_KEY` of each of `record`'s `joined_orders`, summed."""
+    return math.fsum(
+        _record_float(one.get(STACK_SIZE_KEY)) or 0.0 for one in joined_orders(record)
+    )
+
+
+SAME_PRICE_REL = 1e-9
+"""The share of a sale's price within which ``sale_rung_spend`` reads a rung's price as reached."""
+
+
+def sale_rung_spend(
+    rungs: Sequence[dict], units: float, price: float
+) -> list[tuple[dict, float]]:
+    """Each order-free pending rung priced at or under ``price``, lowest first, with the ``units`` a sale spends of it."""
+    reach = float(price) * (1.0 + SAME_PRICE_REL)
+    reached = sorted(
+        (
+            rung
+            for rung in rungs
+            if isinstance(rung, dict)
+            and _rung_is_order_free(rung)
+            and 0.0 < (_record_float(rung.get(STACK_PRICE_KEY)) or 0.0) <= reach
+        ),
+        key=lambda rung: _record_float(rung.get(STACK_PRICE_KEY)) or 0.0,
+    )
+    left = max(0.0, _record_float(units) or 0.0)
+    spend: list[tuple[dict, float]] = []
+    for rung in reached:
+        take = min(rung_open_units(rung), left)
+        spend.append((rung, take))
+        left -= take
+    return spend
 
 
 RUNG_NO_SIZE = "no size"

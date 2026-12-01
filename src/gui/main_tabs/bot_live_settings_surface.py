@@ -60,6 +60,8 @@ STATE_BACKGROUND_ALPHA = 34
 HOLD_FORMAT = "HELD: {reason}."
 HOLD_STYLE = f"color: {ds.ERROR}; font-size: 12px; font-weight: bold;"
 NO_HOLD = ""
+#: What ``hold_lines`` puts between the order hold and the first-buy hold.
+HOLD_LINES_SEPARATOR = " "
 
 STATE_RUNNING = "running"
 STATE_IDLE = "idle"
@@ -274,6 +276,7 @@ AGE_DAYS_FORMAT = "{days:.1f}d"
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600
 SECONDS_PER_DAY = 86400
+MS_PER_SECOND = 1000
 
 FOLD_SORT_QUEUE_ORDER = "Queue order"
 
@@ -469,6 +472,35 @@ def hold_text(bot: Any) -> str:
 def window_state(bot: Any) -> str:
     """The state the window's badge draws: ``STATE_HELD`` while ``hold_text`` shows."""
     return STATE_HELD if hold_text(bot) else str(getattr(bot.state, "value", bot.state))
+
+
+def first_buy_text(bot: Any) -> str:
+    """``first_buy_line`` over ``bot.first_buy_hold``, empty with no first-buy hold."""
+    from .bot_status_table_surface import first_buy_line
+
+    reader = getattr(bot, "first_buy_hold", None)
+    return first_buy_line(reader() if callable(reader) else NO_HOLD)
+
+
+def hold_lines(bot: Any) -> str:
+    """``hold_text`` and ``first_buy_text`` of ``bot``, each that shows, ``HOLD_LINES_SEPARATOR`` apart."""
+    shown = (hold_text(bot), first_buy_text(bot))
+    return HOLD_LINES_SEPARATOR.join(part for part in shown if part)
+
+
+def hold_reading(bot: Any) -> tuple:
+    """The ``window_state`` and ``hold_lines`` a redraw of the badge and the hold line draws."""
+    return window_state(bot), hold_lines(bot)
+
+
+def hold_reread_ms(bot: Any) -> int:
+    """One ``tick_interval`` of ``bot`` in milliseconds, 0 for a bot that names none."""
+    seconds = getattr(bot, "tick_interval", None)
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        return 0
+    if not 0 < seconds < float("inf"):
+        return 0
+    return int(seconds * MS_PER_SECOND)
 
 
 def tabs_for_mode(mode: Any) -> list:
@@ -1071,7 +1103,7 @@ def build_view_model(model: BotLiveSettingsModel) -> dict:
         "header_style": model.header_style,
         "header_style_format": HEADER_STYLE_FORMAT,
         "header_color": HEADER_COLOR,
-        "hold_label": hold_text(model.bot),
+        "hold_label": hold_lines(model.bot),
         "hold_style": HOLD_STYLE,
         "state_label": state_text(window_state(model.bot)),
         "state_label_format": STATE_LABEL_FORMAT,

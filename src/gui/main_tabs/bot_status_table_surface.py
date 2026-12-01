@@ -37,6 +37,7 @@ from typing import Any, Dict, Optional
 
 from ...core.asset_logos import LogoCache, image_extension
 from ...core.privacy_mask_registry import get_privacy_mask_registry, mask_or
+from ...core.price_age import past_age_limit
 from ...core.safe_url import NO_ADDRESS_REASON, openable_url
 from ...exchange.crypto_assets import AssetManager
 from ...exchange.exchange_chart_urls import chart_url
@@ -54,7 +55,6 @@ from .table_cells_surface import (
     NO_TARGET_TEXT,
     POSITION_BLANK_TEXT,
     POSITION_PATHS,
-    PRICE_STALE_AFTER_S,
     TableCellsModel,
     magnitude,
     priced_position,
@@ -135,6 +135,19 @@ TARGET_COLUMN = 4
 TARGET_BTC_COLUMN = 5
 TARGET_ETH_COLUMN = 6
 AMMO_COLUMN = 7
+#: The columns whose figures ``fitted_font_px`` shrinks to fit their cells.
+FIT_COLUMNS = (
+    POSITION_VALUE_COLUMN,
+    TRADES_COLUMN,
+    TARGET_COLUMN,
+    TARGET_BTC_COLUMN,
+    TARGET_ETH_COLUMN,
+    AMMO_COLUMN,
+)
+#: The smallest pixel size ``fitted_font_px`` gives a figure; each digit and mark reads apart at 4.5:1 there.
+CELL_MIN_FONT_PX = 9
+#: The pixels a fitted figure keeps clear of each cell edge; two or fewer reads as cramped.
+CELL_TEXT_PAD_PX = 3
 
 #: The cell field a click on each column opens. A column absent from it opens
 #: nothing, and both surfaces read this one map rather than naming a column.
@@ -197,6 +210,9 @@ HELD_LINE_FORMAT = "HELD: {reason}."
 HELD_TIP_FORMAT = HELD_LINE_FORMAT + "\n{tooltip}"
 #: What ``shown_state`` answers for a bot whose ``HOLD_REASON_KEY`` names a hold.
 STATE_HELD = "held"
+#: The ``BotContainer.get_status`` key naming why a bot's first buy waits.
+FIRST_BUY_HOLD_KEY = "first_buy_hold"
+FIRST_BUY_LINE_FORMAT = "FIRST BUY WAITS: {words}."
 
 SKIP_LOG_FORMAT = (
     "BotStatusTable.update_bots received non-scrumming "
@@ -386,7 +402,8 @@ FIRE_GLOWS = {
 }
 
 FIRE_TIP_SCRUM_SOLID = (
-    "Armed: every scrum gate is clear. Pressing sells back to target at market."
+    "Trade Now: the venue answered this bot's order to sell back to target on "
+    "its newest read."
 )
 FIRE_TIP_SCRUM_OUTLINE = (
     "Auto-scrum is held. Pressing sells back to target at market anyway."
@@ -395,7 +412,8 @@ FIRE_TIP_FOLD_CEILING = (
     "Fold stopped at the position ceiling. Pressing still rebalances past it."
 )
 FIRE_TIP_FOLD_SOLID = (
-    "Armed: every fold gate is clear. Pressing buys back to target at market."
+    "Trade Now: the venue answered this bot's order to buy back to target on "
+    "its newest read."
 )
 FIRE_TIP_FOLD_OUTLINE = (
     "Auto-fold is held. Pressing buys back to target at market anyway."
@@ -427,7 +445,7 @@ BLOCKERS_SEPARATOR = ", "
 #: How many gate labels the held-by line names before it counts the rest.
 BLOCKERS_SHOWN = 3
 BLOCKERS_MORE_FORMAT = " +{count}"
-#: The label a blocker no gate prefix names reads as.
+#: The label a blocker with no text reads as.
 OTHER_BLOCKER_LABEL = "other"
 NO_BLOCKERS_TEXT = ""
 
@@ -651,6 +669,16 @@ def target_text(target_val: float) -> str:
     return magnitude(target_val) if target_val > 0 else NO_TARGET_TEXT
 
 
+def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    """The largest size from ``start_px`` down to ``CELL_MIN_FONT_PX`` whose ``width_at`` fits ``room_px``, else ``CELL_MIN_FONT_PX``."""
+    if start_px <= CELL_MIN_FONT_PX:
+        return start_px
+    for size in range(start_px, CELL_MIN_FONT_PX, -1):
+        if width_at(size) <= room_px:
+            return size
+    return CELL_MIN_FONT_PX
+
+
 def state_color(state: Any) -> str:
     """The colour the Symbol cell is drawn in for one bot state."""
     return STATE_COLORS.get(state, DEFAULT_STATE_COLOR)
@@ -681,6 +709,23 @@ def held_tooltip(tooltip: Any, status: Any) -> str:
     if not tooltip:
         return HELD_LINE_FORMAT.format(reason=hold)
     return HELD_TIP_FORMAT.format(reason=hold, tooltip=tooltip)
+
+
+def first_buy_hold_of(status: Any) -> str:
+    """Why a bot's first buy waits, read off ``BotContainer.get_status``."""
+    return str(status.get(FIRST_BUY_HOLD_KEY) or EMPTY_TEXT)
+
+
+def first_buy_line(words: Any) -> str:
+    """``FIRST_BUY_LINE_FORMAT`` over ``words``, empty while no first-buy hold stands."""
+    return FIRST_BUY_LINE_FORMAT.format(words=words) if words else EMPTY_TEXT
+
+
+def symbol_tooltip(tooltip: Any, status: Any) -> str:
+    """``held_tooltip`` of ``tooltip``, then ``first_buy_line`` of ``first_buy_hold_of`` on its own line."""
+    held = held_tooltip(tooltip, status)
+    line = first_buy_line(first_buy_hold_of(status))
+    return held + TOOLTIP_LINE_GAP + line if line else held
 
 
 def base_asset_of(symbol: Any) -> str:
@@ -904,14 +949,15 @@ def fold_taper_of(status: Any) -> float:
 def blockers_text(blockers: list) -> str:
     """The line naming, by gate label, the gates that hold automatic fire back.
 
-    ``gate_for_blocker`` names each refusal phrase; the first ``BLOCKERS_SHOWN``
-    labels print and ``BLOCKERS_MORE_FORMAT`` counts the rest.
+    ``gate_for_blocker`` names each refusal phrase, and ``bare_gate_name`` one no gate
+    names, such as ``PRICE_BLOCKER``; the first ``BLOCKERS_SHOWN`` labels print and
+    ``BLOCKERS_MORE_FORMAT`` counts the rest.
     """
-    from ...trading.gate_vocabulary import gate_for_blocker
+    from ...trading.gate_vocabulary import bare_gate_name, gate_for_blocker
 
     labels: list = []
     for one in blockers or []:
-        named = gate_for_blocker(one) or OTHER_BLOCKER_LABEL
+        named = gate_for_blocker(one) or bare_gate_name(one) or OTHER_BLOCKER_LABEL
         if named not in labels:
             labels.append(named)
     if not labels:
@@ -996,11 +1042,14 @@ def venue_refusal_of(status: Any) -> Any:
 
 
 def measured_units_of(status: Any) -> float:
-    """The ``ammo_units`` count over ``holdings_of`` and ``venue_units_of``.
+    """``holdings_of``, the count Current Position Value prices; ``ammo_reading``
+    and ``ammo_sort_value`` measure the Ammo figure from it."""
+    return holdings_of(status)
 
-    ``ammo_reading``, ``ammo_sort_value`` and ``BotStatusTableModel._ammo_cell``
-    all measure this one count.
-    """
+
+def venue_reading_of(status: Any) -> float:
+    """The ``ammo_units`` pick over ``holdings_of`` and ``venue_units_of``, the
+    exchange's last count that ``manual_fire_dispute`` compares with holdings."""
     return ammo_units(holdings_of(status), venue_units_of(status))[0]
 
 
@@ -1044,7 +1093,7 @@ def manual_fire_dispute(
     if not reading.get("two_reads", False):
         return None
     bot_units = holdings_of(status)
-    venue_units = measured_units_of(status)
+    venue_units = venue_reading_of(status)
     bot_usd = priced_position(bot_units, price, quote_rate)
     venue_usd = priced_position(venue_units, price, quote_rate)
     gap = abs(venue_usd - bot_usd)
@@ -1061,20 +1110,33 @@ def manual_fire_dispute(
     }
 
 
+#: The Fire tooltip for a press that sells and would send nothing, naming the bot's own refusal.
+FIRE_TIP_MANUAL_SALE_FORMAT = MANUAL_FIRE_HEADLINE + ": {refusal}."
+
+
+def manual_sale_refusal_of(status: Any) -> str:
+    """The ``MANUAL_SALE_REFUSAL_FIELD`` text a bot's ``status`` carries, empty where it carries none."""
+    from ...trading.container.config import MANUAL_SALE_REFUSAL_FIELD
+
+    reading = status if isinstance(status, dict) else {}
+    return str(reading.get(MANUAL_SALE_REFUSAL_FIELD, "") or "")
+
+
 def manual_fire_verdict(
     ammo: Any,
     target_balance: float,
     hold: str,
     dispute: Optional[Dict[str, float]] = None,
+    sale_refusal: str = "",
 ) -> str:
-    """What a Fire press would do, read from ``hold``, ``dispute`` and the Ammo cell.
+    """What a Fire press would do, read from ``hold``, ``dispute``, ``sale_refusal`` and the Ammo cell.
 
-    ``MANUAL_FIRE_REFUSES`` while ``hold`` names a hold, on a ``dispute``, or
-    on ``manual_fire_noop`` outside ``at_target_dust_band``,
+    ``MANUAL_FIRE_REFUSES`` while ``hold`` names a hold, on a ``dispute`` or a
+    ``sale_refusal``, or on ``manual_fire_noop`` outside ``at_target_dust_band``,
     ``MANUAL_FIRE_PARKED`` inside both bands, ``MANUAL_FIRE_ACTS`` otherwise,
     and the Qt table and this model read this one answer.
     """
-    if hold or dispute is not None:
+    if hold or dispute is not None or sale_refusal:
         return MANUAL_FIRE_REFUSES
     reading = ammo if isinstance(ammo, dict) else {}
     if not reading.get("manual_fire_noop", False):
@@ -1086,16 +1148,22 @@ def manual_fire_verdict(
 
 
 def manual_fire_noop_tooltip(
-    ammo: Any, target_balance: float, dispute: Optional[Dict[str, float]] = None
+    ammo: Any,
+    target_balance: float,
+    dispute: Optional[Dict[str, float]] = None,
+    sale_refusal: str = "",
 ) -> str:
     """The Fire tooltip for a press ``manual_fire_verdict`` calls refused.
 
-    A ``dispute`` names both counts, both dollar figures and the gap, and
+    A ``dispute`` names both counts, both dollar figures and the gap, a
+    ``sale_refusal`` takes ``FIRE_TIP_MANUAL_SALE_FORMAT``, and
     ``FIRE_TIP_MANUAL_NOOP_FORMAT`` names the distance,
     ``manual_fire_dust_band`` and ``at_target_dust_band``.
     """
     if dispute is not None:
         return FIRE_TIP_MANUAL_DISPUTED_FORMAT.format(**dispute)
+    if sale_refusal:
+        return FIRE_TIP_MANUAL_SALE_FORMAT.format(refusal=sale_refusal)
     reading = ammo if isinstance(ammo, dict) else {}
     return FIRE_TIP_MANUAL_NOOP_FORMAT.format(
         magnitude=abs(float(reading.get("delta", NO_DELTA) or NO_DELTA)),
@@ -1110,15 +1178,110 @@ def refused_fire(
     hold: str,
     dispute: Optional[Dict[str, float]],
     risk: list,
+    sale_refusal: str = "",
 ) -> tuple:
     """``FIRE_PATH_HELD`` and no line while ``hold`` names a hold, else
     ``FIRE_PATH_MANUAL_NOOP`` and its tooltip."""
     if hold:
         return FIRE_PATH_HELD, EMPTY_TEXT
-    return (
-        FIRE_PATH_MANUAL_NOOP,
-        fitted(manual_fire_noop_tooltip(ammo, target_balance, dispute), *risk),
+    tip = manual_fire_noop_tooltip(ammo, target_balance, dispute, sale_refusal)
+    return FIRE_PATH_MANUAL_NOOP, fitted(tip, *risk)
+
+
+#: The bot status ``state`` of a bot the header's ZONE counts read.
+RUNNING_STATE = "running"
+#: Each solid Fire path's tooltip, and what a press on it does when ``manual_fire_verdict`` acts.
+TRADE_NOW_TIPS = {
+    FIRE_PATH_SCRUM_SOLID: (
+        FIRE_TIP_SCRUM_SOLID,
+        "Pressing sells back to target at market.",
+    ),
+    FIRE_PATH_FOLD_SOLID: (
+        FIRE_TIP_FOLD_SOLID,
+        "Pressing buys back to target at market.",
+    ),
+}
+
+
+def trade_now_path(status: Any) -> str:
+    """The solid Fire path of the side a running bot's ``zone_phase.count_fields`` counts in Trade Now, else ""."""
+    from ...trading.vote_boost import FOLD_SIDE, SCRUM_SIDE, ZONE_TRADE_NOW
+    from ...trading.zone_phase import ZONE_COUNT_KEY
+
+    counted = status.get(ZONE_COUNT_KEY)
+    if status.get("state") != RUNNING_STATE or not isinstance(counted, dict):
+        return EMPTY_TEXT
+    if counted.get("count") != ZONE_TRADE_NOW:
+        return EMPTY_TEXT
+    solid = {SCRUM_SIDE: FIRE_PATH_SCRUM_SOLID, FOLD_SIDE: FIRE_PATH_FOLD_SOLID}
+    return solid.get(str(counted.get("side") or EMPTY_TEXT), EMPTY_TEXT)
+
+
+def phase_fire(scrum_phase: Any, risk: list) -> tuple:
+    """The Fire path and tooltip by ``scrum_phase`` for a press that does nothing."""
+    if scrum_phase == "fire":
+        return FIRE_PATH_PHASE_FIRE, fitted(FIRE_TIP_PHASE_FIRE, *risk)
+    if scrum_phase == "track":
+        return FIRE_PATH_PHASE_TRACK, FIRE_TIP_PHASE_TRACK
+    return FIRE_PATH_PHASE_SEARCH, FIRE_TIP_PHASE_SEARCH
+
+
+def armed_fire(
+    status: Any,
+    ammo: Any,
+    target_val: float,
+    dispute: Optional[Dict[str, float]] = None,
+) -> tuple:
+    """The path and tooltip of an enabled Fire button, solid only on ``trade_now_path``, for both build variants."""
+    ceiling_enabled = status.get("position_ceiling_enabled", False)
+    ceiling_ratio = status.get("ceiling_ratio")
+    fold_blocked = (
+        ceiling_enabled
+        and ceiling_ratio is not None
+        and ceiling_ratio >= CEILING_HARD_STOP_RATIO
     )
+    risk = risk_lines(
+        ceiling_enabled,
+        ceiling_ratio,
+        fold_taper_of(status),
+        fold_blocked,
+        status.get("detonation_enabled", False),
+        status.get("detonation_timeframe", DEFAULT_DETONATION_TIMEFRAME),
+        status.get("detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE),
+    )
+    hold = hold_of(status)
+    sale_refusal = manual_sale_refusal_of(status)
+    verdict = manual_fire_verdict(ammo, target_val, hold, dispute, sale_refusal)
+    scrum_phase = status.get("scrum_target_mode")
+    solid = trade_now_path(status)
+    if solid:
+        said, press = TRADE_NOW_TIPS[solid]
+        if verdict == MANUAL_FIRE_REFUSES:
+            press = refused_fire(ammo, target_val, hold, dispute, [], sale_refusal)[1]
+        elif verdict != MANUAL_FIRE_ACTS:
+            press = phase_fire(scrum_phase, [])[1]
+        details = [" " + press] if press else []
+        return solid, fitted(said, *details, *risk)
+    if verdict == MANUAL_FIRE_REFUSES:
+        return refused_fire(ammo, target_val, hold, dispute, risk, sale_refusal)
+    acts = verdict == MANUAL_FIRE_ACTS
+    auto_fire = status.get("auto_fire", {}) or {}
+    armed_action = status.get("armed_action")
+    if armed_action == "scrum" and acts:
+        blockers = list(auto_fire.get("scrum_blockers", []) or [])
+        return (
+            FIRE_PATH_SCRUM_OUTLINE,
+            fitted(FIRE_TIP_SCRUM_OUTLINE, blockers_text(blockers), *risk),
+        )
+    if armed_action == "fold" and acts:
+        if fold_blocked:
+            return FIRE_PATH_FOLD_CEILING, fitted(FIRE_TIP_FOLD_CEILING, *risk)
+        blockers = list(auto_fire.get("fold_blockers", []) or [])
+        return (
+            FIRE_PATH_FOLD_OUTLINE,
+            fitted(FIRE_TIP_FOLD_OUTLINE, blockers_text(blockers), *risk),
+        )
+    return phase_fire(scrum_phase, risk)
 
 
 class SortLookups:
@@ -1160,7 +1323,7 @@ def position_sort_value(status: Any, lookups: SortLookups):
     """The figure the Position Value cell draws, or None where it is blank.
 
     The cell blanks on no holdings, on no price, on a price ``lookups``
-    did not age, and on an age past ``PRICE_STALE_AFTER_S``.
+    did not age, and on an age ``past_age_limit`` refuses.
     """
     holdings = holdings_of(status)
     if holdings <= NO_HOLDINGS:
@@ -1168,7 +1331,7 @@ def position_sort_value(status: Any, lookups: SortLookups):
     price, age_s = lookups.price(status)
     if float(price or NO_PRICE) <= NO_PRICE:
         return None
-    if age_s is None or float(age_s) > PRICE_STALE_AFTER_S:
+    if age_s is None or past_age_limit(float(age_s)):
         return None
     return priced_position(holdings, float(price), quote_rate_of(status))
 
@@ -1648,13 +1811,8 @@ class BotStatusTableModel:
         venue_refusal=None,
         lot_units=None,
     ) -> dict:
-        """The Ammo cell, computed from a fresh price wherever one exists.
-
-        ``venue_units`` reaches ``TableCellsModel.ammo_cell``, which measures
-        the distance from it rather than from ``holdings`` wherever it holds a
-        reading, and ``venue_refusal`` is what makes that cell mark the reading
-        as held.
-        """
+        """The Ammo cell ``TableCellsModel.ammo_cell`` measures from ``holdings``, the
+        count ``position_value_cell`` prices, with ``venue_units`` in its tooltip."""
         stats_pv = float(stats.get("position_value", NO_TARGET_VALUE))
         return self.cells.ammo_cell(
             stats_pv,
@@ -1683,7 +1841,7 @@ class BotStatusTableModel:
             return cell(text)
         shown = shown_state(status) or state
         found = cell(
-            text, state_color(shown), held_tooltip(mode_tooltip(mode, shown), status)
+            text, state_color(shown), symbol_tooltip(mode_tooltip(mode, shown), status)
         )
         try:
             url = chart_url(exchange_id, status.get("symbol", EMPTY_TEXT) or EMPTY_TEXT)
@@ -1745,66 +1903,8 @@ class BotStatusTableModel:
         }
 
     def _armed_fire(self, status, ammo, target_val, dispute=None) -> tuple:
-        """The path and the tooltip an enabled Fire button carries.
-
-        A press ``manual_fire_verdict`` calls refused takes ``refused_fire``,
-        and a press it calls parked skips the armed paths, which promise a
-        market order, for the phase paths, which already say the press does
-        nothing.
-        """
-        scrum_phase = status.get("scrum_target_mode")
-        armed_action = status.get("armed_action")
-        ceiling_enabled = status.get("position_ceiling_enabled", False)
-        ceiling_ratio = status.get("ceiling_ratio")
-        fold_taper = fold_taper_of(status)
-        detonation_enabled = status.get("detonation_enabled", False)
-        detonation_tf = status.get("detonation_timeframe", DEFAULT_DETONATION_TIMEFRAME)
-        detonation_bar = status.get(
-            "detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE
-        )
-        fold_blocked = (
-            ceiling_enabled
-            and ceiling_ratio is not None
-            and ceiling_ratio >= CEILING_HARD_STOP_RATIO
-        )
-        risk = risk_lines(
-            ceiling_enabled,
-            ceiling_ratio,
-            fold_taper,
-            fold_blocked,
-            detonation_enabled,
-            detonation_tf,
-            detonation_bar,
-        )
-        hold = hold_of(status)
-        verdict = manual_fire_verdict(ammo, target_val, hold, dispute)
-        if verdict == MANUAL_FIRE_REFUSES:
-            return refused_fire(ammo, target_val, hold, dispute, risk)
-        acts = verdict == MANUAL_FIRE_ACTS
-        auto_fire = status.get("auto_fire", {}) or {}
-        if armed_action == "scrum" and acts:
-            if bool(auto_fire.get("scrum_armed", False)):
-                return FIRE_PATH_SCRUM_SOLID, fitted(FIRE_TIP_SCRUM_SOLID, *risk)
-            blockers = list(auto_fire.get("scrum_blockers", []) or [])
-            return (
-                FIRE_PATH_SCRUM_OUTLINE,
-                fitted(FIRE_TIP_SCRUM_OUTLINE, blockers_text(blockers), *risk),
-            )
-        if armed_action == "fold" and acts:
-            blockers = list(auto_fire.get("fold_blockers", []) or [])
-            if fold_blocked:
-                return FIRE_PATH_FOLD_CEILING, fitted(FIRE_TIP_FOLD_CEILING, *risk)
-            if bool(auto_fire.get("fold_armed", False)):
-                return FIRE_PATH_FOLD_SOLID, fitted(FIRE_TIP_FOLD_SOLID, *risk)
-            return (
-                FIRE_PATH_FOLD_OUTLINE,
-                fitted(FIRE_TIP_FOLD_OUTLINE, blockers_text(blockers), *risk),
-            )
-        if scrum_phase == "fire":
-            return FIRE_PATH_PHASE_FIRE, fitted(FIRE_TIP_PHASE_FIRE, *risk)
-        if scrum_phase == "track":
-            return FIRE_PATH_PHASE_TRACK, FIRE_TIP_PHASE_TRACK
-        return FIRE_PATH_PHASE_SEARCH, FIRE_TIP_PHASE_SEARCH
+        """The path and the tooltip an enabled Fire button carries, from ``armed_fire``."""
+        return armed_fire(status, ammo, target_val, dispute)
 
     def _detail_button(self) -> dict:
         """The Detail button, which is the same on every row."""
@@ -2149,6 +2249,9 @@ def build_view_model(model: BotStatusTableModel) -> dict:
         "header_dot_style": HEADER_DOT_STYLE,
         "header_cell_pad_px": HEADER_CELL_PAD_PX,
         "header_cell_gap_px": HEADER_CELL_GAP_PX,
+        "fit_columns": list(FIT_COLUMNS),
+        "cell_min_font_px": CELL_MIN_FONT_PX,
+        "cell_text_pad_px": CELL_TEXT_PAD_PX,
         "mode_tip_format": MODE_TIP_FORMAT,
         "link_tip_format": LINK_TIP_FORMAT,
         "blockers_tip_format": BLOCKERS_TIP_FORMAT,

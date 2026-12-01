@@ -7,20 +7,17 @@ venue-fee records a settled fill produces on either side.
 from __future__ import annotations
 
 import asyncio
-import functools
-import inspect
 import logging
 import math
 import time
-from collections.abc import Awaitable
-from contextlib import nullcontext
 from dataclasses import dataclass
-from typing import Any, Callable, Optional, ParamSpec, TypeVar
+from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, FILL_SELL
-from ...exchange.base import OrderSide, OrderType
+from ...exchange.base import OrderSide, OrderType, order_turn
 from ...exchange.idempotency import decision_purpose, get_idempotency_layer
-from ..container.config import NO_ORDER_BACK, OrderWatch, target_growth_pct
+from ..container.config import NO_ORDER_BACK, target_growth_pct
+from ..container.order_watch import OrderWatch
 from ..otd_math import (
     ROUND_TRIP_FEES,
     DistanceSettings,
@@ -53,7 +50,6 @@ from .sizing import (
     answer_is_send,
     contracts_for_units,
     decision_tranche_events,
-    discharge_gain_usd,
     fold_tranche_records,
     fold_units,
     held_wire_usd,
@@ -68,7 +64,6 @@ from .sizing import (
     routed_share_pct,
     sale_proceeds_usd,
     scale_wire_credits,
-    scrum_units,
     shadow_exit_decision,
     sized_order,
     spend_leaving_held_usd,
@@ -78,6 +73,7 @@ from .sizing import (
     target_delta_usd,
     tranche_event_names,
     tranche_rebuy_price,
+    tranche_restore_price,
     units_at_scrum,
     units_for_contracts,
     wallet_capped_spend_usd,
@@ -91,22 +87,27 @@ REFUSAL_HOLD_MOVE_FRACTION: float = 0.001
 #: The ``_execute_buy`` paths spending the dollars their own tranche holds.
 OWN_TRANCHE_PATHS = ("fold_rebuy", "manual_tranche_fire")
 
+#: The ``_execute_buy`` paths and ``_book_manual_purchase`` labels whose filled units open a Stack ladder.
+LADDER_OPENING_BUYS = (
+    "fold_rebuy",
+    "manual_tranche_fire",
+    "zero_balance_initial_entry",
+    "hedge_replenish",
+    "calibrating_fold",
+    "MANUAL_FOLD",
+    "FOLD",
+)
+
 #: The sale bookers that queue fold tranches, named by a resting record's ``booker``
 #: or its context's ``path_booker``.
 BUY_BACK_SALE_BOOKERS = ("_book_scrum_fill", "_book_dist_fill", "_book_manual_sale")
 
 #: The buy paths held to the venue's coin count, which refuse an omitted coin and
 #: answer ``_unbooked_coin_refusal``.
-BOOK_COMPARED_PATHS = ("cartridge_fold", "zero_balance_initial_entry")
+BOOK_COMPARED_PATHS = ("zero_balance_initial_entry", "calibrating_fold")
 
 #: The booker of an order a repeated decision got back that no plan sized.
 EARLIER_ORDER_BOOKER = "_book_earlier_order"
-
-#: The ``_execute_buy`` paths whose venue calls queue past ``SYNC_QUEUE_CAP``.
-QUEUE_WAIVED_PATHS = ("fold_rebuy", "hedge_replenish")
-
-P = ParamSpec("P")
-R = TypeVar("R")
 
 
 def queues_buy_back(record: dict) -> bool:
@@ -117,24 +118,6 @@ def queues_buy_back(record: dict) -> bool:
         record.get("booker") in BUY_BACK_SALE_BOOKERS
         or context.get("path_booker") in BUY_BACK_SALE_BOOKERS
     )
-
-
-def waives_queue_cap_by_path(
-    send: Callable[P, Awaitable[R]],
-) -> Callable[P, Awaitable[R]]:
-    """Run ``send`` inside ``queue_cap_waived`` when its ``trace_context`` path is in ``QUEUE_WAIVED_PATHS``."""
-    signature = inspect.signature(send)
-
-    @functools.wraps(send)
-    async def waived(*args: P.args, **kwargs: P.kwargs) -> R:
-        from ...exchange.ccxt_connector import queue_cap_waived
-
-        trace_context = signature.bind(*args, **kwargs).arguments.get("trace_context")
-        path = (trace_context or {}).get("path")
-        with queue_cap_waived() if path in QUEUE_WAIVED_PATHS else nullcontext():
-            return await send(*args, **kwargs)
-
-    return waived
 
 
 @dataclass(frozen=True)
@@ -151,6 +134,19 @@ class SettledFillFee:
     fee_amount: float
     currency: str
     reported: bool
+
+
+@dataclass(frozen=True)
+class QueuePayment:
+    """What one buy paid of the queue: the tranche ``event_ids``, their ``units_at_scrum`` and the ``fee_pct``."""
+
+    event_ids: tuple[str, ...]
+    units_at_scrum: float
+    fee_pct: Optional[float]
+
+
+NO_QUEUE_PAYMENT = QueuePayment((), 0.0, None)
+"""The ``QueuePayment`` ``_report_fold_by_units`` reads where no ``_pay_queue_by_units`` call preceded it."""
 
 
 def venue_fee_record(order: Any, units: Any, price: Any) -> Optional[SettledFillFee]:
@@ -259,17 +255,19 @@ class ExecutionEngineMixin:
     _count_trade_volume: Callable[..., float]
     _crr: Callable[..., Any]
     _claimable_exchange_units: Callable[..., tuple]
+    _clear_room_for_sale: Callable[..., Any]
     _current_holdings: float
     _emit_gate_decision_at_fire: Callable[..., None]
     _emit_trade_notification: Callable[..., None]
     _emit_voting_panel_snapshot_at_fire: Callable[..., None]
     _fold_discharge_order: Callable[..., list[dict]]
-    _fold_piece_laddered: bool
     _fold_preview_unreadable_refs: int
     _fold_preview_unreadable_units: int
     _fold_queue_usd: float
     _fold_tranches: list[dict]
     _get_balance: Callable[..., Any]
+    _get_market_rules: Callable[..., Any]
+    _hold_fill_sends: Callable[..., Any]
     _hold_resting_order: Callable[..., Any]
     _hyst_armed_fold_side: bool
     _hyst_armed_scrum_side: bool
@@ -285,10 +283,14 @@ class ExecutionEngineMixin:
     _manual_fire_pending: bool
     _mark_shadow_rows: Callable[..., int]
     _market_rules_cache: dict
-    _open_stack_from_scrum: Callable[..., Any]
+    _note_fold_left: Callable[..., None]
+    _note_sale_left: Callable[..., None]
     _order_asked_units: Callable[..., float]
+    _pay_reached_tranches: Callable[..., tuple]
     _preview_fold_growth: Callable[..., Any]
+    _queue_sale_tranches: Callable[..., list]
     _quote_to_usd: float
+    _reached_fold_plan: Callable[..., list[dict]]
     _read_resting_orders: Callable[..., Any]
     _read_settled_order: Callable[..., Any]
     _reconcile_holdings: Callable[..., Any]
@@ -298,13 +300,18 @@ class ExecutionEngineMixin:
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
     _resting_orders: list[dict]
+    _resting_units_under: Callable[..., float]
     _return_wire_credits_to_pool: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., Any]
     _run_booker: Callable[..., Any]
+    _sale_room_units: Callable[..., float]
+    _send_held_fills: Callable[..., None]
+    _settle_dist_set: Callable[..., None]
     _shadow_exit_plan: Callable[..., tuple]
     _shadow_held_units: Callable[..., float]
     _shadow_take: Callable[..., float]
     _spawn_stack_from_fold: Callable[..., Any]
+    _stack_tranches: list[dict]
     _standing_surplus_usd: float
     _target_balance: Any
     _top_up_remnant_fold_tranches: Callable[..., Any]
@@ -316,6 +323,7 @@ class ExecutionEngineMixin:
     config: Any
     exchange: Any
     guarded_place_order: Callable[..., Any]
+    held_by_age: Callable[..., bool]
     note_scrum_retention_usd: Callable[..., None]
     order_watch: Callable[..., OrderWatch]
     refresh_priced_figures_after_fill: Callable[..., Any]
@@ -325,6 +333,10 @@ class ExecutionEngineMixin:
     # Class-level defaults; every write lands on the instance, never on the class.
     _last_sell_venue_fee: Optional["SettledFillFee"] = None
     _last_fill_venue_fee: Optional["SettledFillFee"] = None
+    # _pay_queue_by_units and _book_manual_purchase write it; _report_fold_by_units reads it.
+    _queue_payment: QueuePayment = NO_QUEUE_PAYMENT
+    # _spawn_stack_noting_events writes the stack event ids a piece opened; _take_opened_stack_events reads them.
+    _opened_stack_events: tuple[str, ...] = ()
 
     # The highest venue_fee_pct any of this bot's fills reported; _note_venue_fee_pct writes it.
     highest_venue_fee_pct: float = 0.0
@@ -483,22 +495,18 @@ class ExecutionEngineMixin:
             self._last_fill_venue_fee if record.get("side") == "sell" else None
         )
 
-    async def _book_sale(
+    def _book_sale(
         self,
         units: float,
         fill_price: float,
         asked_units: float,
         intended: float,
-        label: str,
         confidence: float,
     ) -> float:
-        """Take one settled piece of a sale off ``_current_holdings``, and return its fill
-        price.
-
-        ``refresh_priced_figures_after_fill`` takes one venue reading for the row.
-        """
+        """Take one settled piece of a sale off ``_current_holdings`` and ``_audited_venue_units``, and return its fill price."""
         self._last_sell_filled_units = units
         self._current_holdings = max(0.0, self._current_holdings - units)
+        self._record_venue_units_after_fill(-units)
 
         if not fill_price or fill_price <= 0:
             fill_price = intended
@@ -528,19 +536,19 @@ class ExecutionEngineMixin:
             slippage_pct,
             confidence,
         )
-        # The fill moved _current_holdings above and not the audited venue
-        # count. One read puts both priced figures on this fill. Guarded
-        # here too, so no refresh can lose a sale the venue already made.
+        return fill_price
+
+    async def _read_venue_after_sale(self, label: str) -> None:
+        """Await ``refresh_priced_figures_after_fill`` once a sale's booking is done, and log what it raises."""
         try:
             await self.refresh_priced_figures_after_fill(reason=label.lower())
         except Exception as _sup:
             logger.debug(
                 "suppressed in %s: %s: %s",
-                "_book_sale",
+                "_read_venue_after_sale",
                 type(_sup).__name__,
                 _sup,
             )
-        return fill_price
 
     async def _book_sale_fill(
         self,
@@ -557,34 +565,30 @@ class ExecutionEngineMixin:
         path_context: Optional[dict] = None,
         sources: Optional[list] = None,
     ) -> float:
-        """Book one later piece of a held sale through ``_book_sale``, then through the
-        method ``path_booker`` names.
-        """
-        fill_price = await self._book_sale(
-            units, fill_price, asked_units, intended, label, confidence
+        """Book one later piece of a held sale through ``_book_sale`` and ``path_booker``, then
+        ``_read_venue_after_sale``."""
+        fill_price = self._book_sale(
+            units, fill_price, asked_units, intended, confidence
         )
         await self._run_booker(
             path_booker, units, fill_price, asked, first, path_context, sources
         )
+        await self._read_venue_after_sale(label)
         return fill_price
 
-    async def _book_purchase(
+    def _book_purchase_units(
         self,
         units: float,
         fill_price: float,
         asked_units: float,
         intended: float,
-        path: str,
         venue_before: Optional[float],
-        summary: Any,
-        shadow_units: float = 0.0,
     ) -> float:
         """Add one settled piece of a buy to ``_current_holdings``, and return its fill
         price.
 
         ``venue_before`` is the venue reading taken before the order, None for a later
-        piece, which moves ``_audited_venue_units`` by ``units``. A stack ladder offers
-        ``units`` less ``shadow_units``, the piece a Shadow Tranche takes.
+        piece, which moves ``_audited_venue_units`` by ``units``.
         """
         if not fill_price or fill_price <= 0:
             fill_price = intended
@@ -616,14 +620,38 @@ class ExecutionEngineMixin:
         self._emit_trade_notification(
             "FOLD", "FILLED", f"{units:.6f} @ ${fill_price:.8f}"
         )
-
-        await self._spawn_stack_from_fold(
-            fold_price=fill_price,
-            fold_size=units - shadow_units,
-            summary=summary,
-            path=path,
-        )
         return fill_price
+
+    async def _book_then_ladder(self, book: Callable[[], Any], ladder: dict) -> None:
+        """Run ``book`` between ``_hold_fill_sends`` and ``_send_held_fills``, opening the ``ladder`` rungs after it."""
+        outer = self._hold_fill_sends()
+        try:
+            booked = book()
+            if asyncio.iscoroutine(booked):
+                await booked
+            await self._spawn_stack_noting_events(**ladder)
+        finally:
+            self._settle_dist_set()
+            self._send_held_fills(outer, self._take_opened_stack_events())
+
+    async def _spawn_stack_noting_events(self, **spawn: Any) -> None:
+        """Run ``_spawn_stack_from_fold`` with ``spawn``, and keep the stack event ids it
+        opened on ``_opened_stack_events``."""
+        from .sizing import record_event_ids
+
+        standing = set(record_event_ids(self._stack_tranches))
+        await self._spawn_stack_from_fold(**spawn)
+        self._opened_stack_events = tuple(
+            name
+            for name in record_event_ids(self._stack_tranches)
+            if name not in standing
+        )
+
+    def _take_opened_stack_events(self) -> tuple[str, ...]:
+        """The stack event ids ``_spawn_stack_noting_events`` saw its last spawn open, emptied once read."""
+        opened = self._opened_stack_events
+        self._opened_stack_events = ()
+        return opened
 
     async def _book_purchase_fill(
         self,
@@ -641,21 +669,25 @@ class ExecutionEngineMixin:
         path_context: Optional[dict] = None,
         sources: Optional[list] = None,
     ) -> float:
-        """Book one later piece of a held buy through ``_book_purchase``, then through
-        the method ``path_booker`` names.
+        """Book one later piece of a held buy through ``_book_purchase_units``, then
+        ``path_booker`` and the piece's ladder through ``_book_then_ladder``.
         """
-        fill_price = await self._book_purchase(
-            units,
-            fill_price,
-            asked_units,
-            intended,
-            path,
-            None,
-            VotingSummary(net_score=net_score, consensus_confidence=confidence),
-            self._shadow_take(units, asked, path_context),
+        fill_price = self._book_purchase_units(
+            units, fill_price, asked_units, intended, None
         )
-        await self._run_booker(
-            path_booker, units, fill_price, asked, first, path_context, sources
+        await self._book_then_ladder(
+            lambda: self._run_booker(
+                path_booker, units, fill_price, asked, first, path_context, sources
+            ),
+            {
+                "fold_price": fill_price,
+                "fold_size": units,
+                "summary": VotingSummary(
+                    net_score=net_score, consensus_confidence=confidence
+                ),
+                "path": path,
+                "shadow_units": self._shadow_take(units, asked, path_context),
+            },
         )
         return fill_price
 
@@ -716,6 +748,7 @@ class ExecutionEngineMixin:
             return
         self._last_sell_venue_fee = self._last_fill_venue_fee
 
+    @order_turn
     async def _settle_venue_fee(self, order, units: float, price: float) -> None:
         """Re-reads ``order`` by its id and takes the settled venue fee from that body.
 
@@ -782,17 +815,9 @@ class ExecutionEngineMixin:
         charged = self._charged_fee_pct(self._last_fill_venue_fee, fill_price)
         return fee_pct if charged is None else charged
 
-    def _fold_gain_usd(
-        self, bought_usd: float, units: float, fill_price: float
-    ) -> float:
-        """``discharge_gain_usd`` of ``units`` restored by ``bought_usd`` at
-        ``fill_price``, at ``_buy_fee_pct`` of ``_fee_pct_read``."""
-        return discharge_gain_usd(
-            {"units": units, "usd": bought_usd},
-            units,
-            fill_price,
-            self._buy_fee_pct(fill_price, self._fee_pct_read()),
-        )
+    def _fold_fee_pct(self, fill_price: float) -> Optional[float]:
+        """``_buy_fee_pct`` of ``_fee_pct_read`` at ``fill_price``, the fee ``tranche_surplus_usd`` prices a fold's buy at."""
+        return self._buy_fee_pct(fill_price, self._fee_pct_read())
 
     def _note_venue_fee_pct(
         self, record: Optional[SettledFillFee], fill_price: float
@@ -1124,9 +1149,11 @@ class ExecutionEngineMixin:
         )
         return _net
 
-    def _under_venue_minimum(self, units: float, price: float, rules: Any) -> bool:
-        """True where a buy of ``units`` at ``price`` sits under the minimum ``rules``
-        publish, which ``guarded_place_order`` or the venue refuses."""
+    def _under_venue_minimum(
+        self, units: float, price: float, rules: Any, side: str = SIDE_BUY
+    ) -> bool:
+        """True where an order on ``side`` of ``units`` at ``price`` sits under the minimum
+        ``rules`` publish, which ``guarded_place_order`` or the venue refuses."""
         if rules is None:
             return False
         rule = market_unit_rule(
@@ -1134,7 +1161,7 @@ class ExecutionEngineMixin:
             self._asset_class(self.config.symbol),
             self.config.exchange_id,
             time.time(),
-            SIDE_BUY,
+            side,
         )
         contracts = contracts_for_units(units, rules.contract_size)
         if sized_order(contracts, rule, rules).refusal in (
@@ -1144,13 +1171,53 @@ class ExecutionEngineMixin:
             return True
         return rules.min_cost is not None and units * price < rules.min_cost
 
-    def _refused_no_order(self, tag: str, role: str, watch: OrderWatch) -> None:
-        """Write ``tag``'s line and ``role``'s ``REFUSED`` trade line for a send that
-        came back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``."""
+    def _refused_no_order(
+        self, tag: str, role: str, watch: OrderWatch, pressed: bool = False
+    ) -> None:
+        """Write ``tag``'s line and ``role``'s ``REFUSED`` trade line for a send that came
+        back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``, and telling a
+        press an old price held to press again."""
         reason = watch.refusal or NO_ORDER_BACK
-        self._bus.emit("bot.log", bot_id=self.bot_id, message=f"{tag}: {reason}.")
+        tail = f" {watch.press_again()}." if pressed and watch.held_by_age else ""
+        self._bus.emit("bot.log", bot_id=self.bot_id, message=f"{tag}: {reason}.{tail}")
         self._emit_trade_notification(role, "REFUSED", reason)
 
+    def _refused_rebalance(
+        self, side: str, role: str, watch: OrderWatch, price: float, pressed: bool
+    ) -> None:
+        """``_refused_no_order`` for a rebalance ``side``: every press, and an unpressed
+        refusal once a stretch ``_refusal_is_new`` opens."""
+        if pressed or self._refusal_is_new("manual_no_order", price):
+            self._refused_no_order(f"MANUAL FIRE {side}", role, watch, pressed=pressed)
+
+    def _manual_sale_plan(self, price: float, rules: Any) -> tuple[float, str]:
+        """The ``_sale_room_units`` a Manual Fire sale at ``price`` sends, and why it sends none, else empty."""
+        from .sizing import NO_UNITS_ABOVE_TARGET, UNDER_VENUE_MINIMUM
+
+        units = self._sale_room_units(price)
+        if units <= 0.0:
+            return 0.0, NO_UNITS_ABOVE_TARGET
+        if self._under_venue_minimum(units, price, rules, SIDE_SELL):
+            return units, UNDER_VENUE_MINIMUM
+        return units, ""
+
+    def _refuse_manual_sale(
+        self, role: str, reason: str, units: float, price: float
+    ) -> None:
+        """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and ``_resting_units_under`` ``price``, and ``role``'s REFUSED line."""
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand "
+                f"above the Target at ${price:.8f} past the "
+                f"{self._resting_units_under(price):.8f} units in open sale "
+                f"orders at or under that price. Nothing is sold."
+            ),
+        )
+        self._emit_trade_notification(role, "REFUSED", reason)
+
+    @order_turn
     async def _execute_manual_rebalance(
         self,
         ticker,
@@ -1164,14 +1231,15 @@ class ExecutionEngineMixin:
         ``operator_initiated`` flag out of ``_INTENT_MAP`` and raises
         ``ValueError`` when unknown, and a delta inside
         ``manual_fire_dust_band`` is a logged no-op. Every intent, the Manual
-        Fire button included, reads the venue's own ``target_asset`` balance
+        Fire button included, reads the venue's own ``target_asset`` balance,
+        less the other bots' units ``_claimable_exchange_units`` names,
         before the size is decided and refuses a position the venue disputes
-        by more than that band. ``on_order`` runs once an order comes back.
+        by more than that band. A sale sends ``_manual_sale_plan``'s units.
+        ``on_order`` runs once an order comes back.
         """
 
         _INTENT_MAP = {
             "manual_button": ("MANUAL_SCRUM", "MANUAL_FOLD", True),
-            "max_cartridge": ("CARTRIDGE_SCRUM", "CARTRIDGE_FOLD", False),
         }
         if caller_intent not in _INTENT_MAP:
             raise ValueError(
@@ -1222,6 +1290,7 @@ class ExecutionEngineMixin:
                 _sup,
             )
         _qrate = float(self._quote_to_usd or 1.0)
+        _watch = self.order_watch(ticker)
 
         current_value = priced_usd(self._current_holdings, price, _qrate)
         delta_usd = target_delta_usd(current_value, self._target_balance)
@@ -1276,8 +1345,12 @@ class ExecutionEngineMixin:
                 )
             return REBALANCE_REFUSED
         _venue_units = _xunits
+        _own_units, _sibling_units = self._claimable_exchange_units(
+            _xunits, self.config.exchange_id
+        )
+        _xunits = min(_xunits, _own_units)
         _xvalue = _xunits * price * _qrate
-        if abs(_xvalue - current_value) > dust:
+        if not math.isfinite(_xvalue) or abs(_xvalue - current_value) > dust:
             if _announce_every_refusal or self._refusal_is_new(
                 "manual_position_mismatch", price
             ):
@@ -1289,7 +1362,8 @@ class ExecutionEngineMixin:
                         f"bot has {self._current_holdings:.6f} "
                         f"{self.config.target_asset} (${current_value:.2f}) "
                         f"but the exchange reports {_xunits:.6f} "
-                        f"(${_xvalue:.2f}). Gates are bypassed on this path, "
+                        f"(${_xvalue:.2f}) past the {_sibling_units:.6f} other "
+                        f"bots on this venue hold. Gates are bypassed on this path, "
                         f"so it will not trade on a disputed position. "
                         f"Intended {'SELL' if delta_usd > 0 else 'BUY'} of "
                         f"${abs(delta_usd):.2f} withheld."
@@ -1346,18 +1420,26 @@ class ExecutionEngineMixin:
             return REBALANCE_REFUSED
 
         if delta_usd > 0:
-            _denom_sc = price * _qrate
-            sell_amount = (
-                scrum_units(delta_usd, _denom_sc, FRACTIONAL_UNITS)
-                if _denom_sc > 0
-                else 0.0
+            sell_amount, _sale_refusal = self._manual_sale_plan(
+                price, await self._get_market_rules(self.config.symbol)
             )
-            sell_amount = min(sell_amount, self._current_holdings)
-            if sell_amount <= 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message="MANUAL FIRE: computed zero sell amount; abort.",
+            if _sale_refusal:
+                self._refuse_manual_sale(
+                    _scrum_label, _sale_refusal, sell_amount, price
+                )
+                return REBALANCE_REFUSED
+
+            if self.held_by_age(_watch, "SELL"):
+                self._refused_rebalance(
+                    "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
+                )
+                return REBALANCE_REFUSED
+
+            if not await self._clear_room_for_sale(price, sell_amount):
+                from .sizing import CROSSING_SALE_UNCANCELLED
+
+                self._refuse_manual_sale(
+                    _scrum_label, CROSSING_SALE_UNCANCELLED, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -1368,11 +1450,12 @@ class ExecutionEngineMixin:
                     f"MANUAL FIRE SCRUM: delta=+${delta_usd:.4f} "
                     f"over target → selling {sell_amount:.6f} "
                     f"{self.config.symbol.split('/')[0]} @ MARKET "
-                    f"(~${price:.8f}) to rebalance."
+                    f"(~${price:.8f}), the units above the Target past the "
+                    f"{self._resting_units_under(price):.6f} in open sale orders "
+                    f"at or under that price."
                 ),
             )
 
-            _watch = self.order_watch()
             order = await self.guarded_place_order(
                 symbol=self.config.symbol,
                 side=OrderSide.SELL,
@@ -1384,10 +1467,9 @@ class ExecutionEngineMixin:
             )
 
             if order is None:
-                if _announce_every_refusal or self._refusal_is_new(
-                    "manual_no_order", price
-                ):
-                    self._refused_no_order("MANUAL FIRE SCRUM", _scrum_label, _watch)
+                self._refused_rebalance(
+                    "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
+                )
                 return REBALANCE_REFUSED
 
             if on_order is not None:
@@ -1432,6 +1514,11 @@ class ExecutionEngineMixin:
 
         else:
             if await self._refuses_stacked_buy(price, _announce_every_refusal):
+                return REBALANCE_REFUSED
+            if self.held_by_age(_watch, "BUY"):
+                self._refused_rebalance(
+                    "FOLD", _fold_label, _watch, price, _announce_every_refusal
+                )
                 return REBALANCE_REFUSED
 
             _floor: Optional[DistanceSettings] = None
@@ -1551,16 +1638,13 @@ class ExecutionEngineMixin:
                 _fee = None
 
             _denom_pre = price * _qrate
-            _growth_preview = 0.0
-            self._fold_preview_unreadable_refs = 0
-            self._fold_preview_unreadable_units = 0
-            if _denom_pre > 0:
-                for _ in range(4):
-                    _units_pre = ((-delta_usd) + _growth_preview) / _denom_pre
-                    _g = self._preview_fold_growth(_units_pre, price, _floor, _fee)
-                    if abs(_g - _growth_preview) <= 1e-9:
-                        break
-                    _growth_preview = _g
+            _plan = self._reached_fold_plan(ticker, with_marked=True)
+            _growth_preview = self._preview_fold_growth(
+                _plan,
+                (-delta_usd) / _denom_pre if _denom_pre > 0 else 0.0,
+                price,
+                _fee,
+            )
             _preview_unreadable = int(
                 getattr(self, "_fold_preview_unreadable_refs", 0) or 0
             )
@@ -1726,6 +1810,11 @@ class ExecutionEngineMixin:
                         ),
                     )
                 return REBALANCE_UNFUNDED
+            if self.held_by_age(_watch, "BUY"):
+                self._refused_rebalance(
+                    "FOLD", _fold_label, _watch, price, _announce_every_refusal
+                )
+                return REBALANCE_REFUSED
             if _growth_preview > 1e-9:
                 self._bus.emit(
                     "bot.log",
@@ -1761,7 +1850,6 @@ class ExecutionEngineMixin:
             )
             _lost = self._lost_buy(_decision)
             _reservations.reserve(_wallet_key, buy_usd)
-            _watch = self.order_watch()
             try:
                 order = await self.guarded_place_order(
                     symbol=self.config.symbol,
@@ -1776,10 +1864,9 @@ class ExecutionEngineMixin:
                 _reservations.release(_wallet_key, buy_usd)
 
             if order is None:
-                if _announce_every_refusal or self._refusal_is_new(
-                    "manual_no_order", price
-                ):
-                    self._refused_no_order("MANUAL FIRE FOLD", _fold_label, _watch)
+                self._refused_rebalance(
+                    "FOLD", _fold_label, _watch, price, _announce_every_refusal
+                )
                 return REBALANCE_REFUSED
 
             if on_order is not None:
@@ -1797,6 +1884,10 @@ class ExecutionEngineMixin:
                     else None
                 ),
                 "fee_pct": _fee,
+                "plan": _plan,
+                "rezero_share": (
+                    (-delta_usd) / buy_usd_target if buy_usd_target > 0 else 1.0
+                ),
             }
             _asked = self._order_asked_units(
                 self._last_settled_order or order, buy_amount
@@ -1814,6 +1905,8 @@ class ExecutionEngineMixin:
                 )
             ):
                 _keep_floor = _manual_purchase["floor_distance"]
+                _manual_purchase.pop("plan")
+                _manual_purchase.pop("rezero_share")
                 _manual_purchase.update(self._earlier_order_booking(_lost, price))
                 if _keep_floor is None:
                     _manual_purchase["floor_distance"] = None
@@ -1885,6 +1978,7 @@ class ExecutionEngineMixin:
         )
         _manual_wire_share = routed_share_pct(fill_usd, _manual_routed_total)
         fill_usd = max(0.0, fill_usd - _manual_routed_total)
+        self._note_sale_left(fill_amount, fill_usd)
 
         self._main_lots.sort(key=lambda l: l["initial_buy_price"], reverse=True)
         _manual_tranche_count_before = len(self._fold_tranches)
@@ -1900,7 +1994,9 @@ class ExecutionEngineMixin:
         )
         for _record in _manual_records:
             _record["operator_initiated"] = operator_initiated
-        self._fold_tranches.extend(_manual_records)
+        _manual_records = self._queue_sale_tranches(
+            _manual_records, fill_usd, fill_amount
+        )
         self._tranches_created_lifetime += len(_manual_records)
         new_tranches_count = len(_manual_records)
         if _manual_unqueued > 1e-12:
@@ -1984,6 +2080,8 @@ class ExecutionEngineMixin:
         self._last_trade_side = "SCRUM"
         self._last_trade_price = fill_price
         self._reset_opposing_hysteresis_after_fill()
+        from .sizing import record_event_ids
+
         self._announce_fill(
             kind=label,
             side=FILL_SELL,
@@ -1993,6 +2091,8 @@ class ExecutionEngineMixin:
             profit=0.0,
             operator_initiated=operator_initiated,
             fee=self._fill_fee_fields(fill_price),
+            spent_event_ids=(),
+            opened_event_ids=record_event_ids(_manual_records),
         )
 
     async def _book_manual_purchase(
@@ -2010,16 +2110,23 @@ class ExecutionEngineMixin:
         fee_pct: Optional[float] = None,
         queued_before: Optional[float] = None,
         paid_events: Optional[list] = None,
+        plan: Optional[list] = None,
+        rezero_share: float = 1.0,
     ) -> None:
         """Book one settled piece of a Manual Fire or cartridge buy against the
-        queued tranches, and announce it.
+        queued tranches and grow by ``tranche_surplus_usd``, then announce it and offer
+        its ``units`` to ``_spawn_stack_from_fold`` under ``label`` through
+        ``_book_then_ladder``.
 
         ``venue_units`` is the venue reading taken before the order, None for a later
-        piece, which moves ``_audited_venue_units`` by ``units``. With
-        ``floor_distance``, ``_pay_queue_by_units`` leaves unpaid a tranche whose
-        ``tranche_rebuy_price`` sits under ``fill_price``, and it reads ``queued_before``
-        and ``paid_events``.
+        piece, which moves ``_audited_venue_units`` by ``units``.
+        ``_pay_reached_tranches`` settles the piece's share of ``plan``, and
+        ``rezero_share`` of ``units`` re-zero the Target Delta. With no ``plan``,
+        ``_pay_queue_by_units`` pays the queue by ``units`` and reads
+        ``floor_distance``, ``queued_before`` and ``paid_events``.
         """
+        from .sizing import MANUAL_FIRE_SOURCE, tranche_surplus_usd
+
         fill_amount = units
         if fill_price <= 0:
             fill_price = price
@@ -2027,14 +2134,35 @@ class ExecutionEngineMixin:
 
         _had_queue = bool(self._fold_tranches)
         _lots_before = len(self._main_lots)
-        _gain_usd, _discharged = self._pay_queue_by_units(
-            fill_amount,
-            fill_price,
-            _floor,
-            fee_pct,
-            operator_initiated,
-            queued_before,
-            paid_events,
+        if plan is None:
+            _paid_usd, _discharged = self._pay_queue_by_units(
+                fill_amount,
+                fill_price,
+                _floor,
+                fee_pct,
+                operator_initiated,
+                queued_before,
+                paid_events,
+            )
+            _rezero_units = fill_amount
+        else:
+            self._main_lots.append(
+                {
+                    "units": fill_amount,
+                    "initial_buy_price": fill_price,
+                    "operator_initiated": operator_initiated,
+                }
+            )
+            _share = min(1.0, fill_amount / asked) if asked > 0 else 1.0
+            _paid_usd, _paid_units, _paid_ids, _discharged = self._pay_reached_tranches(
+                plan, _share
+            )
+            self._queue_payment = QueuePayment(
+                _paid_ids, _paid_units, self._buy_fee_pct(fill_price, fee_pct)
+            )
+            _rezero_units = fill_amount * rezero_share
+        _gain_usd = tranche_surplus_usd(
+            _paid_usd, _rezero_units, fill_price, self._queue_payment.fee_pct
         )
         for _lot in self._main_lots[_lots_before:]:
             _lot["read_price"] = price
@@ -2043,6 +2171,13 @@ class ExecutionEngineMixin:
                 f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
                 f"${fill_price:.8f}. No tranches queued; "
                 f"opened new lot (operator_initiated)."
+            )
+        elif plan is not None:
+            msg = (
+                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
+                f"${fill_price:.8f}. Paid ${_paid_usd:.4f} of {_discharged} queued "
+                f"Fold Tranche(s) its price reaches; what they hold past re-zeroing "
+                f"the Target Delta is Surplus ${_gain_usd:.4f}."
             )
         elif _floor is None:
             msg = (
@@ -2070,8 +2205,18 @@ class ExecutionEngineMixin:
         else:
             self._record_venue_units_after_fill(fill_amount)
         self._count_trade_volume(fill_amount, fill_price)
-        self._report_fold_by_units(
-            fill_amount, fill_price, price, label, operator_initiated, _gain_usd, msg
+        await self._book_then_ladder(
+            lambda: self._report_fold_by_units(
+                fill_amount,
+                fill_price,
+                price,
+                label,
+                operator_initiated,
+                _gain_usd,
+                msg,
+                source=MANUAL_FIRE_SOURCE,
+            ),
+            {"fold_price": fill_price, "fold_size": fill_amount, "path": label},
         )
 
     async def _book_earlier_order(
@@ -2088,14 +2233,16 @@ class ExecutionEngineMixin:
         paid_events: Optional[list] = None,
     ) -> None:
         """Book one settled piece of the earlier order a repeated decision's send got
-        back, which no plan sized: ``_pay_queue_by_units`` pays the queue and the rest
-        joins ``_main_lots``. ``_book_purchase`` already added its units.
+        back, which no plan sized: ``_pay_queue_by_units`` pays the queue, the rest
+        joins ``_main_lots``, and it grows by ``tranche_surplus_usd`` of what it paid.
+        ``_book_purchase_units`` already added its units.
         """
+        from .sizing import EARLIER_ORDER_SOURCE, tranche_surplus_usd
+
         fill_amount = float(units)
         if fill_price <= 0:
             fill_price = price
-        self._fold_piece_laddered = False
-        _gain_usd, _discharged = self._pay_queue_by_units(
+        _paid_usd, _discharged = self._pay_queue_by_units(
             fill_amount,
             fill_price,
             DistanceSettings(*floor_distance) if floor_distance else None,
@@ -2110,13 +2257,16 @@ class ExecutionEngineMixin:
             price,
             "FOLD",
             False,
-            _gain_usd,
+            tranche_surplus_usd(
+                _paid_usd, fill_amount, fill_price, self._queue_payment.fee_pct
+            ),
             (
                 f"EARLIER ORDER BOOKED: the venue answered this repeat with an earlier "
                 f"order, {fill_amount:.6f} @ ${fill_price:.8f}. Its units paid "
                 f"{_discharged} queued tranche(s) whole and the rest joined the lots, "
                 f"so no second order went out."
             ),
+            source=EARLIER_ORDER_SOURCE,
         )
 
     def _pay_queue_by_units(
@@ -2131,17 +2281,21 @@ class ExecutionEngineMixin:
     ) -> tuple[float, int]:
         """Take ``fill_amount`` units off the queue in ``_fold_discharge_order``, each a
         lot at its tranche's ``initial_buy_price`` and the rest one at ``fill_price``, and
-        answer the ``discharge_gain_usd`` and how many tranches ended.
+        answer the dollars it took at each ``tranche_restore_price`` and how many ended.
 
-        The gain prices each restore at ``_buy_fee_pct`` of ``fee_pct``.
+        The fee is ``_buy_fee_pct`` of ``fee_pct``.
         With ``floor``, a tranche whose ``tranche_rebuy_price`` sits under ``fill_price``
         stays unpaid. A tranche pays its units from its own sale dollars, and one that
         ends returns its wire credit to the pool. A tranche ``queued_by`` refuses at
         ``queued_before`` stays unpaid, and ``paid_events`` holds the pay to the tranches
         naming them, whose credit the units take a share of where ``order_spent_credit``
-        reads it spent.
+        reads it spent. ``_queue_payment`` keeps the event ids paid, their units and the fee.
         """
+        from .sizing import record_event_ids, scale_cycle_profit
+
+        buy_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
         if not self._fold_tranches:
+            self._queue_payment = QueuePayment((), 0.0, buy_fee_pct)
             self._main_lots.append(
                 {
                     "units": fill_amount,
@@ -2150,10 +2304,11 @@ class ExecutionEngineMixin:
                 }
             )
             return 0.0, 0
-        gain_usd = 0.0
-        buy_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
+        paid_usd = 0.0
         remaining = fill_amount
         consumed = []
+        paid: list[dict] = []
+        restored_units = 0.0
         named = set(paid_events or ())
         credit_spent = order_spent_credit(
             fill_amount * fill_price,
@@ -2173,7 +2328,9 @@ class ExecutionEngineMixin:
             take = min(t_units, remaining)
             if take <= 1e-12:
                 continue
-            gain_usd += discharge_gain_usd(t, take, fill_price, buy_fee_pct)
+            paid_usd += take * (tranche_restore_price(t) or 0.0)
+            paid.append(t)
+            restored_units += take
             self._main_lots.append(
                 {
                     "units": take,
@@ -2186,6 +2343,7 @@ class ExecutionEngineMixin:
             t["units"] = t_units - take
             if t_units > 0:
                 t["usd"] = _credit + (_t_usd - _credit) * (t["units"] / t_units)
+                scale_cycle_profit(t, t["units"] / t_units)
                 if credit_spent:
                     scale_wire_credits(t, t["units"] / t_units)
             remaining -= take
@@ -2218,7 +2376,10 @@ class ExecutionEngineMixin:
             )
 
         self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
-        return gain_usd, len(consumed)
+        self._queue_payment = QueuePayment(
+            record_event_ids(paid), restored_units, buy_fee_pct
+        )
+        return paid_usd, len(consumed)
 
     def _report_fold_by_units(
         self,
@@ -2229,10 +2390,22 @@ class ExecutionEngineMixin:
         operator_initiated: bool,
         gain_usd: float,
         msg: str,
+        source: str = "",
     ) -> None:
-        """Apply ``gain_usd`` as target growth, log ``msg``, and report and announce one
-        settled piece of a buy ``_pay_queue_by_units`` paid."""
-        _growth_applied = self._apply_fold_target_growth(gain_usd, source=str(label))
+        """Apply ``gain_usd`` as target growth under ``source`` or ``label``, log ``msg``,
+        and report and announce one settled piece of a buy by its ``_queue_payment``.
+        """
+        payment = self._queue_payment
+        self._queue_payment = NO_QUEUE_PAYMENT
+        self._note_fold_left(fill_amount, fill_price, payment.fee_pct)
+        _growth_applied = self._apply_fold_target_growth(
+            gain_usd,
+            source=str(source or label),
+            units_bought=fill_amount,
+            units_at_scrum=payment.units_at_scrum,
+            fill_price=fill_price,
+            fee_pct=payment.fee_pct,
+        )
 
         self._bus.emit(
             "bot.log",
@@ -2288,6 +2461,9 @@ class ExecutionEngineMixin:
             profit=_growth_applied,
             operator_initiated=operator_initiated,
             fee=self._fill_fee_fields(fill_price),
+            spent_event_ids=payment.event_ids,
+            opened_event_ids=self._take_opened_stack_events(),
+            growth=_growth_applied.record,
         )
 
     def _route_unfoldable_proceeds(
@@ -2305,8 +2481,12 @@ class ExecutionEngineMixin:
             surplus_usd=proceeds,
         )
 
+    @order_turn
     async def _execute_detonation(
-        self, ticker, shadow_rows: Optional[list] = None
+        self,
+        ticker,
+        shadow_rows: Optional[list] = None,
+        watch: Optional[OrderWatch] = None,
     ) -> bool:
         """Sell everything above ``_anchor_target_balance`` and reset to it, or with
         ``shadow_rows`` what those rows stand above their own cost.
@@ -2328,6 +2508,9 @@ class ExecutionEngineMixin:
                 bot_id=self.bot_id,
                 message="DETONATION: no valid price; aborting.",
             )
+            return False
+        _watch = watch or self.order_watch(ticker)
+        if self.held_by_age(_watch, "SELL"):
             return False
 
         if shadow_rows is not None:
@@ -2366,6 +2549,7 @@ class ExecutionEngineMixin:
                 SHADOW_BOOKER,
                 _booking,
                 decision=_lost_exit or shadow_exit_decision(shadow_rows),
+                watch=_watch,
             )
 
         venue_units, refusal = await self._venue_claimable_units()
@@ -2387,6 +2571,8 @@ class ExecutionEngineMixin:
                 self._current_holdings,
             )
             return False
+        if self.held_by_age(_watch, "SELL"):
+            return False
 
         _qrate = float(self._quote_to_usd or 1.0)
         current_value = priced_usd(venue_units, price, _qrate)
@@ -2394,10 +2580,11 @@ class ExecutionEngineMixin:
         if excess_usd <= 0:
             return True
 
-        sell_amount = (
-            scrum_units(excess_usd, price * _qrate, FRACTIONAL_UNITS)
-            if (price * _qrate) > 0
-            else 0.0
+        from .sizing import sized_units, units_above_target
+
+        sell_amount = sized_units(
+            units_above_target(venue_units, self._anchor_target_balance, price, _qrate),
+            FRACTIONAL_UNITS,
         )
         sell_amount = min(sell_amount, venue_units)
         if sell_amount <= 0:
@@ -2424,6 +2611,7 @@ class ExecutionEngineMixin:
             "_book_detonation",
             {"excess_usd": float(excess_usd)},
             {"venue_units": venue_units},
+            watch=_watch,
         )
 
     async def _sell_detonation(
@@ -2434,6 +2622,8 @@ class ExecutionEngineMixin:
         booking: dict,
         first_piece: Optional[dict] = None,
         decision: str = DETONATION_SALE,
+        *,
+        watch: OrderWatch,
     ) -> bool:
         """Send one market sale of ``sell_amount`` under ``decision`` and book its fill
         through ``booker`` with ``booking``, plus ``first_piece`` for the piece settled
@@ -2444,7 +2634,6 @@ class ExecutionEngineMixin:
         share of ``sell_amount``.
         """
         _repeats = decision in self._unanswered_decisions(SIDE_SELL)
-        _watch = self.order_watch()
         order = await self.guarded_place_order(
             symbol=self.config.symbol,
             side=OrderSide.SELL,
@@ -2452,11 +2641,12 @@ class ExecutionEngineMixin:
             amount=sell_amount,
             price=None,
             purpose=decision_purpose(decision),
-            watch=_watch,
+            watch=watch,
+            below_target="Detonation",
         )
 
         if order is None:
-            self._refused_no_order("DETONATION", "DETONATION", _watch)
+            self._refused_no_order("DETONATION", "DETONATION", watch)
             return False
 
         fill_amount, fill_price, _ = await self._settled_fill(
@@ -2595,6 +2785,8 @@ class ExecutionEngineMixin:
             side="SELL", trade_action="AUTO_DETONATION"
         )
         self._emit_gate_decision_at_fire(side="SELL", trade_action="AUTO_DETONATION")
+        from .sizing import record_event_ids
+
         self._announce_fill(
             kind="AUTO_DETONATION",
             side=FILL_SELL,
@@ -2604,18 +2796,21 @@ class ExecutionEngineMixin:
             profit=excess_usd,
             operator_initiated=False,
             fee=self._fill_fee_fields(fill_price),
+            spent_event_ids=record_event_ids(_discarded),
+            opened_event_ids=(),
         )
 
+    @order_turn
     async def _execute_sell(
         self,
         amount: float,
         price: float,
         summary: VotingSummary,
-        bypass_stack: bool = False,
         label: str = "SCRUM",
         booker: str = "",
         booking: Optional[dict] = None,
         decision: str = "",
+        watch: Optional[OrderWatch] = None,
     ) -> Optional[float]:
         """Place a market sell and return the fill price, or None when refused.
 
@@ -2629,27 +2824,16 @@ class ExecutionEngineMixin:
         the same units off ``_main_lots``. Both venue-fee records are cleared on
         entry and written by ``_settled_fill`` off whichever order object
         settled. ``decision`` names the order, so a retry keeps its id at any
-        size or price.
+        size or price. ``watch`` names the prices it stands on, the bot's own last
+        price where it is None, and one past the age limit ends it after any wait.
         """
         self._last_sell_venue_fee = None
         self._last_fill_venue_fee = None
         self._last_sell_filled_units = 0.0
+        _watch = watch or self.order_watch()
 
-        if (
-            not bypass_stack
-            and getattr(self.config, "stack_mode", False)
-            and amount
-            and amount > 0
-            and price
-            and price > 0
-        ):
-            _n = await self._open_stack_from_scrum(
-                scrum_price=float(price),
-                scrum_size=float(amount),
-                summary=summary,
-            )
-            if _n:
-                return None
+        if self.held_by_age(_watch, "SELL"):
+            return None
 
         if self._hyst_armed_scrum_side and self._hyst_ref_scrum_side > 0:
             try:
@@ -2796,18 +2980,29 @@ class ExecutionEngineMixin:
                     ),
                 )
             return None
+        from ..stack_math import order_records
+
+        _own_tranches = {
+            str(t.get("order_id"))
+            for rung in self._stack_tranches
+            if isinstance(rung, dict)
+            for t in order_records(rung)
+            if t.get("status") == "pending" and t.get("order_id")
+        }
         try:
             _open_sells = [
                 o
                 for o in (_open or [])
                 if getattr(o, "side", None) == OrderSide.SELL
                 and getattr(o, "symbol", None) == self.config.symbol
+                and str(getattr(o, "id", "")) not in _own_tranches
             ]
         except Exception:
             _open_sells = [
                 o
                 for o in (_open or [])
                 if getattr(o, "symbol", None) == self.config.symbol
+                and str(getattr(o, "id", "")) not in _own_tranches
             ]
         if _open_sells:
             _ids = ", ".join(str(getattr(o, "id", "?")) for o in _open_sells[:3])
@@ -2823,6 +3018,8 @@ class ExecutionEngineMixin:
                         f"Wait for existing order(s) to fill or cancel."
                     ),
                 )
+            return None
+        if self.held_by_age(_watch, "SELL"):
             return None
 
         try:
@@ -2858,6 +3055,8 @@ class ExecutionEngineMixin:
                 self.stats.verify_clean += 1
             elif vh_status == "adjusted":
                 self.stats.verify_adjusted += 1
+            if self.held_by_age(_watch, "SELL"):
+                return None
 
             if self._invisible:
                 ot = OrderType.MARKET
@@ -2880,7 +3079,6 @@ class ExecutionEngineMixin:
                 "SCRUM", "SENT", f"{amount:.6f} @ ${price:.8f}"
             )
 
-            _watch = self.order_watch()
             order = await self.guarded_place_order(
                 symbol=self.config.symbol,
                 side=OrderSide.SELL,
@@ -2970,12 +3168,11 @@ class ExecutionEngineMixin:
                         _sup,
                     )
                 return None
-            actual_fill = await self._book_sale(
+            actual_fill = self._book_sale(
                 filled_units,
                 actual_fill,
                 amount,
                 price,
-                label,
                 summary.consensus_confidence,
             )
         except Exception as exc:
@@ -2992,6 +3189,7 @@ class ExecutionEngineMixin:
                 )
             return None
         await self._run_booker(booker, filled_units, actual_fill, asked, True, booking)
+        await self._read_venue_after_sale(label)
         return actual_fill
 
     async def _refuses_stacked_buy(
@@ -3128,7 +3326,7 @@ class ExecutionEngineMixin:
             )
         return held, refusal
 
-    @waives_queue_cap_by_path
+    @order_turn
     async def _execute_buy(
         self,
         cost: float,
@@ -3265,7 +3463,9 @@ class ExecutionEngineMixin:
                 )
             return None
 
-        if await self._refuses_stacked_buy(price):
+        if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(price):
+            return None
+        if self.held_by_age(_watch, "BUY"):
             return None
 
         _ctx = trace_context or {}
@@ -3277,7 +3477,7 @@ class ExecutionEngineMixin:
         _fresh_units, _refuse_reason_msg = await self._verify_buy_safe_or_refuse(
             path=_path, price=price
         )
-        if _refuse_reason_msg:
+        if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
             return None
 
         _qrate_buy = float(self._quote_to_usd or 1.0)
@@ -3297,6 +3497,8 @@ class ExecutionEngineMixin:
         _slippage_tol_pct = SLIPPAGE_TOLERANCE_PCT
         if _path == "zero_balance_initial_entry":
             _path_budget = float(self._target_balance)
+        elif _path == "calibrating_fold":
+            _path_budget = max(0.0, _target_delta_usd)
         elif _path in ("fold_rebuy", "manual_tranche_fire"):
             _path_budget = float(cost)
         elif _path == "hedge_replenish":
@@ -3397,6 +3599,8 @@ class ExecutionEngineMixin:
                 self.stats.verify_adjusted += 1
 
             if not _own_tranche and await self._spends_held_dollars(cost, price):
+                return None
+            if self.held_by_age(_watch, "BUY"):
                 return None
             _wallet = wallet_key(self.config.exchange_id, self._wallet_currency())
             _reservations = get_wallet_reservations()
@@ -3531,16 +3735,16 @@ class ExecutionEngineMixin:
                         _sup,
                     )
                 return None
-            actual_fill = await self._book_purchase(
-                filled_units,
-                actual_fill,
-                amount,
-                price,
-                _path,
-                _fresh_units,
-                summary,
-                self._shadow_take(filled_units, asked, booking),
+            actual_fill = self._book_purchase_units(
+                filled_units, actual_fill, amount, price, _fresh_units
             )
+            _ladder = {
+                "fold_price": actual_fill,
+                "fold_size": filled_units,
+                "summary": summary,
+                "path": _path,
+                "shadow_units": self._shadow_take(filled_units, asked, booking),
+            }
         except Exception as exc:
             self._bus.emit("bot.log", bot_id=self.bot_id, message=f"BUY FAILED: {exc}")
             logger.error("Bot %s buy failed: %s", self.bot_id, exc)
@@ -3554,7 +3758,10 @@ class ExecutionEngineMixin:
                     _sup,
                 )
             return None
-        await self._run_booker(
-            booker, filled_units, actual_fill, asked, True, booking, sources
+        await self._book_then_ladder(
+            lambda: self._run_booker(
+                booker, filled_units, actual_fill, asked, True, booking, sources
+            ),
+            _ladder,
         )
         return actual_fill

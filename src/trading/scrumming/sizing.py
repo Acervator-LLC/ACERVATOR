@@ -835,7 +835,7 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # does not publish.
     (CLASS_STOCKS, "tastytrade"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "tastytrade"): SESSION_CONTINUOUS,
-    # webull holds six rows and every one is the venue's own published hours.
+    # webull holds two rows and both are the venue's own published hours.
     # An equity order carries a required ``support_trading_session`` whose own
     # enum holds three words -- "NIGHT: Only supports night trading. ALL:
     # Include extended trading hours. CORE: Only support regular trading hours"
@@ -849,19 +849,14 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # the stocks it marks, and ``session_unit_rule`` already answers whole
     # shares outside regular hours for every US equity session.
     # crypto is continuous: "Crypto trading is available 24 hours a day, 7 days
-    # a week." The four futures sectors are continuous too, and here the venue
-    # states it in words that fit: "Futures markets are open virtually 24 hours
-    # a day, 6 days a week", and its own served table reads 18:00 to 17:00 ET on
-    # all 22 contracts. One stop interrupts crypto and it is a maintenance
-    # window and not a session: "A daily maintenance window occurs from 4:55 PM
-    # to 5:10 PM ET".
+    # a week." One stop interrupts crypto and it is a maintenance window and not
+    # a session: "A daily maintenance window occurs from 4:55 PM to 5:10 PM ET".
+    # The four futures sectors hold no row. The venue's own futures page reads
+    # "Futures markets are open virtually 24 hours a day, 6 days a week" and
+    # "each product has its own specific trading hours", which is neither word.
     (CLASS_STOCKS, "webull"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "webull"): SESSION_CONTINUOUS,
-    (CLASS_COMMODITIES, "webull"): SESSION_CONTINUOUS,
-    (CLASS_FOREX, "webull"): SESSION_CONTINUOUS,
-    (CLASS_INDICES, "webull"): SESSION_CONTINUOUS,
-    (CLASS_FUTURES_PERPS, "webull"): SESSION_CONTINUOUS,
-    # etrade holds six rows and every one is the venue's own published hours.
+    # etrade holds four rows and every one is the venue's own published hours.
     # Four sectors reach an order as a listed security and carry the US equity
     # session, whose extended windows its own Disclosure Library names: "the
     # Pre-Market Session (Monday through Friday 4:00 a.m. to 9:30 a.m. ET), the
@@ -883,17 +878,15 @@ CITED_VENUE_SESSIONS: dict[tuple[str, str], str] = {
     # Twenty-two fund shares do trade a continuous session and
     # ``etrade_connector.OVERNIGHT_SYMBOLS`` holds them, which the recording
     # carries per market ahead of this row.
-    # forex and futures_perps are continuous: both sectors' products are
-    # contracts on its own futures table, and that page states the hours itself
+    # forex and futures_perps hold no row: both sectors' products are contracts
+    # on its own futures table, and that page states hours that fit neither word
     # -- "all other futures markets are available through the E*TRADE platform
     # nearly 24 hours a day, six days a week (Sunday 5 p.m. CT to Friday 4 p.m.
-    # CT)" -- with its own CME Equity Index contracts named as trading 24/6.
+    # CT)" -- with hours set per contract.
     (CLASS_STOCKS, "etrade"): SESSION_US_EQUITY,
     (CLASS_CRYPTO, "etrade"): SESSION_US_EQUITY,
     (CLASS_COMMODITIES, "etrade"): SESSION_US_EQUITY,
     (CLASS_INDICES, "etrade"): SESSION_US_EQUITY,
-    (CLASS_FOREX, "etrade"): SESSION_CONTINUOUS,
-    (CLASS_FUTURES_PERPS, "etrade"): SESSION_CONTINUOUS,
     # Fidelity publishes three different sets of hours and only one of them
     # matches a word ``SESSIONS_DECLARED`` holds, so it holds two rows and two
     # sectors hold none. stocks and indices are ``SESSION_US_EQUITY`` and both
@@ -1566,21 +1559,173 @@ def spend_leaving_held_usd(spend_usd: float, left_usd: float, fee_pct: float) ->
     return min(spend_usd, max(0.0, left_usd) / (1.0 + fee_pct / 100.0))
 
 
-def outside_session(session: Optional[str], moment_s: Any) -> bool:
-    """True only where ``session`` names a session taking no order at
-    ``moment_s``, epoch seconds; an unpublished session holds nothing."""
+@dataclass(frozen=True)
+class SessionWindow:
+    """One dated contract's trading window off its own product record, epoch
+    seconds: open from ``opens_s`` to ``closes_s``, closed from
+    ``paused_from_s`` to ``paused_until_s``."""
+
+    opens_s: float
+    closes_s: float
+    paused_from_s: Optional[float] = None
+    paused_until_s: Optional[float] = None
+
+
+def session_moment(moment_s: Any) -> Optional[float]:
+    """``moment_s`` as epoch seconds, and None for anything but a finite int or
+    float."""
+    if type(moment_s) not in (int, float):
+        return None
+    held = float(moment_s)
+    if not math.isfinite(held):
+        return None
+    return held
+
+
+def session_window(
+    opens_s: Any,
+    closes_s: Any,
+    paused_from_s: Any = None,
+    paused_until_s: Any = None,
+) -> Optional[SessionWindow]:
+    """The ``SessionWindow`` from ``opens_s`` to ``closes_s``, and None unless
+    ``session_moment`` reads both and ``opens_s`` comes first.
+
+    A pause outside the window is dropped, a pause covering one end moves that
+    end, and a pause covering both leaves no window.
+    """
+    opens, closes = session_moment(opens_s), session_moment(closes_s)
+    if opens is None or closes is None or opens >= closes:
+        return None
+    start, end = session_moment(paused_from_s), session_moment(paused_until_s)
+    if start is None or end is None or start >= end:
+        return SessionWindow(opens, closes)
+    if end <= opens or start >= closes:
+        return SessionWindow(opens, closes)
+    if start <= opens and end >= closes:
+        return None
+    if start <= opens:
+        return SessionWindow(end, closes)
+    if end >= closes:
+        return SessionWindow(opens, start)
+    return SessionWindow(opens, closes, start, end)
+
+
+def _window_paused(window: SessionWindow, moment: float) -> bool:
+    """True while ``moment`` sits inside ``window``'s pause."""
+    start, end = window.paused_from_s, window.paused_until_s
+    return start is not None and end is not None and start <= moment < end
+
+
+def _window_open(window: SessionWindow, moment: float) -> bool:
+    """True while ``moment`` sits inside ``window`` and outside its pause."""
+    if not window.opens_s <= moment < window.closes_s:
+        return False
+    return not _window_paused(window, moment)
+
+
+def _window_next_open(window: SessionWindow, moment: float) -> Optional[float]:
+    """The moment ``window`` next opens after ``moment``, and None where the
+    record names no later open."""
+    if moment < window.opens_s:
+        return window.opens_s
+    if _window_paused(window, moment):
+        return window.paused_until_s
+    return None
+
+
+def _window_next_close(window: SessionWindow, moment: float) -> Optional[float]:
+    """The moment ``window`` next closes after ``moment``, and None once it has
+    closed."""
+    if moment >= window.closes_s:
+        return None
+    start = window.paused_from_s
+    if start is not None and moment < start:
+        return start
+    return window.closes_s
+
+
+def session_open(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[bool]:
+    """Whether a market on ``session`` is open at ``moment_s``, epoch seconds,
+    with ``window`` answering first where given.
+
+    ``SESSION_CONTINUOUS`` is open at every moment, ``SESSION_US_EQUITY`` reads
+    ``accepts_order``, and None answers any other session and a moment
+    ``session_moment`` refuses.
+    """
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_open(window, moment)
+    if session == SESSION_CONTINUOUS:
+        return True
     if session != SESSION_US_EQUITY:
-        return False
-    if type(moment_s) not in (int, float) or not math.isfinite(float(moment_s)):
-        return False
+        return None
     try:
-        return not accepts_order(float(moment_s))
+        return accepts_order(moment)
     except (OSError, OverflowError, ValueError):
-        return False
+        return None
 
 
-# ``MarketSession`` decides this and not ``outside_session``: a venue takes a
-# whole-unit order in windows where ``accepts_order`` refuses an order.
+def session_next_open(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[float]:
+    """The epoch second a market on ``session`` next opens after ``moment_s``,
+    with ``window`` answering first where given.
+
+    ``SESSION_US_EQUITY`` reads ``market_hours.next_regular_open``, and None
+    answers ``SESSION_CONTINUOUS``, every other session and a refused moment.
+    """
+    from ...stocks.market_hours import next_regular_open
+
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_next_open(window, moment)
+    if session != SESSION_US_EQUITY:
+        return None
+    try:
+        return next_regular_open(moment)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def session_next_close(
+    session: Optional[str], moment_s: Any, window: Optional[SessionWindow] = None
+) -> Optional[float]:
+    """The epoch second a market on ``session`` next closes after ``moment_s``,
+    with ``window`` answering first where given.
+
+    ``SESSION_US_EQUITY`` reads ``market_hours.next_regular_close``, and None
+    answers ``SESSION_CONTINUOUS``, every other session and a refused moment.
+    """
+    from ...stocks.market_hours import next_regular_close
+
+    moment = session_moment(moment_s)
+    if moment is None:
+        return None
+    if window is not None:
+        return _window_next_close(window, moment)
+    if session != SESSION_US_EQUITY:
+        return None
+    try:
+        return next_regular_close(moment)
+    except (OSError, OverflowError, ValueError):
+        return None
+
+
+def outside_session(session: Optional[str], moment_s: Any) -> bool:
+    """True only where ``session`` is ``SESSION_US_EQUITY`` and ``session_open``
+    reads it closed at ``moment_s``; every other session holds nothing."""
+    return session == SESSION_US_EQUITY and session_open(session, moment_s) is False
+
+
+# ``MarketSession`` decides this and not ``session_open``: a venue takes a
+# whole-unit order in the pre-market and after-hours windows ``session_at`` names.
 def session_unit_rule(session: Optional[str], moment_s: Any) -> Optional[str]:
     """``WHOLE_UNITS`` while ``session`` takes a whole unit alone at
     ``moment_s``, epoch seconds, and None at every other moment.
@@ -1590,10 +1735,11 @@ def session_unit_rule(session: Optional[str], moment_s: Any) -> Optional[str]:
     """
     if session != SESSION_US_EQUITY:
         return None
-    if type(moment_s) not in (int, float) or not math.isfinite(float(moment_s)):
+    moment = session_moment(moment_s)
+    if moment is None:
         return None
     try:
-        regular = session_at(float(moment_s)) == MarketSession.REGULAR
+        regular = session_at(moment) == MarketSession.REGULAR
     except (OSError, OverflowError, ValueError):
         return None
     return None if regular else WHOLE_UNITS
@@ -2300,9 +2446,144 @@ def sized_units(units: float, rule: str) -> float:
 
 
 def scrum_units(delta_usd: float, price: float, rule: str) -> float:
-    """The units a scrum sells: ``delta_usd`` at ``price``, sized under
-    ``rule``."""
+    """The units ``delta_usd`` buys at ``price``, sized under ``rule``."""
     return sized_units(abs(delta_usd) / price, rule)
+
+
+#: Units a sale may pass ``units_above_target`` by and still read as inside it.
+SALE_ROOM_TOLERANCE_UNITS = 1e-9
+
+#: The ``origin`` of a Stack Tranche a buy opened: a fold's ladder or its distribution set.
+FOLD_STACK_ORIGINS = ("fold", "dist")
+
+#: The bookers of a held sale ``units_above_target`` sizes.
+TARGET_HELD_SALE_BOOKERS = (
+    "_book_scrum_fill",
+    "_book_dist_fill",
+    "_book_stack_spend",
+    "_book_manual_sale",
+)
+
+#: ``OrderWatch.refusal`` for a sale the order door refuses past ``units_above_target``.
+BELOW_TARGET_SALE = "the sale would take the held units below the Target"
+
+#: Why a Manual Fire sale sends nothing; its log line, REFUSED line and Fire tooltip name it.
+NO_UNITS_ABOVE_TARGET = (
+    "no units stand above the Target past this bot's open sale orders"
+)
+UNDER_VENUE_MINIMUM = "the units above the Target sit under the venue's minimum order"
+CROSSING_SALE_UNCANCELLED = (
+    "an open sale order that would cross the Target after this sale was not cancelled"
+)
+
+#: The reason a sale's venue cancel was sent with, kept on its record until the venue closes it.
+CANCEL_SENT_KEY = "cancel_sent"
+
+
+def units_above_target(
+    held_units: float, target_usd: float, price: float, quote_to_usd: float = 1.0
+) -> float:
+    """``held_units`` less ``target_usd`` priced at ``price`` and ``quote_to_usd``, never below 0."""
+    unit_usd = price * quote_to_usd
+    if not (math.isfinite(unit_usd) and unit_usd > 0.0):
+        return 0.0
+    if not (math.isfinite(held_units) and math.isfinite(target_usd)):
+        return 0.0
+    return max(0.0, held_units - target_usd / unit_usd)
+
+
+@dataclass(frozen=True)
+class RestingSale:
+    """One sale's ``price``, the ``units`` it can still sell, and the ``record`` it stands for."""
+
+    price: float
+    units: float
+    record: Any = None
+
+
+def sales_within_target(
+    sales: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+    trim: bool = False,
+) -> list[float]:
+    """The units of each of ``sales`` that ``units_above_target`` admits, lowest ``price`` first, after those admitted under it; whole or none unless ``trim``."""
+    admitted = [0.0] * len(sales)
+    taken = 0.0
+    for index in sorted(range(len(sales)), key=lambda one: sales[one].price):
+        sale = sales[index]
+        room = units_above_target(
+            held_units - taken, target_usd, sale.price, quote_to_usd
+        )
+        if sale.units <= room + SALE_ROOM_TOLERANCE_UNITS:
+            admitted[index] = sale.units
+        elif trim:
+            admitted[index] = room
+        taken += admitted[index]
+    return admitted
+
+
+def sales_past_target(
+    sales: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> list[RestingSale]:
+    """Each of ``sales`` whose whole ``units`` ``sales_within_target`` does not admit."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    return [sale for sale, units in zip(sales, admitted) if units < sale.units]
+
+
+def growth_within_target(
+    sales: Sequence[RestingSale],
+    price: float,
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> float:
+    """The most units a new sale at ``price`` may hold while ``sales_within_target`` admits it and every sale of ``sales`` it admits now, never below 0."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    room_units = math.inf
+    taken = 0.0
+    passed = False
+    for index in sorted(range(len(sales)), key=lambda one: sales[one].price):
+        sale = sales[index]
+        if not passed and sale.price > price:
+            room_units = units_above_target(
+                held_units - taken, target_usd, price, quote_to_usd
+            )
+            passed = True
+        if passed and admitted[index] > 0.0:
+            above = units_above_target(
+                held_units - taken, target_usd, sale.price, quote_to_usd
+            )
+            room_units = min(room_units, above - sale.units)
+        taken += admitted[index]
+    if not passed:
+        room_units = units_above_target(
+            held_units - taken, target_usd, price, quote_to_usd
+        )
+    return max(0.0, room_units)
+
+
+def rung_floor_units(rules: Any, price: float) -> Optional[float]:
+    """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
+    from decimal import ROUND_CEILING
+
+    smallest = rules.smallest_amount
+    cost = rules.min_cost
+    if smallest is None or cost is None or not math.isfinite(cost) or cost <= 0.0:
+        return smallest
+    if not math.isfinite(price) or price <= 0.0:
+        return smallest
+    cost_floor_units = Decimal(repr(float(cost))) / Decimal(repr(float(price)))
+    increment = rules.amount_increment
+    if increment is not None and math.isfinite(increment) and increment > 0.0:
+        step = Decimal(repr(float(increment)))
+        steps = (cost_floor_units / step).to_integral_value(rounding=ROUND_CEILING)
+        cost_floor_units = steps * step
+    return max(float(smallest), float(cost_floor_units))
 
 
 #: Which rule sized an order's amount: the market's own recorded rules, the
@@ -2857,6 +3138,11 @@ def eligible_fold_tranches(
     ]
 
 
+def restore_cost_usd(units: float, price: float, buy_fee_pct: float) -> float:
+    """``units`` at ``price`` plus ``buy_fee_pct``: the dollars ``gain_after_fees_usd`` buys ``units`` back with."""
+    return priced_usd(units, price) * (1.0 + buy_fee_pct / 100.0)
+
+
 def gain_after_fees_usd(
     dollars_usd: float, units: float, price: float, buy_fee_pct: Optional[float]
 ) -> float:
@@ -2865,7 +3151,15 @@ def gain_after_fees_usd(
     fee = as_finite_float(buy_fee_pct)
     if fee is None:
         return 0.0
-    return max(0.0, dollars_usd - priced_usd(units, price) * (1.0 + fee / 100.0))
+    return max(0.0, dollars_usd - restore_cost_usd(units, price, fee))
+
+
+def units_bought_after_fee(
+    dollars_usd: float, price: float, buy_fee_pct: float, quote_to_usd: float = 1.0
+) -> float:
+    """The units ``dollars_usd`` buys at ``price`` and ``quote_to_usd`` with ``buy_fee_pct`` on top, as ``gain_after_fees_usd`` prices them."""
+    unit_cost = priced_usd(1.0, price, quote_to_usd) * (1.0 + buy_fee_pct / 100.0)
+    return dollars_usd / unit_cost
 
 
 def discharge_gain_usd(
@@ -2876,6 +3170,15 @@ def discharge_gain_usd(
     if restore is None:
         return 0.0
     return gain_after_fees_usd(units * restore, units, price, buy_fee_pct)
+
+
+def fold_gain_usd(
+    bought_usd: float, units: float, fill_price: float, buy_fee_pct: Optional[float]
+) -> float:
+    """``discharge_gain_usd`` of ``units`` restored by ``bought_usd`` at ``fill_price`` and ``buy_fee_pct``."""
+    return discharge_gain_usd(
+        {"units": units, "usd": bought_usd}, units, fill_price, buy_fee_pct
+    )
 
 
 WIRE_CREDIT_DETAIL_KEY = "wire_credits"
@@ -2911,10 +3214,96 @@ def tranche_wire_usd(record: dict) -> float:
     return total
 
 
+CYCLE_PROFIT_KEY = "cycle_profit_usd"
+"""The dollars of a Fold Tranche's ``usd`` that ``left_cycle_profit_usd`` of later sales added."""
+
+CYCLE_PROFIT_UNITS_KEY = "cycle_profit_units"
+"""The units of a Stack Tranche's ``size`` that a later buy's cycle profit added."""
+
+LEFT_BY_KEY = "left_by"
+"""The opposing trade that left a tranche unfilled or part filled: its ``order``, ``units``,
+``usd`` and ``fee_pct``, and ``closed_by``, the order that grew the tranche."""
+
+
+def held_cycle_profit(record: dict, key: str = CYCLE_PROFIT_KEY) -> float:
+    """``record``'s ``key`` as a finite figure above zero, else 0.0."""
+    held = as_finite_float(record.get(key, 0.0))
+    return held if held is not None and held > 0.0 else 0.0
+
+
+def scale_cycle_profit(record: dict, kept: float) -> None:
+    """Multiply ``record``'s ``CYCLE_PROFIT_KEY`` by ``kept``, the share of its ``usd`` it keeps."""
+    held = held_cycle_profit(record)
+    if held > 0.0:
+        record[CYCLE_PROFIT_KEY] = held * max(0.0, kept)
+
+
+def note_left_by(
+    record: dict, order: str, units: float, usd: float, fee_pct: Optional[float] = None
+) -> None:
+    """Write on ``record`` that the trade ``order`` of ``units`` for ``usd`` left it standing, adding to an open ``LEFT_BY_KEY`` of that ``order``."""
+    held = record.get(LEFT_BY_KEY)
+    if (
+        isinstance(held, dict)
+        and held.get("order") == order
+        and held.get("closed_by") is None
+    ):
+        held["units"] = (as_finite_float(held.get("units")) or 0.0) + float(units)
+        held["usd"] = (as_finite_float(held.get("usd")) or 0.0) + float(usd)
+        return
+    record[LEFT_BY_KEY] = {
+        "order": order,
+        "units": float(units),
+        "usd": float(usd),
+        "fee_pct": fee_pct,
+        "closed_by": None,
+    }
+
+
+def open_left_by(record: dict, order: str) -> Optional[dict]:
+    """``record``'s ``LEFT_BY_KEY`` that a trade of ``order`` grows from: one no order closed, or one ``order`` closed."""
+    held = record.get(LEFT_BY_KEY)
+    if not isinstance(held, dict):
+        return None
+    closed_by = held.get("closed_by")
+    if closed_by is None or (order and closed_by == order):
+        return held
+    return None
+
+
+def tranche_stands(record: dict) -> bool:
+    """True where an order of ``order_records`` of ``record`` has ``rung_open_units`` left and no ``CANCEL_SENT_KEY``."""
+    from ..stack_math import order_records, rung_open_units
+
+    return any(
+        rung_open_units(one) > 0.0 and not one.get(CANCEL_SENT_KEY)
+        for one in order_records(record)
+    )
+
+
+def left_by_price(left: dict) -> float:
+    """The price of the trade a ``LEFT_BY_KEY`` record names, its ``usd`` over its ``units``, 0.0 with no units."""
+    units = as_finite_float(left.get("units")) or 0.0
+    usd = as_finite_float(left.get("usd")) or 0.0
+    return usd / units if units > 0.0 else 0.0
+
+
+def left_cycle_profit_usd(proceeds_usd: float, sold_units: float, left: dict) -> float:
+    """``sale_surplus_usd`` of a sale of ``sold_units`` for ``proceeds_usd`` bought back at the price and fee of the fold ``left`` names."""
+    return sale_surplus_usd(
+        proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
+    )
+
+
 def tranche_sale_usd(record: dict) -> float:
-    """A fold tranche's ``usd`` less ``tranche_wire_usd``, the dollars its own
-    sale produced and the figure ``unproduced_fold_amount`` measures."""
-    return (as_finite_float(record.get("usd", 0.0)) or 0.0) - tranche_wire_usd(record)
+    """A fold tranche's ``usd`` less ``tranche_wire_usd`` and ``held_cycle_profit``,
+    the dollars its own sale produced and the figure ``unproduced_fold_amount`` measures.
+    """
+    return (
+        (as_finite_float(record.get("usd", 0.0)) or 0.0)
+        - tranche_wire_usd(record)
+        - held_cycle_profit(record)
+    )
 
 
 def held_wire_usd(record: dict) -> float:
@@ -3127,7 +3516,7 @@ FOLD_AGE_KEY = "created_ts"
 """The stamp that dates a fold tranche, written by ``fold_tranche_records``."""
 
 STACK_AGE_KEY = "opened_ts"
-"""The stamp that dates a stack rung, written by ``_open_stack_from_scrum``."""
+"""The stamp that dates a stack rung, written by ``_open_fold_stack``."""
 
 
 def tranches_beyond_held_total(
@@ -3242,6 +3631,7 @@ EXCESS_SALE = "excess_sale"
 SHORTFALL_BUY = "shortfall_buy"
 ENTRY_BUY = "entry_buy"
 HEDGE_BUY = "hedge_buy"
+CALIBRATING_BUY = "calibrating_buy"
 DETONATION_SALE = "detonation_sale"
 DIST_SALE = "dist_sale"
 SELF_DESTRUCT_SALE = "self_destruct_sale"
@@ -3260,7 +3650,6 @@ SAME_SIZE_REL = 1e-6
 
 #: The percent an order's dollars may slip from the dollars it was sized for.
 SLIPPAGE_TOLERANCE_PCT = 0.5
-STACK_RUNG_PREFIX = "stack_rung:"
 
 
 def tranche_event_names(record: dict) -> frozenset:
@@ -3293,12 +3682,6 @@ def fold_decision(tranches: list) -> str:
 def shadow_exit_decision(rows: list) -> str:
     """The decision a shadow detonation of ``rows`` names."""
     return _named_events(SHADOW_EXIT_PREFIX, rows)
-
-
-def stack_rung_decision(rung: dict) -> str:
-    """The decision the spend of one stack ``rung`` names, by its ``opened_ts`` and
-    ``index``."""
-    return f"{STACK_RUNG_PREFIX}{rung.get('opened_ts')}:{rung.get('index')}"
 
 
 def _decision_events(decision: str, prefix: str) -> frozenset:
@@ -3420,10 +3803,11 @@ def order_units_moved(
 
 
 def order_spent_credit(spent_usd: float, tranches: list) -> bool:
-    """True where ``spent_usd`` passes the ``tranche_sale_usd`` of ``tranches`` by half
-    their ``held_wire_usd`` or more, so the order bought with those credits too."""
+    """True where ``spent_usd`` passes the ``tranche_sale_usd`` and ``held_cycle_profit`` of
+    ``tranches`` by half their ``held_wire_usd`` or more, so the order bought with those credits too.
+    """
     credit = math.fsum(held_wire_usd(one) for one in tranches)
-    sale = math.fsum(tranche_sale_usd(one) for one in tranches)
+    sale = math.fsum(tranche_sale_usd(one) + held_cycle_profit(one) for one in tranches)
     return credit > 0.0 and spent_usd >= sale + credit / 2.0
 
 
@@ -3529,11 +3913,12 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
     ``within_merge_distance`` of each other in ``ref`` combines, with how many
     combined away and the USD moved.
 
-    A survivor keeps the lower ``ref``, sums ``usd`` and ``units``, takes the
-    units-weighted ``initial_buy_price`` and carries
-    ``combined_event_reference``, ``combined_wire_share`` and both records'
-    wire credits through ``merge_wire_credit_records``; an ``is_shadow`` record
-    neither combines nor takes one in."""
+    A survivor keeps the lower ``ref``, sums ``usd``, ``units`` and
+    ``held_cycle_profit``, takes the units-weighted ``initial_buy_price``, keeps a
+    ``LEFT_BY_KEY`` either record holds, and carries ``combined_event_reference``,
+    ``combined_wire_share`` and both records' wire credits through
+    ``merge_wire_credit_records``; an ``is_shadow`` record neither combines nor takes
+    one in."""
     from ..stack_math import within_merge_distance
 
     kept: list = []
@@ -3575,6 +3960,12 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
         target_ref = as_finite_float(target.get("ref", 0.0)) or 0.0
         wire_share = combined_wire_share(target, record)
         total_units = target_units + units
+        profit = held_cycle_profit(target) + held_cycle_profit(record)
+        if profit > 0.0:
+            target[CYCLE_PROFIT_KEY] = profit
+        left = target.get(LEFT_BY_KEY) or record.get(LEFT_BY_KEY)
+        if left:
+            target[LEFT_BY_KEY] = left
         target["usd"] = target_usd + usd
         target["units"] = total_units
         target["ref"] = min(target_ref, ref)
@@ -3679,9 +4070,8 @@ def plan_fold_consumption(
 
 def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
     """Take from each source tranche in ``plan`` what it says, the same share of
-    its wire credits through ``scale_wire_credits``, and answer the tranches
-    left, how many records left ``tranches``, and how many were drained to
-    nothing."""
+    its wire credits and ``held_cycle_profit``, and answer the tranches left, how
+    many records left ``tranches``, and how many were drained to nothing."""
     pre_remove = len(tranches)
     spent: set[int] = set()
     for src, took_usd, took_units in plan:
@@ -3690,6 +4080,7 @@ def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
         src["units"] = max(0.0, float(src.get("units", 0) or 0) - took_units)
         if held_usd > 0.0:
             scale_wire_credits(src, src["usd"] / held_usd)
+            scale_cycle_profit(src, src["usd"] / held_usd)
         if src["usd"] <= 1e-9 or src["units"] <= 1e-12:
             spent.add(id(src))
         else:
@@ -3753,18 +4144,81 @@ def fold_surplus_usd(
     )
 
 
+def tranche_surplus_usd(
+    reached_usd: float,
+    units_bought: float,
+    fill_price: float,
+    buy_fee_pct: Optional[float],
+) -> float:
+    """The Surplus a buy of ``units_bought`` at ``fill_price`` leaves of ``reached_usd``, through ``gain_after_fees_usd`` at ``buy_fee_pct``."""
+    return gain_after_fees_usd(reached_usd, units_bought, fill_price, buy_fee_pct)
+
+
+ARMED_FOLD_SOURCE = "ARMED_FOLD"
+"""The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
+
+TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
+
+MANUAL_FIRE_SOURCE = "MANUAL_FIRE_SURPLUS"
+"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+EARLIER_ORDER_SOURCE = "EARLIER_ORDER_SURPLUS"
+"""The ``TargetGrowth.source`` of an earlier order whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+
+SURPLUS_GROWTH_SOURCES = (
+    ARMED_FOLD_SOURCE,
+    TRANCHE_FIRE_SOURCE,
+    MANUAL_FIRE_SOURCE,
+    EARLIER_ORDER_SOURCE,
+)
+"""The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
+
+GROWTH_DUST_USD = 1e-9
+"""The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
+
+
+def growth_surplus_usd(gain: float, quote_to_usd: float) -> float:
+    """``gain`` at ``quote_to_usd``: the surplus ``target_growth_applied`` reads."""
+    return float(gain) * quote_to_usd
+
+
 def target_growth_applied(
     surplus_usd: float, standing_usd: float, cap_remaining_usd: float
 ) -> tuple[float, float]:
     """What ``_apply_fold_target_growth`` adds to the target and what it parks:
     ``(applied, standing_after)`` where the applied growth is the surplus plus
     the standing pool held to ``cap_remaining_usd``, and the rest stays
-    standing; nothing is applied when the cap is consumed."""
-    if cap_remaining_usd <= 1e-9:
-        return 0.0, max(0.0, float(standing_usd) + max(0.0, float(surplus_usd)))
-    available = max(0.0, float(surplus_usd)) + max(0.0, float(standing_usd))
-    applied = min(available, float(cap_remaining_usd))
+    standing; nothing is applied when the cap is consumed.
+
+    ``finite_reading`` reads each figure, so a surplus or pool that is not a finite
+    number counts as 0.0 and such a cap room as consumed; with surplus and pool
+    both within ``GROWTH_DUST_USD`` nothing moves.
+    """
+    from ..bot_container import finite_reading
+
+    surplus = max(0.0, finite_reading(surplus_usd))
+    standing = max(0.0, finite_reading(standing_usd))
+    if surplus <= GROWTH_DUST_USD and standing <= GROWTH_DUST_USD:
+        return 0.0, standing
+    room = finite_reading(cap_remaining_usd)
+    if room <= GROWTH_DUST_USD:
+        return 0.0, standing + surplus
+    available = surplus + standing
+    applied = min(available, room)
     return applied, max(0.0, available - applied)
+
+
+def record_event_ids(records: Sequence) -> tuple[str, ...]:
+    """Each name the ``EVENT_ID_KEY`` of ``records`` holds, once, in the order the names first appear."""
+    names: dict[str, None] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        for name in str(record.get(EVENT_ID_KEY, "") or "").split("+"):
+            if name:
+                names.setdefault(name, None)
+    return tuple(names)
 
 
 def growth_cycle_side(
@@ -3841,12 +4295,23 @@ def fold_size_taper(ratio: float) -> float:
 
 
 def cartridge_threshold_usd(target_balance: float, cartridge_pct: float) -> float:
-    """The Target Delta at which the cartridge fires: ``cartridge_pct`` of
+    """The Target Delta that sets the fast read: ``cartridge_pct`` of
     ``target_balance``."""
     return target_balance * cartridge_pct / 100.0
 
 
+def cartridge_reached(
+    position_usd: float, target_balance: float, cartridge_pct: float
+) -> bool:
+    """True when ``cartridge_pct`` and ``target_balance`` exceed zero and the Target Delta reaches ``cartridge_threshold_usd``."""
+    if not (cartridge_pct > 0.0 and target_balance > 0.0):
+        return False
+    delta = target_delta_usd(position_usd, target_balance)
+    return abs(delta) >= cartridge_threshold_usd(target_balance, cartridge_pct)
+
+
 __all__ = [
+    "ARMED_FOLD_SOURCE",
     "ASSUMED_EXCESS_NOTE_FORMAT",
     "ASSUMED_SCRUMMING_INTERVAL_PCT",
     "ASSUMED_TARGET_BALANCE_USD",
@@ -3872,6 +4337,7 @@ __all__ = [
     "CLASS_STOCKS",
     "CONTRACT_COUNT_FORMAT",
     "DRAWDOWN_STATE",
+    "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
     "FRACTIONAL_UNITS",
     "GROWTH_CYCLE_LOWER_BB",
@@ -3880,6 +4346,7 @@ __all__ = [
     "GROWTH_SIDE_UPPER",
     "HELD_OUTSIDE_SESSION",
     "HELD_UNSETTLED_CASH",
+    "MANUAL_FIRE_SOURCE",
     "MARKET_BUY_NAMES_CASH",
     "NO_PERMITTED_SHAPE_FORMAT",
     "ORDER_SIDES",
@@ -3892,6 +4359,7 @@ __all__ = [
     "SESSION_CONTINUOUS",
     "SESSION_REFUSES_SHAPES_FORMAT",
     "SESSION_US_EQUITY",
+    "SessionWindow",
     "SETTLEMENT_DAY_SECONDS",
     "SETTLE_LEG",
     "SHAPE_CASH_AMOUNT",
@@ -3901,11 +4369,13 @@ __all__ = [
     "SIDE_BUY",
     "SIDE_SELL",
     "SIZE_SHAPES",
+    "SURPLUS_GROWTH_SOURCES",
     "TAPER_DROP",
     "TAPER_START_RATIO",
     "TRADEABLE_NO",
     "TRADEABLE_UNKNOWN",
     "TRADEABLE_YES",
+    "TRANCHE_FIRE_SOURCE",
     "UNIT_RULES",
     "UNTRADEABLE_REASON_FORMAT",
     "MECHANIC_EXPIRY",
@@ -3927,6 +4397,7 @@ __all__ = [
     "WHOLE_UNIT_STEP_IS_A_FRACTION",
     "assumed_excess_note",
     "bot_scrum_excess_usd",
+    "cartridge_reached",
     "cartridge_threshold_usd",
     "clearing_reach_named",
     "clearing_refusal",
@@ -3975,9 +4446,14 @@ __all__ = [
     "sector_variant",
     "scrumming_interval_usd",
     "session_for",
+    "session_moment",
+    "session_next_close",
+    "session_next_open",
+    "session_open",
     "session_size_shapes",
     "session_order_types",
     "session_unit_rule",
+    "session_window",
     "settle_fold_plan",
     "shape_unit_rule",
     "shapes_named",
@@ -3987,9 +4463,11 @@ __all__ = [
     "spend_less_unsettled_usd",
     "target_delta_pct",
     "target_delta_usd",
+    "record_event_ids",
     "target_growth_applied",
     "tradeable_answer",
     "tranche_sale_rate",
+    "tranche_surplus_usd",
     "trim_fold_plan",
     "unit_rule",
     "units_at_scrum",

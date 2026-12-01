@@ -47,9 +47,11 @@ not repeated here.
   from the surplus, gated by the bot's own Profit Folding Active row.
 - **Interval** — the smallest price move between two fires, in percent.
   `scrumming_interval_pct` in `src/trading/container/config.py`, default 1.0.
-- **Scrum/Fold cycle** — the pair, run against volatility rather than against a
+- **Scrum/Fold cycle** — three points of a bot's zig-zag of orders, Fold, Scrum,
+  Fold or Scrum, Fold, Scrum, run against volatility rather than against a
   price forecast. A completed cycle ends holding more of the asset than it
-  started with.
+  started with. Consecutive orders on one side make one point, and
+  `cycle_spans` in `src/core/trade_historian.py` counts the cycles.
 - **Price floor** — every unit bought back after a fold costs at or under the
   lot's original price. `_fold_eligible_tranches` in
   `src/trading/scrumming/tick_phases.py` enforces it.
@@ -160,10 +162,8 @@ def _score_outcome(...): ...
   in `src/paper/`. The shelved stock window still defaults to
   `paper_trader_available: bool = False`. See
   [08-tabs/paper-trader.md](08-tabs/paper-trader.md).
-- **Proof of Accumulation** — the competition package, `src/competition/`. It
-  holds the bot identity, the Merkle log, the challenge protocol, the token
-  ledger and the local chain. Its two screens are shelved by the operator's own
-  direction. See
+- **Proof of Accumulation** — a competition between bots, in design. No code
+  holds it, and the bar draws a PoA tab that does not open. See
   [08-tabs/proof-of-accumulation.md](08-tabs/proof-of-accumulation.md).
 The Simulator rebuild removed the fleet-replay files this glossary once named.
 
@@ -184,13 +184,7 @@ describes all three.
 
 - **Solve et coagula** — dissolve and reform, the sense the epigraph
   *Turbator aequilibrii dissolvendus reformandusque* carries on
-  [01-title.md](01-title.md). One function letters SOLVE · ET · COAGULA around
-  the outer arc of the harvest trophy, and that is the one place the phrase
-  appears in the code.
-
-```python
-def harvest_svg(d: TrophyData) -> str: ...      # src/competition/trophy_generator.py
-```
+  [01-title.md](01-title.md). No code in the tree holds the phrase.
 
 ## The operator's own words
 

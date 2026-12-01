@@ -8,7 +8,7 @@ engine produces new signals.
 
 Layout:
   ┌─────────────────────────────────────────────────────────────┐
-  │  INDICATOR VOTING PANEL             [BTC/USDT]  [4 Bull │ 2 Bear │ 1 Neutral]  │
+  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%   ◀ [bot] ▶ ●  │
   ├─────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┤
   │ TF  │ BB   │ VTX  │ MACD │ SRsi │ Ichi │ Vol  │ Sling    │
   ├─────┼──────┼──────┼──────┼──────┼──────┼──────┼──────────┤
@@ -338,6 +338,9 @@ _NO_DATA_CAUSE_TEXT: dict[str, str] = {
     "new_bot": "This bot was created just now and has not read the market yet. "
     "Its first votes arrive the next time it checks the market. "
     "Nothing for you to do.",
+    "fetch_failed": "The last candle fetch for {symbol} on {timeframe} failed, so "
+    "this bot has no new vote. The fetch said: {error}. It asks again once the "
+    "data pool's cool-off ends.",
 }
 
 #: Causes worth showing a stored reading for; a cause with no bot
@@ -349,6 +352,7 @@ _CAUSES_THAT_MAY_SHOW_STORED = frozenset(
         "cold_start",
         "too_few_candles",
         "new_bot",
+        "fetch_failed",
     }
 )
 
@@ -817,6 +821,7 @@ if _HAS_QT:
             self._pillar_specs: list = ivp.collated_pillars({})
             self._last_bot_ids: list[str] = []
             self._bot_timeframes: dict[str, str] = {}  # bot_id → ta_timeframe
+            self._bot_symbols: dict[str, str] = {}
             # TA snapshot directory; None until set_ta_state_dir()
             # injects the live StateManager path.
             self._ta_state_dir: Path | None = None
@@ -846,42 +851,52 @@ if _HAS_QT:
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(2)
 
-            header = QHBoxLayout()
-            header.setContentsMargins(*ivp.HEADER["margins_px"])
-            self._title = QLabel("Indicator Voting Panel")
+            from .widgets.header_parts import HeaderParts, WrappedComboBox
+            from .widgets.zone_timing_row import ZoneTimingRow
+
+            self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
+            self._header_parts = self._header.parts()
+            self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
-            header.addWidget(self._title)
+            self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
+            self._header.seat("title", self._title)
 
-            from PySide6.QtWidgets import QComboBox
+            self._timing: dict | None = None
+            self._timing_row = ZoneTimingRow(self)
+            self._timing_row.draw(ivp.timing_payload(None, ""))
+            self._header.seat("timing", self._timing_row)
 
-            header.addStretch()
-
+            selector_part: QHBoxLayout = self._header.part("selector")
             self._prev_bot_btn = self._build_bot_arrow(
                 ivp.PREV_BOT_TEXT,
                 ivp.PREV_BOT_TOOLTIP,
                 ivp.STEP_BACK,
             )
-            header.addWidget(self._prev_bot_btn)
-            self._bot_selector = QComboBox()
+            selector_part.addWidget(self._prev_bot_btn, 0, Qt.AlignVCenter)
+            self._bot_selector = WrappedComboBox(
+                ivp.SELECTOR_ACCESSIBLE_NAME,
+                ivp.HEADER_TEXT_FONT_PX,
+                self,
+                text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
+            )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]
             )
-            self._bot_selector.setMinimumWidth(ivp.HEADER["selector_minimum_width_px"])
+            self._bot_selector.setStyleSheet(ivp.SELECTOR_STYLE_SHEET)
             self._bot_selector.addItem(ivp.SELECTOR_PLACEHOLDER_TEXT, "")
             self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)
-            header.addWidget(self._bot_selector)
+            selector_part.addWidget(self._bot_selector, 1, Qt.AlignVCenter)
             self._next_bot_btn = self._build_bot_arrow(
                 ivp.NEXT_BOT_TEXT,
                 ivp.NEXT_BOT_TOOLTIP,
                 ivp.STEP_ON,
             )
-            header.addWidget(self._next_bot_btn)
+            selector_part.addWidget(self._next_bot_btn, 0, Qt.AlignVCenter)
             self._privacy_dot = PrivacyDot(
                 ivp.PRIVACY_FIELD_ID, on_toggle=self._apply_privacy_mask
             )
-            header.addWidget(self._privacy_dot)
-            header.addStretch()
-            layout.addLayout(header)
+            selector_part.addWidget(self._privacy_dot, 0, Qt.AlignVCenter)
+            layout.addWidget(self._header)
             self._refresh_bot_arrows()
 
             # OVERTAKEN: "Amber staleness banner, shown only for a stored reading."
@@ -1159,8 +1174,7 @@ if _HAS_QT:
             When masked, every combo item's display text becomes
             ``****`` while its bot_id userData stays intact (so
             selection still works). When unmasked, items are restored
-            to ``"{symbol} [{bot_id_prefix}] ({state})"`` using the
-            cached display strings.
+            to the ``ivp.selector_labels`` words cached on first sight.
             """
             try:
                 reg = get_privacy_mask_registry()
@@ -1240,6 +1254,7 @@ if _HAS_QT:
                 bool(self._data),
             )
             self._refresh_bot_arrows()
+            self._draw_timing()
             # Generate demo TA immediately when bot selected and no data exists
             if self._selected_bot_id and not self._data:
                 self._generate_demo_ta()
@@ -1247,6 +1262,21 @@ if _HAS_QT:
         @property
         def selected_bot_id(self) -> str:
             return self._selected_bot_id
+
+        def show_timing(self, bot_id: str, state, phase=None, count=None) -> dict:
+            """Hold ``state``, the zone state ``bot_id``'s tick stored, with its ``phase`` and ZONE ``count``, and draw the Timing row for the selected bot."""
+            self._timing = ivp.timing_reading(bot_id, state, phase, count)
+            return self._draw_timing()
+
+        def _draw_timing(self) -> dict:
+            """Draw ``timing_payload`` of the held reading at the selected bot, and answer it."""
+            row = ivp.timing_payload(self._timing, self._selected_bot_id)
+            self._timing_row.draw(row)
+            return row
+
+        def timing_reading(self) -> dict:
+            """What the Timing row draws, read off ``ZoneTimingRow``."""
+            return self._timing_row.reading()
 
         def select_bot(self, bot_id: str) -> str:
             """Draw ``bot_id`` and answer the bot the panel then holds.
@@ -1534,6 +1564,7 @@ if _HAS_QT:
                 "message": self._no_data_message,
                 "cause": self._no_data_cause,
                 "masked": masked,
+                "timing": self._timing,
             }
             if self._showing_stored and self._shown_stored:
                 read.update(self._shown_stored)
@@ -1613,14 +1644,7 @@ if _HAS_QT:
                     len(summary.signals),
                     ta_tf,
                 )
-                # currentText() returns the masked "****" text; pull
-                # the raw display from the cached userData role instead.
-                cur_idx = self._bot_selector.currentIndex()
-                raw_text = (
-                    self._bot_selector.itemData(cur_idx, Qt.UserRole + 1)
-                    or self._bot_selector.currentText()
-                )
-                sym_text = str(raw_text).split(" [")[0] or "SIM"
+                sym_text = self._bot_symbols.get(bid) or "SIM"
                 tf_data = {
                     "bullish": summary.bullish_count,
                     "bearish": summary.bearish_count,
@@ -1712,13 +1736,12 @@ if _HAS_QT:
             self._bot_selector.clear()
             if not accumulation_bots:
                 self._bot_selector.addItem("(no accumulation bots)", "")
-            for s in accumulation_bots:
+            labels = ivp.selector_labels(accumulation_bots)
+            for s, label in zip(accumulation_bots, labels, strict=True):
                 bid = s.get("bot_id", "")
-                sym = s.get("symbol", "???")
-                state = s.get("state", "idle")
-                ta_tf = s.get("ta_timeframe", "1h")
-                self._bot_timeframes[bid] = ta_tf
-                self._bot_selector.addItem(f"{sym} [{bid[:8]}] ({state})", bid)
+                self._bot_timeframes[bid] = s.get("ta_timeframe", "1h")
+                self._bot_symbols[bid] = str(s.get("symbol") or ivp.DEFAULT_SYMBOL_TEXT)
+                self._bot_selector.addItem(label, bid)
             # Restore previous selection or auto-select first
             idx = self._bot_selector.findData(current)
             if idx >= 0:

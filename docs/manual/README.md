@@ -35,7 +35,7 @@ meaning; the Part column below is what places a file in the manual.
 | [08-tabs.md](08-tabs.md) | 3 | 29 to 44 | Main Window, Market Inspector and Asset Charts, and the pointers to every other screen's own section under [08-tabs/](08-tabs/README.md) |
 | [12-adr-index-and-glossary.md](12-adr-index-and-glossary.md) | 6 | — | Where a decision is recorded, and the glossary anchored to the modules behind it |
 | [10-live-trade-history.md](10-live-trade-history.md) | 9 | — | The live fill record, VWAP charts, trade grading, gate coverage |
-| [16-sigil-project.md](16-sigil-project.md) | 10 | — | The sigil project: what a sigil is, its design, and where each sigil stands |
+| [16-sigil-project.md](16-sigil-project.md) | 10 | — | The sigil project, closed on 2026-11-23 with nothing built: the concept, the spine, what a hosted model allows, the measures, the build order with each row's status, and the nine coding sigils outside the design, which the write hook does not run |
 | [FIGURES.md](FIGURES.md) | — | 15 to 44 | The figure inventory |
 
 The Part column is the table's second job: it tells the build tool which manual
@@ -97,7 +97,7 @@ the screen's state.
 | [08-tabs/portfolio-panels.md](08-tabs/portfolio-panels.md) | The header strip: spendable columns, counter cards, privacy dots |
 | [08-tabs/simulator.md](08-tabs/simulator.md) | Live's tab forked over Stone Tablets: Validation, Back Test, Portfolio Battery, the gate-latch criterion, the replay layer |
 | [08-tabs/paper-trader.md](08-tabs/paper-trader.md) | What the step is, and the two live surfaces that still offer it |
-| [08-tabs/proof-of-accumulation.md](08-tabs/proof-of-accumulation.md) | Identity, Merkle log, competitions, ACRV, the local chain |
+| [08-tabs/proof-of-accumulation.md](08-tabs/proof-of-accumulation.md) | The Proof of Accumulation design and the PoA and Quint tabs |
 | [08-tabs/market-inspector.md](08-tabs/market-inspector.md) | Signal table, opposing pairs, topology proposals, adopt |
 | [08-tabs/bot-swarm.md](08-tabs/bot-swarm.md) | Nodes, Smart Wires, wire credits, the fold-tranche book |
 | [08-tabs/asset-charts.md](08-tabs/asset-charts.md) | One candlestick panel per traded symbol |

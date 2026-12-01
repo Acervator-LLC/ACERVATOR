@@ -1192,9 +1192,11 @@ def main() -> int:
         KeyringManager,
     )
     from src.core.event_bus import get_event_bus
+    from src.core.price_age import read_limit_from
     from src.trading.bot_container import BotManager
 
     settings = SettingsManager()
+    read_limit_from(settings)
     log_manager = LogManager()
     KeyringManager()  # constructed for its side effect
     bus = get_event_bus()
@@ -1377,6 +1379,14 @@ def main() -> int:
 
     # Builds the notification manager, which subscribes to fills.
     get_notification_manager()
+
+    # Before the window, so both Quick Routing groups read the saved Dynamic ReWire group.
+    from src.trading.dynamic_rewire import PASS_CHECK_MS, DynamicRewire, install_rewire
+
+    rewire = install_rewire(DynamicRewire.for_fleet(settings, bot_manager, bus))
+    rewire_timer = QTimer()
+    rewire_timer.timeout.connect(rewire.tick)
+    rewire_timer.start(PASS_CHECK_MS)
 
     crypto_window = MainWindow(
         bot_manager=bot_manager,

@@ -1,4 +1,4 @@
-"""gate_vocabulary.py -- the bot's gate labels, blocker map and light states.
+"""gate_vocabulary.py -- the bot's gate labels, blocker map, light states and first-buy hold words.
 
 Qt-free. The History table's gate cell
 (``src/exchange/history_read_contract.py``) reads it.
@@ -71,6 +71,12 @@ _BLOCKER_PREFIXES: tuple[tuple[str, str], ...] = (
     # The exit TickPhaseMixin._first_buy_clears writes for a held fold.
     ("initial-entry", "TA"),
     # shared
+    # ZoneTimingGate: the vote reads price going deeper into the zone.
+    ("zone-timing", "TA"),
+    ("zone_timing", "TA"),
+    # BandPaceGate: the band moves past its normal pace at a touch.
+    ("band-pace", "BB"),
+    ("band_pace", "BB"),
     ("CB-soft-trip", "CB"),
     ("CB-hard", "CB"),
     ("OTD-hyst", "OTD"),
@@ -247,6 +253,60 @@ def gate_light_row(
 SCRUM_BANK = "S"
 FOLD_BANK = "F"
 
+#: The exits ``TickPhaseMixin`` holds a bot's first buy at, one per hold.
+FIRST_BUY_NO_PRICE = "initial-entry(no-price)"
+FIRST_BUY_CONTRACT_CLOSING = "initial-entry(contract-closing)"
+FIRST_BUY_NO_WEIGHTS = "initial-entry(no-weights)"
+FIRST_BUY_SHORT_CANDLES = "initial-entry(short-candles)"
+FIRST_BUY_CANDLES_UNREAD = "initial-entry(candles-unread)"
+FIRST_BUY_BAND_UNREAD = "initial-entry(band-unread)"
+FIRST_BUY_DISTANCE = "initial-entry(distance)"
+FIRST_BUY_ZONE_TIMING = "initial-entry(zone-timing)"
+FIRST_BUY_BAND_PACE = "initial-entry(band-pace)"
+FIRST_BUY_GUARD_A = "initial-entry(guard-a)"
+FIRST_BUY_GUARD_B = "initial-entry(guard-b)"
+FIRST_BUY_POSITION_CEILING = "initial-entry(position-ceiling)"
+FIRST_BUY_WALLET_UNREAD = "initial-entry(wallet-unread)"
+FIRST_BUY_CLAIMS_UNREAD = "initial-entry(claims-unread)"
+FIRST_BUY_OVER_ALLOCATION = "initial-entry(over-allocation)"
+FIRST_BUY_WALLET_SHORT = "initial-entry(wallet-short)"
+
+#: The fold blockers ``TickPhaseMixin._tick_fold_target_delta`` records when the armed fold chain sends no order.
+FOLD_UNDER_INTERVAL = "below_interval(fold)"
+FOLD_NO_DEFICIT = "fold-no-deficit"
+FOLD_AT_CEILING = "position-ceiling(fold-taper)"
+FOLD_BUY_REFUSED = "fold-buy-refused"
+
+#: The words a bot's row and its Detail window name each first-buy hold by.
+FIRST_BUY_HOLD_WORDS: dict[str, str] = {
+    FIRST_BUY_NO_PRICE: "the ticker holds no price",
+    FIRST_BUY_CONTRACT_CLOSING: "this contract closes for the bot",
+    FIRST_BUY_NO_WEIGHTS: (
+        "every TA Indicator weight is zero, so press Save on the TA Indicators page"
+    ),
+    FIRST_BUY_SHORT_CANDLES: "too few candles for the vote",
+    FIRST_BUY_CANDLES_UNREAD: "the candles could not be read",
+    FIRST_BUY_BAND_UNREAD: "the Bollinger Band is not formed yet",
+    FIRST_BUY_DISTANCE: "price is not inside BB Tolerance of the lower band",
+    FIRST_BUY_ZONE_TIMING: "zone timing reads price going deeper",
+    FIRST_BUY_BAND_PACE: "the lower band moves past its normal pace, a large candle",
+    FIRST_BUY_GUARD_A: "the saved state holds units that no lot records",
+    FIRST_BUY_GUARD_B: "the position is not empty",
+    FIRST_BUY_POSITION_CEILING: "the buy would pass the Position Ceiling",
+    FIRST_BUY_WALLET_UNREAD: "the wallet balance could not be read",
+    FIRST_BUY_CLAIMS_UNREAD: "what the other bots claimed could not be read",
+    FIRST_BUY_OVER_ALLOCATION: (
+        "the bots on this exchange claim more than the wallet holds"
+    ),
+    FIRST_BUY_WALLET_SHORT: "the wallet cannot pay the Target Delta and its fee",
+}
+
+
+def first_buy_hold_words(tick_exit: Any) -> str:
+    """``FIRST_BUY_HOLD_WORDS`` of ``tick_exit``, the exit itself where the table lacks it, empty for none."""
+    named = str(tick_exit or "")
+    return FIRST_BUY_HOLD_WORDS.get(named, named)
+
 
 def bare_gate_name(blocker: Any) -> str:
     """A blocker phrase with the live figures it carries dropped.
@@ -314,12 +374,29 @@ def light_reading(
 
 __all__ = [
     "BANK_MARKER_COLOR",
+    "FIRST_BUY_BAND_UNREAD",
+    "FIRST_BUY_CANDLES_UNREAD",
+    "FIRST_BUY_CLAIMS_UNREAD",
+    "FIRST_BUY_CONTRACT_CLOSING",
+    "FIRST_BUY_DISTANCE",
+    "FIRST_BUY_GUARD_A",
+    "FIRST_BUY_GUARD_B",
+    "FIRST_BUY_HOLD_WORDS",
+    "FIRST_BUY_NO_PRICE",
+    "FIRST_BUY_NO_WEIGHTS",
+    "FIRST_BUY_OVER_ALLOCATION",
+    "FIRST_BUY_POSITION_CEILING",
+    "FIRST_BUY_SHORT_CANDLES",
+    "FIRST_BUY_WALLET_SHORT",
+    "FIRST_BUY_WALLET_UNREAD",
+    "FIRST_BUY_ZONE_TIMING",
     "FOLD_BANK",
     "LIGHT_COLORS",
     "LIGHT_LABEL_COLOR",
     "SCRUM_BANK",
     "LightReading",
     "bare_gate_name",
+    "first_buy_hold_words",
     "gate_for_blocker",
     "gate_light_color",
     "gate_light_row",

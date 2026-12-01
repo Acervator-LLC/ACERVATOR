@@ -52,6 +52,7 @@ a branch and the history above HEAD change neither of them.
 ```python
 MOMENT_FORMAT = "%Y%m%d.%H%M"               # src/_version.py
 COMMIT_DIGITS = 12
+def utc_moment(seconds: str) -> str: ...
 def read_stamp(root: str | Path) -> str: ...
 def format_stamp(text: str) -> str: ...
 def resolve_version(root: str | Path | None = None) -> str: ...
@@ -62,7 +63,7 @@ __version__ = resolve_version()             # src/__init__.py
 Two git calls answer those facts, and both live in the gate wrapper.
 
 ```python
-def commit_stamp(root: str | Path, date_format: str) -> str: ...    # tools/gate.py
+def commit_stamp(root: str | Path) -> str: ...    # tools/gate.py
 def tree_is_dirty(root: str | Path | None = None) -> bool: ...
 ```
 
@@ -156,10 +157,27 @@ def format_stamp(text: str) -> str: ...         # src/_version.py
 0.2.0+unknown                              no git answer
 ```
 
-The date is rendered in the zone the commit itself records, so a machine in
-another zone reads the same text. The id is cut to a fixed width, because git's
+The date and time are the commit's committer time in UTC. git gives that time
+as seconds since 1970, and `utc_moment` turns the seconds into the text, so
+neither the zone the commit records nor the zone of the machine that reads it
+reaches the number. The number therefore sorts by committer time: commit
+3d9ab8c4, made at 22:05 +0000 on 27 November 2026, reads 20261127.2205, and
+commit 67c22c94, made later at 19:30 -0800 the same day, reads 20261128.0330.
+The folder name, the window title and the release name all carry that same
+text. The id is cut to a fixed width, because git's
 own abbreviation grows with a clone's object count and would otherwise give one
 commit two widths.
+
+```python
+def commit_stamp(root: str | Path) -> str:      # tools/gate.py
+    return _git("-C", str(root), "log", "-1", "--format=%ct %H")
+
+def utc_moment(seconds: str) -> str:            # src/_version.py
+    ...
+    moment = datetime.fromtimestamp(int(seconds), tz=timezone.utc)
+    ...
+    return moment.strftime(MOMENT_FORMAT)
+```
 
 ### The formatter check, overtaken
 
@@ -890,20 +908,18 @@ actually holds. One workflow file declares all of them.
 
 changes      diffs the branch and publishes the list of changed files
 lint         black and flake8 over src, tests, tools and the root scripts
-contracts    the six Solidity tests under tests/contracts, run by forge
 archetypes   the owning archetype for each changed file
 ci-gate      one status saying whether any required lane failed
 ```
 
-### A fifth lane starts the Electron shell
+### A lane starts the Electron shell
 
 The two sentences above are overtaken. Quoted whole:
 
 > Four lanes run on every pull request, and each one judges something the tree
 > actually holds. One workflow file declares all of them.
 
-One workflow file still declares all of them, and there are five. The fifth is
-`shell`. It installs `desktop/` with `npm ci`, starts electron once under
+One workflow file still declares all of them, and one of them is `shell`. It installs `desktop/` with `npm ci`, starts electron once under
 `xvfb-run`, and reads the loaded page back out of the running window. It is
 declared in `.github/workflows/ci.yml, in shell`.
 
@@ -1039,13 +1055,12 @@ against the 180 second limit the gate gives one archetype run.
 
 ### What a green result means
 
-Green means every changed file passed the archetype that owns it, the Solidity
-tests passed, and the formatting and lint lanes passed. It does not mean a Python
-test suite ran. The tree holds no Python test.
+Green means every changed file passed the archetype that owns it, and the
+formatting and lint lanes passed. It does not mean a Python test suite ran. The
+tree holds no Python test.
 
 ```
-git ls-files tests/                   7 files
-git ls-files tests/contracts/*.sol    6 files
+git ls-files tests/                   1 file
 git ls-files tests/test_*.py          0 files
 ```
 
@@ -1056,11 +1071,10 @@ by side:
 
 ```
 before   Green means every changed file passed the archetype that owns it,
-         the Solidity tests passed, and the formatting and lint lanes passed.
+         and the formatting and lint lanes passed.
 
 after    Green means every changed file the lane judged passed the archetype
-         that owns it, the Solidity tests passed, and the formatting and lint
-         lanes passed. A changed markdown file is reported, not judged, so a
+         that owns it, and the formatting and lint lanes passed. A changed markdown file is reported, not judged, so a
          green lane says nothing about whether its prose verdict was clean.
 ```
 
@@ -1076,8 +1090,8 @@ scanned=2 judged=1 reported=1 unowned=0 exempt=0 failed=0
 
 The same first sentence is overtaken a second time. Quoted whole:
 
-> Green means every changed file passed the archetype that owns it, the Solidity
-> tests passed, and the formatting and lint lanes passed.
+> Green means every changed file passed the archetype that owns it, and the
+> formatting and lint lanes passed.
 
 Green now carries one more thing. When a change touches `desktop/`, green also
 means the shell was installed, started once, and its page loaded. When a change

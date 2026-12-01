@@ -2,10 +2,11 @@
 
 ``TradeHistorian.analyze_sync`` fetches one symbol's ccxt trades and
 ``TradeClassifier.classify`` labels each SCRUM, FOLD, HEDGE, RAPID_FIRE
-or UNKNOWN. ``TradeClassifier.pair_cycles`` joins a SCRUM to the next
-buy and reports ``CycleSummary.cycle_advantage``. ``scan_on_connect``
-runs the scan over a list of symbols and returns one ``HistoryAnalysis``
-each. ``_FETCH_GATE`` spaces every fetch at ``HISTORY_FETCH_INTERVAL_S``.
+or UNKNOWN. ``cycle_spans`` counts the cycles of a zig-zag of orders, and
+``TradeClassifier.scrum_fold_pairs`` joins a SCRUM to the next buy and
+reports ``ScrumFoldPair.advantage``. ``scan_on_connect`` runs the scan over
+a list of symbols, one ``HistoryAnalysis`` each, and ``_FETCH_GATE`` spaces
+every fetch at ``HISTORY_FETCH_INTERVAL_S``.
 """
 
 from __future__ import annotations
@@ -84,7 +85,7 @@ class MappedTrade:
 
     ``order_id``, ``timestamp_ms``, ``side``, ``quantity``, ``price``,
     ``cost_usd`` and ``fee_usd`` come from the exchange record;
-    ``acervator_role``, ``cycle_id``, ``confidence`` and ``note`` are
+    ``acervator_role``, ``pair_id``, ``confidence`` and ``note`` are
     derived by ``TradeClassifier``.
     """
 
@@ -97,7 +98,7 @@ class MappedTrade:
     cost_usd: float  # quantity * price, before fee
     fee_usd: float
     acervator_role: str  # SCRUM | FOLD | HEDGE | RAPID_FIRE | UNKNOWN
-    cycle_id: Optional[str]  # set on both legs by pair_cycles
+    pair_id: Optional[str]  # set on both legs by scrum_fold_pairs
     confidence: float  # 0.0 to 1.0
     note: str = ""
 
@@ -114,32 +115,32 @@ class MappedTrade:
 
 
 @dataclass
-class CycleSummary:
+class ScrumFoldPair:
     """A SCRUM joined to the buy that followed it.
 
-    ``pair_cycles`` sets ``scrum_proceeds`` net of fee, ``fold_cost``
-    gross of fee, and ``cycle_advantage`` as their difference.
+    ``scrum_fold_pairs`` sets ``scrum_proceeds`` net of fee, ``fold_cost``
+    gross of fee, and ``advantage`` as their difference.
     """
 
-    cycle_id: str
+    pair_id: str
     scrum: MappedTrade
     fold: MappedTrade
     duration_hours: float
     scrum_proceeds: float
     fold_cost: float
-    cycle_advantage: float
+    advantage: float
 
     @property
     def profitable(self) -> bool:
-        return self.cycle_advantage > 0
+        return self.advantage > 0
 
 
 @dataclass
 class HistoryAnalysis:
     """One symbol's scan result on one exchange.
 
-    ``_build_analysis`` fills every field; the counts, the cycles and the
-    three estimates are derived from ``trades``, never read from the venue.
+    ``_build_analysis`` fills every field; the counts, the cycles, the pairs and
+    the three estimates are derived from the fetched trades, never read from the venue.
     """
 
     symbol: str
@@ -154,8 +155,8 @@ class HistoryAnalysis:
     unknown_count: int = 0
 
     complete_cycles: int = 0
-    profitable_cycles: int = 0
     avg_cycle_duration_h: float = 0.0
+    profitable_pairs: int = 0
     total_advantage_usd: float = 0.0
 
     est_holdings: float = 0.0  # buy quantity less sell quantity, floored at 0
@@ -167,10 +168,10 @@ class HistoryAnalysis:
     analysis_error: Optional[str] = None
 
     trades: list = field(default_factory=list)  # list[MappedTrade]
-    cycles: list = field(default_factory=list)  # list[CycleSummary]
+    pairs: list = field(default_factory=list)  # list[ScrumFoldPair]
 
     def summary(self) -> str:
-        """Render the counts, cycles and estimates as text lines."""
+        """Render the counts, cycles, pairs and estimates as text lines."""
         lines = [
             f"Trade History Analysis — {self.symbol} on {self.exchange_id}",
             f"  {self.trade_count} trades fetched"
@@ -187,8 +188,12 @@ class HistoryAnalysis:
         if self.complete_cycles:
             lines.append(
                 f"  Cycles: {self.complete_cycles} complete  "
-                f"({self.profitable_cycles} profitable)  "
-                f"avg duration {self.avg_cycle_duration_h:.1f}h  "
+                f"avg duration {self.avg_cycle_duration_h:.1f}h"
+            )
+        if self.pairs:
+            lines.append(
+                f"  Scrum and Fold pairs: {len(self.pairs)}  "
+                f"({self.profitable_pairs} profitable)  "
                 f"total advantage ${self.total_advantage_usd:+,.2f}"
             )
         lines += [
@@ -214,8 +219,8 @@ class HistoryAnalysis:
 class TradeClassifier:
     """Stateless classification of ccxt trade dicts for one symbol.
 
-    ``classify`` returns ``MappedTrade`` records and ``pair_cycles``
-    joins them into ``CycleSummary`` pairs.
+    ``classify`` returns ``MappedTrade`` records and ``scrum_fold_pairs``
+    joins them into ``ScrumFoldPair`` records.
     """
 
     @staticmethod
@@ -310,7 +315,7 @@ class TradeClassifier:
                         cost_usd=cost,
                         fee_usd=fee_cost,
                         acervator_role=role,
-                        cycle_id=None,
+                        pair_id=None,
                         confidence=confidence,
                         note=note,
                     )
@@ -323,45 +328,126 @@ class TradeClassifier:
         return mapped
 
     @staticmethod
-    def pair_cycles(trades: list[MappedTrade]) -> list[CycleSummary]:
+    def scrum_fold_pairs(trades: list[MappedTrade]) -> list[ScrumFoldPair]:
         """Pair each SCRUM with the next trade whose ``side`` is buy.
 
         The pairing reads ``side``, not ``acervator_role``, so an UNKNOWN
-        buy closes a cycle; both legs get the same ``cycle_id``.
+        buy closes a pair; both legs get the same ``pair_id``.
         """
-        cycles: list[CycleSummary] = []
+        pairs: list[ScrumFoldPair] = []
         pending_scrum: Optional[MappedTrade] = None
-        cycle_seq = 0
+        pair_seq = 0
 
         for trade in trades:
             if trade.acervator_role == "SCRUM":
                 pending_scrum = trade
 
             elif trade.side == "buy" and pending_scrum is not None:
-                cycle_seq += 1
-                cid = f"CYC-{cycle_seq:04d}"
-                dur_h = (trade.timestamp_ms - pending_scrum.timestamp_ms) / 3_600_000
+                pair_seq += 1
+                pid = f"PAIR-{pair_seq:04d}"
+                dur_h = (trade.timestamp_ms - pending_scrum.timestamp_ms) / MS_PER_HOUR
                 proceeds = pending_scrum.cost_usd - pending_scrum.fee_usd
                 cost = trade.cost_usd + trade.fee_usd
                 advantage = proceeds - cost
 
-                pending_scrum.cycle_id = cid
-                trade.cycle_id = cid
+                pending_scrum.pair_id = pid
+                trade.pair_id = pid
 
-                cycles.append(
-                    CycleSummary(
-                        cycle_id=cid,
+                pairs.append(
+                    ScrumFoldPair(
+                        pair_id=pid,
                         scrum=pending_scrum,
                         fold=trade,
                         duration_hours=max(dur_h, 0.0),
                         scrum_proceeds=proceeds,
                         fold_cost=cost,
-                        cycle_advantage=advantage,
+                        advantage=advantage,
                     )
                 )
                 pending_scrum = None
 
-        return cycles
+        return pairs
+
+
+#: Milliseconds in one second, the unit ``MappedTrade.timestamp_ms`` counts in.
+MS_PER_S = 1000
+
+#: Milliseconds in one hour, the unit ``HistoryAnalysis.avg_cycle_duration_h`` counts in.
+MS_PER_HOUR = 3_600_000
+
+#: The zig-zag points one cycle spans: Fold, Scrum, Fold or Scrum, Fold, Scrum.
+POINTS_PER_CYCLE = 3
+
+#: The sides an order turns the zig-zag between, as a fill's lowered ``side`` reads.
+ZIGZAG_SIDES = ("buy", "sell")
+
+
+def zigzag_points(fills: list[tuple[float, str, object]]) -> list[tuple[float, str]]:
+    """Each zig-zag point of ``fills``, every one (unix seconds, side, order key), as (unix seconds, side).
+
+    The fills of one key make one order at its first fill, and consecutive orders on one ``side`` make one point.
+    """
+    orders: dict = {}
+    for when, side, key in fills:
+        turn = str(side).lower()
+        if turn not in ZIGZAG_SIDES:
+            continue
+        first = orders.get(key)
+        if first is None or when < first[0]:
+            orders[key] = (float(when), turn)
+    points: list[tuple[float, str]] = []
+    for at, turn in sorted(orders.values(), key=lambda order: order[0]):
+        if not points or points[-1][1] != turn:
+            points.append((at, turn))
+    return points
+
+
+def cycle_spans(fills: list[tuple[float, str, object]]) -> tuple[tuple[int, int], ...]:
+    """Each cycle of ``zigzag_points`` as (its third point's ``timestamp_ms``, the milliseconds from its first point)."""
+    stamps = [round(at * MS_PER_S) for at, _turn in zigzag_points(fills)]
+    counted = len(stamps) - len(stamps) % POINTS_PER_CYCLE
+    return tuple(
+        (stamps[last], stamps[last] - stamps[last + 1 - POINTS_PER_CYCLE])
+        for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
+    )
+
+
+def ccxt_fills(raw_trades: list[dict]) -> list[tuple[float, str, tuple]]:
+    """Each ccxt trade of ``raw_trades`` as (unix seconds, side, order key), keyed by its ``order``, else its ``id``."""
+    fills: list[tuple[float, str, tuple]] = []
+    for at, trade in enumerate(raw_trades):
+        try:
+            when = int(trade.get("timestamp", 0) or 0) / MS_PER_S
+            side = str(trade.get("side", "") or "")
+            order = trade.get("order")
+            fill_id = trade.get("id")
+        except (AttributeError, TypeError, ValueError) as exc:
+            logger.debug("Skipping malformed trade record for cycles: %s", exc)
+            continue
+        if order:
+            key: tuple = ("order", str(order))
+        elif fill_id:
+            key = ("fill", str(fill_id))
+        else:
+            key = ("row", at)
+        fills.append((when, side, key))
+    return fills
+
+
+def cycle_figures(
+    spans: list[tuple[int, int]], day_start_s: float
+) -> tuple[int, int, Optional[float]]:
+    """The ``spans`` closed at or after ``day_start_s``, every span, and their mean seconds, None with none."""
+    start_ms = float(day_start_s) * MS_PER_S
+    today = len([closed_ms for closed_ms, _span_ms in spans if closed_ms >= start_ms])
+    total = len(spans)
+    if not total:
+        return today, total, None
+    return (
+        today,
+        total,
+        sum(span_ms for _closed_ms, span_ms in spans) / total / MS_PER_S,
+    )
 
 
 class TradeHistorian:
@@ -498,8 +584,8 @@ class TradeHistorian:
     ) -> HistoryAnalysis:
         """Build a ``HistoryAnalysis`` from ``raw`` ccxt trade records.
 
-        ``exchange_id`` is read off the ccxt object; every count, cycle and
-        estimate is derived from the ``MappedTrade`` list.
+        ``exchange_id`` is read off the ccxt object; the cycles come from ``cycle_spans``
+        and every other count, pair and estimate from the ``MappedTrade`` list.
         """
         exc_id = getattr(self._exchange, "id", "unknown")
 
@@ -525,15 +611,17 @@ class TradeHistorian:
         analysis.unknown_count = sum(1 for t in trades if t.acervator_role == "UNKNOWN")
         analysis.has_unrecognized_trades = analysis.unknown_count > 0
 
-        cycles = TradeClassifier.pair_cycles(trades)
-        analysis.cycles = cycles
-        analysis.complete_cycles = len(cycles)
-        analysis.profitable_cycles = sum(1 for c in cycles if c.profitable)
-        analysis.total_advantage_usd = sum(c.cycle_advantage for c in cycles)
-        if cycles:
-            analysis.avg_cycle_duration_h = statistics.mean(
-                c.duration_hours for c in cycles
+        spans = cycle_spans(ccxt_fills(raw))
+        analysis.complete_cycles = len(spans)
+        if spans:
+            analysis.avg_cycle_duration_h = (
+                statistics.mean(span_ms for _closed_ms, span_ms in spans) / MS_PER_HOUR
             )
+
+        pairs = TradeClassifier.scrum_fold_pairs(trades)
+        analysis.pairs = pairs
+        analysis.profitable_pairs = sum(1 for pair in pairs if pair.profitable)
+        analysis.total_advantage_usd = sum(pair.advantage for pair in pairs)
 
         net_qty = 0.0
         total_buy_cost = 0.0

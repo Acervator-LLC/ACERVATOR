@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
 """Per-field-id privacy mask state.
 
-``ALL_FIELD_IDS`` names the 21 screen fields ``mask_or`` may replace with
+``ALL_FIELD_IDS`` names the 23 screen fields ``mask_or`` may replace with
 ``****``; a field_id outside it comes back unmasked. ``set_masked`` and
 ``set_all`` write the ``privacy_mask`` key of ``settings_path``, and
 ``reload_from_disk`` copies it back. ``get_privacy_mask_registry`` returns the
@@ -41,6 +41,8 @@ COUNTER_FIELD_IDS = (
     "counter.scrummed",
     "counter.accumulated",
     "counter.folded",
+    "counter.zone",
+    "counter.cycles",
     "counter.trades",
     "counter.bots",
     "counter.errors",
@@ -68,10 +70,24 @@ ALL_FIELD_IDS = (
     + IVP_FIELD_IDS
     + BOT_SWARM_FIELD_IDS
 )
+
+#: Field ids one privacy dot masks together. ``is_masked`` reads a member masked
+#: while any member is, and ``set_masked`` writes every member.
+MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+
+
+def mask_group(field_id: str) -> tuple[str, ...]:
+    """The ``MASK_GROUPS`` entry holding ``field_id``, or ``field_id`` alone."""
+    for group in MASK_GROUPS:
+        if field_id in group:
+            return group
+    return (field_id,)
+
+
 PRIVACY_FIELD_IDS = ALL_FIELD_IDS
-if len(ALL_FIELD_IDS) != 21:
+if len(ALL_FIELD_IDS) != 23:
     raise RuntimeError(
-        "The registry covers exactly 21 fields. "
+        "The registry covers exactly 23 fields. "
         "Update the spec and the tests before changing this count."
     )
 
@@ -130,12 +146,18 @@ class PrivacyMaskRegistry:
         return self._path_override or _default_settings_path()
 
     def is_masked(self, field_id: str) -> bool:
+        """True while ``field_id`` or any member of its ``mask_group`` is masked."""
         with self._lock:
-            return bool(self._mask_state.get(field_id, False))
+            return any(
+                bool(self._mask_state.get(member, False))
+                for member in mask_group(field_id)
+            )
 
     def set_masked(self, field_id: str, value: bool) -> None:
+        """Write ``value`` to every member of ``field_id``'s ``mask_group`` in one save."""
         with self._lock:
-            self._mask_state[field_id] = bool(value)
+            for member in mask_group(field_id):
+                self._mask_state[member] = bool(value)
             if self._autosave:
                 self._persist_unlocked()
 
@@ -148,7 +170,7 @@ class PrivacyMaskRegistry:
                 self._persist_unlocked()
 
     def known_field_ids(self) -> tuple[str, ...]:
-        """The 21 ids in ``ALL_FIELD_IDS``.
+        """The 23 ids in ``ALL_FIELD_IDS``.
 
         An id added by ``set_masked`` is not among them.
         """

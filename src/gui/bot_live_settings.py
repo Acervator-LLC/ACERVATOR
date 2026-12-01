@@ -325,6 +325,14 @@ if _HAS_QT:
             # main_window._on_bot_clicked reads this after exec() returns.
             self._pending_navigate_to: str | None = None
             self._setup_ui()
+            self._hold_shown = window_surface.hold_reading(bot)
+            period = window_surface.hold_reread_ms(bot)
+            if period:
+                from PySide6.QtCore import QTimer
+
+                self._hold_timer = QTimer(self)
+                self._hold_timer.timeout.connect(self._reread_hold)
+                self._hold_timer.start(period)
 
         def _setup_ui(self) -> None:
             """Build the header, the tabs the bot's mode is given and the footer."""
@@ -540,9 +548,17 @@ if _HAS_QT:
             state = window_surface.window_state(self._bot)
             self._state_lbl.setText(window_surface.state_text(state))
             self._state_lbl.setStyleSheet(window_surface.state_style(state))
-            words = window_surface.hold_text(self._bot)
+            words = window_surface.hold_lines(self._bot)
             self._hold_lbl.setText(words)
             self._hold_lbl.setVisible(bool(words))
+
+        def _reread_hold(self) -> None:
+            """Run ``_show_hold`` once ``hold_reading`` of the bot moves from ``_hold_shown``."""
+            shown = window_surface.hold_reading(self._bot)
+            if shown == getattr(self, "_hold_shown", None):
+                return
+            self._hold_shown = shown
+            self._show_hold()
 
         def _sibling_bot_ids(self) -> list:
             """Return the ordered list of bot ids in the current

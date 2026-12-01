@@ -120,6 +120,9 @@ TABLE_SPACES: tuple[str, ...] = (
 #: The console line the page writes a privacy toggle on.
 ACTION_PREFIX = "acervator-live:"
 
+#: The console line the page writes its bot pane's right edge on, in page pixels.
+EDGE_PREFIX = "acervator-edge:"
+
 CELL_PRESS_REFUSED_LOG = "The Live page sent a cell press that names no row: %r"
 CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
 
@@ -321,6 +324,10 @@ _HOST_SOURCE = """(function (global, doc) {
     }
   };
 
+  global.acervatorLiveEdge = function (right) {
+    global.console.log(%(edge)s + String(right));
+  };
+
   global.acervatorTradingAnswer = function (id, model, refusal) {
     var held = waiting[id];
     delete waiting[id];
@@ -495,6 +502,7 @@ def host_script(built: dict, venues: Optional[dict] = None) -> str:
         "tab": json.dumps(trading_tab_surface.METHOD, ensure_ascii=True),
         "presses": json.dumps(trading_tab_surface.press_fields(), ensure_ascii=True),
         "prefix": json.dumps(ACTION_PREFIX, ensure_ascii=True),
+        "edge": json.dumps(EDGE_PREFIX, ensure_ascii=True),
         "forgets": json.dumps(MODULE_FORGETS, ensure_ascii=True),
         "venues": json.dumps(dict(venues or {}), ensure_ascii=True),
         "setters": json.dumps(venue_setters(), ensure_ascii=True),
@@ -539,6 +547,7 @@ def votes_payload(bots: Any, reading: Any = None) -> dict:
     if "selected_bot_id" in read:
         surface.view_model({"action": "select_bot", "bot_id": selected})
     surface.view_model({"action": "set_masked", "masked": bool(read.get("masked"))})
+    surface.view_model({"action": "set_timing", "timing": read.get("timing")})
     if "rates" in read:
         surface.view_model({"action": "set_rates", "snapshot": read.get("rates")})
     stored = read.get("stored")
@@ -638,6 +647,39 @@ def push_script(venues: dict) -> str:
     )
 
 
+def edges_script(layout: dict) -> str:
+    """The one JS statement handing ``exchange_tab.js`` one ``venue_layout`` in page pixels."""
+    return (
+        "window.acervatorExchangeTab && window.acervatorExchangeTab.setTabEdges("
+        + json.dumps(dict(layout or {}), ensure_ascii=True)
+        + ");"
+    )
+
+
+def row_edges_script(edges: Any, tab_height: Optional[float] = None) -> str:
+    """The one JS statement handing ``trading_tab.js`` the main tabs' edges and one main tab's height in page pixels, for the exchange tab row."""
+    return (
+        "window.acervatorTrading && window.acervatorTrading.setTabEdges("
+        + json.dumps(list(edges or []), ensure_ascii=True)
+        + ","
+        + json.dumps(tab_height)
+        + ");"
+    )
+
+
+def main_tab_height_script() -> str:
+    """The JS expression answering the React main bar's first tab height in that page's pixels, or null before the bar draws."""
+    from .react_main_window import TABS_ID
+
+    return (
+        "(function(){var bar=window.acervatorTabBar;"
+        "var tab=bar&&document.querySelector('#"
+        + TABS_ID
+        + " ['+bar.tabAttribute+']');"
+        "return tab?tab.getBoundingClientRect().height:null;})()"
+    )
+
+
 def _tag(source: str) -> str:
     """``source`` wrapped in a script tag of its own."""
     return "<script>" + source + "</script>"
@@ -699,7 +741,7 @@ def panel_html(built: dict, venues: Optional[dict] = None, theme: object = None)
 if _HAS_WEBENGINE:
 
     class LivePage(QWebEnginePage):
-        """Routes the page's ``acervator-live:`` and ``acervator-ask:`` lines."""
+        """Routes the page's ``acervator-live:``, ``acervator-ask:`` and ``acervator-edge:`` lines."""
 
         def __init__(self, owner) -> None:
             """Hold ``owner`` as the widget that answers the page."""
@@ -707,7 +749,7 @@ if _HAS_WEBENGINE:
             self._owner = owner
 
         def javaScriptConsoleMessage(self, level, message, line, source) -> None:
-            """Hand a press on after this callback, an ask now, and drop the rest.
+            """Hand a press on after this callback, an ask and an edge now, and drop the rest.
 
             ``QTimer.singleShot`` lets a press open a modal window from the event loop.
             """
@@ -717,6 +759,8 @@ if _HAS_WEBENGINE:
                 QTimer.singleShot(0, lambda: self._owner.run_action(press))
             elif message.startswith(ASK_PREFIX):
                 self._owner.run_ask(message[len(ASK_PREFIX) :])
+            elif message.startswith(EDGE_PREFIX):
+                self._owner.show_bot_pane_edge(message[len(EDGE_PREFIX) :])
 
     class TradingTabReact(QWidget):
         """The Live tab, drawn by ``trading_tab.js`` and its child modules.
@@ -744,6 +788,10 @@ if _HAS_WEBENGINE:
             self._tab_request: dict = {}
             self._waiting: dict = {}
             self._votes_handler: Any = None
+            self._edge_handler: Any = None
+            self._tab_edges: list = []
+            self._main_tab_height: Optional[float] = None
+            self._main_bar: Any = None
             self._window_presses: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -792,6 +840,75 @@ if _HAS_WEBENGINE:
             the page then draws.
             """
             self._votes_handler = handler
+
+        def set_edge_handler(self, handler: Any) -> None:
+            """Take the callable ``show_bot_pane_edge`` hands the bot pane's right edge, in window pixels."""
+            self._edge_handler = handler
+
+        def show_bot_pane_edge(self, text: str) -> bool:
+            """Map the page's bot pane right edge ``text`` to window pixels and hand it to ``_edge_handler``."""
+            try:
+                right = float(text)
+            except ValueError:
+                logger.warning("The React Live page sent an edge that is not a number")
+                return False
+            if not callable(self._edge_handler) or self._web is None:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            self._edge_handler(left + round(right * self._web.zoomFactor()))
+            return True
+
+        def show_tab_edges(self, edges: Any) -> bool:
+            """Hold ``edges``, the main tabs' window x edges, and run ``_run_tab_edges``."""
+            self._tab_edges = list(edges or [])
+            return self._run_tab_edges()
+
+        def _run_tab_edges(self) -> bool:
+            """Hand the page ``venue_layout`` of ``_tab_edges`` moved into page pixels, and the edges and ``_main_tab_height`` for the exchange tab row."""
+            if self._web is None:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            zoom = self._web.zoomFactor() or 1.0
+            page = [(edge - left) / zoom for edge in self._tab_edges]
+            height = None
+            if self._main_tab_height is not None:
+                height = self._main_tab_height / zoom
+            return self._run(
+                edges_script(venue_surface.venue_layout(page))
+                + row_edges_script(page, height)
+            )
+
+        def show_main_tab_height(self, height: Any) -> bool:
+            """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
+            if type(height) not in (int, float) or not math.isfinite(height):
+                return False
+            if height <= 0:
+                return False
+            self._main_tab_height = float(height)
+            return self._run_tab_edges()
+
+        def follow_main_bar(self, view: Any) -> bool:
+            """Read ``view``, the React main bar, for its tab height now and at each of its loads."""
+            if view is None:
+                return False
+            if view is not self._main_bar:
+                self._main_bar = view
+                view.loadFinished.connect(self._read_main_tab_height)
+            return self._read_main_tab_height()
+
+        def _read_main_tab_height(self, _ok: bool = True) -> bool:
+            """Run ``main_tab_height_script`` in ``_main_bar`` and hand its answer, in window pixels, to ``show_main_tab_height``."""
+            view = self._main_bar
+            if view is None:
+                return False
+            zoom = view.zoomFactor() or 1.0
+
+            def take(height: Any) -> None:
+                if type(height) in (int, float):
+                    self.show_main_tab_height(height * zoom)
+
+            view.page().runJavaScript(main_tab_height_script(), take)
+            return True
 
         def set_window_presses(self, presses: dict) -> None:
             """Take each ``trading.tab`` press field beside the callable that answers it.
@@ -913,7 +1030,8 @@ if _HAS_WEBENGINE:
             (scrum_surface.FIRE_PARAM, "fire_bot"),
             (scrum_surface.DETAIL_PARAM, "open_detail"),
             (venue_surface.NEW_BOT_PARAM, "new_bot"),
-            (venue_surface.PRIVACY_PARAM, "flip_privacy"),
+            (venue_surface.NEW_FLEET_PARAM, "new_fleet"),
+            (venue_surface.ADD_EXCHANGE_PARAM, "add_exchange"),
         )
 
         def run_action(self, payload: str) -> bool:
@@ -1108,6 +1226,7 @@ if _HAS_WEBENGINE:
                 logger.warning("The React Live tab page failed to load")
                 return
             self._venue_published()
+            self._run_tab_edges()
             waited = dict(self._waiting)
             self._waiting = {}
             if waited:

@@ -133,6 +133,7 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 | --- | --- |
 | Flip button: Replay, Indicators | Not on Live's panel. Replay shows the replay layer and Indicators brings the panel back. It sits first in the header on both layers. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.flip_layer` |
 | Bot selector (the fleet's Scrumming bots, the first) | Lists the Scrumming bots of the mode's fleet. A pick also moves the Tablet chooser. In the Qt build it also selects that bot's table row, and on the React page it does not. No Previous or Next button draws, and a Bot: label stands before it. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.update_bot_list` |
+| Timing row | Reads the state the last step of the bot's last Back Test walk acted on, and no reading before a walk. A walk arms no Minimum Opposing Trade Distance and takes no late turn, so neither state draws here. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in walk_zone_states` |
 | Votes | Read the last 100 candles of a tablet at the bot's own timeframe, while the bot is running or paused, at the weights your settings hold now. The repository's tablets are 5m, so a bot at the wizard's 1h start value reads none. `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed` |
 | TF column, Comp | A phantom's row needs a tablet at the phantom's timeframe. With 5m tablets the bot's own row draws alone, and Comp reads no phantom. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed` |
 | Bars | In the Qt build each pillar fills the panel's height and takes its direction's colour, where Live's takes its height and colour from its own reading. On the React page each pillar draws as an outline with no colour. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`, `src/gui/web/sim_indicator_panel.js, in Pillar` |
@@ -140,6 +141,8 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 | Rate strip | A15 and A14 rates from the fleet's own rows, and a dash with no such row. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in rate_snapshot` |
 | Privacy dot | The Qt build masks the selector text as Live's does, and its dot shows the state by colour where Live's shows a glyph. On the React page the press reaches nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel._apply_privacy_mask`, `src/gui/web/sim_indicator_panel.js, in renderPanel` |
 | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER, RSI, Net, Conf, Locks line | Nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel` |
+
+Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
 
 ### The replay layer
 
@@ -173,7 +176,8 @@ The strip reads the fleet of the mode in force and repaints as [Live's strip](..
 | LOCKED | Each bot's units at its own price, else its stored position value, summed. A dash until cash or positions read above zero, as on Live. `src/simulator/fleet_source.py, in aggregate_stats`, `src/gui/main_tabs/header_strip_surface.py, in profits_payload` |
 | MATURE | A dash until a held record carries a venue stamp. `src/simulator/fleet_source.py, in aggregate_stats` |
 | EXCH | Venues seated on the Crypto layer. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.exchange_count` |
-| AMMO | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
+| QUINT | A dash with no dot, as on Live, until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
 | SCRUMMED, FOLDED | The fleet's sum of this year's dollars, and the sum of lifetime dollars while that reads zero. A walk writes lifetime dollars. `src/simulator/fleet_source.py, in aggregate_stats` |
 | ACCUMULATED | A dash. The sim fleet publishes no such figure. `src/gui/main_tabs/header_strip_surface.py, in COUNTER_CARDS` |
 | TRADES | The sum over the held records. `src/simulator/fleet_source.py, in aggregate_stats` |
@@ -195,7 +199,9 @@ A bot imported from Live matches gate rows by its own id. Any other bot matches 
 
 Each bot trades under a unit rule, fractional or whole, read from one table by class and venue. A bot whose class and venue hold no row walks nothing. Back Test names it on the Activity Log. Portfolio Battery names it in `diagnostics.log` and counts its asset on one Activity Log line (`src/simulator/back_test.py, in cited_rule_for`, `src/trading/scrumming/sizing.py, in CITED_UNIT_RULES`).
 
-Where the market recording holds the venue's size step for the pair, a walk floors each order onto that step, and a recorded minimum refuses an order under it. A whole-unit rule overrides a fractional step, and a recorded minimum with no step leaves the sizing to the unit rule. With neither recorded, the unit rule sizes the order (`src/trading/scrumming/sizing.py, in sized_order`). A Back Test writes one line for each bot it walks, naming the recorded figures where either is held and the unit rule otherwise (`src/simulator/back_test.py, in rule_source_line`). A walk needs at least 30 bars, and a bot with no bar at its timeframe walks nothing (`src/simulator/back_test.py, in walk`).
+Where the market recording holds the venue's size step for the pair, a walk floors each order onto that step, and a recorded minimum amount refuses an order under it. A whole-unit rule overrides a fractional step, and a recorded minimum with no step leaves the sizing to the unit rule. With neither recorded, the unit rule sizes the order (`src/trading/scrumming/sizing.py, in sized_order`). A Back Test writes one line for each bot it walks, naming the recorded figures where either is held and the unit rule otherwise (`src/simulator/back_test.py, in rule_source_line`). A walk needs at least 30 bars, and a bot with no bar at its timeframe walks nothing (`src/simulator/back_test.py, in walk`).
+
+A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold under it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
 
 ### What a run writes
 
@@ -256,22 +262,25 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 | --- | --- |
 | Target Balance, TA Timeframe, Opposing Trade Interval, Trading Fee %. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Read. The interval sets the Target Delta a scrum needs and, with the fee, the buy-back distance, which leaves out Band Travel. The opposing-distance gates pass on each bar, so a scrum has no such distance. The fee is the box's figure, and a box of 0 reads as 0.6. `src/simulator/back_test.py, in apply_fold`, `src/simulator/back_test.py, in tape_context` |
 | Landing Strip Candles, BB Tolerance. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Read for the band reading. `src/simulator/validation.py, in bb_reading` |
+| BB Proximity Boost, Landing Strip Boost. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Read for the zone's wait: each raises the bar the vote must reach to hold a trade inside the zone. `src/simulator/back_test.py, in tape_context` |
 | Max Target Growth %. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Read for the cycle cap. `src/simulator/back_test.py, in grow_target` |
-| Detect Threshold, BB Midline Gate. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Read. `src/simulator/back_test.py, in tape_context` |
+| BB Tolerance zone. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Read for the band gate and the released gates; Detect Threshold and BB Midline Gate are retired. `src/simulator/back_test.py, in tape_context` |
 | SCRUM requires bullish TA, SCRUM holds in sustained uptrend, SCRUM defers to higher-TF bullish, FOLD requires bearish TA, FOLD defers to higher-TF bearish. See [Strategy Gate Flags rows](../06-trading-tab.md#strategy-gate-flags-rows) | Read. `src/simulator/back_test.py, in tape_context` |
 | Enable Position Ceiling, Ceiling Multiple. See [Risk Controls rows](../06-trading-tab.md#risk-controls-rows) | Read for the fold taper. `src/simulator/back_test.py, in fold_taper` |
 | Enable Phantom Bots, Timeframe boxes. See [Phantom Bots rows](../06-trading-tab.md#phantom-bots-rows) | Read. A walk runs one phantom at most, on the highest stored timeframe, as a live bot does, or on the next length above its own with none stored. The phantom is the walk's own candles rolled up to that length. A length the walk cannot roll up to, such as 1w or one that is not a whole multiple, builds no phantom, and the gates read no bias from it. `src/simulator/back_test.py, in phantom_timeframes_for`, `src/simulator/back_test.py, in phantom_tapes` |
 | Order Visibility, Aggressive Trading, Stack Mode, Split Distance, Tranche Count, Spacing. See [Trading Parameters rows](../06-trading-tab.md#trading-parameters-rows) | Stored and not read. A walk sells in one piece, with no ladder. `src/simulator/back_test.py, in apply_scrum` |
 | Max Entry Price, Min Entry Price, Scrum Fold Ratio. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Stored and not read. A sale queues all its proceeds for buy-back. `src/simulator/back_test.py, in apply_scrum` |
-| Fire Threshold, Read Rate, Band Travel, BB Bullseye Check. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Stored and not read. A walk evaluates each bar from the 30th on. `src/simulator/back_test.py, in evaluations_expected` |
+| Read Rate, Band Travel, BB Bullseye Check. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Stored and not read; Fire Threshold is retired. A walk evaluates each bar from the 30th on. `src/simulator/back_test.py, in evaluations_expected` |
 | Hedge Rebalance Active, Hedge Balance. See [Hedge Rebalance rows](../06-trading-tab.md#hedge-rebalance-rows) | Stored and not read. `src/simulator/fleet_source.py, in SimBot` |
 | Soft CB Threshold, Hard CB Threshold, Soft CB Cooldown. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows) | Stored and not read. Neither breaker blocks a gate in a walk. `src/simulator/back_test.py, in tape_context` |
-| Max Cartridge Size, Smart Cartridge, Smart Ceiling. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows) | Stored and not read. `src/simulator/fleet_source.py, in SimBot` |
+| Max Cartridge Size, Smart Cartridge, Smart Ceiling. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows) | Stored and not read, so a walk makes no calibrating fold. `src/simulator/fleet_source.py, in SimBot` |
 | Enable Detonation, Detonation TF, Min Confidence. See [Risk Controls rows](../06-trading-tab.md#risk-controls-rows) | No walk reads them. While Enable Detonation is on, the Fire button's mouse-over can name them. `src/simulator/fleet_source.py, in row_status`, `src/gui/main_tabs/bot_status_table_surface.py, in risk_lines` |
 | Candles to lock. See [Phantom Bots rows](../06-trading-tab.md#phantom-bots-rows) | Stored and not read. `src/simulator/sim_bot_view.py, in PhantomLock` |
 | Chunk size (USD), Artillery size (USD), Watch list top-N, Watch list refresh, Exit %. See [Extractor rows](../06-trading-tab.md#extractor-rows) | Stored, and no run walks an Extractor. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_bots` |
 
 **The Scrum Fold Ratio named in the Max Entry Price row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a walk's sale still queues all its proceeds for buy-back (`src/simulator/back_test.py, in apply_scrum`).
+
+**The BB Bullseye Check named in the Read Rate row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 A Portfolio Battery walk reads the same rows of a held bot. A bot it generates walks on built-in values, and a non-crypto bot walks 1d, 1w and 1M whatever its TA Timeframe (`src/simulator/portfolio_battery.py, in generated_bot`, `src/simulator/portfolio_battery.py, in bot_timeframes`).
 

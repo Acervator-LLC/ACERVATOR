@@ -821,6 +821,18 @@ paragraph stands: `FOLD HOLD (Position Ceiling)` is bounded by a counter of its
 own, and `SCRUM SERVED BY STACK` and `HEDGE REBALANCE` each follow an action
 that happened once.
 
+Now: the tick no longer writes `SCRUM SERVED BY STACK`. An armed scrum sells
+the Target Delta, and activated Stack Tranches stay queued
+(`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+
+**The words "and activated Stack Tranches stay queued" in the Now line above are
+overtaken.** They are not edited and not removed.
+
+Now: each settled piece of an armed scrum spends the Internal-mode Stack
+Tranches at or under its price, and the log writes one
+`STACK TRANCHE <index> SPENT BY THE SCRUM` line for each one it spends
+(`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
+
 ### What each line keys on
 
 A refusal has one reason. A state line reports a reading that moves on every
@@ -842,6 +854,24 @@ already name, so a flip of that state re-announces at once.
 
 Twelve keys, every one from a bounded set. A key space that cannot grow with
 the reading cannot fall back to announcing every pass.
+
+**Current reading.** The BB priority skew is gone, and so is its line. Two state
+lines took its place, under the same guard (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+
+| Line | Key | Values it can take |
+|---|---|---|
+| `ZONE TIMING` | `state_zone_timing_<SCRUM\|FOLD>_<deeper\|slipping>` | 4 |
+| `LATE TURN` | `state_late_turn_<scrum\|fold>` | 2 |
+
+**Current reading.** The BULLSEYE UPPER and BULLSEYE LOWER lines are gone.
+One line per side reports a read at or past the live band, under the same
+guard: the chain armed to fire, the band racing past its normal pace, or the
+gate that holds it. A touched side writes no ZONE TIMING line (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_bullseye_notices`).
+
+| Line | Key | Values it can take |
+|---|---|---|
+| `BULLSEYE FOLD` | `state_bullseye_fold_<fires\|racing\|gate>` | 2, plus one per fold gate |
+| `BULLSEYE SCRUM` | `state_bullseye_scrum_<fires\|racing\|gate>` | 2, plus one per scrum gate |
 
 ### What it reads like now
 
@@ -1108,7 +1138,7 @@ strip and the Charts ATA-SMP list did not.
 | the read | why it waits |
 | --- | --- |
 | the venue page bot rows, the bulk ticker refresher, the Charts live list, the header strip, the voting panel's votes | each one reads a bot, and no bot is loaded |
-| the market pairs scout | it reads each venue's ticker list through a venue connection, and only a bot's start opens one |
+| the market pairs scout | it reads its pairs through a venue connection, and only a bot's start opens one |
 | Market Inspector, Refresh | its markets are the connected venue's own list, read through a venue connection |
 
 On a locked launch the Refresh line names the seal instead of asking for an
@@ -1146,7 +1176,7 @@ The Product Manual PDF rebuild is owed for this page.
 
 ## 2026-10-28 - #1374 - a sealed fleet makes no new bot
 
-While the saved fleet is sealed, New Bot and Adopt make no bot. Each press puts
+While the saved fleet is sealed, New Bot, +Fleet and Adopt make no bot. Each press puts
 one box over the window and one line in the Console, and nothing opens and
 nothing is written. A bot made then could not be saved, so it would trade with
 no record that the next launch could load.
@@ -1167,8 +1197,10 @@ def _create_bot(self, exchange_id="", defaults_override=None):
 
 | the press | how it reaches the stop |
 | --- | --- |
-| + New Bot, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `in _create_bot` |
-| + New Bot, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_bot` hands it to `in _create_bot` |
+| +Bot, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `in _create_bot` |
+| +Bot, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_bot` hands it to `in _create_bot` |
+| +Fleet, Qt build | `src/gui/widgets/exchange_tab.py, in ExchangeTab.__init__` hands it to `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`, which asks the stop before its menu opens |
+| +Fleet, React build | `src/gui/react_exchange_tab.py, in ExchangeTabReact.new_fleet` hands it to the same `_create_fleet` |
 | Adopt, both builds | `in _adopt_topology_proposal` asks the stop before its confirm box and before its wire snapshot |
 
 These are the only presses that make a live bot. The restore at launch and the
@@ -1383,5 +1415,130 @@ included (`src/gui/fleet_import_dialog.py, in FleetImportDialog._line`).
 On the React build, a screen reader reads each bot row's pair and bot id
 (`src/gui/web/bot_status_table.js, in rowLabel`), and the bot the voting panel
 shows (`src/gui/web/indicator_panel.js, in chosenText`).
+
+## The venue reads a window tick starts
+
+The window ticks each 2 seconds, and a tick can ask a venue for three kinds of data.
+One kind is the candles of the chart on screen. One is the two prices of the rate
+strip. One is the pairs of each connected exchange. Each kind has a slot, and the
+pairs have one slot for each exchange.
+
+A slot has one read on its way at a time. An ask made meanwhile waits, and a newer
+ask takes its place. The waiting read starts when the read on its way ends. No tick
+ends a read.
+
+`src/gui/read_slot.py, in ReadSlot.ask`
+
+```python
+self._close_waiting()
+self._waiting = ask
+if self._serving:
+    return
+```
+
+A read ends with its answer, with an error or at its limit. One venue call takes 128.4
+seconds at most: 102.4 for its turn, 25 for its run and 1 for the hand-off of its
+answer. A read has that time for each call it makes.
+
+`src/gui/read_slot.py, in VENUE_CALL_SEC`
+
+```python
+VENUE_CALL_SEC: float = (
+    READ_TURN_WAIT_SEC + SYNC_CALL_TIMEOUT_SEC + CCXT_TIMEOUT_HEADROOM_SEC
+)
+```
+
+| the read | its venue calls | its limit |
+| --- | --- | --- |
+| the chart on screen | the venue, then the public source | 256.8 seconds |
+| the rate strip | two prices of each connected exchange | 256.8 seconds for each exchange |
+| the pairs of one exchange | one for each 200 pairs | 256.8 seconds without a call that lands |
+
+The pairs read waits for
+[the reading of the pairs scout](history.md#the-pairs-the-pairs-scout-asks-for).
+That reading makes one call for each 200 pairs. Each call that lands gives the next
+one the same time, so a long reading ends by itself.
+
+`src/gui/read_slot.py, in ReadSlot._answer`
+
+```python
+while not task.done() and mark != ask.mark():
+    mark = ask.mark()
+    await asyncio.wait({task}, timeout=ask.limit_sec)
+```
+
+A read with no answer at its limit is ended, and the waiting one starts. The upper
+pane takes one line that names the read and the limit.
+
+`src/gui/read_slot.py, in ReadSlot._answer`
+
+```python
+logger.warning(
+    "window read %s gave no answer in %.1fs and was ended",
+    self.name,
+    ask.limit_sec,
+)
+```
+
+A window close and a locked fleet end every read. A disconnect ends the reads that can
+ask that exchange. Nothing stays on its way and nothing waits. The next tick asks
+again, on the connection the window has then.
+
+`src/gui/main_window.py, in MainWindow._end_reads`
+
+```python
+for name, held in list(slots.items()):
+    if not eid or held.may_ask(eid):
+        slots.pop(name).end()
+```
+
+The end of a pairs read ends the reading of the scout with it.
+
+`src/gui/main_window.py, in MainWindow._read_market_pairs`
+
+```python
+finally:
+    book = scout.books.get(eid)
+    if book is not None and book.reading is not None:
+        book.reading.cancel()
+```
+
+A rate monitor that waits for an answer is kept until the answer lands, so the strip
+reads that answer.
+
+`src/exchange/currency_rate_monitor.py, in _monitor_has_stopped`
+
+```python
+return monitor.snapshot().last_updated > 0 and monitor.has_stopped()
+```
+
+The shared rate feed counts as stopped only when no read is on its way and the reads
+asked since the last answer have had no answer for one refresh, 60 seconds. A slow read
+that is still on its way never counts. A refused read and a read ended at its limit give
+no answer.
+
+`src/exchange/currency_rate_monitor.py, in CurrencyRateMonitor.has_stopped`
+
+```python
+if self.reading or self._unanswered_since <= 0:
+    return False
+_now = time.time() if now is None else now
+return _now - self._unanswered_since > self._refresh_s
+```
+
+A stopped feed is built again, at most once in each cool-off window. The new feed keeps
+the last figures and their time, and its `held` field reads True until the next answer
+lands. The rate strip names the venue alone, in both builds. A Target A15 or Target A14
+cell adds (held) to its figure while `held` reads True.
+
+`src/exchange/currency_rate_monitor.py, in _carry_rates`
+
+```python
+replacement.hold_reading(replace(reading, held=True))
+```
+
+Two more clocks ask a venue: the confirmation clock of the
+[Market Inspector](market-inspector.md) and the one ask of the
+[History tab](history.md).
 
 Back to [the subsystem index](README.md).

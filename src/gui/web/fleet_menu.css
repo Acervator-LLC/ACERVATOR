@@ -1,0 +1,104 @@
+/* React fleet menu chrome: the field rows, the asset matrix, the outcome
+ * lines and the button row `fleet_menu.js` draws. */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  overflow: hidden;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The space the host fills, held at the page's full height so the matrix
+ * takes the height the fields leave. */
+[data-part="fleet-menu-page"] {
+  height: 100%;
+}
+
+.acervator-fleet-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 12px;
+}
+
+.acervator-fleet-menu [data-part="field-row"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.acervator-fleet-menu [data-part="field-label"] {
+  flex: none;
+  width: 120px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.acervator-fleet-menu select,
+.acervator-fleet-menu input[type="text"] {
+  min-width: 220px;
+  padding: 3px 6px;
+  background: var(--btn-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.acervator-fleet-menu [data-part="matrix"] {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 4px 12px;
+  align-content: start;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 6px;
+}
+
+.acervator-fleet-menu [data-part="matrix-cell"] {
+  white-space: nowrap;
+}
+
+.acervator-fleet-menu [data-part="outcomes"] {
+  max-height: 120px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.acervator-fleet-menu [data-part="button-row"] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.acervator-fleet-menu button {
+  padding: 4px 16px;
+  background: var(--btn-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.acervator-fleet-menu button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

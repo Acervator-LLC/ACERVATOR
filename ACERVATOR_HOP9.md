@@ -3,7 +3,7 @@
 Reference. This page carries current state and an index, for a session that has
 lost its context or is starting on a new machine. Not a history.
 
-Written 2026-11-21 against `0517b373`. **Every claim here names one command that
+Written 2026-11-21 against `84ab232e`. **Every claim here names one command that
 checks it. Run the command; do not trust the sentence.**
 
 ```bash
@@ -18,40 +18,33 @@ none of them binds.
 
 ## HOW THE LAST SESSION ENDED
 
-The session that wrote this was still running. The 12 pull requests since
-`a5e44099` are #1800 to #1811: six on #1633, four on #1789, one on #1622 and
-one on #53. #1789 and #53 are open.
+The session that wrote this was still running. The 23 pull requests since
+`a5e44099` are #1800 to #1822: fifteen on #1633, four on #1789, and one each on
+#1622, #53, #1660 and #319. Five of the six issues are open. #1633 closed on
+2026-11-23, as not planned.
 
 ```bash
-git log --oneline --first-parent a5e44099..0517b373   # the 12 pull requests
-gh pr view 1811 --json state --jq .state              # MERGED, and the same for the other 11
-gh issue view 1633 --comments                         # each record and result, newest last
+git log --oneline --first-parent a5e44099..84ab232e   # the 23 pull requests
+gh pr view 1822 --json state --jq .state              # MERGED, and the same for the other 22
+gh issue view 1633 --json state,stateReason           # CLOSED, NOT_PLANNED
+gh api repos/Acervator-LLC/ACERVATOR/issues/comments/7110762631 --jq .body   # the closure
 gh issue view 1789 --comments                         # his chart rulings and the units that built them
 gh release list                                       # what is published
 gh pr list --state open                               # what is still landing
 ```
 
-- **Experiment 4's step 2 has run** (comment 7056017260): 8 tasks, three runs a
-  version, each request ending "Just work in that file, no need to look at
-  anything else." Only CODE.LOOP beats the plain archetype, 5 of 6 runs against 1
-  of 6, so the alpha bar is not met. The feedback runs moved an import under a
-  type-checking block in 6 of 24 runs, the runs without it in 0 of 24.
-- **Calibration 1 changes that import line.** #1806 gave CODE.IMPORT's TC001 to
-  TC003 findings the HOLD flag; comment 7056816207 records why HOLD does not fit,
-  and #1808 gives them the OPTIMIZE flag in every folder (record 7057774204).
-  Three rounds on Task_04_Event_Log, Task_05_Meter_Readings and Task_19_Env_Report
-  kept the fault removals, and 4 of 9 runs still moved an import, each copying the
-  corrected form the line prints (comment 7059063897). #1810 makes a row under the
-  OPTIMIZE flag read "the merge proceeds" with no corrected form and no command:
-  0 of 9 runs moved an import, and the fault was removed in 9 of 9 (comment
-  7060342296).
-- **Calibration 2 states what a FIX or HOLD flag asks.** #1811 puts the flag's own
-  text from `FLAGS` on the first line. CODE.SECURE's credential fault was removed
-  in 6 of 6 runs, against 1 of 6 in step 2 (comment 7061923194).
-- **The alpha bar is met** (comment 7062093229): each stratum's line acted on on
-  two tasks under the current lines, CODE.OPTIMIZE's read as the flag table
-  defines OPTIMIZE; every valid feedback run works; every not-read line names its
-  reason. The referee judges the sigil-based Coding Archetype ready for alpha.
+- **#1633 closed on 2026-11-23, as not planned.** His words:
+  "Okay, that is fine.  We are done with 1633.  It is not showing enough promise to continue."
+  Then:
+  "Science must be allowed to win even if you do not like the results."
+  The last measurement is comment 7094741655, and the closure is comment
+  7110762631. Nothing under the restarted design was built, and no work on it
+  resumes. `docs/manual/16-sigil-project.md` states the closure. The 334
+  comments purged on 2026-11-21 stay in the gitignored folder
+  `artifacts/referee/1633_archive/`.
+- **#1813** declares `__all__` as a plain list in the Console and Status Qt tabs
+  (#1660 row 5), and **#1814** makes the Activity Log surface obey the comment
+  rule (#319).
 - **The VWAP charts (#1789).** #1802 draws each Scrum-Fold cycle on five-minute
   candles and removes the weekly charts. #1804 makes the live-evidence market
   chart show the 33 bases its text names. #1805 puts each base's charts on one
@@ -65,27 +58,26 @@ gh pr list --state open                               # what is still landing
 
 ### Standing state
 
-- **The write hook's sigil feedback is on by default** (#1777). The function
-  `dev_harness/hooks/archetype_gate.py, in _sigil_feedback_off` turns it off only
-  when ACERVATOR_SIGIL_FEEDBACK reads off, or when a SIGIL_FEEDBACK_OFF file sits
-  in the file's folder or a folder above it.
+- **The write hook's sigil feedback is off and removed.** The write hook,
+  `dev_harness/hooks/archetype_gate.py`, runs no coding sigil, before a write or
+  after it. His ruling of 2026-11-23:
+  "Coding Sigils should not be active at all since they were supposed to be part of a separate archetype version that was being tested and not yet deployed."
+  The nine stay under `dev_harness/sigils/` as the record of that version.
 - **The sigils hold rules of their own.** CODE.SECURE holds SECURE001 (#1779) and
   CODE.LOOP holds LOOP001 to LOOP004 (#1782), each in its module's OWN_RULES.
-- **Each feedback line carries one flag**, defined in `dev_harness/sigils/core.py,
+- **A sigil run by hand gives one flag**, defined in `dev_harness/sigils/core.py,
   in FLAGS`. HOLD prints only for application source (`src`, `desktop` and
   `main.py`), FIX for a fault anywhere else, OPTIMIZE for a named optimization
-  rule. Read a flag's own text there before choosing it (comment 7056816207).
-  A row under OPTIMIZE reads "the merge proceeds" with no form (#1810), and a
-  first line under FIX or HOLD states its flag's text (#1811). The hook that runs
-  is the copy in the Claude Code user folder; after a merge that changes
-  `dev_harness/hooks/archetype_gate.py`, copy it there and compare
-  `git hash-object` with the merge's blob.
+  rule.
+- **The hook that runs is the copy in the Claude Code user folder.** After a
+  merge that changes `dev_harness/hooks/archetype_gate.py`, copy it there and
+  compare `git hash-object` with the merge's blob.
 - **No sigil page carries a figure measured on src/** (#1770): those figures live
   in the data sets under the gitignored artifacts/sigil_runs/.
 - **Every iteration has a record first:** W5H and OCIR, gated by the Truth
   Archetype with `--item`, posted, then acted on. The rule is part 6 of Skill:
-  canonized-workflow (#1742). In experiment 4 each task also carries its own W5H
-  file (comment 7030835431).
+  canonized-workflow (#1742). Each experiment task also carries its own W5H
+  file.
 - **A control is measured on its failure modes, not on a sweep** of src/: inputs
   that show each known failure mode, a corrected twin and a near-miss twin each,
   and a seeded sample stratified by folder where src/ is used. Every input cites
@@ -114,18 +106,21 @@ gh pr list --state open                               # what is still landing
 ### The releases and both trees
 
 ```
-releases     gh release list      # two builds, 1408 and 1107
-             0.2.0-20261120.1408.gefb4a844c30d, from efb4a844, Latest
+releases     gh release list      # three builds, 0529, 1408 and 1107
+             0.2.0-20261121.0529.g997d995fd035, from 997d995f, Latest
+             0.2.0-20261120.1408.gefb4a844c30d, from efb4a844
              0.2.0-20261120.1107.gd2ebd3849477, from d2ebd384
-main         efb4a844, a merge of current at 51a8a77f, #1803
-             git describe --tags origin/main     # build-0.2.0-20261120.1408.gefb4a844c30d
-             the eight merges after it change no application file, so no build follows them
-             git diff --stat efb4a844 origin/current -- src main.py desktop     # prints nothing
-both trees   both on current at 0517b373
-             dist/ in each holds two pairs, 1107 and 1408
+main         997d995f, a merge of current at 9d07671a, #1813
+             git describe --tags origin/main     # build-0.2.0-20261121.0529.g997d995fd035
+             #1814 after it changes comments only, and #1816 changes only the write hook
+             and the manual, which no spec collects, so no build follows either
+             python -m tools.comment_audit prove <the file at 9d07671a> src/gui/main_tabs/status_log_surface.py   # IDENTICAL
+             git diff --stat 997d995f 1d137dee -- src desktop main.py tools Acervator_win.spec   # status_log_surface.py only
+both trees   both on current at 1d137dee
+             dist/ in each holds three pairs, 1107, 1408 and 0529, built from 997d995f
 he runs      1107, the dist folder of each running Acervator process
              Get-CimInstance Win32_Process -Filter "Name LIKE 'Acervator%'"   # ExecutablePath
-             1107 holds #1801 and none of #1802 to #1811; 1408 holds #1802 and #1803
+             1107 holds #1801 and none of #1802 to #1814; 0529 holds every pull request to #1813
              git merge-base --is-ancestor afaa030c d2ebd384     # exit 0
              git merge-base --is-ancestor 51a8a77f d2ebd384     # exit 1
 ```
@@ -137,13 +132,11 @@ he runs      1107, the dist folder of each running Acervator process
   was refused permission to stop it, so it waits on his word and no one else
   stops it. Find it by its command line, which names the scratch file
   `react_swarm_saves_wires_readings.py`.
-  Moving the Coding Archetype's own ruff call onto the step 1c selection, a
-  change in dev_harness/harness/ (comment 6870001755). #1764: committing the
-  watcher as a new file under tools/ needs his word, because
-  `dev_harness/hooks/block_detour.py` admits a new file there only when its
-  COMMISSIONED set names it. The proposed rule in comment 7030292555: the dispatch
-  hook's build pattern reads a word inside quoted data, such as a dictionary key,
-  as a build verb. Do not raise them as a round.
+  #1764: committing the watcher as a new file under tools/ needs his word,
+  because `dev_harness/hooks/block_detour.py` admits a new file there only when
+  its COMMISSIONED set names it. A proposed rule: the dispatch hook's build
+  pattern reads a word inside quoted data, such as a dictionary key, as a build
+  verb. Do not raise them as a round.
 
 ---
 
@@ -211,7 +204,8 @@ under THE QUEUE.
 His ruling of 2026-11-13: the session sets the work order across items and rows
 unless he prompts otherwise. Live faults on the Trading path go first, then each
 issue's own row order, and a report states the order and its ground in one line.
-An order he gives wins, and his focus on #1633 is such an order.
+An order he gives wins. His focus on #1633 ended when he closed it on
+2026-11-23.
 
 ```bash
 grep -n "prompt otherwise" ~/.claude/projects/*/memory/feedback_sequencing_is_mine.md
@@ -291,7 +285,7 @@ gh issue list --state open --limit 200          # 39 open when written
 
 | To clear | Excluded, and why |
 |---|---|
-| #53, #63, #319, #407, #412, #433, #665, #881, #993, #1125, #1136, #1486, #1622, #1633, #1643, #1656, #1657, #1659, #1660, #1695, #1785, #1789 | build-outs #23, #34, #55, #128, #147, #156, #300, #571; living #1440; stock window parked, #220, #571, #1120; Proof of Accumulation paused, #147, #594; his decisions, #937, #980, #1025, #1540, #1764 |
+| #53, #63, #319, #407, #412, #433, #665, #881, #993, #1125, #1136, #1486, #1622, #1643, #1656, #1657, #1659, #1660, #1695, #1785, #1789 | build-outs #23, #34, #55, #128, #147, #156, #300, #571; living #1440; stock window parked, #220, #571, #1120; Proof of Accumulation paused, #147, #594; his decisions, #937, #980, #1025, #1540, #1764 |
 
 Read the body before dispatching, and grep the symbols a row names in the same
 call: a row's status can be stale, and a scan that calls a row built has been
@@ -301,23 +295,10 @@ wrong far more often than right.
 
 ## ACTIVE ITEMS AND RESUME POINTS
 
-- **#1633, the Coding Archetype, first, by his focus ruling.** His 2026-11-18
-  refocus, verbatim: "the Coding Archetype with and without sigils attempting the
-  same coding task. My goal is to measure this as scientifically as possible."
-  The growth record, comment 6969215458, has four steps, and all four are built:
-  step 1 in #1745, #1748, #1750, #1753 and #1754; step 2 in #1760; step 3 in
-  #1762, #1766 and #1782; step 4 in #1767 and #1777. Experiment 4's step 2 has
-  run, calibrations 1 and 2 are closed, and the referee judged the alpha bar met
-  (comment 7062093229). **Next:** the comparison his alpha gate names, on a real
-  Issue unit with sigils against without, with its own record first by part 6 of
-  Skill: canonized-workflow; then step 3 of the method in comment 7045926376, the
-  delivery control. The README in experiment 4's gitignored runs folder, under
-  artifacts/sigil_runs, names the ledger, the scorer and its scripts.
-
-```bash
-gh issue view 1633 --comments      # step 2 7056017260; calibrations 7060342296, 7061923194; alpha 7062093229
-grep -n "ready for alpha" ~/.claude/projects/*/memory/project_sigil_alpha_gate.md
-```
+- **#117, the Simulator Tab's living issue.** Row 43 is built: comment
+  7269346154 measures each decision a Back Test walk takes against the code
+  Live runs, with the count where the two differ. Rows 44 to 52 are unbuilt
+  and read that comment first (`gh issue view 117`, the Status column).
 
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
@@ -366,14 +347,74 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
 ```
 
 - **#1789, the VWAP charts, waits on his review** of the pages and both
-  presentations. The body's Decisions row holds the one reading only he can
+  presentations. Each base's page draws no cycle panel. It counts the base's
+  market cycles from three alternating touches of its five-minute band and
+  states the count beside its pair counts. Each pair's gain sits on a stem split
+  into captured and preserved, and each Scrum and Fold is an 18 point down or up
+  triangle on the window chart
+  (`tools/build_product_manual.py, in market_cycle_count` and `_draw_orders`). The body's Decisions row holds the one reading only he can
   settle: his bound on the pair count against the MOTD pairing.
 - **#53, the mouse-over texts.** #1803 is in 1408, and he runs 1107. Once he runs
   1408 and says so, count the console log's twenty-word refusals, read only, over
   a window as long as the one in comment 7050551568.
-- **#1785, a slow venue link, waits.** His words in comment 7028058664 put it for
-  later: "If we have an optimization opportunity here, we should make it an Issue
-  and address it later." Its Decisions table holds two figures only he sets.
+- **#1785, a venue that answers slowly. Row 1 is built.** One call's 25 s starts
+  when the worker starts it, a read waits up to `READ_TURN_WAIT_SEC` for its turn,
+  and a stuck call's worker is replaced at that limit: every call behind it moves to
+  the fresh worker, the first line first, and an order still goes only inside its own
+  25 s (`src/exchange/ccxt_connector.py, in CCXTConnector._replace_stuck_worker`). Row 8
+  is built: the shared price read asks Coinbase for the markets the slots hold, and
+  for every market once 15 minutes have passed, for the 24 hour volumes
+  (`src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`). Row 10
+  is built: the pairs scout asks Coinbase for the pairs its rows asked for, in a free
+  place, and rests after each reading
+  (`src/exchange/market_pairs_scout.py, in MarketPairsScout._read`). Row 9 is built: a
+  window tick cancels no venue read, and each kind has one on its way and one waiting
+  (`src/gui/read_slot.py, in ReadSlot.ask`). Row 4 is
+  built: no order starts on a price or a rate older than `price_age_limit_s`, counted
+  from the venue's answer, and Self-Destruct and the expiry close alone go at any age
+  (`src/trading/bot_container.py, in BotContainer.order_refusal`). Its control is the
+  Price Age Limit row of Settings, Trading, 10 to 60 seconds, in force at Save
+  (`src/core/price_age.py, in limit_range_s`). Rows 3 and 7 are
+  built, row 7 in its price, balance and candle parts: each exchange has its own
+  refresher, whose rest follows the seconds its reads held the worker and doubles
+  behind a throttled or lost answer (`src/exchange/data_pool.py, in SharedReads.rest_s`),
+  and a bot waits for that read, 60 s at most (`in SharedReads.awaited`). Row 7's
+  phantom part is built: a phantom, the detonation check and an Extractor pair read
+  candles through their bot's own read and the shared store
+  (`src/trading/bot_container.py, in BotContainer._get_ohlcv`). Row 2
+  is built: an order, a cancel and each read of an order's step go ahead of every
+  other read on the worker, and the limit of eight counts the other reads alone
+  (`src/exchange/ccxt_connector.py, in SyncCall.to_venue`). Row 11
+  is built: a start, a restart and the launch start ask the venue off the
+  window's thread, the connect on the venue's worker inside `CONNECT_LIMIT_SEC`
+  and the account read through the shared pool, and the start goes on in the
+  window when the answer lands (`src/gui/main_window.py, in
+  MainWindow._run_venue_start`). Settings' Test, Add and browser sign-in, the
+  new-bot wizard's market list and the pre-flight check ask through
+  `src/gui/venue_wait.py, in VenueWait`, inside `VENUE_ASK_LIMIT_SEC`. Row 5
+  is built: once the venue answers at its normal speed, the line drains, each good
+  answer takes back one step of the shared reads' backoff, and every bot's stored
+  price and balance are new at the next shared reads, with no restart
+  (`src/exchange/data_pool.py, in SharedReads.note_good`). Row 6 is built: the API
+  load pill reads each call the venue's worker ran in the last 60 s, a call still
+  running included, names the answer time, and says "waits" while the shared reads
+  rest longer than 2.5 s (`src/exchange/ccxt_connector.py, in CCXTConnector.worker_runs`).
+  Row 12 is built: every venue call kind has its six answers and its need in the
+  ledger comment 7244711836, and the shared account read runs each 5 s, half a
+  balance's lifetime, in every second turn of the shared reads
+  (`src/exchange/data_pool.py, in SharedReads.account_due`). The call account is in
+  `docs/manual/06-trading-tab.md`, in its section on the calls behind the API load pill.
+  A bot's fill walk runs each hour, and its open-order read keeps 300 s
+  (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.FILL_WALK_REFRESH_SEC`).
+  The kinds with no log line are counted in comment 7245544566.
+  Rows 76 and 77 are built for open orders: open-order reads that wait at the
+  same moment share one call, one naming no market on each venue whose
+  documentation says it answers every market, and one a market elsewhere
+  (`src/exchange/base.py, in SharedCall.ask`). The step-zero answers are comment
+  7293005554. Rows 80 and 81 carry fills and orders by id.
+  Every row of the body is built.
+  His rule for every row is in comment 7141240463. How the fleet behaves on his
+  link waits on his next run.
 - **#1657, public text that breaks the writing rules.** Read the body before
   dispatch.
 - **#1643, what the manual rewrites found.** Next, in order: row 66, the breaker
@@ -387,6 +428,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
+  - Row 19: the builder makes each evidence chart outside pyplot and clears it
+    once written, in `tools/build_product_manual.py, in _save`, so a full build
+    peaks at 1,158 MB against 3,968 MB before.
 - **#433, novel concepts.** Concept 1, hunger and satiety, is built with a per-bot
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
@@ -394,6 +438,291 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
 - **#665, the settings audit.** The open rows sit under "Units raised by the work
   itself", and none waits on him. Verify each against the current tree before any
   fix.
+- **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
+  exchange's own balance answer reports, available plus held, in USD and USDC,
+  from the shared balance cache, and its mouse-over names each exchange's figure
+  (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
+  each exchange's own Cash screen after the next build.
+- **#1836, every buy opens its Stack ladder, and each tranche shows its
+  Projected Accumulation. Rows 1 to 5 and 9 to 13 are done.** On a Stack Mode bot every
+  filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
+  and a cartridge buy among them, and a buy that opens none writes one bot log
+  line naming why
+  (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). Row 3
+  read his two bots against rows 1 and 2. Each Fold Tranche row shows Projected
+  Accumulation where Original cost stood, and each Stack Tranche row shows it
+  after Age, in both builds of the Live, Paper and Simulator windows
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`).
+  Only a buy opens Stack Tranches: a scrum sells the units above the Target as
+  one sale and opens none
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
+  No automatic sale takes a bot below its Target. One rule sizes every automatic
+  sale, the order door refuses one past it, and each read cancels a resting
+  Stack Tranche whose fill would cross it, lowest price first
+  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Self
+  Destruct and the expiry close pass the door as before. A Manual Fire sale takes
+  only the units above the Target past the bot's open sale orders, and the door
+  refuses one that would cross it
+  (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+  A filled rung takes its units off the lots in the booking that lowers the
+  holdings, highest buy price first, so no buy is refused for a gap between them
+  (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
+  Each rung records the size the venue rests, and each piece of its fill is
+  booked once, by the held-order read that the tick, the drift check, the
+  start-up read and the boot handshake all run first
+  (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
+  Row 16 is done as well. A fold from the tick pays the unmarked Fold Tranches its
+  price reaches, a Manual Fire buy pays those and the marked ones, a scrum spends
+  the Internal-mode Stack Tranches at or under its price, and only Surplus grows
+  the Target, under Max Target Growth %
+  (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
+  adds to the Target Delta the growth its Surplus books.
+  Row 14 is done as well. A Fold or Stack Tranche that a cycle leaves unfilled or
+  part filled persists, and the next sale or buy that would open one on its side
+  opens none and grows it by that cycle's profit instead
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
+  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). An
+  Order Book Stack Tranche grows by one more open order at its price, joined to
+  it under `joined_orders`, and every reader of its order reads that one too
+  (`src/trading/stack_math.py, in order_records`).
+  Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
+- **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
+  names its venue order and the event ids of the tranches the fill spent and
+  opened, and a fold that ran the growth step carries its figures under
+  `target_growth` (`src/core/emit_contracts.py, in SettledFill`). A double-click
+  on a History row, in both builds, opens the Trade Calculator. It lays out each
+  step of the fill through the engine's own functions beside the recorded
+  figure, then the opposing order and the pair's accumulation and profit
+  (`src/trading/trade_calculator.py, in calculation_steps`). The pairing rule
+  lives in `src/trading/order_pairing.py`, and the manual builder imports it.
+  Next, row 9: his retained record read through the window, which the body
+  records he agreed to on 2026-11-26.
+- **#1843, the currency rate strip. Rows 1 and 2 are built.** The shared rate
+  feed is built again only when no read is on its way and the reads asked since
+  the last answer have had none for one refresh
+  (`src/exchange/currency_rate_monitor.py, in CurrencyRateMonitor.has_stopped`).
+  A carried reading sets `held`, the strip names the venue alone in both builds,
+  and a Target cell marks a held figure (`in _carry_rates`). He reads the strip
+  after the next build.
+- **#1440, the trade engine. Rows 7 to 12 are built on PR 1848.** Inside BB
+  Tolerance of the band the Target Delta points to, the vote sets when the bot
+  trades, never whether: it waits on a deeper read and re-zeroes the Target
+  Delta on a slipping one (`src/trading/vote_boost.py, in zone_timing`). The
+  phantom lock, the higher-timeframe defer and the safety holds still hold
+  (`src/trading/gate_chain.py, in ZONE_RELEASED_GATES`). A visit with no fill
+  takes its late turn on the first read after price leaves the zone
+  (`src/trading/vote_boost.py, in zone_visit`). Cartridge, BB Proximity and
+  Landing Strip Boost raise the bar for waiting, each a Settings box
+  (`src/gui/boost_box.py, in boost_box`). Read Rate offers the venue's sizes
+  below the TA Timeframe (`src/exchange/timeframes.py, in read_timeframes`).
+  Row 10's gate scan is built: every phantom's gates and the Market Inspector's
+  scan read the zone, the ramp and the in-zone timing through the bot's own
+  functions, each chain on its own side of the Target Delta
+  (`src/trading/ata_gate_scan.py, in side_zone`). No code reads Detect
+  Threshold, Fire Threshold or BB Midline Gate. Row 11 is not this unit. Rows 2
+  to 6 stay readings over the retained gate record. Row 14 is built: the panel's
+  title reads TA-IVP, and a Timing row beside it shows the zone
+  state the bot's last read acted on (`src/trading/vote_boost.py, in zone_state`).
+  The Live tick, a new bot's first buy read, the Paper tick and the Simulator
+  walk each store that state, and
+  the panel draws it for the selected bot alone
+  (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`). Row 15
+  is built: the header splits its width into three even parts, the title, the
+  Timing row and the Bot selector with its arrows, in every panel of both
+  builds; each Timing message has short words for the row and full words for
+  its tooltip, and text wider than its part wraps instead of being cut
+  (`src/gui/widgets/header_parts.py, in HeaderParts`). Row 17 is built: each
+  Bot selector entry is its bot's pair alone, and a pair's later bots read
+  "#2", "#3" in the order the bot list holds them
+  (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
+  Where a React panel is narrower than its three parts side by side, the
+  parts stack in one column, so after a fleet import in a 1024-pixel window
+  the Bot selector and its arrows stay in view
+  (`src/gui/web/indicator_panel.js, in headerColumns`).
+  Row 16 is built: an armed fold buys the whole Target Delta past the
+  Scrumming Interval, whatever Fold Tranches are queued, and they stay queued
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`);
+  an armed scrum sells the Target Delta and activated Stack Tranches stay
+  queued; an armed fold that sends no order writes a gate row naming why
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`);
+  and the zone timing reads the TA-IVP as an early reversal radar
+  (`src/trading/vote_boost.py, in radar_signals`). Row 18 is built: inside the
+  zone, the first read where price sits at or past the live band on the Target
+  Delta's side re-zeroes the whole Target Delta in one trade, a fold at the
+  lower band and a scrum at the upper band, whatever the vote reads
+  (`src/trading/band_touch.py, in touch_read`). A band edge that moved since the
+  last read past 4.58 times its normal pace holds the fire, every other hold
+  stays, and BB Bullseye Check is retired
+  (`src/trading/container/config.py, in _DEPRECATED_KWARGS`). Row 19 is built: the
+  title draws at 12 pixels, larger than the header's other text, and each Bot
+  selector entry sits centred in its field, in the closed selector and in the
+  open list, in both builds
+  (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
+  The React selector draws no browser arrow, as the Qt one draws none, and the
+  React Sim pane stops at 347 pixels, where its flip button and the title fit.
+  Row 20 is built: the Timing row names the phase in the strategy's terms, MOTD
+  + BBEx, Zone Approach or Zone Travel, each with its own bar and a percent
+  figure, read from the bot's last read, its standing tranche and its distance
+  settings (`src/trading/zone_phase.py, in bot_zone_phase`). Row 65 is built:
+  +Fleet carries a Hedging box under Target Balance, checked at each open, and
+  each bot a batch makes takes the Target Balance as its Hedge Balance, with
+  hedging on while the box is checked and off while it is clear
+  (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Rows 66 and 67 are built: the vote reads 100 candles of the TA timeframe, each
+  interval with no trade filled at the close before it, and the newest price
+  closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
+  failed fetch, a short answer and a market under 30 intervals each write their
+  own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
+  waits out the pool's cool-off before its next ask
+  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`).
+- **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
+  number's date and time are its commit's committer time in UTC, so one commit
+  gives one number on every machine and a higher number is a newer build, in
+  both trees, in `dist` and in Releases (`src/_version.py, in utc_moment`).
+  Commit 67c22c94 reads 20261128.0330 where it read 20261127.1930. A build made
+  before the change keeps the number it was given.
+- **#1486, every figure a fill moves, at the fill. Rows 11 to 14 are built.**
+  The Ammo cell is Current Position Value less the Target, from the bot's held
+  units, in both builds
+  (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`), so
+  a balance reading reaches it only through the holdings audit and the start-up
+  read. A fill moves those units on every fill path, a sale's included
+  (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). A
+  sale's one exchange read follows its booking
+  (`in ExecutionEngineMixin._read_venue_after_sale`). A Stack Mode buy writes
+  Trades and its other figures before its rungs go out, and is announced once
+  after them (`in ExecutionEngineMixin._book_then_ladder`). An order the
+  exchange accepts and leaves resting moves its side's open-order count at that
+  answer, and a fill or a held-order read that finds it closed moves it back
+  (`src/trading/bot_container.py, in BotContainer._note_open_order`). The
+  browser Status tab draws its rows once a walk has landed
+  (`src/gui/react_bot_live_settings.py, in tab_payload`). Every row of the body
+  is built.
+- **#1861, a new bot's first buy. Rows 1, 2 and 4 are built.** Inside BB
+  Tolerance of the lower band the first buy waits only while zone timing reads
+  price going deeper, and buys its Target Delta otherwise, through the zone read
+  the tick uses (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._zone_read`).
+  At or past the live lower band it buys whatever the vote reads
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+  Inside the zone the first entry asks no three agreeing indicators of its own,
+  by his #1440 ruling. Its wallet check counts the trading fee, and the holds
+  that protect the venue or the data stay (`in TickPhaseMixin._tick_initial_entry`).
+  Row 3 is built: while a hold stands, the Symbol cell's mouse-over and the
+  Detail window's hold line name it in the words one table keeps
+  (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`), and an open
+  Detail window reads it again each bot tick
+  (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._reread_hold`).
+- **#1859, + New Fleet. Rows 1 to 5 and 8 are built.** A Preset holds one value for
+  each of 58 bot settings and the sector its bots trade in, and the store saves
+  and reads it by name in its own file under the state root
+  (`src/trading/bot_presets.py, in PresetStore`). Ekthelius's Prototyping
+  Baseline is counted again from the loaded bots at each read, each setting at
+  the value most of them hold. A saved bot whose config
+  or mode has the wrong type now skips that bot alone at restore. A record that
+  is not a mapping skips that bot alone too, and the restore's count reads its
+  lots and tranches as none
+  (`src/trading/bot_container.py, in saved_record_sizes`). While such a record
+  stays in the fleet file, the sibling dollar sum reads none.
+  "+Fleet" sits right of "+Bot" in its size, sheet and sector colour in both
+  builds, and opens the fleet menu: Base Currency, Target Balance, Preset, the
+  "Show targeted assets" box and the asset matrix, which leaves out each asset a
+  fleet bot trades while the box is off
+  (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel`). Create runs
+  each checked market through the wizard's checks, one market read of the venue
+  and `_create_from_config`, names each refusal in the menu, and saves the fleet
+  once (`src/gui/fleet_creation.py, in FleetBatch`). Rows 6 and 7 are not built.
+- **#1865, the Live tab's tab bar and launch layout. All eleven rows are built.** No
+  Proof of Accumulation code is in the tree. The bar draws PoA and Quint between
+  Swarm and History, and no click, key or drag opens either one
+  (`src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS`). The Live bars
+  open on the reference picture's pane sizes
+  (`src/gui/main_tabs/trading_tab_surface.py, in LIVE_TOP_SPLITTER_SIZES_PX`), and
+  the eleven tabs share the width up to the vertical bar in both builds
+  (`src/gui/main_tabs/main_window_surface.py, in tab_widths`). Each venue row reads
+  the news feed, "+Exchange" and "+Bot", in the sector's colour
+  (`src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`); the feed holds
+  two lines (`src/gui/crypto_news_ticker.py, in fitted_lines`), and Privacy Mode sits
+  under the Market Sector buttons while Live is shown
+  (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin`). The bot list columns,
+  the five bot buttons and the add buttons line up with the main tabs' edges in both
+  builds: one column a tab with Ammo across two, two columns a bot button, and
+  "+Exchange", "+Bot" and "+Fleet" in one width under the last two tabs, "+Fleet"
+  under "+Exchange" (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`).
+  The add buttons' two rows split the news line's and the data pool line's rows,
+  so neither row grows. The bot list fills its row, with Fire and Detail under
+  "+Exchange" and "+Bot"
+  (`src/gui/main_tabs/exchange_tab_surface.py, in filling_rights`). Each
+  figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
+  in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
+  Each exchange tab takes the place and the height of the main tab above it, and
+  the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
+  (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
+  column starts against the main tab book's frame line, and both React lists draw
+  their last column's right rule. Do not work on PoA or the Quint Wallet beyond the
+  two tabs.
+- **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
+  equal halves, so the gap between the panels sits at the window's centre: the
+  money strip, then one grey panel of six segments and the class group square
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Both
+  panels share seven rows of equal height, each caption on the row above its
+  figure, and one privacy dot per segment on the seventh
+  (`src/gui/main_tabs/header_strip_surface.py, in panel_rows`). The dot under
+  Scrummed, Folded and Accumulated masks all three
+  (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 and 4 are
+  built: the Trades segment holds Trades Per Day, Total Trades and Trading
+  Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
+  timer_cell`), from the fleet figures
+  (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
+  are built: ZONE counts the running Scrumming bots
+  (`src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading`),
+  and CYCLES counts each bot's
+  cycles at each walk and each verified fill
+  (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
+  CYCLE TIME, and the grey panel never draws narrower than its captions need
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
+  7 and 8 are built: the AMMO column shows BUYERS in red and SELLERS in green,
+  which add up to the AMMO total
+  (`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`), and an inactive
+  QUINT field with no balance and no dot sits right of it
+  (`src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN`), past a rule as
+  wide as its own glyph (`src/gui/main_tabs/header_strip_surface.py, in
+  quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
+  own font. With Paper or Sim in front both read a dash, because the strip
+  gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+  Row 10 is built: a cycle is three points of a bot's zig-zag of orders, the
+  part fills of one order and the orders in a row on one side making one
+  point, and it completes at the first order of its third point
+  (`src/core/trade_historian.py, in zigzag_points`). The History scan's
+  Console line counts cycles the same way and names its scrum and fold pairs
+  as Scrum and Fold pairs (`src/core/trade_historian.py, in
+  HistoryAnalysis.summary`). Rows 9, 11 and 19 are built: each running
+  Scrumming bot counts by the Timing row's phase of its newest read, TRADE NOW
+  on the read on which the venue answers its order to re-zero, and a bot in
+  Zone Travel stays in WAITING until price leaves the zone or falls back
+  inside its MOTD + BBEx price (`src/trading/zone_phase.py, in
+  next_zone_count`). The header, the Fire button's solid glow in both builds
+  and the Timing row read that one count
+  (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
+  count's mouse-over lists its bots by phase
+  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`).
+- **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
+  answers, for each session, whether a market is open and when it next opens
+  and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
+  holidays to 2028 and every early close live in `src/stocks/market_hours.py`,
+  and a dated contract's window comes off its record
+  (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
+  not built, so no bot sleeps yet.
+- **#1894, the Swarm tab. Rows 1 to 3 are built.** Each wire records who made it, the
+  operator or Dynamic ReWire, and keeps it through a save, a restart and a fleet
+  import (`src/trading/smart_wire.py, in WireMakers`). The live, Paper and
+  Simulator wire managers refuse a Dynamic ReWire change or removal of an
+  operator wire, and every press of the operator makes an operator wire. A
+  Dynamic ReWire group sits under the Rate field in both builds, saved in the
+  settings file (`src/trading/dynamic_rewire.py, in RewireSettings`). While it is
+  on, a pass runs at once and then once per time frame: it ranks each wallet's
+  running bots by realised profit and wires the first to the last at the transfer
+  rate, or the reverse (`src/trading/dynamic_rewire.py, in DynamicRewire.run_pass`).
+  Row 4, the Inspector methodology, is not built.
 - The rest of the queue: read each body.
 
 ---
@@ -451,7 +780,7 @@ VWAP pairs                  from order times and the MOTD only, never tranche da
 VWAP pages                  one page per base holds all its charts, and no line joins a pair,
                             #1789 comments 7054040450 and 7056959204
 a coding rule               runs only where the input's file type, constructs and imports
-                            select it; the house says "can run" for its count, #1633 step 1c
+                            select it; the house says "can run" for its count
                             dev_harness/sigils/coding_partition.py, in selection
 ```
 
@@ -463,7 +792,7 @@ Repaired in the build he runs; each waits on his logs to show it:
 
 ```
 a Max Cartridge fold, fold rebuy or hedge top-up refused on a full call queue
-    src/exchange/ccxt_connector.py, in queue_cap_waived; #1695 rows 1 and 3
+    src/exchange/ccxt_connector.py, in SyncCall.to_venue; #1695 rows 1 and 3, #1785 row 2
 a buy sent for quote the venue does not hold
     src/exchange/ccxt_connector.py, in CCXTConnector._refuse_unheld_quote; #1695 row 2
 a lost order booked twice when the venue answers after an audit took its units in
@@ -555,3 +884,4 @@ python -m tools.hop_check                         # exit 0 before any work
 ## CITED AS ABSENT
 
 - `dev_harness/sigils/semgrep_rule_packs/` is gitignored, because the two packs carry the registry's licence. A new clone holds no such folder until the two fetch commands on `docs/manual/16-sigil-project/code-secure.md` run.
+- `artifacts/referee/1633_archive/` is gitignored and sits in the main tree only. It holds the 334 comments purged from #1633 on 2026-11-21 and the body's 68 earlier revisions. #1633 closed on 2026-11-23, and the folder stays as its record.

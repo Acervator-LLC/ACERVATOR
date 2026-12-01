@@ -20,9 +20,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 from .main_tabs import design_system_surface
+from .main_tabs.main_window_surface import MAIN_TAB_PADDING_X_PX, tab_widths
 from .react_history_panel import page_html
 
 try:
+    from PySide6.QtCore import QPoint
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
     from PySide6.QtWidgets import QTabWidget, QVBoxLayout, QWidget
@@ -137,7 +139,13 @@ _HOST_SOURCE = """(function (global) {
     };
   }
 
-  global.acervatorMainWindowSetTabs = function (labels, selected, descriptions) {
+  global.acervatorMainWindowSetTabs = function (
+    labels,
+    selected,
+    descriptions,
+    inactive,
+    widths
+  ) {
     var host = global.acervatorPanelHost;
     var bar = global.acervatorTabBar;
     global.acervatorMainWindowDescriptions = descriptions || {};
@@ -156,12 +164,25 @@ _HOST_SOURCE = """(function (global) {
       panels,
       function (from, to) {
         report({ move: { from: from, to: to } });
-      }
+      },
+      inactive || []
     );
     if (selected) {
       bar.select(selected);
     }
+    bar.setWidths(widths || []);
     return drawn;
+  };
+
+  global.acervatorMainWindowSetWidths = function (widths) {
+    return global.acervatorTabBar.setWidths(widths || []);
+  };
+
+  global.acervatorMainWindowSetPrivacy = function (model) {
+    model.onPress = function () {
+      report({ privacy: true });
+    };
+    return global.acervatorMainWindow.setPrivacy(model);
   };
 
   global.acervatorMainWindowSelect = function (name) {
@@ -199,10 +220,14 @@ _HOST_SOURCE = """(function (global) {
 
 #: The page ground behind ``#tabs``, which is narrower and shorter than the
 #: bar. ``design_tokens.js`` writes SURFACE_0; ``page_html`` writes ``--bg``.
+#: The bar starts at the page's left edge and its tabs abut, as the Qt bar's do.
 PAGE_STYLE = (
     "*{margin:0;padding:0;box-sizing:border-box}"
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--SURFACE_0, var(--bg));color:var(--text)}"
+    "#tabs{gap:0;padding-left:0;padding-right:0;flex-wrap:nowrap}"
+    "#tabs button{flex:none;white-space:nowrap;"
+    f"padding-left:{MAIN_TAB_PADDING_X_PX}px;padding-right:{MAIN_TAB_PADDING_X_PX}px}}"
 )
 
 
@@ -220,10 +245,14 @@ def chrome_html(theme: object = None) -> str:
 
 
 def set_tabs_script(
-    labels: list, selected: Optional[str], descriptions: Optional[dict] = None
+    labels: list,
+    selected: Optional[str],
+    descriptions: Optional[dict] = None,
+    inactive: Optional[list] = None,
+    widths: Optional[list] = None,
 ) -> str:
-    """The one JS statement that hands the page its tab set, selection and
-    each tab's description."""
+    """The one JS statement that hands the page its tab set, selection, each
+    tab's description, the labels no press opens and each tab's width."""
     return (
         "window.acervatorMainWindowSetTabs("
         + json.dumps(list(labels), ensure_ascii=True)
@@ -231,6 +260,19 @@ def set_tabs_script(
         + json.dumps(selected, ensure_ascii=True)
         + ", "
         + json.dumps(dict(descriptions or {}), ensure_ascii=True)
+        + ", "
+        + json.dumps(list(inactive or []), ensure_ascii=True)
+        + ", "
+        + json.dumps(list(widths or []), ensure_ascii=True)
+        + ");"
+    )
+
+
+def widths_script(widths: list) -> str:
+    """The one JS statement that hands the page each tab's width, by position."""
+    return (
+        "window.acervatorMainWindowSetWidths("
+        + json.dumps(list(widths), ensure_ascii=True)
         + ");"
     )
 
@@ -240,6 +282,55 @@ def select_script(label: Optional[str]) -> str:
     return (
         "window.acervatorMainWindowSelect("
         + json.dumps(label, ensure_ascii=True)
+        + ");"
+    )
+
+
+def css_style(sheet: str) -> dict:
+    """The base block of the Qt ``sheet`` as React style keys, so the bar page paints its colours."""
+    body = sheet.split("{", 1)[-1].split("}", 1)[0]
+    found: dict = {}
+    for one in body.split(";"):
+        name, _, value = one.partition(":")
+        words = name.strip().split("-")
+        if words[0] and value.strip():
+            found[words[0] + "".join(word.title() for word in words[1:])] = (
+                value.strip()
+            )
+    return found
+
+
+def privacy_slot_view(
+    masked: bool, shown: bool, span: Optional[tuple], bar_right_x: Optional[int]
+) -> dict:
+    """The Privacy Mode button the bar page draws: its words, colours, width and right margin.
+
+    ``span`` is the window x range the button covers, and ``bar_right_x`` the bar's own right edge.
+    """
+    from .main_tabs.exchange_tab_surface import (
+        PRIVACY_SLOT_TOOLTIP,
+        privacy_slot_label,
+        privacy_style,
+    )
+
+    placed = span is not None and bar_right_x is not None
+    left, right = span if span is not None else (0, 0)
+    return {
+        "shown": bool(shown and placed),
+        "label": privacy_slot_label(masked),
+        "title": PRIVACY_SLOT_TOOLTIP,
+        "masked": bool(masked),
+        "style": css_style(privacy_style(masked)),
+        "width_px": max(0, int(right) - int(left)),
+        "margin_right_px": max(0, int(bar_right_x or 0) - int(right)) if placed else 0,
+    }
+
+
+def privacy_script(view: dict) -> str:
+    """The one JS statement that hands the bar page its Privacy Mode button."""
+    return (
+        "window.acervatorMainWindowSetPrivacy("
+        + json.dumps(view, ensure_ascii=True)
         + ");"
     )
 
@@ -270,8 +361,8 @@ if _HAS_WEBENGINE:
         Answers ``addTab``, ``insertTab``, ``removeTab``, ``count``,
         ``tabText``, ``widget``, ``indexOf``, ``currentIndex``,
         ``setCurrentIndex``, ``setMovable``, ``isTabVisible``,
-        ``setTabVisible`` and ``tabBar`` over the ``QTabWidget`` it holds,
-        whose own bar is hidden.
+        ``setTabVisible``, ``isTabEnabled``, ``setTabEnabled`` and ``tabBar``
+        over the ``QTabWidget`` it holds, whose own bar is hidden.
         """
 
         def __init__(self, parent=None) -> None:
@@ -282,6 +373,11 @@ if _HAS_WEBENGINE:
             self._book.tabBar().hide()
             self._web: Any = None
             self._page_ready = False
+            self._tab_edge_x: Optional[int] = None
+            self._privacy_press: Any = None
+            self._privacy_masked = False
+            self._privacy_shown = False
+            self._privacy_span: Optional[tuple] = None
             self._layout = QVBoxLayout(self)
             self._layout.setContentsMargins(0, 0, 0, 0)
             self._layout.setSpacing(0)
@@ -348,6 +444,23 @@ if _HAS_WEBENGINE:
             self._book.setTabVisible(index, visible)
             self._push_tabs()
 
+        def isTabEnabled(self, index: int) -> bool:
+            """True while a press can open the tab at ``index``."""
+            return self._book.isTabEnabled(index)
+
+        def setTabEnabled(self, index: int, enabled: bool) -> None:
+            """Let a press open the tab at ``index``, or refuse every press, and redraw."""
+            self._book.setTabEnabled(index, enabled)
+            self._push_tabs()
+
+        def inactive_labels(self) -> list:
+            """The labels of the tabs the bar draws and no press opens."""
+            return [
+                self._book.tabText(at)
+                for at in range(self._book.count())
+                if not self._book.isTabEnabled(at)
+            ]
+
         def setTabToolTip(self, index: int, text: str) -> None:
             """Hold ``text`` as the description of the tab at ``index`` and redraw."""
             self._book.setTabToolTip(index, text)
@@ -375,6 +488,67 @@ if _HAS_WEBENGINE:
                 for at in range(self._book.count())
                 if self._book.isTabVisible(at)
             ]
+
+        def set_tab_edge(self, window_x: int) -> None:
+            """Stretch the tabs from the book's left edge to ``window_x``, both in window pixels."""
+            self._tab_edge_x = int(window_x)
+            self._run(widths_script(self.tab_widths()))
+
+        def tab_widths(self) -> list:
+            """Each shown tab's ``tab_widths`` share up to ``_tab_edge_x``, or empty before an edge arrives."""
+            if self._tab_edge_x is None:
+                return []
+            left = self.mapTo(self.window(), QPoint(0, 0)).x()
+            return tab_widths(self._tab_edge_x - left, len(self.shown_labels()))
+
+        def tab_edges(self) -> list:
+            """Each shown tab's window x edges, ``tab_edges`` up to ``_tab_edge_x``, or empty before an edge arrives."""
+            from .main_tabs.main_window_surface import tab_edges
+
+            if self._tab_edge_x is None:
+                return []
+            left = self.mapTo(self.window(), QPoint(0, 0)).x()
+            return tab_edges(left, self._tab_edge_x - left, len(self.shown_labels()))
+
+        def set_privacy_press(self, press: Any) -> None:
+            """Run ``press`` at each press of the bar page's Privacy Mode button."""
+            self._privacy_press = press
+
+        def set_privacy_masked(self, masked: bool) -> None:
+            """Draw the Privacy Mode button for ``masked``."""
+            self._privacy_masked = bool(masked)
+            self._push_privacy()
+
+        def privacy_label(self) -> str:
+            """The words ``privacy_view`` hands the Privacy Mode button."""
+            return str(self.privacy_view()["label"])
+
+        def set_privacy_shown(self, shown: bool) -> None:
+            """Show or hide the Privacy Mode button at the bar's right end."""
+            self._privacy_shown = bool(shown)
+            self._push_privacy()
+
+        def set_privacy_slot(self, left_x: int, right_x: int) -> None:
+            """Put the Privacy Mode button from ``left_x`` to ``right_x``, in window pixels."""
+            self._privacy_span = (int(left_x), int(right_x))
+            self._push_privacy()
+
+        def privacy_view(self) -> dict:
+            """``privacy_slot_view`` for the held state, measured against the bar's right edge."""
+            right = None
+            if self._web is not None:
+                right = self._web.mapTo(self.window(), QPoint(self._web.width(), 0)).x()
+            return privacy_slot_view(
+                self._privacy_masked, self._privacy_shown, self._privacy_span, right
+            )
+
+        def resizeEvent(self, event) -> None:
+            """Move the Privacy Mode button with the bar's new right edge."""
+            super().resizeEvent(event)
+            self._push_privacy()
+
+        def _push_privacy(self) -> None:
+            self._run(privacy_script(self.privacy_view()))
 
         @property
         def page_ready(self) -> bool:
@@ -404,21 +578,30 @@ if _HAS_WEBENGINE:
             self._layout.insertWidget(0, self._web)
 
         def run_action(self, payload: str) -> None:
-            """Apply one press the bar reported: a tab, or a dropped tab."""
+            """Apply one press the bar reported: a tab, a dropped tab, or Privacy Mode.
+
+            A press on a tab ``isTabEnabled`` refuses, or a drag of one, changes nothing.
+            """
             try:
                 request = json.loads(payload)
             except ValueError:
                 logger.warning("The tab bar sent an action that is not JSON")
                 return
+            if request.get("privacy"):
+                if callable(self._privacy_press):
+                    self._privacy_press()
+                return
             name = request.get("tab")
             if name is not None:
                 labels = self.labels()
-                if name in labels:
+                if name in labels and self._book.isTabEnabled(labels.index(name)):
                     self._book.setCurrentIndex(labels.index(name))
                 return
             move = request.get("move") or {}
             if "from" in move and "to" in move:
-                self._book.tabBar().moveTab(int(move["from"]), int(move["to"]))
+                source = int(move["from"])
+                if self._book.isTabEnabled(source):
+                    self._book.tabBar().moveTab(source, int(move["to"]))
 
         def _run(self, script: str) -> None:
             if self._web is not None and self._page_ready:
@@ -428,7 +611,13 @@ if _HAS_WEBENGINE:
             index = self._book.currentIndex()
             selected = self._book.tabText(index) if index >= 0 else None
             self._run(
-                set_tabs_script(self.shown_labels(), selected, self.descriptions())
+                set_tabs_script(
+                    self.shown_labels(),
+                    selected,
+                    self.descriptions(),
+                    self.inactive_labels(),
+                    self.tab_widths(),
+                )
             )
 
         def _on_current_changed(self, index: int) -> None:
@@ -445,3 +634,4 @@ if _HAS_WEBENGINE:
                 logger.warning("The React main window tab bar failed to load")
                 return
             self._push_tabs()
+            self._push_privacy()

@@ -8,6 +8,17 @@
   var ADD_BOT_ACCENT = "add_bot_accent";
   var ADD_BOT_LABEL = "add_bot_label";
   var ADD_BOT_TOOLTIP = "add_bot_tooltip";
+  var ADD_BUTTON_STYLE = "add_button_style";
+  var ADD_EXCHANGE_ASKS = "add_exchange_asks";
+  var ADD_EXCHANGE_ENABLED = "add_exchange_enabled";
+  var ADD_EXCHANGE_LABEL = "add_exchange_label";
+  var ADD_EXCHANGE_PARAM = "add_exchange_param";
+  var ADD_EXCHANGE_TOOLTIP = "add_exchange_tooltip";
+  var ADD_FLEET_LABEL = "add_fleet_label";
+  var ADD_FLEET_TOOLTIP = "add_fleet_tooltip";
+  var NEW_FLEET_ASKS = "new_fleet_asks";
+  var NEW_FLEET_PARAM = "new_fleet_param";
+  var ASSET_CLASS = "asset_class";
   var BOT_IDS = "bot_ids";
   var COMMAND_BUTTONS = "command_buttons";
   var COMMAND_TOOLTIPS = "command_tooltips";
@@ -87,8 +98,9 @@
   var TIMERS = "timers";
   var TIMER_DELAYS_MS = "timer_delays_ms";
 
-  var PRIVACY_CLICKED = "privacy_clicked";
+  var ADD_EXCHANGE_CLICKED = "add_exchange_clicked";
   var ADD_BOT_CLICKED = "add_bot_clicked";
+  var ADD_FLEET_CLICKED = "add_fleet_clicked";
   var BOT_WIZARD_CLOSED = "bot_wizard_closed";
   var PULL_RATE_TIMEOUT = "pull_rate_timeout";
   var SCRUM_SELECTION_CHANGED = "scrum_selection_changed";
@@ -104,6 +116,15 @@
     ACTIONS,
     ADD_BOT_ACCENT,
     ADD_BOT_LABEL,
+    ADD_BUTTON_STYLE,
+    ADD_EXCHANGE_ASKS,
+    ADD_EXCHANGE_ENABLED,
+    ADD_EXCHANGE_LABEL,
+    ADD_EXCHANGE_PARAM,
+    ADD_EXCHANGE_TOOLTIP,
+    ADD_FLEET_LABEL,
+    ADD_FLEET_TOOLTIP,
+    ASSET_CLASS,
     "bot_opens",
     "bus_topics",
     "calls",
@@ -140,6 +161,8 @@
     "mode_scrumming",
     "new_bot_asks",
     NEW_BOT_PARAM,
+    NEW_FLEET_ASKS,
+    NEW_FLEET_PARAM,
     BOT_WIZARD_OPEN,
     BOT_WIZARD_MODULE_FIELD,
     BOT_WIZARD_STRETCH,
@@ -226,6 +249,7 @@
   ];
 
   var DECLARED_LISTS = [
+    ADD_EXCHANGE_ASKS,
     "bot_opens",
     "bus_topics",
     "calls",
@@ -235,6 +259,7 @@
     FLEET_COMMANDS_SENT,
     "logged",
     "new_bot_asks",
+    NEW_FLEET_ASKS,
     "number_fields",
     PINS,
     "refusal_types",
@@ -267,6 +292,7 @@
 
   var SHEET_FIELDS = [
     ACCESS_WAIT_STYLE,
+    ADD_BUTTON_STYLE,
     EXTRACTOR_SECTION_STYLE,
     PRIVACY_STYLE,
     PRIVACY_STYLE_OFF,
@@ -280,6 +306,8 @@
   var WORD_FIELDS = [
     ACCESS_WAIT_TEXT,
     ADD_BOT_LABEL,
+    ADD_EXCHANGE_LABEL,
+    ADD_FLEET_LABEL,
     EXCHANGE_NAME,
     EXTRACTOR_SECTION_LABEL,
     PRIVACY_LABEL,
@@ -355,10 +383,43 @@
 
   var TAB_PART = "exchange-tab";
   var HEADER_PART = "header-row";
-  var PRIVACY_PART = "privacy-button";
   var NEWS_TICKER_PART = "news-ticker";
   var STRETCH_PART = "header-stretch";
+  var ADD_EXCHANGE_PART = "add-exchange-button";
   var ADD_BOT_PART = "add-bot-button";
+  var ADD_FLEET_PART = "add-fleet-button";
+  var GRID = "grid";
+  var START = "start";
+  var STRETCH = "stretch";
+  // The add block takes the two add button places across the feed's row and the data pool line's row.
+  var ADD_BLOCK_PART = "add-block";
+  var BLOCK_COLUMNS = "2 / 4";
+  var BLOCK_ROWS = "1 / 3";
+  var BLOCK_ROW_SHARES = "1fr 1fr";
+  var LOOSE_PLACES = "auto auto";
+  // bot_status_table.js and extractor_bot_table.js mark each figure cell with its floor and edge room.
+  var FIT_ATTR = "data-fit";
+  var FIT_PAD_ATTR = "data-fit-pad";
+  var FIT_SELECTOR = "[" + FIT_ATTR + "]";
+  // exchange_tab.css draws the last column's right rule on a list space whose columns end on the tab edges.
+  var LOCKED_ATTR = "data-columns-locked";
+  var CANVAS_TAG = "canvas";
+  var CANVAS_CONTEXT = "2d";
+  var NEWLINE = "\n";
+  // The feed's and data pool line's column, then the two add button places.
+  var LOOSE_COLUMNS = "minmax(0, 1fr) auto auto";
+  // The fields of exchange_tab_surface.venue_layout, in this page's pixels.
+  var SCRUM_RIGHTS = "scrum_rights";
+  var EXTRACTOR_RIGHTS = "extractor_rights";
+  var COMMAND_RIGHTS = "command_rights";
+  var ROW_RIGHT = "row_right";
+  var BLOCK_LEFT = "block_left";
+  var ADD_PLACES = "add_places";
+  var ADD_INSET = "add_inset";
+  var ADD_WIDTH = "add_width";
+  // bot_status_table.js and extractor_bot_table.js read these off the list's space.
+  var COLUMN_WIDTH_VAR = "--acervator-column-";
+  var COLUMNS_WIDTH_VAR = "--acervator-columns-width";
   var PULL_RATE_PART = "pull-rate";
   var POOL_STOPPED_PART = "pool-stopped";
   var ACCESS_WAIT_PART = "access-wait";
@@ -400,12 +461,10 @@
   var VISIBLE_ATTR = "data-visible";
   var ACCENT_ATTR = "data-accent";
   var DANGER_ATTR = "data-danger";
-  var MASKED_ATTR = "data-masked";
-  var FOCUS_ATTR = "data-focus-policy";
+  var SECTOR_ATTR = "data-sector";
   var INTERVAL_ATTR = "data-interval-ms";
   var EXCHANGE_ATTR = "data-exchange";
   var ARIA_LABEL = "aria-label";
-  var ARIA_PRESSED = "aria-pressed";
 
   var SELECT_OPEN = "[";
   var SELECT_IS = "=\"";
@@ -413,8 +472,6 @@
 
   var ZERO = Number(EMPTY);
   var STEP = Number(true);
-  // NOT_FOCUSABLE is the tab index Qt's NoFocus policy leaves a button with.
-  var NOT_FOCUSABLE = ZERO - STEP;
 
   var held = null;
   var exchangeFaults = [];
@@ -422,6 +479,11 @@
   var asked = null;
   var dispatched = [];
   var roots = [];
+  var heldLayout = null;
+  var layoutWatchers = [];
+  var fittedKeys = new global.WeakMap();
+  var watchedSpaces = new global.WeakSet();
+  var measuring = null;
 
   function isPlainObject(value) {
     return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -652,14 +714,25 @@
     return held === null ? {} : held.model;
   }
 
-  function flipPrivacy() {
+  function askAddExchange() {
     var model = heldModel();
-    return dispatch(actionNamed(model, PRIVACY_CLICKED), request(model, PRIVACY_PARAM, true));
+    return dispatch(
+      actionNamed(model, ADD_EXCHANGE_CLICKED),
+      request(model, ADD_EXCHANGE_PARAM, true)
+    );
   }
 
   function askNewBot() {
     var model = heldModel();
     return dispatch(actionNamed(model, ADD_BOT_CLICKED), request(model, NEW_BOT_PARAM, true));
+  }
+
+  function askNewFleet() {
+    var model = heldModel();
+    return dispatch(
+      actionNamed(model, ADD_FLEET_CLICKED),
+      request(model, NEW_FLEET_PARAM, true)
+    );
   }
 
   function closeBotWizard() {
@@ -714,26 +787,6 @@
     return model[PRIVACY_LABEL] === model[PRIVACY_LABEL_ON];
   }
 
-  function PrivacyButton(props) {
-    var model = props.model;
-    var buttonProps = {
-      className: TAB_CLASS,
-      style: styleOf(model[PRIVACY_STYLE]),
-      type: BUTTON_TYPE,
-      title: label(model[PRIVACY_TOOLTIP]),
-      onClick: flipPrivacy
-    };
-    if (model[PRIVACY_FOCUSABLE] === false) {
-      buttonProps.tabIndex = NOT_FOCUSABLE;
-    }
-    buttonProps[PART_ATTR] = PRIVACY_PART;
-    buttonProps[ACTION_ATTR] = text(actionNamed(model, PRIVACY_CLICKED));
-    buttonProps[MASKED_ATTR] = text(masking(model));
-    buttonProps[FOCUS_ATTR] = text(model[PRIVACY_FOCUS_POLICY]);
-    buttonProps[ARIA_PRESSED] = text(masking(model));
-    return element(BUTTON_TAG, buttonProps, text(model[PRIVACY_LABEL]));
-  }
-
   // The strip crypto_news_ticker fills; this screen draws none of it.
   function NewsTickerSpace(props) {
     var spaceProps = {
@@ -751,17 +804,221 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
+  // react_trading_tab hands over one venue_layout in this page's pixels; each drawn Tab follows it.
+  function setTabEdges(layout) {
+    heldLayout = isPlainObject(layout) ? layout : null;
+    layoutWatchers.slice().forEach(function (watch) {
+      watch(heldLayout);
+    });
+    return heldLayout !== null;
+  }
+
+  function tabEdges() {
+    return heldLayout;
+  }
+
+  function useTabEdges() {
+    var state = hooks().useState(heldLayout);
+    var set = state[1];
+    hooks().useEffect(function () {
+      layoutWatchers.push(set);
+      set(heldLayout);
+      return function () {
+        layoutWatchers = layoutWatchers.filter(function (one) {
+          return one !== set;
+        });
+      };
+    }, []);
+    return state[0];
+  }
+
+  // The page x of the element `ref` holds, read after each draw.
+  function useLeftEdge(ref) {
+    var state = hooks().useState(null);
+    var left = state[0];
+    var set = state[1];
+    hooks().useLayoutEffect(function () {
+      var node = ref.current;
+      if (node) {
+        var found = node.getBoundingClientRect().left;
+        if (found !== left) {
+          set(found);
+        }
+      }
+    });
+    return left;
+  }
+
+  // Each width from `start` to the first of `rights`, then from one to the next.
+  function spans(rights, start) {
+    var widths = [];
+    var at = start;
+    rights.forEach(function (right) {
+      widths.push(right - at);
+      at = right;
+    });
+    return widths;
+  }
+
+  function totalOf(widths) {
+    return widths.reduce(function (sum, width) {
+      return sum + width;
+    }, ZERO);
+  }
+
+  // True when a list's last right edge in `rights` reaches `rowRight`, the last main tab edge.
+  function reachesRow(rights, rowRight) {
+    return (
+      typeof rowRight === "number" &&
+      rights.length > ZERO &&
+      rights[rights.length - STEP] >= rowRight
+    );
+  }
+
+  // The widths this page draws to, measured from its own left edge `left`,
+  // or null before an edge arrives.
+  function localLayout(layout, left) {
+    if (
+      !isPlainObject(layout) ||
+      typeof layout[BLOCK_LEFT] !== "number" ||
+      typeof left !== "number"
+    ) {
+      return null;
+    }
+    return {
+      scrum: spans(listField(layout, SCRUM_RIGHTS), left),
+      scrumFills: reachesRow(listField(layout, SCRUM_RIGHTS), layout[ROW_RIGHT]),
+      extractor: spans(listField(layout, EXTRACTOR_RIGHTS), left),
+      extractorFills: reachesRow(listField(layout, EXTRACTOR_RIGHTS), layout[ROW_RIGHT]),
+      commands: spans(listField(layout, COMMAND_RIGHTS), left),
+      feed: layout[BLOCK_LEFT] - left,
+      places: listField(layout, ADD_PLACES),
+      width: layout[ADD_WIDTH],
+      inset: layout[ADD_INSET]
+    };
+  }
+
+  function pixels(value) {
+    return String(value) + PX;
+  }
+
+  // One add button's width, and the room it keeps clear inside its tab place.
+  function placed(style, place) {
+    if (place) {
+      style.width = pixels(place.width);
+      style.marginLeft = pixels(place.inset);
+      style.justifySelf = START;
+    }
+    return style;
+  }
+
+  // The width `words` draw at `size` pixels in the font `style` names.
+  function wordsWidth(style, words, size) {
+    if (measuring === null) {
+      measuring = global.document.createElement(CANVAS_TAG).getContext(CANVAS_CONTEXT);
+    }
+    measuring.font = [style.fontStyle, style.fontWeight, pixels(size), style.fontFamily].join(GAP);
+    return measuring.measureText(words).width;
+  }
+
+  // bot_status_table_surface.fitted_font_px for one cell: its own size down to its data-fit floor.
+  function fitFigure(cell) {
+    var words = cell.textContent || EMPTY;
+    var width = cell.clientWidth;
+    var key = words + NEWLINE + String(width);
+    if (!width || fittedKeys.get(cell) === key) {
+      return;
+    }
+    fittedKeys.set(cell, key);
+    cell.style.fontSize = EMPTY;
+    var style = global.getComputedStyle(cell);
+    var floor = Number(cell.getAttribute(FIT_ATTR));
+    var side = Math.max(
+      parseFloat(style.paddingLeft),
+      parseFloat(style.paddingRight),
+      Number(cell.getAttribute(FIT_PAD_ATTR))
+    );
+    var room = width - 2 * side;
+    var start = Math.floor(parseFloat(style.fontSize));
+    var size = start;
+    while (size > floor && wordsWidth(style, words, size) > room) {
+      size -= 1;
+    }
+    if (size !== start) {
+      cell.style.fontSize = pixels(size);
+    }
+  }
+
+  function fitFigures(root) {
+    if (root) {
+      Array.prototype.forEach.call(root.querySelectorAll(FIT_SELECTOR), fitFigure);
+    }
+  }
+
+  // A list space's ref: each redraw of its rows runs fitFigures on it.
+  function watchFigures(space) {
+    if (!space || watchedSpaces.has(space)) {
+      return;
+    }
+    watchedSpaces.add(space);
+    new global.MutationObserver(function () {
+      fitFigures(space);
+    }).observe(space, { childList: true, subtree: true, characterData: true });
+    fitFigures(space);
+  }
+
+  // Each add button fills with the colour the payload's sheet names for the
+  // page's own sector.
+  function AddExchangeButton(props) {
+    var model = props.model;
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: placed(styleOf(model[ADD_BUTTON_STYLE]), props.place),
+      type: BUTTON_TYPE,
+      disabled: model[ADD_EXCHANGE_ENABLED] === false,
+      onClick: askAddExchange
+    };
+    buttonProps.title = label(model[ADD_EXCHANGE_TOOLTIP]);
+    buttonProps[PART_ATTR] = ADD_EXCHANGE_PART;
+    buttonProps[ACTION_ATTR] = text(actionNamed(model, ADD_EXCHANGE_CLICKED));
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
+    return element(BUTTON_TAG, buttonProps, text(model[ADD_EXCHANGE_LABEL]));
+  }
+
   function AddBotButton(props) {
     var model = props.model;
-    var buttonProps = { className: TAB_CLASS, type: BUTTON_TYPE, onClick: askNewBot };
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: placed(styleOf(model[ADD_BUTTON_STYLE]), props.place),
+      type: BUTTON_TYPE,
+      onClick: askNewBot
+    };
     buttonProps.title = label(model[ADD_BOT_TOOLTIP]);
     buttonProps[PART_ATTR] = ADD_BOT_PART;
     buttonProps[ACTION_ATTR] = text(actionNamed(model, ADD_BOT_CLICKED));
     buttonProps[ACCENT_ATTR] = text(model[ADD_BOT_ACCENT]);
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
     return element(BUTTON_TAG, buttonProps, text(model[ADD_BOT_LABEL]));
   }
 
-  // The space bot_wizard fills after "+ New Bot"; this screen draws none of it.
+  // Draws as AddBotButton draws, so the three share one size and one sheet.
+  function AddFleetButton(props) {
+    var model = props.model;
+    var buttonProps = {
+      className: TAB_CLASS,
+      style: placed(styleOf(model[ADD_BUTTON_STYLE]), props.place),
+      type: BUTTON_TYPE,
+      onClick: askNewFleet
+    };
+    buttonProps.title = label(model[ADD_FLEET_TOOLTIP]);
+    buttonProps[PART_ATTR] = ADD_FLEET_PART;
+    buttonProps[ACTION_ATTR] = text(actionNamed(model, ADD_FLEET_CLICKED));
+    buttonProps[ACCENT_ATTR] = text(model[ADD_BOT_ACCENT]);
+    buttonProps[SECTOR_ATTR] = text(model[ASSET_CLASS]);
+    return element(BUTTON_TAG, buttonProps, text(model[ADD_FLEET_LABEL]));
+  }
+
+  // The space bot_wizard fills after the add-bot press; this screen draws none of it.
   function BotWizardSpace(props) {
     var spaceProps = {
       style: { flex: text(props.model[BOT_WIZARD_STRETCH]), overflow: AUTO }
@@ -771,9 +1028,26 @@
     return element(DIV_TAG, spaceProps, null);
   }
 
+  // One grid: the feed over the data pool line, beside the add block, on `props.local`.
   function Header(props) {
     var model = props.model;
-    var rowProps = { style: { display: FLEX, flexDirection: ROW, alignItems: CENTER } };
+    var local = props.local;
+    var rowProps = {
+      style: {
+        display: GRID,
+        gridTemplateColumns:
+          local === null
+            ? LOOSE_COLUMNS
+            : [local.feed].concat(local.places).map(pixels).join(GAP),
+        alignItems: CENTER,
+        paddingTop: ZERO,
+        paddingBottom: ZERO,
+        paddingLeft: ZERO
+      }
+    };
+    if (local !== null) {
+      rowProps.style.columnGap = ZERO;
+    }
     rowProps[PART_ATTR] = HEADER_PART;
     var middle =
       model[NEWS_TICKER_BUILT] === true
@@ -782,9 +1056,38 @@
     return element(
       DIV_TAG,
       rowProps,
-      element(PrivacyButton, { key: PRIVACY_PART, model: model }),
       middle,
-      element(AddBotButton, { key: ADD_BOT_PART, model: model })
+      element(PullRate, { key: PULL_RATE_PART, model: model }),
+      element(AddBlock, { key: ADD_BLOCK_PART, model: model, local: local })
+    );
+  }
+
+  // +Exchange and +Bot over +Fleet, stretched across the feed's row and the data pool line's row.
+  function AddBlock(props) {
+    var model = props.model;
+    var local = props.local;
+    var place = local === null ? null : { width: local.width, inset: local.inset };
+    var blockProps = {
+      style: {
+        display: GRID,
+        gridColumn: BLOCK_COLUMNS,
+        gridRow: BLOCK_ROWS,
+        gridTemplateColumns:
+          local === null ? LOOSE_PLACES : local.places.map(pixels).join(GAP),
+        gridTemplateRows: BLOCK_ROW_SHARES,
+        alignSelf: STRETCH
+      }
+    };
+    if (local !== null) {
+      blockProps.style.columnGap = ZERO;
+    }
+    blockProps[PART_ATTR] = ADD_BLOCK_PART;
+    return element(
+      DIV_TAG,
+      blockProps,
+      element(AddExchangeButton, { key: ADD_EXCHANGE_PART, model: model, place: place }),
+      element(AddBotButton, { key: ADD_BOT_PART, model: model, place: place }),
+      element(AddFleetButton, { key: ADD_FLEET_PART, model: model, place: place })
     );
   }
 
@@ -848,6 +1151,22 @@
       },
       hidden: props.visible !== true
     };
+    var locked = Array.isArray(props.columns) && props.columns.length > ZERO;
+    if (locked) {
+      var last = props.columns.length - STEP;
+      var total = totalOf(props.columns);
+      props.columns.forEach(function (width, at) {
+        spaceProps.style[COLUMN_WIDTH_VAR + String(at)] =
+          props.fills && at === last ? AUTO : pixels(width);
+      });
+      spaceProps.style[COLUMNS_WIDTH_VAR] = props.fills ? FULL : pixels(total);
+      if (props.fills) {
+        // The space ends on the last tab edge; its last column takes the width the scroll bar leaves.
+        spaceProps.style.width = pixels(total);
+      }
+    }
+    spaceProps[LOCKED_ATTR] = String(locked);
+    spaceProps.ref = watchFigures;
     spaceProps[PART_ATTR] = props.part;
     spaceProps[SLOT_ATTR] = props.slot;
     spaceProps[KIND_ATTR] = text(table[KIND]);
@@ -872,6 +1191,9 @@
         sendCommand(key, Boolean(event && event.shiftKey));
       }
     };
+    if (typeof props.width === "number") {
+      buttonProps.style = { flex: NO_FLEX, width: pixels(props.width) };
+    }
     buttonProps.title = label(objectField(props.model, COMMAND_TOOLTIPS)[key]);
     buttonProps[PART_ATTR] = COMMAND_BUTTON_PART;
     buttonProps[KEY_ATTR] = text(key);
@@ -905,10 +1227,16 @@
     return state[0];
   }
 
+  // With `props.widths`, each button spans two list columns and abuts the next.
   function CommandBar(props) {
     var model = props.model;
+    var widths = Array.isArray(props.widths) ? props.widths : null;
     var held = useShiftHeld();
     var barProps = { style: { display: FLEX, flexDirection: ROW, alignItems: CENTER } };
+    if (widths !== null) {
+      barProps.style.gap = ZERO;
+      barProps.style.width = pixels(totalOf(widths));
+    }
     barProps[PART_ATTR] = COMMAND_BAR_PART;
     var drawn = listField(model, COMMAND_BUTTONS).map(function (pair, at) {
       return element(CommandButton, {
@@ -916,7 +1244,8 @@
         at: at,
         pair: pair,
         fleet: held,
-        model: model
+        model: model,
+        width: widths === null ? undefined : widths[at]
       });
     });
     return element(DIV_TAG, barProps, drawn);
@@ -942,12 +1271,20 @@
   // `Tab` draws nothing for a payload that is not an object.
   function Tab(props) {
     usePullRateTimer(isPlainObject(props.model) ? props.model : {});
+    var ref = hooks().useRef(null);
+    var layout = useTabEdges();
+    var left = useLeftEdge(ref);
+    hooks().useLayoutEffect(function () {
+      fitFigures(ref.current);
+    });
     if (!isPlainObject(props.model)) {
       return null;
     }
     var model = props.model;
+    var local = localLayout(layout, left);
     var tabProps = {
       id: props.id,
+      ref: ref,
       className: TAB_CLASS,
       style: {
         display: FLEX,
@@ -962,8 +1299,7 @@
     return element(
       DIV_TAG,
       tabProps,
-      element(Header, { key: HEADER_PART, model: model }),
-      element(PullRate, { key: PULL_RATE_PART, model: model }),
+      element(Header, { key: HEADER_PART, model: model, local: local }),
       element(PoolStopped, { key: POOL_STOPPED_PART, model: model }),
       element(AccessWait, { key: ACCESS_WAIT_PART, model: model }),
       element(SectionLabel, {
@@ -979,7 +1315,9 @@
         slot: SCRUM_TABLE,
         model: model,
         stretch: model[SCRUM_TABLE_STRETCH],
-        visible: model[SCRUM_SECTION_VISIBLE]
+        visible: model[SCRUM_SECTION_VISIBLE],
+        columns: local === null ? null : local.scrum,
+        fills: local !== null && local.scrumFills
       }),
       element(SectionLabel, {
         key: EXTRACTOR_SECTION_PART,
@@ -994,9 +1332,15 @@
         slot: EXTRACTOR_TABLE,
         model: model,
         stretch: model[EXTRACTOR_TABLE_STRETCH],
-        visible: model[EXTRACTOR_SECTION_VISIBLE]
+        visible: model[EXTRACTOR_SECTION_VISIBLE],
+        columns: local === null ? null : local.extractor,
+        fills: local !== null && local.extractorFills
       }),
-      element(CommandBar, { key: COMMAND_BAR_PART, model: model }),
+      element(CommandBar, {
+        key: COMMAND_BAR_PART,
+        model: model,
+        widths: local === null ? null : local.commands
+      }),
       model[BOT_WIZARD_OPEN] === true
         ? element(BotWizardSpace, { key: BOT_WIZARD_PART, model: model })
         : null
@@ -1635,7 +1979,7 @@
     method: METHOD,
     Tab: Tab,
     Header: Header,
-    PrivacyButton: PrivacyButton,
+    AddExchangeButton: AddExchangeButton,
     AddBotButton: AddBotButton,
     NewsTickerSpace: NewsTickerSpace,
     PullRate: PullRate,
@@ -1657,7 +2001,7 @@
     actions: actions,
     action: action,
     requestFor: requestFor,
-    flipPrivacy: flipPrivacy,
+    askAddExchange: askAddExchange,
     askNewBot: askNewBot,
     sendCommand: sendCommand,
     selectScrumRow: selectScrumRow,
@@ -1694,6 +2038,9 @@
     exchangeOf: exchangeOf,
     spaceNamed: spaceNamed,
     redraw: redraw,
-    forget: forget
+    forget: forget,
+    setTabEdges: setTabEdges,
+    tabEdges: tabEdges,
+    fitFigure: fitFigure
   };
 })(window);

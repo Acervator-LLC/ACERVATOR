@@ -36,7 +36,6 @@ from .sizing import (
     held_wire_usd,
     merge_fold_tranches_within_distance,
     merge_wire_credit_records,
-    plan_fold_consumption,
     scale_wire_credits,
     settle_fold_plan,
     tranche_sale_rate,
@@ -72,6 +71,7 @@ class FoldTrancheAccountingMixin:
     _main_lots: list[dict]
     _return_wire_credits_to_pool: Callable[..., float]
     _scrum_sells_lifetime: int
+    _settled_order_id: Callable[[], str]
     _stack_discarded: int
     _stack_tranches: list[dict]
     _tranches_closed_lifetime: int
@@ -84,6 +84,69 @@ class FoldTrancheAccountingMixin:
     order_hold_reason: Callable[[], str]
     stats: Any
 
+    def _note_fold_left(
+        self, units: float, price: float, fee_pct: Optional[float]
+    ) -> None:
+        """Write ``note_left_by`` of this fold piece's ``units`` at ``price`` and ``fee_pct`` on each unmarked Fold Tranche still queued."""
+        from .sizing import note_left_by
+
+        order = self._settled_order_id()
+        for one in self._fold_tranches:
+            if not is_shadow(one):
+                note_left_by(one, order, units, units * price, fee_pct)
+
+    def _note_sale_left(self, units: float, proceeds_usd: float) -> None:
+        """Write ``note_left_by`` of this sale piece's ``units`` and ``proceeds_usd`` on each Stack Tranche ``tranche_stands`` reads standing."""
+        from .sizing import note_left_by, tranche_stands
+
+        order = self._settled_order_id()
+        for rung in self._stack_tranches:
+            if tranche_stands(rung):
+                note_left_by(rung, order, units, proceeds_usd)
+
+    def _queue_sale_tranches(
+        self, records: list, proceeds_usd: float, sold_units: float
+    ) -> list:
+        """Queue ``records``, or, where ``open_left_by`` reads a fold that left Fold Tranches, grow the highest-``ref`` one by ``left_cycle_profit_usd``; answer the records queued."""
+        from .sizing import (
+            CYCLE_PROFIT_KEY,
+            held_cycle_profit,
+            left_by_price,
+            left_cycle_profit_usd,
+            open_left_by,
+        )
+
+        order = self._settled_order_id()
+        left = [
+            (one, held)
+            for one in self._fold_tranches
+            if not is_shadow(one) and (held := open_left_by(one, order)) is not None
+        ]
+        if not left:
+            self._fold_tranches.extend(records)
+            return list(records)
+        grown, mark = max(
+            left, key=lambda pair: as_finite_float(pair[0].get("ref")) or 0.0
+        )
+        profit = left_cycle_profit_usd(proceeds_usd, sold_units, mark)
+        grown["usd"] = (as_finite_float(grown.get("usd")) or 0.0) + profit
+        grown[CYCLE_PROFIT_KEY] = held_cycle_profit(grown) + profit
+        for _one, held in left:
+            held["closed_by"] = order
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"CYCLE SPAWNING PROTECTION: this sale queues no Fold Tranche, because "
+                f"a fold left {len(left)} Fold Tranche(s) unfilled or part filled. The "
+                f"one at ${as_finite_float(grown.get('ref')) or 0.0:.8f} grows by "
+                f"${profit:.4f}, this sale's profit against that fold's "
+                f"${left_by_price(mark):.8f}. The sale's other dollars stay out of the "
+                f"queue."
+            ),
+        )
+        return []
+
     def _fold_eligible_tranches(
         self, ticker_last: float, distance: DistanceSettings, band: Any = None
     ) -> list:
@@ -95,22 +158,6 @@ class FoldTrancheAccountingMixin:
         sets.
         """
         return eligible_fold_tranches(self._fold_tranches, ticker_last, distance, band)
-
-    def _plan_fold_consumption(
-        self, eligible: list, cap_remaining: float
-    ) -> tuple[list, list, int]:
-        """Decide what this fold cycle takes from each tranche.
-
-        Args:
-          eligible: price-eligible tranches, already ordered
-            highest-``initial_buy_price``-first by the caller.
-          cap_remaining: room left under the per-cycle growth cap.
-
-        Returns:
-          (plan, slices, part-consumed count). ``plan`` is a list of
-          ``(source tranche, usd taken, units taken)``.
-        """
-        return plan_fold_consumption(eligible, cap_remaining)
 
     def _drop_malformed_fold_tranches(self) -> int:
         """Remove every queued tranche whose ``ref`` is not above zero.
@@ -177,7 +224,7 @@ class FoldTrancheAccountingMixin:
 
         Args:
           plan: ``(source tranche, usd taken, units taken)`` triples,
-            as returned by ``_plan_fold_consumption``.
+            as ``plan_fold_consumption`` returns them.
 
         Returns:
           (records removed from the queue, records drained to nothing).
@@ -507,8 +554,8 @@ class FoldTrancheAccountingMixin:
         Sorts ``_fold_tranches`` in place by ``ref`` descending, rows
         whose ``ref`` is not a finite number last. Returns only the rows
         whose ``ref`` and ``units`` are both finite numbers, in the
-        ref-descending order ``_preview_fold_growth`` used to size the
-        buy. Returns an empty list when no row is readable.
+        ref-descending order ``_reached_fold_plan`` builds its plan in.
+        Returns an empty list when no row is readable.
         """
 
         def _rank(t) -> float:
@@ -794,12 +841,12 @@ class FoldTrancheAccountingMixin:
         zero: filling a stack tranche sets its ``status`` and leaves the
         record listed.
 
-        An aged stack tranche with ``status == "pending"`` and an
-        ``order_id`` holds a resting LIMIT order on the exchange. It is
-        kept and counted, because removing it would leave that order on
-        the book with nothing tracking it. Invisible-mode tranches carry
-        ``order_id=None``, and filled and cancelled orders are already
-        terminal, so those records go.
+        An aged stack tranche that ``holds_live_order`` reads holds a
+        resting LIMIT order on the exchange, its own or one joined to it.
+        It is kept and counted, because removing it would leave that order
+        on the book with nothing tracking it. Invisible-mode tranches carry
+        ``order_id=None``, and a record whose every order is filled or
+        cancelled is already terminal, so those records go.
 
         The call site sits outside every ``try`` in ``tick``, so an
         exception here would end the tick. Every number read goes
@@ -863,6 +910,8 @@ class FoldTrancheAccountingMixin:
             else:
                 _fold_keep.append(_t)
 
+        from ..stack_math import holds_live_order
+
         _stack_keep = []
         for _t in self._stack_tranches or []:
             _age = self._tranche_age_seconds(_t, STACK_AGE_KEY, _now)
@@ -871,7 +920,7 @@ class FoldTrancheAccountingMixin:
                 _stack_keep.append(_t)
             elif _age < _cutoff:
                 _stack_keep.append(_t)
-            elif _t.get("status") == "pending" and _t.get("order_id"):
+            elif holds_live_order(_t):
                 report["stack_kept_live_order"] += 1
                 _stack_keep.append(_t)
             else:
@@ -1154,7 +1203,8 @@ class FoldTrancheAccountingMixin:
 
         ``tranches_beyond_held_total`` makes the selection against
         ``_held_units_now``, the fold queue on ``FOLD_AGE_KEY`` and the stack
-        rungs ``rung_is_pending`` admits on ``STACK_AGE_KEY``, each measured
+        orders of ``order_records`` that ``rung_is_pending`` admits on
+        ``STACK_AGE_KEY``, each measured
         against that one held total and never summed together; a filled or
         cancelled rung marks no units and is never dropped here, a rung holding
         a resting venue order is kept whatever the arithmetic says, and every
@@ -1173,9 +1223,14 @@ class FoldTrancheAccountingMixin:
           above zero was readable, and ``breached`` is True where the rungs that
           had to be kept still mark more than the held total.
         """
+        from ..stack_math import order_records
+
         _held, _held_unreadable = self._held_units_now()
         _stack = list(self._stack_tranches or [])
-        _pending = [_t for _t in _stack if isinstance(_t, dict) and rung_is_pending(_t)]
+        _orders = [
+            _one for _t in _stack if isinstance(_t, dict) for _one in order_records(_t)
+        ]
+        _pending = [_one for _one in _orders if rung_is_pending(_one)]
         _pinned = frozenset(id(_t) for _t in _pending if _t.get(STACK_ORDER_ID_KEY))
         _fold_drop, _fold_read = tranches_beyond_held_total(
             self._fold_tranches, "units", FOLD_AGE_KEY, _held
@@ -1188,7 +1243,7 @@ class FoldTrancheAccountingMixin:
             "fold_kept": len(self._fold_tranches or []),
             "stack_removed": 0,
             "stack_kept": len(_stack),
-            "stack_not_pending": len(_stack) - len(_pending),
+            "stack_not_pending": len(_orders) - len(_pending),
             "stack_kept_live_order": len(_pinned),
             "units_removed": 0.0,
             "usd_removed": 0.0,

@@ -21,7 +21,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from ...core.privacy_mask_registry import ABSENT_TEXT, get_privacy_mask_registry
+from ...core.privacy_mask_registry import (
+    ABSENT_TEXT,
+    get_privacy_mask_registry,
+    mask_group,
+)
 
 from .. import design_system as ds
 
@@ -37,6 +41,8 @@ REVEALED_STATE = "REVEALED. Click to mask."
 MASKED_STATE = "MASKED. Click to reveal."
 UNREADABLE_STATE = "STATE UNREADABLE. Click to try a flip."
 TOOLTIP_SEPARATOR = ": "
+#: What ``tooltip`` writes between two field ids one dot masks together.
+FIELD_SEPARATOR = ", "
 
 DOT_STYLE = (
     "PrivacyDot { "
@@ -100,8 +106,9 @@ def state_text(masked: bool | None) -> str:
 
 
 def tooltip(field_id: Any, masked: bool | None) -> str:
-    """The whole tooltip one field's dot carries."""
-    return f"{field_id}{TOOLTIP_SEPARATOR}{state_text(masked)}"
+    """The whole tooltip one field's dot carries, naming every ``mask_group`` member it masks."""
+    named = FIELD_SEPARATOR.join(str(one) for one in mask_group(field_id))
+    return f"{named}{TOOLTIP_SEPARATOR}{state_text(masked)}"
 
 
 def read_mask(field_id: Any) -> bool | None:

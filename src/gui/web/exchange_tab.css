@@ -1,8 +1,8 @@
 /* React exchange page chrome: the page ground, the header row, the two bot
  * table spaces `bot_status_table.js` and `extractor_bot_table.js` draw into,
- * and the command bar under them. The Privacy Mode button, the freshness
- * line and the two section labels carry their own `style` attribute from the
- * Python payload, so no rule here may set a colour on one.
+ * and the command bar under them. The three add buttons, the freshness line
+ * and the two section labels carry their own `style` attribute from the
+ * Python payload, which outranks any colour a rule here sets on one.
  */
 * {
   margin: 0;
@@ -33,22 +33,30 @@ body {
   display: none !important;
 }
 
+/* The bot lists and the command bar start at the page's left edge; each
+ * other row keeps 6px. */
 .acervator-exchange-tab[data-part="exchange-tab"] {
   gap: 6px;
-  padding: 6px;
+  padding: 6px 6px 6px 0;
 }
 
 [data-part="header-row"] {
   flex: none;
+}
+
+/* The header row's grid and the add block inside it keep one 6px gap. */
+[data-part="header-row"],
+[data-part="add-block"] {
   gap: 6px;
 }
 
-/* QFrame around the strip crypto_news_ticker.js fills. */
+/* QFrame around the strip crypto_news_ticker.js fills; the strip keeps its
+ * own inner margin, so the frame adds none. */
 [data-part="news-ticker"] {
   min-width: 0;
   border: 1px solid var(--OUTLINE, var(--border));
   border-radius: 3px;
-  padding: 2px 6px;
+  padding: 0;
 }
 
 button.acervator-exchange-tab {
@@ -61,9 +69,11 @@ button.acervator-exchange-tab:focus-visible {
   outline: 1px solid var(--OUTLINE_STRONG, var(--accent));
 }
 
-/* QPushButton: the payload marks this button accent and paints none of it,
- * so the sheet gives it the body text colour a button does not inherit. */
-[data-part="add-bot-button"] {
+/* QPushButton: each add button's own style attribute paints its fill and its
+ * words in the page's sector colour, so this sets only the box around them. */
+[data-part="add-exchange-button"],
+[data-part="add-bot-button"],
+[data-part="add-fleet-button"] {
   background: var(--SURFACE_2, var(--btn-bg));
   color: var(--TEXT_HIGH, var(--text));
   border: 1px solid var(--OUTLINE, var(--border));
@@ -71,14 +81,29 @@ button.acervator-exchange-tab:focus-visible {
   padding: 4px 12px;
 }
 
-[data-part="add-bot-button"][data-accent="true"] {
+[data-part="add-bot-button"][data-accent="true"],
+[data-part="add-fleet-button"][data-accent="true"] {
   color: var(--PRIMARY, var(--accent));
   border-color: var(--PRIMARY, var(--accent));
   font-weight: bold;
 }
 
-[data-part="add-bot-button"]:hover {
+[data-part="add-bot-button"]:hover,
+[data-part="add-fleet-button"]:hover {
   background: var(--SURFACE_3, var(--btn-bg));
+}
+
+/* A button in its sector's colour lightens under the pointer, because its own
+ * style attribute holds its ground. */
+[data-part="add-exchange-button"][data-sector]:hover,
+[data-part="add-bot-button"][data-sector]:hover,
+[data-part="add-fleet-button"][data-sector]:hover {
+  filter: brightness(1.15);
+}
+
+[data-part="add-exchange-button"]:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 /* QLabel: the freshness line keeps its own colour and size from the payload,
@@ -99,12 +124,13 @@ button.acervator-exchange-tab:focus-visible {
   flex: none;
 }
 
-/* QTableWidget: each bot table sits on the raised ground with one edge. */
+/* QTableWidget: each bot table sits on the raised ground, open on its left side. */
 [data-part="scrum-table"],
 [data-part="extractor-table"] {
   background: var(--SURFACE_1, var(--btn-bg));
   border: 1px solid var(--OUTLINE, var(--border));
-  border-radius: 3px;
+  border-left: none;
+  border-radius: 0 3px 3px 0;
 }
 
 /* The grid around the rows bot_status_table.js and extractor_bot_table.js
@@ -144,6 +170,15 @@ button.acervator-exchange-tab:focus-visible {
 [data-part="scrum-table"] td:last-child,
 [data-part="extractor-table"] td:last-child {
   border-right: none;
+}
+
+/* A list whose columns end on the main tabs' edges draws its last column's
+ * right rule, as QTableWidget draws it. */
+[data-part="scrum-table"][data-columns-locked="true"] th:last-child,
+[data-part="extractor-table"][data-columns-locked="true"] th:last-child,
+[data-part="scrum-table"][data-columns-locked="true"] td:last-child,
+[data-part="extractor-table"][data-columns-locked="true"] td:last-child {
+  border-right: 1px solid var(--SURFACE_3, var(--grid));
 }
 
 /* QTableWidget fills the selected row with the selection colour. A cell's own
@@ -233,4 +268,17 @@ button.acervator-exchange-tab:focus-visible {
 [data-part="bot-wizard-page"]::-webkit-scrollbar-thumb {
   background: var(--OUTLINE, var(--border));
   border-radius: 5px;
+}
+
+/* The rows that keep the page's 6px left margin, and the Live page's extra
+ * inset where trading_tab.js sets --acervator-text-row-extra. */
+[data-part="exchange-tab"] > [data-part="pool-stopped"],
+[data-part="exchange-tab"] > [data-part="access-wait"],
+[data-part="exchange-tab"] > [data-part="scrum-section"],
+[data-part="exchange-tab"] > [data-part="extractor-section"],
+[data-part="exchange-tab"] > [data-part="bot-wizard-page"],
+[data-part="header-row"] > [data-part="news-ticker"],
+[data-part="header-row"] > [data-part="header-stretch"],
+[data-part="header-row"] > [data-part="pull-rate"] {
+  margin-left: calc(6px + var(--acervator-text-row-extra, 0px));
 }

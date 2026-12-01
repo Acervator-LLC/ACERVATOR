@@ -8,36 +8,21 @@ so the bot tables and their pin tests read one definition.
 from __future__ import annotations
 
 import logging
-import time
 
 from . import design_system as ds
+from ..core.price_age import past_age_limit, price_age_limit_s
 
 # One definition of the texts the Electron table also draws.
 from .main_tabs.table_cells_surface import (
-    AGED_PRICE_TIP_FORMAT,
-    EMPTY_POSITION_TIP,
-    PENDING_PRICE_TIP,
-    PRICE_STALE_AFTER_S,
     PRICED_POSITION_TIP_FORMAT,
-    STALE_TIP_FORMAT,
-    TERRITORY_TIPS,
-    ammo_tip,
-    ammo_units_note,
+    TableCellsModel,
     balance_units_note,
     held_figure_text,
-    two_reads,
     units_text,
-    venue_held_figure,
-    venue_held_note,
 )
 
 # The Ammo cell reads the engine's thresholds rather than restating them.
-from ..trading.target_bands import (
-    MANUAL_FIRE_REFUSE_PCT,
-    ammo_units,
-    manual_fire_will_noop,
-    target_territory,
-)
+from ..trading.target_bands import MANUAL_FIRE_REFUSE_PCT
 
 logger = logging.getLogger("acervator.gui")
 
@@ -47,9 +32,6 @@ _STALE_MARKER = "(stale)"
 _AMMO_SCRUM = ds.SUCCESS
 _AMMO_FOLD = ds.ERROR
 _AMMO_NEUTRAL = ds.TEXT_MED
-
-# The age past which a displayed price is called old; the refresher rewarms every 5s.
-_PRICE_STALE_AFTER_S = PRICE_STALE_AFTER_S
 
 # Manual Fire's no-op band is ten times the dashboard's actionable band.
 _MANUAL_FIRE_DUST_PCT = MANUAL_FIRE_REFUSE_PCT
@@ -83,9 +65,8 @@ def _fresh_display_price(pool, exchange_id: str, symbol: str, fallback_price: fl
         entry = pool.get_ticker(exchange_id, symbol) if pool else None
         if entry is not None:
             last = float(getattr(entry, "last", 0) or 0)
-            fetched = float(getattr(entry, "fetch_time", 0) or 0)
-            if last > 0 and fetched > 0:
-                return last, max(0.0, time.time() - fetched)
+            if last > 0 and entry.has_data:
+                return last, entry.age_seconds
     except Exception:
         logger.debug(
             "Ammo: pool price lookup failed for %s/%s",
@@ -154,13 +135,13 @@ def _compose_position_value_cell(
             "priced": False,
             "path": "off_exchange",
         }
-    if price_age_s > _PRICE_STALE_AFTER_S:
+    if past_age_limit(price_age_s):
         return {
             "text": "",
             "color": "",
             "tip": (
                 f"Exchange price is {price_age_s:,.0f}s old, past the "
-                f"{_PRICE_STALE_AFTER_S:,.0f}s limit. Blank rather than a "
+                f"{price_age_limit_s():g}s limit. Blank rather than a "
                 f"figure priced off it."
             ),
             "position_val": None,
@@ -192,101 +173,21 @@ def _compose_ammo_cell(
     venue_refusal=None,
     lot_units: float | None = None,
 ) -> dict:
-    """Compute the Ammo cell: distance from target, and its signal.
-
-    ``ammo_units`` picks the count the distance is measured from, preferring
-    the audited ``venue_units`` reading over the attributed ``holdings``, and
-    the tooltip names which one it used. Recomputes ``position_val`` from that
-    count times ``cur_price`` times ``qrate`` whenever both are present and
-    falls back to ``stats_pv`` marked stale otherwise. ``venue_refusal`` is
-    the bot's ``venue_units_refusal``: while it carries a reason the figure
-    keeps the last venue reading and wears ``VENUE_HELD_MARKER``, the same
-    mark ``TableCellsModel.ammo_cell`` draws. Qt-free: returns
-    ``{text, color, tip, delta, stale, position_val}`` with a colour name the
-    caller turns into a QColor.
-    """
-
-    def _mag(v: float) -> str:
-        return f"${abs(v):,.4f}"
-
-    units, from_venue = ammo_units(holdings, venue_units)
-    units_note = ammo_units_note(units, holdings, from_venue, lot_units)
-    fresh_ok = units > 0 and cur_price > 0
-    fresh_pv = _priced_position(units, cur_price, qrate) if fresh_ok else 0.0
-    # Freshness-SELECTED, not max(): recompute whenever the inputs are
-    # present, else fall back to the last known value and mark it.
-    if fresh_ok:
-        position_val, stale = fresh_pv, False
-    else:
-        position_val, stale = stats_pv, stats_pv > 0
-
-    if position_val <= 0 and units <= 0:
-        # An empty position reads as a full-target Fold, never as $0.
-        delta = 0.0 - target_val
-        return {
-            "text": _mag(delta) if target_val > 0 else "---",
-            "color": _AMMO_FOLD,
-            "delta": delta,
-            "stale": False,
-            "position_val": position_val,
-            "tip": ammo_tip(EMPTY_POSITION_TIP, units_note),
-        }
-
-    if position_val <= 0 and units > 0:
-        # Holdings exist, no price and no cached value. Honest pending
-        # marker — do NOT render $0.
-        return {
-            "text": "pending…",
-            "color": _AMMO_NEUTRAL,
-            "delta": 0.0,
-            "stale": False,
-            "position_val": position_val,
-            "tip": ammo_tip(PENDING_PRICE_TIP, units_note),
-        }
-
-    delta = position_val - target_val
-    territory = target_territory(position_val, target_val)
-    if territory == "scrum":
-        color = _AMMO_SCRUM
-    elif territory == "fold":
-        color = _AMMO_FOLD
-    else:
-        color = _AMMO_NEUTRAL
-    tip = TERRITORY_TIPS[territory]
-
-    # 0 < abs(delta) is a display test, not the engine's rule.
-    manual_fire_noop = 0 < abs(delta) and manual_fire_will_noop(
-        position_val, target_val
+    """The Ammo cell ``TableCellsModel.ammo_cell`` composes for the browser row, so both
+    builds draw ``holdings`` priced at ``cur_price`` less ``target_val``."""
+    return dict(
+        TableCellsModel().ammo_cell(
+            stats_pv,
+            holdings,
+            cur_price,
+            qrate,
+            target_val,
+            price_age_s=price_age_s,
+            venue_units=venue_units,
+            venue_refusal=venue_refusal,
+            lot_units=lot_units,
+        )
     )
-    text = _mag(delta) if target_val > 0 else "---"
-    if stale:
-        # The cached stats field was used; it never wears a signal colour.
-        color = _AMMO_NEUTRAL
-        text = f"{text} {_STALE_MARKER}"
-        tip = STALE_TIP_FORMAT.format(stats_pv=stats_pv)
-    elif price_age_s is not None and price_age_s > _PRICE_STALE_AFTER_S:
-        # The arithmetic ran; the input price is what aged.
-        color = _AMMO_NEUTRAL
-        text = f"{text} {_STALE_MARKER}"
-        tip = AGED_PRICE_TIP_FORMAT.format(price_age_s=price_age_s)
-    from_two_reads = two_reads(
-        holdings, units, from_venue, cur_price, qrate, price_age_s
-    )
-    held_note = venue_held_note(venue_refusal)
-    if held_note:
-        text = venue_held_figure(text, venue_refusal)
-    tip = ammo_tip(tip, units_note, held_note, manual_fire_noop, from_two_reads)
-    return {
-        "text": text,
-        "color": color,
-        "tip": tip,
-        "delta": delta,
-        "stale": stale,
-        "position_val": position_val,
-        "manual_fire_noop": manual_fire_noop,
-        "price_age_s": price_age_s,
-        "two_reads": from_two_reads,
-    }
 
 
 def _compose_table_target_denom_cell(
@@ -346,6 +247,6 @@ def _compose_table_target_denom_cell(
             _color = ds.ERROR
             _sign = ""
         _figure = f"{units_text(_units)} ({_sign}{_delta:.1f}%)"
-        return (held_figure_text(_figure, _rates.source), _color)
+        return (held_figure_text(_figure, _rates.held), _color)
     except Exception:  # noqa: BLE001 - table paint best-effort
         return ("", _neutral)

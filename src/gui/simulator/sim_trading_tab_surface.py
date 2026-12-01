@@ -60,8 +60,8 @@ METHOD = "sim_trading.tab"
 
 TAB_TITLE = sim.HEADING
 
-#: Live's corner button is 24 px tall; the way-in buttons carry no glyph
-#: that would set it, so the Qt fork names the height and the page reads it.
+#: The way-in buttons' height; they carry no glyph that would set it, so the
+#: Qt fork names the height and the page reads it.
 WAY_IN_BUTTON_HEIGHT_PX = 24
 
 #: The text each way-in action draws, over every mode's two rows.
@@ -1654,6 +1654,16 @@ def _empty_feed(bot: Any, cause: str, detail: dict, reason: str = "") -> dict:
         "detail": detail,
         "reason": reason,
     }
+
+
+def walk_zone_states(outcome: Any) -> dict:
+    """Each ``BotResult.zone_state`` of ``outcome.results`` by ``bot_id``: the state each walk's last step acted on."""
+    held: dict = {}
+    for result in getattr(outcome, "results", None) or ():
+        state = getattr(result, "zone_state", None)
+        if state is not None:
+            held[str(getattr(result, "bot_id", ""))] = state
+    return held
 
 
 def ivp_feed(source: Any, bot: Any, now: Optional[float] = None) -> dict:

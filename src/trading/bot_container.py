@@ -15,20 +15,23 @@ import uuid
 import weakref
 from dataclasses import replace
 from functools import partial
-from typing import Any, Callable, Optional, TYPE_CHECKING
+from typing import Any, Awaitable, Callable, Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from ..core.emit_contracts import TargetGrowth
     from ..exchange.base import (
         ExchangeInterface,
         MarketRules,
         Order,
         OrderSide,
         OrderType,
+        Ticker,
     )
 
 from ..core.emit_contracts import FILL_BUY, FILL_TOPIC, TRADE_TYPES, SettledFill
 from ..core.event_bus import get_event_bus
-from ..exchange.base import OrderRefused, OrderStatus
+from ..core.price_age import PriceRead, ReadMoment
+from ..exchange.base import OrderRefused, OrderStatus, order_turn
 from ..exchange.data_pool import BALANCE_TTL_SECONDS, TICKER_TTL_SECONDS
 from ..exchange.timeframes import ALL_TIMEFRAMES
 from .container import (
@@ -59,7 +62,6 @@ from .container.config import (
     BotMode,
     BotState,
     BotStats,
-    OrderWatch,
     _BOT_CONFIG_EXTRACTOR_ONLY_FIELDS,
     _BOT_CONFIG_SCRUMMING_ONLY_FIELDS,
     _BOT_CONFIG_SHARED_FIELDS,
@@ -76,15 +78,14 @@ from .container.config import (
     whole_position_units,
     whole_unit_opening_units,
 )
+from .container.order_watch import OrderWatch
 
 logger = logging.getLogger("acervator.bot")
 
-#: Period of ``_ticker_refresh_loop``. Half of the shortest cache lifetime it
-#: fills, so a slot is refilled before it expires and a bot's own tick reads it
-#: rather than making its own venue call.
+#: Normal period of ``_refresh_exchange``, half of the shortest lifetime it fills.
 TICKER_REFRESH_INTERVAL_S = min(TICKER_TTL_SECONDS, BALANCE_TTL_SECONDS) / 2.0
 
-#: Shortest sleep ``_ticker_refresh_loop`` takes when a cycle overran its period.
+#: Shortest rest ``_refresh_exchange`` takes after a turn that overran its period.
 REFRESH_MIN_SLEEP_S = 0.1
 
 #: Units below which an unfilled remainder or a newly filled piece counts as none.
@@ -106,6 +107,16 @@ RESTING_SIDES = ("buy", "sell")
 
 #: The ``CircuitBreakerMixin.reset_circuit_breaker`` scope that clears both breakers.
 RESET_ALL_SCOPE = "all"
+
+#: What ``PriceRead.what`` calls the price of the market a decision is on.
+MARKET_PRICE = "the price"
+
+#: ``BotContainer._get_ohlcv`` as a callable: symbol, timeframe and row count to candles.
+CandleRead = Callable[[str, str, int], Awaitable[list]]
+
+
+class HeldOrderUnread(RuntimeError):
+    """``_reconcile_resting_orders`` raises this after booking, naming the held orders the venue left unread."""
 
 
 def order_status_text(order: object) -> str:
@@ -204,6 +215,17 @@ class BotContainer:
     MAX_CONSECUTIVE_ERRORS = 5
     COOLDOWN_SECONDS = 60
 
+    #: When the venue answered ``stats.current_price``, None before the first read.
+    _price_read_at: Optional[ReadMoment] = None
+    #: The fills ``_announce_fill`` holds between ``_hold_fill_sends`` and ``_send_held_fills``.
+    _held_fills: Optional[list[SettledFill]] = None
+    #: The worked reads this bot has begun; ``zone_phase.sent_side`` compares ``rezero_read`` to it.
+    zone_reads: int = 0
+    #: ``zone_reads`` when the venue last answered a ``zone_phase.REZERO_PURPOSES`` order.
+    rezero_read: int = -1
+    #: The side of that order, ``vote_boost.SCRUM_SIDE`` or ``vote_boost.FOLD_SIDE``.
+    rezero_side: str = ""
+
     def __init__(
         self,
         config: BotConfig,
@@ -242,6 +264,8 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
+        # Each order _write_fill_figures counted, keyed as _ytd_tally keys it, to its first fill's time.
+        self._order_first_fill_s: dict[tuple, float] = {}
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual fire hook; the base implementation does nothing."""
@@ -257,19 +281,56 @@ class BotContainer:
         answers its pause and its stop."""
         return ""
 
-    def order_watch(self, press: bool = False) -> OrderWatch:
-        """The ``OrderWatch`` of a decision that starts now."""
-        return OrderWatch(trips=self._cb_hard_trips, press=press)
+    def first_buy_hold(self) -> str:
+        """Why the first buy waits, empty while none waits; ``TickPhaseMixin`` answers a Scrumming bot's."""
+        return ""
+
+    def note_price(self, ticker: Ticker) -> None:
+        """Keep ``ticker.last`` above zero as ``stats.current_price`` with the moment it
+        was read, unless a later read is held."""
+        held = self._price_read_at
+        if finite_reading(ticker.last) <= 0.0:
+            return
+        if held is not None and ticker.read_at.before(held):
+            return
+        self._price_read_at = ticker.read_at
+        self.stats.current_price = ticker.last
+
+    def market_read(self, ticker: Optional[Ticker] = None) -> PriceRead:
+        """The read of ``ticker``, or of ``stats.current_price`` where it is None."""
+        at = self._price_read_at if ticker is None else ticker.read_at
+        return PriceRead(MARKET_PRICE, at)
+
+    def price_reads(self, ticker: Optional[Ticker] = None) -> tuple[PriceRead, ...]:
+        """Every price a decision on ``ticker`` stands on, ``market_read`` alone here."""
+        return (self.market_read(ticker),)
+
+    def order_watch(
+        self, ticker: Optional[Ticker] = None, press: bool = False
+    ) -> OrderWatch:
+        """The ``OrderWatch`` of a decision on ``ticker`` that starts now."""
+        reads = self.price_reads(ticker)
+        return OrderWatch(trips=self._cb_hard_trips, reads=reads, press=press)
+
+    def exit_watch(self, press: bool = False) -> OrderWatch:
+        """The ``OrderWatch`` of a decision no market price sizes or allows, which the age
+        of a price never stops."""
+        return OrderWatch(trips=self._cb_hard_trips, reads=(), press=press)
 
     def order_refusal(self, watch: OrderWatch) -> str:
         """Why the decision ``watch`` follows sends nothing now: ``order_hold_reason``,
-        ``HOLD_PASSED`` for a trip since ``watch`` began, or ``tick_stop_reason``."""
+        ``HOLD_PASSED`` for a trip since ``watch`` began, ``tick_stop_reason``, or the age
+        of a price it stands on, kept on ``OrderWatch.aged``."""
         hold = self.order_hold_reason()
         if hold:
             return hold
         if self._cb_hard_trips != watch.trips:
             return HOLD_PASSED
-        return "" if watch.press else self.tick_stop_reason()
+        stop = "" if watch.press else self.tick_stop_reason()
+        if stop:
+            return stop
+        watch.aged = watch.price_wait()
+        return watch.aged
 
     def start_settled(self) -> bool:
         """True once a start has nothing left to wait for: RUNNING, or held by
@@ -326,6 +387,28 @@ class BotContainer:
         for leg in sorted(legs - {""}):
             self._invalidate_balance(leg)
 
+    async def _get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str,
+        limit: int = 100,
+    ) -> list:
+        """The newest ``limit`` candles of ``symbol`` from ``MarketDataPool`` when wired,
+        else from ``exchange``."""
+        if self._data_pool is not None:
+            return await self._data_pool.get_or_fetch_ohlcv(
+                self.exchange,
+                self.config.exchange_id,
+                symbol,
+                timeframe,
+                limit=limit,
+            )
+        return await self.exchange.get_ohlcv(symbol, timeframe, limit=limit)
+
+    def _settled_order_id(self) -> str:
+        """The venue id of ``_last_settled_order``, empty where it names none."""
+        return str(getattr(self._last_settled_order, "id", "") or "")
+
     def _announce_fill(
         self,
         *,
@@ -337,13 +420,18 @@ class BotContainer:
         profit: float,
         operator_initiated: bool,
         fee: dict,
+        spent_event_ids: tuple[str, ...],
+        opened_event_ids: tuple[str, ...],
+        growth: Optional[TargetGrowth] = None,
         symbol: str = "",
     ) -> None:
         """Write one booked piece's figures through ``_write_fill_figures``, then send it on
-        ``FILL_TOPIC`` as a ``SettledFill`` naming this bot and ``config.exchange_id``.
+        ``FILL_TOPIC`` as a ``SettledFill`` naming this bot, ``config.exchange_id`` and
+        ``_settled_order_id``.
 
         ``fee`` holds one of the two ``SettledFill`` fee fields, and a ``kind``
-        outside ``TRADE_TYPES`` is logged and still sent.
+        outside ``TRADE_TYPES`` is logged and still sent. While ``_held_fills`` is a
+        list the figures are written at once and the send waits for ``_send_held_fills``.
         """
         if kind not in TRADE_TYPES:
             logger.error(
@@ -362,6 +450,10 @@ class BotContainer:
             operator_initiated=bool(operator_initiated),
             symbol=str(symbol or self.config.symbol),
             exchange=str(self.config.exchange_id),
+            venue_order_id=self._settled_order_id(),
+            spent_event_ids=tuple(spent_event_ids),
+            opened_event_ids=tuple(opened_event_ids),
+            target_growth=growth,
             **fee,
         )
         try:
@@ -374,30 +466,59 @@ class BotContainer:
                 kind,
                 fill.amount,
             )
+        if self._held_fills is not None:
+            self._held_fills.append(fill)
+            return
         self._bus.emit(FILL_TOPIC, **fill.payload())
+
+    def _hold_fill_sends(self) -> Optional[list[SettledFill]]:
+        """Start holding ``_announce_fill`` sends on ``_held_fills``, and return the holder ``_send_held_fills`` restores."""
+        outer, self._held_fills = self._held_fills, []
+        return outer
+
+    def _send_held_fills(
+        self, outer: Optional[list[SettledFill]], opened: tuple[str, ...]
+    ) -> None:
+        """Restore ``outer``, then send each held fill once with ``opened`` added to its ``opened_event_ids``."""
+        held, self._held_fills = self._held_fills or [], outer
+        for fill in held:
+            sent = replace(
+                fill,
+                opened_event_ids=tuple(
+                    dict.fromkeys((*fill.opened_event_ids, *opened))
+                ),
+            )
+            if outer is not None:
+                outer.append(sent)
+            else:
+                self._bus.emit(FILL_TOPIC, **sent.payload())
 
     def _write_fill_figures(self, fill: SettledFill) -> None:
         """Count ``fill`` into the trade tally once per order, stamp ``last_trade_time``, then
         call ``_write_clock_figures`` and each sibling's ``_join_walk_readings``.
 
-        ``_last_settled_order`` is the order body that settled ``fill``.
+        ``_last_settled_order`` is the order body that settled ``fill``, and
+        ``fill.venue_order_id`` its id.
         """
         order = self._last_settled_order
         units = float(fill.amount)
         filled = max(order_filled_and_average(order)[0], units)
+        now = time.time()
+        order_id = fill.venue_order_id
         if filled - units <= FILL_DUST_UNITS:
             self.stats.total_trades += 1
             if fill.side == FILL_BUY:
                 self.stats.total_buys += 1
             else:
                 self.stats.total_sells += 1
-        self.stats.last_trade_time = time.time()
-        rests = (
-            order is not None
-            and order_status_text(order) not in CLOSED_ORDER_STATUSES
-            and self._order_asked_units(order, filled) - filled > FILL_DUST_UNITS
-        )
-        order_id = str(getattr(order, "id", "") or "")
+            order_key = (
+                ("order", order_id)
+                if order_id
+                else ("piece", len(self._order_first_fill_s))
+            )
+            self._order_first_fill_s.setdefault(order_key, now)
+        self.stats.last_trade_time = now
+        rests = self._order_rests(order, filled, filled)
         self._write_clock_figures(fill, order_id, filled, rests)
         for sibling in self._symbol_siblings(fill.symbol):
             sibling._join_walk_readings(fill, order_id, filled, rests)
@@ -410,6 +531,23 @@ class BotContainer:
         return [
             bot for bot in lookup(self.config.exchange_id, symbol) if bot is not self
         ]
+
+    def _order_first_fills(self) -> dict:
+        """Each order ``stats.total_trades`` counts, to its first fill's unix seconds."""
+        return self._order_first_fill_s
+
+    def trades_since(self, start_s: float) -> int:
+        """How many orders ``_order_first_fills`` holds whose first fill is at or after ``start_s``."""
+        return sum(1 for at in self._order_first_fills().values() if at >= start_s)
+
+    def cycle_spans(self) -> tuple:
+        """Each cycle this bot completed; a bot that runs no exchange walk counts none."""
+        return ()
+
+    def realised_since(self, start_s: float) -> Optional[float]:
+        """Realised profit of the sells at or after ``start_s``; a bot that runs no exchange walk holds no reading."""
+        del start_s
+        return None
 
     def _write_clock_figures(
         self, fill: SettledFill, order_id: str, filled: float, rests: bool
@@ -425,6 +563,35 @@ class BotContainer:
         """Add ``fill`` to the readings the exchange walk holds; this base class holds
         none.
         """
+        return
+
+    def _order_rests(self, order: object, filled: float, requested: float) -> bool:
+        """True while ``order`` reads open and asks more than ``FILL_DUST_UNITS`` past ``filled``."""
+        return (
+            order is not None
+            and order_status_text(order) not in CLOSED_ORDER_STATUSES
+            and self._order_asked_units(order, requested) - filled > FILL_DUST_UNITS
+        )
+
+    def _note_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Call ``_join_open_order`` on this bot and on each bot ``_symbol_siblings`` names."""
+        for bot in (self, *self._symbol_siblings(symbol)):
+            try:
+                bot._join_open_order(order_id, side, symbol, rests)
+            except Exception:
+                logger.exception(
+                    "Bot %s open-order count for order %s raised, and the order "
+                    "stands as the venue answered it",
+                    bot.bot_id,
+                    order_id,
+                )
+
+    def _join_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Move an open-order count where ``order_id`` starts or stops resting; this base class keeps none."""
         return
 
     def _count_trade_volume(
@@ -458,6 +625,7 @@ class BotContainer:
             return amount
         return float(requested or 0.0)
 
+    @order_turn
     async def _read_settled_order(
         self, order: object, symbol: str
     ) -> tuple[float, float, object, object]:
@@ -514,14 +682,15 @@ class BotContainer:
         ``booker`` names, called with ``context``.
         """
         last = self._last_settled_order or order
-        if order_status_text(last) in CLOSED_ORDER_STATUSES:
-            return None
         asked = self._order_asked_units(last, self._order_asked_units(order, 0.0))
-        unfilled = asked - float(booked_units or 0.0)
-        if unfilled <= FILL_DUST_UNITS:
-            return None
+        booked = float(booked_units or 0.0)
         order_id = str(getattr(order, "id", "") or "")
         symbol = str(getattr(order, "symbol", "") or self.config.symbol)
+        rests = self._order_rests(last, booked, asked)
+        self._note_open_order(order_id, side, symbol, rests)
+        if not rests:
+            return None
+        unfilled = asked - booked
         if not order_id:
             self._bus.emit(
                 "bot.log",
@@ -534,7 +703,6 @@ class BotContainer:
                 ),
             )
             return None
-        booked = float(booked_units or 0.0)
         record = {
             "order_id": order_id,
             "symbol": symbol,
@@ -572,6 +740,7 @@ class BotContainer:
                 return record
         return None
 
+    @order_turn
     async def _read_resting_orders(
         self, records: list[dict]
     ) -> list[tuple[dict, object]]:
@@ -617,15 +786,20 @@ class BotContainer:
         """Book each piece of a ``_resting_orders`` order the venue filled since the
         last read, and drop each order the venue closed.
 
-        ``_read_resting_orders`` reads every held order once, before any piece books.
+        ``_read_resting_orders`` reads every held order once, before any piece books, and
+        ``HeldOrderUnread`` follows the bookings where a read answered nothing.
         """
         booked = 0
+        unread = 0
         for record, body in await self._read_resting_orders(list(self._resting_orders)):
             if body is None:
+                unread += 1
                 continue
             booked += await self._book_resting_progress(record, body)
             if order_status_text(body) in CLOSED_ORDER_STATUSES:
                 self._retire_resting_order(record)
+        if unread:
+            raise HeldOrderUnread(f"{unread} held order(s) could not be read")
         return booked
 
     async def _book_resting_progress(self, record: dict, body: object) -> int:
@@ -750,6 +924,12 @@ class BotContainer:
         """
         self._resting_orders = [r for r in self._resting_orders if r is not record]
         self._resting_sources.pop(record["order_id"], None)
+        self._note_open_order(
+            str(record["order_id"]),
+            str(record.get("side") or ""),
+            str(record.get("symbol") or self.config.symbol),
+            False,
+        )
         side = held_order_side(record)
         booked = float(record.get("booked", 0.0) or 0.0)
         if booked <= FILL_DUST_UNITS:
@@ -957,16 +1137,55 @@ class BotContainer:
         self, watch: OrderWatch, side: str, symbol: str, reason: str
     ) -> None:
         """Keep ``reason`` on ``watch`` for the caller, and put one ``HELD`` line on the
-        Console per ``side`` and ``reason``."""
+        Console per ``side`` and ``reason``, and one per order an old price held."""
         watch.refusal = reason
-        key = (reason, side)
-        if key in self._held_orders_named:
-            return
-        self._held_orders_named.add(key)
+        if reason != watch.aged:
+            key = (reason, side)
+            if key in self._held_orders_named:
+                return
+            self._held_orders_named.add(key)
         self._warn_order(
             f"HELD: {side} {symbol} is refused: {reason}. Nothing is submitted "
             f"and nothing is booked. API not called."
         )
+
+    def held_by_age(self, watch: OrderWatch, side: str, symbol: str = "") -> bool:
+        """True where an old price stops the decision ``watch`` follows, read between its
+        waits; ``symbol`` is ``config.symbol`` where empty."""
+        watch.aged = watch.price_wait()
+        if not watch.aged:
+            return False
+        self._report_held_order(watch, side, symbol or self.config.symbol, watch.aged)
+        return True
+
+    @order_turn
+    async def _exit_limit_price(
+        self, symbol: str, watch: OrderWatch, stored_px: float
+    ) -> float:
+        """The limit price of a sale no price decides: ``stored_px`` inside the age limit,
+        else one fresh read.
+
+        A read that fails leaves a press at ``stored_px``, with its age on the Console,
+        and leaves a tick's sale unsent, with why on ``OrderWatch.refusal``.
+        """
+        wait = self.market_read().wait()
+        if not wait:
+            return stored_px
+        cause = "the venue answered no price"
+        try:
+            ticker = await self.exchange.get_ticker(symbol)
+            fresh_px = finite_reading(ticker.last)
+            if fresh_px > 0.0:
+                self.note_price(ticker)
+                return fresh_px
+        except Exception as exc:
+            cause = f"{type(exc).__name__}: {exc}"
+        unread = f"{wait}, and a fresh price could not be read ({cause})"
+        if watch.press:
+            self._warn_order(f"SELL {symbol} GOES AT THE STORED PRICE: {unread}.")
+        else:
+            watch.aged = watch.refusal = unread
+        return stored_px
 
     # OVERTAKEN in the docstring below: "``amount`` reaches ``place_order``
     # unchanged; the market's rules are read to refuse a sub-minimum size and a
@@ -999,6 +1218,7 @@ class BotContainer:
     # ``clearing_refusal`` runs before all of them and refuses a product the
     # venue clears somewhere this platform's order path does not reach, naming
     # the clearing venue.
+    @order_turn
     async def guarded_place_order(
         self,
         symbol: str,
@@ -1402,6 +1622,11 @@ class BotContainer:
             )
             and order_type == OrderType.MARKET
         ):
+            if not _watch.reads:
+                _ref_px = await self._exit_limit_price(symbol, _watch, _ref_px)
+                if _watch.refusal:
+                    self._report_held_order(_watch, _side_str, symbol, _watch.refusal)
+                    return None
             _limit_px = _rules.price_on_tick(_ref_px) if _ref_px else None
             if _limit_px is None or not math.isfinite(_limit_px) or _limit_px <= 0.0:
                 _limit_px = _ref_px
@@ -1542,7 +1767,32 @@ class BotContainer:
         # A create reply can name no amount, and _hold_resting_order reads this one.
         if finite_reading(order.amount) <= 0.0:
             order.amount = float(amount)
+        self._note_open_order(
+            str(getattr(order, "id", "") or ""),
+            "buy" if side == OrderSide.BUY else "sell",
+            symbol,
+            self._order_rests(order, finite_reading(order.filled), float(amount)),
+        )
+        self._note_rezero_send(purpose, side == OrderSide.BUY)
         return order
+
+    def _note_rezero_send(self, purpose: str, buys: bool) -> None:
+        """Stamp ``rezero_read`` and ``rezero_side``, and log ``TRADE_NOW_LINE``, for an answered ``REZERO_PURPOSES`` order."""
+        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+        from .zone_phase import REZERO_PURPOSES, TRADE_NOW_LINE, TRADE_NOW_SIDE_WORDS
+
+        if purpose not in REZERO_PURPOSES:
+            return
+        self.rezero_read = self.zone_reads
+        self.rezero_side = FOLD_SIDE if buys else SCRUM_SIDE
+        bus = getattr(self, "_bus", None)
+        if bus is None:
+            return
+        line = TRADE_NOW_LINE.format(side=TRADE_NOW_SIDE_WORDS[self.rezero_side])
+        try:
+            bus.emit("bot.log", bot_id=getattr(self, "bot_id", "?"), message=line)
+        except Exception as exc:
+            logger.debug("bot.log emit for a Trade Now line raised: %s", exc)
 
     def _audit_next_tick(self) -> None:
         """Ask for a holdings audit at the top of the next tick, where a subclass runs
@@ -1718,6 +1968,8 @@ class BotContainer:
 
     def get_status(self) -> dict:
         """Return a snapshot of the bot's state and stats."""
+        from .zone_phase import ZONE_COUNT_KEY, count_fields
+
         scrum_mode = getattr(self, "scrum_target_mode", None)
         armed_action = getattr(self, "armed_action", None)
         anchor_tb = getattr(self, "_anchor_target_balance", None)
@@ -1752,9 +2004,11 @@ class BotContainer:
             )
 
         return {
+            ZONE_COUNT_KEY: count_fields(getattr(self, "zone_count", None)),
             "bot_id": self.bot_id,
             "state": self.state.value,
             "hold_reason": self.order_hold_reason(),
+            "first_buy_hold": self.first_buy_hold(),
             "exchange": self.config.exchange_id,
             "symbol": self.config.symbol,
             "asset_class": self._asset_class(self.config.symbol),
@@ -1952,6 +2206,25 @@ class BotContainer:
         return state
 
 
+def _listed_count(value: Any) -> int:
+    """The length of ``value`` when it is a list or a tuple, else 0."""
+    return len(value) if isinstance(value, (list, tuple)) else 0
+
+
+def saved_record_sizes(records: Any) -> tuple[int, int]:
+    """The main lots and fold tranches the saved ``records`` map carries, a record,
+    a ``scrumming_state`` or a list of another type counting as none."""
+    lots = 0
+    tranches = 0
+    for record in records.values() if isinstance(records, dict) else ():
+        saved = record.get("scrumming_state") if isinstance(record, dict) else None
+        if not isinstance(saved, dict):
+            continue
+        lots += _listed_count(saved.get("main_lots"))
+        tranches += _listed_count(saved.get("fold_tranches"))
+    return lots, tranches
+
+
 class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
     """Registry for every ``BotContainer``: register, start, stop, pause,
     aggregate fleet stats, and save or restore state."""
@@ -2010,12 +2283,17 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
     def _on_wire_created_mgr(self, event) -> None:
         """Register a drawn wire with ``SmartWireManager``, logging a
         refusal or an overwritten pct."""
+        from .smart_wire import MAKER_KEY, read_maker
+
         try:
             src = event.data.get("source_id", "")
             tgt = event.data.get("target_id", "")
             pct = event.data.get("pct", 0)
+            maker = read_maker(event.data.get(MAKER_KEY))
             if src and tgt:
-                res = self._smart_wire_mgr.register_wire(src, tgt, pct) or {}
+                res = (
+                    self._smart_wire_mgr.register_wire(src, tgt, pct, maker=maker) or {}
+                )
                 if not res.get("applied"):
                     logger.warning(
                         "BotManager wire.created: engine REFUSED %s -> %s "
@@ -2040,11 +2318,14 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
 
     def _on_wire_removed_mgr(self, event) -> None:
         """Unregister the wire named by the event."""
+        from .smart_wire import MAKER_KEY, read_maker
+
         try:
             src = event.data.get("source_id", "")
             tgt = event.data.get("target_id", "")
+            maker = read_maker(event.data.get(MAKER_KEY))
             if src and tgt:
-                self._smart_wire_mgr.unregister_wire(src, tgt)
+                self._smart_wire_mgr.unregister_wire(src, tgt, maker=maker)
         except Exception as exc:
             logger.warning("BotManager wire.removed handler raised: %s", exc)
 
@@ -2060,12 +2341,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         restore segment states its own size.
         """
         records = state.get("bots", {}) if isinstance(state, dict) else {}
-        lots = 0
-        tranches = 0
-        for record in records.values():
-            saved = record.get("scrumming_state") or {}
-            lots += len(saved.get("main_lots") or ())
-            tranches += len(saved.get("fold_tranches") or ())
+        lots, tranches = saved_record_sizes(records)
         restored: list[str] = []
         started = time.perf_counter()
         try:
@@ -2189,59 +2465,52 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                 out[exch_id] = conn
         return out
 
-    async def refresh_all_tickers_once(self) -> int:
-        """One bulk ticker refresh across every exchange in the fleet."""
-        pool = getattr(self, "_data_pool", None)
-        if pool is None or not hasattr(pool, "refresh_all_tickers"):
-            return 0
-        total = 0
-        for exch_id, conn in self._connectors_by_exchange().items():
-            try:
-                total += await pool.refresh_all_tickers(conn, exch_id)
-            except Exception as exc:
-                logger.warning("Bulk ticker refresh raised for %s: %s", exch_id, exc)
-        return total
-
-    async def refresh_all_balances_once(self) -> int:
-        """One account read per exchange, filling every balance slot it holds."""
-        pool = getattr(self, "_data_pool", None)
-        if pool is None or not hasattr(pool, "refresh_all_balances"):
-            return 0
-        total = 0
-        for exch_id, conn in self._connectors_by_exchange().items():
-            try:
-                total += await pool.refresh_all_balances(conn, exch_id)
-            except Exception as exc:
-                logger.warning("Account read raised for %s: %s", exch_id, exc)
-        return total
+    async def _refresh_exchange(self, exch_id: str, interval: float) -> None:
+        """Read the prices and the account of ``exch_id`` in turn, with the rest its
+        ``SharedReads`` asks for after each."""
+        pool = self._data_pool
+        reads = pool.shared_reads(exch_id)
+        token = reads.attend(interval, REFRESH_MIN_SLEEP_S)
+        prices = False
+        try:
+            while not self._ticker_refresh_stop:
+                connector = self._connectors_by_exchange().get(exch_id)
+                if connector is None:
+                    return
+                prices = not prices
+                refresh = (
+                    pool.refresh_all_tickers if prices else pool.refresh_all_balances
+                )
+                reads.open_read()
+                try:
+                    await refresh(connector, exch_id)
+                except Exception as exc:
+                    kind = type(exc).__name__
+                    logger.warning("Market refresh of %s failed: %s", exch_id, kind)
+                rest = reads.rest_s()
+                if rest > 0.0:
+                    await asyncio.sleep(rest)
+        except Exception as exc:
+            logger.warning("Market refresher of %s ended: %s", exch_id, exc)
+        finally:
+            reads.leave(token)
 
     async def _ticker_refresh_loop(self, interval: float) -> None:
-        """Refill the shared ticker and balance caches every ``interval`` seconds.
-
-        Each cycle sleeps the remainder of ``interval`` rather than the whole of
-        it, so a slow refresh does not push the period past the cache lifetime
-        the refresh exists to stay inside.
-        """
+        """Keep one ``_refresh_exchange`` task for each exchange of the fleet."""
         logger.info("Bulk market refresher started (every %.1fs)", interval)
-        while not self._ticker_refresh_stop:
-            try:
-                started = time.monotonic()
-                await self.refresh_all_tickers_once()
-                await self.refresh_all_balances_once()
-                spent = time.monotonic() - started
-                remaining = max(REFRESH_MIN_SLEEP_S, interval - spent)
-                if spent > interval:
-                    logger.warning(
-                        "Bulk market refresh took %.1fs against a %.1fs period; "
-                        "cache slots expire before the refresh lands.",
-                        spent,
-                        interval,
-                    )
-                await asyncio.sleep(remaining)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("Market refresh cycle failed: %s", exc)
+        lanes: dict[str, asyncio.Task] = {}
+        async with asyncio.TaskGroup() as group:
+            while not self._ticker_refresh_stop:
+                try:
+                    fleet = self._connectors_by_exchange() if self._data_pool else {}
+                    for exch_id in fleet:
+                        lane = lanes.get(exch_id)
+                        if lane is None or lane.done():
+                            lanes[exch_id] = group.create_task(
+                                self._refresh_exchange(exch_id, interval)
+                            )
+                except Exception as exc:
+                    logger.warning("Market refresher scan failed: %s", exc)
                 await asyncio.sleep(interval)
         logger.info("Bulk market refresher stopped.")
 

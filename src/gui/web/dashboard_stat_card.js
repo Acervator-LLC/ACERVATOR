@@ -169,6 +169,36 @@
   var DECLARED_ITEMS_ATTR = "data-declared-items";
   var HELD_ITEMS_ATTR = "data-held-items";
 
+  // The fields a StatCard's dot height and the grey counters panel are placed from.
+  var DOT_CENTRE_FROM_BOTTOM_PX = "dot_centre_from_bottom_px";
+  var SEGMENTS = "segments";
+  var LINES = "lines";
+  var GRID = "grid";
+  var KEY = "key";
+  var MONEY = "money";
+  var SEPARATOR = "separator";
+  var GRID_MONEY_W = "money_w";
+  var GRID_FLOOR_W = "segment_floor_w";
+
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var FULL = "100%";
+  var LIFT_HALF = "translateY(-50%)";
+  var BELOW_FULL = "calc(100% - ";
+  var CLOSE = ")";
+
+  // The parts `acervatorHeader.placeSegments` positions inside the panel frame.
+  var SEGMENTS_CLASS = "acervator-stat-segments";
+  var SEGMENTS_PART = "segments";
+  var SEGMENT_PART = "segment";
+  var SEGMENT_RULE_PART = "segment-rule";
+  var LINE_PART = "line";
+  var LINE_LABEL_PART = "line-label";
+  var LINE_VALUE_PART = "line-value";
+  var SEGMENT_DOT_PART = "segment-dot";
+  var KEY_ATTR = "data-key";
+  var MONEY_ATTR = "data-money";
+
   var held = null;
   var cardFaults = [];
   var loadFault = null;
@@ -318,6 +348,24 @@
     return owns(CURSOR_BY_NAME, name) ? CURSOR_BY_NAME[name] : undefined;
   }
 
+  // pxOf writes a geometry number as pixels, never through a design token.
+  function pxOf(value) {
+    return String(Number(value) || 0) + PX;
+  }
+
+  // dotRowStyle centres a dot slot the published distance above its panel's inner bottom edge.
+  function dotRowStyle(style, layout) {
+    if (!owns(layout, DOT_CENTRE_FROM_BOTTOM_PX)) {
+      return style;
+    }
+    style.position = ABSOLUTE;
+    style.left = 0;
+    style.right = 0;
+    style.top = BELOW_FULL + pxOf(layout[DOT_CENTRE_FROM_BOTTOM_PX]) + CLOSE;
+    style.transform = LIFT_HALF;
+    return style;
+  }
+
   function element() {
     return global.React.createElement.apply(null, arguments);
   }
@@ -400,7 +448,7 @@
   function dotNode(model, item, at) {
     var layout = objectField(model, LAYOUT);
     var word = isPlainObject(item) && owns(item, ALIGN) ? item[ALIGN] : layout[DOT_ALIGN];
-    var slotProps = { key: String(at), style: withAlign({}, word) };
+    var slotProps = { key: String(at), style: withAlign(dotRowStyle({}, layout), word) };
     slotProps[PART_ATTR] = DOT_SLOT_PART;
     slotProps[ROLE_ATTR] = DOT;
     var span = dotSpan();
@@ -460,6 +508,7 @@
       title: titleOf(model[TOOLTIP])
     };
     cardProps.style.cursor = cursorOf(clickable);
+    cardProps.style.position = RELATIVE;
     cardProps[PART_ATTR] = CARD_PART;
     cardProps[FRAME_SHAPE_ATTR] = text(frame[FRAME_SHAPE]);
     cardProps[CLICKABLE_ATTR] = text(clickable[IS_CLICKABLE]);
@@ -480,6 +529,109 @@
       cardProps,
       element("div", columnProps, drawn)
     );
+  }
+
+  // segmentLine draws one line: its caption over its figure, each centred, never cut.
+  function segmentLine(line, at) {
+    var caption = objectField(line, LABEL);
+    var amount = objectField(line, VALUE);
+    var lineProps = { key: String(at), title: titleOf(line[TOOLTIP]) };
+    lineProps[PART_ATTR] = LINE_PART;
+    lineProps[FIELD_ID_ATTR] = text(objectField(line, PRIVACY)[FIELD_ID]);
+
+    var captionProps = { className: LABEL_CLASS, style: styleOf(caption[STYLE_SHEET]) };
+    captionProps[PART_ATTR] = LINE_LABEL_PART;
+    captionProps[PROPERTY_ATTR] = text(caption[PROPERTY]);
+
+    var amountProps = { className: VALUE_CLASS, style: styleOf(amount[STYLE_SHEET]) };
+    amountProps[PART_ATTR] = LINE_VALUE_PART;
+    amountProps[PROPERTY_ATTR] = text(amount[PROPERTY]);
+    amountProps[DEFAULT_TEXT_ATTR] = text(amount[DEFAULT_TEXT]);
+    amountProps[MONEY_ATTR] = text(line[MONEY] === true);
+
+    return element(
+      "div",
+      lineProps,
+      element("div", captionProps, text(caption[TEXT])),
+      element("div", amountProps, text(amount[TEXT]))
+    );
+  }
+
+  // segmentNode draws one segment: its lines and the cell its one dot sits in.
+  function segmentNode(segment, at) {
+    var span = dotSpan();
+    var segmentProps = {
+      key: SEGMENT_PART + String(at),
+      title: titleOf(segment[TOOLTIP]),
+      style: { cursor: segment[CLICKABLE] === true ? CURSOR_BY_NAME.PointingHandCursor : undefined }
+    };
+    segmentProps[PART_ATTR] = SEGMENT_PART;
+    segmentProps[KEY_ATTR] = text(segment[KEY]);
+    segmentProps[CLICKABLE_ATTR] = text(segment[CLICKABLE] === true);
+    var drawn = listField(segment, LINES).map(segmentLine);
+    if (isPlainObject(segment[DOT])) {
+      var cellProps = { key: SEGMENT_DOT_PART };
+      cellProps[PART_ATTR] = SEGMENT_DOT_PART;
+      if (span !== PrivacyDot) {
+        cellProps[CHILD_ATTR] = PRIVACY_DOT_MODULE;
+      }
+      drawn.push(
+        element("div", cellProps, element(span, { dot: segment[DOT], model: segment[DOT] }))
+      );
+    }
+    return element("div", segmentProps, drawn);
+  }
+
+  // Segments draws the grey counters panel: one segment per model entry, a rule between two.
+  function Segments(props) {
+    if (!isPlainObject(props.model)) {
+      return null;
+    }
+    var model = props.model;
+    var frame = objectField(model, FRAME);
+    var separator = objectField(model, SEPARATOR);
+    var panelStyle = styleOf(frame[STYLE_SHEET]);
+    panelStyle.position = RELATIVE;
+    panelStyle.height = FULL;
+    var panelProps = {
+      id: props.id,
+      className: CARD_CLASS + " " + SEGMENTS_CLASS,
+      style: panelStyle
+    };
+    panelProps[PART_ATTR] = SEGMENTS_PART;
+    panelProps[FRAME_SHAPE_ATTR] = text(frame[FRAME_SHAPE]);
+    var drawn = [];
+    listField(model, SEGMENTS).forEach(function (segment, at) {
+      if (at > 0) {
+        var ruleProps = { key: SEGMENT_RULE_PART + String(at), style: styleOf(separator[STYLE_SHEET]) };
+        ruleProps[PART_ATTR] = SEGMENT_RULE_PART;
+        drawn.push(element("span", ruleProps, text(separator[TEXT])));
+      }
+      drawn.push(segmentNode(isPlainObject(segment) ? segment : {}, at));
+    });
+    return element("div", panelProps, drawn);
+  }
+
+  // segmentFloors answers each segment's least room: the money room where it draws money.
+  function segmentFloors(model) {
+    var grid = objectField(model, GRID);
+    return listField(model, SEGMENTS).map(function (segment) {
+      var money = listField(segment, LINES).some(function (line) {
+        return isPlainObject(line) && line[MONEY] === true;
+      });
+      return Number(money ? grid[GRID_MONEY_W] : grid[GRID_FLOOR_W]) || 0;
+    });
+  }
+
+  // firstSegmentDot answers the first segment dot of a counters model, for its hover rule.
+  function firstSegmentDot(model) {
+    var found;
+    listField(model, SEGMENTS).forEach(function (segment) {
+      if (found === undefined && isPlainObject(segment) && isPlainObject(segment[DOT])) {
+        found = segment[DOT];
+      }
+    });
+    return found;
   }
 
   // themeFrameBody reads the theme rule QFrame paints its skin from.
@@ -570,8 +722,9 @@
     if (frameBody !== undefined) {
       parts.push(ruleText(CARD_CLASS, EMPTY, frameBody));
     }
-    if (isPlainObject(model) && isPlainObject(model[DOT])) {
-      parts.push(hoverRules(DOT_CLASS, model[DOT][STYLE_SHEET]));
+    var dot = isPlainObject(model) && isPlainObject(model[DOT]) ? model[DOT] : firstSegmentDot(model);
+    if (dot !== undefined) {
+      parts.push(hoverRules(DOT_CLASS, dot[STYLE_SHEET]));
     }
     var node = doc.getElementById(STATE_STYLE_ID);
     if (node === null) {
@@ -901,6 +1054,25 @@
     return draw(target, element(StatCard, { model: payload }));
   }
 
+  // renderSegments draws one counters panel model, then places it on the
+  // header grid through `acervatorHeader.placeSegments`.
+  function renderSegments(target, model) {
+    if (!target || !isPlainObject(model)) {
+      return null;
+    }
+    paintRules(model);
+    draw(target, element(Segments, { model: model }));
+    var api = sheetApi();
+    var frameNode = target.querySelector(
+      "[" + PART_ATTR + "=\"" + SEGMENTS_PART + "\"]"
+    );
+    if (api !== undefined && typeof api.placeSegments === "function" && frameNode) {
+      var grid = objectField(model, GRID);
+      api.placeSegments(frameNode, grid, api.counterPlacer(grid, segmentFloors(model)));
+    }
+    return target;
+  }
+
   function forget() {
     held = null;
     cardFaults = [];
@@ -947,6 +1119,8 @@
     loadError: loadError,
     isLoaded: isLoaded,
     renderCard: renderCard,
+    Segments: Segments,
+    renderSegments: renderSegments,
     forget: forget
   };
 })(window);

@@ -5,6 +5,9 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
+from ..wallet_reservations import wallet_currency, wallet_key
+from .config import BotState
+
 if TYPE_CHECKING:
     from ..bot_container import BotContainer
 
@@ -12,10 +15,13 @@ logger = logging.getLogger("acervator.bot")
 
 
 def resting_order_count(bot: Any) -> int:
-    """``_resting_orders`` records plus the ``_stack_tranches`` rungs ``bot`` holds at its venue."""
+    """``_resting_orders`` records plus each order of ``order_records`` of the ``_stack_tranches`` rungs ``bot`` holds at its venue."""
+    from ..stack_math import order_records
+
     rungs = [
         row
-        for row in getattr(bot, "_stack_tranches", None) or ()
+        for rung in getattr(bot, "_stack_tranches", None) or ()
+        for row in order_records(rung)
         if row.get("status") == "pending" and row.get("visible") and row.get("order_id")
     ]
     return len(bot._resting_orders) + len(rungs)
@@ -287,9 +293,28 @@ class BotRegistryMixin:
         children.sort(key=lambda pair: pair[0])
         return children
 
+    def live_readings(self, start_s: float) -> list[tuple[str, str, Optional[float]]]:
+        """Each ``BotState.RUNNING`` bot's id, ``wallet_key`` and ``realised_since`` of ``start_s``."""
+        held = []
+        for bot_id, bot in list(self._bots.items()):
+            if getattr(bot, "state", None) != BotState.RUNNING:
+                continue
+            config = bot.config
+            wallet = wallet_key(
+                config.exchange_id,
+                wallet_currency(config.symbol, config.base_currency),
+            )
+            held.append((str(bot_id), wallet, bot.realised_since(start_s)))
+        return held
+
     def list_bots(self) -> list[dict]:
         """Return status snapshots for all registered bots."""
         return [bot.get_status() for bot in self._bots.values()]
+
+    def loaded_records(self) -> list[dict]:
+        """Each registered bot's ``get_full_state`` record, in registration
+        order, the shape ``save_all_state`` writes."""
+        return [bot.get_full_state() for bot in self._bots.values()]
 
     def list_bots_by_exchange(self, exchange_id: str) -> list[dict]:
         """Filter bots by exchange."""

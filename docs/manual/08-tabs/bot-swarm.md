@@ -188,14 +188,172 @@ ledger per bot.
 
 | Method | What it does |
 | ------ | ------------ |
-| `register_wire` | Adds an edge carrying its own percentage |
-| `unregister_wire` | Drops one edge |
+| `register_wire` | Adds an edge carrying its own percentage and its maker |
+| `unregister_wire` | Drops one edge unless Dynamic ReWire asks to drop an operator wire |
 | `get_outgoing_wires` | Answers one bot's targets and percentages, which the bot reads on each sale to move that percentage of the sale's surplus (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`) |
 | `book_transfer` | Books one transfer onto both ledgers — the two wire totals and the target's provenance line for the funder |
-| `export_wires`, `import_wires` | Carry the topology through a save and a restart |
+| `export_wires`, `import_wires` | Carry the topology and each wire's maker through a save and a restart |
 | `export_ledgers`, `import_ledgers` | Carry the provenance through the same |
 
 Now: a sale and a detonation move a share along a wire, and no fold does. A wire moves dollars only between two bots on one exchange and one currency (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`).
+
+### Who made each wire
+
+Each wire records who made it: the operator or Dynamic ReWire. A drag, Connect, a topology adopt and a push to Paper or the Simulator each make an operator wire, and a press on a Dynamic ReWire wire makes it an operator wire. Disconnect, Disconnect All and the right-click remove a wire of either maker (`src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`).
+
+Dynamic ReWire may make a wire between two bots that have none, and may change or remove a wire it made. The wire manager refuses it any change or removal of an operator wire, and the refusal names the wire. No share, cap or booking changes.
+
+`src/trading/smart_wire.py` — `WireMakers.refusal`
+
+```python
+if type(maker) is not str or maker not in WIRE_MAKERS:
+    return MAKER_UNREADABLE_FORMAT.format(
+        maker=maker, operator=OPERATOR_MAKER, rewire=REWIRE_MAKER
+    )
+if (
+    maker == REWIRE_MAKER
+    and held
+    and self.maker_of(source_id, target_id) == OPERATOR_MAKER
+):
+    return OPERATOR_WIRE_REFUSAL_FORMAT.format(
+        act=act, source=source_id, target=target_id
+    )
+return None
+```
+
+Each saved wire row keeps its maker, so a save, a restart and a fleet import change no maker. A saved row with no maker loads as an operator wire. The launch and the Qt build send each saved wire again with its saved maker (`src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`). The Paper and Simulator wire managers keep the maker the same way.
+
+`src/trading/smart_wire.py` — `SmartWireManager.export_wires`, one saved row
+
+```python
+{
+    "source_id": str(src),
+    "target_id": str(tgt),
+    "pct": admitted_pct,
+    MAKER_KEY: self._makers.maker_of(src, tgt),
+}
+```
+
+### Dynamic ReWire
+
+> Add Dynamic ReWire in the target area.  Will have entry field for hours.  Will automatically migrate smart wires credits from highest to lowest or lowest to highest profit within the chosen time frame.  Will create new wires as needed.  Will not remove user created wires.  Will also have a field for wire credit transfer rate.  Wiring methodologies shoudl be in a drop down menu.
+
+> For the Dynamic ReWire timer, let's have a TF selector and a numeric entry field.  Default and minimum will be 1hr but can choose days, weeks, and months.
+
+Now: a Dynamic ReWire group sits under the Rate field in the Quick Routing column, in both builds. The Qt group is drawn by `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._build_rewire_group`, and the React group by `src/gui/web/quick_routing.js, in RewireGroup`.
+
+Both groups draw the words and the values that one list names, and both save through one pass object (`src/gui/main_tabs/quick_routing_surface.py, in rewire_view`).
+
+| Field | What it holds | At first |
+| ----- | ------------- | -------- |
+| Time frame | A whole number, never below 1, and a unit: Hours, Days, Weeks or Months. A month is a calendar month. | 1 Hours |
+| Transfer rate | The share of each sale's surplus that every Dynamic ReWire wire carries, above 0 and at most 100 % | 25 % |
+| Methodology | Highest to lowest profit, or Lowest to highest profit | Highest to lowest profit |
+| On | Runs a pass at once, then once per time frame | Off |
+
+A change is saved at once. A value the group cannot hold is refused with its reason, and the saved value stays. The Qt build shows the reason in a message box, and the React page shows it under the routing buttons. The settings file holds the group and the time of the last pass in one field (`src/core/settings.py, in AppSettings`).
+
+`src/trading/dynamic_rewire.py` — `RewireSettings`
+
+```python
+enabled: bool = False
+frame_count: int = FRAME_COUNT_MIN
+frame_unit: str = HOURS
+rate_pct: float = DEFAULT_RATE_PCT
+methodology: str = HIGH_TO_LOW
+last_run_s: float = 0.0
+```
+
+#### What one Dynamic ReWire pass does
+
+A pass reads each live bot's realised profit over the time frame: the profit of its sells inside the frame, each sell matched first in first out against the buys before it. A live bot is a bot running in the live fleet. The figure comes from the fill history the bot's exchange walk already holds, so a pass makes no venue call. A bot whose fill history is not complete holds no reading, and the pass leaves it out.
+
+`src/trading/scrumming/reconciliation.py` — `ReconciliationEngineMixin.realised_since`
+
+```python
+held = [*history.trades, *self._fills_since_walk]
+asset = self.config.symbol.split("/")[0]
+earlier = [one for one in held if float(one.timestamp or 0.0) < start_s]
+whole = compute_position_health(held, asset).realized_pnl_usd
+before = compute_position_health(earlier, asset).realized_pnl_usd
+gained = float(whole) - float(before)
+```
+
+The pass ranks the bots of each wallet, highest profit first, and two equal profits rank by bot id. A wire moves dollars only between two bots on one exchange and one currency, so a bot never pairs with a bot in another wallet. The first bot pairs with the last, and the second with the second last. Each pair with a profit gap gets one Dynamic ReWire wire at the transfer rate. Under Highest to lowest profit the wire runs from the higher earner to the lower, and under Lowest to highest profit it runs the other way.
+
+`src/trading/dynamic_rewire.py` — `planned_pairs`
+
+```python
+for at in range(count // 2):
+    high_id, high = ranked[at]
+    low_id, low = ranked[count - 1 - at]
+    if high <= low:
+        continue
+    if methodology == HIGH_TO_LOW:
+        pairs.append((high_id, low_id))
+    else:
+        pairs.append((low_id, high_id))
+```
+
+Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100% of its surplus. Each skip writes one line to the Activity Log that names the reason. No operator wire changes, and the share cap and the booking are as they were.
+
+Each change goes out on the bus with the maker Dynamic ReWire, as the two wire messages every press sends. The wire manager registers it, both grids draw it, and the fleet save writes it with its maker (`src/trading/dynamic_rewire.py, in DynamicRewire._send`).
+
+The Activity Log lines of a pass, read on a made-up fleet
+
+```
+DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: the operator made a wire on this pair.
+DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: This bot's wires would carry 125% of its surplus. Together they carry at most 100%. Lower a share or remove a wire first.
+DYNAMIC REWIRE: 4 live bots ranked by realised profit over the last 1 hour, highest to lowest: 1 made, 0 changed, 0 removed, 1 skipped.
+DYNAMIC REWIRE: no wallet holds two live bots with a profit reading over the last 1 hour, so no wire moves.
+```
+
+#### When a Dynamic ReWire pass runs
+
+Turning the switch on runs a pass at once. While the switch is on, a timer asks each minute whether a pass is due, and a pass falls due one time frame after the last one. A pass that finds no wallet with two readings moves no wire, writes one Activity Log line, and is tried again at the next check. Turning the switch off stops the passes, and Dynamic ReWire's wires stay as they are.
+
+`src/trading/dynamic_rewire.py` — `DynamicRewire.tick`
+
+```python
+held = self.settings()
+if not held.enabled:
+    return None
+due = frame_due_s(held.last_run_s, held.frame_count, held.frame_unit)
+if self._clock() < due:
+    return None
+return self.run_pass()
+```
+
+#### What a restart keeps of Dynamic ReWire
+
+The settings file keeps the group and the time of the last pass. The fleet file keeps each Dynamic ReWire wire with its maker. After a restart both come back, and the next pass falls one time frame after the last pass saved before it. The launch builds the pass object before the window, so both groups open on the saved values.
+
+`main.py` — the pass object and its timer
+
+```python
+rewire = install_rewire(DynamicRewire.for_fleet(settings, bot_manager, bus))
+rewire_timer = QTimer()
+rewire_timer.timeout.connect(rewire.tick)
+rewire_timer.start(PASS_CHECK_MS)
+```
+
+#### Dynamic ReWire, read on a made-up fleet
+
+Read in both builds, offscreen, on a made-up fleet of five bots in a scratch home, with every connection off the computer refused. Four bots share one wallet and the fifth trades in another. The transfer rate was 25 %, and every wire a pass made carried the maker Dynamic ReWire. Both builds read the same in every row.
+
+| Realised profit over the last hour | What the pass did |
+| ---------------------------------- | ----------------- |
+| A 30, B 20, C 10, D 0; Highest to lowest | Made A to D and B to C. The bot in the other wallet stayed unwired. |
+| The same; Lowest to highest | Removed those two, and made D to A and C to B |
+| A 10, B 5, C 5, D 0 | Made A to D. B and C tie, so no wire joins them. |
+| All four at 0, after a pass that wired A to D | Removed A to D. The operator wire B to C at 10 % stayed. |
+| One bot | Moved no wire, and wrote one Activity Log line |
+| A carries operator wires of 60 % and 40 % | Skipped A to D with the 100 % refusal, and made B to C |
+| An operator wire A to D at 15 % | Skipped A to D. Its share and its maker stayed. |
+
+Each time frame unit started the frame where it should: 1 hour back 3,600 s, 2 days back 172,800 s, 1 week back 604,800 s, and 1 month back from 31 March to 28 February. A sell just before the frame did not count. Typed into the time frame under each unit, 0, 0.5 and 1.5 were refused with the reason in both builds and the saved value stayed, and 1 and 24 were saved. With the switch off, no pass ran two hours after the last one. After a restart the group and the two wires came back, no pass ran half an hour after the last one, and a pass ran once the hour was up. No connection left the computer.
+
+The group does not widen the Quick Routing column. Read offscreen on this computer, the Qt column asks a 438 pixel minimum width both with the group and without it.
 
 ### A bot's shares, read together
 
@@ -503,6 +661,19 @@ Four methods carry the fold through, in this order.
 | `_fold_discharge_order` | Fixes the order they discharge in |
 | `_plan_fold_consumption` | Builds the plan |
 | `_settle_fold_plan` | Books it |
+
+**The `_plan_fold_consumption` row in the table above is overtaken.** It is not
+edited and not removed.
+
+Now: a fold from the tick carries the fold through these four methods, in this
+order (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+
+| Method | Step |
+| ------ | ---- |
+| `_fold_eligible_tranches` | Selects what may fold at the current price |
+| `_fold_discharge_order` | Fixes the order they discharge in |
+| `_reached_fold_plan` | Builds the plan from each tranche the fold's price reaches, a marked one only for a Manual Fire buy |
+| `_pay_reached_tranches` | Books the share of the plan the fill paid, through `_settle_fold_plan` |
 
 ### Merge, despawn, clear
 
@@ -1397,6 +1568,16 @@ Every one of the three routing buttons refuses out loud rather than doing
 nothing. With no bot ticked, Connect and Disconnect both answer **"No SOURCE
 bots are checked."**
 
+**The sentence this overtakes**, from the start of this section. It is not edited
+and not removed:
+
+> The tab holds three sub-tabs, six header controls and three routing buttons.
+
+**The current reading.** Under the Rate field the Quick Routing column also holds
+the Dynamic ReWire group: the time frame number, its unit, the transfer rate, the
+methodology dropdown and the On switch. The section on Dynamic ReWire above
+describes each one.
+
 ### What Disconnect All clears
 
 A wire is stored once, at the top level of the fleet file, under `smart_wires`.
@@ -1517,6 +1698,23 @@ for topic, named in surface.bus_messages(fresh):
     self._routes.emit(topic, **named)
 ```
 
+**The sentence this overtakes**, from the start of this section. It is not edited
+and not removed:
+
+> The Qt tab carries **33** controls and the React page carries **21**.
+
+**The current reading.** The Dynamic ReWire group adds five controls to the Quick
+Routing column of each build. Each was driven on the running program in both
+builds, and each change reached the one saved group.
+
+| Control | What it does | Qt | React |
+| ------- | ------------ | -- | ----- |
+| Time frame number | How many units each pass reads back, a whole number from 1 | yes | yes |
+| Time frame unit | Hours, Days, Weeks or Months | yes | yes |
+| Transfer rate | The share each Dynamic ReWire wire carries | yes | yes |
+| Methodology | Highest to lowest profit, or Lowest to highest profit | yes | yes |
+| On | Runs a pass at once and once per time frame; off stops the passes | yes | yes |
+
 ### The key every connectivity press writes
 
 **The sentence this overtakes**, from the section above:
@@ -1527,7 +1725,7 @@ for topic, named in surface.bus_messages(fresh):
 **The true sentence.** `apply_routes` now writes `WIRES_KEY`, so every connectivity press reads
 and writes the one list `stored_wires`, `clear_all_routes` and `hydration_plan` already read.
 Connect adds a record, a second Connect on the same pair replaces its share rather than adding
-a second record, and Disconnect drops it. Read on the running program with 33 wires stored: a
+a second record, and Disconnect drops it. Each record Connect writes names the operator as its maker. Read on the running program with 33 wires stored: a
 Connect takes the list to **34** and a Disconnect takes it to **32**.
 
 `src/gui/main_tabs/bot_visualizer_surface.py` — `apply_routes`
@@ -1640,6 +1838,15 @@ grid, the wires and the routing panel are in the document and are not on the scr
   height: 100vh;
 }
 ```
+
+**The sentence this stands beside**, from the first paragraph of this section. It
+is not edited and not removed:
+
+> At 1400 the whole tab draws — 38 locusts, 33 wires with their share labels, the two tick columns, the Rate box and the three buttons.
+
+**The current reading.** Under the Rate box each build also draws the Dynamic
+ReWire group. The group does not widen the Quick Routing column, as the section on
+Dynamic ReWire above records.
 
 ### Where the wire list sits once a password is set
 

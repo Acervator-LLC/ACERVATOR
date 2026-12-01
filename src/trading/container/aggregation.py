@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from typing import Any, Optional
 
+from ...core.trade_historian import cycle_figures
 from ...exchange.idempotency import get_idempotency_layer
 from ..smart_wire import is_mature, mature_profit_usd
-from ..target_bands import ammo_units, fleet_ammo
+from ..target_bands import fleet_ammo
+from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
 from ..wallet_reservations import wallet_currency
 from .config import (
+    CASH_CURRENCIES,
     DOLLAR_PEGGED_CURRENCIES,
     UNREADABLE_TOTALS_KEY,
     BotState,
@@ -23,6 +27,23 @@ from .config import (
 )
 
 logger = logging.getLogger("acervator.bot")
+
+#: The published count each ``zone_phase.ZoneCount`` count feeds; the header strip's ZONE segment draws the three.
+ZONE_TOTALS = {
+    ZONE_TRADE_NOW: "bots_trade_now",
+    ZONE_WAITING: "bots_waiting",
+    ZONE_OUTSIDE: "bots_outside_zone",
+}
+
+#: The published list of each running Scrumming bot's symbol, ZONE count and phase, for the ZONE mouse-overs.
+ZONE_BOTS_KEY = "zone_bots"
+
+
+def local_day_start_s(now_s: float) -> float:
+    """Unix seconds of 00:00 on ``now_s``'s date, in the time zone ``time.localtime`` reads from the system clock."""
+    held = time.localtime(now_s)
+    return time.mktime((held.tm_year, held.tm_mon, held.tm_mday, 0, 0, 0, 0, 0, -1))
+
 
 #: The published total every bot's ``accrued_growth_usd`` feeds.
 ACCRUED_TOTAL = "total_accrued_usd"
@@ -42,15 +63,19 @@ FOLDED_TOTALS = (
     "total_folded_usd_lifetime",
 )
 
-#: The totals one bot's cash balance feeds.
+#: The totals one exchange's cash answer feeds.
 CASH_TOTALS = ("wallet_cash_usd", "total_account_value_usd")
 
 #: The totals one bot's maturity reading feeds.
 MATURE_TOTALS = ("total_mature_exchange", "mature_positions")
 
-#: The totals one bot's Ammo reading feeds.
+#: The totals one bot's Ammo reading feeds, each a key ``fleet_ammo`` answers.
 AMMO_TOTALS = (
     "total_target_delta_usd",
+    "buyers_short_usd",
+    "sellers_over_usd",
+    "buyer_bots",
+    "seller_bots",
     "bots_scrum_territory",
     "bots_fold_territory",
 )
@@ -81,12 +106,12 @@ STATS_TOTALS = tuple(
     dict.fromkeys(
         SCRUMMED_TOTALS
         + FOLDED_TOTALS
-        + CASH_TOTALS
         + POSITION_TOTALS
         + FRESHNESS_TOTALS
         + (
             "total_realised_pnl",
             "total_trades",
+            "trades_today",
             "total_errors_lifetime",
             "total_realized_exchange",
             "total_unrealized_exchange",
@@ -94,6 +119,26 @@ STATS_TOTALS = tuple(
         )
     )
 )
+
+
+def exchange_cash(pool: Any, totals: FleetTotals) -> dict[str, Optional[float]]:
+    """Each exchange's ``CASH_CURRENCIES`` totals from ``MarketDataPool.answered_totals``
+    added, each admitted by ``totals``; None where one holds no answer or no number."""
+    if pool is None:
+        return {}
+    found = pool.answered_totals(CASH_CURRENCIES)
+    cash: dict[str, Optional[float]] = {}
+    for exchange_id in sorted(found):
+        figures = list(found[exchange_id].values())
+        if None in figures:
+            cash[exchange_id] = None
+            continue
+        admitted = [totals.money(total, *CASH_TOTALS) for total in figures]
+        known = [usd for usd in admitted if usd is not None]
+        cash[exchange_id] = (
+            round(sum(known), 4) if len(known) == len(admitted) else None
+        )
+    return cash
 
 
 def held_amount(figure: Any) -> Optional[float]:
@@ -237,6 +282,7 @@ class FleetAggregationMixin:
     # created and the runtime base stays `object`.
     _boot_state_records: dict
     _bots: dict
+    _data_pool: Any
 
     #: The marked totals the last pass logged. The dashboard asks every two
     #: seconds, and an unchanged list is not logged again.
@@ -259,7 +305,7 @@ class FleetAggregationMixin:
             return
         logger.warning(
             "Fleet totals: %d of the dashboard's totals could not be summed "
-            "whole: %s. A bot's stored figure for each of them was not a "
+            "whole: %s. A stored figure for each of them was not a "
             "number. The header strip draws a dash for each and every other "
             "cell still carries its figure.",
             len(unreadable_totals),
@@ -361,6 +407,7 @@ class FleetAggregationMixin:
         other_bot: Any,
         other_cfg: Any,
         dollar_pegged: bool,
+        rate_bot: Any = None,
     ) -> tuple[Optional[float], str]:
         """What one other bot has claimed from the shared pool.
 
@@ -371,9 +418,9 @@ class FleetAggregationMixin:
         what it claims, and a bot that does not know must not guess low.
 
         Two kinds of claim are added together. A dollar allocation is
-        turned into pool units with the bot's own cached rate. An
-        allocated chunk is already in pool units and is added as it
-        stands.
+        turned into pool units with the cached rate of ``rate_bot``, its own
+        where that is None. An allocated chunk is already in pool units and
+        is added as it stands.
         """
         claim = 0.0
         try:
@@ -388,7 +435,9 @@ class FleetAggregationMixin:
                 f"cannot be an amount of money"
             )
         if target_usd > 0:
-            rate, why = self._sibling_pool_rate(other_bot, dollar_pegged)
+            rate, why = self._sibling_pool_rate(
+                other_bot if rate_bot is None else rate_bot, dollar_pegged
+            )
             if rate is None:
                 return None, why
             claim += target_usd / rate
@@ -453,11 +502,13 @@ class FleetAggregationMixin:
         not actively deployed:
 
           * **ScrummingBot** whose ``config.base_currency == currency``:
-            its ``target_balance``, converted through that bot's own
-            cached ``_quote_to_usd``. That rate reads "1 unit of quote
-            currency = N USD", so ``USD / _quote_to_usd`` yields quote
-            units. A pool of a coin meant to be worth one dollar needs no
-            rate; any other pool with no usable rate counts as unreadable.
+            its ``target_balance``, converted through the asking bot's
+            ``_quote_to_usd``, whose age that bot's ``price_reads`` holds, and
+            through its own where the asking bot has read none. That rate reads
+            "1 unit of quote currency = N USD", so ``USD / _quote_to_usd``
+            yields quote units. A pool of a coin meant to be worth one dollar
+            needs no rate; any other pool with no usable rate counts as
+            unreadable.
           * **ExtractorBot** whose ``config.base_currency == currency``:
             its ``_chunk_size_base``, the operator-allocated base-unit
             chunk, already in base units.
@@ -487,6 +538,9 @@ class FleetAggregationMixin:
             )
             return None
         dollar_pegged = currency_norm in DOLLAR_PEGGED_CURRENCIES
+        asker = self._bots.get(bot_id)
+        rate_read = getattr(asker, "_quote_rate_read_at", None) is not None
+        rate_bot = asker if rate_read and not dollar_pegged else None
         total = 0.0
         unread: list[str] = []
         for other_id, other_bot in self._bots.items():
@@ -505,7 +559,9 @@ class FleetAggregationMixin:
                 continue
             if not same_exchange or other_base != currency_norm:
                 continue
-            claim, why = self._one_sibling_claim(other_bot, other_cfg, dollar_pegged)
+            claim, why = self._one_sibling_claim(
+                other_bot, other_cfg, dollar_pegged, rate_bot
+            )
             if claim is None:
                 unread.append(f"{other_id} ({why})")
                 continue
@@ -676,28 +732,6 @@ class FleetAggregationMixin:
                 return holdings * price * (rate or 1.0)
         return cached if cached is not None else 0.0
 
-    def _bot_ammo_position_usd(
-        self, bot: Any, stats: Any, totals: FleetTotals
-    ) -> float:
-        """One bot's position value for the AMMO total, priced on the venue count.
-
-        ``ammo_units`` prefers ``_audited_venue_units`` over
-        ``_current_holdings``, which is the count the row's own Ammo cell
-        measures, so the header strip's AMMO total and the rows beneath it
-        cannot disagree. ``_bot_position_usd`` stands where the price or the
-        rate is refused.
-        """
-        holdings = totals.money(
-            getattr(bot, "_current_holdings", 0.0), *POSITION_TOTALS
-        )
-        price = totals.money(getattr(stats, "current_price", 0.0), *POSITION_TOTALS)
-        rate = totals.money(getattr(bot, "_quote_to_usd", 1.0), *POSITION_TOTALS)
-        if holdings is not None and price is not None and rate is not None:
-            units = ammo_units(holdings, getattr(bot, "_audited_venue_units", None))[0]
-            if units > 0 and price > 0:
-                return units * price * (rate or 1.0)
-        return self._bot_position_usd(bot, stats, totals)
-
     def _read_one_bot(self, bot: Any, totals: FleetTotals, carry: dict) -> None:
         """Add one bot's admitted figures into ``carry``.
 
@@ -718,6 +752,9 @@ class FleetAggregationMixin:
             stats = None
         if stats is not None:
             self._add_bot_stats(bot, stats, totals, carry)
+        spans = getattr(bot, "cycle_spans", None)
+        if callable(spans):
+            carry["cycle_spans"].extend(spans())
         try:
             state = bot.state
         except Exception as _state_exc:  # noqa: BLE001 - one bot, not the fleet
@@ -731,16 +768,73 @@ class FleetAggregationMixin:
             return
         if state == BotState.RUNNING:
             carry["running"] += 1
+            self._add_zone_reading(bot, carry)
         if state == BotState.ERROR:
             carry["errored"] += 1
+
+    def _add_zone_reading(self, bot: Any, carry: dict) -> None:
+        """Count one running bot under ``ZONE_TOTALS`` by its ``zone_count`` and list it; a bot with no ``zone_count`` counts nowhere."""
+        counted = getattr(bot, "zone_count", None)
+        if counted is None:
+            return
+        carry["zone"][ZONE_TOTALS[counted.count]] += 1
+        carry[ZONE_BOTS_KEY].append(
+            {
+                "symbol": str(getattr(getattr(bot, "config", None), "symbol", "")),
+                "count": counted.count,
+                "phase": counted.phase,
+            }
+        )
+
+    @staticmethod
+    def _bot_trades_today(
+        bot: Any, day_start_s: float, totals: FleetTotals
+    ) -> Optional[int]:
+        """``bot.trades_since(day_start_s)`` admitted by ``totals``; None after marking ``trades_today``."""
+        reader = getattr(bot, "trades_since", None)
+        if not callable(reader):
+            return 0
+        try:
+            counted = reader(day_start_s)
+        except (AttributeError, TypeError, ValueError) as exc:
+            totals.unreadable.add("trades_today")
+            logger.warning(
+                "Fleet totals: bot %s's orders since 00:00 could not be counted "
+                "(%s: %s). Trades Per Day is marked unreadable.",
+                getattr(bot, "bot_id", "?"),
+                type(exc).__name__,
+                exc,
+            )
+            return None
+        return totals.count(counted, "trades_today")
+
+    def newest_fill(self) -> tuple:
+        """The newest ``stats.last_trade_time`` any bot in ``_bots`` holds and that bot's
+        asset class, or ``(None, "")`` while no bot holds a fill."""
+        newest: Optional[float] = None
+        holder: Any = None
+        for bot in list(self._bots.values()):
+            try:
+                stamped = as_finite_float(getattr(bot.stats, "last_trade_time", None))
+            except AttributeError:
+                continue
+            if (
+                stamped is not None
+                and stamped > 0
+                and (newest is None or stamped > newest)
+            ):
+                newest, holder = stamped, bot
+        if holder is None:
+            return (None, "")
+        return (newest, holder._asset_class(holder.config.symbol))
 
     def _add_bot_stats(
         self, bot: Any, stats: Any, totals: FleetTotals, carry: dict
     ) -> None:
         """Add one bot's ``stats`` figures into ``carry``, each admitted first.
 
-        The money sums, the two counts, the cash maximum, the position value,
-        the maturity reading and the Ammo reading all come from here.
+        The money sums, the two counts, the position value, the maturity
+        reading and the Ammo reading all come from here.
         """
         for field, name, keys in (
             ("realised_pnl", "pnl", ("total_realised_pnl",)),
@@ -762,20 +856,17 @@ class FleetAggregationMixin:
         trades = totals.count(getattr(stats, "total_trades", 0), "total_trades")
         if trades is not None:
             carry["trades"] += trades
+        today = self._bot_trades_today(bot, carry["day_start_s"], totals)
+        if today is not None:
+            carry["trades_today"] += today
         errors = totals.count(
             getattr(stats, "total_errors", 0), "total_errors_lifetime"
         )
         if errors is not None:
             carry["errors_lifetime"] += errors
-        # Freshest non-zero cash balance wins.
-        cash = totals.money(getattr(stats, "cash_balance_usd", 0.0), *CASH_TOTALS)
-        if cash is not None and cash > carry["wallet_cash"]:
-            carry["wallet_cash"] = cash
         position_usd = self._bot_position_usd(bot, stats, totals)
         carry["position_value"] += position_usd
-        self._add_ammo_reading(
-            bot, self._bot_ammo_position_usd(bot, stats, totals), totals, carry
-        )
+        self._add_ammo_reading(bot, position_usd, totals, carry)
         fresh_ts = totals.money(
             getattr(stats, "exchange_data_fresh_ts", 0.0), *FRESHNESS_TOTALS
         )
@@ -827,13 +918,15 @@ class FleetAggregationMixin:
         """Compute totals across all bots for the main dashboard.
 
         Every stored figure is admitted through ``FleetTotals`` before it is
-        summed, and each total one bot's refused figure left out is named under
+        summed, and each total a refused figure left out is named under
         ``UNREADABLE_TOTALS_KEY``.
         """
         totals = FleetTotals()
         carry: dict = {
             "pnl": 0.0,
             "trades": 0,
+            "trades_today": 0,
+            "day_start_s": local_day_start_s(time.time()),
             "running": 0,
             "errored": 0,
             "scrummed": 0.0,
@@ -848,12 +941,13 @@ class FleetAggregationMixin:
             "fees_exchange": 0.0,
             "fresh_bots": 0,
             "complete_history_bots": 0,
-            # Max across bots: one shared wallet.
-            "wallet_cash": 0.0,
             "position_value": 0.0,
             "mature_usd": 0.0,
             "mature_positions": 0,
             "ammo_readings": [],
+            "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
+            ZONE_BOTS_KEY: [],
+            "cycle_spans": [],
         }
 
         for bot in self._bots.values():
@@ -873,18 +967,31 @@ class FleetAggregationMixin:
         total_fees_exchange = carry["fees_exchange"]
         bots_with_fresh_exchange_data = carry["fresh_bots"]
         bots_with_complete_fill_history = carry["complete_history_bots"]
-        wallet_cash_usd = carry["wallet_cash"]
         crypto_position_value_usd = carry["position_value"]
         total_mature_exchange = carry["mature_usd"]
         mature_positions = carry["mature_positions"]
+        cash_by_exchange = exchange_cash(self._data_pool, totals)
+        answered_cash = [usd for usd in cash_by_exchange.values() if usd is not None]
+        wallet_cash_usd = round(sum(answered_cash), 4) if answered_cash else None
 
         ammo = fleet_ammo(carry["ammo_readings"])
         total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
+        last_trade_time, last_trade_class = self.newest_fill()
+        cycles_today, total_cycles, mean_cycle_s = cycle_figures(
+            carry["cycle_spans"], carry["day_start_s"]
+        )
         unreadable_totals = sorted(totals.unreadable)
         self._log_unreadable_totals(unreadable_totals)
         return {
             "total_bots": len(self._bots),
             "running": running,
+            # The header strip's ZONE segment draws these three.
+            **carry["zone"],
+            ZONE_BOTS_KEY: carry[ZONE_BOTS_KEY],
+            # The header strip's CYCLES segment draws these three.
+            "cycles_today": cycles_today,
+            "total_cycles": total_cycles,
+            "mean_cycle_s": mean_cycle_s,
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),
@@ -902,21 +1009,24 @@ class FleetAggregationMixin:
                 and bots_with_complete_fill_history == bots_with_fresh_exchange_data
             ),
             # `SpendableProfitsWidget` renders these two as spendable and locked.
-            "wallet_cash_usd": round(wallet_cash_usd, 4),
+            "wallet_cash_usd": wallet_cash_usd,
             "crypto_position_value_usd": round(crypto_position_value_usd, 4),
-            "total_account_value_usd": round(
-                wallet_cash_usd + crypto_position_value_usd, 4
+            "total_account_value_usd": (
+                None
+                if wallet_cash_usd is None
+                else round(wallet_cash_usd + crypto_position_value_usd, 4)
             ),
+            "wallet_cash_by_exchange": cash_by_exchange,
             "total_realised_pnl": round(total_pnl, 4),
-            # The header strip's AMMO column draws this: each bot's Ammo
-            # WITHOUT its sign, as the bot list's Ammo column draws it, so a
-            # bot above target cannot cancel one below.
-            "total_target_delta_usd": ammo["total_target_delta_usd"],
+            # The header strip's AMMO column draws BUYERS and SELLERS from these.
+            **{key: ammo[key] for key in AMMO_TOTALS},
             # The header strip's ACCUMULATED column draws this sum.
             "total_accrued_usd": total_accrued_usd,
-            "bots_scrum_territory": ammo["bots_scrum_territory"],
-            "bots_fold_territory": ammo["bots_fold_territory"],
             "total_trades": total_trades,
+            # The header strip's Trades segment draws these three beside TOTAL TRADES.
+            "trades_today": carry["trades_today"],
+            "last_trade_time": last_trade_time,
+            "last_trade_class": last_trade_class,
             # Falls back to the platform-run accumulator when the YTD sum
             # is zero, so a fresh install is not blank.
             "total_scrummed_usd": round(
@@ -929,7 +1039,7 @@ class FleetAggregationMixin:
             "total_folded_usd_ytd": round(total_folded_ytd, 4),
             "total_scrummed_usd_lifetime": round(total_scrummed, 4),
             "total_folded_usd_lifetime": round(total_folded, 4),
-            # Every total above that a bot's unreadable figure left out. The
+            # Every total above that an unreadable figure left out. The
             # header strip draws a dash for each one it names.
             UNREADABLE_TOTALS_KEY: unreadable_totals,
         }

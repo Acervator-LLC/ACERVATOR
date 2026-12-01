@@ -106,19 +106,24 @@ def _spendable_profits_class() -> type:
     return surface_class(SPENDABLE_PROFITS)
 
 
-def _stat_card_class() -> type:
-    """The stat card class the running variant draws, Qt or React."""
-    from ..variant_surface import DASHBOARD_STAT_CARD, surface_class
+def _counter_panel_class() -> type:
+    """The grey counters panel class the running variant draws, by the stat card's own switch."""
+    from ..variant_surface import DASHBOARD_STAT_CARD, draws_react
 
-    return surface_class(DASHBOARD_STAT_CARD)
+    if draws_react(DASHBOARD_STAT_CARD):
+        from ..react_dashboard_stat_card import CounterPanelReact
+
+        return CounterPanelReact
+    from ..widgets.dashboard_stat_card import CounterPanel
+
+    return CounterPanel
 
 
 class HeaderStripMixin:
     """``HeaderStripMixin`` owns the header strip widgets.
 
-    ``_build_header_strip`` lays out the spendable-profits strip, one
-    ``StatCard`` per ``COUNTER_CARDS`` entry and the segmented
-    ``ClassGroupBar``.
+    ``_build_header_strip`` lays out two equal halves: the spendable-profits
+    strip, then the grey counters panel and the segmented ``ClassGroupBar``.
     """
 
     # MainWindow supplies these; the bare annotations create no attribute.
@@ -150,8 +155,10 @@ class HeaderStripMixin:
     _class_group_widget: Any
     _asset_class: str
 
-    # _build_header_strip fills this, one card per COUNTER_CARDS entry.
+    # _build_header_strip fills these: one line per COUNTER_CARDS entry, and
+    # the grey counters panel under COUNTERS_SLOT.
     _stat_cards: dict
+    _stat_panels: dict
 
     def _build_class_group(self) -> QWidget:
         """Build the one square the asset classes segment, on the header top row.
@@ -343,6 +350,38 @@ class HeaderStripMixin:
             button.blockSignals(was)
             set_description(button, model["tooltip"])
 
+    def _build_counters(self) -> Any:
+        """Build the grey counters panel: one segment per ``COUNTER_SEGMENTS`` entry.
+
+        Each ``COUNTER_CARDS`` line lands in ``_stat_cards``, and a clickable
+        line arms its whole segment.
+        """
+        from . import header_strip_surface as surface
+
+        panel = _counter_panel_class()()
+        cards = {model["key"]: model for model in surface.COUNTER_CARDS}
+        self._stat_cards = {}
+        for declared in surface.COUNTER_SEGMENTS:
+            segment = panel.add_segment(declared["key"])
+            for key in declared["lines"]:
+                model = cards[key]
+                line = segment.add_line(
+                    model["label"],
+                    model["initial_text"],
+                    money=model["format"] == surface.MONEY_FORMAT,
+                )
+                set_description(line, model["tooltip"])
+                # set_value renders through mask_or once the dot is attached.
+                line.attach_privacy_dot(model["field_id"])
+                self._stat_cards[key] = line
+                if model["clickable"]:
+                    set_description(segment, model["tooltip"])
+                    segment.set_clickable(True)
+                    segment.clicked.connect(self._show_error_log_dialog)
+        panel.setMinimumWidth(surface.counters_floor_w())
+        self._stat_panels = {surface.COUNTERS_SLOT: panel}
+        return panel
+
     def _build_header_strip(self) -> QVBoxLayout:
         """Build the central ``QWidget``.
 
@@ -360,8 +399,8 @@ class HeaderStripMixin:
         top_row.setSpacing(surface.TOP_ROW_SPACING_PX)
         top_row.setContentsMargins(0, 0, 0, 0)
 
-        # Each slot's floor is the room its widest amount needs at the smallest
-        # type it draws, so the row divides only the width left above those floors.
+        # Both halves floor at half_floor_w and take one share each, so they
+        # draw equal and their edge sits at the row's centre.
         self._spendable_widget = _spendable_profits_class()()
         self._spendable_widget.setMinimumWidth(
             surface.slot_floor_w(surface.SPENDABLE_SLOT)
@@ -371,35 +410,32 @@ class HeaderStripMixin:
             stretch=surface.slot_stretch(surface.SPENDABLE_SLOT),
         )
 
-        # One card per COUNTER_CARDS entry, in that order, so a caption or a
-        # tooltip is spelled in the declaration and nowhere else.
-        card_class = _stat_card_class()
-        self._stat_cards = {}
-        for model in surface.COUNTER_CARDS:
-            card = card_class(model["label"], model["initial_text"])
-            set_description(card, model["tooltip"])
-            if model["clickable"]:
-                # The declaration's tooltip already carries the click line.
-                card.set_clickable(True)
-                card.clicked.connect(self._show_error_log_dialog)
-            # set_value renders through mask_or once a dot is attached.
-            card.attach_privacy_dot(model["field_id"])
-            card.setMinimumWidth(surface.slot_floor_w(model["key"]))
-            top_row.addWidget(card, stretch=surface.slot_stretch(model["key"]))
-            self._stat_cards[model["key"]] = card
-
-        # The square's slot takes no stretch, so it shrinks to the square and
-        # the square draws against the row's right edge.
-        class_group = self._build_class_group()
-        top_row.addWidget(
-            class_group,
-            surface.slot_stretch("mode_button"),
+        counters_half = QWidget()
+        counters_half.setAccessibleName("Header counters and asset class group")
+        half_row = QHBoxLayout(counters_half)
+        half_row.setSpacing(surface.TOP_ROW_SPACING_PX)
+        half_row.setContentsMargins(0, 0, 0, 0)
+        half_row.addWidget(self._build_counters(), surface.COUNTER_STRETCH)
+        # The square takes no stretch, so it shrinks to its side and draws
+        # against the row's right edge.
+        half_row.addWidget(
+            self._build_class_group(),
+            surface.CLASS_GROUP_STRETCH,
             Qt.AlignVCenter | Qt.AlignRight,
+        )
+        counters_half.setMinimumWidth(surface.slot_floor_w(surface.COUNTERS_SLOT))
+        top_row.addWidget(
+            counters_half,
+            stretch=surface.slot_stretch(surface.COUNTERS_SLOT),
         )
 
         # _on_main_tab_changed hides _header_strip_container on the Simulator tab.
         self._header_strip_container = QWidget()
         self._header_strip_container.setLayout(top_row)
+        # The panels' seven-row grids grow; the row keeps its square's height.
+        self._header_strip_container.setSizePolicy(
+            QSizePolicy.Preferred, QSizePolicy.Fixed
+        )
         main_layout.addWidget(self._header_strip_container)
 
         return main_layout

@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QSplitter,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -22,10 +21,9 @@ from .. import design_system as ds
 from ..color_alpha import rgba
 from . import asset_class_surface as acs
 from ..widgets.status_log import StatusLog
-from .main_window_surface import LIVE_TAB
+from .main_window_surface import LIVE_TAB, NARROWEST_TAB_SPAN_PX
 from .settings_dialog_surface import (
     GET_STARTED_ROUTE,
-    LIVE_CORNER_ROUTE,
     REACT_LIVE_ROUTE,
 )
 from .trading_tab_surface import (
@@ -34,13 +32,16 @@ from .trading_tab_surface import (
     API_PAUSED_PARAM,
     BOTTOM_SPLITTER_SIZES_PX,
     EXCHANGE_PARAM,
+    LIVE_LEFT_INSET_PX,
+    LIVE_MAIN_SPLITTER_SIZES_PX,
+    LIVE_MARGINS_PX,
+    LIVE_TOP_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
-    MAIN_SPLITTER_SIZES_PX,
     PLACEHOLDER_TAB_TOOLTIP,
-    TOP_SPLITTER_SIZES_PX,
     placeholder_hint_text,
     placeholder_title_text,
 )
+from .class_filter_tab import NOTE_NAME
 from .notify_stub import _NotifyStub
 from ..descriptions import TRADING_TAB_DESCRIPTIONS
 from ..tooltips import set_description
@@ -48,6 +49,18 @@ from ..tooltips import set_description
 logger = logging.getLogger("acervator.gui")
 
 PLACEHOLDER_CARD_BORDER_ALPHA = 68
+
+#: The object name the bar above the logs' splitter carries for ``MAIN_SPLITTER_STYLE``.
+MAIN_SPLITTER_NAME = "liveMainSplitter"
+
+#: The bar above the logs, painted from ``LIVE_LEFT_INSET_PX`` in, where the logs start.
+MAIN_SPLITTER_STYLE = (
+    f"QSplitter#{MAIN_SPLITTER_NAME}::handle:vertical "
+    f"{{ margin-left: {LIVE_LEFT_INSET_PX}px; }}"
+)
+
+#: The class filter's note on the Live page, its words indented ``LIVE_LEFT_INSET_PX`` from the page's left side.
+LIVE_NOTE_STYLE = f"QLabel#{NOTE_NAME} {{ qproperty-indent: {LIVE_LEFT_INSET_PX}; }}"
 
 
 class TradingTabMixin:
@@ -105,6 +118,33 @@ class TradingTabMixin:
         if callable(hold):
             hold(self._exchange_tabs.get(page.exchange_id, page))
 
+    def _send_bot_pane_edge(self, window_x: int) -> None:
+        """Hand ``window_x``, the vertical bar's left edge in window pixels, to ``_main_tabs.set_tab_edge``, then ``_send_tab_edges``."""
+        place = getattr(getattr(self, "_main_tabs", None), "set_tab_edge", None)
+        if callable(place):
+            place(window_x)
+        self._send_tab_edges()
+
+    def _send_tab_edges(self) -> None:
+        """Hand ``_main_tabs.tab_edges`` to each layer's tab book, each venue page and ``show_tab_edges``, and the React main bar to ``follow_main_bar``."""
+        read = getattr(getattr(self, "_main_tabs", None), "tab_edges", None)
+        edges = read() if callable(read) else []
+        for held in (getattr(self, "_class_layers", None) or {}).values():
+            book = getattr(held["tabs"], "set_tab_edges", None)
+            if callable(book):
+                book(edges)
+            for page in held["exchange_tabs"].values():
+                hold = getattr(page, "set_tab_edges", None)
+                if callable(hold):
+                    hold(edges)
+        show = getattr(getattr(self, "_trading_tab", None), "show_tab_edges", None)
+        if callable(show):
+            show(edges)
+        bar = getattr(getattr(self, "_main_tabs", None), "bar_view", None)
+        follow = getattr(getattr(self, "_trading_tab", None), "follow_main_bar", None)
+        if callable(bar) and callable(follow):
+            follow(bar())
+
     def _wire_live_feeds(self) -> None:
         """Route every ``StatusLog`` call to the React Live tab as it paints.
 
@@ -120,6 +160,9 @@ class TradingTabMixin:
         answer = getattr(self, "_answer_votes", None)
         if callable(bind) and callable(answer):
             bind(answer)
+        edge = getattr(getattr(self, "_trading_tab", None), "set_edge_handler", None)
+        if callable(edge):
+            edge(self._send_bot_pane_edge)
         presses = getattr(
             getattr(self, "_trading_tab", None), "set_window_presses", None
         )
@@ -189,12 +232,15 @@ class TradingTabMixin:
     def _build_trading_tab(self) -> None:
         """Build the Trading tab and add it to the main tab widget."""
         trading_tab = QWidget()
+        trading_tab.setStyleSheet(LIVE_NOTE_STYLE)
         trading_layout = QVBoxLayout(trading_tab)
-        trading_layout.setContentsMargins(2, 2, 2, 2)
+        trading_layout.setContentsMargins(*LIVE_MARGINS_PX)
         trading_layout.setSpacing(2)
 
         # Full-height splitter: exchange tabs + indicators on top, logs on bottom
         main_splitter = QSplitter(Qt.Vertical)
+        main_splitter.setObjectName(MAIN_SPLITTER_NAME)
+        main_splitter.setStyleSheet(MAIN_SPLITTER_STYLE)
         main_splitter.setHandleWidth(5)
         main_splitter.setChildrenCollapsible(False)
 
@@ -209,7 +255,10 @@ class TradingTabMixin:
         # ── QStackedWidget: one page per layered class, then the note page ──
         from PySide6.QtWidgets import QStackedWidget
 
+        from ..main_tab_book import ExchangeTabBook
+
         self._trading_stack = QStackedWidget()
+        self._trading_stack.setMinimumWidth(NARROWEST_TAB_SPAN_PX)
         self._add_exchange_buttons: list = []
 
         def _make_layer(asset_class: str, accent: str) -> tuple:
@@ -220,13 +269,7 @@ class TradingTabMixin:
             page_layout = QVBoxLayout(page)
             page_layout.setContentsMargins(0, 0, 0, 0)
 
-            tab_w = QTabWidget()
-            add_btn = QPushButton(acs.add_exchange_label(asset_class))
-            add_btn.setMinimumWidth(140)
-            set_description(add_btn, acs.add_exchange_tooltip(asset_class))
-            add_btn.clicked.connect(lambda: self._add_exchange(LIVE_CORNER_ROUTE))
-            self._add_exchange_buttons.append(add_btn)
-            tab_w.setCornerWidget(add_btn)
+            tab_w = ExchangeTabBook()
 
             # Empty state placeholder
             placeholder = QWidget()
@@ -307,7 +350,7 @@ class TradingTabMixin:
         self._chart = None  # No chart in trading tab
         top_splitter.addWidget(self._indicator_panel)
 
-        top_splitter.setSizes(list(TOP_SPLITTER_SIZES_PX))
+        top_splitter.setSizes(list(LIVE_TOP_SPLITTER_SIZES_PX))
 
         _crypto_host = (
             self._crypto_tab_widget.parentWidget() if self._crypto_tab_widget else None
@@ -367,6 +410,7 @@ class TradingTabMixin:
 
         # Bottom section: spool + two symmetrical log panels
         bottom_splitter = QSplitter(Qt.Vertical)
+        bottom_splitter.setContentsMargins(LIVE_LEFT_INSET_PX, 0, 0, 0)
         bottom_splitter.setHandleWidth(5)
         bottom_splitter.setChildrenCollapsible(False)
 
@@ -565,7 +609,7 @@ class TradingTabMixin:
         bottom_splitter.setSizes(list(BOTTOM_SPLITTER_SIZES_PX))
         main_splitter.addWidget(bottom_splitter)
 
-        main_splitter.setSizes(list(MAIN_SPLITTER_SIZES_PX))
+        main_splitter.setSizes(list(LIVE_MAIN_SPLITTER_SIZES_PX))
         trading_layout.addWidget(main_splitter)
 
         from ...exchange.api_logger import get_api_log
@@ -576,10 +620,15 @@ class TradingTabMixin:
         self.apiEntryLogged.connect(self._on_api_event)
         self._api_logger.add_listener(self._cross_api_event)
 
+        from ..main_tab_book import HandleEdgeFollower
         from ..variant_surface import TRADING, draws_react
 
         if draws_react(TRADING):
             trading_tab = self._react_trading_page(trading_tab)
+        else:
+            self._bot_pane_edge = HandleEdgeFollower(
+                top_splitter.handle(1), self._send_bot_pane_edge
+            )
         self._trading_tab = trading_tab
         self._wire_live_feeds()
         self._main_tabs.addTab(trading_tab, LIVE_TAB)

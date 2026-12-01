@@ -56,7 +56,6 @@ from . import console_tab_surface
 from . import history_tab_surface
 from . import market_inspector_surface
 from ..paper import paper_trading_tab_surface
-from . import proof_of_accumulation_tab_surface
 from . import settings_dialog_surface
 from . import simulator_tab_surface
 from . import system_status_tab_surface
@@ -118,12 +117,16 @@ CHARTS_TAB = "Charts"
 HISTORY_TAB = "History"
 SIM_TAB = "Sim"
 CONSOLE_TAB = "Console"
+POA_TAB = "PoA"
+QUINT_TAB = "Quint"
+
+#: The tabs the bar draws and no click, key or drag opens, side by side in this order.
+INACTIVE_TABS = (POA_TAB, QUINT_TAB)
 
 # Each unbuilt tab is labelled by its own surface, so the bar and the empty
 # state it draws cannot carry two spellings of one name.
 PAPER_TAB = paper_trading_tab_surface.HEADING
 STATUS_TAB = system_status_tab_surface.HEADING
-ACCUMULATION_TAB = proof_of_accumulation_tab_surface.HEADING
 
 CANONICAL_TAB_ORDER = (
     SIM_TAB,
@@ -132,19 +135,55 @@ CANONICAL_TAB_ORDER = (
     CHARTS_TAB,
     INSPECTOR_TAB,
     SWARM_TAB,
-    ACCUMULATION_TAB,
+    POA_TAB,
+    QUINT_TAB,
     HISTORY_TAB,
     STATUS_TAB,
     CONSOLE_TAB,
 )
 
-# The tabs `_setup_ui` skips. Dropping ACCUMULATION_TAB from this tuple is
-# the one edit that builds the Accumulation tab and puts it back on the bar.
-UNBUILT_TABS = (ACCUMULATION_TAB,)
+#: The tabs `_setup_ui` skips.
+UNBUILT_TABS: tuple = ()
 
 # CANONICAL_TAB_ORDER without the tabs nothing builds, which is the order
 # `_reorder_main_tabs` and `reordered_tabs` move the bar into.
 BAR_TAB_ORDER = tuple(name for name in CANONICAL_TAB_ORDER if name not in UNBUILT_TABS)
+
+#: The space between a main tab's border and its label, each side, in both builds.
+MAIN_TAB_PADDING_X_PX = 4
+
+#: The narrowest main tab: the widest label, Inspector, whole inside ``MAIN_TAB_PADDING_X_PX``.
+MAIN_TAB_MIN_WIDTH_PX = 72
+
+#: Every ``BAR_TAB_ORDER`` tab at ``MAIN_TAB_MIN_WIDTH_PX``, the narrowest span the tabs share.
+NARROWEST_TAB_SPAN_PX = len(BAR_TAB_ORDER) * MAIN_TAB_MIN_WIDTH_PX
+
+#: The Qt main bar's own rule: no margin between tabs, ``MAIN_TAB_PADDING_X_PX`` each side.
+MAIN_TAB_STYLE = (
+    f"QTabBar::tab {{ margin-right: 0px; padding-left: {MAIN_TAB_PADDING_X_PX}px; "
+    f"padding-right: {MAIN_TAB_PADDING_X_PX}px; }}"
+)
+
+
+def tab_widths(span_px: Any, count: int) -> list:
+    """The ``count`` tab widths filling ``span_px``, the first ``span_px % count`` one pixel wider, or empty below a pixel each."""
+    whole = int(span_px)
+    if count < 1 or whole < count:
+        return []
+    base, extra = divmod(whole, count)
+    return [base + 1 if at < extra else base for at in range(count)]
+
+
+def tab_edges(left_x: Any, span_px: Any, count: int) -> list:
+    """The ``count + 1`` x edges of ``count`` tabs sharing ``span_px`` from ``left_x``, or empty."""
+    widths = tab_widths(span_px, count)
+    if not widths:
+        return []
+    edges = [int(left_x)]
+    for width in widths:
+        edges.append(edges[-1] + width)
+    return edges
+
 
 #: The name a screen reader announces for the main window.
 WINDOW_ACCESSIBLE_NAME = "Acervator Main Window"
@@ -166,6 +205,8 @@ TAB_TOOLTIPS = {
         "and proposes swarm topologies."
     ),
     SWARM_TAB: "Your bots as nodes, with the wires that route profit between them.",
+    POA_TAB: "Proof of Accumulation. This tab is not open yet.",
+    QUINT_TAB: "The Quintessence Wallet. This tab is not open yet.",
     HISTORY_TAB: (
         "Trades pulled from your venues, paired with the bots' own logic and graded."
     ),
@@ -185,7 +226,6 @@ TAB_METHODS = {
     CONSOLE_TAB: console_tab_surface.METHOD,
     PAPER_TAB: paper_trading_tab_surface.METHOD,
     STATUS_TAB: system_status_tab_surface.METHOD,
-    ACCUMULATION_TAB: proof_of_accumulation_tab_surface.METHOD,
 }
 
 # The order `_setup_ui` runs the builders in, which is not the order the bar ends in.
@@ -199,7 +239,8 @@ BUILT_TAB_ORDER = (
     CONSOLE_TAB,
     PAPER_TAB,
     STATUS_TAB,
-    ACCUMULATION_TAB,
+    POA_TAB,
+    QUINT_TAB,
 )
 
 SIMULATOR_BUILD_INDEX = 1
@@ -233,8 +274,8 @@ PILL_STYLE_FORMAT = (
 API_PILL_IDLE_TEXT = "API: —"
 API_PILL_IDLE_COLOUR = ds.CARD_METRIC_LABEL
 API_PILL_TOOLTIP = (
-    "Load on the busiest exchange over the last minute: calls, worker busy share "
-    "and refused calls."
+    "Busiest exchange, last minute: worker calls, share held, slowest answer, "
+    "refused calls."
 )
 API_PILL_TOOLTIP_SAFETY_FORMAT = " Red above {safety_pct:.0f}%."
 
@@ -265,9 +306,13 @@ ERROR_LOG_RESET_TOOLTIP = (
 )
 ERROR_LOG_CLOSE_TOOLTIP = "Closes the Error Log. Nothing is cleared."
 API_PILL_TEXT_FORMAT = (
-    "API {exchange}: {calls_per_minute:.0f} CPM, worker {worker_busy_pct:.0f} %"
+    "API {exchange}: {calls_per_minute} CPM, worker {worker_busy_pct} %, "
+    "answer {answer}"
 )
+API_PILL_SECONDS_FORMAT = "{seconds} s"
+API_PILL_NO_FIGURE = "—"
 API_PILL_REFUSED_FORMAT = ", {queue_refusals} refused"
+API_PILL_WAITS_FORMAT = ", waits: reads every {pace_s} s"
 API_PILL_AMBER_ABOVE = 0.5
 API_PILL_RED_COLOUR = ds.ERROR
 API_PILL_AMBER_COLOUR = ds.FOLD_RATIO_AMBER
@@ -592,11 +637,11 @@ WIRED_PATHS = (
     "_bot_list_hosts",
     "_build_error_log_dialog",
     "_build_topology_proposals",
-    "_cancel_if_pending",
     "_connect_exchange_for_bot",
     "_create_bot",
     "_drain_signals",
     "_emit_console_health",
+    "_end_reads",
     "_global_bot_cmd",
     "_init_live_monitor",
     "_ivp_cached_candle_count",
@@ -806,6 +851,16 @@ def reordered_tabs(labels: Any, desired: Any) -> list:
     return order
 
 
+def joined_tabs(labels: Any) -> list:
+    """`labels` with each `INACTIVE_TABS` name moved to sit right after the one before it."""
+    order = list(labels)
+    for before, after in zip(INACTIVE_TABS, INACTIVE_TABS[1:]):
+        if before in order and after in order:
+            order.remove(after)
+            order.insert(order.index(before) + 1, after)
+    return order
+
+
 def header_strip_visible(tab_name: Any) -> bool:
     """Whether the window-level stat strip shows on the tab named."""
     return tab_name not in ISOLATED_TABS
@@ -827,12 +882,23 @@ def history_refresh_due(last_fetched_ts: Any, in_flight: Any, now: Any) -> bool:
     return bool(is_stale and not in_flight)
 
 
+def pill_figure(value: Any, digits: int, scale: float = 1.0) -> str:
+    """``value`` times ``scale`` to ``digits`` places, or ``API_PILL_NO_FIGURE`` where
+    it is no finite number."""
+    try:
+        number = float(value) * scale
+    except (TypeError, ValueError):
+        return API_PILL_NO_FIGURE
+    return f"{number:.{digits}f}" if math.isfinite(number) else API_PILL_NO_FIGURE
+
+
 def api_pill(sample: Any, safety_pct: Any) -> dict:
     """The status-line pill for the busiest connected exchange.
 
-    The text names the call rate and the share of the window a connector worker
-    was busy, and appends the refused count when ``queue_refusals`` is above
-    zero.
+    The text names the call rate, the share of the window a connector worker was
+    busy and ``max_latency_ms`` in seconds, appends the refused count when
+    ``queue_refusals`` is above zero, and the pace while ``reads_pace_s`` passes
+    ``reads_interval_s``.
     """
     if sample.load_score > safety_pct:
         colour = API_PILL_RED_COLOUR
@@ -840,14 +906,26 @@ def api_pill(sample: Any, safety_pct: Any) -> dict:
         colour = API_PILL_AMBER_COLOUR
     else:
         colour = API_PILL_GREEN_COLOUR
+    seconds = API_PILL_NO_FIGURE
+    if getattr(sample, "call_count", 0):
+        seconds = pill_figure(getattr(sample, "max_latency_ms", 0.0), 1, 0.001)
     text = API_PILL_TEXT_FORMAT.format(
         exchange=sample.exchange,
-        calls_per_minute=sample.calls_per_minute,
-        worker_busy_pct=getattr(sample, "worker_busy_pct", 0.0),
+        calls_per_minute=pill_figure(sample.calls_per_minute, 0),
+        worker_busy_pct=pill_figure(getattr(sample, "worker_busy_pct", 0.0), 0),
+        answer=(
+            seconds
+            if seconds == API_PILL_NO_FIGURE
+            else API_PILL_SECONDS_FORMAT.format(seconds=seconds)
+        ),
     )
     refusals = int(getattr(sample, "queue_refusals", 0) or 0)
     if refusals > 0:
         text += API_PILL_REFUSED_FORMAT.format(queue_refusals=refusals)
+    pace_s = getattr(sample, "reads_pace_s", 0.0)
+    interval_s = getattr(sample, "reads_interval_s", 0.0)
+    if 0.0 < interval_s < pace_s:
+        text += API_PILL_WAITS_FORMAT.format(pace_s=pill_figure(pace_s, 1))
     return {"text": text, "style": PILL_STYLE_FORMAT.format(colour=colour)}
 
 
@@ -1628,8 +1706,11 @@ class MainWindowModel:
         return self
 
     def change_tab(self, index: Any, now: Any = 0.0) -> "MainWindowModel":
-        """The operator picks a tab."""
+        """The operator picks a tab; a pick of an `INACTIVE_TABS` name changes nothing."""
         name = self.tab_labels[index]
+        if name in INACTIVE_TABS:
+            self._record("tab_refused", name)
+            return self
         self.current_tab = name
         self.header_strip_shown = header_strip_visible(name)
         self._record("tab_changed", name)
@@ -1943,6 +2024,9 @@ class MainWindowModel:
             "menus": self.menus,
             "tab_labels": list(self.tab_labels),
             "tab_methods": dict(self.tab_methods),
+            "inactive_tabs": [
+                name for name in self.tab_labels if name in INACTIVE_TABS
+            ],
             "theme": self.theme,
             "tabs_movable": self.tabs_movable,
             "current_tab": self.current_tab,

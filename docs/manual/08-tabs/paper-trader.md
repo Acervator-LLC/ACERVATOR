@@ -232,17 +232,11 @@ spelled once for all three data sources. Live's gate log, the Paper Trader's gat
 row and the Simulator's gate event therefore record an override the same way.
 Which gate each override covers, and the sentence that says what the overrides
 are for, are on the indicators page under
-[The two overrides](../07-indicators.md).
+[The zone release](../07-indicators.md).
 
-Two overrides exist and they cover six of the twenty-four gates the two shipped
-chains hold. Both chains were built and each gate asked which override covers
-it. The control is the same ask answering both ways in one run: it named an
-override for these six and nothing for the other eighteen.
-
-| Override | Side | Gates it covers |
-| -------- | ---- | --------------- |
-| `ripe_harvest_override` | scrum | midline_scrum, ta_bullish, target_fires, trend_hold |
-| `deep_fold_override` | fold | midline_fold, ta_bearish |
+No override gate remains in either shipped chain, so `covering_overrides`
+answers none for each of the twenty-four gates they hold. The zone release is
+recorded the same way an override was, under the rule name `band_zone`.
 
 Nothing about which trades fire changed. The armed verdict and the refusal list
 are untouched, and the row simply carries one more field.
@@ -795,7 +789,7 @@ flowchart LR
 
 ### What the fork draws
 
-The tab is Live's four splitters at Live's sizes: the exchange layer stack
+The tab is Live's four splitters at the size lists Live's surface keeps for Paper: the exchange layer stack
 beside the panel on top, the Activity Log and the API Interaction Log side by
 side below. Every module carries Live's title. The venue page holds Privacy
 Mode where Live draws it, `+ New Bot` where Live draws it, the Scrumming Bots
@@ -803,7 +797,16 @@ table and the Extractor Bots table, both hidden until a row arrives, and the
 command bar of Start, Pause, Stop, Restart and Delete. The panel holds its
 title, the Bot selector and its privacy dot, the currency rate strip, both
 indicator tables, both confidence bar graphs, the timeframe-lock line and the
-staleness banner.
+staleness banner. It also holds the Timing row beside the title, which reads
+the state the selected bot's newest Paper tick acted on
+(`src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`). A Paper
+tick arms no Minimum Opposing Trade Distance and takes no late turn, so neither
+state draws there.
+
+Now: the Timing row names the phase in the strategy's terms, as Live's does,
+each phase with its own bar. A Paper tick arms no Minimum Opposing Trade
+Distance, so the row starts at Zone Approach, and reads the band and the price
+its zone test read (`src/trading/zone_phase.py, in state_zone_phase`).
 
 Three positions differ from Live by ruling, the ruling unit 7 of issue #117
 made for the Simulator. The corner Live gives `＋ Add Crypto Exchange` holds
@@ -926,7 +929,7 @@ flowchart LR
 
 ### What the page draws
 
-The page is Live's four splitters at Live's sizes, read off Live's own
+The page is Live's four splitters at the size lists Live's surface keeps for Paper, read off Live's own
 `trading_tab_surface`. Every module carries Live's title and Live's part name,
 so the page and the Qt fork enumerate the same modules in the same order. The
 corner holds Import Live Fleet and Start Paper Run in Live's corner-button
@@ -1020,13 +1023,13 @@ flowchart LR
     live --> strip
 ```
 
-### AMMO reads the paper fleet's own total
+### BUYERS and SELLERS with Paper in front
 
-AMMO on the strip is every paper bot's Target Delta added together, in whole
-dollars and with no sign, so a bot above its target cannot cancel one below.
-It draws green while more paper bots hold more than their target and red while
-more hold less, which is the rule the Trading tab page gives the column. The
-fleet source publishes the total and the two bot counts the colour reads.
+With Paper in front, BUYERS and SELLERS read a dash in both builds. The strip
+reads no fleet rows from this tab, so neither side holds a bot
+(`src/gui/main_window.py, in MainWindow._fleet_rows`). The fleet source still
+publishes the paper fleet's total and its two bot counts, and BUYERS and
+SELLERS do not read them.
 
 `src/paper/fleet_source.py` — `aggregate_stats`
 
@@ -1046,13 +1049,13 @@ Trader's total, the Simulator's and Live's cannot be worked out differently.
 ```python
 target_usd = ammo_target(live_target, configured_target)
 if target_usd > 0:
-    total_usd += abs(target_delta(position_value, target_usd))
-    where = target_territory(position_value, target_usd)
+    delta = target_delta(position_value, target_usd)
+    total_usd += abs(delta)
 ```
 
 A reading takes the grown target wherever a paper bot carries one, which is the
-target that bot's own Ammo cell is measured against. The strip's total is
-therefore the sum of the column above it. A paper bot with no target
+target that bot's own Ammo cell is measured against. The fleet source's total is
+therefore the sum of the paper bots' Ammo cells. A paper bot with no target
 contributes nothing to either figure.
 
 ### Import Live Fleet fills the tables and the strip
@@ -1610,6 +1613,22 @@ def tick_skip(scrum_read_rate_min: int, scrum_target_mode: Optional[str]) -> int
     if str(scrum_target_mode or "") in TRACK_MODES:
         return max(1, base // 10)
     return base
+```
+
+**The paragraph above and its skip are overtaken.** Neither is edited and
+neither is removed.
+
+Now: a running bot is worked every `read_tick_skip` ticks: one candle of its
+Read Rate timeframe over the 5 s tick, a tenth of that in track or fire. The
+record's saved minutes load as the timeframe one step below its TA timeframe (`src/paper/fleet_source.py, in PaperBot`).
+
+`src/paper/paper_run.py, in read_tick_skip`
+
+```python
+base = max(1, int(TIMEFRAME_SECONDS[read_timeframe] / max(TICK_INTERVAL_S, 0.1)))
+if str(scrum_target_mode or "") in TRACK_MODES:
+    return max(1, base // 10)
+return base
 ```
 
 A worked tick reads `ticker` and `candles` on the runner's thread, never on

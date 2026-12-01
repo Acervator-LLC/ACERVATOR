@@ -8,8 +8,13 @@ rules ``AssetInfo`` reports for one market.
 
 from __future__ import annotations
 
+import asyncio
+import functools
 import math
+import threading
 from abc import ABC, abstractmethod
+from collections.abc import Coroutine, Hashable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from decimal import (
     Decimal,
@@ -19,11 +24,124 @@ from decimal import (
     ROUND_HALF_UP,
 )
 from enum import Enum
-from typing import Callable, Optional
+from typing import Any, Callable, Optional, TypeVar, cast
+
+from ..core.price_age import ReadMoment
 
 #: Seconds in one day, the grain ``MarketRules.days_to_expiry`` answers in and
 #: the grain a venue's ``settlement_days`` is stated in.
 SETTLEMENT_DAY_SECONDS = 86400.0
+
+#: An async function ``order_turn`` or ``read_turn`` decorates, its type kept.
+Step = TypeVar("Step", bound=Callable[..., Coroutine[Any, Any, Any]])
+
+#: The coroutine function ``SharedCall.ask`` runs, handed the ``went_out`` its request calls.
+Start = Callable[[Callable[[], None]], Coroutine[Any, Any, Any]]
+
+# The task inside an ``order_turn`` step, None outside one.
+_ORDER_TASK: ContextVar[Optional[asyncio.Task]] = ContextVar("order_task", default=None)
+
+
+def in_order_turn() -> bool:
+    """True where this task is the one inside an ``order_turn`` step, outside any
+    ``read_turn`` step of it."""
+    task = _ORDER_TASK.get()
+    return task is not None and task is asyncio.current_task()
+
+
+def _marked(run: Step, order: bool) -> Step:
+    """``run`` with ``_ORDER_TASK`` held at its own task for an ``order``, else None."""
+
+    @functools.wraps(run)
+    async def marked(*args: Any, **kwargs: Any) -> Any:
+        token = _ORDER_TASK.set(asyncio.current_task() if order else None)
+        try:
+            return await run(*args, **kwargs)
+        finally:
+            _ORDER_TASK.reset(token)
+
+    return cast(Step, marked)
+
+
+def order_turn(run: Step) -> Step:
+    """Decorate one step of an order, whose venue calls a connector's queue starts ahead
+    of every read outside a step."""
+    return _marked(run, order=True)
+
+
+def read_turn(run: Step) -> Step:
+    """Decorate a read no order waits on, so ``in_order_turn`` is False inside it."""
+    return _marked(run, order=False)
+
+
+class AskAgain(Exception):
+    """Raised to a joined ask whose ``SharedCall`` call sent no request, or whose starter stopped waiting."""
+
+
+@dataclass(eq=False)
+class _OpenCall:
+    """One ``SharedCall`` call: its ``answer`` and whether its request is ``out``."""
+
+    answer: asyncio.Future
+    out: bool = False
+
+
+class SharedCall:
+    """One venue call each ``ask`` of a key shares until ``went_out`` marks its request sent."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._open: dict[tuple[Hashable, bool], _OpenCall] = {}
+
+    async def ask(self, key: Hashable, start: Start) -> Any:
+        """What the call of ``key`` answers; ``start`` sends it and calls ``went_out`` as its request goes out."""
+        order_line = in_order_turn()
+        while True:
+            joined = self._joinable(key, order_line)
+            if joined is None:
+                return await self._send(key, order_line, start)
+            await asyncio.wait({joined.answer})
+            try:
+                return joined.answer.result()
+            except AskAgain:
+                continue
+
+    def _joinable(self, key: Hashable, order_line: bool) -> Optional[_OpenCall]:
+        """The call of ``key`` not yet ``out``: an order step's in the order line, a read's in either."""
+        lines = (True,) if order_line else (True, False)
+        with self._guard:
+            for line in lines:
+                held = self._open.get((key, line))
+                if held is not None and not held.out:
+                    return held
+        return None
+
+    async def _send(self, key: Hashable, order_line: bool, start: Start) -> Any:
+        """Run ``start`` and hand its answer, or ``AskAgain`` where nothing was sent, to each joined ask."""
+        slot = (key, order_line)
+        call = _OpenCall(asyncio.get_running_loop().create_future())
+        with self._guard:
+            self._open[slot] = call
+
+        def went_out() -> None:
+            with self._guard:
+                call.out = True
+                if self._open.get(slot) is call:
+                    del self._open[slot]
+
+        try:
+            answer = await start(went_out)
+        except BaseException as raised:
+            with self._guard:
+                sent = call.out
+            went_out()
+            shared = raised if sent and isinstance(raised, Exception) else AskAgain()
+            call.answer.set_exception(shared)
+            call.answer.exception()
+            raise
+        went_out()
+        call.answer.set_result(answer)
+        return answer
 
 
 class OrderSide(str, Enum):
@@ -48,7 +166,8 @@ class OrderStatus(str, Enum):
 
 @dataclass
 class Ticker:
-    """Price snapshot, as ``get_ticker`` returns it."""
+    """Price snapshot, as ``get_ticker`` returns it, and ``read_at``, the moment the
+    venue answered it."""
 
     symbol: str
     bid: float
@@ -56,6 +175,16 @@ class Ticker:
     last: float
     volume_24h: float
     timestamp: float
+    read_at: ReadMoment = field(default_factory=ReadMoment.now)
+
+
+class TickerRows(dict):
+    """Raw ticker rows by symbol, as ``get_all_tickers`` returns them, and ``read_at``,
+    the moment the venue answered them."""
+
+    def __init__(self, rows: dict, read_at: ReadMoment) -> None:
+        super().__init__(rows)
+        self.read_at = read_at
 
 
 @dataclass

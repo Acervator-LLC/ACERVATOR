@@ -22,6 +22,7 @@ CONSOLE = "Console"
 DASHBOARD_STAT_CARD = "Dashboard stat card"
 EMPTY_TAB = "Empty tab"
 EXCHANGE = "Exchange page"
+FLEET_MENU = "Fleet menu"
 HISTORY = "History"
 HISTORY_TABLE = "History table"
 MAIN_TAB_BOOK = "Main tab book"
@@ -158,9 +159,9 @@ def _react_empty_tab() -> type:
 
 def _qt_main_tab_book() -> type:
     """Import and return the Qt main tab book."""
-    from PySide6.QtWidgets import QTabWidget
+    from .main_tab_book import MainTabBook
 
-    return QTabWidget
+    return MainTabBook
 
 
 def _react_main_tab_book() -> type:
@@ -352,6 +353,20 @@ def _react_bot_wizard() -> type:
     return BotWizardReactDialog
 
 
+def _qt_fleet_menu() -> type:
+    """Import and return the Qt fleet menu."""
+    from .fleet_menu import FleetMenuDialog
+
+    return FleetMenuDialog
+
+
+def _react_fleet_menu() -> type:
+    """Import and return the React fleet menu."""
+    from .react_fleet_menu import FleetMenuReactDialog
+
+    return FleetMenuReactDialog
+
+
 def _qt_sim_bot_detail() -> type:
     """Import and return the Qt Simulator Bot Settings window."""
     from .simulator.sim_bot_detail import SimBotDetailDialog
@@ -445,5 +460,6 @@ register(TRADING, _qt_trading, _react_trading)
 register(CHARTS, _qt_charts, _react_charts)
 register(EXCHANGE, _qt_exchange, _react_exchange)
 register(BOT_WIZARD, _qt_bot_wizard, _react_bot_wizard)
+register(FLEET_MENU, _qt_fleet_menu, _react_fleet_menu)
 register(SIM_BOT_WIZARD, _qt_sim_bot_wizard, _react_sim_bot_wizard)
 register(PAPER_BOT_WIZARD, _qt_paper_bot_wizard, _react_paper_bot_wizard)

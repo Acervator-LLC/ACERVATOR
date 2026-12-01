@@ -8,6 +8,9 @@ range and DX series all pass through.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from .types import (
     SignalDirection,
     Signal,
@@ -18,6 +21,12 @@ from .helpers import (
 
 #: One entry per candle, ``None`` until the smoothing window closes.
 _Line = list[float | None]
+
+
+def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
+    """True where ``details`` holds ``adx_falling`` with -DI on top for ``at_low``, else +DI."""
+    dominant = details.get("bear_dominant" if at_low else "bull_dominant", False)
+    return bool(dominant) and bool(details.get("adx_falling", False))
 
 
 class ADXIndicator:
@@ -192,6 +201,7 @@ class ADXIndicator:
                 "strong_trend": strong_trend,
                 "parabolic": parabolic,
                 "adx_rising": adx_rising,
+                "adx_falling": adx < p_adx,
                 "bull_dominant": bull_dominant,
                 "bear_dominant": bear_dominant,
                 "di_bull_cross": di_bull_cross,

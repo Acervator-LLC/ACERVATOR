@@ -13,6 +13,7 @@ from ..core.safe_url import SafeRequest, safe_urlopen
 from ..trading.ta_engine import DEFAULT_WEIGHTS
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
 import asyncio
+import functools
 import logging
 import math
 import threading
@@ -20,36 +21,142 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
 from collections.abc import Callable, Iterator, Mapping
 from functools import lru_cache
 from urllib.error import HTTPError, URLError
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from src.core.trade_historian import HistoryAnalysis, scan_on_connect
 from typing import Any, Optional
+from urllib.parse import urlencode
 
 # The historian thread calls it as cb(symbol, analysis) and discards the result.
 HistoryCallback = Callable[[str, HistoryAnalysis], object]
 
 
-# Submissions past this depth are refused, outside queue_cap_waived.
+#: The URI length RFC 9110 section 4.1 recommends every recipient to support.
+REQUEST_URI_OCTETS: int = 8000
+
+#: The ``_every_ticker_at`` that makes the next read ask for every market.
+EVERY_TICKER_DUE: float = float("-inf")
+
+
+@dataclass(frozen=True)
+class NamedTickers:
+    """The request one venue's ``fetch_tickers`` names its markets in."""
+
+    address: str
+    ids_param: str
+    id_separator: str
+
+    def unloaded_id(self, symbol: str) -> str:
+        """The id of a ``symbol`` no loaded market holds, empty for any shape but two
+        upper-case alphanumeric legs."""
+        base, _, quote = str(symbol).partition("/")
+        plain = all(
+            leg.isascii() and leg.isalnum() and leg == leg.upper()
+            for leg in (base, quote)
+        )
+        return f"{base}{self.id_separator}{quote}" if plain else ""
+
+    def fits(self, ids: list[str]) -> bool:
+        """True where the URI asking for ``ids`` is within ``REQUEST_URI_OCTETS``."""
+        query = urlencode({self.ids_param: ids}, doseq=True)
+        return len(f"{self.address}?{query}") <= REQUEST_URI_OCTETS
+
+
+#: Venues measured to answer each id they list in ``ids_param`` and leave out the rest.
+NAMED_TICKERS: dict[str, NamedTickers] = {
+    "coinbase": NamedTickers(
+        address="https://api.coinbase.com/api/v3/brokerage/market/products",
+        ids_param="product_ids",
+        id_separator="-",
+    ),
+}
+
+
+#: Pages ccxt reads at most for one call carrying ``paginate``, its ``paginationCalls``.
+CCXT_PAGINATION_CALLS: int = 10
+
+
+@dataclass(frozen=True)
+class OpenOrdersPage:
+    """The ``rows`` one ``fetch_open_orders`` naming no market answers at most, per
+    market where ``per_market``, ``CCXT_PAGINATION_CALLS`` pages where ``paginate``."""
+
+    rows: Optional[int] = None
+    per_market: bool = False
+    paginate: bool = False
+
+    @property
+    def params(self) -> dict:
+        """The ccxt parameters of the call naming no market."""
+        return {"paginate": True} if self.paginate else {}
+
+    def cut_short(self, answer: list, symbol: str) -> bool:
+        """True where ``answer`` or ``symbol``'s rows in it reach a page, so its open orders
+        may run past it."""
+        if self.rows is None:
+            return False
+        counted = [row for row in answer if row.get("symbol") == symbol]
+        if self.per_market:
+            return len(counted) >= self.rows
+        if self.paginate:
+            pages = self.rows * CCXT_PAGINATION_CALLS
+            return len(counted) >= self.rows or len(answer) >= pages
+        return len(answer) >= self.rows
+
+
+#: Venues whose documentation says one ``fetch_open_orders`` naming no market answers
+#: every market's open orders.
+EVERY_MARKET_OPEN_ORDERS: dict[str, OpenOrdersPage] = {
+    "coinbase": OpenOrdersPage(rows=100, paginate=True),
+    "kraken": OpenOrdersPage(),
+    "okx": OpenOrdersPage(rows=100, paginate=True),
+    "okxus": OpenOrdersPage(rows=100, paginate=True),
+    "gateio": OpenOrdersPage(rows=100, per_market=True),
+    "bitfinex": OpenOrdersPage(),
+    "gemini": OpenOrdersPage(),
+    "poloniex": OpenOrdersPage(rows=500),
+    "cryptocom": OpenOrdersPage(),
+}
+
+
+# Counted calls past this depth are refused; SyncCall.counted is False for an order's.
 SYNC_QUEUE_CAP: int = 8
 
-# True inside queue_cap_waived, where _call_sync_timed queues past SYNC_QUEUE_CAP.
-_QUEUE_CAP_WAIVED: ContextVar[bool] = ContextVar("queue_cap_waived", default=False)
+
+# The name CCXTConnector.latest_run keeps this task's runs under, empty for none.
+_RUN_LABEL: ContextVar[str] = ContextVar("run_label", default="")
 
 
 @contextmanager
-def queue_cap_waived() -> Iterator[None]:
-    """Queue every sync call this task makes inside the block past ``SYNC_QUEUE_CAP``."""
-    token = _QUEUE_CAP_WAIVED.set(True)
+def run_timed_as(label: str) -> Iterator[None]:
+    """Keep the seconds of each shared read this task makes inside the block under
+    ``label``."""
+    token = _RUN_LABEL.set(label)
     try:
         yield
     finally:
-        _QUEUE_CAP_WAIVED.reset(token)
+        _RUN_LABEL.reset(token)
+
+
+# The task inside one _with_retry call, and when the turn of its attempts ends.
+_READ_TURN: ContextVar[tuple[Optional[asyncio.Task], float]] = ContextVar(
+    "read_turn", default=(None, math.inf)
+)
+
+
+def read_turn_left_sec() -> float:
+    """Seconds left of the turn this task's ``_with_retry`` call opened, else
+    ``READ_TURN_WAIT_SEC``."""
+    task, ends_at = _READ_TURN.get()
+    if task is None or task is not asyncio.current_task():
+        return READ_TURN_WAIT_SEC
+    return max(0.0, ends_at - time.monotonic())
 
 
 # Calls one connector runs at once. One worker serves them all, so
@@ -69,11 +176,14 @@ BULK_READ_WAIT_BUDGET_SEC: float = 60.0
 # Gap between two reads of _sync_queue_depth while a bulk read waits.
 BULK_READ_WAIT_SLICE_SEC: float = 0.05
 
+# Gap between two looks disconnect takes at the calls it waits for.
+CLOSE_WAIT_SLICE_SEC: float = 0.05
+
 # sync_connect market-load budget: 3 tries, waiting 2s then 4s.
 CONNECT_ATTEMPTS: int = 3
 CONNECT_BACKOFF_STEP_S: float = 2.0
 
-# Outer wait_for budget for one sync CCXT call.
+# Longest one sync call runs, counted from the moment the worker starts it.
 SYNC_CALL_TIMEOUT_SEC: float = 25.0
 
 # Gap between ccxt abandoning a request and the outer wait firing. It only has
@@ -81,11 +191,25 @@ SYNC_CALL_TIMEOUT_SEC: float = 25.0
 # 90ms, so a wider gap would refuse slow reads that still return a price.
 CCXT_TIMEOUT_HEADROOM_SEC: float = 1.0
 
-# ccxt's own per-request timeout, kept below the outer wait so ccxt gives up
-# first and returns the single worker instead of leaking it.
+# ccxt's limit on one connection and on each wait for data, not on a whole call.
 CCXT_REQUEST_TIMEOUT_MS: int = int(
     (SYNC_CALL_TIMEOUT_SEC - CCXT_TIMEOUT_HEADROOM_SEC) * 1000
 )
+
+# ccxt names every read with this prefix.
+READ_CALL_PREFIX: str = "fetch_"
+
+# Slowest call to the venue's time endpoint measured on a saturated link.
+SATURATED_CALL_SEC: float = 12.8
+
+# Longest a read waits for its turn: SYNC_QUEUE_CAP calls of SATURATED_CALL_SEC each.
+READ_TURN_WAIT_SEC: float = SYNC_QUEUE_CAP * SATURATED_CALL_SEC
+
+# Longest a SyncCall.goes_first call waits for its turn.
+ORDER_TURN_WAIT_SEC: float = SYNC_CALL_TIMEOUT_SEC
+
+# Longest sync_connect runs on the worker: CONNECT_ATTEMPTS of READ_TURN_WAIT_SEC.
+CONNECT_LIMIT_SEC: float = CONNECT_ATTEMPTS * READ_TURN_WAIT_SEC
 
 # How long a history scan waits on `_history_scan_lock` before it asks whether
 # the holding scan has landed a symbol. `APILoadMonitor`'s rate window, the span
@@ -112,22 +236,33 @@ class CCXTQueueFullError(RuntimeError):
 
 
 class ConnectorClosed(RuntimeError):
-    """Raised by ``_ensure_connected`` and ``_sync_executor_for_submit`` on a closed
-    connector, before any request."""
+    """Raised by ``_ensure_connected`` and ``_queue_sync_call`` on a closed connector,
+    before any request."""
+
+
+class TurnMissed(asyncio.TimeoutError):
+    """Raised for a read unstarted at its ``turn_wait_sec``, which ``with_retry`` ends."""
 
 
 @dataclass
 class SyncCallTiming:
     """How long one sync call waited for the worker, and how long the venue took.
 
-    ``_call_sync_timed`` fills it, and every caller writing an API log entry
-    reports ``served_ms`` as the venue's answer with ``queued_ms`` beside it.
+    ``SyncWorker._serve`` fills it on the worker thread, and every caller writing an
+    API log entry reports ``served_ms`` as the venue's answer with ``queued_ms`` beside
+    it. ``released_at`` is when ``CCXTConnector._replace_stuck_worker`` took the worker.
     """
 
     started_at: float = 0.0
     finished_at: float = 0.0
     queued_ms: float = 0.0
     served_ms: float = 0.0
+    released_at: float = 0.0
+
+    def held_until(self, now: float) -> float:
+        """The first of ``finished_at`` and ``released_at`` that is set, else ``now``."""
+        ends = [at for at in (self.finished_at, self.released_at) if at > 0.0]
+        return min(ends) if ends else now
 
     def resolve(self, submitted_at: float) -> None:
         """Set ``queued_ms`` and ``served_ms`` from the worker's own timestamps."""
@@ -153,6 +288,155 @@ class SyncCallTiming:
         return self.started_at > 0.0 and self.finished_at <= 0.0
 
 
+class WorkerRuns:
+    """The ``SyncCallTiming`` of each call one connector's workers start, kept while it
+    held a worker inside the longest window ``in_window`` was asked for."""
+
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._kept_s = DEFAULT_WINDOW_SECONDS
+        self._timings: list[SyncCallTiming] = []
+
+    def note(self, timing: SyncCallTiming) -> None:
+        """Keep ``timing`` of a call a worker has started."""
+        now = time.monotonic()
+        with self._guard:
+            self._timings = [
+                kept
+                for kept in self._timings
+                if kept.held_until(now) > now - self._kept_s
+            ]
+            self._timings.append(timing)
+
+    def in_window(self, window_s: float) -> list[dict[str, float]]:
+        """``elapsed_ms``, ``queued_ms`` and ``held_ms`` of each call that held a worker
+        in the last ``window_s``, a call still running counted to now."""
+        now = time.monotonic()
+        since = now - window_s
+        with self._guard:
+            self._kept_s = max(self._kept_s, window_s)
+            timings = list(self._timings)
+        runs = []
+        for timing in timings:
+            held_until = timing.held_until(now)
+            if held_until <= since:
+                continue
+            answered = timing.finished_at or now
+            runs.append(
+                {
+                    "elapsed_ms": (answered - timing.started_at) * 1000.0,
+                    "queued_ms": timing.queued_ms,
+                    "held_ms": (held_until - max(timing.started_at, since)) * 1000.0,
+                }
+            )
+        return runs
+
+
+@dataclass(eq=False)
+class SyncCall:
+    """One call on a ``SyncWorker``, its turn bounded by ``turn_wait_sec`` and its run
+    by ``limit_sec``. ``SyncWorker`` starts a ``goes_first`` call ahead of every other,
+    and a ``counted`` call takes a place of ``SYNC_QUEUE_CAP``.
+    """
+
+    name: str
+    run: Callable[[], Any]
+    turn_wait_sec: float
+    limit_sec: float = SYNC_CALL_TIMEOUT_SEC
+    missed: type[asyncio.TimeoutError] = asyncio.TimeoutError
+    timing: SyncCallTiming = field(default_factory=SyncCallTiming)
+    submitted_at: float = field(default_factory=time.monotonic)
+    job: Future[Any] = field(default_factory=Future)
+    worker: Optional[SyncWorker] = None
+    goes_first: bool = False
+    counted: bool = True
+    dropped: bool = False
+
+    @classmethod
+    def to_venue(cls, name: str, fn: Callable, args: tuple, kwargs: dict) -> SyncCall:
+        """``fn`` on its arguments, a read where ``name`` opens with ``READ_CALL_PREFIX``;
+        a read ``in_order_turn`` and each other call ``goes_first``, not ``counted``."""
+        run = functools.partial(fn, *args, **kwargs)
+        if name.startswith(READ_CALL_PREFIX) and not in_order_turn():
+            return cls(name, run, read_turn_left_sec(), missed=TurnMissed)
+        return cls(name, run, ORDER_TURN_WAIT_SEC, goes_first=True, counted=False)
+
+    def turn_left_sec(self) -> float:
+        """Seconds left of ``turn_wait_sec``."""
+        return self.submitted_at + self.turn_wait_sec - time.monotonic()
+
+    def run_left_sec(self) -> float:
+        """Seconds left of ``limit_sec`` for a started call."""
+        return self.timing.started_at + self.limit_sec - time.monotonic()
+
+    def missed_turn(self, exchange_id: str) -> asyncio.TimeoutError:
+        """The ``missed`` error of a call unstarted at the end of ``turn_wait_sec``."""
+        return self.missed(
+            f"{self.name} on {exchange_id} waited {self.turn_wait_sec:.0f}s for its "
+            f"turn; it never reached the venue"
+        )
+
+
+class SyncWorker:
+    """One connector's single call thread, the calls that wait for it, the ``SyncCall``
+    it is inside, and the connector's ``WorkerRuns`` each start is noted in."""
+
+    def __init__(self, exchange_id: str, runs: WorkerRuns) -> None:
+        self._exchange_id = exchange_id
+        self._runs = runs
+        self.pool = ThreadPoolExecutor(
+            max_workers=SYNC_CALL_CONCURRENCY,
+            thread_name_prefix=f"ccxt-{exchange_id}",
+        )
+        self.running: Optional[SyncCall] = None
+        self._goes_first: list[tuple[Future[Any], SyncCall]] = []
+        self._gives_way: list[tuple[Future[Any], SyncCall]] = []
+
+    def take(self, call: SyncCall) -> None:
+        """Queue ``call`` behind each call this worker holds that ``goes_first`` as it
+        does, every other behind those."""
+        call.worker = self
+        call.job = Future()
+        line = self._goes_first if call.goes_first else self._gives_way
+        line.append((call.job, call))
+        self.pool.submit(self._serve_next)
+
+    def _serve_next(self) -> None:
+        """Answer the ``job`` of the first waiting call, run by ``_serve`` unless
+        cancelled."""
+        job, call = (self._goes_first or self._gives_way).pop(0)
+        if not job.set_running_or_notify_cancel():
+            return
+        try:
+            answer = self._serve(call)
+        except BaseException as raised:
+            job.set_exception(raised)
+        else:
+            job.set_result(answer)
+
+    def _serve(self, call: SyncCall) -> Any:
+        """Run ``call`` on the worker thread with its timing noted in ``WorkerRuns``, or
+        raise its ``missed_turn`` unrun."""
+        if call.turn_left_sec() <= 0.0:
+            raise call.missed_turn(self._exchange_id)
+        call.timing.started_at = time.monotonic()
+        call.timing.resolve(call.submitted_at)
+        self.running = call
+        self._runs.note(call.timing)
+        try:
+            return call.run()
+        finally:
+            call.timing.finished_at = time.monotonic()
+            call.timing.resolve(call.submitted_at)
+            self.running = None
+
+    def stuck_call(self) -> Optional[SyncCall]:
+        """The running call, None while it is inside its ``limit_sec``."""
+        call = self.running
+        return call if call is not None and call.run_left_sec() <= 0.0 else None
+
+
+from ..core.price_age import ReadMoment
 from .base import (
     AssetInfo,
     Balance,
@@ -166,6 +450,8 @@ from .base import (
     OrderStatus,
     OrderType,
     Ticker,
+    TickerRows,
+    in_order_turn,
     no_order_hold,
     refuse_held_order,
 )
@@ -176,6 +462,18 @@ from .market_pairs_scout import row_quote_volume_24h
 from .market_rules_store import base_currency, quote_currency, record_venue
 
 logger = logging.getLogger("acervator.exchange")
+
+
+def answered_at(timing: SyncCallTiming) -> ReadMoment:
+    """The moment the venue answered the call ``timing`` was stamped on the worker for."""
+    return ReadMoment.at_monotonic(timing.finished_at)
+
+
+def stamped_rows(rows: Any, timing: SyncCallTiming) -> Any:
+    """``rows`` as ``TickerRows`` read at ``answered_at``, unchanged where they are no
+    dict."""
+    return TickerRows(rows, answered_at(timing)) if isinstance(rows, dict) else rows
+
 
 # Supported exchanges — maps exchange_id to the CCXT class name
 SUPPORTED_EXCHANGES: dict[str, str] = {
@@ -1082,10 +1380,22 @@ CONTRACT_SIZE_FIELD = "contractSize"
 #: ``price_increment``, so no parsed field names the quote step alone.
 QUOTE_INCREMENT_KEY = "quote_increment"
 
+#: The key a Coinbase product record carries its 24h quote volume under.
+QUOTE_VOLUME_KEY = "approximate_quote_24h_volume"
+
 #: The record a product carries the venue's own trading session under. Coinbase
 #: publishes it on every product, holding a daily window on a dated contract and
 #: nothing on a spot pair and a perpetual.
 SESSION_DETAILS_KEY = "fcm_trading_session_details"
+
+#: The RFC3339 fields ``SESSION_DETAILS_KEY`` names a window's open and close
+#: under, and its ``maintenance`` record's start and end, on Coinbase's own
+#: Get Product schema.
+SESSION_OPEN_KEY = "open_time"
+SESSION_CLOSE_KEY = "close_time"
+SESSION_MAINTENANCE_KEY = "maintenance"
+MAINTENANCE_START_KEY = "start_time"
+MAINTENANCE_END_KEY = "end_time"
 
 #: The keys a market record publishes its clearing venue under, one name per
 #: venue that publishes one. Read over every market record of the fourteen wired
@@ -1381,24 +1691,20 @@ def equity_trades_outside_regular(market: Any) -> bool:
 
 
 def market_session(market: Any) -> Optional[str]:
-    """The session name one loaded market record publishes.
+    """The session name one loaded market record publishes, and None where the
+    record names no hours.
 
     ``SESSION_US_EQUITY`` for an ``EQUITY_MARKET_TYPE`` product and for a
     ``STOCK_MARKET_KEY`` record ``equity_trades_outside_regular`` reads False
-    for, and ``SESSION_CONTINUOUS`` for every other ``STOCK_MARKET_KEY`` record
-    and where ``SESSION_DETAILS_KEY`` holds no window. None where the record
-    carries neither key and None where ``SESSION_DETAILS_KEY`` holds a daily
-    window, which neither name states.
+    for, ``SESSION_CONTINUOUS`` where ``SESSION_DETAILS_KEY`` holds no window,
+    and None for every other ``STOCK_MARKET_KEY`` record, for a record carrying
+    neither key and for a window ``market_session_window`` reads.
     """
     from ..trading.scrumming.sizing import SESSION_CONTINUOUS, SESSION_US_EQUITY
 
     held = market or {}
     if held.get(STOCK_MARKET_KEY):
-        return (
-            SESSION_CONTINUOUS
-            if equity_trades_outside_regular(held)
-            else SESSION_US_EQUITY
-        )
+        return None if equity_trades_outside_regular(held) else SESSION_US_EQUITY
     if str(held.get("type") or "").lower() == EQUITY_MARKET_TYPE:
         return SESSION_US_EQUITY
     raw = held.get("info") or {}
@@ -1407,6 +1713,52 @@ def market_session(market: Any) -> Optional[str]:
     if isinstance(raw.get(SESSION_DETAILS_KEY), dict):
         return None
     return SESSION_CONTINUOUS
+
+
+def rfc3339_seconds(raw: Any) -> Optional[float]:
+    """Epoch seconds of one RFC3339 timestamp string carrying its offset, and
+    None for any other value."""
+    from datetime import datetime
+
+    if type(raw) is not str or not raw.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    try:
+        return parsed.timestamp()
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def market_session_window(market: Any) -> Any:
+    """The ``sizing.SessionWindow`` ``SESSION_DETAILS_KEY`` publishes on one
+    dated contract's record, off ``SESSION_OPEN_KEY``, ``SESSION_CLOSE_KEY`` and
+    its ``SESSION_MAINTENANCE_KEY`` record.
+
+    None where the record holds no such mapping and where ``session_window``
+    refuses its times.
+    """
+    from ..trading.scrumming.sizing import session_window
+
+    raw = (market or {}).get("info") or {}
+    if not isinstance(raw, dict):
+        return None
+    details = raw.get(SESSION_DETAILS_KEY)
+    if not isinstance(details, dict):
+        return None
+    pause = details.get(SESSION_MAINTENANCE_KEY)
+    if not isinstance(pause, dict):
+        pause = {}
+    return session_window(
+        rfc3339_seconds(details.get(SESSION_OPEN_KEY)),
+        rfc3339_seconds(details.get(SESSION_CLOSE_KEY)),
+        rfc3339_seconds(pause.get(MAINTENANCE_START_KEY)),
+        rfc3339_seconds(pause.get(MAINTENANCE_END_KEY)),
+    )
 
 
 def market_clearing_venue(market: Any) -> Optional[str]:
@@ -1790,6 +2142,15 @@ def record_price(market: Any) -> Optional[float]:
     return parsed
 
 
+def record_quote_volume(market: Any) -> float:
+    """The 24h quote volume one spot record carries under ``QUOTE_VOLUME_KEY``, 0.0 for
+    a contract and where it carries none; no venue is asked."""
+    raw = (market or {}).get("info")
+    if is_contract_market(market) or not isinstance(raw, dict):
+        return 0.0
+    return row_quote_volume_24h({"quoteVolume": raw.get(QUOTE_VOLUME_KEY)})
+
+
 def ohlcv_data_usage() -> str:
     """The Data usage line a candle fetch writes, naming every voter
     ``DEFAULT_WEIGHTS`` declares."""
@@ -1805,8 +2166,25 @@ _LOGO_FALLBACK = "https://www.cryptocompare.com/media/img/cc_icons/{symbol}.png"
 
 # Retry decorator for transient failures
 def _with_retry(max_retries: int = 3, base_delay: float = 1.0):
-    """Bind :func:`src.core.retry.with_retry` to this module's logger."""
-    return with_retry(max_retries=max_retries, base_delay=base_delay, log=logger)
+    """Bind :func:`src.core.retry.with_retry` to this module's logger, every attempt of
+    one call inside one ``READ_TURN_WAIT_SEC``."""
+    retry = with_retry(max_retries=max_retries, base_delay=base_delay, log=logger)
+
+    def decorator(method):
+        retried = retry(method)
+
+        @functools.wraps(method)
+        async def in_one_turn(self, *args, **kwargs):
+            ends_at = time.monotonic() + READ_TURN_WAIT_SEC
+            token = _READ_TURN.set((asyncio.current_task(), ends_at))
+            try:
+                return await retried(self, *args, **kwargs)
+            finally:
+                _READ_TURN.reset(token)
+
+        return in_one_turn
+
+    return decorator
 
 
 class CCXTConnector(ExchangeInterface):
@@ -1833,33 +2211,43 @@ class CCXTConnector(ExchangeInterface):
         self._ccxt: Any = None  # ccxt.async_support exchange instance
         self._ccxt_sync: Any = None  # ccxt (sync) exchange instance
         self._connected = False
+        from .base import SharedCall
+
         self._markets_cache: list[AssetInfo] | None = None
         self._spot_positions_cache: tuple[float, dict] | None = None
+        self._open_orders_call = SharedCall()
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 0.1
 
         # fetch_ticker serves no volume on coinbase; get_all_tickers fills this.
         self._quote_volumes: dict[str, float] = {}
+        # time.monotonic() at the last read of every market.
+        self._every_ticker_at: float = time.monotonic()
+        # The last answer that held every market, read at 0.0 before one.
+        self._every_ticker_answer = TickerRows({}, ReadMoment(0.0))
+        # time.monotonic() up to which a read of every market can still land.
+        self._every_ticker_until: float = 0.0
+
+        # When the newest run of each run_timed_as label began, and its seconds.
+        self._latest_runs: dict[str, tuple[float, float]] = {}
 
         self._scan_symbols: set[str] = set()
         self._history_analyses: dict = {}
         self._on_history_ready: Optional[HistoryCallback] = None
 
         # One worker serialises every sync CCXT call on this connector.
-        self._sync_executor: Optional[ThreadPoolExecutor] = ThreadPoolExecutor(
-            max_workers=SYNC_CALL_CONCURRENCY,
-            thread_name_prefix=f"ccxt-{exchange_id}",
+        self._worker_runs = WorkerRuns()
+        self._sync_worker: Optional[SyncWorker] = SyncWorker(
+            exchange_id, self._worker_runs
         )
-        # The abandoned call whose worker thread never came back, if any.
-        self._leaked_call: Optional[tuple[str, SyncCallTiming]] = None
+        # Every call whose caller still waits, in the order it was queued.
+        self._sync_calls: list[SyncCall] = []
         self._leaked_worker_fault = ThrottledFault(
             f"the {exchange_id} call path and its one worker thread",
             f"Every price, balance and candle from {exchange_id} had stopped "
             f"updating. A fresh worker is in place and the abandoned call is "
             f"not sent again.",
         )
-        # In-flight plus queued calls; touched only on the asyncio loop thread.
-        self._sync_queue_depth: int = 0
         # Deepest the queue has been, and every call the cap has refused.
         self._sync_queue_depth_peak: int = 0
         self._sync_queue_refusals: int = 0
@@ -1869,7 +2257,7 @@ class CCXTConnector(ExchangeInterface):
         # Set once this connector has recorded the venue as validated, so a
         # steady stream of balance fetches reads the store no further.
         self._venue_answer_noted: bool = False
-        # disconnect() may run on a different thread than _call_sync.
+        # Held across each change to _sync_worker and _sync_calls, on any thread.
         self._sync_executor_lock = threading.Lock()
         # Serialises history scans; add_scan_symbol spawns one thread per symbol.
         self._history_scan_lock = threading.Lock()
@@ -1886,6 +2274,14 @@ class CCXTConnector(ExchangeInterface):
         )
 
     @property
+    def _sync_queue_depth(self) -> int:
+        """Running and queued ``SyncCall.counted`` calls whose callers wait."""
+        with self._sync_executor_lock:
+            return sum(
+                call.counted and not call.job.done() for call in self._sync_calls
+            )
+
+    @property
     def exchange_id(self) -> str:
         return self._exchange_id
 
@@ -1900,24 +2296,17 @@ class CCXTConnector(ExchangeInterface):
     async def connect(
         self, api_key: str, api_secret: str, passphrase: str = ""
     ) -> None:
-        """Run ``sync_connect`` on the single-worker executor, off the caller's thread.
-
-        ``sync_connect`` blocks for the 15 s pre-flight plus
-        ``CONNECT_ATTEMPTS`` ``load_markets`` tries, each bounded by
-        ``CCXT_REQUEST_TIMEOUT_MS`` and spaced by ``CONNECT_BACKOFF_STEP_S``
-        steps. It does not use :meth:`_call_sync`, whose
-        ``SYNC_CALL_TIMEOUT_SEC`` budget is shorter than a legitimate connect,
-        and does not count against ``_sync_queue_depth``.
-        """
-        executor = self._sync_executor_for_submit()
-
-        import functools
-
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(
-            executor,
+        """Run ``sync_connect`` on the single worker, off the caller's thread, inside
+        ``CONNECT_LIMIT_SEC`` and outside ``_sync_queue_depth``."""
+        call = SyncCall(
+            "connect",
             functools.partial(self.sync_connect, api_key, api_secret, passphrase),
+            turn_wait_sec=math.inf,
+            limit_sec=CONNECT_LIMIT_SEC,
+            counted=False,
         )
+        self._queue_sync_call(call)
+        await self._sync_call_answer(call)
 
     def sync_connect(
         self,
@@ -2204,78 +2593,160 @@ class CCXTConnector(ExchangeInterface):
             "refusals_by_call": dict(self._sync_queue_refusals_by_call),
         }
 
+    def worker_runs(self, window_s: float) -> list[dict[str, float]]:
+        """Each call this connector's workers ran inside the last ``window_s``, as
+        ``WorkerRuns.in_window`` answers it; ``APILoadMonitor.sample`` reads it."""
+        return self._worker_runs.in_window(window_s)
+
+    def latest_run(self, label: str) -> tuple[float, float]:
+        """When the newest ended run inside ``run_timed_as`` of ``label`` began on the
+        worker, and its seconds."""
+        return self._latest_runs.get(label, (0.0, 0.0))
+
+    def _run_timed(self, fn):
+        """``fn``, inside ``run_timed_as`` with each run noted in ``_latest_runs``."""
+        label = _RUN_LABEL.get()
+        if not label:
+            return fn
+
+        @functools.wraps(fn)
+        def run(*args, **kwargs):
+            began = time.monotonic()
+            try:
+                return fn(*args, **kwargs)
+            finally:
+                if began >= self.latest_run(label)[0]:
+                    self._latest_runs[label] = (began, time.monotonic() - began)
+
+        return run
+
     def _release_bulk_read_slot(self) -> None:
         """Clear ``_bulk_read_admitted`` when this task is the one holding it."""
         held = self._bulk_read_admitted
         if held is not None and held is asyncio.current_task():
             self._bulk_read_admitted = None
 
-    def _note_leaked_worker(self, timing: SyncCallTiming, call_name: str) -> bool:
-        """Record an abandoned call that still holds the worker, and say whether it does.
-
-        A call the outer wait or a cancellation gave up on while it was still
-        queued was removed from the queue and leaks nothing.
-        """
-        if not timing.worker_held:
-            return False
-        self._leaked_call = (call_name, timing)
-        return True
-
-    @staticmethod
-    def _awaiter_asked_to_cancel() -> bool:
-        """True when this task's own cancellation interrupted the await.
-
-        A queued call dropped by ``_sync_executor_for_submit`` cancels the
-        future its awaiter is still inside, and that awaiter asked for nothing.
-        """
-        task = asyncio.current_task()
-        return task is not None and task.cancelling() > 0
-
-    def _sync_executor_for_submit(self) -> ThreadPoolExecutor:
-        """The executor to submit on, rebuilt first when its one worker is leaked.
-
-        ``_call_sync_timed`` abandons a call whose outer wait expires while the
-        worker thread runs on, and no Python call can stop that thread.
-        ``SYNC_CALL_CONCURRENCY`` worker serves every sync call on a connector,
-        so without this the next caller queues behind the leaked thread for the
-        life of the process and only closing the platform clears it. The old
-        executor is shut down without waiting and its queued calls are dropped,
-        because a worker that does come back would otherwise run that whole
-        backlog against the venue minutes late, orders included. The abandoned
-        call is never re-submitted, so nothing reaches the venue twice.
-        ``connect`` and ``_call_sync_timed`` both read the executor through
-        here.
-
-        Raises:
-            ConnectorClosed: ``disconnect`` or ``release`` has closed the connector.
-        """
+    def _replace_stuck_worker(self, worker: Optional[SyncWorker]) -> None:
+        """Put a fresh worker in place of one ``stuck_call`` names, each queued call on
+        it with every ``goes_first`` call ahead and each class in order, or ``dropped``
+        with no fresh worker; a call ``Future.cancel`` finds started stays where it
+        runs."""
         with self._sync_executor_lock:
-            wedged = self._sync_executor
-            if wedged is None:
+            stuck = worker.stuck_call() if worker is not None else None
+            if worker is None or stuck is None:
+                return
+            if stuck.timing.released_at <= 0.0:
+                stuck.timing.released_at = time.monotonic()
+            fresh = None
+            if worker is self._sync_worker:
+                fresh = self._sync_worker = SyncWorker(
+                    self._exchange_id, self._worker_runs
+                )
+            for call in sorted(self._sync_calls, key=lambda held: not held.goes_first):
+                if call.worker is not worker or not call.job.cancel():
+                    continue
+                if fresh is not None:
+                    fresh.take(call)
+                else:
+                    call.dropped = True
+        worker.pool.shutdown(wait=False, cancel_futures=True)
+        if fresh is not None:
+            self._leaked_worker_fault.note_cleared(
+                f"{stuck.name} on {self._exchange_id}",
+                max(0.0, time.monotonic() - stuck.timing.started_at),
+            )
+
+    def _queue_sync_call(self, call: SyncCall) -> None:
+        """Queue ``call`` on the worker, past any stuck one, or raise ``ConnectorClosed``
+        once ``disconnect`` or ``release`` has taken the worker."""
+        self._replace_stuck_worker(self._sync_worker)
+        with self._sync_executor_lock:
+            worker = self._sync_worker
+            if worker is None:
                 raise ConnectorClosed(
                     f"CCXTConnector({self._exchange_id}) has been disconnected; "
                     f"cannot submit new sync calls."
                 )
-            leak = self._leaked_call
-            if leak is None or not leak[1].worker_held:
-                self._leaked_call = None
-                return wedged
-            call_name, timing = leak
-            self._leaked_call = None
-            fresh = ThreadPoolExecutor(
-                max_workers=SYNC_CALL_CONCURRENCY,
-                thread_name_prefix=f"ccxt-{self._exchange_id}",
+            worker.take(call)
+            live = [held for held in self._sync_calls if not held.job.done()]
+            self._sync_calls = [*live, call]
+
+    def _withdraw_sync_call(self, call: SyncCall) -> bool:
+        """Cancel ``call`` where it has not started, and answer whether it never will."""
+        with self._sync_executor_lock:
+            unsent = call.job.cancel()
+            if unsent and call in self._sync_calls:
+                self._sync_calls.remove(call)
+        return unsent
+
+    def _sync_call_watch_sec(self, call: SyncCall) -> float:
+        """Seconds until ``call`` needs another look, at most ``SYNC_CALL_TIMEOUT_SEC``,
+        or the ``TimeoutError`` of a run past ``limit_sec`` or a turn that never came.
+        """
+        self._replace_stuck_worker(call.worker)
+        if call.timing.worker_held:
+            left = call.run_left_sec()
+            if left > 0.0:
+                return min(left, SYNC_CALL_TIMEOUT_SEC)
+            logger.warning(
+                "sync CCXT call exceeded the outer wait (%ss from its start) for %s on "
+                "%s; ccxt's own %sms timeout did not return, so the worker thread is "
+                "left behind",
+                call.limit_sec,
+                call.name,
+                self._exchange_id,
+                CCXT_REQUEST_TIMEOUT_MS,
             )
-            self._sync_executor = fresh
+            raise asyncio.TimeoutError(
+                f"{call.name} on {self._exchange_id} gave no answer in "
+                f"{call.limit_sec:g}s"
+            )
+        left = call.turn_left_sec()
+        if call.timing.started_at > 0.0:
+            return SYNC_CALL_TIMEOUT_SEC
+        if left <= 0.0 and self._withdraw_sync_call(call):
+            logger.warning(
+                "sync CCXT call exceeded the outer wait (%ss) for %s on %s while "
+                "still queued behind another call; it never reached the venue",
+                call.turn_wait_sec,
+                call.name,
+                self._exchange_id,
+            )
+            raise call.missed_turn(self._exchange_id)
+        ahead = call.worker.running if call.worker is not None else None
+        if ahead is not None:
+            left = min(left, ahead.run_left_sec())
+        return max(0.0, min(left, SYNC_CALL_TIMEOUT_SEC))
+
+    async def _sync_call_answer(self, call: SyncCall) -> Any:
+        """What ``call`` returns, from whichever worker ran it, or the ``TimeoutError`` of
+        ``_sync_call_watch_sec`` or of a ``dropped`` call."""
+        job = call.job
+        answer = asyncio.wrap_future(job)
         try:
-            wedged.shutdown(wait=False, cancel_futures=True)
-        except Exception as exc:  # noqa: BLE001 - a fresh worker is already in place
-            logger.warning("wedged sync executor shutdown failed: %s", exc)
-        self._leaked_worker_fault.note_cleared(
-            f"{call_name} on {self._exchange_id}",
-            max(0.0, time.monotonic() - timing.started_at),
-        )
-        return fresh
+            while True:
+                if not answer.done():
+                    await asyncio.wait(
+                        {answer}, timeout=self._sync_call_watch_sec(call)
+                    )
+                elif not answer.cancelled():
+                    return answer.result()
+                else:
+                    with self._sync_executor_lock:
+                        moved = call.job is not job
+                    if not moved:
+                        raise asyncio.TimeoutError(
+                            f"{call.name} on {self._exchange_id} was dropped with the "
+                            f"queue of a wedged worker; it never reached the venue"
+                        )
+                    job = call.job
+                    answer = asyncio.wrap_future(job)
+        finally:
+            with self._sync_executor_lock:
+                call.job.cancel()
+                if call in self._sync_calls:
+                    self._sync_calls.remove(call)
+            answer.cancel()
 
     async def _call_sync(self, fn, *args, **kwargs):
         """Run one sync CCXT call on the single worker and answer its result.
@@ -2289,24 +2760,21 @@ class CCXTConnector(ExchangeInterface):
     async def _call_sync_timed(self, fn, *args, **kwargs):
         """Run one sync CCXT call and answer ``(result, SyncCallTiming)``.
 
-        ``SyncCallTiming.served_ms`` is the venue's own answer, timed on the
-        worker thread around ``fn`` alone. ``queued_ms`` is the wait for that
-        worker, which every caller used to fold into one figure and report as
-        venue latency.
+        ``SyncCallTiming.served_ms`` is the venue's own answer, timed on the worker
+        thread around ``fn`` alone, and ``queued_ms`` is the wait for that worker.
 
         Raises:
-            CCXTQueueFullError: queue depth is at ``SYNC_QUEUE_CAP`` outside
-                ``queue_cap_waived``.
-            TimeoutError: the call exceeded ``SYNC_CALL_TIMEOUT_SEC``, or it was
-                still queued on a wedged worker whose executor was replaced.
-            asyncio.CancelledError: this awaiter itself was cancelled; a worker
-                already inside the call runs on and the next submission
-                replaces it.
+            CCXTQueueFullError: queue depth is at ``SYNC_QUEUE_CAP`` and the call is
+                ``SyncCall.counted``.
+            TimeoutError: ``fn`` ran past ``SYNC_CALL_TIMEOUT_SEC``, its turn never came
+                inside ``SyncCall.turn_wait_sec``, or it was ``SyncCall.dropped``.
+            asyncio.CancelledError: this awaiter itself was cancelled; a queued call
+                never starts, and a started one keeps its worker up to its limit.
             Any CCXT exception: propagated unchanged.
         """
         call_name = getattr(fn, "__name__", repr(fn))
-        # Read and written only on the asyncio loop thread, so no lock.
-        if self._sync_queue_depth >= SYNC_QUEUE_CAP and not _QUEUE_CAP_WAIVED.get():
+        call = SyncCall.to_venue(call_name, fn, args, kwargs)
+        if call.counted and self._sync_queue_depth >= SYNC_QUEUE_CAP:
             self._release_bulk_read_slot()
             self._sync_queue_refusals += 1
             self._sync_queue_refusals_by_call[call_name] += 1
@@ -2319,77 +2787,22 @@ class CCXTConnector(ExchangeInterface):
             )
 
         try:
-            executor = self._sync_executor_for_submit()
+            self._queue_sync_call(call)
         except RuntimeError:
             self._release_bulk_read_slot()
             raise
 
-        submitted_at = time.monotonic()
-        timing = SyncCallTiming()
-
-        def _timed_call(*call_args, **call_kwargs):
-            timing.started_at = time.monotonic()
-            try:
-                return fn(*call_args, **call_kwargs)
-            finally:
-                timing.finished_at = time.monotonic()
-
-        self._sync_queue_depth += 1
         self._sync_queue_depth_peak = max(
             self._sync_queue_depth_peak, self._sync_queue_depth
         )
         try:
-            loop = asyncio.get_event_loop()
-            # Submit to single-worker executor → serialized by construction
-            if kwargs:
-                # run_in_executor doesn't accept kwargs — wrap in functools.partial
-                import functools
-
-                fut = loop.run_in_executor(
-                    executor, functools.partial(_timed_call, *args, **kwargs)
-                )
-            else:
-                fut = loop.run_in_executor(executor, _timed_call, *args)
-
-            try:
-                result = await asyncio.wait_for(fut, timeout=SYNC_CALL_TIMEOUT_SEC)
-                timing.resolve(submitted_at)
-                return result, timing
-            except asyncio.TimeoutError as timed_out:
-                if self._note_leaked_worker(timing, call_name):
-                    logger.warning(
-                        "sync CCXT call exceeded the outer wait (%ss) for %s on "
-                        "%s; ccxt's own %sms timeout did not return, so the "
-                        "worker thread is leaked and the next call rebuilds it",
-                        SYNC_CALL_TIMEOUT_SEC,
-                        call_name,
-                        self._exchange_id,
-                        CCXT_REQUEST_TIMEOUT_MS,
-                    )
-                else:
-                    logger.warning(
-                        "sync CCXT call exceeded the outer wait (%ss) for %s on "
-                        "%s while still queued behind another call; it never "
-                        "reached the venue",
-                        SYNC_CALL_TIMEOUT_SEC,
-                        call_name,
-                        self._exchange_id,
-                    )
-                self._note_venue_refusal(timed_out)
-                raise
-            except asyncio.CancelledError:
-                self._note_leaked_worker(timing, call_name)
-                if self._awaiter_asked_to_cancel():
-                    raise
-                raise asyncio.TimeoutError(
-                    f"{call_name} on {self._exchange_id} was dropped with the "
-                    f"queue of a wedged worker; it never reached the venue"
-                ) from None
-            except Exception as refused:
+            result = await self._sync_call_answer(call)
+            return result, call.timing
+        except Exception as refused:
+            if not call.dropped:
                 self._note_venue_refusal(refused)
-                raise
+            raise
         finally:
-            self._sync_queue_depth = max(0, self._sync_queue_depth - 1)
             self._release_bulk_read_slot()
 
     def set_history_callback(self, callback: HistoryCallback) -> None:
@@ -2501,8 +2914,12 @@ class CCXTConnector(ExchangeInterface):
                         duration=_dur_elapsed,
                         context={"symbols": len(symbols)},
                     )
-                except Exception:  # noqa: BLE001,S110
-                    pass
+                except OSError as exc:
+                    logger.warning(
+                        "TradeHistorian: the scan_complete signal was not "
+                        "written: %s",
+                        exc,
+                    )
             except Exception as e:
                 logger.error("TradeHistorian: scan failed: %s", e)
         finally:
@@ -2673,19 +3090,18 @@ class CCXTConnector(ExchangeInterface):
         self._connected = False
         self._markets_cache = None
 
-        # Shut the executor down under the lock; in-flight calls run to
-        # completion, except a leaked worker thread, which never finishes and
-        # would hold this await for the life of the process.
         with self._sync_executor_lock:
-            executor = self._sync_executor
-            self._sync_executor = None
-            leak = self._leaked_call
-        if executor is not None:
-            await_worker = leak is None or not leak[1].worker_held
-            try:
-                executor.shutdown(wait=await_worker)
-            except Exception as exc:
-                logger.warning("sync executor shutdown failed: %s", exc)
+            worker = self._sync_worker
+            self._sync_worker = None
+            waiting = list(self._sync_calls)
+        if worker is not None:
+            worker.pool.shutdown(wait=False)
+        # Each call in waiting ends at its own limits while this loop keeps running.
+        ends_at = time.monotonic() + sum(call.limit_sec for call in waiting)
+        while time.monotonic() < ends_at and any(
+            call in self._sync_calls and not call.job.done() for call in waiting
+        ):
+            await asyncio.sleep(CLOSE_WAIT_SLICE_SEC)
         logger.info("Disconnected from %s", self.display_name)
 
     def release(self) -> int:
@@ -2702,13 +3118,10 @@ class CCXTConnector(ExchangeInterface):
         self._connected = False
         self._markets_cache = None
         with self._sync_executor_lock:
-            executor = self._sync_executor
-            self._sync_executor = None
-        if executor is not None:
-            try:
-                executor.shutdown(wait=False)
-            except Exception as exc:
-                logger.warning("sync executor shutdown failed: %s", exc)
+            worker = self._sync_worker
+            self._sync_worker = None
+        if worker is not None:
+            worker.pool.shutdown(wait=False)
         logger.info(
             "Released %s connector — %d scan symbol(s) dropped",
             self.display_name,
@@ -2758,13 +3171,17 @@ class CCXTConnector(ExchangeInterface):
         """Return ``symbol``'s 24h quote volume from ``raw``, else the recorded one.
 
         Coinbase's ``fetch_ticker`` serves neither ``quoteVolume`` nor
-        ``baseVolume``, so ``get_ticker`` falls back to what the last
-        ``get_all_tickers`` recorded for that symbol, and 0.0 before the first.
+        ``baseVolume``, so ``get_ticker`` falls back to what ``get_all_tickers``
+        recorded for that symbol, then to its loaded market's ``record_quote_volume``.
         """
         served = row_quote_volume_24h(raw)
         if served > 0:
             return served
-        return float(self._quote_volumes.get(symbol, 0.0))
+        recorded = self._quote_volumes.get(symbol)
+        if recorded is not None:
+            return float(recorded)
+        markets = getattr(self._ex, "markets", None) or {}
+        return record_quote_volume(markets.get(symbol))
 
     @_with_retry()
     async def get_ticker(self, symbol: str) -> Ticker:
@@ -2779,6 +3196,7 @@ class CCXTConnector(ExchangeInterface):
             last=float(raw.get("last", 0) or 0),
             volume_24h=self._quote_volume_for(symbol, raw),
             timestamp=float(raw.get("timestamp", 0) or 0) / 1000,
+            read_at=answered_at(timing),
         )
         _log.record(
             exchange=self._exchange_id,
@@ -2794,16 +3212,99 @@ class CCXTConnector(ExchangeInterface):
         )
         return ticker
 
-    async def get_all_tickers(self) -> dict:
-        """Return the raw CCXT tickers dict for every symbol in one call.
+    def _ticker_ids(self, symbols: list[str], named: NamedTickers) -> list[str]:
+        """The venue id of each of ``symbols`` once, contracts left out."""
+        markets = getattr(self._ex, "markets", None) or {}
+        ids: dict[str, None] = {}
+        for symbol in symbols:
+            market = markets.get(symbol) or {}
+            asked = str(market.get("id") or named.unloaded_id(symbol))
+            if asked and not is_contract_market(market):
+                ids[asked] = None
+        return list(ids)
 
-        Not normalised into :class:`Ticker`, which does not carry the 24h
-        percentage change callers need. Each row's quote volume is recorded for
-        ``get_ticker``, whose own call serves none on coinbase.
+    def _every_ticker_due(self) -> bool:
+        """True ``DEFAULT_MIN_REFRESH_S`` after ``_every_ticker_at``, with no such read
+        on its way."""
+        from .market_inspector_fetcher import DEFAULT_MIN_REFRESH_S
+
+        rested = time.monotonic() - self._every_ticker_at >= DEFAULT_MIN_REFRESH_S
+        return rested and not self.every_ticker_on_way
+
+    def _named_ticker_params(
+        self, symbols: Optional[list[str]]
+    ) -> Optional[dict[str, list[str]]]:
+        """The ``fetch_tickers`` params asking for ``symbols`` alone, empty where every
+        one is a contract, None where the read asks for every market."""
+        named = NAMED_TICKERS.get(venue_record_key(self._exchange_id))
+        if symbols is None or named is None or self._every_ticker_due():
+            return None
+        ids = self._ticker_ids(symbols, named)
+        if not named.fits(ids):
+            return None
+        return {named.ids_param: ids} if ids else {}
+
+    async def _every_ticker(self) -> dict:
+        """Every market's raw ticker, stamping ``_every_ticker_at`` unless the queue
+        refused the call or its caller cancelled it."""
+        sent = True
+        longest_s = READ_TURN_WAIT_SEC + SYNC_CALL_TIMEOUT_SEC
+        self._every_ticker_until = time.monotonic() + longest_s
+        try:
+            fetch = self._run_timed(self._ex.fetch_tickers)
+            raw, timing = await self._call_sync_timed(fetch)
+        except (CCXTQueueFullError, asyncio.CancelledError):
+            sent = False
+            raise
+        finally:
+            self._every_ticker_until = 0.0
+            if sent:
+                self._every_ticker_at = time.monotonic()
+        rows = stamped_rows(raw, timing)
+        if rows and isinstance(rows, TickerRows):
+            self._every_ticker_answer = rows
+        return rows
+
+    @property
+    def every_ticker_on_way(self) -> bool:
+        """True while a read of every market can still land."""
+        return time.monotonic() < self._every_ticker_until
+
+    def every_ticker_answer(self) -> tuple[float, dict]:
+        """``time.time()`` at the last answer that held every market, and its rows; 0.0
+        and none before one."""
+        rows = self._every_ticker_answer
+        return rows.read_at.wall_s, rows
+
+    async def _named_tickers(self, params: dict[str, list[str]]) -> dict:
+        """The raw tickers ``params`` names; an empty answer or a venue refusal sets
+        ``_every_ticker_at`` to ``EVERY_TICKER_DUE``."""
+        try:
+            fetch = self._run_timed(self._ex.fetch_tickers)
+            rows, timing = await self._call_sync_timed(fetch, None, params)
+        except _ccxt_error_types(("ExchangeError",)):
+            self._every_ticker_at = EVERY_TICKER_DUE
+            raise
+        if not rows:
+            self._every_ticker_at = EVERY_TICKER_DUE
+        return stamped_rows(rows, timing)
+
+    async def get_all_tickers(self, symbols: Optional[list[str]] = None) -> dict:
+        """Return the raw CCXT tickers of every market in one call as ``TickerRows``, or
+        of ``symbols`` alone where ``_named_ticker_params`` names them.
+
+        Each row's quote volume is recorded for ``get_ticker``, whose own call serves
+        none on coinbase.
         """
         self._ensure_connected()
         await self._rate_limit()
-        rows = await self._call_sync(self._ex.fetch_tickers)
+        params = self._named_ticker_params(symbols)
+        if params is None:
+            rows = await self._every_ticker()
+        elif params:
+            rows = await self._named_tickers(params)
+        else:
+            rows = {}
         for symbol, row in (rows or {}).items():
             volume = row_quote_volume_24h(row)
             if volume > 0:
@@ -2862,6 +3363,10 @@ class CCXTConnector(ExchangeInterface):
 
     @_with_retry()
     async def get_account_balances(self) -> dict[str, Balance]:
+        """``get_account_balances_once``, under ``_with_retry``."""
+        return await self.get_account_balances_once()
+
+    async def get_account_balances_once(self) -> dict[str, Balance]:
         """Every currency one ``fetch_balance`` reports, zero totals included.
 
         A zero total carries ``absent=False``, so a caller can tell "the venue
@@ -2870,7 +3375,8 @@ class CCXTConnector(ExchangeInterface):
         self._ensure_connected()
         await self._rate_limit()
         _log = get_api_log()
-        raw, timing = await self._call_sync_timed(self._ex.fetch_balance)
+        fetch = self._run_timed(self._ex.fetch_balance)
+        raw, timing = await self._call_sync_timed(fetch)
         self._note_venue_answer()
         result: dict[str, Balance] = {}
         for currency, info in (raw.get("total") or {}).items():
@@ -2965,7 +3471,8 @@ class CCXTConnector(ExchangeInterface):
         ):
             no_price_cause = ""
             try:
-                ticker = await self._call_sync(self._ex.fetch_ticker, symbol)
+                async with asyncio.timeout(ORDER_TURN_WAIT_SEC):
+                    ticker = await self._call_sync(self._ex.fetch_ticker, symbol)
                 exec_price = float(ticker.get("last", 0) or ticker.get("ask", 0) or 0)
                 if exec_price <= 0:
                     exec_price = None
@@ -3021,7 +3528,8 @@ class CCXTConnector(ExchangeInterface):
         ):
             return
         try:
-            held = await self.get_balance(quote)
+            async with asyncio.timeout(ORDER_TURN_WAIT_SEC):
+                held = await self.get_balance(quote)
         except Exception as unread:
             logger.warning(
                 "%s %s balance unread before a %s buy, sent unread: %s",
@@ -3281,10 +3789,53 @@ class CCXTConnector(ExchangeInterface):
 
     @_with_retry()
     async def get_open_orders(self, symbol: Optional[str] = None) -> list[Order]:
+        """Open orders of ``symbol``, or of every market, from the call its asks share.
+
+        A market ``_every_market_page`` answers rides the call naming no market, and
+        takes its own call where ``OpenOrdersPage.cut_short`` reads True.
+        """
         self._ensure_connected()
-        await self._rate_limit()
-        raw_list = await self._call_sync(self._ex.fetch_open_orders, symbol)
-        return [self._parse_order(r) for r in raw_list]
+        page = self._every_market_page(symbol)
+        if page is None:
+            raw_list = await self._open_orders(symbol)
+        else:
+            raw_list = await self._open_orders(None, page.params)
+            if page.cut_short(raw_list, str(symbol)):
+                raw_list = await self._open_orders(symbol)
+            else:
+                raw_list = [row for row in raw_list if row.get("symbol") == symbol]
+        return [self._parse_order(dict(row)) for row in raw_list]
+
+    def _every_market_page(self, symbol: Optional[str]) -> Optional[OpenOrdersPage]:
+        """The ``EVERY_MARKET_OPEN_ORDERS`` page answering a loaded ``symbol``, None where
+        ``symbol`` takes its own call."""
+        page = EVERY_MARKET_OPEN_ORDERS.get(venue_record_key(self._exchange_id))
+        has = getattr(self._ex, "has", None) or {}
+        markets = getattr(self._ex, "markets", None) or {}
+        if page is None or not has.get("fetchOpenOrders") or symbol not in markets:
+            return None
+        return page
+
+    async def _open_orders(
+        self, symbol: Optional[str], params: Optional[dict] = None
+    ) -> list:
+        """The raw open orders of ``symbol``, of every market at None, under ``params``, from
+        the call ``_open_orders_call`` shares until the worker starts it."""
+        sent = dict(params or {})
+
+        async def start(went_out: Callable[[], None]) -> Any:
+            await self._rate_limit()
+
+            def fetch_open_orders() -> Any:
+                went_out()
+                if sent:
+                    return self._ex.fetch_open_orders(symbol, None, None, sent)
+                return self._ex.fetch_open_orders(symbol)
+
+            return await self._call_sync(fetch_open_orders)
+
+        key = (symbol, tuple(sorted(sent)))
+        return list(await self._open_orders_call.ask(key, start) or [])
 
     @_with_retry()
     async def get_my_trades(

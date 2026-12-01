@@ -3,32 +3,27 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from ...core.privacy_mask_registry import ABSENT_TEXT as _ABSENT_TEXT
-from ...trading.target_bands import TERRITORY_FOLD, TERRITORY_SCRUM
-
-from .. import design_system as ds
-from ..main_tabs.header_strip_surface import VALUE_FONT_MIN_PX, VALUE_FONT_PX
+from ..main_tabs.header_strip_surface import (
+    QUINT_COLUMN,
+    SEGMENT_RULE_PX,
+    kpi_cells,
+    kpi_places,
+    quint_rule_px,
+    strip_lines,
+)
 from ..main_tabs.spendable_profits_surface import (
     ACCESSIBLE_NAME,
     COLUMNS,
-    FIELD_ID_BY_KEY,
+    FRAME_STYLE,
     MONEY_KEYS,
-    SPENDABLE_UNKNOWN_TOOLTIP,
-    UNREADABLE_TOOLTIP,
-    column_cell,
-    money_amount,
 )
 
 logger = logging.getLogger("acervator.gui")
 
 try:
-    from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout
-    from PySide6.QtCore import Qt
-
-    from .eliding_label import ElidingLabel
-    from .fitted_label import FittedLabel
-    from .privacy_dot import PrivacyDot
+    from .dashboard_stat_card import SegmentedPanel
     from ..tooltips import set_description
 
     _HAS_QT = True
@@ -38,184 +33,81 @@ except ImportError:
 
 if _HAS_QT:
 
-    class SpendableProfitsWidget(QFrame):
-        """One labelled column per KPI, divided by thin vertical rules."""
+    class SpendableProfitsWidget(SegmentedPanel):
+        """One ``StatSegment`` per ``COLUMNS`` entry: its lines, each a caption over its figure, and at most one dot.
 
-        _LABEL_STYLE = (
-            f"color: {ds.CARD_METRIC_LABEL}; font-size: 10px; font-weight: 600;"
-        )
-        _SPENDABLE_LABEL_STYLE = (
-            f"color: {ds.PRIMARY}; font-size: 10px; font-weight: 600;"
-        )
-        _LABEL_ALIGN = Qt.AlignHCenter | Qt.AlignBottom
-        _VALUE_ALIGN = Qt.AlignHCenter | Qt.AlignTop
-        #: One share of the row each, so every column sits at one pitch.
-        _COLUMN_STRETCH = 1
-        _VALUE_PX = VALUE_FONT_PX
-        _VALUE_MIN_PX = VALUE_FONT_MIN_PX
-        #: An amount's colour alone; ``FittedLabel`` appends the size it fits.
-        _VALUE_SKIN_DEFAULT = f"color: {ds.TEXT_NEUTRAL};"
-        _VALUE_SKIN_HIGHLIGHT = f"color: {ds.SUCCESS};"
-        _VALUE_SKIN_NEGATIVE = f"color: {ds.ERROR};"
-        _VALUE_SKIN_MUTED = f"color: {ds.CARD_METRIC_LABEL};"
-        _VALUE_FONT = f"font-size: {_VALUE_PX}px; font-weight: bold;"
-        _VALUE_STYLE_DEFAULT = f"{_VALUE_SKIN_DEFAULT} {_VALUE_FONT}"
-        _VALUE_STYLE_HIGHLIGHT = f"{_VALUE_SKIN_HIGHLIGHT} {_VALUE_FONT}"
-        _VALUE_STYLE_NEGATIVE = f"{_VALUE_SKIN_NEGATIVE} {_VALUE_FONT}"
-        _VALUE_STYLE_MUTED = f"{_VALUE_SKIN_MUTED} {_VALUE_FONT}"
-        _SEPARATOR_STYLE = (
-            f"color: {ds.MAIN_SEPARATOR}; font-size: 24px; margin: 0 2px;"
-        )
-        #: The gap either side of a rule, matching ``SPENDABLE_COLUMN_GAP_PX``.
-        _COLUMN_GAP_PX = 3
-        #: One rule's own width, matching ``SPENDABLE_RULE_W_PX``.
-        _RULE_W_PX = 12
-        #: The skin each ``ammo_lean`` answer draws the Ammo total in.
-        _AMMO_SKIN_BY_LEAN = {
-            TERRITORY_SCRUM: _VALUE_SKIN_HIGHLIGHT,
-            TERRITORY_FOLD: _VALUE_SKIN_NEGATIVE,
-        }
-
-        #: Every column drawing money, which shrinks rather than shortens.
-        _MONEY_KEYS = MONEY_KEYS
-        _SPENDABLE_ABSENT_TIP = SPENDABLE_UNKNOWN_TOOLTIP
-        _UNREADABLE_TIP = UNREADABLE_TOOLTIP
-        #: Each column's description, read from the declaration the React strip reads.
-        _TIP_BY_KEY = {column["key"]: column["label_tooltip"] for column in COLUMNS}
+        ``kpi_places`` shares the strip's width between them, so every column
+        holds its place as the strip grows to the row's centre.
+        """
 
         def __init__(self, parent=None):
             super().__init__(parent)
+            self._quint_rule: Any = None
             self._setup_ui()
 
-        @staticmethod
-        def _hold_caption_width(label) -> None:
-            """Floor one caption at the width its whole text needs, which
-            ``ElidingLabel.minimumSizeHint`` does not."""
-            label.setMinimumWidth(label.sizeHint().width())
-
         def _setup_ui(self) -> None:
-            """Build the frame, one column per ``COLUMNS`` entry, and their dots."""
+            """Build the frame, one ``StatSegment`` per ``COLUMNS`` entry, its lines and its dot."""
             self.setAccessibleName(ACCESSIBLE_NAME)
-            self.setFrameShape(QFrame.StyledPanel)
-            self.setStyleSheet(
-                "SpendableProfitsWidget { "
-                "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
-                "    stop:0 rgba(0,40,30,200), stop:1 rgba(0,60,45,200)); "
-                "  border: 1px solid rgba(0,255,180,80); border-radius: 4px; }"
-            )
-
-            outer = QHBoxLayout(self)
-            outer.setContentsMargins(6, 4, 6, 4)
-            outer.setSpacing(0)
-
+            self.setStyleSheet(FRAME_STYLE)
             # A dot toggle re-renders from this last data, not the next tick.
             self._last_data: dict = {}
-
-            # refresh_privacy_dots repaints every dot in this list at once.
+            self._stats: dict = {}
+            self._tips: dict = {}
             self._privacy_dots: list = []
-
-            spend_col = QVBoxLayout()
-            spend_col.setSpacing(2)
-            spend_col.setContentsMargins(0, 0, 0, 0)
-            self._spend_label = ElidingLabel("SPENDABLE")
-            self._spend_label.setStyleSheet(self._SPENDABLE_LABEL_STYLE)
-            self._spend_label.setAlignment(self._LABEL_ALIGN)
-            self._hold_caption_width(self._spend_label)
-            set_description(self._spend_label, self._TIP_BY_KEY[COLUMNS[0]["key"]])
-            spend_col.addWidget(self._spend_label)
-            self._amount = FittedLabel(_ABSENT_TEXT, self._VALUE_PX, self._VALUE_MIN_PX)
-            self._amount.set_skin(self._VALUE_SKIN_MUTED)
-            self._amount.setAlignment(self._VALUE_ALIGN)
-            spend_col.addWidget(self._amount)
-            # The dot sits at index 2, keeping label at 0 and value at 1.
-            self._spend_dot = PrivacyDot(
-                "kpi.spendable", on_toggle=self._on_privacy_toggle
-            )
-            self._privacy_dots.append(self._spend_dot)
-            spend_col.addWidget(self._spend_dot, alignment=Qt.AlignHCenter)
-            outer.addLayout(spend_col, self._COLUMN_STRETCH)
-
-            # Spendable is built above; the rest come from the one column
-            # declaration both hosts read, so no caption is spelled twice.
-            self._stats = {}
-            for column in COLUMNS[1:]:
-                label_text = column["label"]
-                key = column["key"]
-                tip = self._TIP_BY_KEY.get(key, "")
-                sep = QLabel("|")
-                sep.setStyleSheet(self._SEPARATOR_STYLE)
-                sep.setAlignment(Qt.AlignVCenter)
-                sep.setFixedWidth(self._RULE_W_PX)
-                outer.addSpacing(self._COLUMN_GAP_PX)
-                outer.addWidget(sep)
-                outer.addSpacing(self._COLUMN_GAP_PX)
-
-                col = QVBoxLayout()
-                col.setSpacing(2)
-                col.setContentsMargins(0, 0, 0, 0)
-                lbl = ElidingLabel(label_text)
-                lbl.setStyleSheet(self._LABEL_STYLE)
-                lbl.setAlignment(self._LABEL_ALIGN)
-                self._hold_caption_width(lbl)
-                set_description(lbl, tip)
-                col.addWidget(lbl)
-                if key in self._MONEY_KEYS:
-                    val = FittedLabel(_ABSENT_TEXT, self._VALUE_PX, self._VALUE_MIN_PX)
-                    val.set_skin(self._VALUE_SKIN_DEFAULT)
-                else:
-                    val = ElidingLabel(_ABSENT_TEXT)
-                    val.setStyleSheet(self._VALUE_STYLE_DEFAULT)
-                val.setAlignment(self._VALUE_ALIGN)
-                set_description(val, tip)
-                self._stats[key] = val
-                col.addWidget(val)
-                dot = PrivacyDot(
-                    FIELD_ID_BY_KEY[key], on_toggle=self._on_privacy_toggle
+            for column in COLUMNS:
+                is_quint = column["key"] == QUINT_COLUMN["key"]
+                segment = self.add_segment(
+                    column["key"], quint_rule_px() if is_quint else SEGMENT_RULE_PX
                 )
-                self._privacy_dots.append(dot)
-                col.addWidget(dot, alignment=Qt.AlignHCenter)
-                outer.addLayout(col, self._COLUMN_STRETCH)
+                if is_quint:
+                    self._quint_rule = self._row.itemAt(
+                        self._row.indexOf(segment) - 1
+                    ).widget()
+                for held in strip_lines(column):
+                    key = held["key"]
+                    line = segment.add_line(
+                        held["label"],
+                        held["initial_text"],
+                        money=key in MONEY_KEYS,
+                        caption_colour=held["caption_colour"],
+                    )
+                    set_description(line.caption(), held["label_tooltip"])
+                    set_description(line.figure(), held["label_tooltip"])
+                    line.figure().set_skin(held["initial_skin"])
+                    self._stats[key] = line
+                    self._tips[key] = held["label_tooltip"]
+                if column["field_id"]:
+                    self._privacy_dots.append(
+                        segment.attach_privacy_dot(
+                            column["field_id"], on_toggle=self._on_privacy_toggle
+                        )
+                    )
 
-        # Every cell renders through the surface, so a format changed there
-        # reaches this screen and the page in one edit.
-        _amount_of = staticmethod(money_amount)
+        def _places(self, width: int) -> tuple:
+            """``kpi_places`` at ``width``: each column, its centre, and the last column's right edge."""
+            rooms = kpi_places(width)["columns"]
+            centres = [(left + right) / 2 for left, right in rooms]
+            return rooms, centres, rooms[-1][1]
 
-        def _ammo_skin(self, value, lean) -> str:
-            """The skin the Ammo total draws in for one total and one lean."""
-            if self._amount_of(value) is None:
-                return self._VALUE_SKIN_MUTED
-            return self._AMMO_SKIN_BY_LEAN.get(
-                str(lean or ""), self._VALUE_SKIN_DEFAULT
-            )
+        def lay_out(self) -> None:
+            """Set the rule left of ``QUINT_COLUMN`` to ``quint_rule_px``, then ``SegmentedPanel.lay_out``."""
+            width = quint_rule_px()
+            if self._quint_rule is not None and self._quint_rule.width() != width:
+                self._quint_rule.setFixedWidth(width)
+            super().lay_out()
 
         def update_profits(self, data: dict) -> None:
-            """Draw every column from one payload, then keep that payload.
+            """Draw every line from one payload through ``kpi_cells``, then keep that payload.
 
-            The cells are walked from ``COLUMNS``, the declaration
-            ``_setup_ui`` built the columns from, so no text is rendered for a
-            column this strip does not draw.
+            Each figure takes its cell's skin, and its cell's tooltip where one is given.
             """
             kept = dict(data) if isinstance(data, dict) else {}
-            sp = kept.get("spendable")
-            amount = self._amount_of(sp)
-            if sp is None:
-                skin, tip = self._VALUE_SKIN_MUTED, self._SPENDABLE_ABSENT_TIP
-            elif amount is None:
-                skin, tip = self._VALUE_SKIN_MUTED, self._UNREADABLE_TIP
-            elif amount >= 0:
-                skin, tip = self._VALUE_SKIN_HIGHLIGHT, ""
-            else:
-                skin, tip = self._VALUE_SKIN_NEGATIVE, ""
-            ammo = kept.get("total_ammo")
-            cells = {column["key"]: column_cell(column, kept) for column in COLUMNS}
-            self._stats["total_ammo"].set_skin(
-                self._ammo_skin(ammo, kept.get("ammo_lean"))
-            )
-            self._amount.set_skin(skin)
-            set_description(self._amount, tip)
-            self._amount.setText(cells[COLUMNS[0]["key"]]["text"])
-            for key, label in self._stats.items():
-                label.setText(cells[key]["text"])
+            cells = kpi_cells(kept)
+            for key, line in self._stats.items():
+                cell = cells[key]
+                line.figure().set_skin(cell["skin"])
+                set_description(line.figure(), cell["tooltip"] or self._tips[key])
+                line.set_value(cell["text"])
             self._last_data = kept
 
         def _on_privacy_toggle(self) -> None:

@@ -18,8 +18,8 @@ venue stack and the way-in row draw; a venue page's mode button or the card's
 reaches ``set_mode``, which moves ``FleetSource.set_mode``, draws the active
 sheet on every seated page through ``SimExchangeTab.show_mode`` and on the
 card's mode row, and fires ``fleet_changed``, so the venues, the rows and the
-way-ins redraw from that mode's fleet. The corner Live gives ``＋ Add Crypto
-Exchange`` holds nothing; a way-in row above each layer's exchange tab bar
+way-ins redraw from that mode's fleet. Each layer's tab corner holds
+nothing; a way-in row above each layer's exchange tab bar
 holds Clear Fleet then the two way-in buttons the run mode offers then Start
 Run while a fleet is held, from ``way_in_buttons``, and is hidden with nothing
 held; the Get Started card holds the three mode buttons from
@@ -384,6 +384,8 @@ class SimTradingTab(QWidget):
         self._tablet_key: str = ""
         self._replay: dict = {}
         self._fills: list[SimTrade] = []
+        #: ``walk_zone_states`` of the last finished run, by ``bot_id``.
+        self._zone_states: dict = {}
         self._battery_outcome: Any = None
         self._stats_dirty = False
         self._stats_redraw_timer = QTimer(self)
@@ -610,7 +612,7 @@ class SimTradingTab(QWidget):
     def _draw_way_ins(self) -> None:
         """Draw ``way_in_buttons`` on each layer's way-in row above the exchange
         tab bar, Clear Fleet then the run mode's two way-ins then Start Run
-        while a fleet is held, at Live's corner-button size, the row hidden
+        while a fleet is held, at each row's minimum size, the row hidden
         with nothing held; and ``placeholder_way_in_buttons`` on each layer's
         Get Started card between its mode row and its hint, Clear Fleet leading
         while a fleet is held, replacing the buttons drawn before; the card's
@@ -1274,6 +1276,9 @@ class SimTradingTab(QWidget):
         if outcome is None:
             self._refresh_replay(follow_run=True)
             return
+        self._zone_states = tab_surface.walk_zone_states(outcome)
+        chosen = self._indicator_panel.selected_bot_id
+        self._indicator_panel.show_timing(chosen, self._zone_states.get(chosen))
         for line in outcome.lines:
             self._status_log.log(line, "info")
         if outcome.report is not None:
@@ -1392,7 +1397,7 @@ class SimTradingTab(QWidget):
             tab_w = QTabWidget()
             # The way-in row above the tab bar holds Clear Fleet, the run
             # mode's two way-ins and Start Run, drawn by _draw_way_ins; the
-            # corner Live gives + Add Crypto Exchange holds nothing.
+            # tab corner holds nothing.
             way_in_row_widget = QWidget()
             way_in_row = QHBoxLayout(way_in_row_widget)
             way_in_row.setContentsMargins(*tab_surface.WAY_IN_ROW_LAYOUT["margins_px"])
@@ -1502,7 +1507,7 @@ class SimTradingTab(QWidget):
         self._last_flip_rect: Optional[dict] = None
         # At the header's left edge, before the title: the same seat the
         # replay layer's header gives it, so the way back is where the way in was.
-        self._indicator_panel.header_row().insertWidget(
+        self._indicator_panel.title_part().insertWidget(
             FLIP_SEAT_INDEX, self._flip_button
         )
         self._layer_stack = QStackedWidget()
@@ -1847,6 +1852,7 @@ class SimTradingTab(QWidget):
         ``show_stored`` over a reading, ``show_no_data`` with its cause."""
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
+        panel.show_timing(chosen, self._zone_states.get(chosen))
         if not chosen:
             panel.show_no_data(cause="no_selection")
             return {"cause": "no_selection"}
@@ -2360,11 +2366,11 @@ class SimTradingTab(QWidget):
         # One button, seated first on whichever layer is showing, so the way
         # back is never hidden with the panel and sits where the way in sat.
         if self._layer == surface.LAYER_PLAYBACK:
-            self._indicator_panel.header_row().removeWidget(self._flip_button)
+            self._indicator_panel.title_part().removeWidget(self._flip_button)
             self._chart_header.insertWidget(FLIP_SEAT_INDEX, self._flip_button)
         else:
             self._chart_header.removeWidget(self._flip_button)
-            self._indicator_panel.header_row().insertWidget(
+            self._indicator_panel.title_part().insertWidget(
                 FLIP_SEAT_INDEX, self._flip_button
             )
         self._layer_stack.setCurrentIndex(surface.LAYERS.index(self._layer))

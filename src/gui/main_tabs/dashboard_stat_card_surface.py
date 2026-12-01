@@ -28,6 +28,12 @@ from .. import design_system as ds
 
 METHOD = "dashboard_stat_card.state"
 
+#: The request field naming each segment of the grey counters panel.
+SEGMENTS_PARAM = "segments"
+
+#: The line request field carrying its figure's flash skin, empty while it draws plain.
+VALUE_SKIN_PARAM = "value_skin"
+
 DEFAULT_VALUE = "---"
 EMPTY_TEXT = ""
 
@@ -215,7 +221,14 @@ class StatCardModel:
         self.is_clickable: bool = False
         self.cursor: str = DEFAULT_CURSOR
         self.clicks: int = 0
-        self.calls: list = []
+        self.value_skin: str = EMPTY_TEXT
+        from collections import deque
+
+        self.calls: deque = deque(maxlen=len(CALL_NAMES))
+
+    def set_value_skin(self, skin: Any) -> None:
+        """Hold ``skin`` as the figure's colour and ground, or the plain ``VALUE_STYLE`` while it is empty."""
+        self.value_skin = built_text(skin, "value skin")
 
     def set_value(self, value: Any) -> None:
         """Render one amount, through the mask when a dot is attached."""
@@ -319,6 +332,7 @@ def build_view_model(model: StatCardModel) -> dict:
             "label_leading_stretch": LABEL_LEADING_STRETCH,
             "label_trailing_stretch": LABEL_TRAILING_STRETCH,
             "dot_align": DOT_ALIGN,
+            "dot_centre_from_bottom_px": header.DOT_CENTRE_FROM_BOTTOM_PX,
         },
         "label": {
             "text": model.label_text,
@@ -355,14 +369,99 @@ def build_view_model(model: StatCardModel) -> dict:
     }
 
 
-def view_model(params: dict) -> dict:
-    """Bridge handler for ``dashboard_stat_card.state``.
+def line_view(model: StatCardModel, money: Any = True) -> dict:
+    """One line of a segment: its caption, its figure, whether it is money, and its tooltip."""
+    return {
+        "label": {
+            "text": model.label_text,
+            "style_sheet": LABEL_STYLE,
+            "property": LABEL_PROPERTY,
+        },
+        "value": {
+            "text": model.value_text,
+            "style_sheet": (
+                f"{model.value_skin} {header.VALUE_FONT}"
+                if model.value_skin
+                else VALUE_STYLE
+            ),
+            "property": VALUE_PROPERTY,
+            "default_text": DEFAULT_VALUE,
+        },
+        "money": bool(money),
+        "tooltip": model.tooltip,
+        "privacy": {"field_id": model.field_id, "raw_value": model.raw_value},
+    }
 
-    Builds one card from ``label`` and ``value``, attaches a dot when the
-    request names a ``field_id``, turns clicking on when it asks, and
-    repaints the dot when it asks.
+
+def segment_view(segment: dict) -> dict:
+    """One segment of the grey panel: its key, its ``line_view`` list, its one dot and its press."""
+    lines = list(segment.get("lines") or [])
+    money = list(segment.get("money") or [True] * len(lines))
+    return {
+        "key": str(segment.get("key", "")),
+        "lines": [line_view(line, held) for line, held in zip(lines, money)],
+        "dot": segment.get("dot"),
+        "clickable": bool(segment.get("clickable", False)),
+        "tooltip": built_text(segment.get("tooltip"), "tooltip"),
+    }
+
+
+def build_segments_view_model(segments: Any) -> dict:
+    """The grey panel as one serialisable dict: its frame, ``panel_grid`` and one ``segment_view`` per segment.
+
+    ``css_colours`` writes each figure skin's Qt alpha byte as the share a browser reads.
+    """
+    from ..color_alpha import css_colours
+
+    return {
+        "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
+        "grid": header.panel_grid(),
+        "separator": header.SEPARATOR,
+        "segments": css_colours([segment_view(one) for one in segments]),
+        "method": METHOD,
+    }
+
+
+def line_model(asked: Any) -> StatCardModel:
+    """One line from a request's ``label``, ``value``, ``field_id``, ``tooltip`` and ``VALUE_SKIN_PARAM``."""
+    held = asked if isinstance(asked, dict) else {}
+    line = StatCardModel(held.get("label"), held.get("value", DEFAULT_VALUE))
+    if held.get("field_id") is not None:
+        line.attach_privacy_dot(held["field_id"])
+    line.tooltip = built_text(held.get("tooltip"), "tooltip")
+    line.set_value_skin(held.get(VALUE_SKIN_PARAM))
+    return line
+
+
+def segment_model(asked: Any) -> dict:
+    """One segment from a request's ``key``, ``lines`` and ``clickable``: the dot is its first line's."""
+    held = asked if isinstance(asked, dict) else {}
+    asked_lines = [
+        one if isinstance(one, dict) else {} for one in held.get("lines") or []
+    ]
+    lines = [line_model(one) for one in asked_lines]
+    field_ids = [line.field_id for line in lines if line.field_id is not None]
+    return {
+        "key": held.get("key", ""),
+        "lines": lines,
+        "money": [bool(one.get("money", True)) for one in asked_lines],
+        "dot": privacy_dot(field_ids[0]) if field_ids else None,
+        "clickable": bool(held.get("clickable", False)),
+        "tooltip": held.get("tooltip"),
+    }
+
+
+def view_model(params: dict) -> dict:
+    """Bridge handler for ``dashboard_stat_card.state``: a ``SEGMENTS_PARAM`` request
+    answers ``build_segments_view_model``, and any other builds one card.
+
+    The card takes ``label`` and ``value``, a dot for a named ``field_id``, and
+    clicking or a dot repaint when the request asks.
     """
     asked = params or {}
+    segments = asked.get(SEGMENTS_PARAM)
+    if isinstance(segments, list):
+        return build_segments_view_model([segment_model(one) for one in segments])
     card = StatCardModel(asked.get("label"), asked.get("value", DEFAULT_VALUE))
     field_id = asked.get("field_id")
     if field_id is not None:

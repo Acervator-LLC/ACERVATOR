@@ -22,7 +22,9 @@
   var LAST_REFRESH_TS = "last_refresh_ts";
   var LAYOUT_MARGINS = "layout_margins";
   var LAYOUT_SPACING = "layout_spacing";
+  var LINE_HEIGHT = "line_height";
   var LIVE_WORKERS = "live_workers";
+  var MAX_LINES = "max_lines";
   var MAX_FETCH_WORKERS = "max_fetch_workers";
   var NO_FEEDS_TEXT = "no_feeds_text";
   var OPENED = "opened";
@@ -81,9 +83,11 @@
     LAST_REFRESH_TS,
     LAYOUT_MARGINS,
     LAYOUT_SPACING,
+    LINE_HEIGHT,
     "link_href",
     "link_tags",
     LIVE_WORKERS,
+    MAX_LINES,
     "logger_name",
     "malformed_feed_log",
     "max_feed_bytes",
@@ -213,15 +217,21 @@
   var FLEX = "flex";
   var CENTER = "center";
   var HIDDEN = "hidden";
-  var NOWRAP = "nowrap";
+  var NORMAL = "normal";
+  var ANYWHERE = "anywhere";
+  var CLAMPED_BOX = "-webkit-box";
+  var VERTICAL = "vertical";
+  var EM = "em";
 
   var DIV_TAG = "div";
+  var SPAN_TAG = "span";
 
   var TICKER_CLASS = "acervator-news-ticker";
   var LINE_CLASS = "acervator-news-ticker-line";
 
   var TICKER_PART = "ticker";
   var HEADLINE_PART = "headline";
+  var HEADLINE_LINES_PART = "headline-lines";
   var TICKER_SLOT = "news-ticker";
 
   var PART_ATTR = "data-part";
@@ -555,9 +565,13 @@
   }
 
   // React writes every word as text, so markup in a feed title stays words.
+  // The field is max_lines lines tall; the words wrap at a word and the last
+  // line that fits ends in an ellipsis, so no letter is cut at the edge.
   function Headline(props) {
     var model = props.model;
     var story = currentHeadline(model);
+    var lines = Number(model[MAX_LINES]);
+    var spacing = Number(model[LINE_HEIGHT]);
     var lineProps = {
       className: LINE_CLASS,
       style: styleOf(model[LABEL_STYLE]),
@@ -567,7 +581,10 @@
       onMouseLeave: release
     };
     lineProps.style.flexGrow = text(model[LABEL_STRETCH]);
-    lineProps.style.whiteSpace = NOWRAP;
+    lineProps.style.display = FLEX;
+    lineProps.style.alignItems = CENTER;
+    lineProps.style.lineHeight = String(spacing);
+    lineProps.style.height = String(lines * spacing) + EM;
     lineProps.style.overflow = HIDDEN;
     lineProps.style.cursor = cursorOf(model);
     lineProps.style.userSelect = selectionOf(model);
@@ -576,7 +593,22 @@
     lineProps[URL_ATTR] = text(story[URL]);
     lineProps[SOURCE_ATTR] = text(objectField(story, SOURCE)[SLUG]);
     lineProps[PUBLISHED_ATTR] = text(story[PUBLISHED_TS]);
-    return element(DIV_TAG, lineProps, text(model[LABEL_TEXT]));
+    var wordsProps = {
+      style: {
+        display: CLAMPED_BOX,
+        WebkitBoxOrient: VERTICAL,
+        WebkitLineClamp: String(lines),
+        overflow: HIDDEN,
+        whiteSpace: NORMAL,
+        overflowWrap: ANYWHERE
+      }
+    };
+    wordsProps[PART_ATTR] = HEADLINE_LINES_PART;
+    return element(
+      DIV_TAG,
+      lineProps,
+      element(SPAN_TAG, wordsProps, text(model[LABEL_TEXT]))
+    );
   }
 
   // The strip follows Qt's two waits only where a bridge can answer them.

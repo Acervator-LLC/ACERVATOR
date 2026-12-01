@@ -485,8 +485,8 @@ module.
 ```python
 _ALWAYS_ON_PINS: dict[str, str] = {
     "charts.indicators.drawn": (
-        "the same `fetch_chart_data` pass calls `set_candles` on every fetch "
-        "that returns candles"
+        "the same `fetch_chart_data` pass calls `set_candles` on every fetch that "
+        "returns candles for the chart on screen"
     ),
 ```
 
@@ -536,8 +536,8 @@ from src.core.signal_contract import (
 Thirty-six names entered: 7 `charts.*`, 15 `inspector.*`, 14 `sim.*`. One of
 them, `charts.indicators.drawn`, is always-on: the 2000 ms dashboard timer
 schedules `fetch_chart_data`, and that pass calls `set_candles` on every fetch
-that returns candles. The other thirty-five need a press, a pointer, a call, or
-a run the operator starts.
+that returns candles for the chart on screen. The other thirty-five need a press, a
+pointer, a call, or a run the operator starts.
 
 Twenty-seven entries left, each with no call site under `src/`: every
 `fleet.03.*` entry (8), every `sim.06.*` entry (14), `ta.07.001` and `ta.07.002`,
@@ -1013,6 +1013,14 @@ run stamped it.
 
 ```python
 heartbeat_timer.start(2000)
+```
+
+The timer runs on the window's thread, so anything that holds that thread also holds the line. A start, a restart and the start at launch call no venue there. Nor do Settings' Test, Add and browser sign-in, the new-bot wizard's market list or the pre-flight check, which each ask through `VenueWait` on a thread of its own. The connect and the account read run on the venue's worker, and the start goes on in the window when the answer lands. A slow venue therefore leaves the two-second beat in place.
+
+`src/gui/main_window.py` — the venue work a start hands to the app's loop
+
+```python
+future = self._schedule_async(self._run_venue_start(bot, command, sound))
 ```
 
 The directory is `~/.acervator_logs/`, the same root that holds the crash log,

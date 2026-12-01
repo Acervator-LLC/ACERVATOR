@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, SettledFill
-from ...exchange.base import OrderSide, Trade
+from ...core.trade_historian import cycle_spans
+from ...exchange.base import OrderSide, Trade, order_turn, read_turn
 from ...exchange.idempotency import get_idempotency_layer
 from ..bot_container import FILL_DUST_UNITS
 from .sizing import (
@@ -44,7 +45,8 @@ class YtdTally:
     """
 
     seen_ids: set
-    order_keys: set
+    # Each counted order key to its first fill's unix seconds.
+    order_keys: dict
     usd: list
     order_units: dict
     quote_to_usd: float
@@ -67,6 +69,8 @@ class ReconciliationEngineMixin:
 
     # Supplied by ScrummingBot at runtime; annotations only, no attribute
     # is created.
+    _audit_next_tick: Callable[..., None]
+    market_read: Callable[..., Any]
     _book_manual_purchase: Callable[..., Any]
     _book_manual_sale: Callable[..., Any]
     _book_self_destruct: Callable[..., Any]
@@ -78,6 +82,7 @@ class ReconciliationEngineMixin:
     _get_ticker: Callable[..., Any]
     _main_lots: list[dict]
     _order_asked_units: Callable[..., float]
+    _order_first_fill_s: dict
     _quote_to_usd: float
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_fee: Callable[..., None]
@@ -110,11 +115,20 @@ class ReconciliationEngineMixin:
     # Pieces booked since the walk last read the fill history, each a Trade.
     _fills_since_walk: tuple = ()
 
+    # The (unix seconds, side, order key) of each fill ``_cycle_spans`` counts: the walk's once one lands, else each piece since launch.
+    _cycle_fills: tuple = ()
+
+    # ``trade_historian.cycle_spans`` of ``_cycle_fills``, counted again at each walk and each booked piece.
+    _cycle_spans: tuple = ()
+
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
 
     # The walk's open orders on config.symbol, order id to "buy" or "sell".
     _open_order_sides: Optional[dict] = None
+
+    # Unix seconds of the last position read whose fill page and YTD walk both answered.
+    _fill_walk_ts: float = 0.0
 
     EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC = 300.0
 
@@ -185,6 +199,10 @@ class ReconciliationEngineMixin:
         Returns True when a fetch updated ``stats``; returns False when
         ``EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC`` throttles the call without
         ``force``, and when ``self.exchange`` cannot serve ``get_my_trades``.
+
+        ``fetch_fill_history`` and ``sync_ytd_trade_count`` run once each
+        ``FILL_WALK_REFRESH_SEC`` or on ``force``; between them the fill-derived
+        fields stand as ``_join_walk_readings`` wrote them at each fill.
         """
         import time as _t
 
@@ -201,10 +219,15 @@ class ReconciliationEngineMixin:
         try:
             from ...exchange.position_health import compute_position_health
 
-            _trades = await self.fetch_fill_history()
-            if _trades is None:
-                return False
-            self._fills_since_walk = ()
+            _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
+            if _walks:
+                _trades = await self.fetch_fill_history()
+                if _trades is None:
+                    return False
+                self._fills_since_walk = ()
+            else:
+                _held = getattr(self._fill_history, "trades", None) or []
+                _trades = [*_held, *self._fills_since_walk]
             _complete = bool(getattr(self._fill_history, "complete", False))
             self.stats.fill_history_complete = _complete
             _asset_base = self.config.symbol.split("/")[0]
@@ -251,14 +274,16 @@ class ReconciliationEngineMixin:
                 self.stats.unrealised_pnl = float(_venue.unrealized_pnl_usd)
                 self._basis_from_history = False
                 self._log_basis_check(_venue.cost_basis_usd, _ph)
-            try:
-                await self.sync_ytd_trade_count()
-            except Exception as _ytd_exc:
-                logger.debug(
-                    "Bot %s YTD sync inside health-refresh raised: %s",
-                    self.bot_id,
-                    _ytd_exc,
-                )
+            if _walks:
+                try:
+                    if await self.sync_ytd_trade_count() is not None:
+                        self._fill_walk_ts = _now
+                except Exception as _ytd_exc:
+                    logger.debug(
+                        "Bot %s YTD sync inside health-refresh raised: %s",
+                        self.bot_id,
+                        _ytd_exc,
+                    )
             self.stats.exchange_data_fresh_ts = _now
 
             try:
@@ -327,6 +352,9 @@ class ReconciliationEngineMixin:
 
     YTD_SETTLE_LAG_SEC = 7 * 24 * 3600.0
     YTD_FULL_REWALK_SEC = 3600.0
+
+    # Seconds between two fill walks of refresh_exchange_position_health.
+    FILL_WALK_REFRESH_SEC = YTD_FULL_REWALK_SEC
 
     async def _await_ytd_read_slot(self) -> float:
         """Seconds ``exchange.await_bulk_read_slot`` waited before this window's call.
@@ -425,7 +453,7 @@ class ReconciliationEngineMixin:
 
     @staticmethod
     def _ytd_fill_row(trade: Any, fill_key: Any, order_key: tuple) -> tuple:
-        """One fill as the walk accounts it: its keys and the venue's own amount, price and side.
+        """One fill as the walk accounts it: its keys and the venue's own amount, price, side and time.
 
         The venue's figures are carried unconverted, so a replayed row and a
         freshly read one reach ``_ytd_tally_fill`` in the same form and a row
@@ -437,40 +465,45 @@ class ReconciliationEngineMixin:
             getattr(trade, "amount", 0),
             getattr(trade, "price", 0),
             getattr(trade, "side", None),
+            getattr(trade, "timestamp", 0),
         )
 
     def _ytd_tally_fill(
         self,
         row: tuple,
         seen_ids: set,
-        order_keys: set,
+        order_keys: dict,
         scrum_fold_usd: list,
         quote_to_usd: float,
         order_units: Optional[dict] = None,
+        cycle_fills: Optional[list] = None,
     ) -> bool:
-        """Count one ``_ytd_fill_row`` into the walk's running figures; False when already counted.
+        """Count one ``_ytd_fill_row``, replayed or freshly read, into the walk's running figures; False when ``seen_ids`` holds its fill key.
 
-        A fill key already in ``seen_ids`` is the same fill read twice and
-        changes nothing. Otherwise the fill joins ``seen_ids``, its order key
-        joins ``order_keys``, its amount joins that key in ``order_units``, and
-        ``amount * price * quote_to_usd`` is added to
-        index 0 of ``scrum_fold_usd`` for a sale and index 1 for a buy. A
-        replayed row and a freshly read one take this one path, so the dollar
-        figures depend on the order of the fills and not on which windows were
-        read this walk.
+        The fill joins ``seen_ids``, its order key joins ``order_keys`` at the earliest finite fill time read for it (else 0.0)
+        and ``order_units`` by its amount, its time, side and order key join ``cycle_fills``, and
+        ``amount * price * quote_to_usd`` adds to index 0 of ``scrum_fold_usd`` for a sale and index 1 for a buy.
         """
-        _fill_key, _order_key, _amount, _price, _side = row
+        _fill_key, _order_key, _amount, _price, _side, _time = row
         if _fill_key in seen_ids:
             return False
         seen_ids.add(_fill_key)
-        order_keys.add(_order_key)
+        try:
+            _at = float(_time or 0.0)
+        except (TypeError, ValueError):
+            _at = 0.0
+        if not math.isfinite(_at):
+            _at = 0.0
+        order_keys[_order_key] = min(order_keys.get(_order_key, _at), _at)
+        _side_str = str(getattr(_side, "value", _side) or "").lower()
+        if cycle_fills is not None:
+            cycle_fills.append((_at, _side_str, _order_key))
         try:
             _usd = float(_amount or 0) * float(_price or 0) * quote_to_usd
             if order_units is not None:
                 order_units[_order_key] = order_units.get(_order_key, 0.0) + float(
                     _amount or 0
                 )
-            _side_str = str(getattr(_side, "value", _side) or "").lower()
             if "sell" in _side_str:
                 scrum_fold_usd[0] += _usd
             elif "buy" in _side_str:
@@ -616,11 +649,12 @@ class ReconciliationEngineMixin:
         _replayed, _cursor = self._ytd_resume_point(_now)
         _read_from = _cursor
         _seen_ids: set = set()
-        _order_keys: set = set()
+        _order_keys: dict = {}
         _every_window_whole = True
         _requests = 0
         _scrum_fold_usd = [0.0, 0.0]
         _order_units: dict = {}
+        _cycle_fills: list = []
         _qrate = float(getattr(self, "_quote_to_usd", 1.0) or 1.0)
         for _segment in _replayed:
             for _row in _segment["rows"]:
@@ -631,6 +665,7 @@ class ReconciliationEngineMixin:
                     _scrum_fold_usd,
                     _qrate,
                     _order_units,
+                    _cycle_fills,
                 )
         _read: list = []
         try:
@@ -653,6 +688,7 @@ class ReconciliationEngineMixin:
                         _scrum_fold_usd,
                         _qrate,
                         _order_units,
+                        _cycle_fills,
                     ):
                         _new += 1
                 logger.debug(
@@ -730,6 +766,8 @@ class ReconciliationEngineMixin:
             self.stats.ytd_scrummed_usd = YTD_USD_NO_READING
             self.stats.ytd_folded_usd = YTD_USD_NO_READING
             self._ytd_tally = None
+            self._order_first_fill_s = {}
+            self._count_cycle_fills(())
             return None
         self.stats.exchange_trade_count = _order_count
         self.stats.exchange_fill_count = _fill_count
@@ -743,6 +781,7 @@ class ReconciliationEngineMixin:
             order_units=_order_units,
             quote_to_usd=_qrate,
         )
+        self._count_cycle_fills(_cycle_fills)
         self._ytd_settled_segments = self._ytd_settled_cache(
             _replayed, _read, _settle_horizon
         )
@@ -767,8 +806,12 @@ class ReconciliationEngineMixin:
 
         Sets ``_current_holdings``, ``stats.current_price`` and
         ``stats.position_value``, calls ``_bootstrap_adopt_from_exchange``,
-        and logs every exception without raising.
+        and logs every exception without raising. ``HeldOrderUnread`` leaves
+        ``_current_holdings`` and the lots as they were.
         """
+        from ..bot_container import HeldOrderUnread
+
+        _unread = ""
         if (
             self.exchange is None
             or not hasattr(self.exchange, "get_balance")
@@ -783,6 +826,17 @@ class ReconciliationEngineMixin:
             return
         try:
             await self._reconcile_resting_orders()
+        except HeldOrderUnread as _held_unread:
+            _unread = str(_held_unread)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"BOOTSTRAP HOLDINGS KEPT: {_unread}, so a fill it holds may not be "
+                    f"booked yet. Holdings and lots stay as saved, and the next "
+                    f"holdings audit compares them with the venue."
+                ),
+            )
         except Exception as _rest_exc:
             logger.warning(
                 "Bot %s held-order reconcile before the bootstrap raised: %s",
@@ -810,17 +864,19 @@ class ReconciliationEngineMixin:
                 float(lot.get("units", 0) or 0) for lot in self._main_lots
             )
             self._record_audited_venue_units(_units)
-            if _units >= 0:
+            if _units >= 0 and not _unread:
                 self._current_holdings = (
                     min(max(0.0, _units), _tracked_units_bootstrap)
                     if _tracked_units_bootstrap > 0
                     else 0.0
                 )
                 self._bootstrap_adopt_from_exchange(
-                    max(0.0, _units), _tracked_units_bootstrap, _price, target_asset
+                    max(0.0, _units),
+                    _tracked_units_bootstrap,
+                    _price,
+                    target_asset,
+                    self.market_read(_ticker).wait(),
                 )
-            if _price > 0:
-                self.stats.current_price = _price
             if _price > 0 and self._current_holdings > 0:
                 self.stats.position_value = priced_usd(
                     self._current_holdings, _price, float(self._quote_to_usd or 1.0)
@@ -1040,18 +1096,36 @@ class ReconciliationEngineMixin:
         return min(_units, _claimable), None
 
     def _bootstrap_adopt_from_exchange(
-        self, exchange_units: float, book_units: float, price: float, asset: str
+        self,
+        exchange_units: float,
+        book_units: float,
+        price: float,
+        asset: str,
+        wait: str = "",
     ) -> float | None:
         """Raise a restored book to the wallet at startup, once.
 
         Calls ``_claimable_exchange_units`` and ``_book_reconciliation_lot``,
         the pair ``_reconcile_holdings`` also uses, and returns the units
-        added or ``None``.
+        added or ``None``. A ``wait`` books nothing at ``price`` and asks the next
+        tick's audit instead.
         """
         if book_units <= 0:
             return None
         _claimable, _sib = self._claimable_exchange_units(exchange_units)
         _adopt = min(exchange_units, _claimable)
+        if wait and _adopt - book_units > 1e-9:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"DRIFT UP (bootstrap): {_adopt - book_units:.8f} {asset} on "
+                    f"exchange is this bot's. ADOPTION DEFERRED — {wait}, and no lot "
+                    f"is booked at it. Retrying at the next tick's audit."
+                ),
+            )
+            self._audit_next_tick()
+            return None
         _gain = self._book_reconciliation_lot(_adopt, book_units, price)
         if _gain is None:
             return None
@@ -1083,6 +1157,28 @@ class ReconciliationEngineMixin:
             _foreign,
         )
         return _gain
+
+    async def _lot_price(self) -> tuple[float, str]:
+        """The price a lot is booked at, read again where the stored one is past the age
+        limit, and 0.0 with why where neither is inside it."""
+        wait = self.market_read().wait()
+        if wait:
+            try:
+                await self._get_ticker(self.config.symbol)
+            except Exception as exc:
+                return 0.0, (
+                    f"{wait}, and a fresh one could not be read "
+                    f"({type(exc).__name__}: {exc})"
+                )
+            wait = self.market_read().wait()
+        if wait:
+            return 0.0, wait
+        price = float(getattr(self.stats, "current_price", 0.0) or 0.0)
+        return price, f"stats.current_price reads {price:.8f}"
+
+    def _book_moved(self, lot_each: list[float]) -> bool:
+        """True where ``_main_lots`` no longer holds the units ``lot_each`` listed."""
+        return self._reconcilable_lot_book()[0] != lot_each
 
     def _book_reconciliation_lot(
         self, adopt_units: float, book_units: float, price: float
@@ -1123,24 +1219,9 @@ class ReconciliationEngineMixin:
         )
         return _gain
 
+    @read_turn
     async def refresh_priced_figures_after_fill(self, reason: str = "fill") -> bool:
-        """Re-read the venue once so the row's two priced figures rest on the fill.
-
-        ``_execute_sell`` awaits this at every settled fill. Current Position
-        Value prices ``_current_holdings``, which the fill site already moved,
-        and Target Delta prices ``_audited_venue_units``, which it did not, so
-        one reading is what the pair needs. ``_venue_claimable_units`` is the
-        read: it fetches the balance once and hands the figure to
-        ``_record_audited_venue_units``. The lot book is left to the periodic
-        ``_reconcile_holdings``, because the callers of ``_execute_sell`` take
-        the filled units off ``_main_lots`` only after it returns.
-
-        A venue that cannot be read leaves ``_audited_venue_units`` exactly as
-        it was and records why on ``_venue_units_refusal``, which the bot
-        tables draw as a mark beside the held reading. Returns True once the
-        reading landed. Never raises, so a refused read cannot reach the order
-        or the trade that fired it.
-        """
+        """Read ``_venue_claimable_units`` once after a sale's booking; True once it landed, else ``_venue_units_refusal`` names why."""
         try:
             _units, _why = await self._venue_claimable_units()
         except Exception as exc:
@@ -1202,27 +1283,66 @@ class ReconciliationEngineMixin:
             return
         self._join_ytd_tally(fill, order_id, filled)
         self._join_fill_history(fill, order_id, filled)
-        self._join_open_orders(fill, order_id, rests)
+        self._join_open_order(order_id, fill.side.lower(), fill.symbol, rests)
+
+    def _order_first_fills(self) -> dict:
+        """``_ytd_tally.order_keys`` once a whole walk has landed, else ``_order_first_fill_s``."""
+        tally = self._ytd_tally
+        return self._order_first_fill_s if tally is None else tally.order_keys
+
+    def cycle_spans(self) -> tuple:
+        """``_cycle_spans``: each cycle's completing ``timestamp_ms`` and the milliseconds from its first order to that one."""
+        return self._cycle_spans
+
+    def realised_since(self, start_s: float) -> Optional[float]:
+        """Realised profit of the sells at or after ``start_s``, matched first in first out over ``_fill_history``.
+
+        None while ``FillHistory.complete`` reads False, and for a figure ``math.isfinite`` refuses.
+        """
+        from ...exchange.position_health import compute_position_health
+
+        history = self._fill_history
+        if history is None or not history.complete:
+            return None
+        held = [*history.trades, *self._fills_since_walk]
+        asset = self.config.symbol.split("/")[0]
+        earlier = [one for one in held if float(one.timestamp or 0.0) < start_s]
+        whole = compute_position_health(held, asset).realized_pnl_usd
+        before = compute_position_health(earlier, asset).realized_pnl_usd
+        gained = float(whole) - float(before)
+        return gained if math.isfinite(gained) else None
+
+    def _count_cycle_fills(self, fills: Any) -> None:
+        """Hold ``fills`` as ``_cycle_fills`` and count them into ``_cycle_spans`` through ``trade_historian.cycle_spans``."""
+        self._cycle_fills = tuple(fills)
+        self._cycle_spans = cycle_spans(list(self._cycle_fills))
 
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
-        """Tally the part of ``fill`` ``_ytd_tally`` lacks, and write that tally's trade
-        count and YTD dollars.
+        """Tally the part of ``fill`` ``_ytd_tally`` lacks, write that tally's trade
+        count and YTD dollars, and count ``_cycle_fills`` with the piece again.
         """
         tally = self._ytd_tally
         if tally is None:
+            key = ("order", order_id) if order_id else ("piece", len(self._cycle_fills))
+            self._count_cycle_fills(
+                (*self._cycle_fills, (time.time(), str(fill.side).lower(), key))
+            )
             return
         fill_key = ("piece", len(tally.seen_ids))
         order_key = ("order", order_id) if order_id else fill_key
         units = unread_units(fill.amount, filled, tally.order_units.get(order_key, 0.0))
         if units > FILL_DUST_UNITS:
+            joined: list = []
             self._ytd_tally_fill(
-                (fill_key, order_key, units, fill.price, fill.side),
+                (fill_key, order_key, units, fill.price, fill.side, time.time()),
                 tally.seen_ids,
                 tally.order_keys,
                 tally.usd,
                 tally.quote_to_usd,
                 tally.order_units,
+                joined,
             )
+            self._count_cycle_fills((*self._cycle_fills, *joined))
         self.stats.exchange_trade_count = len(tally.order_keys)
         self.stats.total_trades = len(tally.order_keys)
         self.stats.ytd_scrummed_usd, self.stats.ytd_folded_usd = tally.usd
@@ -1273,15 +1393,22 @@ class ReconciliationEngineMixin:
             self.stats.avg_entry_exchange = float(health.avg_entry)
             self.stats.cost_basis_total_exchange = float(health.cost_basis_total_usd)
 
-    def _join_open_orders(self, fill: SettledFill, order_id: str, rests: bool) -> None:
-        """Move ``stats.active_buy_orders`` or ``active_sell_orders`` by one where ``fill``
-        opens or closes an order.
+    def _join_open_order(
+        self, order_id: str, side: str, symbol: str, rests: bool
+    ) -> None:
+        """Move ``stats.active_buy_orders`` or ``active_sell_orders`` by one where ``order_id``
+        enters or leaves ``_open_order_sides``.
         """
         sides = self._open_order_sides
-        if sides is None or not order_id or (order_id in sides) == rests:
+        if (
+            sides is None
+            or not order_id
+            or symbol != self.config.symbol
+            or (order_id in sides) == rests
+        ):
             return
         if rests:
-            side = sides[order_id] = fill.side.lower()
+            sides[order_id] = side
             step = 1
         else:
             side = sides.pop(order_id)
@@ -1406,6 +1533,7 @@ class ReconciliationEngineMixin:
             self._warn_order(send.unmatched_line(sent, why))
         return False
 
+    @order_turn
     async def _lost_order_read(
         self, send: Any, side: str, units: float
     ) -> tuple[Optional[tuple[Any, float, float, float]], str]:
@@ -1512,16 +1640,18 @@ class ReconciliationEngineMixin:
         lot_each: list[float],
         scalar_units: float,
         reason: str,
+        lot_price: tuple[float, str],
     ) -> None:
         """Set ``_current_holdings`` and the ``_main_lots`` total to ``exchange_units``.
 
         A lot book above it scales every lot by the ratio; one below it books
         the gap through ``_book_reconciliation_lot`` under the
-        ``_claimable_exchange_units`` ceiling at ``stats.current_price``.
+        ``_claimable_exchange_units`` ceiling at what ``_lot_price`` answered.
         """
         _asset = self.config.target_asset
         _lots_before = sum(lot_each)
         _short_why = ""
+        _basis, _no_basis = lot_price
         if _lots_before > exchange_units:
             _ratio = exchange_units / _lots_before
             for _lot, _units in zip(self._main_lots, lot_each, strict=True):
@@ -1530,19 +1660,13 @@ class ReconciliationEngineMixin:
         elif exchange_units - _lots_before > 1e-9:
             _claimable, _sib_units = self._claimable_exchange_units(exchange_units)
             _adopt = min(exchange_units, _claimable)
-            _basis = float(
-                getattr(getattr(self, "stats", None), "current_price", 0.0) or 0.0
-            )
             _written = (
                 self._book_reconciliation_lot(_adopt, _lots_before, _basis)
                 if _adopt - _lots_before > 1e-9
                 else None
             )
             if _adopt - _lots_before > 1e-9 and _written is None:
-                _short_why = (
-                    f"no usable price to book it at (stats.current_price "
-                    f"{_basis:.8f})"
-                )
+                _short_why = f"no usable price to book it at ({_no_basis})"
             elif exchange_units - _adopt > 1e-9:
                 _short_why = (
                     f"sibling bots hold {_sib_units:.8f} {_asset} on this exchange"
@@ -1574,20 +1698,31 @@ class ReconciliationEngineMixin:
             f"; lot book short: {_short_why}" if _short_why else "",
         )
 
+    @read_turn
     async def _reconcile_holdings(self, reason: str = "periodic") -> bool:
         """Compare ``_current_holdings`` and the ``_main_lots`` total against the
         venue, and on drift down ``_adopt_drift_down`` sets both to the venue.
 
         ``reason`` tags every log line with ``periodic`` or ``post_failure``,
         and the return is True once the comparison completes, False when a send of
-        this bot is in flight, when the balance fetch raises, when ``Balance.absent``
+        this bot is in flight, when ``HeldOrderUnread`` leaves a held order unbooked,
+        when the balance fetch raises, when ``Balance.absent``
         marks the currency missing from the response, or when
         ``_reconcilable_lot_book`` or ``_reconcilable_units`` refuses an input.
         """
+        from ..bot_container import HeldOrderUnread
+
         if get_idempotency_layer().sending(self.bot_id, self.config.symbol):
             return False
         try:
             await self._reconcile_resting_orders()
+        except HeldOrderUnread as _unread:
+            self._emit_reconcile_refused(
+                reason,
+                f"{_unread}, so a fill it holds may not be booked yet and the venue "
+                f"balance is not compared",
+            )
+            return False
         except Exception as _rest_exc:
             logger.warning(
                 "Bot %s held-order reconcile before the %s audit raised: %s",
@@ -1715,7 +1850,14 @@ class ReconciliationEngineMixin:
                 SIDE_SELL, internal_units - exchange_units, exchange_units
             ):
                 return True
-            self._adopt_drift_down(exchange_units, _lot_each, _scalar_units, reason)
+            _lot_px = (0.0, "")
+            if exchange_units - _lot_units > 1e-9:
+                _lot_px = await self._lot_price()
+                if self._book_moved(_lot_each):
+                    return False
+            self._adopt_drift_down(
+                exchange_units, _lot_each, _scalar_units, reason, _lot_px
+            )
             self._note_audit_adoption(_lot_units)
         else:
 
@@ -1726,13 +1868,13 @@ class ReconciliationEngineMixin:
                 # Measured from _lot_units; internal_units is
                 # max(scalar, book) and would write a short lot.
                 _gain = _adopt - _lot_units
-                _basis = float(
-                    getattr(getattr(self, "stats", None), "current_price", 0.0) or 0.0
-                )
-                if _gain > 1e-9 and await self._settle_lost_order(
-                    SIDE_BUY, _gain, exchange_units
-                ):
-                    return True
+                _basis, _no_basis = 0.0, ""
+                if _gain > 1e-9:
+                    if await self._settle_lost_order(SIDE_BUY, _gain, exchange_units):
+                        return True
+                    _basis, _no_basis = await self._lot_price()
+                    if self._book_moved(_lot_each):
+                        return False
 
                 # _book_reconciliation_lot returns the units it wrote;
                 # both branches below read that, not _basis.
@@ -1789,19 +1931,17 @@ class ReconciliationEngineMixin:
                             f"this bot's, but there is no usable price "
                             f"to book it at (internal={internal_units:.8f} "
                             f"exchange={exchange_units:.8f}). ADOPTION "
-                            f"DEFERRED — stats.current_price reads "
-                            f"{_basis:.8f}, and a lot booked without a "
+                            f"DEFERRED — {_no_basis}, and a lot booked without a "
                             f"real basis claims unlimited profit against "
                             f"every price. Retrying next cycle."
                         ),
                     )
                     logger.warning(
-                        "Bot %s drift UP (%s): adoption of %.8f deferred "
-                        "— stats.current_price is %.8f",
+                        "Bot %s drift UP (%s): adoption of %.8f deferred — %s",
                         self.bot_id,
                         reason,
                         _gain,
-                        _basis,
+                        _no_basis,
                     )
                 else:
                     # The whole surplus is attributed to other bots,

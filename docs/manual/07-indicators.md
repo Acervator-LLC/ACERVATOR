@@ -13,9 +13,14 @@ the coordinator sets for itself.
 `src/gui/indicator_panel.py` — the header, after the removal
 
 ```python
-header.addStretch()
-header.addWidget(QLabel("Bot:"))
-self._bot_selector = QComboBox()
+self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
+selector_part: QHBoxLayout = self._header.part("selector")
+self._bot_selector = WrappedComboBox(
+    ivp.SELECTOR_ACCESSIBLE_NAME,
+    ivp.HEADER_TEXT_FONT_PX,
+    self,
+    text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
+)
 ```
 
 The bot selector and its privacy dot close the header on the right. The pair
@@ -332,15 +337,30 @@ Bot - Drop down menu for selecting which bot’s TA signals are displayed.
 
 The list refills every tick and carries one entry per running bot, opening on a
 placeholder until one is chosen. Choosing a bot is what makes the twelve
-columns below read anything at all.
+columns below read anything at all. Each entry is the bot's pair alone, and a
+pair's later bots read the pair with #2, #3 and on, in the order the list holds
+them. Each entry sits centred in its field, in the closed selector and in the
+open list.
 
 `src/gui/indicator_panel.py` — the selector
 
 ```python
-self._bot_selector = QComboBox()
-self._bot_selector.setMinimumWidth(180)
-self._bot_selector.addItem("(select a bot)", "")
+self._bot_selector = WrappedComboBox(
+    ivp.SELECTOR_ACCESSIBLE_NAME,
+    ivp.HEADER_TEXT_FONT_PX,
+    self,
+    text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
+)
+self._bot_selector.addItem(ivp.SELECTOR_PLACEHOLDER_TEXT, "")
 self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)
+```
+
+`src/gui/main_tabs/indicator_panel_surface.py` — each entry's words
+
+```python
+symbol = str(status.get("symbol") or DEFAULT_SYMBOL_TEXT)
+rank = ranks.get(symbol, 0) + 1
+label = symbol if rank == 1 else SELECTOR_REPEAT_FORMAT.format(symbol=symbol, rank=rank)
 ```
 
 TF - Timeframe for the selected bot.
@@ -875,6 +895,14 @@ if vip_at_ceiling:
     confidence = max(0.0, min(confidence, 0.45))
 ```
 
+**The sentence above that says nothing reads the saturated downward line is
+overtaken.** It is not edited and not removed.
+
+Now: the vote and the two published lines do not change. Inside the BB
+Tolerance zone, the zone timing reads the line of the move at its ceiling as
+the turn: the downward line at the lower band, the upward line at the upper
+band (`src/trading/indicators/vortex.py, in reversal_reading`).
+
 ### MACD
 
 Published formula, for reference:
@@ -933,6 +961,11 @@ The confidence divides the histogram by a share of the last close, so the
 same crossover scores the same on a four-figure asset and on one worth a few
 millionths of a dollar.
 
+Now: the vote publishes the bar before the last beside the last. Inside the BB
+Tolerance zone, the zone timing reads a histogram that turns back toward zero
+as the turn: rising below zero at the lower band, falling above zero at the
+upper band (`src/trading/indicators/macd.py, in reversal_reading`).
+
 ### Stochastic RSI
 
 Published formula, for reference:
@@ -976,6 +1009,11 @@ can tell a real zero from a market that stood still.
 ```python
 return start, ratios, flat
 ```
+
+Now: inside the BB Tolerance zone, the zone timing reads %K saturated at that
+band as the turn, whatever the crossover says: under 15 at the lower band,
+over 85 at the upper band. The vote reads the same two lines when no crossover
+decides it (`src/trading/indicators/stochastic_rsi.py, in reversal_reading`).
 
 ### Ichimoku Cloud
 
@@ -1186,6 +1224,11 @@ scrum back rather than letting it fire into a move that is still running.
 if ctx.adx < self.adx_threshold:
     return GateResult(passed=True)
 ```
+
+Now: the vote publishes whether ADX fell on the last bar. Inside the BB
+Tolerance zone, the zone timing reads a falling ADX with the DI of the move on
+top as the turn: -DI at the lower band, +DI at the upper band
+(`src/trading/indicators/adx.py, in reversal_reading`).
 
 Issue #414 owned the abstain threshold, the correction landed, and the issue is
 closed.
@@ -2327,6 +2370,19 @@ on a window where the ramp state moved. Nothing changed at four figures.
         rows where the ramp state moved       27
 ```
 
+**The ramp step quoted above is overtaken.** It is not edited and not removed.
+
+Now: the scan has no ramp step of its own. It reads the ramp the live tick
+reads. The ramp is FIRE while price sits inside BB Tolerance of the band on the
+chain's side, and SEARCH outside it. A scan holds no position, so its Target
+Delta never reaches Max Cartridge Size and its ramp never reads TRACK.
+
+`src/trading/ata_gate_scan.py, in side_zone`
+
+```python
+return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
+```
+
 The same cut sat on every other indicator in the folder. Fifty-three calls
 across thirteen files cut a reading where it was computed rather than where it
 was shown, and all fifty-three are gone. None was kept.
@@ -2449,16 +2505,29 @@ flowchart TD
     FLOOR["_skewed_confidence_floor: 0.25 relaxed by the skew"] --> EFF
     CANDLES --> BBP[detect_bb_proximity]
     BBP --> BBPOS[bb_position]
-    BBPOS --> DT{"bb_pos against _bb_detect_thresholds"}
+    BBPOS --> DT{"band_zone: within BB Tolerance on the Target Delta's side"}
+    CANDLES --> TOUCH{"touch_read: price at or past the live band on the Target Delta's side"}
     EFF --> CHAIN[build_scrumming_scrum_chain]
     DT --> CHAIN
+    TOUCH --> CHAIN
     ADXD["adx signal detail 'adx'"] --> CHAIN
     ERD["kaufman_er signal detail 'er'"] --> CHAIN
     ZD["zscore signal detail 'z'"] --> CHAIN
     CHAIN --> RES{"ChainResult.should_fire"}
-    RES -->|true| FIRE["_tick_execute_scrum, then _execute_sell"]
+    RES -->|true| FIRE["_tick_execute_scrum, then _execute_sell, one sale"]
     RES -->|false| BLOCK["ChainResult.blocked, one message per gate"]
     FIRE --> ORDER[guarded_place_order]
+```
+
+Now: the OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+
+`src/trading/candle_feed.py, in fill_empty_intervals`
+
+```python
+series.extend(
+    no_trade_candle(prior, prior.timestamp + timeframe_ms * step)
+    for step in range(first, steps)
+)
 ```
 
 ### Net, Comp and Conf
@@ -2693,6 +2762,22 @@ instead of being turned back into 75.
 _raw = getattr(self.config, "scrum_detect_pct", None)
 ```
 
+**The detect threshold passages above are overtaken.** None is edited and none
+is removed.
+
+Now: Detect Threshold is retired, and its method went with it. The band gate,
+the FIRE ramp, the first buy and the BB priority skew each read BB Tolerance,
+in percent of price, on the side the Target Delta points to. The zone's own
+line in band-position terms comes off the same reading (`src/trading/indicators/bb_proximity.py, in detect_bb_proximity`).
+
+`src/trading/indicators/bb_proximity.py, in band_zone`
+
+```python
+if band is None:
+    return (False, False)
+return (bool(delta > 0 and band.near_upper), bool(delta < 0 and band.near_lower))
+```
+
 ### The scrum chain gates
 
 `src/trading/gate_chain.py` — `build_scrumming_scrum_chain`
@@ -2713,7 +2798,8 @@ return GateChain(
         ADXTrendSuppressionGate(),
         EfficiencyRatioRegimeGate(),
         ZScoreExtremityGate(side="scrum"),
-        RipeHarvestScrumOverride(),  # runs in pass 2 regardless of list position
+        ZoneTimingGate(side="scrum"),
+        BandPaceGate(side="scrum"),
     ],
     side="scrum",
 )
@@ -2753,17 +2839,23 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | ---- | ----------- | ----- | ------------- |
 | `delta_positive` | the holdings sit above target | the target delta | none |
 | `interval` | the delta clears the scrumming interval | the delta | none |
-| `ta_bullish` | `is_bullish` | Net, Conf and the floor | `ripe_harvest_override` |
-| `trend_hold` | no sustained uptrend | more than 13 of the last 20 candles closing above their open | `ripe_harvest_override` |
-| `midline_scrum` | `bb_pos` above 0.50 and no phantom lock | `bb_position` | `ripe_harvest_override` |
-| `target_fires` | the detect and fire ramp is in FIRE | the target ramp | `ripe_harvest_override` |
-| `bb_proximity_scrum` | `bb_pos >= upper_detect` | `bb_position` | none |
+| `ta_bullish` | `is_bullish` | Net, Conf and the floor | `band_zone` |
+| `trend_hold` | no sustained uptrend | more than 13 of the last 20 candles closing above their open | `band_zone` |
+| `midline_scrum` | no phantom lock | the coordinator's locks | none |
+| `target_fires` | the ramp is in FIRE, price inside the upper zone | the target ramp | none |
+| `bb_proximity_scrum` | price inside BB Tolerance of the upper band on a surplus | `band_zone` | none |
 | `circuit_breaker_scrum` | no soft trip on the scrum side | the breaker state | none |
 | `htf_defer_scrum` | the higher timeframe is not bullish | the coordinator | none |
 | `hysteresis_scrum` | the price cleared the last pivot plus fees | the pivot | none |
-| `adx_trend_suppression` | ADX under 30.0 | the `adx` signal detail | none |
-| `efficiency_ratio_regime` | ER between 0.05 and 0.70 | the `er` signal detail | none |
-| `zscore_extremity` | Z above -2.0 | the `z` signal detail | none |
+| `adx_trend_suppression` | ADX under 30.0 | the `adx` signal detail | `band_zone` |
+| `efficiency_ratio_regime` | ER between 0.05 and 0.70 | the `er` signal detail | `band_zone` |
+| `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |
+| `zone_timing_scrum` | inside the upper zone, the vote does not read price going deeper | the vote, its line and the boost | none |
+| `band_pace_scrum` | no touch of the upper band, or the band moves within 4.58 times its normal pace | the touch and its pace | none |
+
+**The "none" under Overridden by in the `zone_timing_scrum` row above is
+overtaken at the band itself.** It is not edited and not removed. A touch of
+the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 **Functional.** Three of those gates skip the collated vote and read one
 indicator's own number: ADX, the Efficiency Ratio and the Z-Score. The bot
@@ -2805,13 +2897,14 @@ return GateChain(
         HTFDeferGate(side="fold"),
         HysteresisGate(side="fold"),
         ZScoreExtremityGate(side="fold"),
-        DeepFoldOverride(),
+        ZoneTimingGate(side="fold"),
+        BandPaceGate(side="fold"),
     ],
     side="fold",
 )
 ```
 
-**Functional.** The buy side runs nine gates against the sell side's thirteen.
+**Functional.** The buy side runs ten gates against the sell side's fourteen.
 Six of the sell-side gates have no twin here, and the buy side adds two of its
 own.
 
@@ -2821,6 +2914,10 @@ absent on the fold side   delta_positive, interval, trend_hold,
                           efficiency_ratio_regime
 present only here         tranches_queued, smart_ceiling
 ```
+
+**The count "ten gates against the sell side's fourteen" above is overtaken.**
+It is not edited and not removed. Each chain now ends with its band-pace gate,
+so the buy side runs eleven gates against the sell side's fifteen (`src/trading/gate_chain.py, in BandPaceGate`).
 
 **Design intention.** The two chains mirror each other, and two of the six
 absences carry a written reason. The interval gate says in its own source that
@@ -2848,20 +2945,31 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 
 | Gate | Passes when | Overridden by |
 | ---- | ----------- | ------------- |
-| `tranches_queued` | at least one fold tranche is waiting | none |
-| `ta_bearish` | `is_bearish` | `deep_fold_override` |
-| `midline_fold` | `bb_pos` below 0.50 | `deep_fold_override` |
+| `tranches_queued` | at least one fold tranche is waiting | `band_zone` |
+| `ta_bearish` | `is_bearish` | `band_zone` |
+| `midline_fold` | no phantom lock | none |
 | `smart_ceiling` | the position sits under the smart ceiling | none |
-| `bb_proximity_fold` | `bb_pos <= lower_detect` | none |
+| `bb_proximity_fold` | price inside BB Tolerance of the lower band on a deficit | none |
 | `circuit_breaker_fold` | no soft trip on the fold side | none |
 | `htf_defer_fold` | the higher timeframe is not bearish | none |
 | `hysteresis_fold` | the price cleared the last pivot plus fees | none |
-| `zscore_extremity` | Z below +2.0 | none |
+| `zscore_extremity` | Z below +2.0 | `band_zone` |
+| `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
+| `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
 
-### The two overrides
+Now: both zone timing gates read the vote with each indicator's early reversal
+reading counted as a vote for the turn. The reading is the zone timing's, so
+the indicator's own vote and every gate outside the zone stay as they were
+(`src/trading/vote_boost.py, in read_zone`).
 
-**Functional.** An override runs in a second pass and force-passes gates that
-already refused. Its own verdict never appears in the pass list or the block
+**The "none" under Overridden by in the `zone_timing_fold` row above is
+overtaken at the band itself.** It is not edited and not removed. A touch of
+the live lower band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
+
+### The zone release
+
+**Functional.** A release rule, and any override gate, runs in a second pass and
+force-passes gates that already refused. Its own verdict never appears in the pass list or the block
 list. Each refusal it lifts has its message rewritten to name the override, and
 the name is recorded separately, so the log tells you which gate was overridden
 and by what.
@@ -2869,21 +2977,16 @@ and by what.
 `src/trading/gate_chain.py` — `GateChain.evaluate`, the second pass
 
 ```python
-overrides_applied: list[str] = []
+for rule, names in self.releases(ctx):
+    for target_name in names:
+        replace(target_name, rule)
+
 for gate in self._override_gates:
     result = gate.evaluate(ctx)
     if not result.passed:
         continue
     for target_name in result.override_gates:
-        if target_name in blocked_index:
-            idx = blocked_index.pop(target_name)
-            _name, _msg = blocked[idx]
-            blocked[idx] = (_name, f"OVERRIDDEN_BY:{gate.name}({_msg})")
-            overrides_applied.append(
-                OVERRIDE_APPLIED_FORMAT.format(
-                    gate=target_name, override=gate.name, refusal=_msg
-                )
-            )
+        replace(target_name, gate.name)
 ```
 
 **Functional.** The record separates a refusal that stood from one an override
@@ -2902,21 +3005,35 @@ OVERRIDE_NOT_APPLIED_FORMAT = "{message} [override not applied: {overrides}]"
 
 | Override | Arms on | Force-passes |
 | -------- | ------- | ------------ |
-| `ripe_harvest_override` | positive delta, interval cleared, `bb_pos >= upper_detect` | `midline_scrum`, `target_fires`, `trend_hold`, `ta_bullish` |
-| `deep_fold_override` | negative delta, interval cleared, `bb_pos <= lower_detect` | `midline_fold`, `ta_bearish` |
+| `band_zone`, a rule of `GateChain.releases` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum `ta_bullish`, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold `tranches_queued`, `ta_bearish` and `zscore_extremity` |
+| `band_touch`, a rule of `GateChain.releases` | price at or past the live band on the Target Delta's side, while the band moves within 4.58 times its normal pace | every gate `band_zone` passes on that side, and `zone_timing_scrum` or `zone_timing_fold` |
 
-**Design intention.** At the band extreme, the band position outranks the vote.
-That comes straight from the operator's own reading of the Bollinger Bands:
-they are the boundary a trade fires at, and a position sitting on one is the
-condition he wants to trade. Neither override touches the circuit breaker, the
-hysteresis or the three indicator gates, so the safety gates keep their veto.
+**Design intention.** At the band extreme, the band position outranks the vote,
+and the vote sets only when the trade goes. The release touches neither the
+circuit breaker, the hysteresis, the phantom lock nor the higher-timeframe
+defer, so those keep their veto.
 
-`src/trading/gate_chain.py` — `RipeHarvestScrumOverride`, and what it may lift
+`src/trading/gate_chain.py` — `ZoneTimingGate.evaluate`, the wait inside the zone
 
 ```python
-name = "ripe_harvest_override"
-side = "scrum"
-overrides = ("midline_scrum", "target_fires", "trend_hold", "ta_bullish")
+in_zone = ctx.bb_upper_zone if self.side == "scrum" else ctx.bb_lower_zone
+if not (ctx.zone_deeper and in_zone):
+    return GateResult(passed=True)
+```
+
+**The words "the vote sets only when the trade goes" above are overtaken at the
+band itself.** They are not edited and not removed.
+
+Now: at the band itself the vote sets nothing, because band_touch passes the
+zone timing as well, so the first read at or past the band fires. Neither rule
+touches the circuit breaker, the hysteresis, the phantom lock nor the
+higher-timeframe defer (`src/trading/gate_chain.py, in GateChain.releases`).
+
+```python
+if in_zone:
+    rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
+if ctx.band_touch and not ctx.band_racing:
+    rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
 ```
 
 ### The trend-hold override
