@@ -27,6 +27,7 @@ from .settings_dialog_surface import (
     REACT_LIVE_ROUTE,
 )
 from .trading_tab_surface import (
+    ACTIVITY_LABEL_TEXT,
     ACTIVITY_PAUSED_PARAM,
     ADD_EXCHANGE_PARAM,
     API_PAUSED_PARAM,
@@ -38,8 +39,12 @@ from .trading_tab_surface import (
     LIVE_TOP_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
     PLACEHOLDER_TAB_TOOLTIP,
+    WATCHDOG_STAT_FAILURE_FORMAT,
+    critical_text,
     placeholder_hint_text,
     placeholder_title_text,
+    render_error_text,
+    silence_text,
 )
 from .class_filter_tab import NOTE_NAME
 from .notify_stub import _NotifyStub
@@ -149,7 +154,7 @@ class TradingTabMixin:
         """Route every ``StatusLog`` call to the React Live tab as it paints.
 
         ``set_relay`` reaches ``log``, ``force_log``, ``notice``, ``pause`` and
-        ``resume``, which is every path that writes the Activity Log.
+        ``resume``, which is every path that writes the Trading Gate Activity.
         ``set_votes_handler`` carries the other way: a press on the page
         reaches ``MainWindow._answer_votes`` and moves the Qt voting panel.
         """
@@ -429,7 +434,7 @@ class TradingTabMixin:
         activity_layout.setSpacing(2)
         # The pause toggle freezes the spool so the operator can read errors.
         activity_header_row = QHBoxLayout()
-        activity_label = QLabel("Activity Log")
+        activity_label = QLabel(ACTIVITY_LABEL_TEXT)
         activity_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
         activity_header_row.addWidget(activity_label)
         activity_header_row.addStretch()
@@ -492,7 +497,7 @@ class TradingTabMixin:
             try:
                 stats = self._status_log.health_stats()
             except Exception as _wd_exc:
-                logger.warning("Activity-Log watchdog stat fetch failed: %s", _wd_exc)
+                logger.warning(WATCHDOG_STAT_FAILURE_FORMAT, _wd_exc)
                 return
             import time as _t
 
@@ -502,13 +507,7 @@ class TradingTabMixin:
             if cur_errs > self._activity_log_last_errors:
                 delta = cur_errs - self._activity_log_last_errors
                 self._activity_log_last_errors = cur_errs
-                msg = (
-                    f"⚠ ACTIVITY-LOG WATCHDOG: {delta} new render "
-                    f"error(s) since last check (total {cur_errs}). "
-                    f"Last: {stats['last_render_error']}. "
-                    f"Output messages may be missing — see "
-                    f"acervator.log for raw exception detail."
-                )
+                msg = render_error_text(delta, cur_errs, stats["last_render_error"])
                 self._status_log.force_log(msg, "error")
                 logger.error(msg)
             # No-activity windows
@@ -521,12 +520,16 @@ class TradingTabMixin:
             if bots_active and age > 600:
                 # Throttle: re-alert every 10 min while silent
                 if now - self._activity_log_alert_sent_at > 600:
-                    msg = (
-                        f"⚠ ACTIVITY-LOG WATCHDOG: no new log "
-                        f"messages for {age:.0f}s while {sum(1 for b in self._bot_manager._bots.values() if b.state.value == 'running')} "
-                        f"bot(s) running. paused={stats['paused']}, "
-                        f"buffered={stats['pause_buffer_size']}, "
-                        f"document_blocks={stats['document_blocks']}."
+                    msg = silence_text(
+                        age,
+                        sum(
+                            1
+                            for b in self._bot_manager._bots.values()
+                            if b.state.value == "running"
+                        ),
+                        stats["paused"],
+                        stats["pause_buffer_size"],
+                        stats["document_blocks"],
                     )
                     self._status_log.force_log(msg, "warning")
                     logger.warning(msg)
@@ -534,12 +537,7 @@ class TradingTabMixin:
             if bots_active and age > 1800:
                 # Critical: 30+ min silence with bots running
                 if now - self._activity_log_critical_sent_at > 1800:
-                    msg = (
-                        f"🚨 ACTIVITY-LOG WATCHDOG CRITICAL: no "
-                        f"new log messages for {age:.0f}s. Likely "
-                        f"silent failure — check acervator.log "
-                        f"and bot status panels directly."
-                    )
+                    msg = critical_text(age)
                     self._status_log.force_log(msg, "error")
                     logger.error(msg)
                     self._activity_log_critical_sent_at = now
