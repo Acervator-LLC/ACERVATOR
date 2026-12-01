@@ -1085,19 +1085,35 @@ class TickPhaseMixin:
         if standing is not None:
             return standing
         try:
-            candles = await self._get_ohlcv(symbol, self.config.ta_timeframe, limit=100)
-            if not candles or len(candles) < MIN_CANDLES_FOR_TA:
+            from ..band_touch import MS_PER_S, vote_candles
+            from ..candle_feed import VOTE_CANDLES, fill_empty_intervals
+            from ..phantom_balance import TIMEFRAME_SECONDS
+
+            timeframe = self.config.ta_timeframe or "1h"
+            candles = await self._get_ohlcv(symbol, timeframe, limit=VOTE_CANDLES)
+            sent = candles_from_raw(candles or [])
+            timeframe_ms = (
+                TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
+            )
+            intervals = len(fill_empty_intervals(sent, timeframe_ms, VOTE_CANDLES))
+            if intervals < MIN_CANDLES_FOR_TA:
                 return FirstBuyRead(
-                    f"INITIAL ENTRY BLOCKED: {len(candles or [])} candles on "
-                    f"{self.config.ta_timeframe}, and the vote needs "
+                    f"INITIAL ENTRY BLOCKED: {len(sent)} candles over {intervals} "
+                    f"intervals on {timeframe}, and the vote needs "
                     f"{MIN_CANDLES_FOR_TA}. No {self._entry_buy_word()} until it "
                     f"can vote.",
                     FIRST_BUY_SHORT_CANDLES,
                     standing=True,
                 )
-            parsed = candles_from_raw(candles)
+            parsed = vote_candles(
+                sent,
+                float(ticker.last),
+                time.time() * MS_PER_S,
+                timeframe_ms,
+                VOTE_CANDLES,
+            )
             summary = self._voting_engine.compute_all(
-                parsed, self.config.ta_timeframe, symbol=self.config.symbol
+                parsed, timeframe, symbol=self.config.symbol
             )
         except Exception as exc:
             return FirstBuyRead(

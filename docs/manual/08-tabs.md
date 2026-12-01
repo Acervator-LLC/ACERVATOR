@@ -189,7 +189,7 @@ Timer. Its one privacy dot masks all three, and the timer counts up each second
 from the newest verified fill.
 
 The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
-bots counted by zone state. The CYCLES segment holds Cycles Today, Total Cycles
+bots counted by the phase of their newest read and the order it sends. The CYCLES segment holds Cycles Today, Total Cycles
 and Cycle Time, counted on each bot's zig-zag of orders, three points to a cycle.
 Each has one privacy dot that masks its three figures.
 

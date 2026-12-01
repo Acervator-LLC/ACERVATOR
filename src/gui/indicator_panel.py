@@ -338,6 +338,9 @@ _NO_DATA_CAUSE_TEXT: dict[str, str] = {
     "new_bot": "This bot was created just now and has not read the market yet. "
     "Its first votes arrive the next time it checks the market. "
     "Nothing for you to do.",
+    "fetch_failed": "The last candle fetch for {symbol} on {timeframe} failed, so "
+    "this bot has no new vote. The fetch said: {error}. It asks again once the "
+    "data pool's cool-off ends.",
 }
 
 #: Causes worth showing a stored reading for; a cause with no bot
@@ -349,6 +352,7 @@ _CAUSES_THAT_MAY_SHOW_STORED = frozenset(
         "cold_start",
         "too_few_candles",
         "new_bot",
+        "fetch_failed",
     }
 )
 
@@ -1259,9 +1263,9 @@ if _HAS_QT:
         def selected_bot_id(self) -> str:
             return self._selected_bot_id
 
-        def show_timing(self, bot_id: str, state, phase=None) -> dict:
-            """Hold ``state``, the zone state ``bot_id``'s tick stored, with its ``phase``, and draw the Timing row for the selected bot."""
-            self._timing = ivp.timing_reading(bot_id, state, phase)
+        def show_timing(self, bot_id: str, state, phase=None, count=None) -> dict:
+            """Hold ``state``, the zone state ``bot_id``'s tick stored, with its ``phase`` and ZONE ``count``, and draw the Timing row for the selected bot."""
+            self._timing = ivp.timing_reading(bot_id, state, phase, count)
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:

@@ -416,6 +416,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A bot's fill walk runs each hour, and its open-order read keeps 300 s
   (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.FILL_WALK_REFRESH_SEC`).
   The kinds with no log line are counted in comment 7245544566.
+  Rows 76 and 77 are built for open orders: open-order reads that wait at the
+  same moment share one call, one naming no market on each venue whose
+  documentation says it answers every market, and one a market elsewhere
+  (`src/exchange/base.py, in SharedCall.ask`). The step-zero answers are comment
+  7293005554. Rows 80 and 81 carry fills and orders by id.
   Every row of the body is built.
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.
@@ -572,6 +577,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Rows 66 and 67 are built: the vote reads 100 candles of the TA timeframe, each
+  interval with no trade filled at the close before it, and the newest price
+  closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
+  failed fetch, a short answer and a market under 30 intervals each write their
+  own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
+  waits out the pool's cool-off before its next ask
+  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -670,8 +682,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
-  are built: ZONE counts the running Scrumming bots by zone state
-  (`src/trading/vote_boost.py, in zone_count`), and CYCLES counts each bot's
+  are built: ZONE counts the running Scrumming bots
+  (`src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading`),
+  and CYCLES counts each bot's
   cycles at each walk and each verified fill
   (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
@@ -691,7 +704,22 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/core/trade_historian.py, in zigzag_points`). The History scan's
   Console line counts cycles the same way and names its scrum and fold pairs
   as Scrum and Fold pairs (`src/core/trade_historian.py, in
-  HistoryAnalysis.summary`). Row 9 is not built.
+  HistoryAnalysis.summary`). Rows 9, 11 and 19 are built: each running
+  Scrumming bot counts by the Timing row's phase of its newest read, TRADE NOW
+  on the read on which the venue answers its order to re-zero, and a bot in
+  Zone Travel stays in WAITING until price leaves the zone or falls back
+  inside its MOTD + BBEx price (`src/trading/zone_phase.py, in
+  next_zone_count`). The header, the Fire button's solid glow in both builds
+  and the Timing row read that one count
+  (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
+  count's mouse-over lists its bots by phase
+  (`src/gui/main_tabs/header_strip_surface.py, in zone_listing`). Row 22 is
+  built: AMMO TOTAL sits on top of the AMMO column, over BUYERS and SELLERS,
+  each caption level with SCRUMMED, FOLDED and ACCUMULATED. It shows BUYERS
+  plus SELLERS and draws green or red by the side that holds more bots, and
+  plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
+  ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
+  SELLERS do.
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

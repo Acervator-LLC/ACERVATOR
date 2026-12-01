@@ -325,7 +325,10 @@ class BrokerExchange(ExchangeInterface):
     """
 
     def __init__(self, broker: BrokerBase) -> None:
+        from ..exchange.base import SharedCall
+
         self._broker = broker
+        self._open_orders_call = SharedCall()
 
     @property
     def broker(self) -> BrokerBase:
@@ -598,9 +601,18 @@ class BrokerExchange(ExchangeInterface):
         ``symbol``.
 
         ``BrokerBase.get_open_orders`` takes no market and answers the whole
-        book, so the narrowing happens here.
+        book, so the narrowing happens here, and every ask shares one read through
+        ``_open_orders_call``.
         """
-        placed = await self._broker.get_open_orders()
+
+        async def start(went_out: Callable[[], None]) -> Any:
+            import asyncio
+
+            await asyncio.sleep(0)
+            went_out()
+            return await self._broker.get_open_orders()
+
+        placed = await self._open_orders_call.ask(None, start)
         held = [exchange_order(one) for one in placed or []]
         if symbol is None:
             return held

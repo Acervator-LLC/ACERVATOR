@@ -15,7 +15,7 @@ from ...core.trade_historian import cycle_figures
 from ...exchange.idempotency import get_idempotency_layer
 from ..smart_wire import is_mature, mature_profit_usd
 from ..target_bands import fleet_ammo
-from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING, zone_count
+from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
 from ..wallet_reservations import wallet_currency
 from .config import (
     CASH_CURRENCIES,
@@ -28,12 +28,15 @@ from .config import (
 
 logger = logging.getLogger("acervator.bot")
 
-#: The published count each ``vote_boost.zone_count`` answer feeds; the header strip's ZONE segment draws the three.
+#: The published count each ``zone_phase.ZoneCount`` count feeds; the header strip's ZONE segment draws the three.
 ZONE_TOTALS = {
     ZONE_TRADE_NOW: "bots_trade_now",
     ZONE_WAITING: "bots_waiting",
     ZONE_OUTSIDE: "bots_outside_zone",
 }
+
+#: The published list of each running Scrumming bot's symbol, ZONE count and phase, for the ZONE mouse-overs.
+ZONE_BOTS_KEY = "zone_bots"
 
 
 def local_day_start_s(now_s: float) -> float:
@@ -769,12 +772,19 @@ class FleetAggregationMixin:
         if state == BotState.ERROR:
             carry["errored"] += 1
 
-    @staticmethod
-    def _add_zone_reading(bot: Any, carry: dict) -> None:
-        """Count one running bot under ``ZONE_TOTALS`` by ``zone_count`` of its ``zone_state``; a bot holding none counts nowhere."""
-        if not hasattr(bot, "zone_state"):
+    def _add_zone_reading(self, bot: Any, carry: dict) -> None:
+        """Count one running bot under ``ZONE_TOTALS`` by its ``zone_count`` and list it; a bot with no ``zone_count`` counts nowhere."""
+        counted = getattr(bot, "zone_count", None)
+        if counted is None:
             return
-        carry["zone"][ZONE_TOTALS[zone_count(bot.zone_state)]] += 1
+        carry["zone"][ZONE_TOTALS[counted.count]] += 1
+        carry[ZONE_BOTS_KEY].append(
+            {
+                "symbol": str(getattr(getattr(bot, "config", None), "symbol", "")),
+                "count": counted.count,
+                "phase": counted.phase,
+            }
+        )
 
     @staticmethod
     def _bot_trades_today(
@@ -936,6 +946,7 @@ class FleetAggregationMixin:
             "mature_positions": 0,
             "ammo_readings": [],
             "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
+            ZONE_BOTS_KEY: [],
             "cycle_spans": [],
         }
 
@@ -976,6 +987,7 @@ class FleetAggregationMixin:
             "running": running,
             # The header strip's ZONE segment draws these three.
             **carry["zone"],
+            ZONE_BOTS_KEY: carry[ZONE_BOTS_KEY],
             # The header strip's CYCLES segment draws these three.
             "cycles_today": cycles_today,
             "total_cycles": total_cycles,
