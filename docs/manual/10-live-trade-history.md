@@ -98,7 +98,7 @@ The note under the axis reads:
 Now: the legend sits below the plot, in four columns, and covers no line (`tools/build_product_manual.py, in _draw_combined`).
 
 Five pens carry the eight lines. The chart takes the series palette from
-`src/design_system.py` and keeps only the colours reaching a contrast ratio of
+`tools/design_system.py` and keeps only the colours reaching a contrast ratio of
 3.0 against the page background. Five of the eight qualify. The five run solid
 for the first five assets and dashed for the last three.
 
@@ -350,7 +350,7 @@ sold quantity, running — in `COLORS["accent"]`, filled down to zero. It answer
 what the price panel cannot: whether the base position grew.
 
 Every chart in this part draws its colours, its type sizes and its page size
-from `src/design_system.py`, which holds them under five names.
+from `tools/design_system.py`, which holds them under five names.
 
 ```python
 COLORS = {"bg": ..., "ink": ..., "accent": ..., "series": [...]}

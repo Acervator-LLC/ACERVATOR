@@ -4095,7 +4095,7 @@ Charts tab does with the list is on [the Charts tab page](asset-charts.md).
 
 ## Multi-Exchange Arbitrage
 
-`src/trading/arbitrage.py` holds the cross-exchange price monitor and its spread
+`unreached/trading/arbitrage.py` holds the cross-exchange price monitor and its spread
 tracking. No module under `src/` imports it. The zone names the venues in reach and
 stops there: it draws no arbitrage panel. The first two proposal forms are on screen;
 the third is not.

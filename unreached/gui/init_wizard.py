@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 
-from . import design_system as ds
+from src.gui import design_system as ds
 
 logger = logging.getLogger("acervator.gui")
 
@@ -107,7 +107,7 @@ if _HAS_QT:
             p2_layout = QVBoxLayout(page2)
             p2_layout.addWidget(QLabel("Exchange:"))
             self._exchange_combo = QComboBox()
-            from .main_tabs.init_wizard_surface import (
+            from src.gui.main_tabs.init_wizard_surface import (
                 exchange_items,
                 passphrase_exchange_ids,
             )
@@ -152,7 +152,7 @@ if _HAS_QT:
             # Passphrase
             self._passphrase_label = QLabel("API Passphrase:")
             p3_layout.addWidget(self._passphrase_label)
-            from .main_tabs.init_wizard_surface import PHRASE_FIELD_PROMPT
+            from src.gui.main_tabs.init_wizard_surface import PHRASE_FIELD_PROMPT
 
             self._passphrase = QLineEdit()
             self._passphrase.setPlaceholderText(PHRASE_FIELD_PROMPT)
@@ -227,7 +227,7 @@ if _HAS_QT:
             safe_process_events("legacy processEvents site")
 
             try:
-                from ..exchange.api_validator import validate_credentials
+                from src.exchange.api_validator import validate_credentials
 
                 result = validate_credentials(eid, key, secret, passphrase)
                 if result.success:

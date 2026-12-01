@@ -17,9 +17,9 @@ import json
 import logging
 from typing import Any, Callable, Optional
 
-from .main_tabs import crypto_news_ticker_surface as surface
-from .main_tabs import design_system_surface as token_surface
-from .react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
+from src.gui.main_tabs import crypto_news_ticker_surface as surface
+from src.gui.main_tabs import design_system_surface as token_surface
+from src.gui.react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage
@@ -193,7 +193,7 @@ def news_fetcher() -> Optional[Callable[[], list]]:
     from functools import partial
 
     try:
-        from ..core.safe_url import SafeRequest, safe_urlopen
+        from src.core.safe_url import SafeRequest, safe_urlopen
     except ImportError as exc:
         logger.debug("news feed reader not imported: %s", exc)
         return None

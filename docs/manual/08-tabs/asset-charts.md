@@ -209,7 +209,7 @@ tab does not use it; the panels above are painted natively. Its one
 construction site is the stock window, and the application builds no stock
 window, so no screen draws it today.
 
-`src/gui/stock_main_window.py` — the one construction site
+`unreached/gui/stock_main_window.py` — the one construction site
 
 ```python
 from .tradingview_chart import TradingViewChart

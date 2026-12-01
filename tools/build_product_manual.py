@@ -58,13 +58,6 @@ from reportlab.platypus import (
 from src.core.io_utils import atomic_write_json
 from src.core.retry import exponential_delay, retry_sync
 from src.core.safe_url import SafeRequest, safe_urlopen
-from src.design_system import (
-    COLORS,
-    GRID,
-    TYPE,
-    apply_rcparams,
-    validate_contrast,
-)
 from src.trading import trade_grader
 from src.trading.ata_gate_scan import band_touch
 from src.trading.indicators.bollinger import BollingerBands
@@ -101,6 +94,13 @@ from tools.build_vwap_deck import (
     source_note,
     table,
     text_box,
+)
+from tools.design_system import (
+    COLORS,
+    GRID,
+    TYPE,
+    apply_rcparams,
+    validate_contrast,
 )
 
 if TYPE_CHECKING:

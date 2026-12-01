@@ -54,13 +54,13 @@ from PySide6.QtWidgets import (
 )
 
 # Reuse existing infrastructure — no re-invention
-from ..core.event_bus import get_event_bus
-from ..exchange.ccxt_connector import CCXTConnector, SUPPORTED_EXCHANGES
-from ..trading.bot_container import (
+from src.core.event_bus import get_event_bus
+from src.exchange.ccxt_connector import CCXTConnector, SUPPORTED_EXCHANGES
+from src.trading.bot_container import (
     BotMode,
     make_bot_config,
 )
-from ..trading.scrumming_bot import ScrummingBot
+from src.trading.scrumming_bot import ScrummingBot
 
 logger = logging.getLogger("acervator.gui.live_bot")
 

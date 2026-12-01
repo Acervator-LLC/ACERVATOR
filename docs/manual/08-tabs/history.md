@@ -581,7 +581,7 @@ import keeps buys and sells, counts and drops everything that is not a trade,
 and refuses a file that is missing a column it needs. Re-importing an
 overlapping export adds only the rows whose id is new.
 
-`src/exchange/ytd_csv_import.py` — the import
+`unreached/exchange/ytd_csv_import.py` — the import
 
 ```python
 def import_ytd_csv(
@@ -603,7 +603,7 @@ files it always did. An exchange with no map is refused by name, with a line
 saying a sample export is needed, and nothing is written.
 [The Simulator tab](simulator.md#the-ytd-trade-files) says how the Simulator reads what the map writes.
 
-`src/exchange/ytd_csv_import.py` — the map chosen at import
+`unreached/exchange/ytd_csv_import.py` — the map chosen at import
 
 ```python
 def import_ytd_csv(

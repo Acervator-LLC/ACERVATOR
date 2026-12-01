@@ -194,7 +194,7 @@ def get_aggregate_stats(self) -> dict:      # src/trading/container/aggregation.
 | --- | --- | --- |
 | `sync_ytd_trade_count` (`src/trading/scrumming/reconciliation.py`) | `get_my_trades` pages from the venue | the five `stats` fields above |
 | `fetch_all_history_chunked` (`src/exchange/history_helpers.py`) | venue trades for every exchange and symbol a bot manager exposes | one row dict per fill, for the History tab |
-| `compare_trades` (`src/trading/stone_tablets/parity_harness.py`) | live fills and Simulator fills | a `ParityReport` of matched, live-only and sim-only trades, paired inside `DEFAULT_TOLERANCE_S` of 300 seconds |
+| `compare_trades` (`unreached/trading/stone_tablets/parity_harness.py`) | live fills and Simulator fills | a `ParityReport` of matched, live-only and sim-only trades, paired inside `DEFAULT_TOLERANCE_S` of 300 seconds |
 | `ytd_compounding_replay` (`dev_harness/harness/`) | the operator's export, read offline | an upper bound on what the surplus-drain formula would have added to each bot's target |
 
 The Fleet Replay panel imports the parity comparison and records every call under
@@ -256,7 +256,7 @@ def attach_backend(self, backend: Any) -> None:     # src/exchange/ccxt_connecto
     fetch_order_book, markets, market, precisionMode, amount_to_precision
     """
 
-class TabletBackend: ...        # src/exchange/tablet_backend.py
+class TabletBackend: ...        # unreached/exchange/tablet_backend.py
 ```
 
 The venue registry carries its own status sets, all in `ccxt_connector.py`.
@@ -401,7 +401,7 @@ repository tracks one Python module under `tests/`, its own conftest, and that
 module opens no socket and holds no credential.
 
 One stand-in is still in the tree, and it is not a test file:
-`src/exchange/tablet_backend.py` supplies the ccxt surface beneath a real
+`unreached/exchange/tablet_backend.py` supplies the ccxt surface beneath a real
 connector, so a connector can answer without a venue.
 
 ### The five stand-ins, overtaken
@@ -418,7 +418,7 @@ OVERTAKEN, quoted whole:
 | an emptied `PREFLIGHT_URLS` | `test_connect_does_not_block_calling_thread` | the pre-flight HTTP call inside `sync_connect` |
 | a `socket.socket.connect` that raises | 19 test files | the wire itself, for the whole file |
 | `venue_precision_metadata.json` | `test_venue_precision_is_decimal_places` | published market metadata for 13 venues, captured from a public `load_markets` with no credential |
-| `TabletBackend` | `src/exchange/tablet_backend.py` | the ccxt surface beneath a real connector |
+| `TabletBackend` | `unreached/exchange/tablet_backend.py` | the ccxt surface beneath a real connector |
 ```
 
 > "The fixture covers 13 of the 15 registry ids. The two ids missing from it are
@@ -798,7 +798,7 @@ passes one      fleet_replay_controller
 The Simulator rebuild removed the files above; they are not in the tree.
 
 passes none     src/gui/main_window.py
-                src/gui/live_bot_window.py
+                unreached/gui/live_bot_window.py
                 src/trading/container/restore.py
 
 falls back      _crr in src/trading/scrumming/capital_reservation_mixin.py

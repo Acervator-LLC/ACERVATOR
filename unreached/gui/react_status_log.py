@@ -15,9 +15,9 @@ import json
 import logging
 from typing import Any, Optional
 
-from .main_tabs import design_system_surface as token_surface
-from .main_tabs import status_log_surface as surface
-from .react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
+from src.gui.main_tabs import design_system_surface as token_surface
+from src.gui.main_tabs import status_log_surface as surface
+from src.gui.react_history_panel import STYLE_SOURCE_ASSETS, page_html, read_asset
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage

@@ -73,7 +73,7 @@ class _USBWorker(QObject):
 
     def _do_scan(self):
         try:
-            from ..core.usb_auth import list_usb_volumes
+            from src.core.usb_auth import list_usb_volumes
 
             vols = list_usb_volumes()
         except Exception:
@@ -82,7 +82,7 @@ class _USBWorker(QObject):
 
     def _do_export(self, volume, vault, passphrase):
         try:
-            from ..core.usb_auth import export_credentials_to_usb
+            from src.core.usb_auth import export_credentials_to_usb
 
             ok, msg = export_credentials_to_usb(volume, vault, passphrase)
             self.export_complete.emit(ok, msg)
@@ -560,7 +560,7 @@ class USBAuthWidget(QWidget):
             )
             return
 
-        from ..core.usb_auth import verify_auth_file
+        from src.core.usb_auth import verify_auth_file
 
         ok = verify_auth_file(vol.auth_file, vol.serial)
         if ok:

@@ -1347,7 +1347,7 @@ eight text roles, and all one hundred and sixty clear the WCAG AA floor of
 P/L 14.30 to 1, the negative P/L 5.32 to 1 and the bot id 5.87 to 1. The four
 growth figures read 6.89, 17.18, 15.31 and 11.76 to 1.
 
-`src/design_system.py` — the measure used
+`tools/design_system.py` — the measure used
 
 ```python
 def validate_contrast(fg: str, bg: str, large_text: bool = False) -> tuple[bool, float]:

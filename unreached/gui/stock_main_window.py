@@ -12,7 +12,7 @@ import logging
 import time
 from datetime import datetime
 
-from .main_tabs.stock_main_window_surface import about_box, new_bot_text
+from src.gui.main_tabs.stock_main_window_surface import about_box
 
 logger = logging.getLogger("acervator.gui.stocks")
 
@@ -40,8 +40,8 @@ try:
     from PySide6.QtCore import Qt, QTimer, Slot, Signal, QObject
     from PySide6.QtGui import QColor, QFont
 
-    from . import design_system as ds
-    from .widgets import ColumnarTableWidget, ColumnSpec, STOCK_CARD, StatCard
+    from src.gui import design_system as ds
+    from src.gui.widgets import ColumnarTableWidget, ColumnSpec, STOCK_CARD, StatCard
 
     _HAS_QT = True
 except ImportError:
@@ -134,7 +134,7 @@ if _HAS_QT:
             self._notif_manager = notification_manager
             self._journal = journal
 
-            from ..stocks.market_hours import MarketHours
+            from src.stocks.market_hours import MarketHours
 
             self._market_hours = MarketHours()
 
@@ -218,17 +218,6 @@ if _HAS_QT:
             left_layout.setContentsMargins(0, 0, 0, 0)
 
             btn_row = QHBoxLayout()
-            self._btn_new_bot = QPushButton("＋ New Accumulation Bot")
-            self._btn_new_bot.setStyleSheet(
-                f"QPushButton {{ background: {ds.STATUS_INFO}; "
-                f"color: {ds.SURFACE_CHART}; "
-                "border: none; border-radius: 6px; padding: 8px 16px; "
-                "font-weight: bold; }"
-                f"QPushButton:hover {{ background: {ds.STOCK_BUTTON_HOVER}; }}"
-            )
-            self._btn_new_bot.clicked.connect(self._create_bot)
-            btn_row.addWidget(self._btn_new_bot)
-
             for label, slot in [
                 ("Start", self._start_bot),
                 ("Stop", self._stop_bot),
@@ -262,7 +251,7 @@ if _HAS_QT:
             )
             chart_layout = QVBoxLayout(chart_group)
             try:
-                from .tradingview_chart import TradingViewChart
+                from src.gui.tradingview_chart import TradingViewChart
 
                 self._chart = TradingViewChart(symbol="AAPL", theme="dark")
                 chart_layout.addWidget(self._chart)
@@ -274,7 +263,7 @@ if _HAS_QT:
             right_layout.addWidget(chart_group, stretch=3)
 
             try:
-                from .indicator_panel import IndicatorVotingPanel
+                from src.gui.indicator_panel import IndicatorVotingPanel
 
                 self._indicator_panel = IndicatorVotingPanel()
                 right_layout.addWidget(self._indicator_panel, stretch=2)
@@ -496,7 +485,7 @@ if _HAS_QT:
             try:
                 status_str = self._market_hours.get_status_string()
                 session = self._market_hours.get_session()
-                from ..stocks.market_hours import MarketSession
+                from src.stocks.market_hours import MarketSession
 
                 if session == MarketSession.REGULAR:
                     color = ds.STOCK_POSITIVE
@@ -621,40 +610,6 @@ if _HAS_QT:
                 f'<span style="color:{ds.STOCK_LOG_TIMESTAMP}">[{ts}]</span> '
                 f'<span style="color:{color}">{message}</span>'
             )
-
-        def _create_bot(self):
-            """Create a new stock accumulation bot."""
-            from ..stocks.stock_accumulation_bot import (
-                StockAccumulationBot,
-                StockAccumulationConfig,
-            )
-
-            dlg = QMessageBox(self)
-            dlg.setWindowTitle("New Accumulation Bot")
-            dlg.setText(new_bot_text())
-            dlg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
-            if dlg.exec() == QMessageBox.Ok:
-                config = StockAccumulationConfig(
-                    symbol="AAPL",
-                    target_balance=200.0,
-                    ta_timeframe="1D",
-                )
-                bot = StockAccumulationBot(config)
-                if self._bot_manager:
-                    # register() returns (granted, reason).
-                    _reg_result = self._bot_manager.register(bot)
-                    if isinstance(_reg_result, tuple) and not _reg_result[0]:
-                        self._log(
-                            f"Bot creation refused by CapitalRegistry: "
-                            f"{_reg_result[1]}",
-                            "error",
-                        )
-                        return
-                self._log(
-                    f"Accumulation bot created: {config.symbol} "
-                    f"target=${config.target_balance}",
-                    "success",
-                )
 
         def _start_bot(self):
             self._log("Start bot — select a bot first", "warning")

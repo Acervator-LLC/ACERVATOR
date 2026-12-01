@@ -593,8 +593,7 @@ src/gui/main_tabs/asset_class_surface.py   EQUITY_VENUES, EXTRA_VENUE_CLASSES
 src/stocks/alpaca_connector.py             SUPPORTED_BROKERS, BROKER_CONNECTORS,
                                            and the BrokerBase constructor argument
 src/trading/scrumming/sizing.py            CITED_UNIT_RULES, CITED_VENUE_SESSIONS
-src/stocks/stock_bot.py                    broker_id
-src/stocks/stock_accumulation_bot.py       broker_id
+unreached/stocks/stock_bot.py              broker_id
 src/simulator/portfolios.py                STOCKS_VENUE
 ```
 
