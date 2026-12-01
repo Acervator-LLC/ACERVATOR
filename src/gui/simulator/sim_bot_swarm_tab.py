@@ -145,7 +145,9 @@ class SimBotSwarmTabMixin:
             )
         sf.addRow("Net flow (in − out):", net_lbl)
 
-        pending_usd = _as_finite_float(getattr(self._bot, "_pending_wire_credits", 0))
+        from ..main_tabs.fold_tranches_tab_surface import parked_wire_usd
+
+        pending_usd = parked_wire_usd(self._bot)
         pending_lbl = QLabel("—" if pending_usd is None else f"${pending_usd:,.4f}")
         if pending_usd is not None and pending_usd > 0:
             pending_lbl.setStyleSheet(
