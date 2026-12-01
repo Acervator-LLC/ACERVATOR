@@ -952,7 +952,7 @@ if _HAS_QT:
         """
 
         scanFinished = Signal(object)  # noqa: N815 - Qt signal name
-        #: One phase line of a running scan, and its Activity Log level.
+        #: One phase line of a running scan, and its Trading Gate Activity level.
         scanLogged = Signal(str, str)  # noqa: N815 - Qt signal name
         #: One ``ata_spm.ScanProgress`` of the running walk, after each market.
         scanProgressed = Signal(object)  # noqa: N815 - Qt signal name
@@ -1878,7 +1878,7 @@ if _HAS_QT:
             """Run one Ready to Send press against the bucket, then redraw.
 
             The lines the press leaves, ``push_press_lines``, go to the
-            Activity Log through ``_say_lines``.
+            Trading Gate Activity through ``_say_lines``.
             """
             board = self._push_board
             at = self._bucket_at()
@@ -1946,7 +1946,8 @@ if _HAS_QT:
             self.handOffDone.emit(key, records)
 
         def _take_hand_off(self, key: str, records: Any) -> None:
-            """Write one press's lines to the Activity Log and redraw the zones."""
+            """Write one press's lines to the Trading Gate Activity and redraw the
+            zones."""
             board = self._push_board
             self._say_lines(push_press_lines(board, key, records))
             button = getattr(self, "_full_auto_btn", None)
@@ -1955,7 +1956,7 @@ if _HAS_QT:
             self._render_left_modules()
 
         def _say_lines(self, lines: Any) -> None:
-            """Write each line a press left to the Activity Log."""
+            """Write each line a press left to the Trading Gate Activity."""
             for line in list(lines or []):
                 self._say(str(line))
 
@@ -2158,7 +2159,7 @@ if _HAS_QT:
             """Write one ``ata_spm.ScanProgress`` onto the board, redraw the
             zone, and pin every ``PROGRESS_PIN_EVERY`` markets and at the end.
 
-            The market's own line goes to the Activity Log beside the reads
+            The market's own line goes to the Trading Gate Activity beside the reads
             it names; the zone draws ``progress.panel`` instead.
             """
             if self._ata_board.progress is None:
@@ -2237,7 +2238,7 @@ if _HAS_QT:
             self.scanFinished.emit(answered)
 
         def _say(self, message: str, level: str = ACTIVITY_INFO) -> None:
-            """Write one scan phase line to the log and to the Activity Log.
+            """Write one scan phase line to the log and to the Trading Gate Activity.
 
             ``scanLogged`` crosses to the window thread, where
             ``_take_scan_line`` hands the line to ``_activity_log``.
@@ -2246,13 +2247,14 @@ if _HAS_QT:
             self.scanLogged.emit(message, level)
 
         def _take_scan_line(self, message: str, level: str) -> None:
-            """Hand one phase line to the Activity Log callable, when one is wired."""
+            """Hand one phase line to the Trading Gate Activity callable, when one is
+            wired."""
             if self._activity_log is None:
                 return
             try:
                 self._activity_log(message, level)
             except Exception as exc:  # noqa: BLE001 - the pane is host-supplied
-                logger.debug("activity log write failed: %s", exc)
+                logger.debug("Trading Gate Activity write failed: %s", exc)
 
         def set_activity_log(self, writer) -> None:
             """Take the callable each scan phase line is written to."""

@@ -18,7 +18,7 @@ Now: a buy-back waits for this distance, wired or not, because a wire takes only
 
 **The clause above naming the room the growth cap leaves is overtaken.** It is not edited and not removed.
 
-Now: a buy-back waits for this distance, wired or not, because a wire takes only a share of what a sale leaves past buying its units back at this distance with the buy fee, and a tranche whose own dollars cannot restore its units at this distance waits until they can (`src/trading/scrumming/sizing.py, in sale_surplus_usd` and `tranche_rebuy_price`).
+Now: a buy-back waits for this distance, wired or not, because a wire takes only a share of what a sale leaves past buying its units back at this distance with the buy fee, and a tranche whose own dollars cannot restore its units at this distance waits until they can (`src/trading/scrumming/sizing.py, in sale_profit_usd` and `tranche_rebuy_price`).
 
 Now: a fold spends the dollars of each queued Fold Tranche its price reaches, at its own price, and a fold from the tick leaves a marked one queued. What those dollars hold past the cost of the fold, fee included, is Surplus, and only Surplus grows the Target Balance, up to the Maximum Target Growth Per Cycle (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
@@ -700,7 +700,7 @@ return [active], set_aside
 | name it in the Simulator | `src/simulator/back_test.py` | `phantom_timeframes_for` |
 
 **Nothing is dropped in silence.** A name the limit holds back is drawn on its
-own status row, and the bot writes the same sentence to its Activity Log on the
+own status row, and the bot writes the same sentence to its Trading Gate Activity on the
 tick that starts its phantom.
 
 ```
@@ -709,7 +709,7 @@ a bot given 6h and 1d, read off the page and the log
 the picker                       1d
 Configured timeframes:           6h, 1d
 Set aside, one runs:             6h
-the Activity Log line            Phantom timeframes set aside: 6h
+the Trading Gate Activity line   Phantom timeframes set aside: 6h
 ```
 
 **Two sentences below are overtaken.** Neither is edited and neither is removed.
@@ -1496,23 +1496,27 @@ and the scrum routing sends a share of each sale's proceeds along the same
 wires. No mechanism funds a new bot out of a parent's mature profit. Deploying
 a pre-connected cluster from the Market Inspector is an intention.
 
-Now: the scrum routing sends each wire its share of a sale's surplus alone, the Scrum Fold Ratio's share of what the sale leaves past the dollars that buy back every unit it sold, less the room the growth cap leaves. A detonation sends each wire its percentage of the proceeds, because none of them can be folded back, and a fold sends nothing (`src/trading/scrumming/wire_routing.py, in _route_scrum_proceeds_via_wires`).
+Now: the scrum routing sends each wire its share of a sale's Profit alone, the Scrum Fold Ratio's share of what the sale leaves past the dollars that buy back every unit it sold, less the room the growth cap leaves. A detonation sends each wire its percentage of the proceeds, because none of them can be folded back, and a fold sends nothing (`src/trading/scrumming/wire_routing.py, in _route_scrum_proceeds_via_wires`).
 
 **The first sentence above is overtaken.** It is not edited and not removed.
 
-Now: a sale's surplus is what its proceeds after the sale fee hold past the cost of buying back every unit it sold at the Minimum Opposing Trade Distance with the buy fee, never below zero. Each wire takes its percentage of that surplus, and the wires together never take more than the whole. Neither the room left under the growth cap nor the Scrum Fold Ratio comes out of it (`src/trading/scrumming/sizing.py, in sale_surplus_usd`).
+Now: a sale's Profit is what its proceeds after the sale fee hold past the cost of buying back every unit it sold at the Minimum Opposing Trade Distance with the buy fee, never below zero. Each wire takes its percentage of that Profit, and the wires together never take more than the whole. Neither the room left under the growth cap nor the Scrum Fold Ratio comes out of it (`src/trading/scrumming/sizing.py, in sale_profit_usd`).
 
-`src/trading/scrumming/sizing.py` — `sale_surplus_usd`
+`src/trading/scrumming/sizing.py` — `sale_profit_usd`
 
 ```python
 if units <= 0.0 or price <= 0.0:
     return 0.0
-return gain_after_fees_usd(proceeds, units, price, buy_fee_pct)
+return gain_after_fees_usd(
+    proceeds, units, rezero_price(price, distance), distance.fee_pct
+)
 ```
 
-Now: the share a wire takes is a share of the sale's surplus, not of Surplus. A sale's surplus prices the buy-back at the Minimum Opposing Trade Distance before any fold happens. Surplus is what a Fold Tranche still holds after a fold re-zeroes the Target Delta at its own price, and only Surplus grows the Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+Now: the share a wire takes is a share of the sale's Profit, not of Surplus. A sale's Profit prices the buy-back at the Minimum Opposing Trade Distance before any fold happens. Surplus is what a Fold Tranche still holds after a fold re-zeroes the Target Delta at its own price, and only Surplus grows the Target (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
-Now: a bot's wires together carry at most 100% of its surplus, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it stores the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A set saved past 100% before this check still loads, and each sale scales every share by 100 divided by the total, so the wires carry the whole surplus and no more (`src/trading/smart_wire.py, in scaled_wire_pct`).
+Now: a wire books whole cents and carries the rest. A share under one cent waits on its wire until the carried total reaches one cent, and every share writes one line to the Trading Gate Activity (`src/trading/smart_wire.py, in wire_booking`).
+
+Now: a bot's wires together carry at most 100% of its Profit, and no share is below zero. The drag box and Quick Routing refuse a save that breaks either rule and say why on the screen, and the engine refuses it again before it stores the wire (`src/trading/smart_wire.py, in wire_set_refusal`). A set saved past 100% before this check still loads, and each sale scales every share by 100 divided by the total, so the wires carry the whole Profit and no more (`src/trading/smart_wire.py, in scaled_wire_pct`).
 
 `src/trading/smart_wire.py` — `wire_set_refusal`
 
@@ -1523,7 +1527,7 @@ if total > WHOLE_PCT:
 return None
 ```
 
-Now: the Settings window's Bot Swarm tab gives every wire a Carries money cell. It reads Yes and the dollars the wire takes from a sale the size of the scrumming interval, or No and the reason: the share is under the $0.01 floor, the target trades another wallet, or no bot with that id is in the fleet (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.wire_carry`).
+Now: the Settings window's Bot Swarm tab gives every wire a Carries money cell. It reads Yes, the dollars the wire takes from the Profit of a sale the size of the scrumming interval, and the dollars it carries now. Or it reads No and the reason: the target trades another wallet, no bot with that id is in the fleet, or such a sale leaves no Profit (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.wire_carry`).
 
 `src/trading/scrumming/wire_routing.py` — `WireRoutingMixin.wire_carry`
 
@@ -1532,8 +1536,8 @@ if target is None:
     reason = IDLE_NO_BOT
 elif not self._shares_wallet(target):
     reason = IDLE_OTHER_WALLET
-elif share_usd < MIN_WIRE_USD:
-    reason = IDLE_UNDER_FLOOR
+elif share_usd <= 0.0:
+    reason = IDLE_NO_PROFIT
 ```
 
 ## 8 - Hunger and Satiety Indices

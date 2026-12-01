@@ -1,4 +1,4 @@
-// The Activity Log, as the Python surface serves it.
+// The Trading Gate Activity, as the Python surface serves it.
 (function (global) {
   "use strict";
 
@@ -900,7 +900,7 @@
     asked = null;
   }
 
-  // The Activity Log belongs to the Trading tab, so it names no bridge
+  // The Trading Gate Activity belongs to the Trading tab, so it names no bridge
   // method and the tab bar gives it no tab of its own.
   if (global.acervatorPanelHost) {
     global.acervatorPanelHost.register({

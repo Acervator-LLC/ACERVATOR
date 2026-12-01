@@ -268,16 +268,17 @@ _TOGGLE_PINS: dict[str, str] = {
         "the operator switches the trading wing"
     ),
     "trading.12.005.postcondition.activity_log_paused": (
-        "the operator presses the Activity Log pause button"
+        "the operator presses the Trading Gate Activity pause button"
     ),
     "trading.12.006.postcondition.notification_relayed": (
         "the legacy notify stub relays a message"
     ),
     "trading.12.007.postcondition.trade_line_drawn_as_trade": (
-        "only a message the Activity Log paints that names a trade"
+        "only a message the Trading Gate Activity paints that names a trade"
     ),
     "trading.12.008.postcondition.line_kind_named_by_writer": (
-        "only a message the Activity Log paints whose own words ask for a shape"
+        "only a message the Trading Gate Activity paints whose own words ask "
+        "for a shape"
     ),
     "charts.13.003.postcondition.timeframe_rearmed": (
         "the operator moves a panel's timeframe combo"

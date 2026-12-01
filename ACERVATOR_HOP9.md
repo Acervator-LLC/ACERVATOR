@@ -325,8 +325,8 @@ the Extractor's stack share the arrival spread across the parent's stack tranche
                             comment 7029071374
 row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each wire at 100%
                             divided by the wire count, and Live leaves each at 100%
-                            src/paper/paper_wire.py, in PaperWireManager.distribute_sale_surplus
-                            src/simulator/sim_wire.py, in SimWireManager.distribute_sale_surplus
+                            src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit
+                            src/simulator/sim_wire.py, in SimWireManager.distribute_sale_profit
                             src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires
 ```
 
@@ -667,8 +667,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
-  their last column's right rule. Do not work on PoA or the Quint Wallet beyond the
-  two tabs.
+  their last column's right rule. Row 52 is built: the log pane reads Trading Gate
+  Activity on the Live, Sim and Paper tabs in both builds, in its title, its empty
+  text, its tooltip and each message that names it
+  (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`), and a React
+  tab keeps every log line sent while its page loads
+  (`src/gui/main_tabs/status_log_surface.py, in waiting_models`). Do not work on PoA
+  or the Quint Wallet beyond the two tabs.
 - **#1866, the header row's panels. Rows 1 and 2 are built.** The row is two
   equal halves, so the gap between the panels sits at the window's centre: the
   money strip, then one grey panel of six segments and the class group square
@@ -727,7 +732,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a dated contract's window comes off its record
   (`src/exchange/ccxt_connector.py, in market_session_window`). Rows 2 to 5 are
   not built, so no bot sleeps yet.
-- **#1894, the Swarm tab. Rows 1 to 3 are built.** Each wire records who made it, the
+- **#1894, the Swarm tab. Rows 1 to 3 and 5 are built.** Each wire records who made it, the
   operator or Dynamic ReWire, and keeps it through a save, a restart and a fleet
   import (`src/trading/smart_wire.py, in WireMakers`). The live, Paper and
   Simulator wire managers refuse a Dynamic ReWire change or removal of an
@@ -737,6 +742,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   on, a pass runs at once and then once per time frame: it ranks each wallet's
   running bots by realised profit and wires the first to the last at the transfer
   rate, or the reverse (`src/trading/dynamic_rewire.py, in DynamicRewire.run_pass`).
+  Each sale sends every wire its percent of the sale's Profit: the money left
+  after the dollars that re-zero the sold units at the plain MOTD, buy fee
+  included (`src/trading/scrumming/sizing.py, in sale_profit_usd`). A wire books
+  whole cents and carries the rest through a save and a restart, and each carry
+  and each booking writes a line to the Trading Gate Activity
+  (`src/trading/smart_wire.py, in wire_booking`).
   Row 4, the Inspector methodology, is not built.
 - The rest of the queue: read each body.
 

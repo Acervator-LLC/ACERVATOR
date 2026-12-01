@@ -78,6 +78,11 @@ tranche. [08-tabs/bot-swarm.md](08-tabs/bot-swarm.md) describes each in full.
   state machine rather than a scrum/fold engine.
 - **Smart Wire** — a capital reinforcement link between two bots, in
   `src/trading/smart_wire.py`.
+- **Profit** — what a sale's proceeds hold past the dollars that buy its units
+  back at the re-zero price with the buy fee. Each wire takes its share of it in
+  whole cents and carries the rest, `sale_profit_usd` in
+  `src/trading/scrumming/sizing.py`. A Fold Tranche's Surplus is a different
+  figure.
 - **Phantom balance** — a bot's view of holdings it may not sell yet, in
   `src/trading/phantom_balance.py`.
 - **Capital claim** — one bot's hold on a quantity of an asset.

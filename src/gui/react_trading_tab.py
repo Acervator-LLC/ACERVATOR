@@ -6,7 +6,7 @@
 so the page in the desktop window and the page in the shell run the same
 module. ``trading_tab.js`` mounts ``indicator_panel.js``, ``status_log.js`` and
 ``exchange_tab.js`` into slots it keeps for them, so the voting panel, the
-Activity Log and the venue page need no registration of their own.
+Trading Gate Activity and the venue page need no registration of their own.
 ``hold_venue`` takes one ``ExchangeTabReact``, whose ``published`` signal
 carries each fresh fleet payload to the page. ``page_html`` inlines
 ``trading_tab.css``, ``exchange_tab.css`` and every script, so the page
@@ -827,7 +827,9 @@ if _HAS_WEBENGINE:
                 return False
             self._models.update(held)
             if not (self._page_ready and self._web is not None):
-                self._waiting.update(held)
+                self._waiting = status_log_surface.waiting_models(
+                    self._waiting, held, status_log_surface.METHOD
+                )
                 return True
             self._web.page().runJavaScript(models_script(held))
             return True

@@ -143,7 +143,7 @@ class WireStep:
 
 @dataclass(frozen=True)
 class RewirePass:
-    """One pass: its moment, the frame start, each wallet's ranking, the steps, the Activity Log lines and ``stamped``."""
+    """One pass: its moment, the frame start, each wallet's ranking, the steps, the Trading Gate Activity lines and ``stamped``."""
 
     at_s: float
     start_s: float
@@ -283,7 +283,7 @@ def frame_text(count: int, unit: str) -> str:
 
 
 def short(bot_id: str) -> str:
-    """The first ``SHORT_ID_CHARS`` letters of ``bot_id``, as Activity Log lines print it."""
+    """The first ``SHORT_ID_CHARS`` letters of ``bot_id``, as Trading Gate Activity lines print it."""
     return str(bot_id)[:SHORT_ID_CHARS]
 
 
@@ -509,7 +509,7 @@ class DynamicRewire:
         return current, makers
 
     def _send(self, step: WireStep) -> Optional[str]:
-        """Send ``step`` on the bus with ``REWIRE_MAKER``, answering an Activity Log line for a skip or an untaken step."""
+        """Send ``step`` on the bus with ``REWIRE_MAKER``, answering a Trading Gate Activity line for a skip or an untaken step."""
         source, target = step.source_id, step.target_id
         if step.act == SKIP:
             line = SKIP_LINE_FORMAT.format(
@@ -541,7 +541,7 @@ class DynamicRewire:
         return self._log(line, source)
 
     def _log(self, message: str, bot_id: str = "") -> str:
-        """Send ``message`` as one Activity Log line on ``BOT_LOG_TOPIC`` and answer it."""
+        """Send ``message`` as one Trading Gate Activity line on ``BOT_LOG_TOPIC`` and answer it."""
         named = {"message": message}
         if bot_id:
             named["bot_id"] = bot_id

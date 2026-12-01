@@ -790,7 +790,7 @@ flowchart LR
 ### What the fork draws
 
 The tab is Live's four splitters at the size lists Live's surface keeps for Paper: the exchange layer stack
-beside the panel on top, the Activity Log and the API Interaction Log side by
+beside the panel on top, the Trading Gate Activity and the API Interaction Log side by
 side below. Every module carries Live's title. The venue page holds Privacy
 Mode where Live draws it, `+ New Bot` where Live draws it, the Scrumming Bots
 table and the Extractor Bots table, both hidden until a row arrives, and the
@@ -824,7 +824,7 @@ CORNER_BUTTONS = (
 )
 ```
 
-A press on `+ New Bot` writes one Activity Log line naming Import Live Fleet
+A press on `+ New Bot` writes one Trading Gate Activity line naming Import Live Fleet
 as the fleet's way in; the paper bot wizard is a later unit's. A press on
 Start Paper Run writes one line saying no paper run is built; the run is a
 later unit's too.
@@ -869,7 +869,7 @@ source, its Portfolio Battery, its retrieval and its nigredo tone are not
 carried. A Paper module forked from a Simulator fork has those parts cut.
 
 Asked for a send by name, `PaperFleetSource` raises `SendRefused`. The Fire
-button on a row reaches it and the refusal lands in the Activity Log.
+button on a row reaches it and the refusal lands in the Trading Gate Activity.
 
 `src/paper/fleet_source.py` — the refusal
 
@@ -947,7 +947,7 @@ the two tables and the command bar.
 ```
 
 The host builds one payload per bridge method from state it owns: the tab
-payload from its own `PaperTradingTabState`, the Activity Log from its own
+payload from its own `PaperTradingTabState`, the Trading Gate Activity from its own
 `PaperStatusLogModel`, the panel from its own `IndicatorPanelModel`, and each
 seated venue's three payloads from that venue's own `ExchangeTabModel`, its
 `PaperBotStatusTableModel` and Live's `ExtractorBotTableModel`. Every ask the
@@ -1064,11 +1064,11 @@ Import Live Fleet copies the stored bots of one exchange out of the live fleet
 file into the Paper Trader's own fleet file, in both builds. A press at the
 corner or on the Get Started card reads which exchanges the live file names.
 With more than one it opens the chooser; with exactly one it takes that one
-and opens nothing; with none it writes one Activity Log line naming the file
+and opens nothing; with none it writes one Trading Gate Activity line naming the file
 and moves nothing. Each stored bot on the chosen exchange is copied whole,
 every key of the record, into the paper fleet under its own bot id, and the
 fleet signal fires: the paper fleet file is written, the venue seats, and the
-two tables draw one row per imported bot. The Activity Log reads `Imported 38
+two tables draw one row per imported bot. The Trading Gate Activity reads `Imported 38
 bot(s) from bot_state.json on coinbase.` on a fleet of thirty-eight. The live
 fleet file is only read, never written.
 
@@ -1134,7 +1134,7 @@ into the source's target balance, the wire's share of that same figure is
 credited to the other bot. The source keeps its own growth whole and the share is
 new money at the destination, which is how the live fold route behaves.
 
-Now: a paper fold sends no wire. A paper sale sends each wire its share of the sale's surplus, as a live sale does, and those dollars leave the source's cash for the target's. A share that parks leaves the source's cash at the sale and joins the target's when it lands (`src/paper/paper_run.py, in route_sale_surplus`).
+Now: a paper fold sends no wire. A paper sale sends each wire its share of the sale's Profit, as a live sale does, in whole cents with the rest carried on the wire, and those dollars leave the source's cash for the target's. A share that parks leaves the source's cash at the sale and joins the target's when it lands (`src/paper/paper_run.py, in route_sale_profit`).
 
 The share lands in the target's standing fold tranches, split evenly, the way
 wire credits land on a live bot. A paper balance opens on the target's first
@@ -1152,12 +1152,12 @@ per paper bot.
 | `unregister_wire` | drops one route |
 | `attach_bot` | holds the fake balance of an open paper bot a share can reach |
 | `release_bot` | gives that balance back when the run ends |
-| `distribute_sale_surplus` | moves each wire's share of one sale's surplus |
+| `distribute_sale_profit` | moves each wire's share of one sale's Profit, in whole cents with the rest carried |
 | `land_parked_credits` | spreads a parked pool over standing tranches |
 | `export_wires`, `import_wires` | the routes the paper fleet file carries |
 | `export_ledgers`, `import_ledgers` | the ledgers the paper fleet file carries |
 
-The wire call in the fold code below is gone, and a paper sale hands its surplus on instead (`src/paper/paper_run.py, in route_sale_surplus`).
+The wire call in the fold code below is gone, and a paper sale hands its Profit on instead (`src/paper/paper_run.py, in route_sale_profit`).
 
 ```python
     growth = grow_target(bot, balance, units, slices, float(price), int(candle_ts_ms))
@@ -1438,7 +1438,7 @@ After Import Live Fleet copies the records and fires `fleet_changed`, each host
 starts one worker thread, `paper-feed-import`, which runs `read_fleet` over the
 adapter: one `products` read, then one `ticker` read per imported record. Each
 read lands on the pane as it completes. When the worker ends, its summary
-crosses a second signal, `feedRead`, and one line lands on the Activity Log
+crosses a second signal, `feedRead`, and one line lands on the Trading Gate Activity
 naming how many products the venue trades, how many of the fleet's products
 are among them, how many tickers answered, and how many calls it took; a fleet
 product the venue does not trade is named on the line, and a product list the
@@ -1502,7 +1502,7 @@ thread the reads ran on                      paper-feed-import        paper-feed
 thread violations written                    0                        0
 least gap between two stamps                 0.112 s                  0.112 s
 gaps under 0.1 s                             0                        0
-the Activity Log line                        38 of 38 tickers,        38 of 38 tickers,
+the Trading Gate Activity line               38 of 38 tickers,        38 of 38 tickers,
                                              39 calls                 39 calls
 a ticker asked twice within 5 s              two asks, one call       two asks, one call
 a 1w window against its daily rows           equal, Monday buckets    equal, Monday buckets
@@ -1530,7 +1530,7 @@ their bid and ask, no 429, the least gap between two stamps 0.191 s in the Qt
 build and 0.168 s in the React build, the 39 calls spanning 11.4 s and 10.7 s.
 Launched in a Windows AppContainer with no network, the same press made 39
 calls in each build, every one refused by the container and every one a block
-on the pane naming its cause, and the Activity Log line read that the venue
+on the pane naming its cause, and the Trading Gate Activity line read that the venue
 answered no product list and 0 of 38 tickers.
 
 One more real reading settled the ninth name against the source. Through the
@@ -1961,8 +1961,8 @@ The 100-bar window the venue answers is served from the adapter's cache for
 300 s, so the second worked tick of each bot read a fresh ticker and no
 candles. Locked moved with the venue's last price on the Qt run, up 6 cents
 from the fleet total, and read the fleet total on the React run, whose two
-prices sat within a cent of their openings. The Activity
-Log's lines are not readable through UI Automation's text pattern on the
+prices sat within a cent of their openings. The Trading Gate
+Activity's lines are not readable through UI Automation's text pattern on the
 React page, so the bundle's own `system.log` and the paper log carry the
 React reading.
 ## 2026-09-23 - #19 - The paper bot acts like its live equivalent
@@ -2115,7 +2115,7 @@ Scrummed and Folded move with the row.
 A snapshot carrying the state `running` moves the record through
 `PaperBotManager.start` and redraws the rows at once; one carrying `stopped`
 moves it through `PaperBotManager.stop` and redraws at once. Each writes two
-Activity Log lines: Live's own `✓ Bot <id> RUNNING.` or `Bot <id> stopped.`,
+Trading Gate Activity lines: Live's own `✓ Bot <id> RUNNING.` or `Bot <id> stopped.`,
 and then `bot_opened_line` or `bot_ended_line` naming the units, the price,
 the fills and the target's two figures. The command bar keeps its own Start,
 Pause and Stop, and `PaperFleetSource.set_state` stays the only writer of a
@@ -2240,7 +2240,7 @@ adapter's own `PUBLIC_MIN_INTERVAL_S` paces them.
 bar starts the first row and no other: `PaperBotStatusTable.get_selected_bot_id`
 reads both `selectedItems()` and `currentRow()`, and only the first row's cell
 answers `HasKeyboardFocus=True`. Four attempts on the second row each reported
-`IsSelected=True HasKeyboardFocus=False`, and the Activity Log answered
+`IsSelected=True HasKeyboardFocus=False`, and the Trading Gate Activity answered
 `Select a bot first.` or repeated the first bot's line. On the React bundle the
 Paper panel never reaches the accessibility tree at all: the Paper tab item
 answers `invoked` to an `InvokePattern` and `selected` to a
@@ -2470,10 +2470,10 @@ self._import_live_fleet(key)
 ```
 
 Driven once per class on the running program, with the live fleet file naming
-Coinbase and nothing else. The Activity Log line and the venue count after the
+Coinbase and nothing else. The Trading Gate Activity line and the venue count after the
 press:
 
-| class pressed | the Activity Log line | venues seated |
+| class pressed | the Trading Gate Activity line | venues seated |
 |---|---|---|
 | Crypto | `Imported 38 bot(s) from bot_state.json on coinbase.` | 1 |
 | Stock | `bot_state.json names no Stock venue to add.` | unchanged |
@@ -2662,16 +2662,16 @@ fleet source.
         wizard = wizard_class(exchanges, defaults, self, markets=markets)
 ```
 
-## 2026-09-26 - #19 - a paper fill draws its own Activity Log line
+## 2026-09-26 - #19 - a paper fill draws its own Trading Gate Activity line
 
 A paper run held each fill and drew none of them. The pane beside the bot table
 carried the run's start and end and each bot's mark, and a reader watching a run
 fill ten times read nothing about any of the ten. A fill now draws its own line
-on the Paper Activity Log, on both hosts.
+on the Paper Trading Gate Activity, on both hosts.
 
 ### A fill draws the moment it happens
 
-The line takes the same trade shape the Live Activity Log uses, and it carries
+The line takes the same trade shape the Live Trading Gate Activity uses, and it carries
 the market, the side, the size and the price. The size reads to six decimals and
 the price to eight, which is what Live's own trade line reads.
 
@@ -2694,8 +2694,8 @@ asking the clock.
 
 ```python
 def fill_stamp(trade: Any) -> str:
-    """The stamp a fill's Activity Log line carries: ``TIMESTAMP_FORMAT`` over the
-    trade's ``wall_ms``, the fill's own time rather than the clock."""
+    """The stamp a fill's Trading Gate Activity line carries: ``TIMESTAMP_FORMAT``
+    over the trade's ``wall_ms``, the fill's own time rather than the clock."""
 ```
 
 ### Each record names the side in its own words
@@ -2744,7 +2744,7 @@ that tells the two apart.
 ## 2026-09-26 - #19 - a paper bot is created from scratch
 
 The Paper tab could hold a fleet only by copying the live one. Its new-bot
-button wrote one Activity Log line naming Import Live Fleet and opened nothing.
+button wrote one Trading Gate Activity line naming Import Live Fleet and opened nothing.
 That button now opens the Paper Trader's Bot Creation Wizard on both hosts, and
 the settings it collects reach `PaperFleetSource.create`, which had been in the
 tree with no caller at all.
@@ -2856,7 +2856,7 @@ bot.
 > "The venue page's new-bot button writes a line naming the way in, because no
 > paper bot wizard is built."
 
-That button opens the wizard, and the Activity Log carries the opening line and
+That button opens the wizard, and the Trading Gate Activity carries the opening line and
 then the created bot's own line.
 
 > "A variant is made by importing the live fleet and changing the imported bot's
@@ -2999,7 +2999,7 @@ PUSH_WIRE_UNNAMED_TEXT = "a wire names no market at one of its ends"
 PUSH_WIRE_UNHELD_FORMAT = "{source} to {target}: nothing was pushed for {asset}"
 ```
 
-### What the Activity Log carries
+### What the Trading Gate Activity carries
 
 A push that lands writes the spawned line and, when the candidate carried
 wires, the wired line. A refusal writes its own line and nothing else moves.

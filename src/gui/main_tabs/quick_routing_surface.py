@@ -308,7 +308,7 @@ REWIRE_COUNT_TOOLTIP = (
 )
 REWIRE_UNIT_TOOLTIP = "The unit of the time frame. A month is a calendar month."
 REWIRE_RATE_TOOLTIP = (
-    "The share of each sale's surplus that every Dynamic ReWire wire carries, "
+    "The share of each sale's Profit that every Dynamic ReWire wire carries, "
     "above 0 and at most 100%."
 )
 REWIRE_METHOD_TOOLTIP = (

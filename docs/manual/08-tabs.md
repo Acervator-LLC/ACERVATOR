@@ -257,10 +257,10 @@ and the scroll position stay where they were.
 ```
 the Market Inspector page, 900x600, 92,250 sampled pixels of ground
 
-before the press   #0a0a0f
-after the press    #f5f5fa    184,500 sampled pixels differing
-pressed back       #0a0a0f    identical to before
-the Activity Log   1 React pages repainted in neon_light
+before the press            #0a0a0f
+after the press             #f5f5fa    184,500 sampled pixels differing
+pressed back                #0a0a0f    identical to before
+the Trading Gate Activity   1 React pages repainted in neon_light
 ```
 
 A page built later opens on the same theme. Every React page host named one
@@ -429,7 +429,7 @@ mount of its own.
 ```
 
 `spendable_profits.js` now registers, so the shell knows it by name and the
-strip draws it the way the Live tab draws its Activity Log and the Charts tab
+strip draws it the way the Live tab draws its Trading Gate Activity and the Charts tab
 draws its chart. The registration names no bridge method, so the tab bar gives
 it no tab. Nineteen panels register where eighteen did before.
 
@@ -1092,14 +1092,14 @@ Detail: [08-tabs/asset-charts.md](08-tabs/asset-charts.md).
 
 The Live tab is where the bots trade real money on a real exchange. The
 exchange connections fill the left, the Indicator Voting Panel fills the right,
-and the Activity Log and the API Interaction Log close the foot.
+and the Trading Gate Activity and the API Interaction Log close the foot.
 
 The tab is now called Live. It sits third on the bar, straight after Paper, on
 the gold ground with red text.
 
 ### 2026-09-09 06:35 - #128 - the Live tab's two widgets register a panel
 
-The Indicator Voting Panel and the Activity Log now register with the shell's
+The Indicator Voting Panel and the Trading Gate Activity now register with the shell's
 panel host, and the Live tab draws both through it. Before the change the shell
 listed sixteen registered panels and named these two as modules that draw
 nothing; it lists eighteen now and names neither.
@@ -1120,7 +1120,7 @@ Neither registration names a bridge method, so the tab bar gives neither a tab
 of its own. The Live tab keeps a slot for each and hands the slot to the host,
 which is how the Charts tab already draws the price chart.
 
-`src/gui/web/trading_tab.js` — the Live tab's slot for the Activity Log
+`src/gui/web/trading_tab.js` — the Live tab's slot for the Trading Gate Activity
 
 ```javascript
     slot.setAttribute(CHILD_ATTR, STATUS_LOG_MODULE);
@@ -1133,7 +1133,7 @@ registrations taken out and the same reading driven in, each slot fell from
 sentence naming the panel that did not draw.
 
 Both builds were driven with one reading: 180 daily A15/USD candles from
-CoinGecko through the voting engine, at 15m, 1h and 1d, and eight Activity Log
+CoinGecko through the voting engine, at 15m, 1h and 1d, and eight Trading Gate Activity
 messages covering a placed, a filled and a sent trade, a wire flow, a wire
 stack, a warning and an error. The Qt tab was built at the size the shell gives
 the React tab, 1386 by 708.
@@ -1178,7 +1178,7 @@ columns         8, 9, 10 of 10            8, 9, 10 of 10
 rules end at    437, the Net column       1185.9, the Net column
 ```
 
-The Activity Log draws the same eight lines in the same order with the same
+The Trading Gate Activity draws the same eight lines in the same order with the same
 text. Each line takes the colour of its kind, and a trade line is raised to 14
 pixels and bold.
 
@@ -2882,7 +2882,7 @@ that layer page, so the host is built and reachable, and the Live tab hides it.
 
 ### 2026-09-13 - #23 - the two strips get a host and a stylesheet
 
-`react_status_log.py` builds the Activity Log page. `status_log.css` paints it.
+`react_status_log.py` builds the Trading Gate Activity page. `status_log.css` paints it.
 `react_crypto_news_ticker.py` builds the news strip page.
 `crypto_news_ticker.css` paints it. Each host answers the calls the window
 already makes on the Qt widget, so one set of calls drives either build.

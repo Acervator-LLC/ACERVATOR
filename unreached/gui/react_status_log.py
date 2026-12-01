@@ -1,5 +1,5 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""The Activity Log pane drawn by React inside ``QWebEngineView``.
+"""The Trading Gate Activity pane drawn by React inside ``QWebEngineView``.
 
 ``StatusLogReact`` answers the calls the window already makes on ``StatusLog``
 -- ``log``, ``force_log``, ``pause``, ``resume``, ``is_paused``,
@@ -241,7 +241,7 @@ def page_body() -> str:
 
 
 def panel_html(built: dict, theme: object = None) -> str:
-    """The whole Activity Log page as one string, with no network fetch."""
+    """The whole Trading Gate Activity page as one string, with no network fetch."""
     return page_html((), (), page_body(), theme, (host_script(built),))
 
 
@@ -284,7 +284,7 @@ if _HAS_WEBENGINE:
                 self._owner.run_action(message[len(ACTION_PREFIX) :])
 
     class StatusLogReact(QWidget):
-        """The Activity Log pane, drawn by ``status_log.js``.
+        """The Trading Gate Activity pane, drawn by ``status_log.js``.
 
         ``build_panel`` loads the page once on the first show, and ``log``,
         ``force_log``, ``pause``, ``resume`` and ``health_stats`` answer the
@@ -353,7 +353,7 @@ if _HAS_WEBENGINE:
             return became
 
         def health_stats(self) -> dict:
-            """The counters the Activity-Log watchdog polls every 60 s."""
+            """The counters the Trading Gate Activity watchdog polls every 60 s."""
             return self._log.health_stats()
 
         def run_action(self, payload: str) -> None:

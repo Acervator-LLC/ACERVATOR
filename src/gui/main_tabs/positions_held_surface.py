@@ -256,7 +256,7 @@ SCHEDULE_FAILED_TEXT_FORMAT = "Could not schedule the close:\n\n{error}: {messag
 DISPATCHED_TITLE = "Manual Fire dispatched"
 DISPATCHED_LEAD = "Close dispatched for "
 DISPATCHED_TAIL = (
-    ". Watch the Activity Log for the completion "
+    ". Watch the Trading Gate Activity for the completion "
     "line. Re-open this dialog after the order "
     "settles to see updated state."
 )
