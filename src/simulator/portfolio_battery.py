@@ -124,7 +124,7 @@ UNROLLED_FORMAT = (
     "supported: {supported}"
 )
 
-#: The Activity Log lines ``retrieve_tablets`` writes through ``progress``.
+#: The Trading Gate Activity lines ``retrieve_tablets`` writes through ``progress``.
 RETRIEVING_LINE_FORMAT = (
     "Retrieving {asset} {timeframe} from {exchange_id}: {candles:,} candle(s) "
     "in {chunks} chunk(s), {calls} call(s), about {mb:.1f} MB, "
@@ -185,7 +185,8 @@ COMPARISON_RULE = (
     "untraded holding read on a walked bar. Nothing ranks or declares a winner."
 )
 
-#: The Activity Log lines one (bot, timeframe) walk writes through ``progress``.
+#: The Trading Gate Activity lines one (bot, timeframe) walk writes through
+#: ``progress``.
 WALK_STARTED_LINE_FORMAT = (
     "Walking {asset} {timeframe} on {exchange_id}: {bars:,} bar(s), "
     "{evaluations:,} evaluation(s) to make."
@@ -207,7 +208,7 @@ WALK_STOPPED_LINE_FORMAT = (
     "{evaluations:,} evaluation(s) made."
 )
 
-#: The three figures one portfolio at one timeframe reads, on the Activity Log
+#: The three figures one portfolio at one timeframe reads, on the Trading Gate Activity
 #: and in the report.
 COMPARISON_FORMAT = (
     "HODL end ${hodl:,.2f}; Harvest-Fold end ${harvest_fold:,.2f}; difference "
@@ -1179,7 +1180,7 @@ class PortfolioResult:
 
     @property
     def line(self) -> str:
-        """One Activity Log line: the name, the span, each timeframe's three
+        """One Trading Gate Activity line: the name, the span, each timeframe's three
         figures and how many symbols ran at the first timeframe."""
         figures = "; ".join(f"at {tf} {text}" for tf, text in self.comparisons.items())
         first = self.timeframes[0] if self.timeframes else None

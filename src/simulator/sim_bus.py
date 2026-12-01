@@ -88,7 +88,7 @@ RETRIEVAL_RUN = "retrieval"
 #: The row ``routed_run`` emits on the process sink at each run's end.
 SINK_ROUTED_SIGNAL = "sim.sink.routed"
 
-#: The Activity Log line ``routed_run`` writes at each run's start.
+#: The Trading Gate Activity line ``routed_run`` writes at each run's start.
 SINK_LINE_FORMAT = "{run} signals: {path}"
 
 _SIGNAL_SINK: Optional[SignalSink] = None

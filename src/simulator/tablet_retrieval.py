@@ -6,8 +6,8 @@ up to ``closed_until_ms``, the newest closed candle. ``retrieve`` walks that
 span one adapter chunk at a time, each chunk one ``download_missing`` call over
 a ``StoneTabletsRegistry`` on the tablet root, and stops at the first
 ``FillReport`` carrying an error, so a refusing venue costs one chunk and not
-the whole span. ``RetrievalOutcome`` is what the tab writes on the Activity
-Log when the walk ends. ``retrieval_cost`` states, before a press, what one
+the whole span. ``RetrievalOutcome`` is what the tab writes on the Trading Gate
+Activity when the walk ends. ``retrieval_cost`` states, before a press, what one
 walk over a span would ask the venue for: the candles ``missing_ranges`` reports,
 the chunks and venue calls ``call_count`` derives from the adapter's
 ``chunk_limit`` and ``PAGE_ROWS``, and the bytes at ``BYTES_PER_CANDLE``.

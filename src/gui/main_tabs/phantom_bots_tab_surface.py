@@ -190,7 +190,7 @@ EMPTY_NOT_STARTED_TEXT = (
     "Phantoms enabled but not yet started. They "
     "spin up automatically on the first tick after "
     "bot is running. If this persists, check the "
-    "Activity Log for phantom-startup errors."
+    "Trading Gate Activity for phantom-startup errors."
 )
 EMPTY_NO_STATE_TEXT = (
     "Phantoms active but no per-phantom state "
