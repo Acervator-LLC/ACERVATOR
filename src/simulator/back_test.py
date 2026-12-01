@@ -80,7 +80,7 @@ from ..trading.scrumming.sizing import (
     priced_usd,
     ratio_to_ceiling,
     recorded_size_rules,
-    restored_sale_surplus_usd,
+    sale_profit_usd,
     sale_proceeds_usd,
     scrumming_interval_usd,
     order_types_for,
@@ -202,7 +202,7 @@ WALK_SECONDS_PER_THOUSAND = 5.4
 #: The signal one bot's whole walk emits through ``signal_contract``.
 BOT_WALKED_SIGNAL = "sim.backtest.bot_walked"
 
-#: The Activity Log line ``run`` writes once, naming the weighting the rerun
+#: The Trading Gate Activity line ``run`` writes once, naming the weighting the rerun
 #: votes at. No gate record carries the weighting its decision was made under,
 #: so this reading is today's figures over past candles.
 WEIGHTING_LINE_FORMAT = (
@@ -212,7 +212,7 @@ WEIGHTING_LINE_FORMAT = (
     "weight you have changed since then moves this reading."
 )
 
-#: The Activity Log lines one bot's Back Test walk writes through ``progress``.
+#: The Trading Gate Activity lines one bot's Back Test walk writes through ``progress``.
 WALK_STARTED_LINE_FORMAT = (
     "Walking {bot_id} ({symbol}) at {timeframe} on {exchange_id}: {files} "
     "file(s), {bars:,} bar(s), {evaluations:,} evaluation(s) to make."
@@ -714,7 +714,7 @@ def venue_rules_for(asset: str, exchange_id: str, symbol: str) -> MarketRules:
 def rule_source_line(
     bot_id: str, symbol: str, venue: str, rules: Any, rule: str
 ) -> str:
-    """The Activity Log line naming which rule will size ``bot_id``'s orders.
+    """The Trading Gate Activity line naming which rule will size ``bot_id``'s orders.
 
     A ``rules`` carrying a recorded size step or minimum names both figures and
     the ``venue`` they came from; anything else names ``rule`` from the cited
@@ -755,8 +755,8 @@ def variant_line(
     venue: str = "",
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> str:
-    """The Activity Log line naming the variant ``symbol``'s own rules select at
-    ``price``, and naming ``untradeable_reason`` for a variant the program does
+    """The Trading Gate Activity line naming the variant ``symbol``'s own rules select
+    at ``price``, and naming ``untradeable_reason`` for a variant the program does
     not hold for ``asset_class`` on ``venue``.
 
     ``excess_usd`` is the asking bot's own scrum excess, which
@@ -775,14 +775,14 @@ def variant_line(
 
 
 def order_refusal_line(bot_id: str, symbol: str, refusals: dict) -> str:
-    """The Activity Log line naming how many of ``bot_id``'s latched orders were
-    refused on ``symbol``, and the count behind each reason."""
+    """The Trading Gate Activity line naming how many of ``bot_id``'s latched orders
+    were refused on ``symbol``, and the count behind each reason."""
     named = ", ".join(f"{count} {reason}" for reason, count in sorted(refusals.items()))
     return f"{bot_id}: {symbol} refused {sum(refusals.values())} order(s): {named}."
 
 
 def uncited_rule_line(result: Any) -> str:
-    """The Activity Log line for one ``UNCITED_RULE`` result, named by its
+    """The Trading Gate Activity line for one ``UNCITED_RULE`` result, named by its
     ``bot_id`` for a ``BotResult`` and by its ``asset`` for a ``SymbolRun``."""
     name = getattr(result, "bot_id", "") or getattr(result, "asset", "")
     return (
@@ -1184,20 +1184,18 @@ def tape_context(
 # Every zero-unit sale is logged, carrying the reason ``sized_order`` named.
 # ``variant_refuses_sale`` replaces ``variant_trades_market`` here, so a sale out
 # of a market ``MarketRules.expires`` names still fills where a fold refuses.
-def route_sale_surplus(
+def route_sale_profit(
     wires: Any,
     bot: SimBot,
     proceeds_usd: float,
     units: float,
     price: float,
 ) -> float:
-    """Hand one sale's ``restored_sale_surplus_usd`` to
-    ``wires.distribute_sale_surplus``, as ``_route_scrum_proceeds_via_wires`` routes
-    a live sale, and answer the USD that left the sale.
+    """Hand one sale's Profit to ``wires.distribute_sale_profit``, as a live sale routes it, and answer the USD that left the sale, booked and carried.
 
-    A refused read answers 0.0, leaving every dollar with the sale.
+    A ``wires`` call that raises answers 0.0, leaving every dollar with the sale.
     """
-    surplus = restored_sale_surplus_usd(
+    profit = sale_profit_usd(
         proceeds_usd,
         units,
         price,
@@ -1208,9 +1206,9 @@ def route_sale_surplus(
         ),
     )
     try:
-        rows = wires.distribute_sale_surplus(
+        rows = wires.distribute_sale_profit(
             source_id=str(bot.bot_id),
-            surplus_usd=surplus,
+            profit_usd=profit,
             ref=f"scrum@{float(price):.8f}",
         )
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
@@ -1251,22 +1249,9 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[SimTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price`` under ``rule`` from the
-    highest-priced ``main_lots`` first and queue the proceeds net of
-    ``estimated_fee_usd`` as one fold tranche per lot sold from, each
-    carrying that lot's ``initial_buy_price``, as ``_tick_execute_scrum``
-    books a sale over the lots; the trade counters move as Live's fill moves
-    them.
+    """Sell ``scrum_units`` of ``delta`` at ``price``, which ``booked_price`` moves onto ``MarketRules.price_increment``, from the highest-priced ``main_lots`` first and queue the proceeds net of ``estimated_fee_usd`` as one fold tranche per lot sold from, each carrying that lot's ``initial_buy_price``; nothing fills when ``position`` holds fewer units than the sell needs, or a whole-unit ``delta`` buys under one unit.
 
-    Nothing fills when ``position`` holds fewer units than the sell needs, or
-    when a whole-unit ``delta`` buys under one unit, which is logged. A
-    ``wires`` manager takes the sale's surplus through ``route_sale_surplus``
-    and lands its parked credits on the tranches the sale builds through
-    ``land_wire_credits``.
-
-    ``price`` is the figure the venue would book, which ``booked_price`` moves
-    onto ``MarketRules.price_increment``, so the sale's units and proceeds are
-    priced as Live's are.
+    A ``wires`` manager takes each wire's share of the sale's Profit before the tranches queue, and ``land_wire_credits`` lands its parked credits on the tranches the sale builds.
     """
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(ts_ms) / 1000.0):
@@ -1313,7 +1298,7 @@ def apply_scrum(
     fee = estimated_fee_usd(notional, bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT)
     proceeds = sale_proceeds_usd(notional, fee)
     if wires is not None:
-        proceeds -= route_sale_surplus(wires, bot, proceeds, units, float(price))
+        proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     position.units -= units
     position.cash_usd += proceeds
     position.last_trade_price = float(price)
@@ -2545,7 +2530,7 @@ __all__ = [
     "pin_stats_written",
     "reset_growth_cycle",
     "rolled_bars",
-    "route_sale_surplus",
+    "route_sale_profit",
     "rule_source_line",
     "run",
     "run_budget_usd",

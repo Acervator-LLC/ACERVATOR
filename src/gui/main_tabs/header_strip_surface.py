@@ -167,6 +167,7 @@ RENDER_MONEY = "money"
 RENDER_COUNT = "count"
 RENDER_BUYERS = "buyers"
 RENDER_SELLERS = "sellers"
+RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
 
@@ -367,8 +368,13 @@ AMMO_UNKNOWN_TOOLTIP = (
 #: The Ammo total's own format: whole dollars, with a thousands mark.
 AMMO_FORMAT = ",.0f"
 
+AMMO_TOTAL_LABEL = "AMMO TOTAL"
 AMMO_BUYERS_LABEL = "BUYERS"
 AMMO_SELLERS_LABEL = "SELLERS"
+AMMO_TOTAL_TOOLTIP = (
+    "BUYERS plus SELLERS, in whole dollars. Green when more bots sit above "
+    "their Target, red when more sit below."
+)
 BUYERS_TOOLTIP = (
     "Dollars the bots below their Target are short, added together, "
     "in whole dollars."
@@ -380,7 +386,7 @@ SELLERS_TOOLTIP = (
 NO_BUYERS_TOOLTIP = "No bot sits below its Target."
 NO_SELLERS_TOOLTIP = "No bot sits above its Target."
 
-#: The ``fleet_ammo`` keys BUYERS and SELLERS read, in one answer.
+#: The ``fleet_ammo`` keys the AMMO column reads, in one answer.
 AMMO_KEYS = (
     "total_target_delta_usd",
     "buyers_short_usd",
@@ -389,10 +395,12 @@ AMMO_KEYS = (
     "seller_bots",
 )
 
-#: The payload keys ``profits_payload`` fills for the AMMO column's two lines.
+#: The payload keys ``profits_payload`` fills for the AMMO column's three lines.
 AMMO_READ_KEY = "ammo_read"
+AMMO_TOTAL_KEY = "ammo_total"
 AMMO_BUYERS_KEY = "ammo_buyers"
 AMMO_SELLERS_KEY = "ammo_sellers"
+AMMO_MAJORITY_KEY = "ammo_majority"
 
 QUINT_LABEL = "QUINT"
 QUINT_TOOLTIP = (
@@ -475,6 +483,15 @@ KPI_LINES = tuple(
             "render": RENDER_COUNT,
         },
         {
+            "key": AMMO_TOTAL_KEY,
+            "label": AMMO_TOTAL_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": AMMO_TOTAL_TOOLTIP,
+            "initial_skin": VALUE_SKIN_MUTED,
+            "source_key": AMMO_TOTAL_KEY,
+            "render": RENDER_AMMO_TOTAL,
+        },
+        {
             "key": AMMO_BUYERS_KEY,
             "label": AMMO_BUYERS_LABEL,
             "caption_colour": ds.CARD_METRIC_LABEL,
@@ -514,7 +531,7 @@ KPI_COLUMNS = (
     {
         "key": "ammo",
         "field_id": "kpi.ammo",
-        "lines": (AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
+        "lines": (AMMO_TOTAL_KEY, AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
     },
 )
 
@@ -637,8 +654,8 @@ TRADES_TODAY_TOOLTIP = (
     "own time zone, one per order."
 )
 TIMER_TOOLTIP = (
-    "Time since the newest verified fill on any venue, counting each second. "
-    "It flashes in the colour of that fill's Market Sector."
+    "Counts up each second from the newest verified fill on any venue, "
+    "flashing in that fill's Market Sector colour."
 )
 
 ZONE_TRADE_NOW_TOOLTIP = (
@@ -1418,6 +1435,43 @@ def ammo_sides(held: Any) -> Optional[tuple]:
     return tuple(share if count else None for share, count in zip(shares, bots))
 
 
+def majority_side(buyer_bots: int, seller_bots: int) -> str:
+    """``RENDER_SELLERS`` or ``RENDER_BUYERS`` for the side holding more bots, or ``""`` where both hold as many."""
+    if seller_bots > buyer_bots:
+        return RENDER_SELLERS
+    if buyer_bots > seller_bots:
+        return RENDER_BUYERS
+    return ""
+
+
+def ammo_column(held: Any) -> Optional[dict]:
+    """AMMO TOTAL, BUYERS, SELLERS and ``majority_side`` from one ``fleet_ammo`` answer, or None where ``ammo_sides`` reads none."""
+    sides = ammo_sides(held)
+    if sides is None:
+        return None
+    buyers, sellers = sides
+    return {
+        AMMO_TOTAL_KEY: (buyers or 0) + (sellers or 0),
+        AMMO_BUYERS_KEY: buyers,
+        AMMO_SELLERS_KEY: sellers,
+        AMMO_MAJORITY_KEY: majority_side(
+            whole_count(held.get("buyer_bots")) or 0,
+            whole_count(held.get("seller_bots")) or 0,
+        ),
+    }
+
+
+def ammo_total_cell(value: Any, read: Any, side: Any, field_id: Any) -> dict:
+    """AMMO TOTAL's whole dollars in ``side``'s ``AMMO_SIDES`` skin, ``VALUE_SKIN_DEFAULT`` on a tie, or the muted dash."""
+    dollars = whole_count(value) if read else None
+    if dollars is None:
+        return skinned(EMPTY_TEXT, VALUE_SKIN_MUTED, AMMO_UNKNOWN_TOOLTIP)
+    held = AMMO_SIDES.get(side) if isinstance(side, str) else None
+    skin = VALUE_SKIN_DEFAULT if held is None else held[0]
+    text = f"{MONEY_PREFIX}{dollars:{AMMO_FORMAT}}"
+    return skinned(mask_or(text, field_id), skin, "")
+
+
 def is_masked(field_id: Any) -> bool:
     """Whether the privacy registry currently hides one field."""
     try:
@@ -1499,6 +1553,10 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     kind = line["render"]
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
+    if kind == RENDER_AMMO_TOTAL:
+        return ammo_total_cell(
+            raw, data.get(AMMO_READ_KEY), data.get(AMMO_MAJORITY_KEY), field_id
+        )
     if kind in AMMO_SIDES:
         return ammo_side_cell(kind, raw, data.get(AMMO_READ_KEY), field_id)
     if kind == RENDER_INACTIVE:
@@ -1603,15 +1661,12 @@ def sector_ammo(statuses: Any, sector: Any = None) -> Optional[dict]:
     return fleet_ammo(readings)
 
 
-def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[tuple]:
-    """BUYERS and SELLERS by ``ammo_sides``, over ``sector_ammo`` of ``statuses`` wherever it names the fleet's rows.
-
-    A caller naming no rows reads the ``AMMO_KEYS`` the fleet published, through ``aggregate_amount``.
-    """
+def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
+    """``ammo_column`` over ``sector_ammo`` of ``statuses`` where given, else over the ``AMMO_KEYS`` the fleet published."""
     if statuses is not None:
-        return ammo_sides(sector_ammo(statuses))
+        return ammo_column(sector_ammo(statuses))
     data = stats if isinstance(stats, dict) else {}
-    return ammo_sides({key: aggregate_amount(data, key) for key in AMMO_KEYS})
+    return ammo_column({key: aggregate_amount(data, key) for key in AMMO_KEYS})
 
 
 def profits_payload(
@@ -1621,7 +1676,7 @@ def profits_payload(
 
     ``money_amount`` and ``whole_count`` admit each figure on its own, so an
     unreadable ``wallet_cash_usd`` reaches ``spendable_cell`` alone and
-    ``ammo_figures`` reads the AMMO column's pair.
+    ``ammo_figures`` reads the AMMO column's three lines.
     """
     data = stats if isinstance(stats, dict) else {}
     cash_published = aggregate_amount(data, "wallet_cash_usd")
@@ -1629,7 +1684,8 @@ def profits_payload(
     wallet_cash = money_amount(cash_published)
     position_value = money_amount(locked_published)
     known = (wallet_cash or 0.0) > 0 or (position_value or 0.0) > 0
-    sides = ammo_figures(data, statuses)
+    column = ammo_figures(data, statuses)
+    held = column if column is not None else {}
     return {
         "spendable": cash_published if known else None,
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
@@ -1637,9 +1693,11 @@ def profits_payload(
         "unrealised": unrealised_amount(data),
         "mature": exchange_amount(data, "total_mature_exchange"),
         "exchange_count": whole_count(exchange_count),
-        AMMO_READ_KEY: sides is not None,
-        AMMO_BUYERS_KEY: None if sides is None else sides[0],
-        AMMO_SELLERS_KEY: None if sides is None else sides[1],
+        AMMO_READ_KEY: column is not None,
+        AMMO_TOTAL_KEY: held.get(AMMO_TOTAL_KEY),
+        AMMO_BUYERS_KEY: held.get(AMMO_BUYERS_KEY),
+        AMMO_SELLERS_KEY: held.get(AMMO_SELLERS_KEY),
+        AMMO_MAJORITY_KEY: held.get(AMMO_MAJORITY_KEY, ""),
     }
 
 

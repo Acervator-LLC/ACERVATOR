@@ -1,4 +1,4 @@
-"""Relay for a legacy notify call: renders it into the Activity Log."""
+"""Relay for a legacy notify call: renders it into the Trading Gate Activity."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class _NotifyStub:
                     )
         except Exception as relay_exc:
             logger.warning(
-                "notification not relayed to the Activity Log (%s: %s); the "
+                "notification not relayed to the Trading Gate Activity (%s: %s); the "
                 "operator is told nothing about it",
                 type(relay_exc).__name__,
                 relay_exc,

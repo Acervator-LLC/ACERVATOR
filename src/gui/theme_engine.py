@@ -423,7 +423,8 @@ def accent_refusal(theme: ThemeTokens, accent: object) -> str:
     """Return the ``ACCENT_REFUSED`` line for ``accent`` on ``theme``, else empty.
 
     ``accented`` logs what this returns and the main window puts the same line on
-    the Activity Log, so the pane and the log carry one ``validate_contrast`` figure.
+    the Trading Gate Activity, so the pane and the log carry one
+    ``validate_contrast`` figure.
     """
     taken = stored_accent(accent)
     if not taken:

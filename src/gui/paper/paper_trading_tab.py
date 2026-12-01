@@ -2,7 +2,7 @@
 
 ``PaperTradingTab`` is ``TradingTabMixin._build_trading_tab`` from
 ``src/gui/main_tabs/trading_tab.py`` as a widget of its own: the exchange layer
-stack, the forked ``PaperIndicatorVotingPanel``, and the Activity Log and API
+stack, the forked ``PaperIndicatorVotingPanel``, and the Trading Gate Activity and API
 Interaction Log spools, in Live's four splitters at Live's sizes; each layer's
 corner holds ``tab_surface.corner_buttons`` — Add Exchange, Import Live Fleet
 and Start Paper Run, each at least ``ADD_BUTTON_MIN_WIDTH_PX`` wide — and the
@@ -57,7 +57,7 @@ crossing, so a read on a worker thread lands on the GUI thread. The tab holds
 one ``PaperExchange`` over that log, and ``_read_feed`` runs ``read_fleet``
 over it on a worker thread after each Import Live Fleet, one products read and
 one ticker read per record, whose summary ``feedRead`` carries to
-``_on_feed_read`` and one ``feed_line`` on the Activity Log.
+``_on_feed_read`` and one ``feed_line`` on the Trading Gate Activity.
 """
 
 from __future__ import annotations
@@ -107,6 +107,7 @@ from ..main_tabs import class_filter_surface
 from ..main_tabs.exchange_tab_surface import FLEET_COMMANDS
 from ..main_tabs.header_strip import HeaderStripMixin
 from ..main_tabs.trading_tab_surface import (
+    ACTIVITY_LABEL_TEXT,
     BOTTOM_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
     MAIN_SPLITTER_SIZES_PX,
@@ -481,7 +482,7 @@ class PaperTradingTab(QWidget):
         """Import Live Fleet: ``exchange_choice`` over the exchanges
         ``PaperFleetSource.stored_exchanges`` names, ``PaperExchangeChoiceDialog``
         when it prompts, then ``PaperFleetSource.import_live_fleet`` on the
-        exchange chosen, one Activity Log line and ``fleet_changed``.
+        exchange chosen, one Trading Gate Activity line and ``fleet_changed``.
 
         ``asset_class`` narrows the options to the venues serving that class.
         """
@@ -518,7 +519,7 @@ class PaperTradingTab(QWidget):
         ``{"held", "wires", "venue", "symbols", "refused"}``.
 
         ``candidate`` is the Inspector's ``{"bots", "wires"}`` payload. A
-        refusal writes its own Activity Log line and spawns nothing; a push
+        refusal writes its own Trading Gate Activity line and spawns nothing; a push
         that lands writes ``push_spawned_line``, writes ``push_wired_line``
         when the candidate carried wires, fires ``fleet_changed`` so the venue
         tables re-seat, and reads the venue feed for the pushed symbols.
@@ -559,7 +560,7 @@ class PaperTradingTab(QWidget):
         ).start()
 
     def _on_feed_read(self, summary: dict) -> None:
-        """Write one ``feed_line`` for ``summary`` on the Activity Log."""
+        """Write one ``feed_line`` for ``summary`` on the Trading Gate Activity."""
         text, level = tab_surface.feed_line(summary)
         self._status_log.log(text, level)
 
@@ -729,7 +730,7 @@ class PaperTradingTab(QWidget):
         activity_layout.setSpacing(2)
         # The pause toggle freezes the spool so the operator can read errors.
         activity_header_row = QHBoxLayout()
-        activity_label = QLabel("Activity Log")
+        activity_label = QLabel(ACTIVITY_LABEL_TEXT)
         activity_label.setStyleSheet(f"color: {ds.PRIMARY}; font-weight: bold;")
         activity_header_row.addWidget(activity_label)
         activity_header_row.addStretch()
@@ -1065,7 +1066,8 @@ class PaperTradingTab(QWidget):
 
     def _on_bot_fire(self, bot_id: str) -> None:
         """Manual Fire on a paper bot: ask ``PaperFleetSource`` to ``fire`` and
-        log the refusal to the Activity Log, as the window logs a failed Fire."""
+        log the refusal to the Trading Gate Activity, as the window logs a failed
+        Fire."""
         try:
             self._fleet_source.fire(bot_id)
         except SendRefused as exc:
@@ -1073,12 +1075,12 @@ class PaperTradingTab(QWidget):
 
     def _notify(self, message: str, level: str) -> None:
         """Write the window notification's line, ``notification_line``, into
-        the Activity Log through ``PaperStatusLog.notice``."""
+        the Trading Gate Activity through ``PaperStatusLog.notice``."""
         self._status_log.notice(notification_line(message, level))
 
     def _activity_log_watchdog(self) -> None:
-        """One tick of Live's Activity-Log watchdog over ``PaperStatusLog`` and
-        ``PaperBotManager.bots``: each line ``watchdog_lines`` answers is
+        """One tick of Live's Trading Gate Activity watchdog over ``PaperStatusLog``
+        and ``PaperBotManager.bots``: each line ``watchdog_lines`` answers is
         written through ``force_log`` and to the file logger."""
         try:
             stats = self._status_log.health_stats()
@@ -1126,8 +1128,8 @@ class PaperTradingTab(QWidget):
 
     def _on_bot_command(self, bot_id: str, command: str) -> None:
         """One command-bar press on ``bot_id``: the window's ``_on_bot_command``
-        forked over ``PaperBotManager``, with no venue connect, Live's Activity
-        Log lines, Live's sounds and Live's Delete box, and ``fleet_changed``
+        forked over ``PaperBotManager``, with no venue connect, Live's Trading Gate
+        Activity lines, Live's sounds and Live's Delete box, and ``fleet_changed``
         fired when the state moved or the record left."""
         bot = self._bot_manager.get_bot(bot_id)
         if not bot:

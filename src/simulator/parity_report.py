@@ -5,7 +5,7 @@ sidecar of the same ``figures`` under ``reports_dir``.
 ``BackTestRun`` or ``BatteryRun`` through ``validation_figures``,
 ``back_test_figures`` or ``battery_figures`` and writes both files;
 ``write_partial`` writes what a run that raised had, with the exception named.
-``report_line`` is the Activity Log line the two Sim hosts write when
+``report_line`` is the Trading Gate Activity line the two Sim hosts write when
 ``run`` hands back a ``ParityReport``.
 """
 
@@ -1649,7 +1649,7 @@ def render_not_verified(figures: dict) -> list[str]:
 
 
 def render_lines(figures: dict) -> list[str]:
-    """The ``Lines`` section, the run's own Activity Log lines."""
+    """The ``Lines`` section, the run's own Trading Gate Activity lines."""
     lines = figures.get("lines") or []
     out = ["## Lines", ""]
     out += [f"- {one}" for one in lines] if lines else ["(none)"]
@@ -1876,7 +1876,7 @@ def write_partial(
 
 
 def report_line(report: ParityReport) -> str:
-    """The Activity Log line naming ``report.markdown_path``."""
+    """The Trading Gate Activity line naming ``report.markdown_path``."""
     return REPORT_LINE_FORMAT.format(
         mode=MODE_TITLE.get(report.mode, report.mode), path=report.markdown_path
     )

@@ -2470,7 +2470,7 @@ class ExecutionEngineMixin:
         self, units: float, fill_price: float, label: str
     ) -> float:
         """Send each wire its share of a sale that queues no buy-back: every dollar
-        ``_settled_sale_proceeds`` leaves is surplus to
+        ``_settled_sale_proceeds`` leaves is Profit to
         ``_route_scrum_proceeds_via_wires``. Answers the USD routed."""
         proceeds = self._settled_sale_proceeds(units, fill_price, label=label.upper())
         return self._route_scrum_proceeds_via_wires(
@@ -2478,7 +2478,7 @@ class ExecutionEngineMixin:
             sold_units=units,
             sell_fill=fill_price,
             label=label,
-            surplus_usd=proceeds,
+            profit_usd=proceeds,
         )
 
     @order_turn
@@ -2845,7 +2845,7 @@ class ExecutionEngineMixin:
             except DistanceSettingUnreadable as _unread:
                 self._refuse_unreadable_distance(_unread, "SCRUM", _px_check)
                 return None
-            _eff_pct = _held.distance_pct()
+            _eff_pct = _held.rezero_pct()
             _interval_frac = _eff_pct / 100.0
             _required_min = self._hyst_ref_scrum_side * (1.0 + _interval_frac)
             if _px_check > 0 and _px_check < _required_min:
@@ -3397,7 +3397,7 @@ class ExecutionEngineMixin:
             except DistanceSettingUnreadable as _unread:
                 self._refuse_unreadable_distance(_unread, "FOLD", _px_check)
                 return None
-            _eff_pct = _held.distance_pct()
+            _eff_pct = _held.rezero_pct()
             _interval_frac = _eff_pct / 100.0
             _required_max = self._hyst_ref_fold_side * (1.0 - _interval_frac)
             if _px_check > 0 and _px_check > _required_max:

@@ -1,4 +1,4 @@
-// The Simulator tab's Activity Log, as the Python surface serves it. Forked
+// The Simulator tab's Trading Gate Activity, as the Python surface serves it. Forked
 // from status_log.js.
 (function (global) {
   "use strict";
@@ -790,7 +790,7 @@
     asked = null;
   }
 
-  // The Activity Log belongs to the Trading tab, so it names no bridge
+  // The Trading Gate Activity belongs to the Trading tab, so it names no bridge
   // method and the tab bar gives it no tab of its own.
   if (global.acervatorPanelHost) {
     global.acervatorPanelHost.register({

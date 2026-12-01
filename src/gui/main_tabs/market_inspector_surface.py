@@ -941,7 +941,7 @@ PUSH_TO_SIM_TOOLTIP = (
 )
 PUSH_TO_SIM_WIDTH_PX = 108
 
-#: The Activity Log lines a Push to Sim press leaves on both Inspector hosts.
+#: The Trading Gate Activity lines a Push to Sim press leaves on both Inspector hosts.
 PUSH_NO_CANDIDATE_TEXT = "Push to Sim: nothing is on show to push."
 PUSH_UNWIRED_TEXT = (
     "Push to Sim: no Simulator is wired, so nothing was pushed and no mode moved."
@@ -960,7 +960,7 @@ PUSH_TO_PAPER_TOOLTIP = (
 )
 PUSH_TO_PAPER_WIDTH_PX = 120
 
-#: The Activity Log lines a Push to Paper press leaves on both Inspector hosts.
+#: The Trading Gate Activity lines a Push to Paper press leaves on both Inspector hosts.
 PUSH_PAPER_NO_CANDIDATE_TEXT = "Push to Paper: nothing is on show to push."
 PUSH_PAPER_UNWIRED_TEXT = (
     "Push to Paper: no Paper Trader is wired, so nothing was pushed and no "
@@ -974,7 +974,7 @@ PUSH_PAPER_PUSHED_FORMAT = (
 
 
 def push_failed_line(error: Any) -> str:
-    """The Activity Log line for a Push to Sim whose handler raised."""
+    """The Trading Gate Activity line for a Push to Sim whose handler raised."""
     return PUSH_FAILED_FORMAT.format(error=error)
 
 
@@ -985,7 +985,7 @@ def push_paper_failed_line(error: Any) -> str:
 
 
 def push_paper_outcome_line(answered: Any) -> str:
-    """The Activity Log line for what the Push to Paper handler answered.
+    """The Trading Gate Activity line for what the Push to Paper handler answered.
 
     A ``refused`` text is echoed as it stands, and otherwise
     ``PUSH_PAPER_PUSHED_FORMAT`` reports the spawned count, the venue and the
@@ -1003,7 +1003,7 @@ def push_paper_outcome_line(answered: Any) -> str:
 
 
 def push_outcome_line(answered: Any) -> str:
-    """The Activity Log line for what the Push to Sim handler answered.
+    """The Trading Gate Activity line for what the Push to Sim handler answered.
 
     A ``refused`` text is echoed as it stands, so the Inspector reports the
     refusal the Simulator wrote; otherwise the held count and the mode in force
@@ -4058,7 +4058,7 @@ def open_chart_folder() -> str:
 def chart_folder_line(path: Any) -> str:
     """The line a Chart Folder press leaves, naming the root opened.
 
-    The host writes it to the Activity Log and to the log in one call, so
+    The host writes it to the Trading Gate Activity and to the log in one call, so
     ``open_chart_folder`` itself logs only a refusal.
     """
     return CHART_FOLDER_OPENED_LOG % (path,)
@@ -4073,7 +4073,7 @@ PRESS_KEYS = {
 
 
 def push_press_lines(board: Any, key: Any, answered: Any) -> list:
-    """The Activity Log lines one Ready to Send press leaves, both hosts alike.
+    """The Trading Gate Activity lines one Ready to Send press leaves, both hosts alike.
 
     A post press hands its records to ``PushBoard.press_lines``; the Chart
     Folder press names the root it opened; every other press leaves none.
