@@ -1435,7 +1435,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
-Now: a bot past its interval whose vote cannot read writes one Activity Log line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+Now: a bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
 
@@ -1470,7 +1470,7 @@ if self.error:
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
 
-Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Activity Log line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
+Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Trading Gate Activity line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
 
 `src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`
 

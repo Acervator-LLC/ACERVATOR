@@ -140,7 +140,8 @@ API_ACCESS_LINE_FORMAT = (
     "Bot {bot_id}: {required}. {venue} has no stored API keys in Settings, "
     "so the bot stays as it is."
 )
-#: The Activity Log line each answer to ``MainWindow._offer_released_starts`` writes.
+#: The Trading Gate Activity line each answer to ``MainWindow._offer_released_starts``
+#: writes.
 OFFER_STARTED_FORMAT = "{venue} has API keys: starting {bots}."
 OFFER_DECLINED_FORMAT = (
     "{venue} has API keys: {bots} stay Idle until Start or Start All."
@@ -1360,7 +1361,7 @@ if _HAS_QT:
 
             Reads the settings entries and the record
             ``src.exchange.credential_state`` keeps, then writes one line per
-            exchange to the Activity Log, the notification spool and the API
+            exchange to the Trading Gate Activity, the notification spool and the API
             panel. No exchange is contacted: the record carries what the last
             authenticated call answered, which the fleet start placed about
             nine seconds into the previous launch.
@@ -2895,7 +2896,8 @@ if _HAS_QT:
             return dlg
 
         def _on_bot_log(self, event) -> None:
-            """Prefix each bot log line with [TICKER/last4] for the activity log."""
+            """Prefix each bot log line with [TICKER/last4] for the Trading Gate
+            Activity."""
             message = event.data.get("message", "")
             if not (message and self._status_log):
                 return
