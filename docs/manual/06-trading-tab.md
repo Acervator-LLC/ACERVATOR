@@ -648,6 +648,14 @@ Every press on this page runs the same handler on both builds. The React page se
 | API load pill | Names the busiest exchange, its calls per minute, its busy share, its answer time and any refused calls. Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute. Reads each call the exchange's worker ran in the last 60 seconds, a call still running included. The busy share is the time those calls held the worker, and the answer time is the slowest answer among them. A venue with no such worker is read from the API log. While the shared reads come less often than each 2.5 seconds, the pill adds "waits" and the seconds from one shared read to the next. `src/exchange/api_load_monitor.py, in APILoadMonitor.sample` |
 | AI state label | Shows AI: OFF, READY or NO PACKAGE, then AUTH or UNAUTH once feedback arrives. Reads the `ai_monitor` settings and `ai.feedback` events. `src/gui/main_window.py, in MainWindow._on_ai_feedback` |
 
+**The words "Amber above 50% and red above 75% of the worse of busy share and 600 calls a minute" in the API load pill row above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour moves along the one gradient every bar takes, from green with no load, through yellow and orange, to red. It reaches red at the share where new phantom sets are refused, which its mouse-over names, and it stays red above that share (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
 ### The calls behind the API load pill
 
 Each call the pill counts feeds one figure or one decision. A call runs only as often
@@ -1535,6 +1543,47 @@ Now: inside the zone, the words add what the read did, in short words: waiting, 
 PHASE_MOTD: str = "MOTD + BBEx"
 PHASE_APPROACH: str = "Zone Approach"
 PHASE_TRAVEL: str = "Zone Travel"
+```
+
+**The words "larger than the header's other text at 10 pixels" in the Title row, "Its words draw at 10 pixels" in the Bot selector row, and "Where the part is too narrow, the bar and its figure move under the words" in the Timing row above are overtaken.** They are not edited and not removed.
+
+Now: the header's three parts each fill a third of its width. Every header text draws in the colour of the Bot selector's arrows. All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit. The title keeps 12 pixels. A selector entry still too wide at 9 pixels wraps onto a second line (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+
+```python
+def header_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+**The words "gives each phase its own bar" and "A figure of three digits draws one pixel smaller" above, and the Colour column of the phase table, are overtaken.** They are not edited and not removed.
+
+Now: the Timing row shows the phase's name, one bar and the percent, on one line. The bar is the bar of the phase the name gives, and it takes the width its third leaves. It fills exactly the percent the figure prints, so 13% fills 13% of the bar. A phase not yet reached reads at most 99%, and its bar stops there. The bar's colour is the gradient's at that percent, red at 0% and green at 100%. What the read did, such as held by Minimum Opposing Trade Distance, moves to the mouse-over (`src/gui/main_tabs/indicator_panel_surface.py, in timing_share`).
+
+```python
+def timing_share(bar: dict) -> Optional[float]:
+    if bar.get("reached") is True:
+        return gradient.FULL_SHARE
+    read = gradient.bar_reading(gradient.TIMING_BAR, bar.get("share"))
+    if not read.readable:
+        return None
+    percent = min(TIMING_UNREACHED_CEILING, gradient.whole(read.share * PERCENT_SCALE))
+    return percent / PERCENT_SCALE
+```
+
+Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar and the Conf cell's block bar fill the confidence and read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+number = as_finite_float(value)
+low = as_finite_float(lowest)
+high = as_finite_float(highest)
+if number is None or low is None or high is None or high == low:
+    return BarReading(
+        EMPTY_SHARE, rgb_of(UNREADABLE_COLOR), UNREADABLE_COLOR, False
+    )
+share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
+rgb = gradient_rgb(color_position(bar, share, direction))
+return BarReading(share, rgb, color_of(rgb), True)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
