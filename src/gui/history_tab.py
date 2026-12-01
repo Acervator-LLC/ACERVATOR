@@ -895,8 +895,7 @@ if _HAS_QT:
                 not self._fetch_in_flight
                 and self._bot_manager is not None
                 and (
-                    self._loaded_since is None
-                    or self._since_ts() < self._loaded_since
+                    self._loaded_since is None or self._since_ts() < self._loaded_since
                 )
             ):
                 self.show_stored()

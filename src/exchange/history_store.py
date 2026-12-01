@@ -58,8 +58,30 @@ COMPLETE_KEY = "trade_count_complete"
 COUNTING_MARK = "+"
 
 #: The fields a fill line and a piece line hold, beside ``kind``.
-FILL_FIELDS = ("id", "order_id", "exchange", "symbol", "side", "amount", "price", "fee", "fee_currency", "timestamp")
-PIECE_FIELDS = ("bot_id", "order_id", "exchange", "symbol", "side", "amount", "price", "fee_usd", "filled", "timestamp")
+FILL_FIELDS = (
+    "id",
+    "order_id",
+    "exchange",
+    "symbol",
+    "side",
+    "amount",
+    "price",
+    "fee",
+    "fee_currency",
+    "timestamp",
+)
+PIECE_FIELDS = (
+    "bot_id",
+    "order_id",
+    "exchange",
+    "symbol",
+    "side",
+    "amount",
+    "price",
+    "fee_usd",
+    "filled",
+    "timestamp",
+)
 
 
 def year_start_s() -> float:
@@ -89,7 +111,13 @@ def order_key(row: dict) -> tuple:
     order = str(row.get("order_id") or "")
     if order:
         return ("order", exchange, order)
-    return ("row", exchange, str(row.get("symbol") or ""), str(row.get("id") or ""), row.get("timestamp"))
+    return (
+        "row",
+        exchange,
+        str(row.get("symbol") or ""),
+        str(row.get("id") or ""),
+        row.get("timestamp"),
+    )
 
 
 @dataclass(frozen=True)
@@ -202,7 +230,13 @@ def fill_row(record: Any) -> Optional[dict]:
     amount = finite(held.get("amount"))
     price = finite(held.get("price"))
     stamp = finite(held.get("timestamp"))
-    if not fill_id or side not in SIDES or amount is None or price is None or stamp is None:
+    if (
+        not fill_id
+        or side not in SIDES
+        or amount is None
+        or price is None
+        or stamp is None
+    ):
         return None
     if amount <= 0 or price <= 0 or stamp <= 0:
         return None
@@ -266,7 +300,9 @@ class MarketRecord:
     damaged: int = 0
 
 
-def read_lines(raw: bytes, exchange: str, symbol: str) -> tuple[MarketRecord, list, list]:
+def read_lines(
+    raw: bytes, exchange: str, symbol: str
+) -> tuple[MarketRecord, list, list]:
     """The ``MarketRecord`` of ``exchange`` and ``symbol`` that ``raw`` holds, the lines read, and the lines no record reads."""
     record = MarketRecord()
     kept: list = []
@@ -280,12 +316,19 @@ def read_lines(raw: bytes, exchange: str, symbol: str) -> tuple[MarketRecord, li
             damaged.append(line)
             continue
         kind = held.get("kind") if isinstance(held, dict) else None
-        row = fill_row(held) if kind == FILL_KIND else piece_row(held) if kind == PIECE_KIND else held
+        row = (
+            fill_row(held)
+            if kind == FILL_KIND
+            else piece_row(held) if kind == PIECE_KIND else held
+        )
         if row is None or not isinstance(held, dict):
             damaged.append(line)
             continue
         kept.append(line)
-        if (str(held.get("exchange") or ""), str(held.get("symbol") or "")) != (exchange, symbol):
+        if (str(held.get("exchange") or ""), str(held.get("symbol") or "")) != (
+            exchange,
+            symbol,
+        ):
             continue
         if kind == FILL_KIND:
             record.fills.setdefault(row["id"], row)
@@ -323,7 +366,13 @@ def market_rows(record: MarketRecord, start_s: float, in_fleet: bool = True) -> 
         key = order_key(row)
         bot = str(bots.get(key, ""))
         after_pieces = first_piece is not None and first_at[key] >= first_piece
-        shown.append({**row, BOT_KEY: bot, NO_BOT_KEY: not bot and (not in_fleet or after_pieces)})
+        shown.append(
+            {
+                **row,
+                BOT_KEY: bot,
+                NO_BOT_KEY: not bot and (not in_fleet or after_pieces),
+            }
+        )
     return shown
 
 
@@ -365,11 +414,15 @@ class HistoryStore:
 
     def market_path(self, exchange: str, symbol: str) -> Path:
         """The records file of ``exchange`` and ``symbol``."""
-        return self.root / path_segment(exchange) / (path_segment(symbol) + RECORDS_SUFFIX)
+        return (
+            self.root / path_segment(exchange) / (path_segment(symbol) + RECORDS_SUFFIX)
+        )
 
     def _reads_path(self, exchange: str, symbol: str) -> Path:
         """The ``READS_SUFFIX`` file beside ``market_path``."""
-        return self.root / path_segment(exchange) / (path_segment(symbol) + READS_SUFFIX)
+        return (
+            self.root / path_segment(exchange) / (path_segment(symbol) + READS_SUFFIX)
+        )
 
     def _market(self, exchange: str, symbol: str) -> MarketRecord:
         """The loaded ``MarketRecord`` of ``exchange`` and ``symbol``, read from disk on first use."""
@@ -388,7 +441,11 @@ class HistoryStore:
         except FileNotFoundError:
             raw = b""
         except OSError as exc:
-            logger.warning("History store: %s could not be read (%s); its whole reads start again", path.name, exc)
+            logger.warning(
+                "History store: %s could not be read (%s); its whole reads start again",
+                path.name,
+                exc,
+            )
             return MarketRecord(damaged=1)
         record, kept, damaged = read_lines(raw, exchange, symbol)
         if not damaged:
@@ -411,7 +468,9 @@ class HistoryStore:
                 handle.write(b"".join(line + b"\n" for line in damaged))
             atomic_write_bytes(path, b"".join(line + b"\n" for line in kept))
         except OSError as exc:
-            logger.warning("History store: %s keeps its unreadable lines (%s)", path.name, exc)
+            logger.warning(
+                "History store: %s keeps its unreadable lines (%s)", path.name, exc
+            )
 
     def _read_spans(self, exchange: str, symbol: str) -> list:
         """The whole reads the ``READS_SUFFIX`` file holds for this market, merged; none where it is absent or unreadable."""
@@ -421,22 +480,41 @@ class HistoryStore:
         except FileNotFoundError:
             return []
         except (OSError, ValueError) as exc:
-            logger.warning("History store: %s could not be read (%s); its whole reads start again", path.name, exc)
+            logger.warning(
+                "History store: %s could not be read (%s); its whole reads start again",
+                path.name,
+                exc,
+            )
             return []
         spans = held.get("reads") if isinstance(held, dict) else None
         if not isinstance(spans, list):
             return []
-        pairs = [(finite(one[0]), finite(one[1])) for one in spans if isinstance(one, list) and len(one) == 2]
+        pairs = [
+            (finite(one[0]), finite(one[1]))
+            for one in spans
+            if isinstance(one, list) and len(one) == 2
+        ]
         return merged_spans(pair for pair in pairs if None not in pair)
 
     def _write_spans(self, exchange: str, symbol: str, spans: list) -> bool:
         """Replace this market's ``READS_SUFFIX`` file with ``spans``; False where the disk refuses."""
-        payload = {"exchange": exchange, "symbol": symbol, "reads": [list(one) for one in spans]}
+        payload = {
+            "exchange": exchange,
+            "symbol": symbol,
+            "reads": [list(one) for one in spans],
+        }
         try:
             self._reads_path(exchange, symbol).parent.mkdir(parents=True, exist_ok=True)
-            atomic_write_json(self._reads_path(exchange, symbol), payload, indent=None, sort_keys=True)
+            atomic_write_json(
+                self._reads_path(exchange, symbol), payload, indent=None, sort_keys=True
+            )
         except OSError as exc:
-            logger.warning("History store: the whole reads of %s %s were not written (%s)", exchange, symbol, exc)
+            logger.warning(
+                "History store: the whole reads of %s %s were not written (%s)",
+                exchange,
+                symbol,
+                exc,
+            )
             return False
         return True
 
@@ -454,23 +532,36 @@ class HistoryStore:
                     handle.seek(0, os.SEEK_END)
                 handle.write(data)
         except OSError as exc:
-            logger.warning("History store: %s refused %d line(s) (%s)", path.name, len(lines), exc)
+            logger.warning(
+                "History store: %s refused %d line(s) (%s)", path.name, len(lines), exc
+            )
             return False
         return True
 
-    def record_fills(self, exchange: str, symbol: str, rows: Iterable[dict], span: Optional[tuple] = None) -> int:
+    def record_fills(
+        self,
+        exchange: str,
+        symbol: str,
+        rows: Iterable[dict],
+        span: Optional[tuple] = None,
+    ) -> int:
         """Append each History row of ``rows`` this market lacks, then join ``span`` to its whole reads; answers the rows appended."""
         with self._lock:
             record = self._market(exchange, symbol)
             fresh: dict = {}
             for row in rows:
                 held = fill_row(row)
-                if held is None or (held["exchange"], held["symbol"]) != (exchange, symbol):
+                if held is None or (held["exchange"], held["symbol"]) != (
+                    exchange,
+                    symbol,
+                ):
                     continue
                 if held["id"] not in record.fills:
                     fresh.setdefault(held["id"], held)
             if fresh:
-                lines = [stored_line(FILL_KIND, one, FILL_FIELDS) for one in fresh.values()]
+                lines = [
+                    stored_line(FILL_KIND, one, FILL_FIELDS) for one in fresh.values()
+                ]
                 if not self._append(self.market_path(exchange, symbol), lines):
                     return 0
                 record.fills.update(fresh)
@@ -479,7 +570,9 @@ class HistoryStore:
                 self._join_read(exchange, symbol, record, span)
             return len(fresh)
 
-    def _join_read(self, exchange: str, symbol: str, record: MarketRecord, span: tuple) -> None:
+    def _join_read(
+        self, exchange: str, symbol: str, record: MarketRecord, span: tuple
+    ) -> None:
         """Merge ``span`` into ``record.reads``, writing the ``READS_SUFFIX`` file where the merge moved them."""
         start, end = finite(span[0]), finite(span[1])
         if start is None or end is None or end <= start:
@@ -514,7 +607,9 @@ class HistoryStore:
         with self._lock:
             record = self._market(held["exchange"], held["symbol"])
             line = stored_line(PIECE_KIND, held, PIECE_FIELDS)
-            if not self._append(self.market_path(held["exchange"], held["symbol"]), [line]):
+            if not self._append(
+                self.market_path(held["exchange"], held["symbol"]), [line]
+            ):
                 return False
             record.pieces.append(held)
             self.rows_version += 1
@@ -531,14 +626,20 @@ class HistoryStore:
             try:
                 raw = path.read_bytes()
             except OSError as exc:
-                logger.warning("History store: %s could not be listed (%s)", path.name, exc)
+                logger.warning(
+                    "History store: %s could not be listed (%s)", path.name, exc
+                )
                 continue
             for line in raw.split(b"\n"):
                 try:
                     held = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(held, dict) and held.get("exchange") and held.get("symbol"):
+                if (
+                    isinstance(held, dict)
+                    and held.get("exchange")
+                    and held.get("symbol")
+                ):
                     self._market(str(held["exchange"]), str(held["symbol"]))
                     break
 
@@ -562,7 +663,9 @@ class HistoryStore:
                 self._counted_version = self.rows_version
             held = self._counted.get(key)
             if held is None:
-                held = trade_counts(market_rows(self._market(exchange, symbol), start_s))
+                held = trade_counts(
+                    market_rows(self._market(exchange, symbol), start_s)
+                )
                 self._counted[key] = held
             return held
 
@@ -572,7 +675,9 @@ class HistoryStore:
             span = covering(self._market(exchange, symbol).reads, start_s)
         return span is not None and span[1] >= self.opened_s
 
-    def fleet_counts(self, markets: Iterable[tuple], start_s: float) -> tuple[TradeCounts, list]:
+    def fleet_counts(
+        self, markets: Iterable[tuple], start_s: float
+    ) -> tuple[TradeCounts, list]:
         """``counts`` of each of ``markets`` from ``start_s`` added once, and each market ``read_whole_since_open`` answers False for."""
         total = TradeCounts()
         counting = []
@@ -594,7 +699,9 @@ class HistoryStore:
         """The end of the newest whole read any stored market holds, 0.0 with none."""
         with self._lock:
             self._list_markets()
-            ends = [span[1] for record in self._markets.values() for span in record.reads]
+            ends = [
+                span[1] for record in self._markets.values() for span in record.reads
+            ]
         return max(ends, default=0.0)
 
 
@@ -610,7 +717,10 @@ def get_store() -> HistoryStore:
             try:
                 root = get_history_store_dir()
             except OSError as exc:
-                logger.warning("History store: its folder could not be created (%s); nothing is stored this run", exc)
+                logger.warning(
+                    "History store: its folder could not be created (%s); nothing is stored this run",
+                    exc,
+                )
                 root = Path(os.devnull)
             _STORE = HistoryStore(root)
         return _STORE

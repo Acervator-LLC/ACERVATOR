@@ -180,6 +180,7 @@ def store_reads(
 
 
 def _pairs_from_bot_manager(bot_manager: Any) -> dict[str, tuple[Any, set[str]]]:
+    """Each exchange id ``market_of`` names, to the first of its bots' connectors that serves ``get_my_trades`` and every symbol its bots trade."""
     by_exchange: dict[str, tuple[Any, set[str]]] = {}
     for bot in _bots_of(bot_manager):
         exch = getattr(bot, "exchange", None)
@@ -187,9 +188,11 @@ def _pairs_from_bot_manager(bot_manager: Any) -> dict[str, tuple[Any, set[str]]]
         if exch is None or market is None:
             continue
         exch_id, symbol = market
-        if exch_id not in by_exchange:
-            by_exchange[exch_id] = (exch, set())
-        by_exchange[exch_id][1].add(symbol)
+        held, symbols = by_exchange.get(exch_id, (exch, set()))
+        if not hasattr(held, "get_my_trades"):
+            held = exch
+        symbols.add(symbol)
+        by_exchange[exch_id] = (held, symbols)
     return by_exchange
 
 

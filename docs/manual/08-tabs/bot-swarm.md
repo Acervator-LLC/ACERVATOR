@@ -1981,7 +1981,7 @@ produce, measured with the machine's own Consolas loaded:
 | pair | thirteen characters | 65 px |
 | profit and loss | sign, seven digits, four decimals | 80 px |
 | run state | `COOLDOWN` | 32 px |
-| trade count | four digits and the word | 44 px |
+| trade count | four digits, a slash, four digits, the counting mark and the word | 76 px |
 | last price | eight decimals, or seven digits | 52 px |
 
 Every one fits the 88-pixel card. The Qt card and the React card take the same

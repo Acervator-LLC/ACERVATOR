@@ -1119,8 +1119,10 @@ class BotNodeModel:
         state = shown_state(data) or DEFAULT_STATE
         symbol = data.get(SYMBOL_KEY, DEFAULT_SYMBOL)
         mode = data.get(MODE_KEY, DEFAULT_MODE)
+        from ...exchange.history_store import stats_figure
+
         pnl = stats.get(PNL_KEY, ZERO_STAT)
-        trades = stats.get(TRADES_KEY, ZERO_STAT)
+        trades = stats_figure(stats)
         price = stats.get(PRICE_KEY, ZERO_STAT)
         volume = stats.get(VOLUME_KEY, ZERO_STAT)
 

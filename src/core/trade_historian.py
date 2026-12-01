@@ -170,11 +170,21 @@ class HistoryAnalysis:
     trades: list = field(default_factory=list)  # list[MappedTrade]
     pairs: list = field(default_factory=list)  # list[ScrumFoldPair]
 
+    # The venue orders the fetched fills belong to, and the ccxt records as fetched.
+    order_count: int = 0
+    raw_trades: list = field(default_factory=list)
+
+    def fetched_text(self) -> str:
+        """``trade_count`` fills as ``order_count`` orders, the two figures named apart where they differ."""
+        if self.order_count == self.trade_count:
+            return f"{self.trade_count} trades fetched"
+        return f"{self.order_count} orders in {self.trade_count} fills fetched"
+
     def summary(self) -> str:
         """Render the counts, cycles, pairs and estimates as text lines."""
         lines = [
             f"Trade History Analysis — {self.symbol} on {self.exchange_id}",
-            f"  {self.trade_count} trades fetched"
+            f"  {self.fetched_text()}"
             + (
                 " (TRUNCATED — exchange history limit reached)"
                 if self.history_truncated
@@ -582,16 +592,22 @@ class TradeHistorian:
     ) -> HistoryAnalysis:
         """Build a ``HistoryAnalysis`` from ``raw`` ccxt trade records.
 
-        ``exchange_id`` is read off the ccxt object; the cycles come from ``cycle_spans``
-        and every other count, pair and estimate from the ``MappedTrade`` list.
+        ``exchange_id`` is read off the ccxt object; the cycles come from ``cycle_spans``, ``order_count``
+        from ``trade_counts``, and every other count, pair and estimate from the ``MappedTrade`` list.
         """
+        from src.exchange.history_helpers import normalize_trade
+        from src.exchange.history_store import trade_counts
+
         exc_id = getattr(self._exchange, "id", "unknown")
+        rows = [normalize_trade(one, exc_id) for one in raw]
 
         analysis = HistoryAnalysis(
             symbol=symbol,
             exchange_id=exc_id,
             trade_count=len(raw),
             history_truncated=(len(raw) >= limit),
+            order_count=trade_counts(row for row in rows if row is not None).orders,
+            raw_trades=list(raw),
         )
 
         if not raw:

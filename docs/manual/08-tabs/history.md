@@ -40,6 +40,23 @@ if is_stale and not in_flight:
     hist.refresh()
 ```
 
+**The sentence and the block above are overtaken.** They are not edited and not removed.
+
+Now: opening the tab asks no venue. It draws the trade record the platform keeps, and while it shows it reads that record again every 2 seconds where a fill or a read moved it (`src/gui/history_tab.py, in HistoryTab.follow_store`).
+
+Now: Refresh asks each market only for the span the record lacks. That span starts 7 days before the market's last whole read, or at the From date where no whole read reaches it (`src/exchange/history_store.py, in HistoryStore.read_from`).
+
+Now: the same read runs once at the end of each fleet start, the boot's last step among them, when the start reaches done or cancelled (`src/gui/main_window.py, in MainWindow._scan_history_after_sequence`).
+
+`src/gui/history_tab.py, in HistoryTab.follow_store`
+
+```python
+if self._fetch_in_flight or self._store_version == get_store().rows_version:
+    return False
+self.show_stored(keep_page=self._store_version >= 0)
+return True
+```
+
 ### The venue call queue a refresh shares
 
 One connector serves every bot on a venue and runs a single worker, so every
@@ -569,6 +586,23 @@ needs is kept separately, on disk, under the exchange history bucket. One file
 holds one exchange, one symbol and one year, and every file names its exchange
 inside itself.
 
+**The sentence above that says Refresh keeps nothing is overtaken.** It is not edited and not removed.
+
+Now: the platform keeps one trade record, one file per market, in the `trade/history` folder of the log folder. Each venue read of fills adds the fills the file lacks. Each verified fill a bot books adds its piece as it happens. A launch, a new build among them, reads the same files (`src/exchange/history_store.py, in HistoryStore`).
+
+Now: a fill line holds the venue's fill id, order id, side, units, price, fee and time. A piece line holds the bot, the venue order id, the units, the price, the time and the units its order had filled. A read the venue answered in full is kept beside the file as its span (`src/exchange/history_store.py, in HistoryStore.record_fills`).
+
+`src/exchange/history_store.py, in HistoryStore.record_fills`
+
+```python
+            if fresh:
+                lines = [stored_line(FILL_KIND, one, FILL_FIELDS) for one in fresh.values()]
+                if not self._append(self.market_path(exchange, symbol), lines):
+                    return 0
+```
+
+Now: a line that cannot be read moves to a file beside it, and every other line loads. That market's whole reads start again, so its next read asks the venue for its whole window (`src/exchange/history_store.py, in HistoryStore._load`).
+
 `src/core/log_paths.py` — the bucket
 
 ```python
@@ -1024,8 +1058,12 @@ def page_label(page: int, total: int) -> str:
     if total == 0:
         return "No matches"
     page = clamp_page(page, total)
-    return f"Page {page + 1} / {page_count(total)} ({total} trades)"
+    return f"Page {page + 1} / {page_count(total)} ({total} fills)"
 ```
+
+Now: the summary line counts one trade per venue order. Where the orders hold more fills, it shows the orders and the fills as two figures, and it names the orders no bot made (`src/exchange/history_read_contract.py, in summary_text`).
+
+Now: the Bot column reads `no bot` on an order no bot booked. Before a market's first stored piece, an order on a market a bot trades reads as that bot's (`src/exchange/history_store.py, in market_rows`).
 
 ## Grading
 
@@ -1455,6 +1493,8 @@ paced read path.
 ```python
 trades = self._exchange.fetch_my_trades(symbol, limit=limit) or []
 ```
+
+Now: the fills the historian reads go into the stored trade record, as a read that claims no span in full. Its Console line names the orders and the fills as two figures where they differ (`src/exchange/ccxt_connector.py, in CCXTConnector._store_history_scan`).
 
 ### The published limit
 
