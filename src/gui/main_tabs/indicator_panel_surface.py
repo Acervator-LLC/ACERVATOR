@@ -183,6 +183,7 @@ def timing_bar_reading(bar: dict) -> gradient.BarReading:
     """``TIMING_BAR``'s reading of one phase bar at its ``timing_share``."""
     return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
 
+
 METHOD = "indicator_panel.state"
 
 LOGGER_NAME = "acervator.gui"
@@ -671,8 +672,8 @@ CONF_FORMAT = "{bar} {value:.0%}"
 CONF_BAR_FILLED = "█"
 CONF_BAR_EMPTY = "░"
 CONF_BAR_CELLS = 10
-#: The left blocks a part-filled cell draws, by the eighths of the cell each one fills.
-CONF_BAR_EIGHTHS = ("", "▏", "▎", "▍", "▌", "▋", "▊", "▉")
+#: A part-filled cell's blocks by the halves it fills; Consolas holds these and no finer left block.
+CONF_BAR_HALVES = ("", "▌")
 
 
 BULLISH_TEXT_COLOR = "#00ff88"
@@ -922,11 +923,11 @@ def cell_alpha(confidence: Any) -> int:
 
 
 def confidence_bar(confidence: Any) -> str:
-    """The ten-cell block bar the Conf column prints, ``CONF_BLOCK_BAR``'s share filled to the nearest eighth of a cell."""
+    """The ten-cell block bar the Conf column prints, ``CONF_BLOCK_BAR``'s share filled to the nearest half cell."""
     share = gradient.bar_reading(gradient.CONF_BLOCK_BAR, confidence).share
-    eighths = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_EIGHTHS))
-    full, part = divmod(eighths, len(CONF_BAR_EIGHTHS))
-    drawn = CONF_BAR_FILLED * full + CONF_BAR_EIGHTHS[part]
+    halves = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_HALVES))
+    full, part = divmod(halves, len(CONF_BAR_HALVES))
+    drawn = CONF_BAR_FILLED * full + CONF_BAR_HALVES[part]
     return drawn + CONF_BAR_EMPTY * (CONF_BAR_CELLS - len(drawn))
 
 
@@ -1440,7 +1441,7 @@ class ConfidenceBarsModel:
         return self.column_positions
 
     def step(self) -> bool:
-        """Advance one frame. Answers True once every bar has settled."""
+        """Advance one frame, landing on a target a step brings within ``BARS_SETTLE_DELTA``; True once all settle."""
         if not self.targets:
             self.running = False
             return True
@@ -1452,9 +1453,9 @@ class ConfidenceBarsModel:
             there_read = as_finite_float(target.get("confidence"))
             here = REFUSED_READING if here_read is None else here_read
             there = REFUSED_READING if there_read is None else there_read
-            gap = there - here
-            if abs(gap) > BARS_SETTLE_DELTA:
-                self.current[at]["confidence"] = here + gap * BARS_LERP_FACTOR
+            stepped = here + (there - here) * BARS_LERP_FACTOR
+            if abs(there - stepped) > BARS_SETTLE_DELTA:
+                self.current[at]["confidence"] = stepped
                 settled = False
             else:
                 self.current[at]["confidence"] = there

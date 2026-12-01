@@ -433,9 +433,7 @@ if _HAS_QT:
                     glow_color = QColor(r, g, b, 30)
                     p.setPen(Qt.NoPen)
                     p.setBrush(glow_color)
-                    p.drawRoundedRect(
-                        QRectF(x - 3, y - 3, bar_w + 6, bar_h + 6), 6, 6
-                    )
+                    p.drawRoundedRect(QRectF(x - 3, y - 3, bar_w + 6, bar_h + 6), 6, 6)
 
                     grad = QLinearGradient(x, y, x, h - margin_bottom)
                     grad.setColorAt(0, QColor(r, g, b, 220))

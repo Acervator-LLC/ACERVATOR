@@ -144,6 +144,14 @@ The panel is a copy of Live's, and fed one reading the two fill the same table c
 
 Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
 
+**The words "each phase with its own bar" above, and in the Bars row "In the Qt build each pillar fills the panel's height and takes its direction's colour" and "On the React page each pillar draws as an outline with no colour", are overtaken.** They are not edited and not removed.
+
+Now: the panel draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. Each pillar fills its own reading's share and takes the gradient's colour at that share. The Timing row shows one bar, filled to its printed percent. The Bot: label draws at the header's one size, in the colour of the rest of the header (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+
+```python
+stands = gradient.fill_px(one.get("fraction"), base - top)
+```
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.

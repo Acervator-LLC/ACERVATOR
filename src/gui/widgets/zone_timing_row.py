@@ -26,7 +26,9 @@ if _HAS_QT:
             self._track = QColor(gradient.UNREADABLE_COLOR)
             self.setSizePolicy(QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed))
 
-        def set_bar(self, bar: dict, track_color: str, least_px: int, tall_px: int) -> None:
+        def set_bar(
+            self, bar: dict, track_color: str, least_px: int, tall_px: int
+        ) -> None:
             """Hold ``bar``'s ``share`` and ``color``, the ``track_color``, ``least_px`` wide at least and ``tall_px`` high."""
             self._share = float(bar["share"])
             self._color = QColor(str(bar["color"]))

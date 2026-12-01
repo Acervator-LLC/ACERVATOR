@@ -1603,9 +1603,9 @@
       }
       var here = number(drawn[at][CONFIDENCE], ALPHA_FLOOR);
       var there = number(target[CONFIDENCE], ALPHA_FLOOR);
-      var gap = there - here;
-      if (Math.abs(gap) > delta) {
-        drawn[at][CONFIDENCE] = here + gap * factor;
+      var stepped = here + (there - here) * factor;
+      if (Math.abs(there - stepped) > delta) {
+        drawn[at][CONFIDENCE] = stepped;
         settled = false;
       } else {
         drawn[at][CONFIDENCE] = there;
