@@ -78,6 +78,53 @@ NAMED_TICKERS: dict[str, NamedTickers] = {
 }
 
 
+#: Pages ccxt reads at most for one call carrying ``paginate``, its ``paginationCalls``.
+CCXT_PAGINATION_CALLS: int = 10
+
+
+@dataclass(frozen=True)
+class OpenOrdersPage:
+    """The ``rows`` one ``fetch_open_orders`` naming no market answers at most, per
+    market where ``per_market``, ``CCXT_PAGINATION_CALLS`` pages where ``paginate``."""
+
+    rows: Optional[int] = None
+    per_market: bool = False
+    paginate: bool = False
+
+    @property
+    def params(self) -> dict:
+        """The ccxt parameters of the call naming no market."""
+        return {"paginate": True} if self.paginate else {}
+
+    def cut_short(self, answer: list, symbol: str) -> bool:
+        """True where ``answer`` or ``symbol``'s rows in it reach a page, so its open orders
+        may run past it."""
+        if self.rows is None:
+            return False
+        counted = [row for row in answer if row.get("symbol") == symbol]
+        if self.per_market:
+            return len(counted) >= self.rows
+        if self.paginate:
+            pages = self.rows * CCXT_PAGINATION_CALLS
+            return len(counted) >= self.rows or len(answer) >= pages
+        return len(answer) >= self.rows
+
+
+#: Venues whose documentation says one ``fetch_open_orders`` naming no market answers
+#: every market's open orders.
+EVERY_MARKET_OPEN_ORDERS: dict[str, OpenOrdersPage] = {
+    "coinbase": OpenOrdersPage(rows=100, paginate=True),
+    "kraken": OpenOrdersPage(),
+    "okx": OpenOrdersPage(rows=100, paginate=True),
+    "okxus": OpenOrdersPage(rows=100, paginate=True),
+    "gateio": OpenOrdersPage(rows=100, per_market=True),
+    "bitfinex": OpenOrdersPage(),
+    "gemini": OpenOrdersPage(),
+    "poloniex": OpenOrdersPage(rows=500),
+    "cryptocom": OpenOrdersPage(),
+}
+
+
 # Counted calls past this depth are refused; SyncCall.counted is False for an order's.
 SYNC_QUEUE_CAP: int = 8
 
@@ -2164,8 +2211,11 @@ class CCXTConnector(ExchangeInterface):
         self._ccxt: Any = None  # ccxt.async_support exchange instance
         self._ccxt_sync: Any = None  # ccxt (sync) exchange instance
         self._connected = False
+        from .base import SharedCall
+
         self._markets_cache: list[AssetInfo] | None = None
         self._spot_positions_cache: tuple[float, dict] | None = None
+        self._open_orders_call = SharedCall()
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 0.1
 
@@ -3739,10 +3789,53 @@ class CCXTConnector(ExchangeInterface):
 
     @_with_retry()
     async def get_open_orders(self, symbol: Optional[str] = None) -> list[Order]:
+        """Open orders of ``symbol``, or of every market, from the call its asks share.
+
+        A market ``_every_market_page`` answers rides the call naming no market, and
+        takes its own call where ``OpenOrdersPage.cut_short`` reads True.
+        """
         self._ensure_connected()
-        await self._rate_limit()
-        raw_list = await self._call_sync(self._ex.fetch_open_orders, symbol)
-        return [self._parse_order(r) for r in raw_list]
+        page = self._every_market_page(symbol)
+        if page is None:
+            raw_list = await self._open_orders(symbol)
+        else:
+            raw_list = await self._open_orders(None, page.params)
+            if page.cut_short(raw_list, str(symbol)):
+                raw_list = await self._open_orders(symbol)
+            else:
+                raw_list = [row for row in raw_list if row.get("symbol") == symbol]
+        return [self._parse_order(dict(row)) for row in raw_list]
+
+    def _every_market_page(self, symbol: Optional[str]) -> Optional[OpenOrdersPage]:
+        """The ``EVERY_MARKET_OPEN_ORDERS`` page answering a loaded ``symbol``, None where
+        ``symbol`` takes its own call."""
+        page = EVERY_MARKET_OPEN_ORDERS.get(venue_record_key(self._exchange_id))
+        has = getattr(self._ex, "has", None) or {}
+        markets = getattr(self._ex, "markets", None) or {}
+        if page is None or not has.get("fetchOpenOrders") or symbol not in markets:
+            return None
+        return page
+
+    async def _open_orders(
+        self, symbol: Optional[str], params: Optional[dict] = None
+    ) -> list:
+        """The raw open orders of ``symbol``, of every market at None, under ``params``, from
+        the call ``_open_orders_call`` shares until the worker starts it."""
+        sent = dict(params or {})
+
+        async def start(went_out: Callable[[], None]) -> Any:
+            await self._rate_limit()
+
+            def fetch_open_orders() -> Any:
+                went_out()
+                if sent:
+                    return self._ex.fetch_open_orders(symbol, None, None, sent)
+                return self._ex.fetch_open_orders(symbol)
+
+            return await self._call_sync(fetch_open_orders)
+
+        key = (symbol, tuple(sorted(sent)))
+        return list(await self._open_orders_call.ask(key, start) or [])
 
     @_with_retry()
     async def get_my_trades(

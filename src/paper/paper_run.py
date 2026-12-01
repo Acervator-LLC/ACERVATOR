@@ -118,7 +118,7 @@ logger = logging.getLogger("acervator.paper.run")
 
 NO_FEED_TEXT = "The live feed answered no candle."
 NO_BOOK_TEXT = "The venue answered no ticker, so nothing can fill."
-SHORT_FEED_FORMAT = "{symbol} answered {count} candles; {need} are needed."
+SHORT_FEED_FORMAT = "{symbol} holds {count} candles; {need} are needed."
 NO_UNIT_RULE_FORMAT = (
     "{asset_class} on {venue} has no cited unit rule; nothing started."
 )
@@ -986,11 +986,19 @@ class PaperRun:
 
 
 def candles_for(feed: Any, bot: PaperBot) -> list[Any]:
-    """``bot``'s live window from ``feed``, parsed for the voting engine."""
+    """``bot``'s live window from ``feed``, parsed and passed through ``fill_empty_intervals`` for the voting engine."""
+    from ..trading.band_touch import MS_PER_S
+    from ..trading.candle_feed import fill_empty_intervals
     from ..trading.indicators.types import candles_from_raw
+    from ..trading.phantom_balance import TIMEFRAME_SECONDS
 
     raw = feed.candles(bot.symbol, bot.ta_timeframe, WINDOW_CANDLES)
-    return list(candles_from_raw(raw)) if raw else []
+    if not raw:
+        return []
+    seconds = TIMEFRAME_SECONDS.get(str(bot.ta_timeframe or ""), 0)
+    return fill_empty_intervals(
+        candles_from_raw(raw), seconds * MS_PER_S, WINDOW_CANDLES
+    )
 
 
 def run_rule(venue: str) -> Optional[str]:

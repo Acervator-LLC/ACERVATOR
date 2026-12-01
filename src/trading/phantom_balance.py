@@ -335,8 +335,14 @@ class PhantomBot:
         Returns without setting either below ``MIN_TICK_CANDLES``, and constructs
         no order on any path.
         """
-        raw = await self.read_candles(self.symbol, self.timeframe, 100)
-        candles = candles_from_raw(raw)
+        from .band_touch import MS_PER_S
+        from .candle_feed import fill_empty_intervals
+
+        asked = 100
+        raw = await self.read_candles(self.symbol, self.timeframe, asked)
+        candles = fill_empty_intervals(
+            candles_from_raw(raw), self.candle_seconds * MS_PER_S, asked
+        )
         if len(candles) < MIN_TICK_CANDLES:
             return
 

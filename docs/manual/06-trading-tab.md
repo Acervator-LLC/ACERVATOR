@@ -244,6 +244,17 @@ if delta < 0 and price <= band.lower:
 return ""
 ```
 
+Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read (`src/trading/band_touch.py, in vote_candles`).
+
+`src/trading/band_touch.py, in vote_candles`
+
+```python
+filled = fill_empty_intervals(candles, timeframe_ms, count)
+if not (math.isfinite(price) and price > 0.0):
+    return filled
+return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
+```
+
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
@@ -663,6 +674,16 @@ often it runs and what sets that rate.
 | The trade history scan | The history analysis of each bot | Once for each bot after a connect. It runs off the worker, so the pill does not count it | `src/core/trade_historian.py, in TradeHistorian._fetch_sync` |
 
 Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
+
+Now: open-order reads that wait at the same moment on one exchange share one call to it. Reads for one market share that market's call on every exchange. Reads for different markets share one call that names no market, on each exchange whose own documentation says that call answers every market: Coinbase, Kraken, OKX, Gate, Bitfinex, Gemini, Poloniex and Crypto.com. Each read takes its own market's orders from the answer. On Coinbase and OKX that call reads up to 10 pages of 100 orders, and where an answer fills its pages, or holds 100 orders of one market, each read takes a call of its own. A read joins only a call that has not yet gone to the exchange, so each answer comes after the read asked.
+
+`src/exchange/base.py, in SharedCall.ask`
+
+```python
+joined = self._joinable(key, order_line)
+if joined is None:
+    return await self._send(key, order_line, start)
+```
 
 The shared account read runs each 5 seconds, in every second turn of the shared reads.
 A balance lives 10 seconds in the store, so each balance stays at half its lifetime, as
@@ -1412,6 +1433,18 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
+Now: a bot past its interval whose vote cannot read writes one Activity Log line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+
+`src/trading/candle_feed.py, in FeedRead.line`
+
+```python
+if self.error:
+    return (
+        f"TA NOT READ: the {frame} candle fetch failed ({self.error}). "
+        f"No vote and no trade until a fetch answers."
+    )
+```
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1434,6 +1467,19 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | Conf | A block bar and an agreement percentage. `src/gui/main_tabs/indicator_panel_surface.py, in conf_cell` |
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
+
+Now: the votes are the selected bot's own read at its TA timeframe, made at the top of each worked tick. A bot whose last candle fetch failed shows its stored votes with their age, and the staleness label names the fetch's error. A bot whose market holds fewer than 30 intervals names the intervals it holds, as the Activity Log line does (`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`).
+
+`src/gui/main_window.py, in MainWindow._ivp_empty_state_cause`
+
+```python
+feed = getattr(bot, "ta_feed", None)
+feed_cause, feed_detail = feed.cause() if feed is not None else ("", {})
+if feed_cause:
+    detail.update(feed_detail)
+    detail["symbol"] = getattr(bot.config, "symbol", "") or ""
+    return feed_cause, detail
+```
 
 Now: the Timing row's vote, its confidence and its bar are the vote the zone timing read, with each indicator's early reversal reading counted for the turn. The voter columns, Net and Comp keep each indicator's own vote (`src/trading/vote_boost.py, in zone_state`).
 
