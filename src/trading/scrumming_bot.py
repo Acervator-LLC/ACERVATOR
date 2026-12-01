@@ -3561,7 +3561,7 @@ class ScrummingBot(
             elif bb_result.near_lower:
                 bb_near = ", near the lower band"
 
-        _eff_hyst_pct = _distance.distance_pct() / 100.0
+        _eff_hyst_pct = _distance.rezero_pct() / 100.0
         _hyst_ok_scrum_side = True
         if self._hyst_armed_scrum_side and self._hyst_ref_scrum_side > 0:
             _hyst_ok_scrum_side = ticker.last >= self._hyst_ref_scrum_side * (

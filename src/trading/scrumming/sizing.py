@@ -3009,39 +3009,43 @@ def sale_surplus_usd(
     return gain_after_fees_usd(proceeds, units, price, buy_fee_pct)
 
 
-def restored_sale_surplus_usd(
+def rezero_price(sale_price: float, distance: DistanceSettings) -> float:
+    """``fold_rebuy_price`` of ``sale_price`` at ``distance.rezero_pct``, the price that re-zeros a sale's units."""
+    return fold_rebuy_price(sale_price, distance.rezero_pct())
+
+
+def sale_profit_usd(
     proceeds_usd: float,
     sold_units: float,
     sale_price: float,
     distance: DistanceSettings,
 ) -> float:
-    """``sale_surplus_usd`` of one sale restored at ``fold_rebuy_price`` of
-    ``sale_price`` at the unbanded ``distance`` with its ``fee_pct``, the reading
-    all three engines take."""
-    return sale_surplus_usd(
-        proceeds_usd,
-        sold_units,
-        fold_rebuy_price(sale_price, distance.distance_pct()),
-        distance.fee_pct,
+    """The Profit every engine's wires share: ``gain_after_fees_usd`` of ``proceeds_usd`` past ``sold_units`` at ``rezero_price``, else 0.0."""
+    proceeds = as_finite_float(proceeds_usd)
+    units = as_finite_float(sold_units)
+    price = as_finite_float(sale_price)
+    if proceeds is None or units is None or price is None:
+        return 0.0
+    if units <= 0.0 or price <= 0.0:
+        return 0.0
+    return gain_after_fees_usd(
+        proceeds, units, rezero_price(price, distance), distance.fee_pct
     )
 
 
 INTERVAL_SALE_PRICE = 1.0
-"""The price ``interval_sale_surplus_usd`` sells at; ``restored_sale_surplus_usd`` answers the same surplus at every price."""
+"""The price ``interval_sale_profit_usd`` sells at; ``sale_profit_usd`` answers the same Profit at every price."""
 
 
-def interval_sale_surplus_usd(
+def interval_sale_profit_usd(
     target_balance: float, distance: DistanceSettings
 ) -> float:
-    """``restored_sale_surplus_usd`` of a sale of ``scrumming_interval_usd`` at ``distance``, its proceeds after ``estimated_fee_usd`` at ``distance.fee_pct``.
-
-    The Bot Swarm settings tab reads each wire's share of it.
-    """
+    """``sale_profit_usd`` of a ``scrumming_interval_usd`` sale after ``estimated_fee_usd``; the Bot Swarm settings tab reads each wire's share."""
     interval = scrumming_interval_usd(target_balance, distance.interval_pct)
     proceeds = sale_proceeds_usd(
         interval, estimated_fee_usd(interval, distance.fee_pct)
     )
-    return restored_sale_surplus_usd(
+    return sale_profit_usd(
         proceeds, interval / INTERVAL_SALE_PRICE, INTERVAL_SALE_PRICE, distance
     )
 
@@ -3124,7 +3128,7 @@ def tranche_short_at_fill(
     restore = tranche_restore_price(record)
     if restore is None:
         return False
-    floor = fold_rebuy_price(float(record.get("ref", 0)), distance.distance_pct())
+    floor = rezero_price(float(record.get("ref", 0)), distance)
     return restore < floor and fill_price > restore
 
 
@@ -4417,7 +4421,7 @@ __all__ = [
     "fold_units",
     "grained_units",
     "growth_cycle_side",
-    "interval_sale_surplus_usd",
+    "interval_sale_profit_usd",
     "market_buy_names_cash",
     "market_permits_close",
     "market_replaces_market_order",
@@ -4440,7 +4444,9 @@ __all__ = [
     "priced_usd",
     "ratio_to_ceiling",
     "recorded_unit_rule",
+    "rezero_price",
     "sale_proceeds_usd",
+    "sale_profit_usd",
     "sale_surplus_usd",
     "scrum_units",
     "sector_variant",

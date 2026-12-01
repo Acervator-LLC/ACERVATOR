@@ -189,13 +189,44 @@ ledger per bot.
 | Method | What it does |
 | ------ | ------------ |
 | `register_wire` | Adds an edge carrying its own percentage and its maker |
-| `unregister_wire` | Drops one edge unless Dynamic ReWire asks to drop an operator wire |
-| `get_outgoing_wires` | Answers one bot's targets and percentages, which the bot reads on each sale to move that percentage of the sale's surplus (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`) |
+| `unregister_wire` | Drops one edge unless Dynamic ReWire asks to drop an operator wire, and gives back the dollars it carried |
+| `get_outgoing_wires` | Answers one bot's targets and percentages, which the bot reads on each sale to move that percentage of the sale's Profit (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`) |
 | `book_transfer` | Books one transfer onto both ledgers — the two wire totals and the target's provenance line for the funder |
-| `export_wires`, `import_wires` | Carry the topology and each wire's maker through a save and a restart |
+| `export_wires`, `import_wires` | Carry the topology, each wire's maker and the dollars it carries through a save and a restart |
 | `export_ledgers`, `import_ledgers` | Carry the provenance through the same |
 
 Now: a sale and a detonation move a share along a wire, and no fold does. A wire moves dollars only between two bots on one exchange and one currency (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`).
+
+### What a sale sends along a wire
+
+Now: each wire takes its percent of the sale's Profit. Profit is the sale's proceeds after the sale fee, less the dollars that buy its units back at the re-zero price with the buy fee, and never below zero (`src/trading/scrumming/sizing.py, in sale_profit_usd`).
+
+Now: the re-zero price is the sale price less the distance the opposing-trade check reads. Today that is the Minimum Opposing Trade Distance with no band. The last check before a re-zero buy reads the same distance, so a wire never takes dollars the buy-back needs (`src/trading/otd_math.py, in DistanceSettings.rezero_pct`).
+
+Now: a wire books whole cents. Its share joins the dollars the wire already carries. The whole cents of that total go to the target, and the rest stays carried on the wire. A share under one cent therefore carries until the carried total reaches one cent (`src/trading/smart_wire.py, in wire_booking`).
+
+`src/trading/smart_wire.py` — `wire_booking`
+
+```python
+total_usd = carried_usd + share_usd
+step = Decimal(repr(float(step_usd)))
+booked_usd = (total_usd // step) * step if step > 0 else total_usd
+return booked_usd, total_usd - booked_usd
+```
+
+Now: each share writes one line to the Trading Gate Activity on the selling bot. WIRE BOOKED names the whole cents that go out, WIRE CARRIED names a share that only joins the carried dollars, and WIRE HELD names a target that is missing or trades another wallet. A booking also writes WIRE INCOME on the receiving bot, and the credit lands in its fold tranches or in its Wire Credit bucket (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_one_wire`).
+
+The lines of two sales whose Profit is $0.10, on a 5 % wire, read on a made-up fleet
+
+```
+WIRE CARRIED (SCRUM): $0.0050 for UNIT-B2, 5.00% of this sale's $0.1000 Profit, joins the $0.0000 the wire carried. The wire now carries $0.0050 and books it once it reaches $0.01.
+WIRE BOOKED (SCRUM): $0.0100 to UNIT-B2, from 5.00% of this sale's $0.1000 Profit ($0.0050) and the $0.0050 the wire carried. $0.0000 stays carried on the wire.
+WIRE INCOME: +$0.0100 from UNIT-A1 distributed evenly across 1 tranche(s) ($0.0100/tranche). Fold queue now $10.0100.
+```
+
+Now: the dollars a wire carries are saved in its row of the fleet file and come back at a restart (`src/trading/smart_wire.py, in WireCarries`). A wire that is removed by Disconnect, Disconnect All, a Dynamic ReWire pass or a bot removal gives its carried dollars back to the selling bot as wire credit, with one WIRE CARRY RETURNED line (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.take_back_wire_carry`).
+
+Now: Paper and the Simulator split a sale's Profit the same way, in whole cents with the rest carried (`src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit` and `src/simulator/sim_wire.py, in SimWireManager.distribute_sale_profit`).
 
 ### Who made each wire
 
@@ -247,7 +278,7 @@ Both groups draw the words and the values that one list names, and both save thr
 | Field | What it holds | At first |
 | ----- | ------------- | -------- |
 | Time frame | A whole number, never below 1, and a unit: Hours, Days, Weeks or Months. A month is a calendar month. | 1 Hours |
-| Transfer rate | The share of each sale's surplus that every Dynamic ReWire wire carries, above 0 and at most 100 % | 25 % |
+| Transfer rate | The share of each sale's Profit that every Dynamic ReWire wire carries, above 0 and at most 100 % | 25 % |
 | Methodology | Highest to lowest profit, or Lowest to highest profit | Highest to lowest profit |
 | On | Runs a pass at once, then once per time frame | Off |
 
@@ -295,7 +326,7 @@ for at in range(count // 2):
         pairs.append((low_id, high_id))
 ```
 
-Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100% of its surplus. Each skip writes one line to the Trading Gate Activity that names the reason. No operator wire changes, and the share cap and the booking are as they were.
+Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100% of its Profit. Each skip writes one line to the Trading Gate Activity that names the reason. No operator wire changes, and the share cap and the booking are as they were.
 
 Each change goes out on the bus with the maker Dynamic ReWire, as the two wire messages every press sends. The wire manager registers it, both grids draw it, and the fleet save writes it with its maker (`src/trading/dynamic_rewire.py, in DynamicRewire._send`).
 
@@ -303,7 +334,7 @@ The Trading Gate Activity lines of a pass, read on a made-up fleet
 
 ```
 DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: the operator made a wire on this pair.
-DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: This bot's wires would carry 125% of its surplus. Together they carry at most 100%. Lower a share or remove a wire first.
+DYNAMIC REWIRE: skipped the wire UNIT-A1 -> UNIT-D4: This bot's wires would carry 125% of its Profit. Together they carry at most 100%. Lower a share or remove a wire first.
 DYNAMIC REWIRE: 4 live bots ranked by realised profit over the last 1 hour, highest to lowest: 1 made, 0 changed, 0 removed, 1 skipped.
 DYNAMIC REWIRE: no wallet holds two live bots with a profit reading over the last 1 hour, so no wire moves.
 ```
@@ -357,7 +388,7 @@ The group does not widen the Quick Routing column. Read offscreen on this comput
 
 ### A bot's shares, read together
 
-A save that would take one bot's wires past 100% of its surplus, or put a share below zero, is refused before anything is written. On the Qt build the drag box and Quick Routing each show the reason in a message box, and Quick Routing shows it before its confirm question. The fleet file's wire list refuses the same change as a backstop (`src/gui/main_tabs/bot_visualizer_surface.py, in routes_refusal`), and so do the live, Paper and Simulator wire managers.
+A save that would take one bot's wires past 100% of its Profit, or put a share below zero, is refused before anything is written. On the Qt build the drag box and Quick Routing each show the reason in a message box, and Quick Routing shows it before its confirm question. The fleet file's wire list refuses the same change as a backstop (`src/gui/main_tabs/bot_visualizer_surface.py, in routes_refusal`), and so do the live, Paper and Simulator wire managers.
 
 `src/gui/main_tabs/bot_visualizer_surface.py` — `apply_routes`
 
@@ -475,7 +506,7 @@ detonation and a Shadow exit, and `src/trading/scrumming/wire_routing.py`, in
 `_route_scrum_proceeds_via_wires` on a scrum and a manual scrum.
 A transfer cannot reach the totals without reaching the breakdown.
 
-Now: a scrum or a manual scrum books each wire's share of its surplus alone, a detonation books each wire's share of its proceeds, and a fold books no transfer (`src/trading/scrumming/wire_routing.py, in _route_scrum_proceeds_via_wires`).
+Now: a scrum or a manual scrum sends each wire its share of its Profit alone, a detonation sends each wire its share of its proceeds, each books whole cents and carries the rest, and a fold books no transfer (`src/trading/scrumming/wire_routing.py, in _route_scrum_proceeds_via_wires`).
 
 `src/trading/smart_wire.py` — `book_transfer`
 

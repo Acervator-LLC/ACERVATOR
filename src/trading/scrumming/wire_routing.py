@@ -1,13 +1,15 @@
 """Smart Wire routing and wire-credit provenance for ScrummingBot.
 
-Routes the surplus of a scrum or manual sale to downstream bots, applies
-incoming wire USD to the fold queue (or parks it when no tranches are
-open), and keeps per-tranche wire-credit provenance bounded.
+Routes each wire's share of a scrum or manual sale's Profit to downstream bots
+in whole cents, carrying the rest on the wire, applies incoming wire USD to the
+fold queue (or parks it when no tranches are open), and keeps per-tranche
+wire-credit provenance bounded.
 """
 
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 from typing import Any, Optional, TYPE_CHECKING
 
 from ...core.event_bus import LINE_KIND_WIRE_FLOW
@@ -15,18 +17,21 @@ from ..container.config import as_finite_float
 from ..otd_math import WHOLE_PCT, DistanceSettingUnreadable
 from ..smart_wire import (
     IDLE_NO_BOT,
+    IDLE_NO_PROFIT,
     IDLE_OTHER_WALLET,
-    IDLE_UNDER_FLOOR,
     MIN_WIRE_USD,
     WireCarry,
+    profit_held_usd,
     scaled_wire_pct,
+    wire_booking,
+    wire_share_usd,
     wire_total_pct,
 )
 from ..wallet_reservations import wallet_currency, wallet_key
 from .sizing import (
     held_wire_usd,
-    interval_sale_surplus_usd,
-    restored_sale_surplus_usd,
+    interval_sale_profit_usd,
+    sale_profit_usd,
     tranche_wire_usd,
     wire_credit_entries,
 )
@@ -47,12 +52,51 @@ totals exactly.
 """
 
 _WIRE_HELD_FORMAT = (
-    "WIRE HELD ({label}): the ${proceeds:.4f} this sale left holds no surplus "
+    "WIRE HELD ({label}): the ${proceeds:.4f} this sale left holds no Profit "
     "past the dollars that buy back its {units:.6f} units at the Minimum "
     "Opposing Trade Distance with the buy fee, so no wire carries any of it."
 )
 """The ``bot.log`` line ``_route_scrum_proceeds_via_wires`` writes for a sale
-with no ``_sale_surplus_usd``."""
+with no ``_sale_profit_usd``."""
+
+WIRE_BOOKED_FORMAT = (
+    "WIRE BOOKED ({label}): ${booked:.4f} to {target}, from {pct:.2f}% of this "
+    "sale's ${profit:.4f} Profit (${share:.4f}) and the ${before:.4f} the wire "
+    "carried. ${after:.4f} stays carried on the wire."
+)
+WIRE_CARRIED_FORMAT = (
+    "WIRE CARRIED ({label}): ${share:.4f} for {target}, {pct:.2f}% of this "
+    "sale's ${profit:.4f} Profit, joins the ${before:.4f} the wire carried. The "
+    "wire now carries ${after:.4f} and books it once it reaches ${step:.2f}."
+)
+WIRE_OTHER_WALLET_FORMAT = (
+    "WIRE HELD ({label}): {target} trades another wallet, so ${share:.4f} stays "
+    "with this bot."
+)
+WIRE_NO_BOT_FORMAT = (
+    "WIRE HELD ({label}): no bot {target} is in the fleet, so ${share:.4f} stays "
+    "with this bot."
+)
+WIRE_NO_SHARE_FORMAT = (
+    "WIRE HELD ({label}): {target} takes no share of this sale's ${profit:.4f} "
+    "Profit at {pct:.2f}% after the outflow cap."
+)
+WIRE_OUT_FORMAT = (
+    "WIRE OUT ({label}): ${left:.4f} of the ${profit:.4f} Profit in "
+    "${proceeds:.4f} of proceeds left this bot across {count} wire(s), "
+    "${booked:.4f} booked and the rest carried. ${kept:.4f} stays with this bot."
+)
+WIRE_CARRY_RETURNED_FORMAT = (
+    "WIRE CARRY RETURNED: the wire to {target} is gone, so the ${usd:.4f} it "
+    "carried comes back to this bot as wire credit. {place}"
+)
+"""The ``bot.log`` lines each wire's share of a sale's Profit writes, one per wire."""
+
+
+def _short_id(bot_id: str) -> str:
+    """``bot_id`` cut to eight characters and an ellipsis, as the wire lines print a target."""
+    text = str(bot_id)
+    return text[:8] + "…" if len(text) > 8 else text
 
 
 def _roll_wire_credit_overflow(tranche: dict) -> int:
@@ -129,19 +173,18 @@ class WireRoutingMixin(_Host):
             wallet_currency(self.config.symbol, self.config.base_currency),
         )
 
-    def _sale_surplus_usd(
+    def _sale_profit_usd(
         self, proceeds_usd: float, sold_units: float, sale_price: float
     ) -> float:
-        """``restored_sale_surplus_usd`` of one sale at
-        ``opposing_distance_settings``, 0.0 where a distance setting is unreadable."""
+        """``sale_profit_usd`` of one sale at ``opposing_distance_settings``, 0.0 where a distance setting is unreadable."""
         try:
             distance = self.opposing_distance_settings()
         except DistanceSettingUnreadable:
             return 0.0
-        return restored_sale_surplus_usd(proceeds_usd, sold_units, sale_price, distance)
+        return sale_profit_usd(proceeds_usd, sold_units, sale_price, distance)
 
-    def _interval_sale_surplus_usd(self) -> float:
-        """``interval_sale_surplus_usd`` of ``_target_balance`` at ``opposing_distance_settings``, 0.0 where either is unreadable."""
+    def _interval_sale_profit_usd(self) -> float:
+        """``interval_sale_profit_usd`` of ``_target_balance`` at ``opposing_distance_settings``, 0.0 where either is unreadable."""
         target = as_finite_float(getattr(self, "_target_balance", None))
         if target is None:
             return 0.0
@@ -149,30 +192,198 @@ class WireRoutingMixin(_Host):
             distance = self.opposing_distance_settings()
         except DistanceSettingUnreadable:
             return 0.0
-        return interval_sale_surplus_usd(target, distance)
+        return interval_sale_profit_usd(target, distance)
 
     def wire_carry(self, target_id: str) -> WireCarry:
-        """The ``WireCarry`` of this bot's wire to ``target_id`` on a sale the size of the scrumming interval.
+        """The ``WireCarry`` of this bot's wire to ``target_id``: its share of an interval sale's Profit and its carried dollars.
 
-        Its share is ``scaled_wire_pct`` of ``_interval_sale_surplus_usd`` over
+        Its share is ``scaled_wire_pct`` of ``_interval_sale_profit_usd`` over
         ``get_outgoing_wires``, the shares ``_route_scrum_proceeds_via_wires`` splits a sale by.
         """
         manager = self._smart_wire_mgr
         wires = manager.get_outgoing_wires(self.bot_id)
-        surplus = self._interval_sale_surplus_usd()
+        profit = self._interval_sale_profit_usd()
         share_pct = scaled_wire_pct(
             wires.get(target_id), wire_total_pct(wires.values())
         )
-        share_usd = surplus * share_pct / 100.0
+        share_usd = profit * share_pct / 100.0
+        reader = getattr(manager, "wire_carried", None)
+        carried_usd = float(reader(self.bot_id, target_id)) if callable(reader) else 0.0
         target = (getattr(manager, "_bot_refs", {}) or {}).get(target_id)
         reason: Optional[str] = None
         if target is None:
             reason = IDLE_NO_BOT
         elif not self._shares_wallet(target):
             reason = IDLE_OTHER_WALLET
-        elif share_usd < MIN_WIRE_USD:
-            reason = IDLE_UNDER_FLOOR
-        return WireCarry(share_usd=share_usd, surplus_usd=surplus, idle_reason=reason)
+        elif share_usd <= 0.0:
+            reason = IDLE_NO_PROFIT
+        return WireCarry(
+            share_usd=share_usd,
+            profit_usd=profit,
+            carried_usd=carried_usd,
+            idle_reason=reason,
+        )
+
+    def _wire_line(self, message: str) -> None:
+        """Emit ``message`` as one ``LINE_KIND_WIRE_FLOW`` ``bot.log`` line for this bot."""
+        self._bus.emit(
+            "bot.log", bot_id=self.bot_id, message=message, kind=LINE_KIND_WIRE_FLOW
+        )
+
+    def _outflow_cap_pct(self, scrum_usd: float, wire_count: int) -> float:
+        """``compute_safe_outflow_pct`` of ``scrum_usd`` over ``get_swos_inputs``, split across ``wire_count`` wires."""
+        per_wire_safe_pct = 100.0
+        try:
+            swos_inputs = self.get_swos_inputs()
+            if swos_inputs:
+                from ..smart_wire import compute_safe_outflow_pct
+
+                safe_pct = compute_safe_outflow_pct(
+                    scrum_profit_usd=float(scrum_usd), **swos_inputs
+                )
+                per_wire_safe_pct = safe_pct / max(1, wire_count)
+                logger.debug(
+                    "SWOS %s (scrum-route): safe=%.2f%% ÷ %d "
+                    "wires = %.2f%% per-wire (scrum_usd=$%.4f)",
+                    self.bot_id,
+                    safe_pct,
+                    wire_count,
+                    per_wire_safe_pct,
+                    scrum_usd,
+                )
+        except Exception as _swos_exc:  # noqa: BLE001 - best-effort
+            logger.debug(
+                "SWOS %s (scrum-route) pre-check raised %s — "
+                "falling back to raw pct.",
+                self.bot_id,
+                _swos_exc,
+            )
+        return per_wire_safe_pct
+
+    def _route_one_wire(
+        self,
+        manager: Any,
+        target_id: str,
+        share: Decimal,
+        pct: float,
+        profit: Decimal,
+        label: str,
+        sell_fill: float,
+    ) -> tuple[Decimal, Decimal]:
+        """Send ``share`` along this bot's wire to ``target_id`` and answer ``(left, booked)``, the dollars that left the sale and those booked.
+
+        ``wire_booking`` books the whole cents of ``share`` plus the wire's
+        carried dollars through the target's ``apply_wire_income``, and the rest
+        stays carried; one ``bot.log`` line names the outcome.
+        """
+        tag = label.upper()
+        short = _short_id(target_id)
+        if share <= 0:
+            self._wire_line(
+                WIRE_NO_SHARE_FORMAT.format(
+                    label=tag, target=short, profit=profit, pct=pct
+                )
+            )
+            return Decimal(0), Decimal(0)
+        target = (getattr(manager, "_bot_refs", {}) or {}).get(target_id)
+        if target is None or not hasattr(target, "apply_wire_income"):
+            self._wire_line(
+                WIRE_NO_BOT_FORMAT.format(label=tag, target=short, share=share)
+            )
+            return Decimal(0), Decimal(0)
+        if not self._shares_wallet(target):
+            self._wire_line(
+                WIRE_OTHER_WALLET_FORMAT.format(label=tag, target=short, share=share)
+            )
+            return Decimal(0), Decimal(0)
+        ref = f"{label}@{sell_fill:.8f}"
+        reader = getattr(manager, "wire_carried", None)
+        holder = getattr(manager, "hold_wire_carry", None)
+        if not callable(reader) or not callable(holder):
+            booked, _ = wire_booking(Decimal(0), share)
+            if booked > 0:
+                target.apply_wire_income(usd=float(booked), source=self.bot_id, ref=ref)
+            return booked, booked
+        before = reader(self.bot_id, target_id)
+        booked, after = wire_booking(before, share)
+        if booked > 0:
+            target.apply_wire_income(usd=float(booked), source=self.bot_id, ref=ref)
+        holder(self.bot_id, target_id, after)
+        if booked <= 0:
+            self._wire_line(
+                WIRE_CARRIED_FORMAT.format(
+                    label=tag,
+                    target=short,
+                    share=share,
+                    pct=pct,
+                    profit=profit,
+                    before=before,
+                    after=after,
+                    step=MIN_WIRE_USD,
+                )
+            )
+            return share, booked
+        self._wire_line(
+            WIRE_BOOKED_FORMAT.format(
+                label=tag,
+                target=short,
+                booked=booked,
+                pct=pct,
+                profit=profit,
+                share=share,
+                before=before,
+                after=after,
+            )
+        )
+        self._record_wire_booking(manager, target_id, booked, pct, profit, label)
+        return share, booked
+
+    def _record_wire_booking(
+        self,
+        manager: Any,
+        target_id: str,
+        booked: Decimal,
+        pct: float,
+        profit: Decimal,
+        label: str,
+    ) -> None:
+        """Append one ``WireTransaction`` of ``booked`` and book it through ``SmartWireManager.book_transfer``."""
+        _txns = getattr(manager, "_transactions", None)
+        if _txns is not None:
+            try:
+                from ..smart_wire import WireTransaction
+                import time as _wt_time
+
+                _txns.append(
+                    WireTransaction(
+                        timestamp=int(_wt_time.time()),
+                        source_bot=self.bot_id,
+                        target_bot=str(target_id),
+                        amount=float(booked),
+                        wire_type=f"{label.upper()}_ROUTE",
+                        reason=f"{pct:.2f}% of ${profit:.4f} {label} Profit",
+                    )
+                )
+            except Exception as _sup:  # noqa: BLE001 - audit-only
+                logger.debug(
+                    "suppressed in %s: %s: %s",
+                    "_record_wire_booking",
+                    type(_sup).__name__,
+                    _sup,
+                )
+        _booker = getattr(manager, "book_transfer", None)
+        if _booker is None:
+            logger.warning(
+                "Bot %s routed $%.4f to %s through a wire "
+                "manager with no book_transfer, so neither the "
+                "wire totals nor the provenance breakdown the "
+                "Bot Swarm tab draws records this transfer",
+                self.bot_id,
+                float(booked),
+                target_id,
+            )
+        else:
+            _booker(self.bot_id, target_id, float(booked))
 
     def _route_scrum_proceeds_via_wires(
         self,
@@ -180,30 +391,14 @@ class WireRoutingMixin(_Host):
         sold_units: float,
         sell_fill: float,
         label: str = "scrum",
-        surplus_usd: Optional[float] = None,
+        profit_usd: Optional[float] = None,
     ) -> float:
-        """Route pct% of the sale's `_sale_surplus_usd` to each outgoing
-        wire's target via `apply_wire_income`. Each routed share is booked by
-        `SmartWireManager.book_transfer`, which moves the source-side
-        wired_out, the target-side wired_in and the target's provenance
-        entry for this bot together.
+        """Send each outgoing wire its share of ``_sale_profit_usd``, or of ``profit_usd`` for a sale with no buy-back, through ``_route_one_wire``.
 
-        Args:
-          scrum_usd:   the sale's proceeds (USD).
-          sold_units:  the units the sale sold.
-          sell_fill:   the actual fill price (used in audit ref string).
-          label:       "scrum" / "manual_scrum" / "detonation" — appears in
-                       WireTransaction.wire_type and operator log.
-          surplus_usd: the surplus of a sale that queues no buy-back, in place
-                       of `_sale_surplus_usd`.
-
-        Returns the total USD routed. Caller subtracts this from local
-        accounting so tranches/fold-queue reflect only the local share.
-
-        Failures are caught and logged; never raises (caller's sell path
-        continues even if routing has issues).
+        Answers the dollars that left the sale, booked and carried, which the caller takes off ``scrum_usd``; ``logger`` takes any failure.
         """
-        _scrum_routed_total = 0.0
+        left = Decimal(0)
+        booked = Decimal(0)
         try:
             _wire_mgr = self._smart_wire_mgr
             if _wire_mgr is None or not hasattr(_wire_mgr, "get_outgoing_wires"):
@@ -211,16 +406,17 @@ class WireRoutingMixin(_Host):
             _wires = _wire_mgr.get_outgoing_wires(self.bot_id)
             if not _wires:
                 return 0.0
-            _surplus = (
-                self._sale_surplus_usd(scrum_usd, sold_units, sell_fill)
-                if surplus_usd is None
-                else float(surplus_usd)
+            profit = profit_held_usd(
+                self._sale_profit_usd(scrum_usd, sold_units, sell_fill)
+                if profit_usd is None
+                else profit_usd
             )
-            if _surplus <= 0.0:
-                _held = _WIRE_HELD_FORMAT.format(
-                    label=label.upper(), proceeds=scrum_usd, units=sold_units
+            if profit <= 0:
+                self._wire_line(
+                    _WIRE_HELD_FORMAT.format(
+                        label=label.upper(), proceeds=scrum_usd, units=sold_units
+                    )
                 )
-                self._bus.emit("bot.log", bot_id=self.bot_id, message=_held)
                 return 0.0
             _total_pct = wire_total_pct(_wires.values())
             if _total_pct > WHOLE_PCT:
@@ -233,137 +429,24 @@ class WireRoutingMixin(_Host):
                         f"100% via {WHOLE_PCT / _total_pct:.4f}× scaling factor."
                     ),
                 )
-            _bot_refs = getattr(_wire_mgr, "_bot_refs", {}) or {}
-            # SWOS safety math: compute once per scrum event, divide by N
-            # outbound wires, cap each wire at min(operator_pct, per_wire_safe).
-            _n_wires = max(1, len(_wires))
-            _swos_safe_pct = 100.0
-            _per_wire_safe_pct = 100.0
-            try:
-                _swos_inputs = self.get_swos_inputs()
-                if _swos_inputs:
-                    from ..smart_wire import compute_safe_outflow_pct
-
-                    _swos_safe_pct = compute_safe_outflow_pct(
-                        scrum_profit_usd=float(scrum_usd), **_swos_inputs
-                    )
-                    _per_wire_safe_pct = _swos_safe_pct / _n_wires
-                    logger.debug(
-                        "SWOS %s (scrum-route): safe=%.2f%% ÷ %d "
-                        "wires = %.2f%% per-wire (scrum_usd=$%.4f)",
-                        self.bot_id,
-                        _swos_safe_pct,
-                        _n_wires,
-                        _per_wire_safe_pct,
-                        scrum_usd,
-                    )
-            except Exception as _swos_exc:  # noqa: BLE001 - best-effort
-                logger.debug(
-                    "SWOS %s (scrum-route) pre-check raised %s — "
-                    "falling back to raw pct.",
-                    self.bot_id,
-                    _swos_exc,
-                )
+            _per_wire_safe_pct = self._outflow_cap_pct(scrum_usd, len(_wires))
             for _tgt_id, _pct in _wires.items():
                 try:
                     _eff_pct = min(
                         scaled_wire_pct(_pct, _total_pct), _per_wire_safe_pct
                     )
-                    # _routed_usd stops at _surplus less _scrum_routed_total.
-                    _routed_usd = min(
-                        _surplus * (_eff_pct / 100.0),
-                        _surplus - _scrum_routed_total,
+                    _share = wire_share_usd(profit, _eff_pct, profit - left)
+                    _left, _booked = self._route_one_wire(
+                        _wire_mgr,
+                        str(_tgt_id),
+                        _share,
+                        _eff_pct,
+                        profit,
+                        label,
+                        sell_fill,
                     )
-                    if _routed_usd < MIN_WIRE_USD:
-                        continue
-                    _tgt_bot = _bot_refs.get(_tgt_id)
-                    if _tgt_bot is None:
-                        continue
-                    if not hasattr(_tgt_bot, "apply_wire_income"):
-                        continue
-                    if not self._shares_wallet(_tgt_bot):
-                        self._bus.emit(
-                            "bot.log",
-                            bot_id=self.bot_id,
-                            message=(
-                                f"WIRE HELD ({label.upper()}): {_tgt_id} trades "
-                                f"another wallet, so ${_routed_usd:.4f} stays with "
-                                f"this bot."
-                            ),
-                        )
-                        continue
-                    _apply_result = _tgt_bot.apply_wire_income(
-                        usd=_routed_usd,
-                        source=self.bot_id,
-                        ref=f"{label}@{sell_fill:.8f}",
-                    )
-                    _scrum_routed_total += _routed_usd
-                    try:
-                        _mode = (
-                            _apply_result.get("mode", "?")
-                            if isinstance(_apply_result, dict)
-                            else "?"
-                        )
-                        _tgt_short = (
-                            str(_tgt_id)[:8] + "…"
-                            if len(str(_tgt_id)) > 8
-                            else str(_tgt_id)
-                        )
-                        self._bus.emit(
-                            "bot.log",
-                            bot_id=self.bot_id,
-                            message=(
-                                f"[WIRE FIRE] scrum-route: ${_routed_usd:.4f} "
-                                f"→ {_tgt_short} (pct={_eff_pct:.2f}%, "
-                                f"landed: {_mode})"
-                            ),
-                        )
-                    except Exception as _sup:  # noqa: BLE001 - log best-effort
-                        logger.debug(
-                            "suppressed in %s: %s: %s",
-                            "_route_scrum_proceeds_via_wires",
-                            type(_sup).__name__,
-                            _sup,
-                        )
-                    _txns = getattr(_wire_mgr, "_transactions", None)
-                    if _txns is not None:
-                        try:
-                            from ..smart_wire import WireTransaction
-                            import time as _wt_time
-
-                            _txns.append(
-                                WireTransaction(
-                                    timestamp=int(_wt_time.time()),
-                                    source_bot=self.bot_id,
-                                    target_bot=str(_tgt_id),
-                                    amount=float(_routed_usd),
-                                    wire_type=f"{label.upper()}_ROUTE",
-                                    reason=(
-                                        f"{_eff_pct:.2f}% of "
-                                        f"${_surplus:.4f} {label} surplus"
-                                    ),
-                                )
-                            )
-                        except Exception as _sup:  # noqa: BLE001 - audit-only
-                            logger.debug(
-                                "suppressed in %s: %s: %s",
-                                "_route_scrum_proceeds_via_wires",
-                                type(_sup).__name__,
-                                _sup,
-                            )
-                    _booker = getattr(_wire_mgr, "book_transfer", None)
-                    if _booker is None:
-                        logger.warning(
-                            "Bot %s routed $%.4f to %s through a wire "
-                            "manager with no book_transfer, so neither the "
-                            "wire totals nor the provenance breakdown the "
-                            "Bot Swarm tab draws records this transfer",
-                            self.bot_id,
-                            _routed_usd,
-                            _tgt_id,
-                        )
-                    else:
-                        _booker(self.bot_id, _tgt_id, _routed_usd)
+                    left += _left
+                    booked += _booked
                 except Exception as _wone_exc:
                     logger.warning(
                         "Bot %s wire route to %s failed (label=%s): %s",
@@ -372,20 +455,17 @@ class WireRoutingMixin(_Host):
                         label,
                         _wone_exc,
                     )
-            if _scrum_routed_total > 0:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"WIRE OUT ({label.upper()}): routed "
-                        f"${_scrum_routed_total:.4f} of the "
-                        f"${_surplus:.4f} surplus in "
-                        f"${scrum_usd:.4f} {label} proceeds "
-                        f"across {len(_wires)} target bot(s). "
-                        f"Remaining "
-                        f"${scrum_usd - _scrum_routed_total:.4f} "
-                        f"stays with this bot."
-                    ),
+            if left > 0:
+                self._wire_line(
+                    WIRE_OUT_FORMAT.format(
+                        label=label.upper(),
+                        left=left,
+                        profit=profit,
+                        proceeds=scrum_usd,
+                        count=len(_wires),
+                        booked=booked,
+                        kept=scrum_usd - float(left),
+                    )
                 )
         except Exception as _wr_exc:
             logger.warning(
@@ -396,7 +476,7 @@ class WireRoutingMixin(_Host):
                 _wr_exc,
             )
             return 0.0
-        return _scrum_routed_total
+        return float(left)
 
     def apply_wire_income(self, usd: float, source: str, ref: str = "") -> dict:
         """Apply incoming Smart Wire USD to this bot's fold queue.
@@ -487,6 +567,30 @@ class WireRoutingMixin(_Host):
             "pending_total": self._pending_wire_credits,
             "ledger_size": len(self._pending_wire_ledger),
         }
+
+    def take_back_wire_carry(self, usd: float, target_id: str) -> float:
+        """Load ``usd`` that this bot's removed wire to ``target_id`` carried onto the fold queue, or park it, as wire credit."""
+        import time as _t
+
+        amount = float(usd)
+        credit = {
+            "ts": _t.time(),
+            "source": self.bot_id,
+            "usd": amount,
+            "ref": f"carried on the wire to {target_id}",
+        }
+        if self._fold_tranches:
+            self._spread_wire_usd_over_fold_queue(amount, [credit])
+            place = f"Fold queue now ${self._fold_queue_usd:.4f}."
+        else:
+            self._park_wire_credits(amount, [credit])
+            place = f"Pending total ${self._pending_wire_credits:.4f}."
+        self._wire_line(
+            WIRE_CARRY_RETURNED_FORMAT.format(
+                target=_short_id(target_id), usd=amount, place=place
+            )
+        )
+        return amount
 
     def _spread_wire_usd_over_fold_queue(self, usd: float, entries: list) -> float:
         """Add `usd` evenly to every standing fold tranche.
