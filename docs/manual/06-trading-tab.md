@@ -1750,16 +1750,14 @@ These sit on the Settings tab beside the wizard's rows.
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 
-Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from a sale the size of the scrumming interval; No names why it carries nothing: its share is under the $0.01 floor, its target trades another wallet, or no bot with that id is in the fleet (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
+Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from the Profit of a sale the size of the scrumming interval, and the dollars it carries now until they reach a whole cent; No names why it carries nothing: its target trades another wallet, no bot with that id is in the fleet, or such a sale leaves no Profit (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 
 `src/gui/main_tabs/bot_swarm_tab_surface.py` — `carry_text`
 
 ```python
 if carry.idle_reason is None:
-    return CARRIES_FORMAT.format(share=carry.share_usd, surplus=carry.surplus_usd)
-if carry.idle_reason == IDLE_UNDER_FLOOR:
-    return UNDER_FLOOR_FORMAT.format(
-        share=carry.share_usd, surplus=carry.surplus_usd, floor=MIN_WIRE_USD
+    return CARRIES_FORMAT.format(
+        share=carry.share_usd, profit=carry.profit_usd, carried=carry.carried_usd
     )
 return IDLE_FORMAT.format(reason=carry.idle_reason)
 ```
