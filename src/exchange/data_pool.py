@@ -1124,6 +1124,7 @@ class MarketDataPool:
                     f"{refused}; this market's candles wait out the pool's cool-off "
                     f"before the next ask"
                 )
+            from ..trading.stone_tablets.catch_up import note_closed_candles
             from .ccxt_connector import CCXTQueueFullError
 
             requested = max(limit, 100)
@@ -1142,6 +1143,9 @@ class MarketDataPool:
                 raise
             entry.note_ask(None)
             entry.merge_fetch(list(candles or []), requested)
+            note_closed_candles(
+                exchange_id, symbol, timeframe, candles or [], time.time()
+            )
             entry.fetch_time = time.time()
             entry.fetch_count += 1
             self._ohlcv_fetches += 1
