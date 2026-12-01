@@ -374,6 +374,35 @@ say so and require the prefix.
   Nothing mechanically stops you any more — that is exactly why it is written here.
 - Leave branches behind after they merge.
 
+## AFTER A BATCH OF MERGES, SYNC `main` FOR THE RELEASE
+
+Operator, 2026-11-30: *"Releases are supposed to be kept sync'd.  That was my
+directive some time ago."* and *"Cannot have gaps like this.  I am trusting you
+to keep things aligned and not allow pattern-breaking blockers that occur as a
+result of something different being done."*
+
+`.github/workflows/release.yml` builds the Releases page from a push to `main`,
+and every unit merges to `current`. In the same turn as the app builds of a
+batch, sync `main` to the commit he runs:
+
+```bash
+git worktree add --detach <scratch>/main_sync_<date> origin/main
+git -C <scratch>/main_sync_<date> merge --no-edit <commit he runs>
+git -C <scratch>/main_sync_<date> diff HEAD <commit he runs>      # prints nothing
+git -C <scratch>/main_sync_<date> push origin HEAD:refs/heads/main
+gh run list --workflow release.yml --branch main --limit 1        # watch it to success
+```
+
+The empty diff is the control: `main` then holds exactly what he runs.
+
+Measured: the Releases page lapsed three times, each found by him. On
+2026-10-02 `current` ran 132 commits ahead, on 2026-11-05 73, and on
+2026-11-30 86, after a push refused on 2026-11-28 was left for later.
+
+**When any step of this routine is refused**, by a hook, a permission check or
+a failed run, tell him in the same turn, with the exact words or command that
+clears it. A refused step left for later is how the page lapsed.
+
 ## FALSIFICATION
 
 This skill is wrong if:

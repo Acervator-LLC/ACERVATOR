@@ -711,7 +711,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -720,6 +720,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | LOCKED | Dollar value of all positions: holdings times price times the quote's dollar rate, summed. A dash until cash or positions read above zero. `src/trading/container/aggregation.py, in FleetAggregationMixin._bot_position_usd` |
 | MATURE | Position value above three times cost, summed, once an exchange answers. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_bot_stats` |
 | EXCH | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
+| AMMO TOTAL | BUYERS plus SELLERS as drawn, in whole dollars. Green when more bots sit above their Target than below, red when more sit below, and plain text when the two counts are equal. A dash, in the caption colour, while the fleet reports no reading. `src/gui/main_tabs/header_strip_surface.py, in ammo_column` |
 | BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
@@ -747,7 +748,7 @@ TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
 TOP_ROW_STRETCH = [1, 1]
 ```
 
-The AMMO column holds two figures, each under its caption, and each caption is its word alone. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
+The AMMO column holds three figures, each under its caption: AMMO TOTAL on top, then BUYERS, then SELLERS. No caption carries a colour word. BUYERS is the dollars the bots below their Target are short, added together, and draws in red. SELLERS is the dollars the bots above their Target hold over it, added together, and draws in green. A bot at its Target counts in neither. Both figures come from the per-bot readings the AMMO total read, so BUYERS plus SELLERS is that whole-dollar total. A side with no bot reads a dash.
 
 `src/trading/target_bands.py, in fleet_ammo`
 
@@ -776,6 +777,33 @@ larger_first = sorted(
 )
 for at in larger_first[: max(left, 0)]:
     shares[at] += 1
+```
+
+AMMO TOTAL shows BUYERS plus SELLERS as drawn, a dash counting as no dollars, so it is the rounded total. It takes its colour from the side that holds more bots, counted in bots and never in dollars: green when more bots sit above their Target, red when more sit below, and the plain text of LOCKED and MATURE when the two counts are equal. It counts the bots that BUYERS and SELLERS sum. So a bot inside its parking band, 0.1% of its Target, counts on its side here, as it does under BUYERS or SELLERS, while its own Ammo cell in the bot list draws grey. With no reading, AMMO TOTAL shows a dash in the caption colour.
+
+`src/gui/main_tabs/header_strip_surface.py, in ammo_column`
+
+```python
+buyers, sellers = sides
+return {
+    AMMO_TOTAL_KEY: (buyers or 0) + (sellers or 0),
+    AMMO_BUYERS_KEY: buyers,
+    AMMO_SELLERS_KEY: sellers,
+    AMMO_MAJORITY_KEY: majority_side(
+        whole_count(held.get("buyer_bots")) or 0,
+        whole_count(held.get("seller_bots")) or 0,
+    ),
+}
+```
+
+`src/gui/main_tabs/header_strip_surface.py, in majority_side`
+
+```python
+if seller_bots > buyer_bots:
+    return RENDER_SELLERS
+if buyer_bots > seller_bots:
+    return RENDER_BUYERS
+return ""
 ```
 
 QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live.
@@ -844,7 +872,7 @@ def panel_rows(height: Any) -> list:
     return [(edges[at], edges[at + 1]) for at in range(PANEL_ROWS)]
 ```
 
-The AMMO column's two pairs use rows 2 to 5, BUYERS above SELLERS, on the same seven rows as the grey panel's text. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
+The AMMO column's three pairs use rows 1 to 6, AMMO TOTAL above BUYERS above SELLERS, on the same seven rows as the grey panel's text, so each AMMO caption sits level with SCRUMMED, FOLDED or ACCUMULATED. QUINT uses rows 3 and 4, and row 7 holds no dot under it.
 
 `src/gui/main_tabs/header_strip_surface.py, in line_rows`
 
@@ -962,7 +990,9 @@ Read again with BUYERS, SELLERS and QUINT, in both builds at 1920 by 1197, at 14
 
 Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 and at the narrowest window, with every figure at its widest: no caption, dot or rule in the money strip asks more room than it holds. In DejaVu Sans at 1484 pixels, each of SPENDABLE, P/L, LOCKED and MATURE shrinks its widest figure, $999,999.99 or $-999,999.99, to fit its 90 pixels, as the fit rule draws it, and no figure is cut.
 
-With Paper or Sim in front, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+Read again with AMMO TOTAL, in both builds at 1536 by 937 at 125 percent, at 1440 by 900, which the header holds at 1452 pixels wide, and at 1452 pixels wide, the narrowest window, over twelve fleets with Live in front and two with Paper and Sim in front, with the privacy mask off and on. Each AMMO caption's top sits level with SCRUMMED, FOLDED or ACCUMULATED, 0 pixels apart, where BUYERS and SELLERS sat one row, 20.5 to 21 pixels, below them before. AMMO TOTAL equals BUYERS plus SELLERS as drawn on every fleet, and draws green, red or plain text by the side that holds more bots. No other caption or figure of either panel moves, and the narrowest window stays 1452 pixels. The AMMO TOTAL caption needs 67 pixels in Qt and 64 on the page in Segoe UI, 77 in DejaVu Sans Bold and 80 in DejaVu Serif Bold, in a column 90 pixels wide.
+
+With Paper or Sim in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 
 ### The asset class group
 
