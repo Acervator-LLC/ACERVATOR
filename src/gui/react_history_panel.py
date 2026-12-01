@@ -204,6 +204,44 @@ def panel_html(theme: object = None) -> str:
     return page_html((STYLE_ASSET,), ASSET_NAMES, '<div id="root"></div>', theme)
 
 
+#: ``page_text_px`` reads text at this pixel size and scales it, so no hinting rounds it.
+PAGE_TEXT_REFERENCE_PX = 1200
+
+#: One ``QFontMetricsF`` per family list and weight ``page_text_metrics`` has built.
+PAGE_TEXT_METRICS: dict = {}
+
+
+def page_text_metrics(families: tuple, bold: bool) -> Any:
+    """``QFontMetricsF`` of ``families`` at ``PAGE_TEXT_REFERENCE_PX``, bold when ``bold``."""
+    key = (tuple(families), bool(bold))
+    if key not in PAGE_TEXT_METRICS:
+        from PySide6.QtGui import QFont, QFontMetricsF
+
+        font = QFont()
+        font.setFamilies(list(key[0]))
+        font.setPixelSize(PAGE_TEXT_REFERENCE_PX)
+        font.setBold(key[1])
+        PAGE_TEXT_METRICS[key] = QFontMetricsF(font)
+    return PAGE_TEXT_METRICS[key]
+
+
+def page_text_px(text: str, families: tuple, size_px: float, bold: bool) -> float:
+    """The width ``text`` draws at on a page, in ``families`` at ``size_px``."""
+    metrics = page_text_metrics(families, bold)
+    return metrics.horizontalAdvance(str(text)) * size_px / PAGE_TEXT_REFERENCE_PX
+
+
+def screen_available_px(widget: Any) -> Optional[tuple]:
+    """The width and height free on ``widget``'s screen, or None with no screen."""
+    from PySide6.QtGui import QGuiApplication
+
+    screen = widget.screen() or QGuiApplication.primaryScreen()
+    if screen is None:
+        return None
+    size = screen.availableGeometry()
+    return size.width(), size.height()
+
+
 def _date_text(ts: int) -> str:
     """``ts`` as UTC ``YYYY-MM-DD HH:MM``; a ``ts`` of 0 gives ``(any)``."""
     if ts <= 0:
