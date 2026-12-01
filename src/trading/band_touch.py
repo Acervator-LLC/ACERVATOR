@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
+from .candle_feed import fill_empty_intervals, no_trade_candle
 from .indicators.bollinger import BollingerBands
 from .indicators.types import Candle
 from .vote_boost import SCRUM_SIDE, FOLD_SIDE
@@ -52,7 +53,7 @@ class BandTouch:
 def live_candles(
     candles: Sequence[Candle], price: float, now_ms: float, timeframe_ms: float
 ) -> list[Candle]:
-    """``candles`` with ``price`` closing the forming candle, or opening a new one once ``timeframe_ms`` has passed."""
+    """``candles`` with ``price`` closing the forming candle, or opening one past ``no_trade_candle`` in each skipped interval."""
     held = list(candles)
     if not held:
         return held
@@ -63,6 +64,10 @@ def live_candles(
         )
         return held[:-1] + [forming]
     periods = math.floor((now_ms - last.timestamp) / timeframe_ms)
+    skipped = [
+        no_trade_candle(last, last.timestamp + timeframe_ms * step)
+        for step in range(1, periods)
+    ]
     opened = Candle(
         timestamp=last.timestamp + timeframe_ms * periods,
         open=price,
@@ -71,7 +76,21 @@ def live_candles(
         close=price,
         volume=0.0,
     )
-    return held + [opened]
+    return held + skipped + [opened]
+
+
+def vote_candles(
+    candles: Sequence[Candle],
+    price: float,
+    now_ms: float,
+    timeframe_ms: float,
+    count: int,
+) -> list[Candle]:
+    """The newest ``count`` of ``live_candles`` at ``price`` over ``fill_empty_intervals`` of ``candles``."""
+    filled = fill_empty_intervals(candles, timeframe_ms, count)
+    if not (math.isfinite(price) and price > 0.0):
+        return filled
+    return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
 
 
 def closed_candles(
