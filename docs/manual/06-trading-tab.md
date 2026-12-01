@@ -713,7 +713,7 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, and EXCH, which reads the active layer.
+Every figure but TRADING TIMER and CYCLE TIME repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
@@ -733,7 +733,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | OUTSIDE | Running Scrumming bots whose MOTD + BBEx is unmet, whose price is in Zone Approach, or whose newest read has no phase, or not read yet. A bot that is not running, and every Extractor bot, counts in none of the three. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading` |
 | CYCLES TODAY | Cycles closed since 00:00 on the computer's own clock, in its own time zone. A cycle is three points of a bot's zig-zag of orders, Fold, Scrum, Fold or Scrum, Fold, Scrum, and it closes at the first order of its third point. `src/core/trade_historian.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles in each bot's fills this year, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.cycle_spans` |
-| CYCLE TIME | Mean hours, minutes and seconds from a cycle's first order to the order that closes it, over every cycle counted. A dash with no cycle. `src/gui/main_tabs/header_strip_surface.py, in duration_text` |
+| CYCLE TIME | Hours, minutes and seconds since the first order of the selected bot's cycle in progress: the bot the bot list highlights and the TA-IVP's Bot selector shows. It counts up each second, as TRADING TIMER does. A dash with no bot selected, while the selected bot holds no fill, from the order that completes its cycle until its next point opens, and with Sim or Paper in front. `src/core/trade_historian.py, in cycle_start_s` |
 | TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, summed. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES | Orders filled this year, one per order, summed. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.sync_ytd_trade_count` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
@@ -853,7 +853,7 @@ floors = max(
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", "cycle_time")},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -925,7 +925,7 @@ if fresh.phase == PHASE_TRAVEL:
 return ZoneCount(ZONE_OUTSIDE, "", fresh.phase, read, fresh)
 ```
 
-The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME is the mean time from a cycle's first order to the order that completes it. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
+The CYCLES segment holds CYCLES TODAY, TOTAL CYCLES and CYCLE TIME on rows 1 to 6, in that order. A cycle is counted on a zig-zag of each bot's orders in time order. From the first point, on whichever side it is, every third point completes a cycle at its first order, and the count starts again at the next point, so the cycles run Fold, Scrum, Fold and Scrum, Fold, Scrum in turn. Each bot counts the fills its exchange walk read this year, and counts again at each verified fill, so a new cycle shows at the next refresh with no new walk. Until a bot's first walk lands, it counts the fills booked since launch. CYCLES TODAY counts from 00:00, as TRADES PER DAY does. CYCLE TIME counts up each second from the first order of the selected bot's cycle in progress. Its one dot masks all three. With Sim or Paper in front, all six ZONE and CYCLES figures draw a dash, as TRADES PER DAY does there.
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._join_ytd_tally`
 
@@ -966,6 +966,28 @@ return tuple(
 )
 ```
 
+A cycle in progress is the one or two points after a bot's last completed cycle, and CYCLE TIME counts from the first order of the first of them. Each bot keeps that start beside its cycle count, counted again at each walk and each verified fill. The fleet figures carry each bot's start, and no average of cycle times appears on the header.
+
+`src/core/trade_historian.py, in cycle_start_s`
+
+```python
+points = zigzag_points(fills)
+begun = len(points) % POINTS_PER_CYCLE
+return points[-begun][0] if begun else None
+```
+
+CYCLE TIME reads one bot: the one the TA-IVP's Bot selector shows and every bot list highlights. The window draws it each second and at each change of selection, and the strip's page, `header_strip.js`, asks for the same figure each second. After a bot is created, each venue's bot list takes its row and highlights it, so the bot list, the TA-IVP and CYCLE TIME name one bot.
+
+`src/gui/main_window.py, in MainWindow._draw_cycle_clock`
+
+```python
+link = getattr(self, "_bot_list_link", None)
+text = header_strip_surface.cycle_clock_text(
+    getattr(self, "_strip_stats", None), "" if link is None else link.bot_id
+)
+line.set_value(text)
+```
+
 The History scan counts its cycles the same way, and the Console prints them with their mean duration. Its scrum and fold pairs, with their profitable count and total advantage, print on their own line as Scrum and Fold pairs.
 
 `src/core/trade_historian.py, in HistoryAnalysis.summary`
@@ -995,6 +1017,8 @@ Read once more in Segoe UI and in DejaVu Sans, in both builds, at 1920 by 1197 a
 Read again with AMMO TOTAL, in both builds at 1536 by 937 at 125 percent, at 1440 by 900, which the header holds at 1452 pixels wide, and at 1452 pixels wide, the narrowest window, over twelve fleets with Live in front and two with Paper and Sim in front, with the privacy mask off and on. Each AMMO caption's top sits level with SCRUMMED, FOLDED or ACCUMULATED, 0 pixels apart, where BUYERS and SELLERS sat one row, 20.5 to 21 pixels, below them before. AMMO TOTAL equals BUYERS plus SELLERS as drawn on every fleet, and draws green, red or plain text by the side that holds more bots. No other caption or figure of either panel moves, and the narrowest window stays 1452 pixels. The AMMO TOTAL caption needs 67 pixels in Qt and 64 on the page in Segoe UI, 77 in DejaVu Sans Bold and 80 in DejaVu Serif Bold, in a column 90 pixels wide.
 
 With Paper or Sim in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+
+Read again with CYCLE TIME counting, in both builds, over nine fleets: a bot one point into its cycle, one two points in, one whose cycle has just completed, no bot selected, a bot with no fill, a change of selection, fills that complete a cycle and open the next, and Sim and Paper in front. Each of the 232 figures drawn reads the whole seconds from the selected bot's start to the moment it is drawn, and each start is the first order of that bot's cycle in progress. Two readings three ticks apart read 3 seconds apart. A change of selection moves the figure at once, and the other cases draw a dash. The bot list, the TA-IVP and CYCLE TIME name one bot after each press, each arrow or dropdown move and the creation of a bot, and the strip's page reads the window's figure at each move. No venue call and no bot figure differs from the build before, and the header row's slots read the same in DejaVu Sans at 1600 by 700 and 900 by 700.
 
 ### The asset class group
 

@@ -727,7 +727,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   plus SELLERS and draws green or red by the side that holds more bots, and
   plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
   ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
-  SELLERS do.
+  SELLERS do. Row 24 is built: CYCLE TIME counts up each second from the first
+  order of the selected bot's cycle in progress, the one or two zig-zag points
+  after its last completed cycle (`src/core/trade_historian.py, in
+  cycle_start_s`), and no average of cycle times appears on the header. The
+  window reads the bot the TA-IVP holds and every bot list highlights, and
+  after a bot is created each venue's bot list takes its row and highlights
+  it (`src/gui/main_window.py, in MainWindow._seed_panel_for`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
