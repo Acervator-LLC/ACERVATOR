@@ -605,7 +605,7 @@ This spool displays the trading logic and gate activity.
 
 ![The Trading Gate Activity pane.](p26-i1.png)
 
-Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs in both builds, and an empty pane reads Trading Gate Activity... (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`, `src/gui/main_tabs/status_log_surface.py, in PLACEHOLDER_TEXT`).
+Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tabs in both builds, and an empty pane reads Trading Gate Activity... (`src/gui/main_tabs/trading_tab_surface.py, in ACTIVITY_LABEL_TEXT`). On the React build, each tab's page keeps every line sent to it while the page loads (`src/gui/main_tabs/status_log_surface.py, in waiting_models`).
 
 #### API Interaction Log
 
