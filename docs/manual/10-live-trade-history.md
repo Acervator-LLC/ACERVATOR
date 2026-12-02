@@ -1046,13 +1046,18 @@ filled_candles={
 },
 ```
 
-Now: the candle fetch first brings every tracked Stone Tablet to the newest closed five-minute candle the venue holds, and only then fills the candle cache, for the slots the tablets still lack. A failed request ends the fetch before the cache asks the venue for anything (`tools/build_product_manual.py, in main`).
+Now: the candle fetch first brings the tracked Stone Tablet of each charted base to the newest closed five-minute candle the venue holds, and only then fills the candle cache, for the slots the tablets still lack. Every other tracked tablet keeps the candles it holds. A failed request ends the fetch before the cache asks the venue for anything (`tools/build_product_manual.py, in catch_up_charted`).
 
 ```python
-if args.fetch_candles:
+def catch_up_charted(evidence_dir: Path) -> int:
     from src.trading.stone_tablets.catch_up import run_catch_up
 
-    if run_catch_up(TABLETS_DIR):
+    _, labels = labelled_exports(evidence_dir)
+    return run_catch_up(TABLETS_DIR, frozenset(labels))
+
+
+if args.fetch_candles:
+    if catch_up_charted(args.evidence_dir):
         return 1
     for line in fill_candle_cache(args.evidence_dir):
         print(console_safe(line), flush=True)
