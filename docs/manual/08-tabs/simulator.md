@@ -235,7 +235,7 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 
 > Another thing we probably have not been doing is updating our Stone Tablets.
 
-Now: at the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks. The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026.
+Now: at the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks. The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026. A market the fleet trades on Coinbase in USD or USDC that holds no tablet gains one, filled from 1 April 2026, and the header's CYCLES count from these tablets.
 
 The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue no longer lists answers 404, and the catch-up goes on to the next tablet.
 

@@ -50,8 +50,8 @@ not repeated here.
 - **Scrum/Fold cycle** — three points of a bot's zig-zag of orders, Fold, Scrum,
   Fold or Scrum, Fold, Scrum, run against volatility rather than against a
   price forecast. A completed cycle ends holding more of the asset than it
-  started with. Consecutive orders on one side make one point, and
-  `cycle_spans` in `src/core/trade_historian.py` counts the cycles.
+  started with. The header's CYCLES count the market's cycles instead, three
+  points of a zig-zag of Bollinger Band touches, in `src/trading/market_cycles.py`.
 - **Price floor** — every unit bought back after a fold costs at or under the
   lot's original price. `_fold_eligible_tranches` in
   `src/trading/scrumming/tick_phases.py` enforces it.

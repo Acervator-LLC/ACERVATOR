@@ -5,7 +5,7 @@
 ``GapFiller`` over each tablet twice: the steps after its last candle, then the steps
 before it from ``YTD_START_MS``. ``TabletKeeper`` runs ``catch_up`` once after the boot
 sequence on its own thread, and appends each closed candle ``note_closed_candles``
-hands it from ``MarketDataPool``.
+hands it from ``MarketDataPool``, a market ``hold_markets`` names gaining a tablet.
 """
 
 from __future__ import annotations
@@ -90,6 +90,11 @@ class KeeperStopped(RuntimeError):
 def _iso(ts_ms: int) -> str:
     """``ts_ms`` as an ISO 8601 UTC time."""
     return datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).isoformat()
+
+
+def _no_markets() -> tuple:
+    """The ``markets`` of a ``TabletKeeper`` no ``hold_markets`` reached: none."""
+    return ()
 
 
 def _always_ready() -> bool:
@@ -305,16 +310,22 @@ async def catch_up(
     adapter: ExchangeAdapter,
     closed_ms: int,
     on_reach: Optional[Callable[[TabletReach], None]] = None,
+    markets: Iterable[tuple[str, str]] = (),
     assets: Optional[frozenset[str]] = None,
 ) -> CatchUp:
-    """Fill every tablet ``registry`` holds on ``adapter.exchange_id`` whose asset ``assets``
-    names, or every one where ``assets`` is None: first its steps after its last candle up
-    to ``closed_ms``, then its steps before that candle from ``YTD_START_MS``.
+    """Fill every tablet ``registry`` holds on ``adapter.exchange_id``, and each of ``markets``
+    there with none, from its last candle to ``closed_ms`` and from ``YTD_START_MS``; where
+    ``assets`` is not None, only the tablets of the assets it names.
 
     Stops at the first refused reply other than ``NOT_LISTED_STATUS``; ``on_reach`` takes
     each tablet as each pass leaves it.
     """
     named = None if assets is None else {asset.upper() for asset in assets}
+    rows = [
+        row
+        for row in registry.coverage_summary()
+        if row.exchange_id == adapter.exchange_id
+    ]
     result = CatchUp(
         [
             TabletReach(
@@ -326,11 +337,18 @@ async def catch_up(
                 last_after_ms=row.last_ts_ms,
                 candles_after=row.total_candles,
             )
-            for row in registry.coverage_summary()
-            if row.exchange_id == adapter.exchange_id
-            and (named is None or row.asset in named)
+            for row in rows
+            if named is None or row.asset in named
         ]
     )
+    held = {(row.asset, row.exchange_id) for row in rows}
+    for exchange_id, asset in sorted(set(markets)):
+        if (
+            exchange_id == adapter.exchange_id
+            and (asset, exchange_id) not in held
+            and (named is None or asset in named)
+        ):
+            result.reaches.append(TabletReach(asset, exchange_id, 0, 0, 0))
     filler = GapFiller(
         registry,
         adapter,
@@ -411,6 +429,7 @@ class TabletKeeper:
             queue.SimpleQueue()
         )
         self._ready: Callable[[], bool] = _always_ready
+        self._markets: Callable[[], Iterable[tuple[str, str]]] = _no_markets
         self._catch_up_asked = threading.Event()
         self._catch_up_begun = False
         self._stopping = threading.Event()
@@ -432,6 +451,20 @@ class TabletKeeper:
         self._ready = ready
         self._catch_up_asked.set()
         self._ensure_running()
+
+    def hold_markets(self, markets: Callable[[], Iterable[tuple[str, str]]]) -> None:
+        """Take ``markets``, each (exchange id, asset) the fleet trades, which gains a tablet."""
+        self._markets = markets
+
+    def _fleet_markets(self) -> set:
+        """The (exchange id, asset) pairs ``hold_markets`` names now, none where reading them raised."""
+        try:
+            return {
+                (str(venue), str(asset).upper()) for venue, asset in self._markets()
+            }
+        except (RuntimeError, TypeError, ValueError, AttributeError) as exc:
+            logger.warning("Stone Tablets: the fleet's markets were not read: %s", exc)
+            return set()
 
     def stop(self, timeout_s: float = STOP_WAIT_S) -> None:
         """End this keeper's thread, waiting ``timeout_s`` at most."""
@@ -483,20 +516,29 @@ class TabletKeeper:
                     REQUEST_SPACING_S,
                 )
                 adapter = PublicCandleAdapter(ready=lambda: self._turn_ready(registry))
-                self.caught_up = await catch_up(registry, adapter, closed_until_ms())
+                self.caught_up = await catch_up(
+                    registry,
+                    adapter,
+                    closed_until_ms(),
+                    markets=self._fleet_markets(),
+                )
                 logger.info("%s", self.caught_up.line())
                 continue
             await asyncio.sleep(APPEND_POLL_S)
 
     def _append_closed(self, registry: StoneTabletsRegistry) -> None:
-        """Write every queued closed candle into the tablet ``registry`` holds for it."""
+        """Write every queued closed candle into its tablet, made new for a ``_fleet_markets`` market."""
+        fleet: Optional[set] = None
         while True:
             try:
                 exchange_id, asset, rows = self._closed.get_nowait()
             except queue.Empty:
                 return
             if registry.get_asset_availability(asset, exchange_id) is None:
-                continue
+                if fleet is None:
+                    fleet = self._fleet_markets()
+                if (exchange_id, asset.upper()) not in fleet:
+                    continue
             try:
                 self.appended += registry.ingest_candles(
                     asset,

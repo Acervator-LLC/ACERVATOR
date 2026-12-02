@@ -422,7 +422,7 @@ if _HAS_QT:
             self._bus.subscribe(
                 _ivp_surface.BOT_SELECTED_TOPIC, self._bot_list_link.panel_selected
             )
-            self._bus.subscribe(_ivp_surface.BOT_SELECTED_TOPIC, self._draw_cycle_clock)
+            self._bus.subscribe(_ivp_surface.BOT_SELECTED_TOPIC, self._draw_cycle_time)
 
         def _bot_list_hosts(self) -> list:
             """Every venue tab that draws a bot list, on every layer of ``_class_layers``."""
@@ -441,17 +441,23 @@ if _HAS_QT:
             self._publish_votes()
             return found
 
-        def _draw_cycle_clock(self, event: object = None) -> str:
-            """Draw CYCLE TIME from ``_strip_stats`` for the bot ``_bot_list_link`` holds, and answer its text."""
+        def _selected_bot(self) -> str:
+            """The bot ``_bot_list_link`` holds, the one every bot list highlights, else empty."""
+            link = getattr(self, "_bot_list_link", None)
+            return "" if link is None else link.bot_id
+
+        def _draw_cycle_time(self, event: object = None) -> str:
+            """Draw CYCLE TIME from ``_strip_stats`` and ``_strip_statuses`` for ``_selected_bot``, and answer its text."""
             del event
             line = (getattr(self, "_stat_cards", None) or {}).get(
-                header_strip_surface.CYCLE_CLOCK_KEY
+                header_strip_surface.CYCLE_TIME_KEY
             )
             if line is None:
                 return ""
-            link = getattr(self, "_bot_list_link", None)
-            text = header_strip_surface.cycle_clock_text(
-                getattr(self, "_strip_stats", None), "" if link is None else link.bot_id
+            text = header_strip_surface.cycle_time_text(
+                getattr(self, "_strip_stats", None),
+                self._selected_bot(),
+                getattr(self, "_strip_statuses", None),
             )
             line.set_value(text)
             return text
@@ -466,7 +472,7 @@ if _HAS_QT:
                 tab.update_bots(self._venue_statuses(eid))
             link = getattr(self, "_bot_list_link", None)
             shown = "" if link is None else link.panel_moved(link.bot_id)
-            self._draw_cycle_clock()
+            self._draw_cycle_time()
             self._publish_votes()
             return shown
 
@@ -1087,11 +1093,10 @@ if _HAS_QT:
             self._trading_timer.start(header_strip_surface.TIMER_TICK_MS)
 
         def _tick_trading_timer(self) -> None:
-            """Draw CYCLE TIME through ``_draw_cycle_clock``, and the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
+            """Draw the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
 
             ``_timer_seen`` holds the newest fill time drawn, so the figure flashes once per newer fill.
             """
-            self._draw_cycle_clock()
             line = (getattr(self, "_stat_cards", None) or {}).get(
                 header_strip_surface.TIMER_KEY
             )
@@ -1545,11 +1550,13 @@ if _HAS_QT:
             ``counter_amount`` and is rendered by ``_strip_cell_text``, so one
             unreadable figure costs one cell, and a total the fleet could not
             sum whole and a key the fleet never published both draw the dash.
-            ``statuses`` names the fleet's rows and scopes the AMMO column to
-            the sector in front. ``_tick_trading_timer`` draws ``TICKED_KEYS``,
-            and draws CYCLE TIME from ``agg``, which this holds as ``_strip_stats``.
+            ``statuses`` names the fleet's rows and scopes the AMMO column and
+            CYCLE TIME to the sector in front. ``_tick_trading_timer`` draws
+            ``TICKED_KEYS``, and ``_draw_cycle_time`` reads the ``_strip_stats``
+            and ``_strip_statuses`` held here at each change of bot.
             """
             self._strip_stats = agg
+            self._strip_statuses = statuses
             for model in header_strip_surface.COUNTER_CARDS:
                 if model["key"] in header_strip_surface.TICKED_KEYS:
                     continue
@@ -1557,7 +1564,9 @@ if _HAS_QT:
                 line.set_value(
                     self._strip_cell_text(
                         model,
-                        header_strip_surface.counter_amount(agg, model),
+                        header_strip_surface.counter_amount(
+                            agg, model, self._selected_bot(), statuses
+                        ),
                     )
                 )
                 tip = header_strip_surface.counter_tooltip(model, agg)
