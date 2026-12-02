@@ -11,8 +11,8 @@ import math
 import time
 from typing import Any, Optional
 
-from ...core.trade_historian import cycle_figures
 from ...exchange.idempotency import get_idempotency_layer
+from ..market_cycles import cycle_figures, cycle_lengths
 from ..smart_wire import is_mature, mature_profit_usd
 from ..target_bands import fleet_ammo
 from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
@@ -38,8 +38,8 @@ ZONE_TOTALS = {
 #: The published list of each running Scrumming bot's symbol, ZONE count and phase, for the ZONE mouse-overs.
 ZONE_BOTS_KEY = "zone_bots"
 
-#: The published map of each bot id to its ``cycle_start_s``; the header strip's CYCLE TIME reads the selected bot's.
-CYCLE_STARTS_KEY = "cycle_starts"
+#: The published map of each bot id to its ``cycle_lengths``; the header strip's CYCLE TIME reads the selected bot's or the sector's.
+CYCLE_LENGTHS_KEY = "cycle_lengths"
 
 #: The published ``published_figure`` of the fleet's markets from ``year_start_s``; the header strip's TOTAL TRADES draws it.
 TRADES_FIGURE_KEY = "trades_figure"
@@ -784,14 +784,13 @@ class FleetAggregationMixin:
 
     @staticmethod
     def _add_cycle_reading(bot: Any, carry: dict) -> None:
-        """Add ``bot``'s ``cycle_spans`` to ``carry``, and its ``cycle_start_s`` under its ``bot_id``."""
-        spans = getattr(bot, "cycle_spans", None)
-        if callable(spans):
-            carry["cycle_spans"].extend(spans())
-        start = getattr(bot, "cycle_start_s", None)
-        started = start() if callable(start) else None
-        if started is not None:
-            carry[CYCLE_STARTS_KEY][str(getattr(bot, "bot_id", ""))] = started
+        """Add ``bot``'s ``cycle_spans`` to ``carry``, and their ``cycle_lengths`` under its ``bot_id``."""
+        reader = getattr(bot, "cycle_spans", None)
+        spans = tuple(reader()) if callable(reader) else ()
+        if not spans:
+            return
+        carry["cycle_spans"].extend(spans)
+        carry[CYCLE_LENGTHS_KEY][str(getattr(bot, "bot_id", ""))] = cycle_lengths(spans)
 
     def _add_zone_reading(self, bot: Any, carry: dict) -> None:
         """Count one running bot under ``ZONE_TOTALS`` by its ``zone_count`` and list it; a bot with no ``zone_count`` counts nowhere."""
@@ -955,7 +954,7 @@ class FleetAggregationMixin:
             "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
             ZONE_BOTS_KEY: [],
             "cycle_spans": [],
-            CYCLE_STARTS_KEY: {},
+            CYCLE_LENGTHS_KEY: {},
         }
 
         for bot in self._bots.values():
@@ -996,10 +995,10 @@ class FleetAggregationMixin:
             # The header strip's ZONE segment draws these three.
             **carry["zone"],
             ZONE_BOTS_KEY: carry[ZONE_BOTS_KEY],
-            # The header strip's CYCLES segment draws these two, and CYCLE TIME the selected bot's start.
+            # The header strip's CYCLES segment draws these two, and CYCLE TIME a mean of these lengths.
             "cycles_today": cycles_today,
             "total_cycles": total_cycles,
-            CYCLE_STARTS_KEY: carry[CYCLE_STARTS_KEY],
+            CYCLE_LENGTHS_KEY: carry[CYCLE_LENGTHS_KEY],
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),

@@ -329,6 +329,8 @@ class StateRestoreMixin:
             bot.bot_id = bid
 
             saved_stats = bot_data.get("stats", {})
+            # A record saved without created_s counts its market cycles from its tablet's first candle.
+            bot.stats.created_s = type(bot.stats).created_s
             for key, val in saved_stats.items():
                 if hasattr(bot.stats, key):
                     setattr(bot.stats, key, val)

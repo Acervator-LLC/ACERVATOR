@@ -190,9 +190,9 @@ from the newest verified fill.
 
 The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
 bots counted by the phase of their newest read and the order it sends. The CYCLES segment holds Cycles Today, Total Cycles
-and Cycle Time, counted on each bot's zig-zag of orders, three points to a cycle.
-Cycle Time counts up each second from the first order of the selected bot's cycle
-in progress.
+and Cycle Time, counted on each bot's zig-zag of 5-minute candles that touch its
+Bollinger Bands, three points to a cycle. Cycle Time shows the selected bot's mean
+cycle length, or with no bot selected the mean of the active class's bots.
 Each has one privacy dot that masks its three figures.
 
 `src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`

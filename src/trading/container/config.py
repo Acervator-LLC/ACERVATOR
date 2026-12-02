@@ -1370,6 +1370,10 @@ class BotStats:
     fill_history_complete: bool = False
     # Exchange wallet USD + USDC cash; the aggregator takes the max across bots.
     cash_balance_usd: float = 0.0
+    # Unix seconds BotContainer.__init__ built the bot at; 0.0 on a record saved without one.
+    created_s: float = 0.0
+    # End of the newest market cycle market_cycles.write_missed judged, epoch ms.
+    missed_cycles_through_ms: float = 0.0
 
     # Surplus parked when the cycle's growth cap is exhausted; mirrors
     # ScrummingBot._standing_surplus_usd.

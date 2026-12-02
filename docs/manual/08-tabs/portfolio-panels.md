@@ -417,7 +417,7 @@ segment that shows figures. See
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_TIME_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},

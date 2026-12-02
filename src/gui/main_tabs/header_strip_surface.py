@@ -14,7 +14,7 @@ from ...core.privacy_mask_registry import (
 from ...exchange.history_store import YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
-    CYCLE_STARTS_KEY,
+    CYCLE_LENGTHS_KEY,
     TRADES_FIGURE_KEY,
     TRADES_TODAY_FIGURE_KEY,
     ZONE_BOTS_KEY,
@@ -25,6 +25,7 @@ from ...trading.container.config import (
     as_finite_float,
     as_whole_count,
 )
+from ...trading.market_cycles import mean_cycle_s
 from ...trading.target_bands import ammo_target, fleet_ammo
 from ...trading.vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
 from ...trading.zone_phase import PHASES
@@ -44,8 +45,8 @@ from .indicator_panel_surface import selector_labels
 
 METHOD = "header.strip"
 
-#: The published figures held per bot id, each read for the bot the bot list and the Voting Panel hold.
-PER_BOT_SOURCES = (CYCLE_STARTS_KEY,)
+#: The published figures held per bot id, read for the selected bot or, with none, the active sector's bots.
+PER_BOT_SOURCES = (CYCLE_LENGTHS_KEY,)
 
 #: ``YEAR_START_LOCAL`` as the trade lines' mouse-overs name it, day then month.
 YEAR_START_WORDS = "{0.day} {0:%B}".format(datetime(*YEAR_START_LOCAL))
@@ -71,6 +72,9 @@ COUNT_FORMAT = "str"
 
 #: The format a ``COUNTER_CARDS`` entry names to draw ``timer_text`` of its figure.
 TIMER_FORMAT = "timer"
+
+#: The format a ``COUNTER_CARDS`` entry names to draw ``duration_text`` of its seconds.
+DURATION_FORMAT = "duration"
 
 #: The format a ``COUNTER_CARDS`` entry names to draw ``trades_text`` of its ``published_figure``.
 TRADE_COUNT_FORMAT = "trades"
@@ -743,26 +747,26 @@ ZONE_OUTSIDE_TOOLTIP = (
     "on their last read."
 )
 CYCLES_TODAY_TOOLTIP = (
-    "Cycles completed since 00:00 on this computer's clock, in its own time "
-    "zone, every third zig-zag point completing one."
+    "Cycles ended since 00:00 on this computer's clock: band touches in a row "
+    "make one point, three points one cycle."
 )
 CYCLES_TOOLTIP = (
-    "Cycles this year for every bot: orders in a row on one side make one "
-    "point, three points one cycle."
+    "Cycles since each bot was created, from its 5-minute candles touching its "
+    "Bollinger Bands, never from its trades."
 )
 CYCLE_TIME_TOOLTIP = (
-    "Time since the first order of the selected bot's cycle in progress, "
-    "counted each second; a dash with none."
+    "Mean cycle length of the selected bot; with none selected, of the selected "
+    "Market Sector's bots."
 )
 
 #: The ``COUNTER_CARDS`` key of the Trading Timer line, which ``timer_cell`` draws each tick.
 TIMER_KEY = "trading_timer"
 
-#: The ``COUNTER_CARDS`` key of the CYCLE TIME line, which ``cycle_clock_text`` draws each tick.
-CYCLE_CLOCK_KEY = "cycle_time"
+#: The ``COUNTER_CARDS`` key of the CYCLE TIME line, which ``cycle_time_text`` draws.
+CYCLE_TIME_KEY = "cycle_time"
 
 #: The lines the window draws at each ``TIMER_TICK_MS`` tick rather than at each refresh.
-TICKED_KEYS = (TIMER_KEY, CYCLE_CLOCK_KEY)
+TICKED_KEYS = (TIMER_KEY,)
 BOTS_TOOLTIP = "Bots currently in RUNNING state (actively trading)."
 ERRORS_TOOLTIP = "Errors across all bots since the last reset."
 ERRORS_CLICK_TOOLTIP = "Press to open the Error Log, where Reset clears them."
@@ -867,15 +871,15 @@ COUNTER_CARDS = (
         "format": COUNT_FORMAT,
     },
     {
-        "key": CYCLE_CLOCK_KEY,
+        "key": CYCLE_TIME_KEY,
         "label": "CYCLE TIME",
         "initial_text": EMPTY_TEXT,
         "tooltip": CYCLE_TIME_TOOLTIP,
         "field_id": "counter.cycles",
         "clickable": False,
         "cursor": "arrow",
-        "source_key": CYCLE_STARTS_KEY,
-        "format": TIMER_FORMAT,
+        "source_key": CYCLE_LENGTHS_KEY,
+        "format": DURATION_FORMAT,
     },
     {
         "key": "trades_today",
@@ -939,7 +943,7 @@ COUNTER_CARDS = (
 COUNTER_SEGMENTS = (
     {"key": "totals", "lines": ("scrummed", "folded", "accumulated")},
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
-    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_CLOCK_KEY)},
+    {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_TIME_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
     {"key": "bots", "lines": ("bots",)},
     {"key": "errors", "lines": ("errors",)},
@@ -1441,6 +1445,8 @@ def card_text(card: dict, raw: Any, now_s: Any = None) -> str:
         return count_text(raw)
     if card["format"] == TIMER_FORMAT:
         return timer_text(raw, now_s)
+    if card["format"] == DURATION_FORMAT:
+        return duration_text(raw)
     if card["format"] == TRADE_COUNT_FORMAT:
         return trades_text(raw)
     return money_text(raw)
@@ -1671,31 +1677,51 @@ def strip_column_views(cells: dict) -> list:
     return views
 
 
-def counter_amount(stats: Optional[dict], card: dict, bot_id: Any = "") -> Any:
-    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``PER_BOT_SOURCES`` figure is ``bot_id``'s entry."""
+def cycle_time_s(
+    lengths: Any, bot_id: Any = "", statuses: Any = None
+) -> Optional[float]:
+    """``mean_cycle_s`` of the fleet bot ``bot_id`` names, else of each ``bots_of_class`` row in ``statuses``."""
+    held = lengths if isinstance(lengths, dict) else {}
+    rows = [row for row in (statuses or []) if isinstance(row, dict)]
+    chosen = str(bot_id or "")
+    if chosen and (
+        statuses is None or chosen in {str(row.get("bot_id")) for row in rows}
+    ):
+        named = [chosen]
+    else:
+        named = [
+            str(row.get("bot_id")) for row in class_filter_surface.bots_of_class(rows)
+        ]
+    return mean_cycle_s(held[name] for name in named if name in held)
+
+
+def counter_amount(
+    stats: Optional[dict], card: dict, bot_id: Any = "", statuses: Any = None
+) -> Any:
+    """The figure one ``COUNTER_CARDS`` entry reads, or ``None``; a ``PER_BOT_SOURCES`` figure reads ``cycle_time_s``."""
     held = aggregate_amount(stats, card["source_key"])
     if card["source_key"] not in PER_BOT_SOURCES:
         return held
-    if not bot_id or not isinstance(held, dict):
-        return None
-    return held.get(str(bot_id))
+    return cycle_time_s(held, bot_id, statuses)
 
 
-def counter_cells(stats: Optional[dict], now_s: Any = None, bot_id: Any = "") -> dict:
+def counter_cells(
+    stats: Optional[dict], now_s: Any = None, bot_id: Any = "", statuses: Any = None
+) -> dict:
     """Each ``COUNTER_CARDS`` entry's ``card_text`` of ``counter_amount`` at ``now_s``, ``bot_id`` naming the selected bot."""
     return {
         card["key"]: mask_or(
-            card_text(card, counter_amount(stats, card, bot_id), now_s),
+            card_text(card, counter_amount(stats, card, bot_id, statuses), now_s),
             card["field_id"],
         )
         for card in COUNTER_CARDS
     }
 
 
-def cycle_clock_text(stats: Optional[dict], bot_id: Any, now_s: Any = None) -> str:
-    """CYCLE TIME's text: ``card_text`` of ``bot_id``'s ``counter_amount`` at ``now_s``, unmasked."""
-    card = next(one for one in COUNTER_CARDS if one["key"] == CYCLE_CLOCK_KEY)
-    return card_text(card, counter_amount(stats, card, bot_id), now_s)
+def cycle_time_text(stats: Optional[dict], bot_id: Any, statuses: Any = None) -> str:
+    """CYCLE TIME's text: ``card_text`` of its ``counter_amount`` for ``bot_id`` over ``statuses``, unmasked."""
+    card = next(one for one in COUNTER_CARDS if one["key"] == CYCLE_TIME_KEY)
+    return card_text(card, counter_amount(stats, card, bot_id, statuses))
 
 
 def exchange_amount(stats: Optional[dict], key: str) -> Any:
@@ -1855,7 +1881,7 @@ def build_view_model(
     )
     cells = kpi_cells(payload)
     now = time.time()
-    values = counter_cells(stats, now, selected_bot_id)
+    values = counter_cells(stats, now, selected_bot_id, statuses)
     timer = timer_cell(
         aggregate_amount(stats, "last_trade_time"),
         aggregate_amount(stats, "last_trade_class"),

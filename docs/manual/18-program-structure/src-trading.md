@@ -1,6 +1,6 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 43 Python modules in `src/trading/`.
+Reference. One chart for each of the 44 Python modules in `src/trading/`.
 An arrow from A to B means that A imports B.
 The modules that import a module are on its left.
 The modules it imports are on its right.
@@ -359,7 +359,7 @@ flowchart LR
 
 ## src/trading/bot_container.py
 
-Imported by 24. Imports 24.
+Imported by 24. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -406,6 +406,7 @@ flowchart LR
     n_src_trading_bot_container_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_bot_container_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_bot_container_py --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
+    n_src_trading_bot_container_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_bot_container_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_bot_container_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_bot_container_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
@@ -453,7 +454,7 @@ flowchart LR
 
 ## src/trading/candle_feed.py
 
-Imported by 6. Imports 3.
+Imported by 7. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -461,6 +462,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_candle_feed_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_candle_feed_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_candle_feed_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_candle_feed_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_candle_feed_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_candle_feed_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_candle_feed_py
@@ -615,6 +617,32 @@ flowchart LR
     n_src_trading_logo_library_py --> n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"]
     n_src_trading_logo_library_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_trading_logo_library_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
+```
+
+## src/trading/market_cycles.py
+
+Imported by 4. Imports 13.
+
+```mermaid
+flowchart LR
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_main_py["main.py"] --> n_src_trading_market_cycles_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_market_cycles_py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py
+    n_src_trading_market_cycles_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_trading_market_cycles_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_indicators_bollinger_py["src/trading/indicators/bollinger.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
+    n_src_trading_market_cycles_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
 ## src/trading/market_inspector.py
