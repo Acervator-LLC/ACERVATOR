@@ -1686,6 +1686,11 @@ def main() -> int:
             f"their individual fetch path; Ammo refreshes at each bot's "
             f"read-rate cadence."
         )
+    if not bot_manager.start_cycle_reader():
+        log_manager.warning(
+            "Market cycle reader not started; CYCLES and CYCLE TIME read no "
+            "band touches this run."
+        )
 
     _install_asyncio_handler(loop)
 
@@ -1946,6 +1951,15 @@ def main() -> int:
         bots = list(bot_manager._bots.values())
         return [*held.values(), *(getattr(bot, "exchange", None) for bot in bots)]
 
+    from src.trading.market_cycles import tablet_market
+
+    def _fleet_markets() -> list:
+        """Each bot's ``tablet_market``, read at each ask."""
+        bots = list(bot_manager._bots.values())
+        return [found for found in map(tablet_market, bots) if found is not None]
+
+    get_keeper().hold_markets(_fleet_markets)
+
     _splash._on_finished_callback = catch_up_after_boot(
         _splash._on_finished_callback,
         bus,
@@ -1958,6 +1972,7 @@ def main() -> int:
     log_manager.info("Application ready — main window displayed")
     result = app.exec()
     get_keeper().stop()
+    bot_manager.stop_cycle_reader()
 
     log_manager.info("Saving state before shutdown...")
     bot_manager.save_all_state()

@@ -23,7 +23,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
 | [src-gui-simulator.md](18-program-structure/src-gui-simulator.md) | 33 modules |
 | [src-gui-visualizer.md](18-program-structure/src-gui-visualizer.md) | 8 modules |
-| [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 18 modules |
+| [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 19 modules |
 | [src-gui.md](18-program-structure/src-gui.md) | 64 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
@@ -32,18 +32,18 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 43 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 44 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 450 Python modules and 94 scripts.
+The pages draw 452 Python modules and 94 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 61 Modules
+### Group 1, 62 Modules
 
 ```mermaid
 flowchart LR
@@ -134,6 +134,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
@@ -144,9 +145,9 @@ flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
-    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_core_trade_historian_py["src/core/trade_historian.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
@@ -176,6 +177,9 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"]
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src_core_settings_py["src/core/settings.py"]
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
@@ -217,7 +221,6 @@ flowchart LR
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
-    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_core_trade_historian_py["src/core/trade_historian.py"]
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]

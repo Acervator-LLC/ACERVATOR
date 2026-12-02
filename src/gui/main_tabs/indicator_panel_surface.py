@@ -667,13 +667,20 @@ ABSENT_CELL_TEXT = "—"
 COMP_SKIPPED_FORMAT = (
     "Left out of Comp, at or below this bot's TA Timeframe: {timeframes}"
 )
-CONF_FORMAT = "{bar} {value:.0%}"
+CONF_FORMAT = "{percent}%"
+#: The Market Inspector grid's Conf text: ``confidence_bar``, then ``CONF_FORMAT``.
+CONF_BLOCK_FORMAT = "{bar} {figure}"
 
 CONF_BAR_FILLED = "█"
 CONF_BAR_EMPTY = "░"
 CONF_BAR_CELLS = 10
 #: A part-filled cell's blocks by the halves it fills; Consolas holds these and no finer left block.
 CONF_BAR_HALVES = ("", "▌")
+
+CONF_BAR_HEIGHT_PX = TIMING_BAR_HEIGHT_PX
+CONF_BAR_NAME_FORMAT = "Conf bar {percent}%"
+#: The readings of which any one above 0 means a row carries a vote.
+CONF_VOTE_FIELDS = ("confidence", "bullish", "bearish")
 
 
 BULLISH_TEXT_COLOR = "#00ff88"
@@ -923,7 +930,7 @@ def cell_alpha(confidence: Any) -> int:
 
 
 def confidence_bar(confidence: Any) -> str:
-    """The ten-cell block bar the Conf column prints, ``CONF_BLOCK_BAR``'s share filled to the nearest half cell."""
+    """The Market Inspector grid's ten-cell block bar, ``CONF_BLOCK_BAR``'s share filled to the nearest half cell."""
     share = gradient.bar_reading(gradient.CONF_BLOCK_BAR, confidence).share
     halves = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_HALVES))
     full, part = divmod(halves, len(CONF_BAR_HALVES))
@@ -1071,21 +1078,52 @@ def comp_cell(tf_data: dict, multi_tf_summary: Any) -> dict:
     }
 
 
-def conf_cell(tf_data: dict) -> dict:
-    """The Conf column's cell: a block bar, then the agreement percentage.
+def conf_voted(tf_data: Any) -> bool:
+    """True while one of ``tf_data``'s ``CONF_VOTE_FIELDS`` reads above 0."""
+    entry = tf_data if isinstance(tf_data, dict) else {}
+    reads = (as_finite_float(entry.get(field)) for field in CONF_VOTE_FIELDS)
+    return any(read is not None and read > 0.0 for read in reads)
 
-    The text draws in its pillar's ``conf_reading`` colour, so the cell and
-    the pillar under it never disagree.
-    """
+
+def conf_bar(percent: int, color: str, drawn: bool) -> dict:
+    """``CONF_CELL_BAR`` at the printed ``percent``: its share in ``color`` over the Timing track, shown while ``drawn``."""
+    share = gradient.bar_reading(gradient.CONF_CELL_BAR, percent / PERCENT_SCALE).share
+    return {
+        "drawn": drawn,
+        "share": share,
+        "fill_percent": percent,
+        "color": color,
+        "track_color": _hex(BARS_BASELINE_RGB),
+        "height_px": CONF_BAR_HEIGHT_PX,
+        "accessible_name": CONF_BAR_NAME_FORMAT.format(percent=percent),
+    }
+
+
+def conf_cell(tf_data: dict) -> dict:
+    """The Conf column's cell: the agreement figure and its ``conf_bar``, both in the ``conf_reading`` colour."""
     read = as_finite_float((tf_data or {}).get("confidence"))
     if read is None:
         return absent_cell(HEADER_TOOLTIPS["Conf"])
-    conf = _clamped(read)
+    percent = round(_clamped(read) * PERCENT_SCALE)
+    color = conf_reading(tf_data).color
     return {
-        "text": CONF_FORMAT.format(bar=confidence_bar(conf), value=conf),
-        "text_color": conf_reading(tf_data).color,
+        "text": CONF_FORMAT.format(percent=percent),
+        "text_color": color,
         "tooltip": HEADER_TOOLTIPS["Conf"],
+        "bar": conf_bar(percent, color, conf_voted(tf_data)),
     }
+
+
+def conf_block_cell(tf_data: dict) -> dict:
+    """``conf_cell`` as the Market Inspector grid prints it: ``confidence_bar`` before the figure, and no painted bar."""
+    cell = conf_cell(tf_data)
+    read = as_finite_float((tf_data or {}).get("confidence"))
+    if read is not None:
+        cell.pop("bar", None)
+        cell["text"] = CONF_BLOCK_FORMAT.format(
+            bar=confidence_bar(_clamped(read)), figure=cell["text"]
+        )
+    return cell
 
 
 def ordered_timeframes(multi_tf_summary: dict) -> list:

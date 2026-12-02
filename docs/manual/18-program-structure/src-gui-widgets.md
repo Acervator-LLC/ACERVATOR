@@ -1,6 +1,6 @@
 # Structure Map of src/gui/widgets
 
-Reference. One chart for each of the 18 Python modules in `src/gui/widgets/`.
+Reference. One chart for each of the 19 Python modules in `src/gui/widgets/`.
 An arrow from A to B means that A imports B.
 The modules that import a module are on its left.
 The modules it imports are on its right.
@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/gui/widgets/__init__.py
 
-Imported by 19. Imports 4.
+Imported by 18. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,6 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui_widgets___init___py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets___init___py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets___init___py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_widgets___init___py --> n_src_gui_design_system_py["src/gui/design_system.py"]
@@ -105,6 +104,21 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"]
+```
+
+## src/gui/widgets/conf_cell_bar.py
+
+Imported by 3. Imports 3.
+
+```mermaid
+flowchart LR
+    n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"]
+    n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
+    n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
+    n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_conf_cell_bar_py
+    n_src_gui_widgets_conf_cell_bar_py --> n_src___init___py["src/__init__.py"]
+    n_src_gui_widgets_conf_cell_bar_py --> n_src_gui___init___py["src/gui/__init__.py"]
+    n_src_gui_widgets_conf_cell_bar_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
 ```
 
 ## src/gui/widgets/dashboard_stat_card.py

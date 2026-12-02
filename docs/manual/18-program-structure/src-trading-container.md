@@ -82,20 +82,19 @@ flowchart LR
 
 ## src/trading/container/aggregation.py
 
-Imported by 2. Imports 11.
+Imported by 2. Imports 10.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_container_aggregation_py
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_aggregation_py
-    n_src_trading_container_aggregation_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_trading_container_aggregation_py --> n_src_core_trade_historian_py["src/core/trade_historian.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_container_aggregation_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]

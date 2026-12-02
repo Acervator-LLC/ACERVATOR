@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/__init__.py
 
-Imported by 204. Imports 1.
+Imported by 197. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -18,9 +18,7 @@ flowchart LR
     n_Qt_MAC_BUILD_py["Qt_MAC_BUILD.py"] --> n_src___init___py
     n_React_BUILD_py["React_BUILD.py"] --> n_src___init___py
     n_React_MAC_BUILD_py["React_MAC_BUILD.py"] --> n_src___init___py
-    n_dev_harness_harness_check_release_readiness_py["dev_harness/harness/check_release_readiness.py"] --> n_src___init___py
     n_dev_harness_harness_decision_diff_py["dev_harness/harness/decision_diff.py"] --> n_src___init___py
-    n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src___init___py
     n_main_py["main.py"] --> n_src___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src___init___py
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src___init___py
@@ -167,6 +165,7 @@ flowchart LR
     n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"] --> n_src___init___py
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src___init___py
+    n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"] --> n_src___init___py
     n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"] --> n_src___init___py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src___init___py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src___init___py
@@ -196,26 +195,20 @@ flowchart LR
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src___init___py
     n_tools_build_launcher_py["tools/build_launcher.py"] --> n_src___init___py
-    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src___init___py
     n_tools_build_release_zip_py["tools/build_release_zip.py"] --> n_src___init___py
     n_tools_build_variants_py["tools/build_variants.py"] --> n_src___init___py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src___init___py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src___init___py
     n_tools_design_system_py["tools/design_system.py"] --> n_src___init___py
     n_tools_exchange_diagnostic_py["tools/exchange_diagnostic.py"] --> n_src___init___py
     n_tools_gate_py["tools/gate.py"] --> n_src___init___py
     n_tools_scrumming_v3_sim_py["tools/scrumming_v3_sim.py"] --> n_src___init___py
     n_tools_spec_common_py["tools/spec_common.py"] --> n_src___init___py
-    n_unreached_core_version_sweep_py["unreached/core/version_sweep.py"] --> n_src___init___py
     n_unreached_exchange_market_data_py["unreached/exchange/market_data.py"] --> n_src___init___py
     n_unreached_exchange_ytd_csv_import_py["unreached/exchange/ytd_csv_import.py"] --> n_src___init___py
     n_unreached_gui_init_wizard_py["unreached/gui/init_wizard.py"] --> n_src___init___py
     n_unreached_gui_launcher_py["unreached/gui/launcher.py"] --> n_src___init___py
     n_unreached_gui_live_bot_window_py["unreached/gui/live_bot_window.py"] --> n_src___init___py
     n_unreached_gui_react_crypto_news_ticker_py["unreached/gui/react_crypto_news_ticker.py"] --> n_src___init___py
-    n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src___init___py
-    n_unreached_gui_react_status_log_py["unreached/gui/react_status_log.py"] --> n_src___init___py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src___init___py
     n_unreached_gui_usb_auth_widget_py["unreached/gui/usb_auth_widget.py"] --> n_src___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src___init___py
     n_src___init___py --> n_src__version_py["src/_version.py"]
@@ -223,7 +216,7 @@ flowchart LR
 
 ## src/_variant.py
 
-Imported by 10. Imports 1.
+Imported by 9. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -236,19 +229,17 @@ flowchart LR
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src__variant_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src__variant_py
     n_tools_build_variants_py["tools/build_variants.py"] --> n_src__variant_py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src__variant_py
     n_tools_spec_common_py["tools/spec_common.py"] --> n_src__variant_py
     n_src__variant_py --> n_src__version_py["src/_version.py"]
 ```
 
 ## src/_version.py
 
-Imported by 11. Imports 0.
+Imported by 9. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src__version_py["src/_version.py"]
-    n_dev_harness_harness_check_release_readiness_py["dev_harness/harness/check_release_readiness.py"] --> n_src__version_py
     n_main_py["main.py"] --> n_src__version_py
     n_src___init___py["src/__init__.py"] --> n_src__version_py
     n_src__variant_py["src/_variant.py"] --> n_src__version_py
@@ -258,5 +249,4 @@ flowchart LR
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src__version_py
     n_tools_gate_py["tools/gate.py"] --> n_src__version_py
     n_tools_spec_common_py["tools/spec_common.py"] --> n_src__version_py
-    n_unreached_core_version_sweep_py["unreached/core/version_sweep.py"] --> n_src__version_py
 ```

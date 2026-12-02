@@ -509,14 +509,34 @@ item = QTableWidgetItem(f"{conf_bar} {conf:.0%}")
 
 **The words "The bar fills one block per tenth. Green from 0.6, amber from 0.3, grey below that." above are overtaken.** They are not edited and not removed.
 
-Now: the bar fills its ten cells to the nearest half cell, so a confidence of 0.13 draws one full cell and half of the next. Half a cell is the finest step the cell's font, Consolas, draws: it holds the full and the half block and no finer one. The cell's text takes the Conf pillar's colour: the gradient at the confidence, signed by the panel's direction (`src/gui/main_tabs/indicator_panel_surface.py, in confidence_bar`).
+**The words "The cell draws a ten-block bar and the percentage beside it." above are overtaken.** They are not edited and not removed.
+
+Now: the cell draws two lines. The first line is a painted bar across the whole cell, and the second line prints the percentage. The bar fills the percent the figure prints, to the nearest pixel, so a confidence of 0.13 fills 13% of the cell. The bar and the figure take the Conf pillar's colour: the gradient at the confidence, signed by the panel's direction. A row with no vote draws its figure and no bar (`src/gui/main_tabs/indicator_panel_surface.py, in conf_cell`).
 
 ```python
-share = gradient.bar_reading(gradient.CONF_BLOCK_BAR, confidence).share
-halves = gradient.fill_px(share, CONF_BAR_CELLS * len(CONF_BAR_HALVES))
-full, part = divmod(halves, len(CONF_BAR_HALVES))
-drawn = CONF_BAR_FILLED * full + CONF_BAR_HALVES[part]
-return drawn + CONF_BAR_EMPTY * (CONF_BAR_CELLS - len(drawn))
+percent = round(_clamped(read) * PERCENT_SCALE)
+color = conf_reading(tf_data).color
+return {
+    "text": CONF_FORMAT.format(percent=percent),
+    "text_color": color,
+    "tooltip": HEADER_TOOLTIPS["Conf"],
+    "bar": conf_bar(percent, color, conf_voted(tf_data)),
+}
+```
+
+In the Qt build, the table's cell painter draws the bar on the cell's first line and the figure on its second (`src/gui/widgets/conf_cell_bar.py, in paint_conf_cell`). Each page draws the same bar as a track with a fill at the printed percent, in `confBar`.
+
+```python
+filled = gradient.fill_px(bar["share"], line.width())
+painter.fillRect(line.left(), top, filled, tall, QColor(str(bar["color"])))
+```
+
+The Market Inspector's grid prints the ten-block bar before its figure (`src/gui/main_tabs/indicator_panel_surface.py, in conf_block_cell`).
+
+```python
+cell["text"] = CONF_BLOCK_FORMAT.format(
+    bar=confidence_bar(_clamped(read)), figure=cell["text"]
+)
 ```
 
 Sling - CM (Chris Moody) Slingshot -
@@ -3270,6 +3290,16 @@ zero, so a refused Net reads `+0.00`, a refused Conf reads an empty bar at
 ```python
 #: What a cell, bar, pillar or tint draws when as_finite_float refuses its reading.
 REFUSED_READING: float = 0.0
+```
+
+**The words "a refused Conf reads an empty bar at `0%`" above are overtaken.** They are not edited and not removed.
+
+Now: a refused Conf draws the em dash and no bar (`src/gui/main_tabs/indicator_panel_surface.py, in conf_cell`).
+
+```python
+read = as_finite_float((tf_data or {}).get("confidence"))
+if read is None:
+    return absent_cell(HEADER_TOOLTIPS["Conf"])
 ```
 
 The Qt panel and the React panel now build one cell from one pair of builders,
