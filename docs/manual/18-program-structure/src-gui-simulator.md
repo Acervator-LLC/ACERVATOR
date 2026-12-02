@@ -301,7 +301,7 @@ flowchart LR
 
 ## src/gui/simulator/sim_indicator_panel.py
 
-Imported by 2. Imports 14.
+Imported by 2. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -318,6 +318,7 @@ flowchart LR
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
+    n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"]
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_widgets_header_parts_py["src/gui/widgets/header_parts.py"]
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"]
     n_src_gui_simulator_sim_indicator_panel_py --> n_src_trading___init___py["src/trading/__init__.py"]

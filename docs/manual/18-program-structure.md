@@ -23,7 +23,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
 | [src-gui-simulator.md](18-program-structure/src-gui-simulator.md) | 33 modules |
 | [src-gui-visualizer.md](18-program-structure/src-gui-visualizer.md) | 8 modules |
-| [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 18 modules |
+| [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 19 modules |
 | [src-gui.md](18-program-structure/src-gui.md) | 64 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
@@ -36,7 +36,7 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 449 Python modules and 94 scripts.
+The pages draw 450 Python modules and 94 scripts.
 
 ## Cycle Groups
 
