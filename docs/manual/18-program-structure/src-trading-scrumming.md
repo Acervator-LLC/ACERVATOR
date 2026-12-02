@@ -162,7 +162,7 @@ flowchart LR
 
 ## src/trading/scrumming/reconciliation.py
 
-Imported by 1. Imports 11.
+Imported by 1. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -175,6 +175,8 @@ flowchart LR
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
+    n_src_trading_scrumming_reconciliation_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_trading_scrumming_reconciliation_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_position_health_py["src/exchange/position_health.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
