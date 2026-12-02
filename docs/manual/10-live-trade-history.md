@@ -444,7 +444,7 @@ The charts use one-day bars.
 
 Now: the charts use five-minute candles. On those candles, 10 of the 1,598,134 bands the 40 charts draw have no width (`tools/build_product_manual.py, in band_tally`).
 
-Now: the tracked Stone Tablets reach the newest closed candle, and 11 charts take more of their candles from them. On those candles, 489 of the 1,621,485 bands the 40 charts draw have no width (`tools/build_product_manual.py, in band_tally`).
+Now: the tracked Stone Tablets of the 40 charted bases reach 2 December 2026, and the 40 charts take their candles from them. On those candles, 12,190 of the 1,866,699 bands the 40 charts draw have no width (`tools/build_product_manual.py, in band_tally`).
 
 The cost of the coarse bar is the warm-up. Twenty one-day bars must close
 before the first band appears, so the first twenty days of each asset carry no
@@ -452,7 +452,7 @@ channel, and 4,955 of the 6,997 fills land in a bar that has one.
 
 Now: `window_candles` leads each chart with the 19 candles before its first fill, so the channel starts at the first fill. 9,353 of the 9,630 fills sit on a candle that carries a band (`tools/build_product_manual.py, in band_tally`).
 
-Now: with the tablets caught up, 9,368 of the 9,630 fills sit on a candle that carries a band (`tools/build_product_manual.py, in band_tally`).
+Now: with the tablets caught up, 9,622 of the 9,630 fills sit on a candle that carries a band (`tools/build_product_manual.py, in band_tally`).
 
 ### The band edges, counted over every base
 
@@ -507,7 +507,7 @@ into the bottom most often, at 56.
 
 Now: on five-minute candles across the 40 charts, 1,604 fills sit at or above the upper band and 1,608 at or below the lower one. A01 and A02 sell into the top most often, at 141 and 124, and buy into the bottom most often, at 140 and 94 (`tools/build_product_manual.py, in band_tally`).
 
-Now: with the tablets caught up, 1,615 fills sit at or above the upper band and 1,616 at or below the lower one. A01 and A02 sell into the top most often, at 141 and 125, and buy into the bottom most often, at 140 and 95 (`tools/build_product_manual.py, in band_tally`).
+Now: with the tablets caught up, 1,653 fills sit at or above the upper band and 1,667 at or below the lower one. A01 and A02 sell into the top most often, at 143 and 128, and buy into the bottom most often, at 142 and 98 (`tools/build_product_manual.py, in band_tally`).
 
 ## The newest export, beside the one the figures above measure
 
@@ -1079,7 +1079,7 @@ def window_candles(
 
 The 40 charts draw 1,598,134 band entries, and 10 of them have no width. Each chart's title ends "Bollinger 20 / 2 on five-minute candles". The grey lines behind the band are the candles themselves, each drawn from its low to its high.
 
-Now: with the tablets caught up, the 40 charts draw 1,621,485 band entries, and 489 of them have no width (`tools/build_product_manual.py, in candle_band`).
+Now: with the tablets caught up, the 40 charts draw 1,866,699 band entries, and 12,190 of them have no width (`tools/build_product_manual.py, in candle_band`).
 
 ### Each Scrum-Fold pair and its percent change
 
