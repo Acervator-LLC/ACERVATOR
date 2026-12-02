@@ -1230,9 +1230,7 @@ class TickPhaseMixin:
             time.time(),
             SIDE_SELL if delta > 0.0 else SIDE_BUY,
         )
-        return single_unit_tolerance_usd(
-            rule, price, float(self._quote_to_usd or 1.0)
-        )
+        return single_unit_tolerance_usd(rule, price, float(self._quote_to_usd or 1.0))
 
     def _trade_trigger_usd(self, distance: DistanceSettings) -> float:
         """``trade_trigger_usd`` of the interval ``distance`` reads at ``_target_balance`` and ``_single_unit_tolerance_usd``."""
