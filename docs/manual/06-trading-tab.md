@@ -1528,7 +1528,7 @@ if self.error:
 | Twelve voter columns | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER and RSI. Each cell shows direction and confidence; ADX, ZSc and KER show raw readings. `src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`. A cell's mouse-over shows its vote, then the readings that fit within twenty words. `src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_tooltip` |
 | Net | The signed bull-minus-bear tally for that row. `src/gui/main_tabs/indicator_panel_surface.py, in net_cell` |
 | Comp | Net blended with the higher-timeframe phantoms, and a dash on phantom rows. `src/gui/main_tabs/indicator_panel_surface.py, in comp_cell` |
-| Conf | A block bar and an agreement percentage. `src/gui/main_tabs/indicator_panel_surface.py, in conf_cell` |
+| Conf | A painted bar over the agreement percentage. The bar spans the cell and fills the percent the figure prints, in the figure's colour. A row with no vote draws no bar. `src/gui/main_tabs/indicator_panel_surface.py, in conf_cell` |
 | Bars | One bar per voter and one pillar each for Net, Comp and Conf, for the first-listed timeframe. `src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars` |
 | Locks line | Reads No active timeframe locks. Nothing creates a lock, so it stays. `src/gui/indicator_panel.py, in IndicatorVotingPanel._setup_ui` |
 
@@ -1606,7 +1606,7 @@ def timing_share(bar: dict) -> Optional[float]:
     return percent / PERCENT_SCALE
 ```
 
-Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar and the Conf cell's block bar fill the confidence and read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
+Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 ```python
 number = as_finite_float(value)

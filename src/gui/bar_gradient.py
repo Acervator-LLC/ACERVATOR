@@ -191,9 +191,26 @@ CONF_PILLAR = Bar(
     directed=True,
 )
 
+CONF_CELL_BAR = Bar(
+    name="TA-IVP Conf cell bar",
+    hosts=(
+        "src/gui/widgets/conf_cell_bar.py, in paint_conf_cell",
+        "src/gui/web/indicator_panel.js, in confBar",
+        "src/gui/web/paper_indicator_panel.js, in confBar",
+        "src/gui/web/sim_indicator_panel.js, in confBar",
+        "src/gui/main_tabs/indicator_panel_surface.py, in conf_bar",
+    ),
+    value=CONF_PILLAR.value,
+    span=CONF_PILLAR.span,
+    directed=True,
+)
+
 CONF_BLOCK_BAR = Bar(
-    name="TA-IVP Conf cell block bar",
-    hosts=("src/gui/main_tabs/indicator_panel_surface.py, in confidence_bar",),
+    name="Market Inspector grid Conf block bar",
+    hosts=(
+        "src/gui/main_tabs/indicator_panel_surface.py, in confidence_bar",
+        "src/gui/main_tabs/market_inspector_surface.py, in panel_aggregate_cells",
+    ),
     value=CONF_PILLAR.value,
     span=CONF_PILLAR.span,
     directed=True,
@@ -241,6 +258,7 @@ BARS: tuple[Bar, ...] = (
     NET_PILLAR,
     COMP_PILLAR,
     CONF_PILLAR,
+    CONF_CELL_BAR,
     CONF_BLOCK_BAR,
     TIMING_BAR,
     API_FIGURE,

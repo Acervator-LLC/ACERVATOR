@@ -617,6 +617,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timing row shows the phase's name, one bar across the width its third leaves,
   and the percent the bar fills
   (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+  Row 70 is built: the Conf cell draws a painted bar across its whole width
+  over its figure, filling the percent the figure prints, in the figure's
+  colour, in both builds, and a row with no vote draws no bar
+  (`src/gui/main_tabs/indicator_panel_surface.py, in conf_cell`).
   Row 71 is built: in the Qt build the header lays out and draws again only
   when its words, its size or its text size change, so a refresh that changes
   nothing leaves the main thread idle
@@ -815,6 +819,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   gh run view 46594245196 --log | grep -E "READ |ACT "   # each read, both variants
   gh run view 46589079050 --log | grep "CPU qt"          # the Qt build's core use
   gh issue view 1911                                     # every row's status
+  ```
+
+  Row 45 is built. A Windows build installs what its requirements lack, and
+  installs a newer release only while no other Python program runs from the same
+  install (`tools/build_launcher.py, in install_requirements`). A packing log
+  line that names an unresolved library stops the build, and its folder takes
+  the suffix `-refused` (`tools/build_launcher.py, in pack`):
+
+  ```
+  python -m tools.build_launcher --help                  # the install and pack steps
   ```
 - The rest of the queue: read each body.
 

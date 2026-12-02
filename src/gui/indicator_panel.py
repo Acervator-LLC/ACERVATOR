@@ -714,8 +714,11 @@ if _HAS_QT:
         """
 
         def paint(self, painter, option, index):
-            """Draw the cell, then its row boundary while it is a ruled one."""
-            super().paint(painter, option, index)
+            """Draw the cell, through ``paint_conf_cell`` for a Conf cell, then its row boundary while ruled."""
+            from .widgets.conf_cell_bar import paint_conf_cell
+
+            if not paint_conf_cell(self, painter, option, index):
+                super().paint(painter, option, index)
             if index.column() >= _RULED_COLUMNS:
                 return
             rect = option.rect
@@ -1937,8 +1940,12 @@ if _HAS_QT:
             )
 
         def _populate_conf_cell(self, table, row, col, tf_data) -> None:
-            item = self._place_aggregate_cell(table, row, col, ivp.conf_cell(tf_data))
+            from .widgets.conf_cell_bar import CONF_BAR_ROLE
+
+            cell = ivp.conf_cell(tf_data)
+            item = self._place_aggregate_cell(table, row, col, cell)
             item.setFont(QFont("Consolas", 8))
+            item.setData(CONF_BAR_ROLE, cell.get("bar"))
 
         def _sync_bar_columns(self):
             """Sync both mini-panels' bar widgets to their own table's

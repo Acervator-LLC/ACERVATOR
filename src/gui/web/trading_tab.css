@@ -144,11 +144,12 @@
   line-height: 1.1;
 }
 
-/* CONF_BAR_CELLS is ten block characters, which a proportional face draws at
- * a full-width advance; a monospace one keeps the bar inside the column. */
+/* The Conf figure draws in Consolas, and no side padding lets confBar's track span the cell. */
 [data-part="indicator-body-cell"][data-state="conf"] {
   font-family: Consolas, "DejaVu Sans Mono", monospace;
   font-size: 0.9em;
+  padding-left: 0;
+  padding-right: 0;
 }
 
 [data-part="indicator-bot-selector"] {
