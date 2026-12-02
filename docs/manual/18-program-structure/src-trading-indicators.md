@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/indicators/__init__.py
 
-Imported by 15. Imports 22.
+Imported by 16. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,7 @@ flowchart LR
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators___init___py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators___init___py
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_indicators___init___py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators___init___py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_indicators___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators___init___py
@@ -81,7 +82,7 @@ flowchart LR
 
 ## src/trading/indicators/bb_proximity.py
 
-Imported by 7. Imports 3.
+Imported by 8. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -90,6 +91,7 @@ flowchart LR
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators_spring_py["src/trading/indicators/spring.py"] --> n_src_trading_indicators_bb_proximity_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_bb_proximity_py
@@ -100,7 +102,7 @@ flowchart LR
 
 ## src/trading/indicators/bollinger.py
 
-Imported by 6. Imports 2.
+Imported by 7. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -109,6 +111,7 @@ flowchart LR
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bollinger_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_bollinger_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_indicators_bollinger_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
@@ -142,7 +145,7 @@ flowchart LR
 
 ## src/trading/indicators/helpers.py
 
-Imported by 15. Imports 1.
+Imported by 16. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -160,6 +163,7 @@ flowchart LR
     n_src_trading_indicators_volume_py["src/trading/indicators/volume.py"] --> n_src_trading_indicators_helpers_py
     n_src_trading_indicators_vortex_py["src/trading/indicators/vortex.py"] --> n_src_trading_indicators_helpers_py
     n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"] --> n_src_trading_indicators_helpers_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_helpers_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_helpers_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_helpers_py
     n_src_trading_indicators_helpers_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
@@ -307,7 +311,7 @@ flowchart LR
 
 ## src/trading/indicators/types.py
 
-Imported by 32. Imports 0.
+Imported by 33. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -340,6 +344,7 @@ flowchart LR
     n_src_trading_indicators_volume_py["src/trading/indicators/volume.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_vortex_py["src/trading/indicators/vortex.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"] --> n_src_trading_indicators_types_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_types_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_types_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_types_py

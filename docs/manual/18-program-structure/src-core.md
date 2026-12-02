@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/core/__init__.py
 
-Imported by 143. Imports 0.
+Imported by 144. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -27,6 +27,7 @@ flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_core___init___py
     n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"] --> n_src_core___init___py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core___init___py
+    n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core___init___py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core___init___py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_core___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_core___init___py
@@ -121,7 +122,6 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_core___init___py
     n_src_trading_capital_reservation_py["src/trading/capital_reservation.py"] --> n_src_core___init___py
-    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_core___init___py
     n_src_trading_container_config_py["src/trading/container/config.py"] --> n_src_core___init___py
     n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_core___init___py
     n_src_trading_container_restore_py["src/trading/container/restore.py"] --> n_src_core___init___py
@@ -129,6 +129,7 @@ flowchart LR
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_core___init___py
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src_core___init___py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_core___init___py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_core___init___py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core___init___py
     n_src_trading_scrumming_capital_reservation_mixin_py["src/trading/scrumming/capital_reservation_mixin.py"] --> n_src_core___init___py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_core___init___py
@@ -320,7 +321,7 @@ flowchart LR
 
 ## src/core/event_bus.py
 
-Imported by 21. Imports 0.
+Imported by 22. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -341,6 +342,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_core_event_bus_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_event_bus_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core_event_bus_py
+    n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_core_event_bus_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_core_event_bus_py
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_core_event_bus_py
     n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_core_event_bus_py
@@ -421,7 +423,7 @@ flowchart LR
 
 ## src/core/io_utils.py
 
-Imported by 17. Imports 0.
+Imported by 18. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -432,6 +434,7 @@ flowchart LR
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src_core_io_utils_py
     n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"] --> n_src_core_io_utils_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_io_utils_py
+    n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_io_utils_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_io_utils_py
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_core_io_utils_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_core_io_utils_py
@@ -447,7 +450,7 @@ flowchart LR
 
 ## src/core/log_paths.py
 
-Imported by 22. Imports 0.
+Imported by 23. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -458,6 +461,7 @@ flowchart LR
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_core_log_paths_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_log_paths_py
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core_log_paths_py
+    n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_log_paths_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_log_paths_py
     n_src_gui_fleet_import_dialog_py["src/gui/fleet_import_dialog.py"] --> n_src_core_log_paths_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_core_log_paths_py
@@ -770,18 +774,19 @@ flowchart LR
 
 ## src/core/trade_historian.py
 
-Imported by 4. Imports 3.
+Imported by 2. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_core_trade_historian_py["src/core/trade_historian.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_core_trade_historian_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_core_trade_historian_py
-    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_core_trade_historian_py
-    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_core_trade_historian_py
     n_src_core_trade_historian_py --> n_src___init___py["src/__init__.py"]
     n_src_core_trade_historian_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_core_trade_historian_py --> n_src_core_retry_py["src/core/retry.py"]
+    n_src_core_trade_historian_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_core_trade_historian_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_core_trade_historian_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
 ```
 
 ## src/core/usb_auth.py
