@@ -57,22 +57,13 @@ Get-ChildItem -Path . -Recurse -ErrorAction SilentlyContinue | Unblock-File -Err
 
 # --- Step 2: Install dependencies ---
 #
-# Issue #94 - this line used to hand-copy 14 package names. It named
-# `requests`, which no file in the repository imports, and it did NOT
-# name `defusedxml`, which src\gui\crypto_news_ticker.py imports at
-# module level. The names now come from pyproject.toml, which is the one
-# source. `tools/deps.py build` answers the core set plus the `build` and
-# `report` extras, which is what a PyInstaller HOST needs.
-$deps = & python -m tools.deps requirements build
+# tools\build_launcher.py installs what the pyproject.toml requirements lack, and
+# a newer release only while no other Python program runs from this install.
+& python -m tools.build_launcher install --upgrade
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "  ERROR: could not read the dependency set from pyproject.toml" -ForegroundColor Red
+    Write-Host "  ERROR: the dependency install stopped; read the lines above" -ForegroundColor Red
     exit 1
 }
-if (-not $deps) {
-    Write-Host "  ERROR: empty dependency set; refusing to build" -ForegroundColor Red
-    exit 1
-}
-pip install @deps --quiet --upgrade
 
 # --- Step 3: Clean caches ---
 Get-ChildItem -Path . -Directory -Recurse -Filter "__pycache__" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
@@ -88,14 +79,22 @@ if (Test-Path $distRoot) {
 }
 
 $failed = @()
+$refused = @()
 foreach ($v in $requested) {
     Write-Host ""
     Write-Host "  Building the $v variant..." -ForegroundColor Cyan
     Set-Item -Path "Env:\$variantEnvVar" -Value $v
-    pyinstaller Acervator_win.spec --noconfirm
+    $beforeVariant = @()
+    if (Test-Path $distRoot) {
+        $beforeVariant = Get-ChildItem -Path $distRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+    }
+    & python -m tools.build_launcher pack Acervator_win.spec
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  ERROR: the $v build failed" -ForegroundColor Red
         $failed += $v
+        if (Test-Path $distRoot) {
+            $refused += Get-ChildItem -Path $distRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name } | Where-Object { $beforeVariant -notcontains $_ }
+        }
     }
 }
 Remove-Item -Path "Env:\$variantEnvVar" -ErrorAction SilentlyContinue
@@ -122,7 +121,7 @@ $after = @()
 if (Test-Path $distRoot) {
     $after = Get-ChildItem -Path $distRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
 }
-$fresh = $after | Where-Object { $before -notcontains $_ }
+$fresh = $after | Where-Object { $before -notcontains $_ -and $refused -notcontains $_ }
 if ($fresh) {
     Write-Host "  DONE. This run produced:" -ForegroundColor Green
     foreach ($name in $fresh) {
@@ -130,6 +129,13 @@ if ($fresh) {
     }
 } else {
     Write-Host "  No new build folder appeared under $distRoot" -ForegroundColor Yellow
+}
+if ($refused) {
+    Write-Host ""
+    Write-Host "  Not a finished build. Do not run:" -ForegroundColor Red
+    foreach ($name in $refused) {
+        Write-Host "    $distRoot\$name" -ForegroundColor Red
+    }
 }
 if ($after) {
     Write-Host ""
