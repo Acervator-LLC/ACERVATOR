@@ -1,6 +1,6 @@
 # Structure Map of src/exchange
 
-Reference. One chart for each of the 28 Python modules in `src/exchange/`.
+Reference. One chart for each of the 29 Python modules in `src/exchange/`.
 An arrow from A to B means that A imports B.
 The modules that import a module are on its left.
 The modules it imports are on its right.
@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/exchange/__init__.py
 
-Imported by 99. Imports 0.
+Imported by 105. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -17,23 +17,28 @@ flowchart LR
     n_main_py["main.py"] --> n_src_exchange___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_exchange___init___py
     n_src_core_price_age_py["src/core/price_age.py"] --> n_src_exchange___init___py
+    n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange___init___py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange___init___py
     n_src_exchange_history_surface_py["src/exchange/history_surface.py"] --> n_src_exchange___init___py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_exchange___init___py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_exchange___init___py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange___init___py
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_exchange___init___py
+    n_src_gui_live_settings_status_tab_py["src/gui/live_settings/status_tab.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_bot_node_surface_py["src/gui/main_tabs/bot_node_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_fleet_menu_surface_py["src/gui/main_tabs/fleet_menu_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_history_tab_surface_py["src/gui/main_tabs/history_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_init_wizard_surface_py["src/gui/main_tabs/init_wizard_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_live_bot_window_surface_py["src/gui/main_tabs/live_bot_window_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_exchange___init___py
@@ -65,6 +70,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_table_cells_py["src/gui/table_cells.py"] --> n_src_exchange___init___py
     n_src_gui_venue_wait_py["src/gui/venue_wait.py"] --> n_src_exchange___init___py
+    n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_exchange___init___py
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_exchange___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_exchange___init___py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_exchange___init___py
@@ -238,7 +244,7 @@ flowchart LR
 
 ## src/exchange/ccxt_connector.py
 
-Imported by 25. Imports 25.
+Imported by 25. Imports 26.
 
 ```mermaid
 flowchart LR
@@ -283,6 +289,7 @@ flowchart LR
     n_src_exchange_ccxt_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_circuit_breaker_py["src/exchange/circuit_breaker.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_credential_state_py["src/exchange/credential_state.py"]
+    n_src_exchange_ccxt_connector_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
@@ -440,29 +447,36 @@ flowchart LR
 
 ## src/exchange/history_helpers.py
 
-Imported by 3. Imports 4.
+Imported by 8. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange_history_helpers_py
+    n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_helpers_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange_history_helpers_py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_helpers_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py
+    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_history_helpers_py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_history_helpers_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_helpers_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
+    n_src_exchange_history_helpers_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_exchange_history_helpers_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_exchange_history_helpers_py --> n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"]
 ```
 
 ## src/exchange/history_read_contract.py
 
-Imported by 6. Imports 6.
+Imported by 7. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
     n_src_exchange_history_surface_py["src/exchange/history_surface.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange_history_read_contract_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_main_tabs_history_tab_surface_py["src/gui/main_tabs/history_tab_surface.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_main_tabs_react_history_panel_surface_py["src/gui/main_tabs/react_history_panel_surface.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"] --> n_src_exchange_history_read_contract_py
@@ -470,9 +484,37 @@ flowchart LR
     n_src_exchange_history_read_contract_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_read_contract_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_exchange_history_read_contract_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_exchange_history_read_contract_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_exchange_history_read_contract_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_exchange_history_read_contract_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_exchange_history_read_contract_py --> n_src_trading_trade_grader_py["src/trading/trade_grader.py"]
+```
+
+## src/exchange/history_store.py
+
+Imported by 14. Imports 4.
+
+```mermaid
+flowchart LR
+    n_src_exchange_history_store_py["src/exchange/history_store.py"]
+    n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange_history_store_py
+    n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_history_store_py
+    n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_store_py
+    n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange_history_store_py
+    n_src_gui_live_settings_status_tab_py["src/gui/live_settings/status_tab.py"] --> n_src_exchange_history_store_py
+    n_src_gui_main_tabs_bot_node_surface_py["src/gui/main_tabs/bot_node_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"] --> n_src_exchange_history_store_py
+    n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_exchange_history_store_py
+    n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_exchange_history_store_py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_store_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_store_py
+    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_history_store_py
+    n_src_exchange_history_store_py --> n_src___init___py["src/__init__.py"]
+    n_src_exchange_history_store_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_exchange_history_store_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
+    n_src_exchange_history_store_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
 ```
 
 ## src/exchange/history_surface.py

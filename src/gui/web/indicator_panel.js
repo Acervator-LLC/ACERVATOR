@@ -951,6 +951,47 @@
     return element(HEAD_CELL_TAG, cellProps, text(props.title));
   }
 
+  var CONF_BAR = "bar";
+  var CONF_LINE_PART = "indicator-conf-line";
+  var CONF_TRACK_PART = "indicator-conf-track";
+  var CONF_FILL_PART = "indicator-conf-fill";
+  var INLINE_BLOCK = "inline-block";
+  var MIDDLE = "middle";
+  var FULL_WIDTH = "100%";
+  var SHOWN = "visible";
+
+  // The Conf cell's first line: conf_bar's track across the cell and its fill at fill_percent.
+  function confBar(bar) {
+    var fillProps = {
+      style: {
+        display: BLOCK,
+        width: text(bar.fill_percent) + PERCENT,
+        height: FULL_HEIGHT,
+        backgroundColor: text(bar.color)
+      }
+    };
+    fillProps[PART_ATTR] = CONF_FILL_PART;
+    var trackProps = {
+      style: {
+        display: INLINE_BLOCK,
+        verticalAlign: MIDDLE,
+        width: FULL_WIDTH,
+        height: length(bar.height_px),
+        backgroundColor: text(bar.track_color),
+        visibility: bar.drawn === true ? SHOWN : HIDDEN
+      }
+    };
+    trackProps[PART_ATTR] = CONF_TRACK_PART;
+    trackProps[ARIA_LABEL] = label(bar.accessible_name);
+    var lineProps = { key: CONF_LINE_PART };
+    lineProps[PART_ATTR] = CONF_LINE_PART;
+    return element(
+      DIV_TAG,
+      lineProps,
+      element(SPAN_TAG, trackProps, element(SPAN_TAG, fillProps, null))
+    );
+  }
+
   function BodyCell(props) {
     var model = props.model;
     var cell = props.cell;
@@ -969,7 +1010,10 @@
     cellProps[PART_ATTR] = BODY_CELL_PART;
     cellProps[STATE_ATTR] = text(cell[KIND]);
     cellProps[TITLE_ATTR] = label(cell[TOOLTIP]);
-    return element(BODY_CELL_TAG, cellProps, text(cell[TEXT]));
+    var shown = isPlainObject(cell[CONF_BAR])
+      ? [confBar(cell[CONF_BAR]), text(cell[TEXT])]
+      : text(cell[TEXT]);
+    return element(BODY_CELL_TAG, cellProps, shown);
   }
 
   // The rows the body shows, over which it is cut off rather than scrolled.

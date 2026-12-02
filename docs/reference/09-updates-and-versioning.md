@@ -1423,6 +1423,44 @@ MAC_BUILDER_NAMES = ("Qt_MAC_BUILD.py", "React_MAC_BUILD.py")
 def stamp_builder_dates(finished_at, names=BUILDER_NAMES) -> list[str]: ...
 ```
 
+### What a Windows build installs, and when it stops
+
+A Windows build installs what the requirements in `pyproject.toml` lack. It
+installs a newer release only while no other Python program runs from the same
+Python install. A program that runs holds the compiled files it loaded, and an
+upgrade under it can leave a package half replaced.
+
+```python
+def install_requirements(required, upgrade) -> bool   # tools/build_launcher.py
+def install_processes() -> list[InstallProcess]       # tools/build_launcher.py
+```
+
+While another Python program runs from the install, the build prints that
+program, a file it holds, and each upgrade that waits. The build then goes on
+with the installed versions. A requirement installed below its declared version
+must change. When a running program holds its files, the build stops before any
+package changes, and names the program and the file.
+
+```
+Another Python program runs from this install:
+  pid <id> python.exe holds <a file under site-packages>
+These upgrades wait until no other Python program runs:
+  <package> <installed version> -> <newer version>
+```
+
+The packing step prints every line PyInstaller writes. A line that names a
+library PyInstaller could not resolve stops the build with exit 1, and the build
+prints each such line. The folder that run made under `dist` takes the suffix
+`-refused`, so it never reads as a finished build.
+
+```python
+UNRESOLVED_LIBRARY_MARKS = (                   # tools/build_launcher.py
+    "Library not found: could not resolve",
+    "failed to obtain Qt library info",
+)
+def pack(spec: str) -> int: ...
+```
+
 ### The macOS build runs on a runner, not on the operator's machine
 
 The operator's machine runs Windows, so no macOS build can be produced there. A
@@ -1552,6 +1590,23 @@ python -m tools.deps requirements build     17 requirement lines
 pip resolves those to                       62 packages
 the retired lock pinned                     48 packages
 python -m tools.deps lock                   the generator; .gitignore keeps its output out of the tree
+```
+
+### The install line, overtaken
+
+OVERTAKEN, quoted whole:
+
+> "Each build resolves its own install set from `pyproject.toml` and hands the
+> answer straight to pip. The two build scripts and the Linux workflow each run
+> the first line below."
+
+True today: the macOS build script and the Linux workflow run that line. The
+Windows build script runs the install step of the launcher instead. That step
+reads the same set and asks pip for a plan before it installs anything.
+
+```
+python -m tools.build_launcher install --upgrade    build_windows.ps1, Step 2
+tools/build_launcher.py, in install_requirements     reads the set through requirements_for
 ```
 
 ### The macOS watch list, overtaken

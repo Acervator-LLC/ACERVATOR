@@ -21,7 +21,7 @@ flowchart LR
 
 ## src/gui/visualizer/bot_node.py
 
-Imported by 1. Imports 10.
+Imported by 1. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,8 @@ flowchart LR
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_gui_visualizer_bot_node_py
     n_src_gui_visualizer_bot_node_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_visualizer_bot_node_py --> n_src_core_fmt_py["src/core/fmt.py"]
+    n_src_gui_visualizer_bot_node_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_visualizer_bot_node_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_visualizer_bot_node_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_visualizer_bot_node_py --> n_src_gui_main_tabs_bot_node_surface_py["src/gui/main_tabs/bot_node_surface.py"]
     n_src_gui_visualizer_bot_node_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]

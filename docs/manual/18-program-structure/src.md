@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/__init__.py
 
-Imported by 203. Imports 1.
+Imported by 205. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -30,6 +30,7 @@ flowchart LR
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src___init___py
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src___init___py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src___init___py
+    n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src___init___py
     n_src_exchange_history_surface_py["src/exchange/history_surface.py"] --> n_src___init___py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src___init___py
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src___init___py
@@ -166,6 +167,7 @@ flowchart LR
     n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"] --> n_src___init___py
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src___init___py
+    n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"] --> n_src___init___py
     n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"] --> n_src___init___py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src___init___py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src___init___py
