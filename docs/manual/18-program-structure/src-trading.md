@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/__init__.py
 
-Imported by 119. Imports 0.
+Imported by 120. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -130,6 +130,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_trading___init___py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading___init___py
     n_tools_scrumming_v3_sim_py["tools/scrumming_v3_sim.py"] --> n_src_trading___init___py
     n_unreached_gui_live_bot_window_py["unreached/gui/live_bot_window.py"] --> n_src_trading___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_trading___init___py
@@ -166,7 +167,7 @@ flowchart LR
 
 ## src/trading/ata_gate_scan.py
 
-Imported by 4. Imports 15.
+Imported by 5. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -175,6 +176,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_trading_ata_gate_scan_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_ata_gate_scan_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_ata_gate_scan_py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_ata_gate_scan_py
     n_src_trading_ata_gate_scan_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_ata_gate_scan_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_ata_gate_scan_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
@@ -662,12 +664,13 @@ flowchart LR
 
 ## src/trading/order_pairing.py
 
-Imported by 1. Imports 6.
+Imported by 2. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_trading_order_pairing_py["src/trading/order_pairing.py"]
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_order_pairing_py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_order_pairing_py
     n_src_trading_order_pairing_py --> n_src___init___py["src/__init__.py"]
     n_src_trading_order_pairing_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_trading_order_pairing_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
@@ -678,7 +681,7 @@ flowchart LR
 
 ## src/trading/otd_math.py
 
-Imported by 22. Imports 0.
+Imported by 23. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -705,6 +708,7 @@ flowchart LR
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_otd_math_py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_otd_math_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_otd_math_py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_otd_math_py
 ```
 
 ## src/trading/pair_selection.py
@@ -1045,12 +1049,13 @@ flowchart LR
 
 ## src/trading/trade_grader.py
 
-Imported by 1. Imports 0.
+Imported by 2. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_trading_trade_grader_py["src/trading/trade_grader.py"]
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_trading_trade_grader_py
+    n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_trade_grader_py
 ```
 
 ## src/trading/vote_boost.py
