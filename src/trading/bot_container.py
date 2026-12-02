@@ -232,10 +232,14 @@ class BotContainer:
         config: BotConfig,
         exchange: ExchangeInterface,
     ) -> None:
+        from .market_cycles import MarketCycles
+
         self.bot_id: str = str(uuid.uuid4())[:8]
         self.config = config
         self.exchange = exchange
-        self.stats = BotStats()
+        self.stats = BotStats(created_s=time.time())
+        # CycleReader.read_bot replaces this at each read of the bot's tablet.
+        self.market_cycles = MarketCycles()
         self.state = BotState.IDLE
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
@@ -570,8 +574,12 @@ class BotContainer:
         }
 
     def cycle_spans(self) -> tuple:
-        """Each cycle this bot completed; a bot that runs no exchange walk counts none."""
-        return ()
+        """Each market cycle of ``market_cycles``, as (start ms, end ms)."""
+        return self.market_cycles.spans
+
+    def cycle_fill_times(self) -> Optional[tuple]:
+        """The fill times a market cycle is matched against; a bot that runs no exchange walk holds none."""
+        return None
 
     def realised_since(self, start_s: float) -> Optional[float]:
         """Realised profit of the sells at or after ``start_s``; a bot that runs no exchange walk holds no reading."""
@@ -2554,6 +2562,32 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         if task is not None:
             task.cancel()
             self._ticker_refresh_task = None
+
+    def start_cycle_reader(self) -> bool:
+        """Run ``CycleReader.run`` over the fleet on the manager's loop; idempotent."""
+        from .market_cycles import CycleReader
+
+        if getattr(self, "_cycle_reader_task", None) is not None:
+            return False
+        loop = getattr(self, "_async_loop", None)
+        if loop is None:
+            logger.warning("Market cycle reader not started: no async loop attached.")
+            return False
+        self._cycle_reader = CycleReader()
+        self._cycle_reader_task = asyncio.run_coroutine_threadsafe(
+            self._cycle_reader.run(lambda: list(self._bots.values())), loop
+        )
+        return True
+
+    def stop_cycle_reader(self) -> None:
+        """Stop ``CycleReader.run`` and cancel its task."""
+        reader = getattr(self, "_cycle_reader", None)
+        if reader is not None:
+            reader.stop()
+        task = getattr(self, "_cycle_reader_task", None)
+        if task is not None:
+            task.cancel()
+            self._cycle_reader_task = None
 
     def set_async_loop(self, loop) -> None:
         """Attach the persistent asyncio loop used for BotManager

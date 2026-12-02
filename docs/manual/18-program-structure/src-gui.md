@@ -644,7 +644,7 @@ flowchart LR
 
 ## src/gui/history_tab.py
 
-Imported by 2. Imports 20.
+Imported by 2. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -659,6 +659,7 @@ flowchart LR
     n_src_gui_history_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
+    n_src_gui_history_tab_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_history_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_history_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_history_tab_py --> n_src_gui_history_table_variant_py["src/gui/history_table_variant.py"]

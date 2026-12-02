@@ -1,7 +1,8 @@
 """Bollinger Band proximity, with Heikin Ashi landing-strip detection.
 
-``detect_bb_proximity`` returns a ``BBProximityResult``, and ``band_zone`` reads
-the BB Tolerance zone off the Voting panel's ``PanelBand``.
+``detect_bb_proximity`` returns a ``BBProximityResult``, ``band_zone`` reads
+the BB Tolerance zone off the Voting panel's ``PanelBand``, and ``candle_band``
+reads which band one closed candle touches.
 """
 
 from __future__ import annotations
@@ -247,14 +248,37 @@ def panel_band(signals: Sequence[Signal]) -> PanelBand | None:
     return None
 
 
+def band_reach(price: float, tolerance_pct: float) -> float:
+    """The BB Tolerance reach at ``price``: ``tolerance_pct`` percent of ``price``."""
+    return price * tolerance_pct / 100.0
+
+
 def band_zone(
     band: PanelBand | None, delta: float, tolerance_pct: float
 ) -> tuple[bool, bool]:
     """``(upper, lower)``: ``band.close`` within ``tolerance_pct`` of price of the upper band on a positive ``delta``, of the lower on a negative one."""
     if band is None:
         return (False, False)
-    reach = band.close * tolerance_pct / 100.0
+    reach = band_reach(band.close, tolerance_pct)
     return (
         bool(delta > 0 and band.close >= band.upper - reach),
         bool(delta < 0 and band.close <= band.lower + reach),
     )
+
+
+#: ``candle_band``'s answer for a candle within reach of the upper band alone.
+BAND_UPPER: str = "upper"
+
+#: ``candle_band``'s answer for a candle within reach of the lower band alone.
+BAND_LOWER: str = "lower"
+
+
+def candle_band(
+    upper: float, lower: float, high: float, low: float, tolerance_pct: float
+) -> str:
+    """``BAND_UPPER`` for ``high`` within ``band_reach`` of ``upper``, ``BAND_LOWER`` for ``low`` within it of ``lower``, else empty."""
+    at_upper = high >= upper - band_reach(high, tolerance_pct)
+    at_lower = low <= lower + band_reach(low, tolerance_pct)
+    if at_upper == at_lower:
+        return ""
+    return BAND_UPPER if at_upper else BAND_LOWER

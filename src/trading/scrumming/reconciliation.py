@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, SettledFill
-from ...core.trade_historian import cycle_spans, cycle_start_s
 from ...exchange.base import OrderSide, Trade, order_turn, read_turn
 from ...exchange.history_store import SETTLE_LAG_S, unread_units
 from ...exchange.idempotency import get_idempotency_layer
@@ -108,14 +107,8 @@ class ReconciliationEngineMixin:
     # Pieces booked since the walk last read the fill history, each a Trade.
     _fills_since_walk: tuple = ()
 
-    # The (unix seconds, side, order key) of each fill ``_cycle_spans`` counts: the walk's once one lands, else each piece since launch.
+    # The (unix seconds, side, order key) of each fill ``cycle_fill_times`` reads: the walk's once one lands, else each piece since launch.
     _cycle_fills: tuple = ()
-
-    # ``trade_historian.cycle_spans`` of ``_cycle_fills``, counted again at each walk and each booked piece.
-    _cycle_spans: tuple = ()
-
-    # ``trade_historian.cycle_start_s`` of ``_cycle_fills``, counted again with ``_cycle_spans``.
-    _cycle_start_s: Optional[float] = None
 
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
@@ -788,7 +781,7 @@ class ReconciliationEngineMixin:
             self.stats.ytd_scrummed_usd = YTD_USD_NO_READING
             self.stats.ytd_folded_usd = YTD_USD_NO_READING
             self._ytd_tally = None
-            self._count_cycle_fills(())
+            self._hold_cycle_fills(())
             return None
         self.stats.exchange_trade_count = _order_count
         self.stats.exchange_fill_count = _fill_count
@@ -802,7 +795,7 @@ class ReconciliationEngineMixin:
             order_units=_order_units,
             quote_to_usd=_qrate,
         )
-        self._count_cycle_fills(_cycle_fills)
+        self._hold_cycle_fills(_cycle_fills)
         self._ytd_settled_segments = self._ytd_settled_cache(
             _replayed, _read, _settle_horizon
         )
@@ -1306,13 +1299,11 @@ class ReconciliationEngineMixin:
         self._join_fill_history(fill, order_id, filled)
         self._join_open_order(order_id, fill.side.lower(), fill.symbol, rests)
 
-    def cycle_spans(self) -> tuple:
-        """``_cycle_spans``: each cycle's completing ``timestamp_ms`` and the milliseconds from its first order to that one."""
-        return self._cycle_spans
-
-    def cycle_start_s(self) -> Optional[float]:
-        """``_cycle_start_s``: the unix seconds of the first order of the cycle in progress, None with none."""
-        return self._cycle_start_s
+    def cycle_fill_times(self) -> Optional[tuple]:
+        """The unix seconds of each fill in ``_cycle_fills`` once a whole walk set ``_ytd_tally``, else None."""
+        if self._ytd_tally is None:
+            return None
+        return tuple(float(at) for at, _side, _key in self._cycle_fills)
 
     def realised_since(self, start_s: float) -> Optional[float]:
         """Realised profit of the sells at or after ``start_s``, matched first in first out over ``_fill_history``.
@@ -1332,21 +1323,18 @@ class ReconciliationEngineMixin:
         gained = float(whole) - float(before)
         return gained if math.isfinite(gained) else None
 
-    def _count_cycle_fills(self, fills: Any) -> None:
-        """Hold ``fills`` as ``_cycle_fills`` and count them into ``_cycle_spans`` and ``_cycle_start_s``."""
+    def _hold_cycle_fills(self, fills: Any) -> None:
+        """Hold ``fills`` as ``_cycle_fills``, the fills ``cycle_fill_times`` reads."""
         self._cycle_fills = tuple(fills)
-        held = list(self._cycle_fills)
-        self._cycle_spans = cycle_spans(held)
-        self._cycle_start_s = cycle_start_s(held)
 
     def _join_ytd_tally(self, fill: SettledFill, order_id: str, filled: float) -> None:
         """Tally the part of ``fill`` ``_ytd_tally`` lacks, write that tally's trade
-        count and YTD dollars, and count ``_cycle_fills`` with the piece again.
+        count and YTD dollars, and hold the piece in ``_cycle_fills``.
         """
         tally = self._ytd_tally
         if tally is None:
             key = ("order", order_id) if order_id else ("piece", len(self._cycle_fills))
-            self._count_cycle_fills(
+            self._hold_cycle_fills(
                 (*self._cycle_fills, (time.time(), str(fill.side).lower(), key))
             )
             return
@@ -1364,7 +1352,7 @@ class ReconciliationEngineMixin:
                 tally.order_units,
                 joined,
             )
-            self._count_cycle_fills((*self._cycle_fills, *joined))
+            self._hold_cycle_fills((*self._cycle_fills, *joined))
         self.stats.exchange_trade_count = len(tally.order_keys)
         self.stats.total_trades = len(tally.order_keys)
         self.stats.ytd_scrummed_usd, self.stats.ytd_folded_usd = tally.usd

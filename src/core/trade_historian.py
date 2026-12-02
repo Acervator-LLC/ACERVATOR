@@ -2,8 +2,7 @@
 
 ``TradeHistorian.analyze_sync`` fetches one symbol's ccxt trades and
 ``TradeClassifier.classify`` labels each SCRUM, FOLD, HEDGE, RAPID_FIRE
-or UNKNOWN. ``cycle_spans`` counts the cycles of a zig-zag of orders, and
-``TradeClassifier.scrum_fold_pairs`` joins a SCRUM to the next buy and
+or UNKNOWN. ``TradeClassifier.scrum_fold_pairs`` joins a SCRUM to the next buy and
 reports ``ScrumFoldPair.advantage``. ``scan_on_connect`` runs the scan over
 a list of symbols, one ``HistoryAnalysis`` each, and ``_FETCH_GATE`` spaces
 every fetch at ``HISTORY_FETCH_INTERVAL_S``.
@@ -139,7 +138,7 @@ class ScrumFoldPair:
 class HistoryAnalysis:
     """One symbol's scan result on one exchange.
 
-    ``_build_analysis`` fills every field; the counts, the cycles, the pairs and
+    ``_build_analysis`` fills every field; the counts, the pairs and
     the three estimates are derived from the fetched trades, never read from the venue.
     """
 
@@ -154,8 +153,6 @@ class HistoryAnalysis:
     rapid_fire_count: int = 0
     unknown_count: int = 0
 
-    complete_cycles: int = 0
-    avg_cycle_duration_h: float = 0.0
     profitable_pairs: int = 0
     total_advantage_usd: float = 0.0
 
@@ -181,7 +178,7 @@ class HistoryAnalysis:
         return f"{self.order_count} orders in {self.trade_count} fills fetched"
 
     def summary(self) -> str:
-        """Render the counts, cycles, pairs and estimates as text lines."""
+        """Render the counts, pairs and estimates as text lines."""
         lines = [
             f"Trade History Analysis — {self.symbol} on {self.exchange_id}",
             f"  {self.fetched_text()}"
@@ -195,11 +192,6 @@ class HistoryAnalysis:
             f"{self.rapid_fire_count} rapid-fire  "
             f"{self.unknown_count} unknown",
         ]
-        if self.complete_cycles:
-            lines.append(
-                f"  Cycles: {self.complete_cycles} complete  "
-                f"avg duration {self.avg_cycle_duration_h:.1f}h"
-            )
         if self.pairs:
             lines.append(
                 f"  Scrum and Fold pairs: {len(self.pairs)}  "
@@ -379,83 +371,8 @@ class TradeClassifier:
         return pairs
 
 
-#: Milliseconds in one second, the unit ``MappedTrade.timestamp_ms`` counts in.
-MS_PER_S = 1000
-
-#: Milliseconds in one hour, the unit ``HistoryAnalysis.avg_cycle_duration_h`` counts in.
+#: Milliseconds in one hour, the unit ``ScrumFoldPair.duration_hours`` counts in.
 MS_PER_HOUR = 3_600_000
-
-#: The zig-zag points one cycle spans: Fold, Scrum, Fold or Scrum, Fold, Scrum.
-POINTS_PER_CYCLE = 3
-
-#: The sides an order turns the zig-zag between, as a fill's lowered ``side`` reads.
-ZIGZAG_SIDES = ("buy", "sell")
-
-
-def zigzag_points(fills: list[tuple[float, str, object]]) -> list[tuple[float, str]]:
-    """Each zig-zag point of ``fills``, every one (unix seconds, side, order key), as (unix seconds, side).
-
-    The fills of one key make one order at its first fill, and consecutive orders on one ``side`` make one point.
-    """
-    orders: dict = {}
-    for when, side, key in fills:
-        turn = str(side).lower()
-        if turn not in ZIGZAG_SIDES:
-            continue
-        first = orders.get(key)
-        if first is None or when < first[0]:
-            orders[key] = (float(when), turn)
-    points: list[tuple[float, str]] = []
-    for at, turn in sorted(orders.values(), key=lambda order: order[0]):
-        if not points or points[-1][1] != turn:
-            points.append((at, turn))
-    return points
-
-
-def cycle_spans(fills: list[tuple[float, str, object]]) -> tuple[tuple[int, int], ...]:
-    """Each cycle of ``zigzag_points`` as (its third point's ``timestamp_ms``, the milliseconds from its first point)."""
-    stamps = [round(at * MS_PER_S) for at, _turn in zigzag_points(fills)]
-    counted = len(stamps) - len(stamps) % POINTS_PER_CYCLE
-    return tuple(
-        (stamps[last], stamps[last] - stamps[last + 1 - POINTS_PER_CYCLE])
-        for last in range(POINTS_PER_CYCLE - 1, counted, POINTS_PER_CYCLE)
-    )
-
-
-def cycle_start_s(fills: list[tuple[float, str, object]]) -> Optional[float]:
-    """The unix seconds of the first order of the cycle in progress in ``zigzag_points`` of ``fills``, else None."""
-    points = zigzag_points(fills)
-    begun = len(points) % POINTS_PER_CYCLE
-    return points[-begun][0] if begun else None
-
-
-def ccxt_fills(raw_trades: list[dict]) -> list[tuple[float, str, tuple]]:
-    """Each ccxt trade of ``raw_trades`` as (unix seconds, side, order key), keyed by its ``order``, else its ``id``."""
-    fills: list[tuple[float, str, tuple]] = []
-    for at, trade in enumerate(raw_trades):
-        try:
-            when = int(trade.get("timestamp", 0) or 0) / MS_PER_S
-            side = str(trade.get("side", "") or "")
-            order = trade.get("order")
-            fill_id = trade.get("id")
-        except (AttributeError, TypeError, ValueError) as exc:
-            logger.debug("Skipping malformed trade record for cycles: %s", exc)
-            continue
-        if order:
-            key: tuple = ("order", str(order))
-        elif fill_id:
-            key = ("fill", str(fill_id))
-        else:
-            key = ("row", at)
-        fills.append((when, side, key))
-    return fills
-
-
-def cycle_figures(spans: list[tuple[int, int]], day_start_s: float) -> tuple[int, int]:
-    """How many ``spans`` closed at or after ``day_start_s``, and how many ``spans`` there are."""
-    start_ms = float(day_start_s) * MS_PER_S
-    today = len([closed_ms for closed_ms, _span_ms in spans if closed_ms >= start_ms])
-    return today, len(spans)
 
 
 class TradeHistorian:
@@ -592,8 +509,8 @@ class TradeHistorian:
     ) -> HistoryAnalysis:
         """Build a ``HistoryAnalysis`` from ``raw`` ccxt trade records.
 
-        ``exchange_id`` is read off the ccxt object; the cycles come from ``cycle_spans``, ``order_count``
-        from ``trade_counts``, and every other count, pair and estimate from the ``MappedTrade`` list.
+        ``exchange_id`` is read off the ccxt object, ``order_count`` comes from ``trade_counts``, and
+        every other count, pair and estimate from the ``MappedTrade`` list.
         """
         from src.exchange.history_helpers import normalize_trade
         from src.exchange.history_store import trade_counts
@@ -625,13 +542,6 @@ class TradeHistorian:
         analysis.unknown_count = sum(1 for t in trades if t.acervator_role == "UNKNOWN")
         analysis.has_unrecognized_trades = analysis.unknown_count > 0
 
-        spans = cycle_spans(ccxt_fills(raw))
-        analysis.complete_cycles = len(spans)
-        if spans:
-            analysis.avg_cycle_duration_h = (
-                statistics.mean(span_ms for _closed_ms, span_ms in spans) / MS_PER_HOUR
-            )
-
         pairs = TradeClassifier.scrum_fold_pairs(trades)
         analysis.pairs = pairs
         analysis.profitable_pairs = sum(1 for pair in pairs if pair.profitable)
@@ -660,15 +570,13 @@ class TradeHistorian:
 
         logger.info(
             "TradeHistorian: %s — %d scrums, %d folds, "
-            "%d hedges, %d RF, %d unknown | "
-            "%d cycles | est holdings %.6f",
+            "%d hedges, %d RF, %d unknown | est holdings %.6f",
             symbol,
             analysis.scrum_count,
             analysis.fold_count,
             analysis.hedge_count,
             analysis.rapid_fire_count,
             analysis.unknown_count,
-            analysis.complete_cycles,
             analysis.est_holdings,
         )
 

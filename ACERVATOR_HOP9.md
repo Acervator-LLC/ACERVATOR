@@ -730,9 +730,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
   are built: ZONE counts the running Scrumming bots
   (`src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading`),
-  and CYCLES counts each bot's
-  cycles at each walk and each verified fill
-  (`src/core/trade_historian.py, in cycle_spans`); the third caption reads
+  and CYCLES counts each bot's market cycles
+  (`src/trading/market_cycles.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
   7 and 8 are built: the AMMO column shows BUYERS in red and SELLERS in green,
@@ -744,13 +743,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
   own font. With Paper or Sim in front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
-  Row 10 is built: a cycle is three points of a bot's zig-zag of orders, the
-  part fills of one order and the orders in a row on one side making one
-  point, and it completes at the first order of its third point
-  (`src/core/trade_historian.py, in zigzag_points`). The History scan's
-  Console line counts cycles the same way and names its scrum and fold pairs
-  as Scrum and Fold pairs (`src/core/trade_historian.py, in
-  HistoryAnalysis.summary`). Rows 9, 11 and 19 are built: each running
+  Row 25 is built, and it overtakes rows 10 and 24: a cycle is three points
+  of a zig-zag of the bot's 5-minute candles that touch its Bollinger Bands,
+  touches in a row on one band making one point, counted from the first
+  candle after the bot was created (`src/trading/market_cycles.py, in
+  CycleReader.read_bot`). CYCLE TIME shows the selected bot's mean cycle
+  length, or the active class's mean with no bot selected
+  (`src/gui/main_tabs/header_strip_surface.py, in cycle_time_s`). Each
+  completed cycle that holds no fill writes one MISSED CYCLE line on the
+  Trading Gate Activity (`src/trading/market_cycles.py, in write_missed`),
+  each market the fleet trades gains a Stone Tablet
+  (`src/trading/stone_tablets/catch_up.py, in TabletKeeper.hold_markets`),
+  and the History scan counts no cycles. Rows 9, 11 and 19 are built: each running
   Scrumming bot counts by the Timing row's phase of its newest read, TRADE NOW
   on the read on which the venue answers its order to re-zero, and a bot in
   Zone Travel stays in WAITING until price leaves the zone or falls back
@@ -765,10 +769,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   plus SELLERS and draws green or red by the side that holds more bots, and
   plain text on a tie (`src/gui/main_tabs/header_strip_surface.py, in
   ammo_column`). With Paper or Sim in front it reads a dash, as BUYERS and
-  SELLERS do. Row 24 is built: CYCLE TIME counts up each second from the first
-  order of the selected bot's cycle in progress, the one or two zig-zag points
-  after its last completed cycle (`src/core/trade_historian.py, in
-  cycle_start_s`), and no average of cycle times appears on the header. The
+  SELLERS do. The
   window reads the bot the TA-IVP holds and every bot list highlights, and
   after a bot is created each venue's bot list takes its row and highlights
   it (`src/gui/main_window.py, in MainWindow._seed_panel_for`). Row 23 is
