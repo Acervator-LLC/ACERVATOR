@@ -812,6 +812,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   gh run view 46589079050 --log | grep "CPU qt"          # the Qt build's core use
   gh issue view 1911                                     # every row's status
   ```
+
+  Row 45 is built. A Windows build installs what its requirements lack, and
+  installs a newer release only while no other Python program runs from the same
+  install (`tools/build_launcher.py, in install_requirements`). A packing log
+  line that names an unresolved library stops the build, and its folder takes
+  the suffix `-refused` (`tools/build_launcher.py, in pack`):
+
+  ```
+  python -m tools.build_launcher --help                  # the install and pack steps
+  ```
 - The rest of the queue: read each body.
 
 ---
