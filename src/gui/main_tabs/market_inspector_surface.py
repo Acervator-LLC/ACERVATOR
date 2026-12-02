@@ -2123,7 +2123,7 @@ def panel_header_row(subset: Any, aggregates: Any) -> list:
 def panel_aggregate_cells(row: Any, widths: Any, first: Any, rows: Any) -> list:
     """The Net, Comp and Conf cells one table row closes with, Comp over every row of ``rows``."""
     cells: list = []
-    built = (ivp.net_cell(row), ivp.comp_cell(row, rows), ivp.conf_cell(row))
+    built = (ivp.net_cell(row), ivp.comp_cell(row, rows), ivp.conf_block_cell(row))
     for at, written in enumerate(built):
         cells.append(
             panel_cell(
