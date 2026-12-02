@@ -16,6 +16,11 @@ if _HAS_QT:
     from ..tooltips import set_description
     from .header_parts import WrappedLabel
 
+    def restyle(widget: QWidget, sheet: str) -> None:
+        """Set ``sheet`` on ``widget`` only where it holds another sheet."""
+        if widget.styleSheet() != sheet:
+            widget.setStyleSheet(sheet)
+
     class TimingBar(QWidget):
         """The phase bar: ``track_color`` across its width, then ``color`` over ``share`` of it as ``gradient.fill_px`` rounds."""
 
@@ -65,14 +70,16 @@ if _HAS_QT:
             self._row: dict = {}
 
         def draw(self, row: dict) -> None:
-            """Show ``row``'s words, its bar's fill and colour, the phase figure, the tooltip and the accessible name."""
+            """Show ``row``'s words, bar and figure, unless it equals the row drawn."""
+            if row == self._row:
+                return
             self._row = dict(row)
             self._line.setSpacing(int(row["spacing_px"]))
             color = row["text_color"]
-            self._words.setStyleSheet(f"color: {color}; font-size: {row['font_px']}px;")
+            restyle(self._words, f"color: {color}; font-size: {row['font_px']}px;")
             self._words.setText(str(row["text"]))
-            self._figure.setStyleSheet(
-                f"color: {color}; font-size: {row['figure_font_px']}px;"
+            restyle(
+                self._figure, f"color: {color}; font-size: {row['figure_font_px']}px;"
             )
             self._figure.setText(str(row["figure_text"]))
             bars = list(row["bars"])

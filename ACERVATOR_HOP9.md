@@ -621,6 +621,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   over its figure, filling the percent the figure prints, in the figure's
   colour, in both builds, and a row with no vote draws no bar
   (`src/gui/main_tabs/indicator_panel_surface.py, in conf_cell`).
+  Row 71 is built: in the Qt build the header lays out and draws again only
+  when its words, its size or its text size change, so a refresh that changes
+  nothing leaves the main thread idle
+  (`src/gui/widgets/header_parts.py, in WrappedComboBox.set_text_px`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
