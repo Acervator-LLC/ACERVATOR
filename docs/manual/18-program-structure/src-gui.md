@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/gui/__init__.py
 
-Imported by 143. Imports 0.
+Imported by 144. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -140,6 +140,7 @@ flowchart LR
     n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"] --> n_src_gui___init___py
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_gui___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui___init___py
+    n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"] --> n_src_gui___init___py
     n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"] --> n_src_gui___init___py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_gui___init___py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui___init___py
@@ -192,7 +193,7 @@ flowchart LR
 
 ## src/gui/bar_gradient.py
 
-Imported by 6. Imports 6.
+Imported by 7. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -202,6 +203,7 @@ flowchart LR
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_bar_gradient_py
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_bar_gradient_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_bar_gradient_py
+    n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"] --> n_src_gui_bar_gradient_py
     n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src_gui_bar_gradient_py
     n_src_gui_bar_gradient_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_bar_gradient_py --> n_src_gui___init___py["src/gui/__init__.py"]
@@ -686,7 +688,7 @@ flowchart LR
 
 ## src/gui/indicator_panel.py
 
-Imported by 3. Imports 19.
+Imported by 3. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -708,6 +710,7 @@ flowchart LR
     n_src_gui_indicator_panel_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
+    n_src_gui_indicator_panel_py --> n_src_gui_widgets_conf_cell_bar_py["src/gui/widgets/conf_cell_bar.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_widgets_header_parts_py["src/gui/widgets/header_parts.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"]
     n_src_gui_indicator_panel_py --> n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"]

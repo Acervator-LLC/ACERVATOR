@@ -617,6 +617,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Timing row shows the phase's name, one bar across the width its third leaves,
   and the percent the bar fills
   (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+  Row 70 is built: the Conf cell draws a painted bar across its whole width
+  over its figure, filling the percent the figure prints, in the figure's
+  colour, in both builds, and a row with no vote draws no bar
+  (`src/gui/main_tabs/indicator_panel_surface.py, in conf_cell`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
