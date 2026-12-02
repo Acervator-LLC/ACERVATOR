@@ -1124,6 +1124,19 @@ this module scores highest. Where neither money-flow bucket was ever credited,
 the Money Flow Index answers 50 rather than 100, so a market that never moved
 does not read as maximum overbought.
 
+Now: a candle the venue sent with no volume keeps its prices for every price
+reading, and this module reads only the candles after it. On-Balance Volume and
+A/D are running totals whose starting level is arbitrary, so they start again
+after that candle. The Money Flow Index, Chaikin Money Flow and the volume ratio
+need every volume in their windows, so the module abstains until enough candles
+follow it.
+
+`src/trading/indicators/volume.py, in VolumeAnalysis.compute`
+
+```python
+candles = reported_volume_run(candles)
+```
+
 `src/trading/indicators/volume.py` — `VolumeAnalysis._obv`
 
 ```python
@@ -1348,6 +1361,17 @@ its own fifty-bar mean, and the vote reads the extremes of that. Fifty bars is
 longer than the twenty the Bollinger Bands use, so a stretch those bands have
 already absorbed still shows up here. A window with almost no spread at all
 abstains rather than dividing by it.
+
+Now: the smoothing weights each score by its candle's volume. Where a candle in
+that window came from the venue with no volume, the reading takes the score
+before smoothing, the same answer the module gives a window with no volume.
+
+`src/trading/indicators/zscore.py, in _vwma`
+
+```python
+if size is None:
+    return None
+```
 
 `src/trading/indicators/zscore.py` — `ZScoreIndicator.compute`
 

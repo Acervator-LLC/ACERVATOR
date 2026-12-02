@@ -34,7 +34,6 @@ from ..target_bands import at_target_dust_band
 from ..ta_engine import (
     MIN_CANDLES_FOR_TA,
     VotingEngine,
-    candles_from_raw,
 )
 from ..vote_boost import ZoneRead, boost_figures, cartridge_scale, read_zone
 from .distribution import (
@@ -1091,7 +1090,7 @@ class TickPhaseMixin:
 
             timeframe = self.config.ta_timeframe or "1h"
             candles = await self._get_ohlcv(symbol, timeframe, limit=VOTE_CANDLES)
-            sent = candles_from_raw(candles or [])
+            sent = self._read_pool_candles(candles, timeframe)
             timeframe_ms = (
                 TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
             )
@@ -1770,6 +1769,9 @@ class TickPhaseMixin:
                         f"added; a fill or a cancel moves them."
                     ),
                 )
+            from ..gate_vocabulary import SCRUM_SALES_RESTING
+
+            self._record_scrum_hold(SCRUM_SALES_RESTING)
             return
 
         _scrum_skipped_below_min = False
@@ -1849,6 +1851,9 @@ class TickPhaseMixin:
                         f"venue reports."
                     ),
                 )
+            from ..gate_vocabulary import SCRUM_CANCEL_REFUSED
+
+            self._record_scrum_hold(SCRUM_CANCEL_REFUSED)
             return
         else:
             sell_fill = await self._execute_sell(
@@ -1873,6 +1878,11 @@ class TickPhaseMixin:
                 },
             )
         if sell_fill is None or sell_fill <= 0:
+            from ..gate_vocabulary import SCRUM_BELOW_MINIMUM, SCRUM_SALE_REFUSED
+
+            self._record_scrum_hold(
+                SCRUM_BELOW_MINIMUM if _scrum_skipped_below_min else SCRUM_SALE_REFUSED
+            )
             if not _scrum_skipped_below_min and self._refusal_is_new(
                 "scrum_sell_refused", ticker.last
             ):
@@ -2240,6 +2250,10 @@ class TickPhaseMixin:
 
         self._last_gate_state.update(fold_armed=False, fold_blockers=[hold])
         self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
+
+    def _record_scrum_hold(self, hold: str) -> None:
+        """Write ``hold`` as the scrum bank's one blocker, for a scrum chain that armed and sent no order."""
+        self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
 
     def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
         """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
