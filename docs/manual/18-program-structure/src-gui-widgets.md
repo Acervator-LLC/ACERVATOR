@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/gui/widgets/__init__.py
 
-Imported by 19. Imports 4.
+Imported by 18. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,6 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui_widgets___init___py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui_widgets___init___py
     n_src_gui_widgets___init___py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets___init___py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_widgets___init___py --> n_src_gui_design_system_py["src/gui/design_system.py"]
@@ -79,7 +78,7 @@ flowchart LR
 
 ## src/gui/widgets/bot_status_table.py
 
-Imported by 6. Imports 14.
+Imported by 6. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -95,6 +94,7 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_exchange_exchange_chart_urls_py["src/exchange/exchange_chart_urls.py"]
+    n_src_gui_widgets_bot_status_table_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]

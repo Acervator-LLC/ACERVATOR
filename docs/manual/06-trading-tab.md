@@ -1580,6 +1580,17 @@ def header_text_px(width_at: Any, room_px: float) -> int:
     return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
 ```
 
+Now: in the Qt build the header lays out and draws again only when its words, its size or its text size change. A refresh that brings the words and the size the header already shows asks for no layout and no redraw, so with nothing changing the window's main thread waits idle (`src/gui/widgets/header_parts.py, in WrappedComboBox.set_text_px` and `src/gui/widgets/zone_timing_row.py, in ZoneTimingRow.draw`).
+
+```python
+def set_text_px(self, text_font_px: int) -> None:
+    if int(text_font_px) == self._text_font_px:
+        return
+    self._text_font_px = int(text_font_px)
+    self.updateGeometry()
+    self.update()
+```
+
 **The words "gives each phase its own bar" and "A figure of three digits draws one pixel smaller" above, and the Colour column of the phase table, are overtaken.** They are not edited and not removed.
 
 Now: the Timing row shows the phase's name, one bar and the percent, on one line. The bar is the bar of the phase the name gives, and it takes the width its third leaves. It fills exactly the percent the figure prints, so 13% fills 13% of the bar. A phase not yet reached reads at most 99%, and its bar stops there. The bar's colour is the gradient's at that percent, red at 0% and green at 100%. What the read did, such as held by Minimum Opposing Trade Distance, moves to the mouse-over (`src/gui/main_tabs/indicator_panel_surface.py, in timing_share`).

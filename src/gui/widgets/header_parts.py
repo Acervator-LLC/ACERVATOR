@@ -81,7 +81,9 @@ if _HAS_QT:
             self.setAccessibleName(self._text)
 
         def setText(self, text) -> None:
-            """Hold ``text`` whole and lay it out again at the current width."""
+            """Hold ``text`` and lay it out again; the held text asks for nothing."""
+            if str(text) == self._text:
+                return
             self._text = str(text)
             self.setAccessibleName(self._text)
             self.updateGeometry()
@@ -168,7 +170,15 @@ if _HAS_QT:
             self._text_alignment = ALIGNMENTS[text_alignment]
             self._laid_text = ""
             self.currentTextChanged.connect(self._reflow)
-            self.model().rowsInserted.connect(self._align_rows)
+            model = self.model()
+            model.rowsInserted.connect(self._align_rows)
+            for changed in (
+                model.rowsInserted,
+                model.rowsRemoved,
+                model.dataChanged,
+                model.modelReset,
+            ):
+                changed.connect(self._reflow)
 
         def _align_rows(self, _parent, first: int, last: int) -> None:
             """Store ``_text_alignment`` on rows ``first`` to ``last``, where the open list reads it."""
@@ -185,13 +195,23 @@ if _HAS_QT:
             return face
 
         def set_text_px(self, text_font_px: int) -> None:
-            """Draw the face at ``text_font_px`` from now on, and lay it out again."""
+            """Draw the face at ``text_font_px``; only a new size lays it out again."""
+            if int(text_font_px) == self._text_font_px:
+                return
             self._text_font_px = int(text_font_px)
             self.updateGeometry()
             self.update()
 
-        def _reflow(self, _text: str = "") -> None:
-            """Ask the layout for the height the new text needs."""
+        def setCurrentIndex(self, index: int) -> None:
+            """Select row ``index``; a changed text lays the face out again."""
+            super().setCurrentIndex(index)
+            self._reflow()
+
+        def _reflow(self, *_changed: object) -> None:
+            """Lay out and redraw once the current text differs from ``_laid_text``."""
+            if self.currentText() == self._laid_text:
+                return
+            self._laid_text = self.currentText()
             self.updateGeometry()
             self.update()
 
@@ -233,9 +253,6 @@ if _HAS_QT:
             option.currentText = ""
             painter.drawComplexControl(QStyle.CC_ComboBox, option)
             painter.drawControl(QStyle.CE_ComboBoxLabel, option)
-            if self.currentText() != self._laid_text:
-                self._laid_text = self.currentText()
-                self.updateGeometry()
             field = self.text_area()
             face = self.face_font()
             lines = wrapped_lines(self.currentText(), face, field.width())

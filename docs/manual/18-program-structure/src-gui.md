@@ -9,12 +9,11 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/gui/__init__.py
 
-Imported by 143. Imports 0.
+Imported by 138. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_gui___init___py["src/gui/__init__.py"]
-    n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src_gui___init___py
     n_main_py["main.py"] --> n_src_gui___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui___init___py
     n_src_gui_alerts_tab_py["src/gui/alerts_tab.py"] --> n_src_gui___init___py
@@ -150,13 +149,9 @@ flowchart LR
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_gui___init___py
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_gui___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_gui___init___py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui___init___py
     n_unreached_gui_init_wizard_py["unreached/gui/init_wizard.py"] --> n_src_gui___init___py
     n_unreached_gui_launcher_py["unreached/gui/launcher.py"] --> n_src_gui___init___py
     n_unreached_gui_react_crypto_news_ticker_py["unreached/gui/react_crypto_news_ticker.py"] --> n_src_gui___init___py
-    n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_gui___init___py
-    n_unreached_gui_react_status_log_py["unreached/gui/react_status_log.py"] --> n_src_gui___init___py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui___init___py
 ```
 
 ## src/gui/alerts_tab.py
@@ -294,7 +289,7 @@ flowchart LR
 
 ## src/gui/bot_wizard.py
 
-Imported by 8. Imports 27.
+Imported by 7. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -306,7 +301,6 @@ flowchart LR
     n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src_gui_bot_wizard_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_bot_wizard_py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui_bot_wizard_py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_bot_wizard_py
     n_src_gui_bot_wizard_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_bot_wizard_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_bot_wizard_py --> n_src_core_asset_logos_py["src/core/asset_logos.py"]
@@ -441,7 +435,7 @@ flowchart LR
 
 ## src/gui/design_system.py
 
-Imported by 109. Imports 1.
+Imported by 108. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -554,7 +548,6 @@ flowchart LR
     n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"] --> n_src_gui_design_system_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui_design_system_py
     n_unreached_gui_init_wizard_py["unreached/gui/init_wizard.py"] --> n_src_gui_design_system_py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui_design_system_py
     n_src_gui_design_system_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
 ```
 
@@ -644,7 +637,7 @@ flowchart LR
 
 ## src/gui/history_tab.py
 
-Imported by 2. Imports 20.
+Imported by 2. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -659,6 +652,7 @@ flowchart LR
     n_src_gui_history_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
+    n_src_gui_history_tab_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_history_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_history_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_history_tab_py --> n_src_gui_history_table_variant_py["src/gui/history_table_variant.py"]
@@ -686,14 +680,13 @@ flowchart LR
 
 ## src/gui/indicator_panel.py
 
-Imported by 3. Imports 19.
+Imported by 2. Imports 19.
 
 ```mermaid
 flowchart LR
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"]
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_indicator_panel_py
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_gui_indicator_panel_py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui_indicator_panel_py
     n_src_gui_indicator_panel_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_indicator_panel_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_indicator_panel_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
@@ -755,14 +748,13 @@ flowchart LR
 
 ## src/gui/main_window.py
 
-Imported by 3. Imports 99.
+Imported by 2. Imports 99.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"]
     n_main_py["main.py"] --> n_src_gui_main_window_py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_gui_main_window_py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_main_window_py
     n_src_gui_main_window_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_window_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_main_window_py --> n_src_core_encryption_py["src/core/encryption.py"]
@@ -1192,12 +1184,11 @@ flowchart LR
 
 ## src/gui/react_history_panel.py
 
-Imported by 32. Imports 5.
+Imported by 29. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
-    n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_paper_paper_react_bot_detail_py["src/gui/paper/paper_react_bot_detail.py"] --> n_src_gui_react_history_panel_py
@@ -1227,8 +1218,6 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_react_history_panel_py
     n_unreached_gui_react_crypto_news_ticker_py["unreached/gui/react_crypto_news_ticker.py"] --> n_src_gui_react_history_panel_py
-    n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_gui_react_history_panel_py
-    n_unreached_gui_react_status_log_py["unreached/gui/react_status_log.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_react_history_panel_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_react_history_panel_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_react_history_panel_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
@@ -1412,14 +1401,13 @@ flowchart LR
 
 ## src/gui/settings_dialog.py
 
-Imported by 3. Imports 30.
+Imported by 2. Imports 30.
 
 ```mermaid
 flowchart LR
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"]
     n_src_gui_react_settings_dialog_py["src/gui/react_settings_dialog.py"] --> n_src_gui_settings_dialog_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_settings_dialog_py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_settings_dialog_py
     n_src_gui_settings_dialog_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_settings_dialog_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_settings_dialog_py --> n_src_core_encryption_py["src/core/encryption.py"]
@@ -1526,7 +1514,7 @@ flowchart LR
 
 ## src/gui/theme_engine.py
 
-Imported by 19. Imports 4.
+Imported by 18. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -1549,7 +1537,6 @@ flowchart LR
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_theme_engine_py
     n_src_gui_tradingview_chart_py["src/gui/tradingview_chart.py"] --> n_src_gui_theme_engine_py
     n_src_gui_visualizer_growth_stage_py["src/gui/visualizer/growth_stage.py"] --> n_src_gui_theme_engine_py
-    n_tools_capture_screen_figure_py["tools/capture_screen_figure.py"] --> n_src_gui_theme_engine_py
     n_src_gui_theme_engine_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_theme_engine_py --> n_src_core_contrast_py["src/core/contrast.py"]
     n_src_gui_theme_engine_py --> n_src_core_settings_py["src/core/settings.py"]
@@ -1653,13 +1640,12 @@ flowchart LR
 
 ## src/gui/tradingview_chart.py
 
-Imported by 2. Imports 1.
+Imported by 1. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_gui_tradingview_chart_py["src/gui/tradingview_chart.py"]
     n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"] --> n_src_gui_tradingview_chart_py
-    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui_tradingview_chart_py
     n_src_gui_tradingview_chart_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
 ```
 

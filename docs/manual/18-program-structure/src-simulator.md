@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/simulator/__init__.py
 
-Imported by 18. Imports 0.
+Imported by 17. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,6 @@ flowchart LR
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_simulator___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_simulator___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_simulator___init___py
-    n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_simulator___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_simulator___init___py
 ```
 
@@ -347,7 +346,7 @@ flowchart LR
 
 ## src/simulator/tablet_source.py
 
-Imported by 16. Imports 4.
+Imported by 15. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -367,7 +366,6 @@ flowchart LR
     n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_sim_bot_view_py["src/simulator/sim_bot_view.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_simulator_tablet_source_py
-    n_unreached_gui_react_simulator_tab_py["unreached/gui/react_simulator_tab.py"] --> n_src_simulator_tablet_source_py
     n_src_simulator_tablet_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_simulator_tablet_source_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_simulator_tablet_source_py --> n_src_trading_stone_tablets_ra_paths_py["src/trading/stone_tablets/ra_paths.py"]
