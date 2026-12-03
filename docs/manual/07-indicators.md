@@ -428,6 +428,18 @@ if prev_macd <= prev_signal and curr_macd > curr_signal:
     direction = SignalDirection.BULLISH
 ```
 
+MACD - Interpretation refinement.  See attached picture.  When its bars first transition colors, this means the market has reversed momentum even if its not at the BB thresholds or with MOTD+BBex satisfied.  As such, considering / weighing this properly in conjunction with our BB proximity logic will improve this indicator function in the context of our reversal detection suite.
+
+**The order of the vote in the paragraph above that opens "The cell prints an
+arrow and a percentage" is overtaken on the bar where the histogram changes
+colour.** It is not edited and not removed.
+
+Now: on the first bar of a new histogram colour, the cell reads a momentum
+reversal, inside the zone and outside it. A rising bar votes bullish and a
+falling bar votes bearish. The percentage is the larger of two figures: the
+MACD's own reading that way, and how near price stands to the band on that side
+(`src/trading/vote_boost.py, in colour_turn_signals`).
+
 SRsi - Stochastic RSI - https://en.wikipedia.org/wiki/Stochastic_oscillator
 
 Our second oscillator and, like the vortex indicator, we are looking at initial maximizing or prolonged periods of saturation of the signal at either polarity and this will, under optimum conditions, align with other indicators to trigger a trade.
@@ -997,6 +1009,46 @@ Now: the vote publishes the bar before the last beside the last. Inside the BB
 Tolerance zone, the zone timing reads a histogram that turns back toward zero
 as the turn: rising below zero at the lower band, falling above zero at the
 upper band (`src/trading/indicators/macd.py, in reversal_reading`).
+
+**The words "the vote reads the last two bars of them" and "the vote reads the
+last two of its bars" in the MACD passage above are overtaken.** They are not
+edited and not removed.
+
+Now: the MACD also reads the bar before the last two, and names the colour of
+the last bar and of the bar before it. A colour is rising or falling, above or
+below zero. A bar at zero counts as above zero, and a bar equal to the bar
+before it counts as falling (`src/trading/indicators/macd.py, in histogram_colour`).
+Where the two colours differ, the last bar is a momentum reversal: bullish when
+it rises and bearish when it falls. A bar that keeps its colour reports none
+(`src/trading/indicators/macd.py, in colour_turn`).
+
+`src/trading/indicators/macd.py` — `colour_turn`
+
+```python
+if colour not in COLOURS or prev not in COLOURS or colour == prev:
+    return None
+if colour in RISING_COLOURS:
+    return SignalDirection.BULLISH
+return SignalDirection.BEARISH
+```
+
+Now: on that bar the vote counts the MACD the reversal's way, inside the zone
+and outside it. Its confidence is the larger of two figures: the MACD's own
+confidence that way, and how near price stands to the band on the reversal's
+side. That nearness is the band position, 1.0 at or past the band and 0.0 at
+the far band (`src/trading/vote_boost.py, in turn_proximity`). The three MACD
+lines do not change. The Minimum Opposing Trade Distance and every other safety
+hold still hold the trade.
+
+`src/trading/vote_boost.py` — `colour_turn_signals`
+
+```python
+own = signal.confidence if signal.direction == way else 0.0
+if not math.isfinite(own):
+    own = 0.0
+weighed = max(own, turn_proximity(band, way))
+read.append(replace(signal, direction=way, confidence=weighed))
+```
 
 ### Stochastic RSI
 
@@ -2586,6 +2638,16 @@ series.extend(
 )
 ```
 
+Now: between the twelve readings and the tally, the vote turns the MACD on the first bar of a new histogram colour, as the [MACD](#macd) entry describes (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
+
+`src/trading/ta_engine.py` — `VotingEngine.compute_all`
+
+```python
+from .vote_boost import colour_turn_signals
+
+return self._aggregate(colour_turn_signals(signals), timeframe)
+```
+
 ### Net, Comp and Conf
 
 `VotingEngine._aggregate` in `src/trading/ta_engine.py` produces all three
@@ -3056,6 +3118,14 @@ Now: both zone timing gates read the vote with each indicator's early reversal
 reading counted as a vote for the turn. The reading is the zone timing's, so
 the indicator's own vote and every gate outside the zone stay as they were
 (`src/trading/vote_boost.py, in read_zone`).
+
+**The words "so the indicator's own vote and every gate outside the zone stay
+as they were" in the Now line above are overtaken for the MACD.** They are not
+edited and not removed.
+
+Now: on the first bar of a new MACD histogram colour, every gate reads the
+MACD's vote turned the reversal's way, inside the zone and outside it
+(`src/trading/vote_boost.py, in colour_turn_signals`).
 
 **The "none" under Overridden by in the `zone_timing_fold` row above is
 overtaken at the band itself.** It is not edited and not removed. A touch of
