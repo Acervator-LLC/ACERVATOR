@@ -2712,6 +2712,19 @@ return gradient.bar_reading(
 )
 ```
 
+**The words "each pillar stands at its own reading's share of the span", "Net stands at Net's share of minus to plus the weight that voted on its row, half way up at zero" and "Comp does the same against the largest weight of the rows it blends" above are overtaken.** They are not edited and not removed.
+
+Now: the Net and Comp pillars start from a centre line across the middle of the span. Net fills up from the line while the bulls outweigh the bears, and down while the bears outweigh the bulls, by its share of the weight that voted on its row. Comp does the same against the largest weight of the rows it blends. A full reading reaches the end of the span, and a reading of 0 draws no fill. Conf still stands up from the row-B plot floor at the confidence (`src/gui/main_tabs/indicator_panel_surface.py, in collated_pillars`).
+
+```python
+(
+    sign_direction(entry.get("net_score")),
+    net,
+    CENTRE_LINE_SHARE,
+    span_signed_share(net),
+),
+```
+
 **When a cell cannot read its figure.** `net_cell`, `comp_cell` and `conf_cell`
 admit a reading through `as_finite_float` before printing it. A reading that is
 not a finite number draws `ABSENT_CELL_TEXT` in `ABSENT_TEXT_COLOR`: the em dash
