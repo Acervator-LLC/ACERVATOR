@@ -1673,12 +1673,11 @@ def main() -> int:
         )
 
     try:
-        from src.trading.bot_container import TICKER_REFRESH_INTERVAL_S
+        from src.exchange.fleet_clock import BLOCK_S
 
         if bot_manager.start_ticker_refresher():
             log_manager.info(
-                f"Bulk market refresher started "
-                f"(every {TICKER_REFRESH_INTERVAL_S:.1f}s)."
+                f"Bulk market refresher started (every {BLOCK_S:.1f}s block)."
             )
     except Exception as _tr_exc:
         log_manager.warning(

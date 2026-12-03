@@ -171,7 +171,7 @@ flowchart LR
 
 ## src/gui/paper/paper_bot_wizard_surface.py
 
-Imported by 4. Imports 12.
+Imported by 4. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -183,6 +183,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]

@@ -2079,10 +2079,9 @@ class SimTradingTab(QWidget):
             if replay
             else self._battery_tablet_source.root()
         )
+        on_disk = tablet_retrieval.tablet_on_disk(root, file)
         self._api_log.record(
-            **tab_surface.retrieval_api_entry(
-                call, key, file, root, tablet_retrieval.tablet_on_disk(root, file)
-            )
+            **tab_surface.retrieval_api_entry(call, key, file, root, on_disk, replay)
         )
         if replay and not call.error:
             self._status_log.log(tab_surface.retrieval_progress_line(key, call), "info")

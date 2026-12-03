@@ -646,7 +646,7 @@ flowchart LR
 
 ## src/gui/history_tab.py
 
-Imported by 2. Imports 21.
+Imported by 2. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -659,6 +659,7 @@ flowchart LR
     n_src_gui_history_tab_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_history_tab_py --> n_src_core_trade_historian_py["src/core/trade_historian.py"]
     n_src_gui_history_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_history_tab_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
     n_src_gui_history_tab_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
@@ -760,7 +761,7 @@ flowchart LR
 
 ## src/gui/main_window.py
 
-Imported by 3. Imports 101.
+Imported by 3. Imports 102.
 
 ```mermaid
 flowchart LR
@@ -787,6 +788,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_gui_main_window_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_gui_main_window_py --> n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"]
+    n_src_gui_main_window_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_gui_main_window_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
     n_src_gui_main_window_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_gui_main_window_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
@@ -873,7 +875,7 @@ flowchart LR
 
 ## src/gui/market_inspector.py
 
-Imported by 4. Imports 25.
+Imported by 4. Imports 26.
 
 ```mermaid
 flowchart LR
@@ -888,6 +890,7 @@ flowchart LR
     n_src_gui_market_inspector_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_gui_market_inspector_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_market_inspector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_market_inspector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_market_inspector_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_gui_market_inspector_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_market_inspector_py --> n_src_gui_audio_suite_py["src/gui/audio_suite.py"]
@@ -1420,7 +1423,7 @@ flowchart LR
 
 ## src/gui/settings_dialog.py
 
-Imported by 3. Imports 30.
+Imported by 3. Imports 31.
 
 ```mermaid
 flowchart LR
@@ -1437,6 +1440,7 @@ flowchart LR
     n_src_gui_settings_dialog_py --> n_src_core_sound_engine_py["src/core/sound_engine.py"]
     n_src_gui_settings_dialog_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
     n_src_gui_settings_dialog_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_settings_dialog_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_settings_dialog_py --> n_src_exchange_api_validator_py["src/exchange/api_validator.py"]
     n_src_gui_settings_dialog_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_settings_dialog_py --> n_src_exchange_credential_state_py["src/exchange/credential_state.py"]

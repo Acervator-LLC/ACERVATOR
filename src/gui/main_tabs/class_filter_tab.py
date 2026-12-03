@@ -180,7 +180,7 @@ class ClassFilterTabMixin:
     def _refilter_class_tabs(self) -> None:
         """Narrow the Live sub-tabs and every self-counting tab to the class.
 
-        ``MainWindow._refresh_dashboard`` calls this on its own timer, so
+        ``MainWindow._refresh_dashboard`` calls this at each refresh, so
         ``_ask_tab_for_class`` reaches the rows with no sector pressed.
         """
         key = cfs.active()

@@ -83,8 +83,14 @@ from .table_cells import (
     _compose_table_target_denom_cell,
     _fresh_display_price,
 )
+from ..exchange.fleet_clock import BLOCK_WAIT_S
 
 logger = logging.getLogger("acervator.gui")
+
+#: Milliseconds between two runs of the dashboard timer, which redraws only while no
+#: ``FLEET_REFRESHED_TOPIC`` block landed within ``FLEET_REFRESH_LAPSE_S``.
+UNFED_REFRESH_MS = 2000
+FLEET_REFRESH_LAPSE_S = BLOCK_WAIT_S
 
 #: How long the fleet sequence waits for one bot to read running, how often it
 #: looks, and the gap it leaves before the next bot.
@@ -335,6 +341,9 @@ if _HAS_QT:
         #: One bridge press, crossed to the GUI thread for `_run_live_press`.
         livePressAsked = Signal(str, object)
 
+        #: One landed fleet block, crossed to the GUI thread for `_refresh_dashboard`.
+        fleetRefreshed = Signal()
+
         def __init__(self, bot_manager=None, settings_manager=None, parent=None):
             super().__init__(parent)
             self.setWindowTitle("Acervator v" + __version__ + "")
@@ -373,6 +382,9 @@ if _HAS_QT:
             self._bus.subscribe("wire.created", self._on_wire_created)
             self._bus.subscribe("ai.feedback", self._on_ai_feedback)
             self._bus.subscribe("trade.filled", self._on_trade_filled_sfx)
+            from ..exchange.fleet_clock import FLEET_REFRESHED_TOPIC
+
+            self._bus.subscribe(FLEET_REFRESHED_TOPIC, self._on_fleet_refreshed)
             from collections import deque as _deque
 
             self._error_log_buffer: _deque = _deque(maxlen=200)
@@ -1072,7 +1084,7 @@ if _HAS_QT:
                 self._api_load_label.setStyleSheet(pill["style"])
                 set_description(self._api_load_label, api_pill_tooltip(mon.safety_pct))
             except Exception as _pill_exc:
-                # Logged at debug: the 2 s dashboard tick would flood a warning stream.
+                # Logged at debug: each dashboard refresh would flood a warning stream.
                 logger.debug(
                     "API-load pill refresh skipped: %s: %s",
                     type(_pill_exc).__name__,
@@ -1080,10 +1092,25 @@ if _HAS_QT:
                 )
 
         def _setup_refresh_timer(self) -> None:
+            """Redraw the dashboard on each ``fleetRefreshed`` block, and on the ``UNFED_REFRESH_MS`` timer while
+            no block landed within ``FLEET_REFRESH_LAPSE_S``."""
+            self._fleet_refreshed_s = 0.0
+            self.fleetRefreshed.connect(self._refresh_dashboard)
             self._timer = QTimer(self)
-            self._timer.timeout.connect(self._refresh_dashboard)
-            self._timer.start(2000)
+            self._timer.timeout.connect(self._refresh_unfed_dashboard)
+            self._timer.start(UNFED_REFRESH_MS)
             self._setup_trading_timer()
+
+        def _on_fleet_refreshed(self, event) -> None:
+            """Note the landed block and cross it to the GUI thread, where every field redraws from it at once."""
+            self._fleet_refreshed_s = time.monotonic()
+            self.fleetRefreshed.emit()
+
+        @Slot()
+        def _refresh_unfed_dashboard(self) -> None:
+            """``_refresh_dashboard`` while no fleet block landed within ``FLEET_REFRESH_LAPSE_S``."""
+            if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+                self._refresh_dashboard()
 
         def _setup_trading_timer(self) -> None:
             """Run ``_tick_trading_timer`` every ``TIMER_TICK_MS`` on a precise ``QTimer``."""
@@ -3205,13 +3232,15 @@ if _HAS_QT:
             held = getattr(self, "_venue_starts", {}).get(bot_id)
             return held is not None and not held.done()
 
-        def _begin_venue_start(self, bot, command: str, sound) -> None:
+        def _begin_venue_start(self, bot, command: str, sound, route: str) -> None:
             """Schedule ``_run_venue_start`` unless ``_venue_start_on_way`` reads True, and keep its Future."""
             from concurrent.futures import Future
 
             if self._venue_start_on_way(bot.bot_id):
                 return
-            future = self._schedule_async(self._run_venue_start(bot, command, sound))
+            future = self._schedule_async(
+                self._run_venue_start(bot, command, sound, route)
+            )
             if future is not None:
                 starts = getattr(self, "_venue_starts", None)
                 if starts is None:
@@ -4215,12 +4244,18 @@ if _HAS_QT:
             finally:
                 bot.start_pending = False
 
-        async def _run_venue_start(self, bot, command: str, sound) -> None:
-            """Await ``_connect_exchange_for_bot`` under ``_venue_lock``, then finish the Start or Restart *command* names."""
+        async def _run_venue_start(self, bot, command: str, sound, route: str) -> None:
+            """Await ``_connect_exchange_for_bot`` under ``_venue_lock``, its reads naming *command* and *route*, then finish the Start or Restart."""
+            from ..exchange.api_logger import asked_because
+
             success, msg, raised = False, "", None
             try:
                 async with self._venue_lock(bot.config.exchange_id):
-                    success, msg = await self._connect_exchange_for_bot(bot)
+                    with asked_because(
+                        f"the venue connection and start balances of bot {bot.bot_id}",
+                        f"{command.capitalize()} came from {route}",
+                    ):
+                        success, msg = await self._connect_exchange_for_bot(bot)
             except Exception as exc:
                 raised = exc
                 msg = f"{type(exc).__name__}: {exc}"
@@ -4393,7 +4428,7 @@ if _HAS_QT:
                 )
                 self._ask_for_missing_credential(bot)
                 try:
-                    self._begin_venue_start(bot, START_COMMAND, sound)
+                    self._begin_venue_start(bot, START_COMMAND, sound, route)
                 except Exception as exc:
                     bot.start_pending = False
                     self._status_log.log(
@@ -4432,7 +4467,7 @@ if _HAS_QT:
                 )
                 self._ask_for_missing_credential(bot)
                 try:
-                    self._begin_venue_start(bot, RESTART_COMMAND, sound)
+                    self._begin_venue_start(bot, RESTART_COMMAND, sound, route)
                 except Exception as exc:
                     self._status_log.log(
                         f"Failed to restart bot {bot_id}: {exc}", "error"
@@ -4718,12 +4753,15 @@ if _HAS_QT:
             return total
 
         def _scan_history_after_sequence(self) -> None:
-            """The fleet sequence's last step: ``_history_tab.refresh``, which asks each market for the span ``history_store`` lacks."""
+            """The fleet sequence's last step: ``_history_tab.refresh_because``, which asks each market for the span ``history_store`` lacks."""
             hist = getattr(self, "_history_tab", None)
             if hist is None:
                 return
             try:
-                hist.refresh()
+                hist.refresh_because(
+                    "the fleet sequence ended, and fills since the store's last read "
+                    "are unread"
+                )
             except (AttributeError, RuntimeError) as exc:
                 logger.warning(
                     "The History scan after the fleet sequence did not start: %s", exc

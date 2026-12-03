@@ -266,6 +266,17 @@ def band_zone(
     )
 
 
+def band_zone_at(
+    band: PanelBand | None, price: float, delta: float, tolerance_pct: float
+) -> tuple[bool, bool]:
+    """``band_zone`` of ``band`` with its close moved to ``price``; ``(False, False)`` without a band or a positive
+    ``price``."""
+    if band is None or not price > 0.0:
+        return (False, False)
+    moved = PanelBand(upper=band.upper, lower=band.lower, close=price)
+    return band_zone(moved, delta, tolerance_pct)
+
+
 #: ``candle_band``'s answer for a candle within reach of the upper band alone.
 BAND_UPPER: str = "upper"
 

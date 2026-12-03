@@ -38,7 +38,7 @@ flowchart LR
 
 ## src/trading/stone_tablets/catch_up.py
 
-Imported by 5. Imports 4.
+Imported by 5. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -48,6 +48,8 @@ flowchart LR
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_catch_up_py
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_catch_up_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_stone_tablets_catch_up_py
+    n_src_trading_stone_tablets_catch_up_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_stone_tablets_catch_up_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_stone_tablets_catch_up_py --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_stone_tablets_catch_up_py --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_trading_stone_tablets_catch_up_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]

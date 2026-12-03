@@ -3,10 +3,8 @@
 ``stall_seconds`` answers how long nothing has come back, or None while
 fetching is healthy. ``FetchStallReport.note`` turns that answer into one
 Console line per cooling-off window, and
-``MainWindow._report_fetch_stall`` calls both on the two-second dashboard
-tick. ``STALL_THRESHOLD_SECONDS`` is ``APILoadMonitor``'s own rate window,
-spanning ``TICKER_LIFETIMES_PER_THRESHOLD`` ticker lifetimes and
-``BALANCE_LIFETIMES_PER_THRESHOLD`` balance lifetimes.
+``MainWindow._report_fetch_stall`` calls both at each dashboard refresh.
+``STALL_THRESHOLD_SECONDS`` is ``APILoadMonitor``'s own rate window.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from collections.abc import Callable
 from typing import Optional
 
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
-from .data_pool import BALANCE_TTL_SECONDS, TICKER_TTL_SECONDS
 from .lazy_singleton import (
     BACKOFF_FACTOR,
     DEFAULT_BASE_COOLOFF_S,
@@ -30,10 +27,6 @@ logger = logging.getLogger("acervator.fetch_stall")
 #: Age the freshest pool slot must pass before a stop is reported, seconds.
 #: A zero call rate is a full measurement only across this span.
 STALL_THRESHOLD_SECONDS = DEFAULT_WINDOW_SECONDS
-
-#: The threshold measured in the pool's two declared slot lifetimes.
-TICKER_LIFETIMES_PER_THRESHOLD = STALL_THRESHOLD_SECONDS / TICKER_TTL_SECONDS
-BALANCE_LIFETIMES_PER_THRESHOLD = STALL_THRESHOLD_SECONDS / BALANCE_TTL_SECONDS
 
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600

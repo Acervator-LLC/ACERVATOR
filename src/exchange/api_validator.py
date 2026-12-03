@@ -120,7 +120,25 @@ def validate_credentials(
         asset_count = 0
 
         if sync_exch:
-            raw = sync_exch.fetch_balance()
+            from .api_logger import get_api_log, why_now
+
+            asked = time.monotonic()
+            failure = ""
+            try:
+                raw = sync_exch.fetch_balance()
+            except Exception as refused:
+                failure = f"{type(refused).__name__}: {refused}"
+                raise
+            finally:
+                get_api_log().record(
+                    exchange=exchange_id,
+                    action="FETCH_BALANCES",
+                    reason=why_now("Retrieve account balances"),
+                    endpoint="fetch_balance",
+                    result=failure or "answered",
+                    elapsed_ms=(time.monotonic() - asked) * 1000,
+                    level="error" if failure else "success",
+                )
             free = raw.get("free", {})
             total = raw.get("total", {})
 

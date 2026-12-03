@@ -5,7 +5,7 @@ answer back as plain data: the row to select, the calls the table is
 told to make, and whether those calls run silently.
 
 Two decisions live here, and they are the two the Qt helpers make. The
-2000 ms dashboard refresh rewrites every row, so the highlight is put
+dashboard refresh rewrites every row, so the highlight is put
 back on the BOT it was on rather than on the row index it sat at, and
 that restore is silent because a timer is not the operator. A Detail
 button press selects the row the button sits in, and that one is not
@@ -121,7 +121,7 @@ def reanchor_plan(
     An empty ``previous_bot_id`` means nothing was selected, and the
     table is left alone rather than the refresh choosing a bot. A table
     already on that bot is left alone too, so the restore cannot fight
-    the operator's own scrolling every 2000 ms. A bot that left the
+    the operator's own scrolling at each refresh. A bot that left the
     fleet, and a bot on a row the render skipped, both clear the
     selection instead of leaving a stale row highlighted.
     """

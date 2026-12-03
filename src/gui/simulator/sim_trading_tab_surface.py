@@ -188,8 +188,16 @@ RETRIEVAL_QUOTE = "USD"
 #: The API Interaction Log entry one venue call records, in Live's fields.
 RETRIEVAL_ACTION_FORMAT = TABLET_ACTION + " {key}"
 RETRIEVAL_REASON_FORMAT = (
-    "Get {limit} candles ({timeframe}) for {symbol} since {since} - "
-    "Stone Tablet {verb}"
+    "Get {limit} candles ({timeframe}) for {symbol} since {since} for the "
+    "Stone Tablet {verb} of {key}; asked now because {cause}"
+)
+#: Why a retrieval's venue call is asked now: a press on the replay layer, or
+#: the Portfolio Battery reading a tablet before its first walk.
+RETRIEVAL_PRESS_CAUSE = (
+    "a Retrieve or Update press on the replay layer started this walk"
+)
+RETRIEVAL_BATTERY_CAUSE = (
+    "the Portfolio Battery reads this tablet before its first walk"
 )
 RETRIEVAL_RESULT_FORMAT = "{rows} candles received, latest close={close}"
 RETRIEVAL_NO_DATA_TEXT = "No data"
@@ -1209,10 +1217,12 @@ def retrieval_finished_line(key: str, outcome: Any, file: str, root: Any) -> str
 
 
 def retrieval_api_entry(
-    call: Any, key: str, file: str, root: Any, on_disk: bool
+    call: Any, key: str, file: str, root: Any, on_disk: bool, replay: bool
 ) -> dict:
     """One ``APIInteractionLog.record`` call's fields for the venue call
-    ``call`` made for the tablet ``key``, in Live's ``get_ohlcv`` phrasing."""
+    ``call`` made for the tablet ``key``, in Live's ``get_ohlcv`` phrasing, its
+    reason naming ``RETRIEVAL_PRESS_CAUSE`` where ``replay`` and
+    ``RETRIEVAL_BATTERY_CAUSE`` otherwise."""
     rows = list(getattr(call, "rows", None) or [])
     error = str(getattr(call, "error", "") or "")
     if error:
@@ -1232,6 +1242,8 @@ def retrieval_api_entry(
             symbol=call.symbol,
             since=iso_stamp(call.since_ms),
             verb=RETRIEVAL_VERB[bool(on_disk)].lower(),
+            key=key,
+            cause=RETRIEVAL_PRESS_CAUSE if replay else RETRIEVAL_BATTERY_CAUSE,
         ),
         "endpoint": str(call.endpoint),
         "params": {

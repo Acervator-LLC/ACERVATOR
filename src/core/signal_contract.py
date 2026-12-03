@@ -175,18 +175,22 @@ _ALWAYS_ON_PINS: dict[str, str] = {
     ),
     TA_RAW_PREFIX + "{}": "the reporting loop of that same per-tick compute",
     "tick.08.001.event.throttled": (
-        "the throttle arm of the tick loop; the loop's own pacing takes it, not any "
-        "event"
+        "the price-only arm of each bot's 5-second block check, taken while price "
+        "sits outside the zone and no Read Rate boundary has passed"
     ),
-    "tick.08.002.event.worked": "the work arm of the same tick loop",
+    "tick.08.002.event.worked": (
+        "the full-check arm of the same block check: a first check, a Manual Fire, "
+        "price in the zone, or a new Read Rate boundary"
+    ),
     "charts.13.001.invariant.panels_mounted": (
-        "the 2000 ms dashboard timer calls `update_charts` while any bot exists"
+        "the dashboard refresh, at each landed fleet block and every 2000 ms while "
+        "none lands, calls `update_charts` while any bot exists"
     ),
     "charts.13.002.postcondition.panel_symbols_current": (
-        "the same timer, the same call"
+        "the same refresh, the same call"
     ),
     "charts.13.004.postcondition.panel_refreshed": (
-        "the same 2000 ms timer schedules `fetch_chart_data`"
+        "the same refresh schedules `fetch_chart_data`"
     ),
     "charts.13.005.invariant.panels_fresh": "the same scheduled pass",
     "charts.indicators.drawn": (
@@ -199,10 +203,11 @@ _ALWAYS_ON_PINS: dict[str, str] = {
     "console.14.002.invariant.view_holds_rendered": "the same health timer",
     "console.14.003.invariant.drain_alive": "the same health timer",
     "exchange.15.002.invariant.every_bot_reaches_a_table": (
-        "the 2000 ms dashboard timer calls `update_bots` once per exchange tab"
+        "the dashboard refresh, at each landed fleet block and every 2000 ms while "
+        "none lands, calls `update_bots` once per exchange tab"
     ),
     "exchange.15.003.invariant.selection_survives_refresh": (
-        "the same timer, the same call"
+        "the same refresh, the same call"
     ),
     "swarm.11.003.invariant.frame_cadence": (
         "the Bot Swarm animation timer folds every frame gap and reports each "

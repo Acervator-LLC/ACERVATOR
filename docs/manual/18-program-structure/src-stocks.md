@@ -26,7 +26,7 @@ flowchart LR
 
 ## src/stocks/alpaca_connector.py
 
-Imported by 5. Imports 13.
+Imported by 5. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -37,6 +37,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_stocks_alpaca_connector_py
     n_src_stocks_alpaca_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_alpaca_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_alpaca_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_alpaca_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_alpaca_connector_py --> n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"]
@@ -88,7 +89,7 @@ flowchart LR
 
 ## src/stocks/etrade_connector.py
 
-Imported by 2. Imports 7.
+Imported by 2. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -96,6 +97,7 @@ flowchart LR
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_stocks_etrade_connector_py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_etrade_connector_py
     n_src_stocks_etrade_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_etrade_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_etrade_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_etrade_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_etrade_connector_py --> n_src_stocks_market_hours_py["src/stocks/market_hours.py"]
@@ -123,13 +125,14 @@ flowchart LR
 
 ## src/stocks/ibkr_connector.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"]
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_ibkr_connector_py
     n_src_stocks_ibkr_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_ibkr_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_ibkr_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_ibkr_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_ibkr_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]
@@ -153,7 +156,7 @@ flowchart LR
 
 ## src/stocks/robinhood_broker.py
 
-Imported by 2. Imports 7.
+Imported by 2. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -163,6 +166,7 @@ flowchart LR
     n_src_stocks_robinhood_broker_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_stocks_robinhood_broker_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_stocks_robinhood_broker_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_robinhood_broker_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_robinhood_broker_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_robinhood_broker_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_robinhood_broker_py --> n_src_trading___init___py["src/trading/__init__.py"]
@@ -188,13 +192,14 @@ flowchart LR
 
 ## src/stocks/tastytrade_connector.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"]
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_tastytrade_connector_py
     n_src_stocks_tastytrade_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_tastytrade_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_tastytrade_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_tastytrade_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_tastytrade_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]
@@ -205,13 +210,14 @@ flowchart LR
 
 ## src/stocks/webull_connector.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
     n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"]
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_webull_connector_py
     n_src_stocks_webull_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_stocks_webull_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_webull_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_stocks_webull_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_webull_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]

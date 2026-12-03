@@ -5,7 +5,8 @@
 public market endpoints, which carry no key and no signature. It holds no
 credential and defines no write, and ``__getattr__`` raises ``SendRefused``
 for every other name, so an order, a cancellation or a venue write cannot be
-expressed through it.
+expressed through it. Each ask writes one API log entry whose reason
+``why_now`` writes: what the read feeds and why it is asked now.
 """
 
 from __future__ import annotations
@@ -72,6 +73,14 @@ WINDOW_CANDLES = 100
 #: The venue caps one candle response at this many bars.
 MAX_CANDLES = 350
 
+#: The action words Live's connector records for the same reads, and the API
+#: log's levels and result for one answered or refused ask.
+FETCH_TICKER_ACTION = "FETCH_TICKER"
+FETCH_OHLCV_ACTION = "FETCH_OHLCV"
+LOG_LEVEL_SUCCESS = "success"
+LOG_LEVEL_ERROR = "error"
+ANSWERED_RESULT = "answered"
+
 
 class SendRefused(AttributeError):
     """Raised when a name outside ``READ_NAMES`` is asked of ``LiveFeedSource``."""
@@ -137,18 +146,42 @@ class LiveFeedSource:
         """Wall-clock milliseconds of the last answered ask, zero before one."""
         return self._asked_at_ms
 
-    def _read(self, path: str) -> dict:
-        """The JSON body ``path`` answers, empty when the ask fails."""
+    def _read(self, path: str, action: str, what: str) -> dict:
+        """The JSON body ``path`` answers, empty when the ask fails; each ask writes one ``get_api_log`` entry
+        under ``action``, whose reason ``why_now`` writes for ``what``."""
+        from ..exchange.api_logger import get_api_log, why_now
+
         request = SafeRequest(f"{self._base_url}/{path}")
         for name, value in REQUEST_HEADERS:
             request.add_header(name, value)
+        reason = why_now(what)
+        endpoint = path.split("?", 1)[0]
+        started = time.monotonic()
         try:
             with safe_urlopen(request, timeout=self._timeout_s) as answer:
                 body = json.loads(answer.read().decode("utf-8"))
         except (OSError, ValueError) as exc:
             logger.warning("paper feed: %s refused the ask: %s", path, exc)
+            get_api_log().record(
+                exchange=VENUE,
+                action=action,
+                reason=reason,
+                endpoint=endpoint,
+                result=f"{type(exc).__name__}: {exc}",
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                level=LOG_LEVEL_ERROR,
+            )
             return {}
         self._asked_at_ms = int(time.time() * 1000)
+        get_api_log().record(
+            exchange=VENUE,
+            action=action,
+            reason=reason,
+            endpoint=endpoint,
+            result=ANSWERED_RESULT,
+            elapsed_ms=(time.monotonic() - started) * 1000,
+            level=LOG_LEVEL_SUCCESS,
+        )
         return body if isinstance(body, dict) else {}
 
     def candles(
@@ -167,7 +200,9 @@ class LiveFeedSource:
         body = self._read(
             f"{product_id_for(symbol)}/candles"
             f"?start={start_s}&end={end_s}"
-            f"&granularity={granularity_for(timeframe)}&limit={bars}"
+            f"&granularity={granularity_for(timeframe)}&limit={bars}",
+            FETCH_OHLCV_ACTION,
+            f"Get {bars} candles ({timeframe}) for {symbol}",
         )
         answered = [one for one in body.get("candles") or [] if isinstance(one, dict)]
         kept = [row for row in map(candle_row, answered) if row is not None]
@@ -176,7 +211,11 @@ class LiveFeedSource:
 
     def ticker(self, symbol: str) -> Optional[float]:
         """``symbol``'s last public trade price, None when none is answered."""
-        body = self._read(f"{product_id_for(symbol)}/ticker?limit=1")
+        body = self._read(
+            f"{product_id_for(symbol)}/ticker?limit=1",
+            FETCH_TICKER_ACTION,
+            f"Get current price for {symbol}",
+        )
         trades = body.get("trades") or []
         if not trades or not isinstance(trades[0], dict):
             return None
@@ -197,6 +236,8 @@ __all__ = [
     "BAR_SECONDS",
     "GRANULARITY",
     "MARKET_BASE_URL",
+    "FETCH_OHLCV_ACTION",
+    "FETCH_TICKER_ACTION",
     "MAX_CANDLES",
     "READ_NAMES",
     "VENUE",

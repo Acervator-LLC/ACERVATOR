@@ -189,6 +189,14 @@ class PublicCandleAdapter(ExchangeAdapter):
         }
         if self._on_request is not None:
             self._on_request(product, since_ms, until_ms, self._last_sent)
+        from ...exchange.api_logger import get_api_log, why_now
+
+        reason = why_now(
+            f"Get the 5m candles of {product} from {_iso(since_ms)[:16]} to "
+            f"{_iso(until_ms)[:16]}"
+        )
+        started = time.monotonic()
+        result = "no answer"
         try:
             payload = await asyncio.to_thread(
                 _get_json,
@@ -196,12 +204,26 @@ class PublicCandleAdapter(ExchangeAdapter):
                 params,
                 self._timeout_s,
             )
+            result = "answered"
         except HTTPError as exc:
+            result = f"HTTP {exc.code}"
             return FetchAttempt(
                 since_ms, until_ms, error=error_text(exc), status=exc.code
             )
         except (URLError, OSError, ValueError) as exc:
+            result = error_text(exc)
             return FetchAttempt(since_ms, until_ms, error=error_text(exc))
+        finally:
+            get_api_log().record(
+                exchange=self.exchange_id,
+                action="FETCH_OHLCV",
+                reason=reason,
+                endpoint="candles",
+                params={"product": product},
+                result=result,
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                level="success" if result == "answered" else "error",
+            )
         if not isinstance(payload, list):
             return FetchAttempt(
                 since_ms, until_ms, error=f"the venue answered {str(payload)[:200]}"
@@ -516,12 +538,19 @@ class TabletKeeper:
                     REQUEST_SPACING_S,
                 )
                 adapter = PublicCandleAdapter(ready=lambda: self._turn_ready(registry))
-                self.caught_up = await catch_up(
-                    registry,
-                    adapter,
-                    closed_until_ms(),
-                    markets=self._fleet_markets(),
-                )
+                from ...exchange.api_logger import asked_because
+
+                with asked_because(
+                    "the Stone Tablets of the fleet's markets",
+                    "the program started, and candles closed since each tablet's "
+                    "last candle are unread",
+                ):
+                    self.caught_up = await catch_up(
+                        registry,
+                        adapter,
+                        closed_until_ms(),
+                        markets=self._fleet_markets(),
+                    )
                 logger.info("%s", self.caught_up.line())
                 continue
             await asyncio.sleep(APPEND_POLL_S)

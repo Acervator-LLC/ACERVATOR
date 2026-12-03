@@ -611,14 +611,11 @@ def hold_reading(bot: Any) -> tuple:
     return window_state(bot), hold_lines(bot)
 
 
-def hold_reread_ms(bot: Any) -> int:
-    """One ``tick_interval`` of ``bot`` in milliseconds, 0 for a bot that names none."""
-    seconds = getattr(bot, "tick_interval", None)
-    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
-        return 0
-    if not 0 < seconds < float("inf"):
-        return 0
-    return int(seconds * MS_PER_SECOND)
+def hold_reread_ms() -> int:
+    """One fleet-clock block, ``BLOCK_S``, in milliseconds: the period each bot checks at."""
+    from ...exchange.fleet_clock import BLOCK_S
+
+    return int(BLOCK_S * MS_PER_SECOND)
 
 
 def tabs_for_mode(mode: Any) -> list:

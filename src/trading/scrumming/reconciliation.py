@@ -91,7 +91,6 @@ class ReconciliationEngineMixin:
     # Written by the YTD walk itself on its first complete reading; nothing is
     # held on disk, so a restart walks every window again.
     _ytd_settled_segments: list[dict]
-    _ytd_full_walk_ts: float
 
     # Class-level default; every write lands on the instance. Holds the last
     # audited venue reading as claimable units, for readers off the tick path.
@@ -252,7 +251,19 @@ class ReconciliationEngineMixin:
 
             _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
             if _walks:
-                _trades = await self.fetch_fill_history()
+                from ...exchange.api_logger import asked_because
+
+                with asked_because(
+                    f"the realised P/L and fees of bot {self.bot_id} from its fills",
+                    (
+                        "its connector attached, and its saved figures predate this "
+                        "connection"
+                        if force
+                        else f"{self.FILL_WALK_REFRESH_SEC:g}s passed since the last "
+                        "fill walk"
+                    ),
+                ):
+                    _trades = await self.fetch_fill_history()
                 if _trades is None:
                     return False
                 self._fills_since_walk = ()
@@ -387,10 +398,9 @@ class ReconciliationEngineMixin:
     YTD_BULK_READ_ATTEMPTS = 2
 
     YTD_SETTLE_LAG_SEC = SETTLE_LAG_S
-    YTD_FULL_REWALK_SEC = 3600.0
 
     # Seconds between two fill walks of refresh_exchange_position_health.
-    FILL_WALK_REFRESH_SEC = YTD_FULL_REWALK_SEC
+    FILL_WALK_REFRESH_SEC = 3600.0
 
     async def _await_ytd_read_slot(self) -> float:
         """Seconds ``exchange.await_bulk_read_slot`` waited before this window's call.
@@ -564,16 +574,15 @@ class ReconciliationEngineMixin:
 
         A window is settled when its own request counted it whole and its end
         is older than ``YTD_SETTLE_LAG_SEC``, so a fill the venue reports or
-        amends inside that lag is read again rather than replayed. The held
-        windows are dropped altogether once ``YTD_FULL_REWALK_SEC`` has passed
-        since the last walk that started at the anchor, which bounds how long a
-        fill arriving later than the lag can go uncounted. The lag is positive,
-        so the replayed span never reaches ``now`` and every walk still makes at
-        least one request; a venue refusing that request raises as before.
+        amends inside that lag is read again rather than replayed, and every
+        window before it, which no fill can still reach, is never asked again.
+        The held windows live as long as the process, so a restart walks every
+        window from the anchor. The lag is positive, so the replayed span never
+        reaches ``now`` and every walk still makes at least one request; a venue
+        refusing that request raises as before.
         """
         _segments = list(getattr(self, "_ytd_settled_segments", ()) or ())
-        _last_full_walk = float(getattr(self, "_ytd_full_walk_ts", 0.0) or 0.0)
-        if not _segments or now - _last_full_walk >= self.YTD_FULL_REWALK_SEC:
+        if not _segments:
             return [], self.YTD_TRADE_ANCHOR_UTC
         _settle_horizon = now - self.YTD_SETTLE_LAG_SEC
         _replayed: list = []
@@ -590,22 +599,40 @@ class ReconciliationEngineMixin:
     ) -> list:
         """The windows the next walk may replay: ``replayed`` plus the settled leading run of ``read``.
 
-        The run stops at the first window that read short or that ends after
-        ``settle_horizon``, so what is held stays one contiguous span starting
-        at the anchor and the next walk reads everything past it.
+        The run stops at the first window that read short. A whole window
+        ending after ``settle_horizon`` ends the run with its fills timed before
+        the horizon, held as a window ending there, so what is held stays one
+        contiguous span starting at the anchor and the next walk reads only from
+        the horizon on.
         """
         _cache = list(replayed)
         for _segment in read:
-            if not _segment["whole"] or float(_segment["end"]) > settle_horizon:
+            if not _segment["whole"]:
                 break
-            _cache.append(
-                {
-                    "cursor": _segment["cursor"],
-                    "end": _segment["end"],
-                    "next_cursor": _segment["next_cursor"],
-                    "rows": _segment["rows"],
-                }
-            )
+            if float(_segment["end"]) <= settle_horizon:
+                _cache.append(
+                    {
+                        "cursor": _segment["cursor"],
+                        "end": _segment["end"],
+                        "next_cursor": _segment["next_cursor"],
+                        "rows": _segment["rows"],
+                    }
+                )
+                continue
+            if float(_segment["cursor"]) < settle_horizon:
+                _cache.append(
+                    {
+                        "cursor": _segment["cursor"],
+                        "end": settle_horizon,
+                        "next_cursor": settle_horizon,
+                        "rows": tuple(
+                            row
+                            for row in _segment["rows"]
+                            if _fill_time_before(row, settle_horizon)
+                        ),
+                    }
+                )
+            break
         return _cache
 
     def _ytd_next_cursor(
@@ -715,11 +742,15 @@ class ReconciliationEngineMixin:
                     _cycle_fills,
                 )
         _read: list = []
+        from ...exchange.api_logger import asked_because
+
+        _feeds = f"the YTD trade count and dollars of {self.config.symbol}"
         try:
             while _cursor < _now:
                 _end = min(_cursor + _window_s, _now)
                 _end_ms = int(_end * 1000)
-                _page = await self._ytd_window_page(_cursor, _end_ms, served)
+                with asked_because(_feeds, ytd_walk_cause(_read_from)):
+                    _page = await self._ytd_window_page(_cursor, _end_ms, served)
                 _rows: list = []
                 _new = 0
                 for _index, _tr in enumerate(_page):
@@ -834,8 +865,6 @@ class ReconciliationEngineMixin:
         self._ytd_settled_segments = self._ytd_settled_cache(
             _replayed, _read, _settle_horizon
         )
-        if not _replayed:
-            self._ytd_full_walk_ts = _now
         self._ytd_walk_ts = _now
         import time as _t
 
@@ -853,6 +882,16 @@ class ReconciliationEngineMixin:
         return _order_count
 
     async def bootstrap_exchange_state(self) -> None:
+        """``_pull_exchange_state`` with each read naming the connector's attach."""
+        from ...exchange.api_logger import asked_because
+
+        with asked_because(
+            f"the start-up holdings, price and open orders of bot {self.bot_id}",
+            "its connector attached, and its saved state predates this connection",
+        ):
+            await self._pull_exchange_state()
+
+    async def _pull_exchange_state(self) -> None:
         """One-shot live pull of exchange state after the connector attaches.
 
         Sets ``_current_holdings``, ``stats.current_price`` and
@@ -945,8 +984,15 @@ class ReconciliationEngineMixin:
                 _units * _price * float(self._quote_to_usd or 1.0),
             )
 
+            from ...exchange.api_logger import asked_because
+
             try:
-                _refreshed = await self.refresh_exchange_position_health(force=True)
+                with asked_because(
+                    f"the P/L, cost basis, cash and open-order counts of bot {self.bot_id}",
+                    "its connector attached, and its saved figures predate this "
+                    "connection",
+                ):
+                    _refreshed = await self.refresh_exchange_position_health(force=True)
                 if _refreshed:
                     logger.info(
                         "Bot %s bootstrap_exchange_state: position health "
@@ -1214,8 +1260,13 @@ class ReconciliationEngineMixin:
         limit, and 0.0 with why where neither is inside it."""
         wait = self.market_read().wait()
         if wait:
+            from ...exchange.api_logger import asked_because
+
             try:
-                await self._get_ticker(self.config.symbol)
+                with asked_because(
+                    f"the price a lot of {self.config.symbol} is booked at", wait
+                ):
+                    await self._get_ticker(self.config.symbol)
             except Exception as exc:
                 return 0.0, (
                     f"{wait}, and a fresh one could not be read "
@@ -1273,8 +1324,14 @@ class ReconciliationEngineMixin:
     @read_turn
     async def refresh_priced_figures_after_fill(self, reason: str = "fill") -> bool:
         """Read ``_venue_claimable_units`` once after a sale's booking; True once it landed, else ``_venue_units_refusal`` names why."""
+        from ...exchange.api_logger import asked_because
+
         try:
-            _units, _why = await self._venue_claimable_units()
+            with asked_because(
+                f"the sellable units of bot {self.bot_id}",
+                f"a {reason} was booked, and the venue's units moved",
+            ):
+                _units, _why = await self._venue_claimable_units()
         except Exception as exc:
             _units, _why = None, (f"the venue read raised {type(exc).__name__}: {exc}")
         if _why is None and _units is not None:
@@ -1594,12 +1651,18 @@ class ReconciliationEngineMixin:
             order_filled_and_average,
             order_status_text,
         )
+        from ...exchange.api_logger import asked_because
         from .sizing import order_units_moved
 
         try:
-            order = await self.exchange.get_order_by_client_id(
-                send.coid, self.config.symbol, send.issued_at
-            )
+            with asked_because(
+                f"the answer of a send under {send.coid} whose answer was lost",
+                f"the holdings audit found {units:.8f} units moved on the {side} "
+                "side, and that send may hold them",
+            ):
+                order = await self.exchange.get_order_by_client_id(
+                    send.coid, self.config.symbol, send.issued_at
+                )
         except Exception as exc:
             return None, (
                 f"the venue's order under this id could not be read "
@@ -1747,6 +1810,21 @@ class ReconciliationEngineMixin:
 
     @read_turn
     async def _reconcile_holdings(self, reason: str = "periodic") -> bool:
+        """``_audit_holdings`` for ``reason``, each read naming why the audit runs now."""
+        from ...exchange.api_logger import asked_because
+
+        because = (
+            f"{getattr(self, '_reconcile_interval', 0)} checks passed since the last "
+            "holdings audit"
+            if reason == "periodic"
+            else "a send failed, and the venue may hold units the books do not"
+        )
+        with asked_because(
+            f"the holdings audit of bot {self.bot_id} against the venue", because
+        ):
+            return await self._audit_holdings(reason)
+
+    async def _audit_holdings(self, reason: str) -> bool:
         """Compare ``_current_holdings`` and the ``_main_lots`` total against the
         venue, and on drift down ``_adopt_drift_down`` sets both to the venue.
 
@@ -2017,25 +2095,60 @@ class ReconciliationEngineMixin:
         return True
 
 
-async def walk_ytd_together(exchange: Any, bots: list, now: float) -> None:
-    """Read each YTD window once through ``exchange.get_fills`` for every market ``bots`` trade, then run each bot's ``sync_ytd_trade_count`` over those rows at ``now``."""
+def ytd_walk_cause(start: float) -> str:
+    """Why a YTD walk asks the venue for fills from ``start`` on: none held yet, or fills still inside
+    ``YTD_SETTLE_LAG_SEC``."""
     walk = ReconciliationEngineMixin
-    markets = sorted({str(bot.config.symbol) for bot in bots})
-    served: dict[str, dict] = {market: {} for market in markets}
-    cursor = walk.YTD_TRADE_ANCHOR_UTC
-    while cursor < now:
-        end = min(cursor + walk.YTD_TRADE_WINDOW_SEC, now)
-        end_ms = int(end * 1000)
-        await exchange.await_bulk_read_slot()
-        answered = await exchange.get_fills(
-            markets,
-            cursor,
-            walk.YTD_TRADE_PAGE_LIMIT,
-            {"paginate": True, "until": end_ms},
-        )
-        for market, trades in answered.items():
-            served[market][(cursor, end_ms)] = trades
-        cursor = end
+    if start <= walk.YTD_TRADE_ANCHOR_UTC:
+        return "no fill of these markets is held yet"
+    stamp = time.strftime("%Y-%m-%d %H:%M", time.gmtime(start))
+    lag_days = walk.YTD_SETTLE_LAG_SEC / 86400.0
+    return (
+        f"fills from {stamp} UTC on can still arrive or change inside the "
+        f"{lag_days:g}-day settle lag"
+    )
+
+
+def _fill_time_before(row: tuple, horizon: float) -> bool:
+    """True where the ``_ytd_fill_row`` ``row`` carries a finite positive fill time before ``horizon``."""
+    try:
+        stamp = float(row[5])
+    except (IndexError, TypeError, ValueError):
+        return False
+    return math.isfinite(stamp) and 0.0 < stamp < horizon
+
+
+async def walk_ytd_together(exchange: Any, bots: list, now: float) -> None:
+    """Read each YTD window once through ``exchange.get_fills`` for every market ``bots`` trade, from the start
+    each bot's ``_ytd_resume_point`` leaves unsettled, then run each bot's ``sync_ytd_trade_count`` over those
+    rows at ``now``; a window every bot holds settled is not asked for."""
+    from ...exchange.api_logger import asked_because
+
+    walk = ReconciliationEngineMixin
+    starts: dict[float, set] = {}
+    for bot in bots:
+        start = float(bot._ytd_resume_point(now)[1])
+        starts.setdefault(start, set()).add(str(bot.config.symbol))
+    served: dict[str, dict] = {str(bot.config.symbol): {} for bot in bots}
+    for start, held in sorted(starts.items()):
+        markets = sorted(held)
+        feeds = f"the YTD trade counts and dollars of {len(markets)} market(s)"
+        because = ytd_walk_cause(start)
+        cursor = start
+        while cursor < now:
+            end = min(cursor + walk.YTD_TRADE_WINDOW_SEC, now)
+            end_ms = int(end * 1000)
+            await exchange.await_bulk_read_slot()
+            with asked_because(feeds, because):
+                answered = await exchange.get_fills(
+                    markets,
+                    cursor,
+                    walk.YTD_TRADE_PAGE_LIMIT,
+                    {"paginate": True, "until": end_ms},
+                )
+            for market, trades in answered.items():
+                served.setdefault(market, {})[(cursor, end_ms)] = trades
+            cursor = end
     for bot in bots:
         try:
             await bot.sync_ytd_trade_count(

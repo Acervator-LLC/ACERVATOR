@@ -1396,9 +1396,9 @@ if _HAS_QT:
             same dict just rendered; nothing is computed or fetched
             here.
 
-            The dashboard re-feeds the same reading every 2 s until
-            the tick produces a new one, so an unchanged reading is
-            not rewritten.
+            The dashboard re-feeds the same reading at each refresh
+            until the tick produces a new one, so an unchanged reading
+            is not rewritten.
             """
             if not bot_id or not multi_tf_summary:
                 return
@@ -1451,7 +1451,7 @@ if _HAS_QT:
 
             Reads the disk at most once per bot per directory; after
             that the answer — including "there is not one" — comes from
-            memory, so the 2 s dashboard tick never touches the disk on
+            memory, so the dashboard refresh never touches the disk on
             the empty-state path.
             """
             key = str(bot_id or "")
