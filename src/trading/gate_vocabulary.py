@@ -277,6 +277,12 @@ FOLD_NO_DEFICIT = "fold-no-deficit"
 FOLD_AT_CEILING = "position-ceiling(fold-taper)"
 FOLD_BUY_REFUSED = "fold-buy-refused"
 
+#: The scrum blockers ``TickPhaseMixin._tick_execute_scrum`` records when the armed scrum chain sends no order.
+SCRUM_SALES_RESTING = "scrum-sales-resting"
+SCRUM_BELOW_MINIMUM = "below-minimum(scrum)"
+SCRUM_CANCEL_REFUSED = "scrum-cancel-refused"
+SCRUM_SALE_REFUSED = "scrum-sale-refused"
+
 #: The words a bot's row and its Detail window name each first-buy hold by.
 FIRST_BUY_HOLD_WORDS: dict[str, str] = {
     FIRST_BUY_NO_PRICE: "the ticker holds no price",
