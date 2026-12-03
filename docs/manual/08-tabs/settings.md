@@ -168,6 +168,10 @@ Each row but the last sets where a bot wizard opens. A running bot keeps its own
 | Enable aggressive trading mode (off) | Opens the wizard's Aggressive Trading. The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one. The mouse-over says it changes every buy and sell. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack` |
 | Price Age Limit (10 to 60 sec, 20) | The oldest price an order starts on, and the oldest a Current Position Value cell draws. It sits in the group Acts on the Running Fleet at Save. Save hands it to every running bot, and the next check of each order and the next paint read it. Under 20, it is also the longest rest of each exchange's shared reads after a throttled or lost answer ([the History page](history.md#the-pace-of-the-shared-reads), `src/exchange/data_pool.py, in longest_period_s`). 10 is two lifetimes of a stored price, and 60 is the age at which the platform reports that fetching stopped. At 10, a buy that asks for other bots' resting sales is held beside more than 16 of them while its price is 5 seconds old. A stored value the row cannot hold reads as 20. Reads `price_age_limit_s`. `src/core/price_age.py, in limit_range_s` |
 
+**The words "The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one." in the Enable aggressive trading mode row above are overtaken.** They are not edited and not removed.
+
+Now: Aggressive Trading changes no order. A Stack Tranche sends no order of its own, and every other order ignores the box. The bot's log still names it in the Mode line a bot writes at start (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`).
+
 ### Settings > TA Indicators
 
 ![Settings, the TA Indicators page.](p38-i0.png)

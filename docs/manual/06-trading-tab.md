@@ -163,6 +163,10 @@ Aggressive Trading - Trades are priced so that they fill immediately. Trading li
 
 Now: only Stack tranches in Order Book mode change, each going out as an immediate-or-cancel limit at its ladder price, and every other order ignores this box (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
 
+**The words "only Stack tranches in Order Book mode change, each going out as an immediate-or-cancel limit at its ladder price, and" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: no order reads this box. A Stack Tranche sends no order of its own in either visibility, and every other order ignores the box (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
+
 Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. This forms the “upside” of the organic ladder structure whereas Fold Tranches form its “downside”.
 
 Now: every filled buy ladders the units it bought above its fill, the first buy, a hedge, a Manual Fire and a calibrating fold among them. A buy that opens no ladder writes one bot log line that names why (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
@@ -213,6 +217,23 @@ Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that
         at = as_finite_float(grown.get("price")) or 0.0
         if units > 0.0 and holds_live_order(grown):
             why = await self._join_stack_order(grown, units)
+        elif units > 0.0:
+            grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
+```
+
+**The words "in Internal mode" and "An Order Book Stack Tranche fills on the venue" in the Now line above on a scrum's settled pieces, the words "in Internal mode" and "An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was" in the Now line above on a buy that opens no ladder, and the code block above, are overtaken.** They are not edited and not removed.
+
+Now: a Stack Tranche keeps no open order of its own in either visibility. Before a scrum's sale goes out, each Stack Tranche whose fill after the sale would take the held units below the Target is cancelled with no venue call, and each settled piece of the sale spends the pending ones at or under its price. The next buy grows the lowest-priced standing one in its own size. One that still holds an order sent before this change does not grow until the venue closes that order, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`
+
+```python
+        if units > 0.0 and holds_live_order(grown):
+            why = (
+                f"the one at ${at:.8f} still holds an open order this bot cancels at its "
+                f"next read, so it does not grow, and that sale's profit stays in the "
+                f"position"
+            )
         elif units > 0.0:
             grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
 ```
@@ -1687,6 +1708,10 @@ Before a sale goes out, the bot reads the venue's best bid and ask. The slippage
 | Detonation, Self-Destruct, the expiry close | Market (an immediate-or-cancel limit where the venue takes no market order) | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
 | A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
 
+**The row "A Stack Tranche order, opened or joined" in the table above is overtaken.** It is not edited and not removed.
+
+Now: a Stack Tranche sends no order. The sale at its price is the scrum the gates call for, the table's first row (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
+
 Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
 
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
@@ -2153,6 +2178,10 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Split Distance (0.1 to 20%, 1%) | Sets the percent gap between tranches. Reads `split_distance`. `src/trading/stack_math.py, in ladder_offsets_pct` |
 | Tranche Count (2 to 20, 3) | Sets the tranches a ladder aims for. Fewer appear under the venue minimum, or where two prices merge within 0.1%. Reads `stack_tranche_count_target`. `src/trading/stack_math.py, in split_scrum_into_tranches` |
 | Spacing (Linear) | Picks the multipliers: Linear, Quadratic or Exponential. Reads `stack_spacing_mode`. `src/trading/stack_math.py, in level_multipliers` |
+
+**The words "and rests tranches on the book" in the Order Visibility row above, and the Aggressive Trading row above, are overtaken.** They are not edited and not removed.
+
+Now: Order Book sends limit orders and Internal sends market orders, and neither rests a Stack Tranche on the book. Aggressive Trading changes no order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`).
 
 ### Scrumming Settings rows
 

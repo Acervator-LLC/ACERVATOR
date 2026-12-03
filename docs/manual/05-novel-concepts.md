@@ -2010,6 +2010,22 @@ Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persist
 
 Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. The sale takes the units above the Target past only the sales the bot already sent, and each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled before the sale goes out (`src/trading/scrumming/sizing.py, in past_target_after_sale`).
 
+**The words "the lowest-priced Internal-mode one" and "In Order Book mode the buy places one more open order of those units at the lowest-priced one's price, joined to it." in the Now line above on a tranche a cycle leaves are overtaken.** They are not edited and not removed.
+
+Now: a Stack Tranche keeps no open order of its own in either visibility. A buy's ladder sends no order, and the next buy grows the lowest-priced standing Stack Tranche in its own size. The sale is the scrum the gates and the Target Delta call for. In Order Book visibility it goes out as a limit order at the price the bot read, listed on the venue's order book, and in Internal visibility as a market order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`).
+
+Now: the first read cancels each Stack Tranche order sent before this change. When the venue closes it, the read books what it filled, and the Stack Tranche keeps its unfilled units with no order (`src/trading/scrumming_bot.py, in ScrummingBot._close_rung`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`
+
+```python
+        ordered = [
+            sale
+            for sale in sales
+            if "booker" not in sale.record and sale.record.get("order_id")
+        ]
+```
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
@@ -2683,6 +2699,10 @@ src/trading/stack_math.py, in _rung_is_order_free                      reads run
 src/trading/scrumming/fold_tranches.py, in retire_tranches_above_held  measures and retires those rungs only
 src/trading/scrumming_bot.py, in _open_fold_stack                      places each rung's sell, writes opened_ts
 ```
+
+**The words "The sell for each rung, and" and "places each rung's sell" above are overtaken.** They are not edited and not removed.
+
+Now: `_open_fold_stack` writes each Stack Tranche's `opened_ts` and sends no sale.
 
 `src/trading/stack_math.py` — `rung_is_pending`
 
