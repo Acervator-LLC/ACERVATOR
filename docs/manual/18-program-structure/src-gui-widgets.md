@@ -220,7 +220,7 @@ flowchart LR
 
 ## src/gui/widgets/header_parts.py
 
-Imported by 4. Imports 0.
+Imported by 4. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -229,6 +229,8 @@ flowchart LR
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_gui_widgets_header_parts_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_gui_widgets_header_parts_py
     n_src_gui_widgets_zone_timing_row_py["src/gui/widgets/zone_timing_row.py"] --> n_src_gui_widgets_header_parts_py
+    n_src_gui_widgets_header_parts_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_widgets_header_parts_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
 ```
 
 ## src/gui/widgets/notification_spool.py
