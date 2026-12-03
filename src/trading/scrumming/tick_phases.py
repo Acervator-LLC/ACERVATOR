@@ -163,6 +163,7 @@ class TickPhaseMixin:
     _execute_detonation: Callable[..., Any]
     _execute_manual_rebalance: Callable[..., Any]
     _execute_sell: Callable[..., Any]
+    _exit_spread_note: Callable[..., Any]
     _expiry_close_sent_units: float
     _expiry_start_s: float
     _first_buy_held_exit: str
@@ -224,11 +225,10 @@ class TickPhaseMixin:
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
     _resting_sales: Callable[..., list]
-    _resting_units_under: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., float]
-    _sale_room_units: Callable[..., float]
     _scrum_target_mode: str
     _scrum_target_side: Optional[str]
+    _sent_sale_units_under: Callable[..., float]
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
@@ -249,6 +249,7 @@ class TickPhaseMixin:
     _return_shadows_to_lots: Callable[..., float]
     _shadow_take: Callable[..., float]
     _top_up_remnant_fold_tranches: Callable[..., Any]
+    _trade_room_units: Callable[..., float]
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
     _underfunded_log_counter: int
@@ -889,6 +890,7 @@ class TickPhaseMixin:
                 f"the whole position, not a ladder rung. Nothing rebuys it."
             ),
         )
+        await self._exit_spread_note(mark, "EXPIRY CLOSE")
 
         self._expiry_close_sent_units = held
         _watch = self.exit_watch()
@@ -1712,13 +1714,15 @@ class TickPhaseMixin:
     def _tick_bullseye_notices(
         self, touch: Any, side: str, result: Any, delta: float
     ) -> None:
-        """One line per new state of a ``touch`` on ``side``: the chain armed, a racing band, or the gate holding it."""
+        """One line per new state of a ``touch`` on ``side``: the chain armed, its ``BandPaceGate`` holding, or another gate holding it."""
         from ..band_touch import BAND_PACE_MULTIPLE
+        from ..gate_chain import BandPaceGate
         from ..vote_boost import FOLD_SIDE
 
         if touch.side != side:
             return
         band = "lower" if side == FOLD_SIDE else "upper"
+        held_by = dict(result.blocked)
         if result.should_fire:
             state = "fires"
             line = (
@@ -1726,7 +1730,7 @@ class TickPhaseMixin:
                 f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
                 f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
             )
-        elif touch.racing:
+        elif BandPaceGate.name_for(side) in held_by:
             state = "racing"
             line = (
                 f"BULLSEYE {side.upper()} HELD (large candle): the {band} band moved "
@@ -1758,7 +1762,7 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell ``_sale_room_units``, capped at ``tolerance_units`` of ``delta``, at ``ticker.last`` as one sale opening no Stack Tranche."""
+        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``ticker.last`` as one sale opening no Stack Tranche."""
         from .sizing import tolerance_units, units_above_target
 
         price = float(ticker.last)
@@ -1784,8 +1788,8 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        resting = self._resting_units_under(price)
-        unrested = self._sale_room_units(price)
+        resting = self._sent_sale_units_under(price)
+        unrested = self._trade_room_units(price)
         whole = tolerance_units(delta, self._single_unit_tolerance_usd)
         if whole is not None:
             unrested = min(unrested, max(0.0, whole - resting))
@@ -1795,8 +1799,8 @@ class TickPhaseMixin:
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"SCRUM RESTING: sales resting at or under "
-                        f"${price:.8f} hold {resting:.8f} units against the "
+                        f"SCRUM RESTING: sales this bot already sent rest at or "
+                        f"under ${price:.8f} with {resting:.8f} units against the "
                         f"{scrum_asset:.8f} units above the Target. No sale is "
                         f"added; a fill or a cancel moves them."
                     ),
@@ -1839,8 +1843,9 @@ class TickPhaseMixin:
                             f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
                         )
                     _rested_note = (
-                        f" {resting:.8f} of them already rest in sales at or "
-                        f"under this price, so {unrested:.8f} remain to sell."
+                        f" {resting:.8f} of them already rest in sales this bot "
+                        f"sent at or under this price, so {unrested:.8f} remain "
+                        f"to sell."
                         if resting > 0.0
                         else ""
                     )
@@ -2792,7 +2797,7 @@ class TickPhaseMixin:
             self._hold_dist_sets(price, otd_pct)
             return
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
-        dist_asset = min(dist_asset, self._sale_room_units(price))
+        dist_asset = min(dist_asset, self._trade_room_units(price))
         if dist_asset > 0 and not await self._clear_room_for_sale(price, dist_asset):
             return
         if dist_asset > 0:

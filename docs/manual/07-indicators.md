@@ -2930,7 +2930,6 @@ return GateChain(
         EfficiencyRatioRegimeGate(),
         ZScoreExtremityGate(side="scrum"),
         ZoneTimingGate(side="scrum"),
-        BandPaceGate(side="scrum"),
     ],
     side="scrum",
 )
@@ -2987,6 +2986,8 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 **The "none" under Overridden by in the `zone_timing_scrum` row above is
 overtaken at the band itself.** It is not edited and not removed. A touch of
 the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
+
+**The `band_pace_scrum` row above is overtaken.** It is not edited and not removed. The scrum chain holds no band-pace gate, so a touch of the live upper band fires at once, however fast the band moves (`src/trading/gate_chain.py, in build_scrumming_scrum_chain`).
 
 **On a market that trades only whole units, the words "the delta clears the
 scrumming interval" in the `interval` row above are overtaken.** They are not
@@ -3057,6 +3058,10 @@ present only here         tranches_queued, smart_ceiling
 **The count "ten gates against the sell side's fourteen" above is overtaken.**
 It is not edited and not removed. Each chain now ends with its band-pace gate,
 so the buy side runs eleven gates against the sell side's fifteen (`src/trading/gate_chain.py, in BandPaceGate`).
+
+**The words "Each chain now ends with its band-pace gate, so the buy side runs eleven gates against the sell side's fifteen" above are overtaken.** They are not edited and not removed.
+
+Now: only the fold chain ends with its band-pace gate, so the buy side runs eleven gates against the sell side's fourteen. The band-pace gate is the third gate present only on the buy side (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
 **Design intention.** The two chains mirror each other, and two of the six
 absences carry a written reason. The interval gate says in its own source that
@@ -3179,9 +3184,13 @@ higher-timeframe defer (`src/trading/gate_chain.py, in GateChain.releases`).
 ```python
 if in_zone:
     rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
-if ctx.band_touch and not ctx.band_racing:
+if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
     rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
 ```
+
+**The words "while the band moves within 4.58 times its normal pace" in the `band_touch` row of the override table above are overtaken on the scrum side.** They are not edited and not removed.
+
+Now: `band_touch` arms on any touch of the upper band on a scrum, however fast the band moves, because the scrum chain holds no band-pace gate. On a fold it arms only while the band moves within 4.58 times its normal pace (`src/trading/gate_chain.py, in GateChain.releases`).
 
 ### The trend-hold override
 

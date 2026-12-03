@@ -106,8 +106,11 @@ NO_LIMIT_PRICE = (
 
 #: Why a reading an exchange takes has no broker answer at all. Each is raised
 #: and never answered, so nothing reads a figure the venue never published.
-NO_ORDERBOOK = "{venue} publishes no orderbook, so no depth is read for {symbol}"
 NO_FILL_HISTORY = "{venue} publishes no filled-trade history"
+
+#: The size of a quote's one book level: a broker quote names a best bid and
+#: ask and no size.
+QUOTE_LEVEL_QUANTITY = 0.0
 
 #: Why a session did not open, carrying the broker's own refusal word for word.
 SESSION_REFUSED = "{venue} session did not open: {refusal}"
@@ -135,6 +138,12 @@ def finite_number(value: Any) -> float:
         return 0.0
     held = float(value)
     return held if math.isfinite(held) else 0.0
+
+
+def quote_levels(price: Any) -> list[tuple[float, float]]:
+    """One ``(price, QUOTE_LEVEL_QUANTITY)`` book level for a quote ``price`` above zero, else none."""
+    level = finite_number(price)
+    return [(level, QUOTE_LEVEL_QUANTITY)] if level > 0.0 else []
 
 
 def decimal_number(value: Any) -> float:
@@ -433,11 +442,14 @@ class BrokerExchange(ExchangeInterface):
         )
 
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
-        """Raises ``NotImplementedError``: a broker publishes no depth tool, and
-        no level is read for ``symbol``."""
+        """The one-level ``OrderBook`` of the best bid and ask ``get_quote`` answers for ``symbol``; ``limit`` is unread."""
         del limit
-        raise NotImplementedError(
-            NO_ORDERBOOK.format(venue=self.display_name, symbol=symbol)
+        quote = await self._broker.get_quote(str(symbol))
+        return OrderBook(
+            symbol=str(getattr(quote, "symbol", "") or symbol),
+            bids=quote_levels(getattr(quote, "bid", 0.0)),
+            asks=quote_levels(getattr(quote, "ask", 0.0)),
+            timestamp=finite_number(getattr(quote, "timestamp", 0.0)),
         )
 
     async def get_ohlcv(
@@ -683,11 +695,11 @@ __all__ = [
     "FILL_MOMENT_FIELD",
     "NO_FILL_HISTORY",
     "NO_LIMIT_PRICE",
-    "NO_ORDERBOOK",
     "NO_ORDER_SIDE",
     "NO_ORDER_SIZE",
     "NO_ORDER_TYPE",
     "ORDER_STATUSES",
+    "QUOTE_LEVEL_QUANTITY",
     "SESSION_REFUSED",
     "BrokerExchange",
     "bar_epoch_ms",
@@ -699,4 +711,5 @@ __all__ = [
     "exchange_order_type",
     "finite_number",
     "order_size",
+    "quote_levels",
 ]
