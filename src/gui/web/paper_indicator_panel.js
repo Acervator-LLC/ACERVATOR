@@ -1343,7 +1343,6 @@
     return element(DIV_TAG, labelProps, text(props.bar[NAME]));
   }
 
-  // The height Qt paints a bar inside, above the label strip.
   // The height Qt paints a bar inside, above the label strip. The baseline
   // measures the indicator bars, so only their areas carry it.
   function barArea(part, model, paint, ruled, shape, inset) {
@@ -1352,7 +1351,6 @@
       style: {
         display: FLEX,
         flexDirection: COLUMN,
-        justifyContent: "flex-end",
         flex: FULL,
         minHeight: ZERO,
         // margin_left_px is where Qt starts the grid and the baseline.

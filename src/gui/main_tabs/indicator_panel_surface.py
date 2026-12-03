@@ -143,7 +143,7 @@ def comp_span(multi_tf_summary: Any) -> Optional[float]:
 
 
 def net_reading(tf_data: Any) -> gradient.BarReading:
-    """``NET_PILLAR``'s reading: ``net_score`` over minus to plus its ``vote_span``, half full at zero."""
+    """``NET_PILLAR``'s reading: ``net_score`` over minus to plus its ``vote_span``, its ``share`` a half at zero."""
     entry = tf_data if isinstance(tf_data, dict) else {}
     return gradient.bar_reading(
         gradient.NET_PILLAR,
@@ -1397,7 +1397,8 @@ HEADER_TOOLTIPS = {
     ),
     "Net": (
         "Net vote — the voters' bullish weight less their bearish weight. "
-        "The bar is half full at zero."
+        "The bar rises from its middle when bullish, falls when bearish "
+        "and is empty at zero."
     ),
     "Comp": (
         "Comp — this bot's Net joined with each higher timeframe a "
