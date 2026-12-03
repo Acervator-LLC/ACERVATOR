@@ -1659,6 +1659,16 @@ A cited delay of zero is a venue returning the cash at once, and it holds
 nothing. A pair absent from that table publishes no delay, which also holds
 nothing. Only a positive figure can hold a fold back.
 
+OVERTAKEN, and the sentence on a fold's own cash and the block above are kept as
+written. Each sale records its own dollars and time, and the figure reads those
+sales, not a fold's tranches.
+
+```python
+# src/trading/scrumming/sizing.py, in unsettled_usd and sale_settlement
+def unsettled_usd(sales: Any, moment_s: Any, settlement_days: Any) -> float:
+def sale_settlement(usd: Any, moment_s: Any) -> Optional[dict]:
+```
+
 ### Where the settlement hold reaches
 
 Two of the three folds read the delay at the point they size a rebuy. The third,
@@ -1675,6 +1685,17 @@ the live autonomous fold             does not read the delay
 The one venue this program records cites zero days, so no fold on any path holds
 cash today. A venue citing a positive figure would reach the two folds above and
 leave the live autonomous one spending cash it does not yet have.
+
+OVERTAKEN, and the sentences and the block above are kept as written. Every live
+buy reads the delay before it is sent, the autonomous fold included, and a
+refused buy names the unsettled amount on the Console. A venue citing a positive
+figure reaches every path below.
+
+```
+src/paper/paper_run.py, in apply_fold                                    the Paper Trader's fold reads the delay
+src/simulator/back_test.py, in apply_fold                                the back test's fold reads the delay
+src/trading/scrumming/execution.py, in ExecutionEngineMixin._free_cash   every live buy reads the delay
+```
 
 ### Which markets carry an expiry today
 

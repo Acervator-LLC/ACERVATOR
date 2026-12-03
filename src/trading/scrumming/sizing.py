@@ -1685,10 +1685,11 @@ def spend_less_unsettled_usd(spend: float, cash_usd: Any, held_usd: Any) -> floa
     return min(spend, max(0.0, float(cash_usd) - float(held_usd)))
 
 
-def spend_leaving_held_usd(spend_usd: float, left_usd: float, fee_pct: float) -> float:
-    """``spend_usd`` held so that it and ``fee_pct`` of it fit ``left_usd``, never
-    below zero; the venue charges the fee on top of the order."""
-    return min(spend_usd, max(0.0, left_usd) / (1.0 + fee_pct / 100.0))
+def free_cash_spend_usd(
+    spend_usd: float, spendable_usd: float, fee_pct: float
+) -> float:
+    """``spend_usd`` capped so it and its ``fee_pct`` fee, charged on top, fit ``spendable_usd`` floored at zero."""
+    return min(spend_usd, max(0.0, spendable_usd) / (1.0 + fee_pct / 100.0))
 
 
 #: What a buy carries when the venue's free balance cannot be read.
@@ -1711,7 +1712,7 @@ class FreeCash:
 
 def free_cash_shortfall(cost_usd: float, fee_pct: float, cash: FreeCash) -> str:
     """Why ``cost_usd`` and its ``fee_pct`` fee do not fit ``cash.spendable_usd``, empty where they fit."""
-    if spend_leaving_held_usd(cost_usd, cash.spendable_usd, fee_pct) >= cost_usd:
+    if free_cash_spend_usd(cost_usd, cash.spendable_usd, fee_pct) >= cost_usd:
         return ""
     unsettled = (
         f", less ${cash.unsettled_usd:.4f} of sales the venue has not settled"
