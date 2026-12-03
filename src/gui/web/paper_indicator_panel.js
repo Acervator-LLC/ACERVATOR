@@ -749,7 +749,7 @@
   }
 
   var UNPLACED = { left: 0, width: 0, lead: 0, title: 0 };
-  var ANCHOR_KEYS = ["divider_x", "left_x", "right_x"];
+  var ANCHOR_KEYS = ["left_x", "right_x"];
   var TITLE_SLOT = "title";
 
   // The header row's left edge and width on the page, the lead dot's width
@@ -798,8 +798,8 @@
     var count = listField(head, "parts").length;
     var share = (spot.width - left - right - gap * (count - 1)) / count;
     var selectorLeft = Math.max(left, local.left_x - gap - spot.lead);
-    var timingLeft = Math.max(local.divider_x, left + spot.title + gap);
-    var timingRight = Math.max(timingLeft, Math.min(timingLeft + share, selectorLeft - gap));
+    var timingRight = Math.max(left, selectorLeft - gap);
+    var timingLeft = Math.min(timingRight, Math.max(left + spot.title + gap, timingRight - share));
     return {
       title: [left, Math.max(left, timingLeft - gap)],
       timing: [timingLeft, timingRight],

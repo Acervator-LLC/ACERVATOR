@@ -1736,12 +1736,12 @@ GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
 
 Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
 
-Now: the window reads the square's left and right edges and the x of the header strip's rule between TOTAL TRADES and BOTS, and hands them to each panel (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._read_divider`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row starts at the rule. It is a third of the header wide, or narrower where the dot leaves less room, and it stops short of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+Now: the window hands each panel the square's left and right edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header, and ends 2 pixels left of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
 
 ```python
     selector_left = max(left, anchors["left_x"] - gap - lead_px)
-    timing_left = max(anchors["divider_x"], left + title_px + gap)
-    timing_right = max(timing_left, min(timing_left + share, selector_left - gap))
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
     return {
         "title": (left, max(left, timing_left - gap)),
         "timing": (timing_left, timing_right),

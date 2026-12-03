@@ -628,8 +628,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   edge meets the Market Sector square's right edge. The Bot selector and its
   two 14-pixel arrows fill the square's width at the Privacy Mode button's 27
   pixels tall, the privacy dot sits just left of the square, the Timing row
-  starts at the header strip's rule between TOTAL TRADES and BOTS, and the
-  title draws at 15 pixels, centred in its part
+  keeps its size and ends 2 pixels left of the dot, and the title draws at 15
+  pixels, centred in its part
   (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). The
   selector's words draw on one line at 10 pixels, or 9 where the pair needs it
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`), and

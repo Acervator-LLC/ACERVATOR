@@ -349,9 +349,9 @@ def header_payload() -> dict:
     return dict(HEADER, text_floor_px=CELL_MIN_FONT_PX)
 
 
-def header_anchors(divider_x: float, left_x: float, right_x: float) -> dict:
-    """The header's anchors, each a window x: the strip's divider, and the Market Sector square's left and right edges."""
-    return {"divider_x": divider_x, "left_x": left_x, "right_x": right_x}
+def header_anchors(left_x: float, right_x: float) -> dict:
+    """The header's anchors, each a window x: the Market Sector square's left and right edges."""
+    return {"left_x": left_x, "right_x": right_x}
 
 
 #: The console line prefix a page writes its Bot selector's shown words' widths on, for ``fitted_text_px``.
@@ -394,7 +394,7 @@ def header_spans(
 ) -> dict:
     """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each with no ``anchors``.
 
-    With ``header_anchors`` in the header's pixels, the timing part keeps that share from the divider, the selector part runs from ``lead_px`` and a gap left of the square to its right edge, and the title part takes the room left of the timing part, never under ``title_px``.
+    With ``header_anchors`` in the header's pixels, the selector part runs from ``lead_px`` and a gap left of the square to its right edge, the timing part keeps that share and ends a gap left of the selector part, and the title part takes the room left of it, never under ``title_px``.
     """
     left, right = HEADER_MARGINS_PX[0], HEADER_MARGINS_PX[2]
     gap = CONTAINER_SPACING_PX
@@ -406,8 +406,8 @@ def header_spans(
             for at, name in enumerate(HEADER_PART_ORDER)
         }
     selector_left = max(left, anchors["left_x"] - gap - lead_px)
-    timing_left = max(anchors["divider_x"], left + title_px + gap)
-    timing_right = max(timing_left, min(timing_left + share, selector_left - gap))
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
     return {
         "title": (left, max(left, timing_left - gap)),
         "timing": (timing_left, timing_right),
