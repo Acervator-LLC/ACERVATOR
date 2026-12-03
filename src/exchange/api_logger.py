@@ -72,6 +72,28 @@ def why_now(what: str) -> str:
     return f"{what} for {cause.feeds}; asked now because {cause.because}"
 
 
+def record_venue_call(
+    exchange: str,
+    method: str,
+    path: str,
+    status: int,
+    elapsed_ms: float,
+) -> dict:
+    """One ``get_api_log`` entry for a ``method`` call on ``path`` that answered ``status``, 0 where no answer
+    came; its reason is ``why_now`` of the call, its level error outside 200 to 299."""
+    endpoint = str(path).split("?", 1)[0]
+    answered = 200 <= int(status) < 300
+    return get_api_log().record(
+        exchange=exchange,
+        action=str(method).upper(),
+        reason=why_now(f"{str(method).upper()} {endpoint}"),
+        endpoint=endpoint,
+        result=f"HTTP {int(status)}" if status else "no answer",
+        elapsed_ms=float(elapsed_ms),
+        level="success" if answered else "error",
+    )
+
+
 PERSISTED_LEVELS = frozenset({"error", "warning"})
 """The ``record`` levels ``APIFailureStore`` writes to disk."""
 

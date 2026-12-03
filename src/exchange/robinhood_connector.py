@@ -1377,7 +1377,13 @@ class RobinhoodCryptoConnector(ExchangeInterface):
             return self.record_pairs(list(self._pairs.values()))
         if not self._api_key or not self._private_key_b64:
             raise RobinhoodReadRefused(NO_CREDENTIAL_FOR_READ)
-        return self.record_pairs(await self._fetch_pairs())
+        from .api_logger import asked_because
+
+        with asked_because(
+            "the trading pairs and market rules every later order here is sized by",
+            "no trading pair of this venue is held yet",
+        ):
+            return self.record_pairs(await self._fetch_pairs())
 
     async def _fetch_pairs(self) -> list[dict]:
         """Every trading-pair record ``trading_pairs_path`` serves, following
@@ -1386,23 +1392,12 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         ``RobinhoodResponseUnexpected`` names what was expected and what
         arrived where a page departs from the published shape, where the first
         page serves no record, and where the chain outruns ``MAX_PAIR_PAGES``.
+        Each page's ``_send`` writes its own reason line.
         """
-        from .api_logger import get_api_log
-
         first = trading_pairs_path(self._account_number)
         held = await self._read_pages(first, reader=page_records)
         if not held:
             raise RobinhoodResponseUnexpected(NO_PAIR_SERVED_FORMAT.format(path=first))
-        get_api_log().record(
-            exchange=self._exchange_id,
-            action="GET_MARKETS",
-            reason=f"Read the {VENUE_LABEL} trading pairs",
-            endpoint=first,
-            params={"records": len(held)},
-            result=f"{len(held)} trading pair record(s)",
-            level="info",
-            data_usage="Recorded market rules size every later order on this venue",
-        )
         return held
 
     async def _read(self, path: str) -> Any:
@@ -1601,21 +1596,32 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         """Send one signed request to ``TRADING_HOST`` and answer its JSON.
 
         The one method here that reaches the network, which a caller that must
-        not reach Robinhood replaces.
+        not reach Robinhood replaces; ``record_venue_call`` writes a GET's
+        reason line, answered or not, and ``PLACE_ORDER`` names each order sent.
         """
         import aiohttp
+
+        from .api_logger import record_venue_call
 
         if self._session is None:
             self._session = aiohttp.ClientSession()
         sent = dict(headers)
         sent["Content-Type"] = "application/json"
-        async with self._session.request(
-            method, TRADING_HOST + path, headers=sent, data=body or None
-        ) as reply:
-            text = await reply.text()
-            if reply.status not in (200, 201):
-                raise RuntimeError(f"{VENUE_LABEL} {reply.status}: {text}")
-            return json.loads(text) if text else {}
+        started = time.monotonic()
+        status = 0
+        try:
+            async with self._session.request(
+                method, TRADING_HOST + path, headers=sent, data=body or None
+            ) as reply:
+                status = reply.status
+                text = await reply.text()
+                if reply.status not in (200, 201):
+                    raise RuntimeError(f"{VENUE_LABEL} {reply.status}: {text}")
+                return json.loads(text) if text else {}
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            if str(method).upper() == "GET":
+                record_venue_call(self._exchange_id, method, path, status, elapsed_ms)
 
     async def _read_pages(
         self, path: str, reader: Any = None, cap: int = MAX_PAIR_PAGES

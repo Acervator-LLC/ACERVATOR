@@ -1101,26 +1101,36 @@ class IbkrConnector(BrokerBase):
 
         A status of 204 answers {}, a status outside 200 raises with the body the
         venue answered, and a body that is no JSON raises as well.
+        ``record_venue_call`` writes the request's reason line, answered or not.
         """
         import aiohttp
+
+        from ..exchange.api_logger import record_venue_call
 
         url = self._base_url + path
         if self._session is None:
             self._session = aiohttp.ClientSession()
-        async with self._session.request(
-            method, url, headers=dict(self._auth_headers), json=body
-        ) as resp:
-            if resp.status == 204:
-                return {}
-            text = await resp.text()
-            if resp.status != 200:
-                raise Exception(f"Interactive Brokers API {resp.status}: {text}")
-            try:
-                return json.loads(text) if text else {}
-            except ValueError as exc:
-                raise Exception(
-                    f"Interactive Brokers answered no JSON on {path}: {exc}"
-                ) from exc
+        started = time.monotonic()
+        status = 0
+        try:
+            async with self._session.request(
+                method, url, headers=dict(self._auth_headers), json=body
+            ) as resp:
+                status = resp.status
+                if resp.status == 204:
+                    return {}
+                text = await resp.text()
+                if resp.status != 200:
+                    raise Exception(f"Interactive Brokers API {resp.status}: {text}")
+                try:
+                    return json.loads(text) if text else {}
+                except ValueError as exc:
+                    raise Exception(
+                        f"Interactive Brokers answered no JSON on {path}: {exc}"
+                    ) from exc
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            record_venue_call(VENUE_ID, method, path, status, elapsed_ms)
 
 
 __all__ = [

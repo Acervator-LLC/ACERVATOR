@@ -1754,8 +1754,28 @@ class EtradeConnector(BrokerBase):
 
         Every ``query`` parameter joins ``signature_base`` beside the OAuth
         parameters, a status of 204 answers {}, and a status outside 200 and 201
-        raises with the body the venue answered.
+        raises with the body the venue answered. ``record_venue_call`` writes
+        the request's reason line, answered or not.
         """
+        from ..exchange.api_logger import record_venue_call
+
+        started = time.monotonic()
+        answer = [0]
+        try:
+            return await self._signed_request(method, path, query, body, answer)
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            record_venue_call(VENUE_ID, method, path, answer[0], elapsed_ms)
+
+    async def _signed_request(
+        self,
+        method: str,
+        path: str,
+        query: Iterable[tuple[str, str]],
+        body: Optional[dict],
+        answer: list,
+    ) -> Any:
+        """``_request``'s call, its status written into ``answer[0]`` once the venue answers."""
         import aiohttp
 
         held_query = [(str(name), str(value)) for name, value in query]
@@ -1790,6 +1810,7 @@ class EtradeConnector(BrokerBase):
         async with self._session.request(
             method, url, headers=headers, data=body_text or None
         ) as resp:
+            answer[0] = resp.status
             if resp.status == 204:
                 return {}
             text = await resp.text()
