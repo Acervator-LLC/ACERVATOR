@@ -749,6 +749,23 @@ answered = await exchange.get_fills(
 )
 ```
 
+Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
+
+`src/exchange/data_pool.py, in CacheEntry.is_old`
+
+```python
+return self.asked_at < self.candle_open_s(at_s)
+```
+
+Now: a read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes. So no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+
+`src/exchange/data_pool.py, in CacheEntry.can_serve`
+
+```python
+if self.is_stale or self.is_old(time.time()):
+    return False
+```
+
 ### The header strip
 
 Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot, or the active class's bots with no bot selected.
@@ -1595,6 +1612,25 @@ BAD_CANDLE_KEPT_FORMAT: str = (
     "venue takes its place."
 )
 ```
+
+Now: the market's next candle fetch asks the venue once more for a candle a read could not use. That fetch runs anyway, after the next candle open, and its window reaches back past the bad candle's open time, so the refresh adds no call. A copy that comes back bad again is never asked for again, because each later window starts after it (`src/exchange/data_pool.py, in CacheEntry.next_window`).
+
+`src/exchange/data_pool.py, in CacheEntry.next_window`
+
+```python
+if self.bad_settled_ms:
+    first_ms = max(self.bad_settled_ms) + period_ms
+```
+
+Now: every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, the Robinhood candle reader does it for Robinhood, and `src/stocks/broker_exchange.py, in bar_figure` does it for the brokers. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
+
+| Venue | Candle sizes | Refresh of a bad candle |
+| --- | --- | --- |
+| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list (`src/exchange/timeframes.py, in available_timeframes`) | the window starts after a known-bad candle |
+| Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
+| Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
+| Alpaca, IBKR, Robinhood stocks, Webull | each broker's own bar widths | the bar count ends before a known-bad candle while no market close lies after it |
+| E*TRADE, Schwab, Fidelity, Tastytrade | none: each connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
 
 ### The Indicator Voting Panel on this tab
 

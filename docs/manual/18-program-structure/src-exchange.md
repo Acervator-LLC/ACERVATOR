@@ -377,7 +377,7 @@ flowchart LR
 
 ## src/exchange/data_pool.py
 
-Imported by 12. Imports 12.
+Imported by 12. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -403,6 +403,7 @@ flowchart LR
     n_src_exchange_data_pool_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
     n_src_exchange_data_pool_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_exchange_data_pool_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_exchange_data_pool_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_exchange_data_pool_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_exchange_data_pool_py --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_exchange_data_pool_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]

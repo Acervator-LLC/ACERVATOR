@@ -120,6 +120,14 @@ def _candle_reason(exc: Exception) -> str:
     return rest if head.startswith("row ") and rest else text
 
 
+def venue_candle(row: Sequence[object], position: int) -> tuple[Optional[Candle], str]:
+    """``candle_from_row`` of one venue ``row``, or None and the ``_candle_reason`` text of its fault."""
+    try:
+        return candle_from_row(row, position), ""
+    except (CandleDomainError, IndexError, TypeError) as exc:
+        return None, _candle_reason(exc)
+
+
 class CandleRepairs:
     """The venue copies of candles one bot's reads found unusable, each with the ``Candle`` its reads take instead."""
 
@@ -144,11 +152,10 @@ class CandleRepairs:
                 if kept is not None:
                     candles.append(kept)
                 continue
-            try:
-                candles.append(candle_from_row(row, position))
+            whole, reason = venue_candle(row, position)
+            if whole is not None:
+                candles.append(whole)
                 continue
-            except (CandleDomainError, IndexError, TypeError) as exc:
-                reason = _candle_reason(exc)
             try:
                 kept = candle_without_volume(row, position)
             except (CandleDomainError, IndexError, TypeError):
