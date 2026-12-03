@@ -396,7 +396,7 @@ Five cards close the row, and each one counts a single thing.
 | ---- | -------------- |
 | Scrummed | Cumulative dollar value sold across every bot since the process started |
 | Folded | Cumulative dollar value bought across every bot since the process started |
-| Trades | Executed buys and sells across the active bots |
+| Trades / Fills | Executed buys and sells across the active bots, then the fills after a slash where an order filled in pieces |
 | Bots | Bots in the RUNNING state |
 | Errors | Errors across every bot since the last reset |
 

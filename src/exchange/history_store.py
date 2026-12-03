@@ -57,6 +57,9 @@ COMPLETE_KEY = "trade_count_complete"
 #: The mark ``figure_text`` adds while a market it counts has had no whole read since launch.
 COUNTING_MARK = "+"
 
+#: The words every caption over a ``figure_text`` figure names it by: trades, then fills.
+TRADES_FILLS_WORDS = "Trades / Fills"
+
 #: The fields a fill line and a piece line hold, beside ``kind``.
 FILL_FIELDS = (
     "id",
