@@ -388,7 +388,7 @@ def summary_text(
 ) -> str:
     """The line above the table from ``total`` shown fills, their ``totals`` and the fetch age.
 
-    Orders and the fills they hold read as two figures where they differ, and the orders no bot made follow the two sides.
+    Trades and the fills they hold read as two figures where they differ, and the trades no bot made follow the two sides.
     """
     if now_ts is None:
         now_ts = time.time()
@@ -399,10 +399,10 @@ def summary_text(
     if totals.orders == total:
         shown = counted(total, "trade")
     else:
-        shown = f"{counted(totals.orders, 'order')} in {counted(total, 'fill')}"
+        shown = f"{counted(totals.orders, 'trade')} in {counted(total, 'fill')}"
     no_bot = ""
     if totals.orders_no_bot:
-        no_bot = f"{counted(totals.orders_no_bot, 'order')} no bot made · "
+        no_bot = f"{counted(totals.orders_no_bot, 'trade')} no bot made · "
     return (
         f"{shown} shown, of {counted(loaded, 'fill')} loaded · "
         f"BUYs: {totals.buy_count} (${totals.buy_usd:,.2f}) · "

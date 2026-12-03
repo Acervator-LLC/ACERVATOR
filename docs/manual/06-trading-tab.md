@@ -759,8 +759,8 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | CYCLES TODAY | Cycles that ended since 00:00 on the computer's own clock, in its own time zone, over every bot. A cycle is three points of a bot's zig-zag of 5-minute candles that touch its Bollinger Bands, and it ends as the first candle of its third point closes. `src/trading/market_cycles.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles since each bot was created, summed over every bot. A bot saved before creation times were kept counts from the first candle its Stone Tablet holds. `src/trading/market_cycles.py, in count_start_ms` |
 | CYCLE TIME | Hours, minutes and seconds of the selected bot's mean cycle length: the bot the bot list highlights and the TA-IVP's Bot selector shows. With no bot selected, the mean over every cycle of the bots in the active class. A dash while those bots hold no cycle, and with Sim or Paper in front. `src/gui/main_tabs/header_strip_surface.py, in cycle_time_s` |
-| TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, each market a bot trades counted once from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it with the orders no bot made. `src/trading/container/aggregation.py, in local_day_start_s` |
-| TOTAL TRADES | Orders filled since 1 April on the computer's own clock, one per order, read as TRADES PER DAY reads them. `src/exchange/history_store.py, in HistoryStore.fleet_counts` |
+| TRADES / FILLS PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, each market a bot trades counted once from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it with the trades no bot made. `src/trading/container/aggregation.py, in local_day_start_s` |
+| TOTAL TRADES / FILLS | Orders filled since 1 April on the computer's own clock, one per order, read as TRADES / FILLS PER DAY reads them. `src/exchange/history_store.py, in HistoryStore.fleet_counts` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
@@ -861,14 +861,14 @@ The money strip's least width holds the six columns, the rule left of QUINT and 
 return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, the rightmost first, so every caption keeps its whole width on one line and no segment left of the spare room moves. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in the face the window draws them in, so at the narrowest window every caption still fits. Before a window exists, or on a machine with no installed font, the floor reads those captions in DejaVu Serif Bold. The second and third segments hold ZONE and CYCLES.
 
 `src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
 
 ```python
 floors = max(
     sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
-    COUNTER_TEXT_FLOOR_W,
+    counter_text_floor_w(),
 )
 ```
 
@@ -917,7 +917,7 @@ Every caption draws on one line, at 10 pixels and weight 600. Every figure draws
 MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
 ```
 
-The Trades segment holds TRADES PER DAY, TOTAL TRADES and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES PER DAY counts the orders that filled at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
+The Trades segment holds TRADES / FILLS PER DAY, TOTAL TRADES / FILLS and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES / FILLS PER DAY counts the orders that filled at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES / FILLS is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
 
 `src/gui/main_tabs/header_strip_surface.py, in timer_cell`
 
@@ -931,6 +931,19 @@ return {
     "skin": timer_skin(sector) if newer else "",
     "seen": shown if seen is None else max(shown, seen),
 }
+```
+
+One order can fill in several pieces. The header counts trades and fills: each trade is one filled order, and where any order filled in more than one piece, the count of fills follows a slash. The venue's statement lists one row for each fill, so its rows match the fills. An order cancelled before any piece fills counts in neither figure. Every caption over such a figure names both in the order they print, from one name: the header's two captions, the bot list's Trades / Fills column, the Status tab's Total Trades / Fills row and the Swarm card's trades / fills line. The header's mouse-overs and the History tab's summary line count trades and fills in the same words. The Trades segment widens to the right as far as its captions need, and BOTS and ERRORS shift right beside it.
+
+`src/exchange/history_store.py, in figure_text`
+
+```python
+TRADES_FILLS_WORDS = "Trades / Fills"
+
+text = str(counts.orders)
+if counts.fills != counts.orders:
+    text = f"{text} / {counts.fills}"
+return text if complete else text + COUNTING_MARK
 ```
 
 The ZONE segment holds TRADE NOW, WAITING and OUTSIDE on rows 1 to 6, in that order. Each counts the running Scrumming bots by the Timing row's phase of their newest read and by the orders they send, so the three add up to every running Scrumming bot. A bot counts in TRADE NOW on the read on which the venue answers its order to re-zero the Target Delta, and its Fire button glows solid on that read. On its next read it counts in WAITING while the Timing row still reads Zone Travel. A bot in Zone Travel counts in WAITING, and stays there until a read shows price outside the zone, or back inside its MOTD + BBEx price. A read that tests no zone keeps each bot where it was, so a read under the Scrumming Interval and a change of vote move no bot out. OUTSIDE holds the rest. A bot that is not running, and every Extractor bot, counts in none of the three. Its one dot on row 7 masks all three, and a figure moves at the first refresh after a tick or a start or stop changes it. Each figure's mouse-over lists its bots by phase, within twenty words, and names no bot while the dot masks.
@@ -962,6 +975,20 @@ if at_upper == at_lower:
 return BAND_UPPER if at_upper else BAND_LOWER
 ```
 
+> Cycles - Refinement - When counting based on BB contacts be sure only count each contact once when multiple candles of a given swing touch.  Just a cautionary counting error prevention...
+
+Now: every candle of one swing that touches the same band counts as one contact, even with candles inside the bands between them. A new contact counts only once price touches the other band, and a candle that reaches both bands counts as neither.
+
+`src/trading/market_cycles.py, in zigzag_points`
+
+```python
+points: list[tuple[int, str]] = []
+for at_ms, band in touches:
+    if not points or points[-1][1] != band:
+        points.append((int(at_ms), band))
+return tuple(points)
+```
+
 Consecutive touches of one band make one point, at its first candle. From the first point, every third point completes a cycle, and the count starts again at the next point. A cycle runs from the open of its first point's candle to the close of the candle that completes it, and a point left over waits for the next two.
 
 `src/trading/market_cycles.py, in cycle_spans`
@@ -989,15 +1016,22 @@ bot.market_cycles = await asyncio.to_thread(
 return write_missed(bot)
 ```
 
-Each completed cycle that holds none of the bot's fills writes one line on the Trading Gate Activity: MISSED CYCLE, the bot's pair, and the cycle's start and end in local time. A bot's cycles are judged once its fills of the year have been read, and each cycle writes its line once, because the bot saves the end of the last cycle it judged. The first launch can write more lines than the pane holds; the diagnostics log keeps every one.
+Each cycle that completes while the program runs and holds none of the bot's fills writes one line on the Trading Gate Activity: MISSED CYCLE, the bot's pair, and the cycle's start and end in local time. A bot's cycles are judged once its fills of the year have been read, and each cycle writes its line once, because the bot saves the end of the last cycle it judged. The first judgement after launch writes one line for the bot instead: MISSED CYCLES, the pair, how many cycles held no trade, and the first start and the last end. The diagnostics log keeps the MISSED CYCLE line of every one of those cycles, so the pane keeps room for the gates.
 
 `src/trading/market_cycles.py, in write_missed`
 
 ```python
-fresh = [span for span in bot.market_cycles.spans if span[1] > through_ms]
-if not fresh:
-    return []
-missed = missed_spans(fresh, times)
+for span in missed:
+    bus.emit(
+        "bot.log",
+        bot_id=bot.bot_id,
+        message=missed_line(symbol, span),
+        **{GATE_ACTIVITY_KEY: not backlog},
+    )
+if backlog and missed:
+    bus.emit(
+        "bot.log", bot_id=bot.bot_id, message=missed_count_line(symbol, missed)
+    )
 ```
 
 CYCLE TIME shows the selected bot's mean cycle length: the bot the TA-IVP's Bot selector shows and every bot list highlights. With no bot selected, it shows the mean over every cycle of the bots in the active class. It changes when a cycle completes, at each change of selection and at each press of a class.
@@ -1250,7 +1284,7 @@ for column in range(len(widths), table.columnCount()):
     header.setSectionResizeMode(column, QHeaderView.Stretch)
 ```
 
-Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
 
 ```python
 def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
@@ -1262,12 +1296,24 @@ def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
     return CELL_MIN_FONT_PX
 ```
 
+Now: every caption in the bot list draws on one line, in both builds. The Trades column reads Trades / Fills, the two figures it prints, and its mouse-over names both. The Current Position Value column reads Value.
+
+`src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
+
+```python
+COLUMN_LABELS = (
+    "Asset",
+    "Symbol",
+    "Value",
+    TRADES_FILLS_WORDS,
+```
+
 | Scrumming Bots column | What it shows and what it reads |
 | --- | --- |
 | Asset | The asset's kept logo, else its name. A press opens the asset's organisation site over https, and an asset with no address opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address` |
 | Symbol | The pair, coloured by bot state. A press opens the pair's chart on the exchange's site. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._symbol_cell` |
-| Current Position Value | Held units at a fresh exchange price. Blank when the price is missing or over 20 seconds old. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`. The 20 is the stored limit an order reads too. `src/core/price_age.py, in price_age_limit_s`. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. |
-| Trades | The bot's trade count. It is its market's orders since 1 April from the stored trade record, then the fills after a slash where more, and a + while the market has had no whole read since launch. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`, `src/exchange/history_store.py, in stats_figure` |
+| Value | The Current Position Value: held units at a fresh exchange price. Blank when the price is missing or over 20 seconds old. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`. The 20 is the stored limit an order reads too. `src/core/price_age.py, in price_age_limit_s`. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. |
+| Trades / Fills | The bot's trade count. It is its market's orders since 1 April from the stored trade record, then the fills after a slash where more, and a + while the market has had no whole read since launch. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`, `src/exchange/history_store.py, in stats_figure` |
 | Target | The balance the bot returns to: the grown target, else the Target Balance. `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
 | Target A15, Target A14 | The target restated in that asset, with its 24-hour drift. Blank when the asset is that market, a dash when the pair is unlisted, and pending until the rate arrives. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
 | Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It is Current Position Value less the Target, from the same units. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
@@ -1921,6 +1967,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
+
+Now: the Status tab's trade row reads Total Trades / Fills on both builds, over the bot's trades and, after a slash, its fills where an order filled in pieces. It takes those words from the name the header and the bot list read (`src/gui/main_tabs/live_status_tab_surface.py, in TOTAL_TRADES_ROW_LABEL`).
 
 Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from the Profit of a sale the size of the scrumming interval, and the dollars it carries now until they reach a whole cent; No names why it carries nothing: its target trades another wallet, no bot with that id is in the fleet, or such a sale leaves no Profit (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 

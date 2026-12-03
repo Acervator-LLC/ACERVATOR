@@ -40,6 +40,7 @@ from ...core.privacy_mask_registry import get_privacy_mask_registry, mask_or
 from ...core.price_age import past_age_limit
 from ...core.safe_url import NO_ADDRESS_REASON, openable_url
 from ...exchange.crypto_assets import AssetManager
+from ...exchange.history_store import TRADES_FILLS_WORDS
 from ...exchange.exchange_chart_urls import chart_url
 from ...trading.ata_asset_maps import organisation_page
 from ...trading.container.config import DETONATION_CONFIDENCE_MIN_DEFAULT
@@ -70,8 +71,8 @@ SKIP_LOGGER_NAME = __name__
 COLUMN_LABELS = (
     "Asset",
     "Symbol",
-    "Current Position Value",
-    "Trades",
+    "Value",
+    TRADES_FILLS_WORDS,
     "Target",
     "Target BTC",
     "Target ETH",
@@ -86,7 +87,7 @@ COLUMN_TOOLTIPS = {
     0: "The asset this bot accumulates. A mark opens its organisation.",
     1: "The trading pair, coloured by this bot's state.",
     2: "What the holdings are worth now, priced from the exchange.",
-    3: "Total number of executed buy and sell trades",
+    3: "Trades, then fills after a slash where they differ.",
     4: "The balance this bot trades against, and its hard cap.",
     5: "Target balance in BTC. Blank when the pair is unlisted.",
     6: "Target balance in ETH. Blank when the pair is unlisted.",
@@ -164,7 +165,7 @@ HEADER_DOT_TIP_FORMAT = "{field_id}: {state}. Click to {action}."
 HEADER_DOT_ACTION_MASK = "mask"
 HEADER_DOT_ACTION_REVEAL = "reveal"
 
-HEADER_LABEL_WRAP = True
+HEADER_LABEL_WRAP = False
 HEADER_LABEL_FONT_PX = ds.TYPE_SMALL
 HEADER_LABEL_MIN_FONT_PX = ds.TYPE_CAPTION
 HEADER_DOT_FONT_PX = ds.TYPE_BODY

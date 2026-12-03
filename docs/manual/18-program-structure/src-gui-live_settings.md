@@ -243,7 +243,7 @@ flowchart LR
 
 ## src/gui/live_settings/status_tab.py
 
-Imported by 1. Imports 8.
+Imported by 1. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -256,5 +256,7 @@ flowchart LR
     n_src_gui_live_settings_status_tab_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_live_settings_status_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_live_settings_status_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_live_settings_status_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_live_settings_status_tab_py --> n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"]
     n_src_gui_live_settings_status_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
