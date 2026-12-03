@@ -78,6 +78,7 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
+    n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"] --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
