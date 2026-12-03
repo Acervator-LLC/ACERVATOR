@@ -168,6 +168,17 @@ def year_bounds_ms(year: int) -> tuple[int, int]:
     return int(start.timestamp() * 1000), min(int(end.timestamp() * 1000), now_ms)
 
 
+def _venue_figure(row: Any, index: int) -> Optional[float]:
+    """``row[index]`` as a finite float, or None where it is missing, blank or no number."""
+    import math
+
+    try:
+        figure = float(row[index])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
+    return figure if math.isfinite(figure) else None
+
+
 class CoinbasePublicCandles:
     """The ``get_ohlcv`` surface ``CoinbaseAdapter`` calls, over public candles.
 
@@ -187,12 +198,14 @@ class CoinbasePublicCandles:
         timeframe: str = RA_TIMEFRAME,
         limit: int = RA_CHUNK_DAYS,
         since: Optional[int] = None,
-    ) -> list[list[float]]:
+    ) -> list[list[Any]]:
         """Return ``[ts_ms, open, high, low, close, volume]`` rows, oldest first.
 
-        ``since`` is epoch milliseconds and ``limit`` counts candles, clamped to
-        ``RA_CHUNK_DAYS``.
+        ``since`` is epoch milliseconds, or None for the newest ``limit`` candles, and
+        ``limit`` counts candles, clamped to ``RA_CHUNK_DAYS``.
         """
+        import time
+
         granularity = self.GRANULARITY_S.get(timeframe)
         if granularity is None:
             raise ValueError(
@@ -200,7 +213,10 @@ class CoinbasePublicCandles:
                 f"supported: {sorted(self.GRANULARITY_S)}"
             )
         rows = min(int(limit), RA_CHUNK_DAYS)
-        start_s = int(since or 0) // 1000
+        if since is None:
+            start_s = int(time.time()) - rows * granularity
+        else:
+            start_s = int(since) // 1000
         end_s = start_s + rows * granularity
         product = symbol.replace("/", "-").upper()
         payload = await asyncio.to_thread(
@@ -215,19 +231,20 @@ class CoinbasePublicCandles:
         )
         if not isinstance(payload, list):
             raise ValueError(f"coinbase public candles: {payload}")
-        # The venue sends [time_s, low, high, open, close, volume], newest first.
-        out: list[list[float]] = [
-            [
-                float(int(row[0]) * 1000),
-                float(row[3]),
-                float(row[2]),
-                float(row[1]),
-                float(row[4]),
-                float(row[5]),
-            ]
-            for row in payload
-        ]
-        out.sort(key=lambda r: r[0])
+        out: list[list[Any]] = []
+        for row in payload:
+            stamp_s = _venue_figure(row, 0)
+            out.append(
+                [
+                    None if stamp_s is None else stamp_s * 1000,
+                    _venue_figure(row, 3),
+                    _venue_figure(row, 2),
+                    _venue_figure(row, 1),
+                    _venue_figure(row, 4),
+                    _venue_figure(row, 5),
+                ]
+            )
+        out.sort(key=lambda r: 0.0 if r[0] is None else r[0])
         return out
 
 
