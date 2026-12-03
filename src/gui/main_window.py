@@ -1159,6 +1159,7 @@ if _HAS_QT:
 
             pulse_targets = [
                 self._stat_cards["trades"],
+                self._stat_cards["exchanges"],
                 self._stat_cards["bots"],
                 self._stat_cards["errors"],
                 self._spendable_widget,
@@ -1579,12 +1580,14 @@ if _HAS_QT:
             unreadable figure costs one cell, and a total the fleet could not
             sum whole and a key the fleet never published both draw the dash.
             ``statuses`` names the fleet's rows and scopes the AMMO column and
-            CYCLE TIME to the sector in front. ``_tick_trading_timer`` draws
-            ``TICKED_KEYS``, and ``_draw_cycle_time`` reads the ``_strip_stats``
-            and ``_strip_statuses`` held here at each change of bot.
+            CYCLE TIME to the sector in front, and ``exchanges`` is the
+            EXCHANGES figure. ``_tick_trading_timer`` draws ``TICKED_KEYS``,
+            and ``_draw_cycle_time`` reads the ``_strip_stats`` and
+            ``_strip_statuses`` held here at each change of bot.
             """
             self._strip_stats = agg
             self._strip_statuses = statuses
+            figures = header_strip_surface.counter_figures(agg, exchanges)
             for model in header_strip_surface.COUNTER_CARDS:
                 if model["key"] in header_strip_surface.TICKED_KEYS:
                     continue
@@ -1593,7 +1596,7 @@ if _HAS_QT:
                     self._strip_cell_text(
                         model,
                         header_strip_surface.counter_amount(
-                            agg, model, self._selected_bot(), statuses
+                            figures, model, self._selected_bot(), statuses
                         ),
                     )
                 )
@@ -1603,7 +1606,7 @@ if _HAS_QT:
             # One builder for both hosts: the React strip reads the same
             # `profits_payload` over the bridge.
             self._spendable_widget.update_profits(
-                header_strip_surface.profits_payload(agg, exchanges, statuses)
+                header_strip_surface.profits_payload(agg, statuses)
             )
 
         def _strip_cell_text(self, model: dict, raw) -> str:

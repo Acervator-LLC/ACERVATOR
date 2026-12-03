@@ -958,19 +958,18 @@ if self.is_stale or self.is_old(time.time()):
 
 ### The header strip
 
-Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot, or the active class's bots with no bot selected.
+Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCHANGES, which reads the active layer, and CYCLE TIME, which reads the selected bot, or the active class's bots with no bot selected.
 
 | Cell | What it shows and what it reads |
 | --- | --- |
 | SPENDABLE | Cash each exchange reports, available plus held, in USD and USDC, added across exchanges. The mouse-over names each exchange's figure, to read against that exchange's own screen. An exchange not read yet adds nothing, and the mouse-over says so. A dash until an exchange answers, and while cash and positions both read zero. `src/trading/container/aggregation.py, in exchange_cash`, `src/gui/main_tabs/header_strip_surface.py, in exchange_cash_lines` |
-| P/L | Unrealised profit and loss, signed, as the exchange reports it. `src/gui/main_tabs/header_strip_surface.py, in unrealised_amount` |
 | LOCKED | Dollar value of all positions: holdings times price times the quote's dollar rate, summed. A dash until cash or positions read above zero. `src/trading/container/aggregation.py, in FleetAggregationMixin._bot_position_usd` |
 | MATURE | Position value above three times cost, summed, once an exchange answers. `src/trading/container/aggregation.py, in FleetAggregationMixin._add_bot_stats` |
-| EXCH | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
 | AMMO TOTAL | BUYERS plus SELLERS as drawn, in whole dollars. Green when more bots sit above their Target than below, red when more sit below, and plain text when the two counts are equal. A dash, in the caption colour, while the fleet reports no reading. `src/gui/main_tabs/header_strip_surface.py, in ammo_column` |
 | BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
-| QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN` |
+| QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS` |
+| P/L | Unrealised profit and loss, signed, as the exchange reports it. `src/gui/main_tabs/header_strip_surface.py, in unrealised_amount` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | TRADE NOW | Running Scrumming bots whose order to re-zero the Target Delta the venue answered on their newest read inside the BB Tolerance zone, a late turn among them. Their Fire buttons glow solid. `src/trading/zone_phase.py, in next_zone_count` |
@@ -982,6 +981,7 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | TRADES / FILLS PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, each market a bot trades counted once from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it with the trades no bot made. `src/trading/container/aggregation.py, in local_day_start_s` |
 | TOTAL TRADES / FILLS | Orders filled since 1 April on the computer's own clock, one per order, read as TRADES / FILLS PER DAY reads them. `src/exchange/history_store.py, in HistoryStore.fleet_counts` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
+| EXCHANGES | Exchange sub-tabs on the active layer. `src/gui/main_window.py, in MainWindow._refresh_header_strip` |
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
@@ -995,7 +995,7 @@ if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
     self._refresh_dashboard()
 ```
 
-The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so QUINT sits in the room right of AMMO.
+The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip reads, left to right, SPENDABLE, LOCKED and MATURE in one column, then AMMO, QUINT and P/L.
 
 `src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
@@ -1062,35 +1062,46 @@ if buyer_bots > seller_bots:
 return ""
 ```
 
-QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live.
+QUINT sits right of AMMO, one rule past it. Its caption and its dash draw in the design system's disabled colour. It has no dot, and it reads no balance until the Quint chain and its token are live. P/L sits at the far right and shows the one figure it showed before. SPENDABLE, LOCKED and MATURE share one column and one dot.
 
-`src/gui/main_tabs/header_strip_surface.py, in STRIP_COLUMNS`
-
-```python
-QUINT_COLUMN = {"key": "quint", "field_id": "", "lines": ("quint",)}
-STRIP_COLUMNS = KPI_COLUMNS + (QUINT_COLUMN,)
-```
-
-The rule left of QUINT is as wide as its own glyph in the application font, with 2 pixels either side: 10 pixels in Segoe UI. So the glyph never asks more room than its rule holds. Both builds place QUINT from that width.
-
-`src/gui/main_tabs/header_strip_surface.py, in quint_rule_px`
+`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`
 
 ```python
-font = QFont(QApplication.font())
-font.setPixelSize(SEPARATOR_FONT_PX)
-text_box = QFontMetrics(font).boundingRect(0, 0, 2000, 2000, 0, SEPARATOR["text"])
-return int(text_box.width()) + 2 * SEPARATOR_MARGIN_PX
+KPI_COLUMNS = (
+    {
+        "key": "spendable",
+        "field_id": "kpi.spendable",
+        "lines": ("spendable", "locked", "mature"),
+    },
+    {
+        "key": "ammo",
+        "field_id": "kpi.ammo",
+        "lines": (AMMO_TOTAL_KEY, AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
+    },
+    {"key": "quint", "field_id": "", "lines": ("quint",)},
+    {"key": "pnl", "field_id": "kpi.pnl", "lines": ("pnl",)},
+)
 ```
 
-The money strip's least width holds the six columns, the rule left of QUINT and 40 pixels for the QUINT caption. Both halves share that floor, so the narrowest window is 1452 pixels under the machine's own font.
+The four columns share the money strip's text room equally, with one rule of 18 pixels between two. So each column draws as wide as the others at every window.
 
-`src/gui/main_tabs/header_strip_surface.py, in spendable_floor_w`
+`src/gui/main_tabs/header_strip_surface.py, in kpi_places`
 
 ```python
-return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
+count = len(KPI_COLUMNS)
+rules = (count - 1) * SEGMENT_RULE_PX
+column_w = (float(panel_w) - 2 * PANEL_TEXT_INSET_PX - rules) / count
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, the rightmost first, so every caption keeps its whole width on one line and no segment left of the spare room moves. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in the face the window draws them in, so at the narrowest window every caption still fits. Before a window exists, or on a machine with no installed font, the floor reads those captions in DejaVu Serif Bold. The second and third segments hold ZONE and CYCLES.
+The money strip's least width holds its four columns, each at the room its widest figure needs at 14 pixels. Both halves share the wider of that floor and the grey panel's, and the grey panel's is the wider. So the narrowest window is 1400 pixels under the machine's own font, the floor the window holds of its own.
+
+`src/gui/main_tabs/header_strip_surface.py, in half_floor_w`
+
+```python
+return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+```
+
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, the rightmost first, so every caption keeps its whole width on one line and no segment left of the spare room moves. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than the widest caption of each segment needs in the face the window draws them in, so at the narrowest window every caption still fits. Before a window exists, or on a machine with no installed font, the floor reads those captions in DejaVu Serif Bold. The second and third segments hold ZONE and CYCLES. The fifth holds EXCHANGES, BOTS and ERRORS, and the sixth, which ERRORS left, is empty.
 
 `src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
 
@@ -1109,12 +1120,26 @@ COUNTER_SEGMENTS = (
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
     {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_TIME_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
-    {"key": "bots", "lines": ("bots",)},
-    {"key": "errors", "lines": ("errors",)},
+    {"key": "bots", "lines": ("exchanges", "bots", "errors")},
+    {"key": "market_fear", "lines": ()},
 )
 ```
 
-Both panels divide their height inside the border into seven rows of equal height. Each caption sits on the row above its figure. SCRUMMED, FOLDED and ACCUMULATED use rows 1 to 6, in that order. Every segment with one figure, in both panels, uses rows 3 and 4. Row 7 holds one privacy dot for each segment that shows figures.
+Both panels divide their height inside the border into seven rows of equal height. Each caption sits on the row above its figure. SCRUMMED, FOLDED and ACCUMULATED use rows 1 to 6, in that order, and so do SPENDABLE, LOCKED and MATURE, and EXCHANGES, BOTS and ERRORS. Every segment with one figure, in both panels, uses rows 3 and 4. Row 7 holds one privacy dot for each segment that shows figures.
+
+EXCHANGES keeps the colours, the count and the empty mouse-over that EXCH had in the money strip: its caption in `ds.CARD_METRIC_LABEL` and its figure in `ds.TEXT_NEUTRAL`. Only the ERRORS line answers a press, which opens the Error Log, so a press on EXCHANGES or BOTS opens nothing.
+
+`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_counters`
+
+```python
+line = segment.add_line(
+    model["label"],
+    model["initial_text"],
+    money=model["format"] == surface.MONEY_FORMAT,
+    caption_colour=surface.counter_caption_colour(model),
+)
+line.set_value_skin(surface.counter_value_skin(model))
+```
 
 `src/gui/main_tabs/header_strip_surface.py, in panel_rows`
 
@@ -1138,12 +1163,16 @@ first = TEXT_ROWS // 2 - held
 return [(first + 2 * at, first + 2 * at + 1) for at in range(held)]
 ```
 
-Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked.
+Every caption draws on one line, at 10 pixels and weight 600. Every figure draws at 14 pixels, bold. A money figure draws smaller, down to 10 pixels, before it loses a digit. The dot under SCRUMMED, FOLDED and ACCUMULATED masks and shows all three together. The privacy store holds the three as one group, so a saved state that differs between them loads masked. The dot under SPENDABLE, LOCKED and MATURE and the dot under EXCHANGES, BOTS and ERRORS each do the same for their three.
 
 `src/core/privacy_mask_registry.py, in MASK_GROUPS`
 
 ```python
-MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+MASK_GROUPS = (
+    ("counter.scrummed", "counter.folded", "counter.accumulated"),
+    ("kpi.spendable", "kpi.locked", "kpi.mature"),
+    ("kpi.exch", "counter.bots", "counter.errors"),
+)
 ```
 
 The Trades segment holds TRADES / FILLS PER DAY, TOTAL TRADES / FILLS and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES / FILLS PER DAY counts the orders that filled at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES / FILLS is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
@@ -1305,6 +1334,8 @@ Read again with AMMO TOTAL, in both builds at 1536 by 937 at 125 percent, at 144
 With Paper or Sim in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds, because the strip reads no fleet rows from those tabs (`src/gui/main_window.py, in MainWindow._fleet_rows`).
 
 Read again with the cycles counted from the bands, in both builds, over ten fleets: touches and no fills, a fill inside each cycle, touches in a row on one band, a candle within reach of both bands, three intervals with no candle, fewer candles than the band needs, bots created a day and sixty days back, a selected bot, no bot selected in Crypto and in Stocks, and a save and a restore. Each fleet drew the counts, the CYCLE TIME and the MISSED CYCLE lines it was built to show, and a restored bot wrote no line twice. A second count, written from the rule above with no platform code, read the same cycles on every fleet and on two tracked tablets at BB Tolerances of 0.25 and 1 percent. No venue call and no bot figure differs from the build before, and no header caption or figure moves.
+
+Read again with the money strip in four columns and EXCHANGES, BOTS and ERRORS in one grey segment, in both builds and on the browser page, at 1440 by 900 and at 1536 by 937 at 125 percent, with Live, Paper and Sim in front. Each moved figure, its colours, its mouse-over and its pulse read as they did before, and a press on ERRORS opens the Error Log while a press on any other cell opens nothing. The four money columns draw at one width. The narrowest window falls from 1452 to 1400 pixels in Segoe UI, from 1514 to 1494 in DejaVu Sans and from 1586 to 1576 in DejaVu Serif.
 
 ### The asset class group
 

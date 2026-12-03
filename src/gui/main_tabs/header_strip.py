@@ -354,7 +354,7 @@ class HeaderStripMixin:
         """Build the grey counters panel: one segment per ``COUNTER_SEGMENTS`` entry.
 
         Each ``COUNTER_CARDS`` line lands in ``_stat_cards``, and a clickable
-        line arms its whole segment.
+        line arms its own press.
         """
         from . import header_strip_surface as surface
 
@@ -369,15 +369,16 @@ class HeaderStripMixin:
                     model["label"],
                     model["initial_text"],
                     money=model["format"] == surface.MONEY_FORMAT,
+                    caption_colour=surface.counter_caption_colour(model),
                 )
+                line.set_value_skin(surface.counter_value_skin(model))
                 set_description(line, model["tooltip"])
                 # set_value renders through mask_or once the dot is attached.
                 line.attach_privacy_dot(model["field_id"])
                 self._stat_cards[key] = line
                 if model["clickable"]:
-                    set_description(segment, model["tooltip"])
-                    segment.set_clickable(True)
-                    segment.clicked.connect(self._show_error_log_dialog)
+                    line.set_clickable(True)
+                    line.clicked.connect(self._show_error_log_dialog)
         panel.setMinimumWidth(surface.counters_floor_w())
         self._stat_panels = {surface.COUNTERS_SLOT: panel}
         return panel

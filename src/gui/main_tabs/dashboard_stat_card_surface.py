@@ -34,6 +34,12 @@ SEGMENTS_PARAM = "segments"
 #: The line request field carrying its figure's flash skin, empty while it draws plain.
 VALUE_SKIN_PARAM = "value_skin"
 
+#: The line request field carrying its caption's colour.
+CAPTION_COLOUR_PARAM = "caption_colour"
+
+#: The line request field that arms a line's press.
+CLICKABLE_PARAM = "clickable"
+
 DEFAULT_VALUE = "---"
 EMPTY_TEXT = ""
 
@@ -222,6 +228,7 @@ class StatCardModel:
         self.cursor: str = DEFAULT_CURSOR
         self.clicks: int = 0
         self.value_skin: str = EMPTY_TEXT
+        self.caption_colour: str = ds.MAIN_CAPTION
         from collections import deque
 
         self.calls: deque = deque(maxlen=len(CALL_NAMES))
@@ -370,11 +377,11 @@ def build_view_model(model: StatCardModel) -> dict:
 
 
 def line_view(model: StatCardModel, money: Any = True) -> dict:
-    """One line of a segment: its caption, its figure, whether it is money, and its tooltip."""
+    """One line of a segment: its caption in its colour, its figure, whether it is money or clickable, and its tooltip."""
     return {
         "label": {
             "text": model.label_text,
-            "style_sheet": LABEL_STYLE,
+            "style_sheet": header.caption_style(model.caption_colour),
             "property": LABEL_PROPERTY,
         },
         "value": {
@@ -388,21 +395,20 @@ def line_view(model: StatCardModel, money: Any = True) -> dict:
             "default_text": DEFAULT_VALUE,
         },
         "money": bool(money),
+        "clickable": model.is_clickable,
         "tooltip": model.tooltip,
         "privacy": {"field_id": model.field_id, "raw_value": model.raw_value},
     }
 
 
 def segment_view(segment: dict) -> dict:
-    """One segment of the grey panel: its key, its ``line_view`` list, its one dot and its press."""
+    """One segment of the grey panel: its key, its ``line_view`` list and its one dot."""
     lines = list(segment.get("lines") or [])
     money = list(segment.get("money") or [True] * len(lines))
     return {
         "key": str(segment.get("key", "")),
         "lines": [line_view(line, held) for line, held in zip(lines, money)],
         "dot": segment.get("dot"),
-        "clickable": bool(segment.get("clickable", False)),
-        "tooltip": built_text(segment.get("tooltip"), "tooltip"),
     }
 
 
@@ -423,18 +429,23 @@ def build_segments_view_model(segments: Any) -> dict:
 
 
 def line_model(asked: Any) -> StatCardModel:
-    """One line from a request's ``label``, ``value``, ``field_id``, ``tooltip`` and ``VALUE_SKIN_PARAM``."""
+    """One line from a request's ``label``, ``value``, ``field_id``, ``tooltip``, skin, caption colour and press."""
     held = asked if isinstance(asked, dict) else {}
     line = StatCardModel(held.get("label"), held.get("value", DEFAULT_VALUE))
     if held.get("field_id") is not None:
         line.attach_privacy_dot(held["field_id"])
     line.tooltip = built_text(held.get("tooltip"), "tooltip")
     line.set_value_skin(held.get(VALUE_SKIN_PARAM))
+    line.caption_colour = built_text(
+        held.get(CAPTION_COLOUR_PARAM, ds.MAIN_CAPTION), "caption colour"
+    )
+    if held.get(CLICKABLE_PARAM):
+        line.set_clickable(True)
     return line
 
 
 def segment_model(asked: Any) -> dict:
-    """One segment from a request's ``key``, ``lines`` and ``clickable``: the dot is its first line's."""
+    """One segment from a request's ``key`` and ``lines``: the dot is its first line's."""
     held = asked if isinstance(asked, dict) else {}
     asked_lines = [
         one if isinstance(one, dict) else {} for one in held.get("lines") or []
@@ -446,8 +457,6 @@ def segment_model(asked: Any) -> dict:
         "lines": lines,
         "money": [bool(one.get("money", True)) for one in asked_lines],
         "dot": privacy_dot(field_ids[0]) if field_ids else None,
-        "clickable": bool(held.get("clickable", False)),
-        "tooltip": held.get("tooltip"),
     }
 
 

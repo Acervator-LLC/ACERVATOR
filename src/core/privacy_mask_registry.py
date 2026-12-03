@@ -73,7 +73,11 @@ ALL_FIELD_IDS = (
 
 #: Field ids one privacy dot masks together. ``is_masked`` reads a member masked
 #: while any member is, and ``set_masked`` writes every member.
-MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
+MASK_GROUPS = (
+    ("counter.scrummed", "counter.folded", "counter.accumulated"),
+    ("kpi.spendable", "kpi.locked", "kpi.mature"),
+    ("kpi.exch", "counter.bots", "counter.errors"),
+)
 
 
 def mask_group(field_id: str) -> tuple[str, ...]:

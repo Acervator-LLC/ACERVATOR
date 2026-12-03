@@ -535,9 +535,14 @@
   function segmentLine(line, at) {
     var caption = objectField(line, LABEL);
     var amount = objectField(line, VALUE);
-    var lineProps = { key: String(at), title: titleOf(line[TOOLTIP]) };
+    var lineProps = {
+      key: String(at),
+      title: titleOf(line[TOOLTIP]),
+      style: { cursor: line[CLICKABLE] === true ? CURSOR_BY_NAME.PointingHandCursor : undefined }
+    };
     lineProps[PART_ATTR] = LINE_PART;
     lineProps[FIELD_ID_ATTR] = text(objectField(line, PRIVACY)[FIELD_ID]);
+    lineProps[CLICKABLE_ATTR] = text(line[CLICKABLE] === true);
 
     var captionProps = { className: LABEL_CLASS, style: styleOf(caption[STYLE_SHEET]) };
     captionProps[PART_ATTR] = LINE_LABEL_PART;
@@ -560,14 +565,9 @@
   // segmentNode draws one segment: its lines and the cell its one dot sits in.
   function segmentNode(segment, at) {
     var span = dotSpan();
-    var segmentProps = {
-      key: SEGMENT_PART + String(at),
-      title: titleOf(segment[TOOLTIP]),
-      style: { cursor: segment[CLICKABLE] === true ? CURSOR_BY_NAME.PointingHandCursor : undefined }
-    };
+    var segmentProps = { key: SEGMENT_PART + String(at) };
     segmentProps[PART_ATTR] = SEGMENT_PART;
     segmentProps[KEY_ATTR] = text(segment[KEY]);
-    segmentProps[CLICKABLE_ATTR] = text(segment[CLICKABLE] === true);
     var drawn = listField(segment, LINES).map(segmentLine);
     if (isPlainObject(segment[DOT])) {
       var cellProps = { key: SEGMENT_DOT_PART };

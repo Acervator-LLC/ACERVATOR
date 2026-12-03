@@ -247,6 +247,8 @@ if _HAS_QT:
         ``set_value`` draws the figure through ``mask_or`` once ``attach_privacy_dot`` names its field.
         """
 
+        clicked = Signal()
+
         def __init__(
             self,
             label: str,
@@ -258,6 +260,7 @@ if _HAS_QT:
             super().__init__(segment)
             self._segment = segment
             self._money = bool(money)
+            self._is_clickable = False
             self._field_id: Optional[str] = None
             self._raw_value: str = str(value)
             self.setAccessibleName(str(label))
@@ -330,20 +333,31 @@ if _HAS_QT:
             """Repaint the segment's dot and draw every line of the segment again."""
             self._segment.refresh_privacy_dot()
 
+        def set_clickable(self, clickable: bool) -> None:
+            """Arm or disarm this line's ``clicked`` and its pointer cursor."""
+            self._is_clickable = bool(clickable)
+            if self._is_clickable:
+                self.setCursor(Qt.PointingHandCursor)
+            else:
+                self.unsetCursor()
+
+        def mousePressEvent(self, event: QMouseEvent) -> None:
+            """Emit ``clicked`` on a left press while this line is clickable."""
+            if self._is_clickable and event.button() == Qt.LeftButton:
+                self.clicked.emit()
+            super().mousePressEvent(event)
+
     class StatSegment(QWidget):
         """One column of a ``SegmentedPanel`` on ``PANEL_ROWS`` equal rows: its lines and one dot.
 
         ``set_span`` sets the margins that centre the lines and the dot where ``text_centre`` says.
         """
 
-        clicked = Signal()
-
         def __init__(self, key: str, panel: Any):
             super().__init__(panel)
             self._key = str(key)
             self._lines: list = []
             self._dot: Optional[PrivacyDot] = None
-            self._is_clickable = False
             self.setAccessibleName(f"Header column {self._key}")
             self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
             self._grid = QGridLayout(self)
@@ -431,20 +445,6 @@ if _HAS_QT:
             right = width - round(local + half)
             self._grid.setContentsMargins(left, 0, right, 0)
 
-        def set_clickable(self, clickable: bool) -> None:
-            """Arm or disarm the column's ``clicked`` and its pointer cursor."""
-            self._is_clickable = bool(clickable)
-            if self._is_clickable:
-                self.setCursor(Qt.PointingHandCursor)
-            else:
-                self.unsetCursor()
-
-        def mousePressEvent(self, event: QMouseEvent) -> None:
-            """Emit ``clicked`` on a left press while the column is clickable."""
-            if self._is_clickable and event.button() == Qt.LeftButton:
-                self.clicked.emit()
-            super().mousePressEvent(event)
-
     class SegmentedPanel(QFrame):
         """A header panel of ``StatSegment`` columns, a rule between two, on ``PANEL_ROWS`` rows.
 
@@ -499,7 +499,7 @@ if _HAS_QT:
             rooms, centres, end = self._places(width)
             edges = [round(left) for left, _right in rooms]
             for at, (segment, centre) in enumerate(zip(self._segments, centres)):
-                span = max(round(rooms[at][1]) - edges[at], 1)
+                span = max(round(rooms[at][1]) - edges[at], 0)
                 self._row.setStretch(self._row.indexOf(segment), span)
                 segment.set_span(span, centre - edges[at])
             past = max(round(width - PANEL_TEXT_INSET_PX - end), 0)
