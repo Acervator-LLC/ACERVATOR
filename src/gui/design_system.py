@@ -67,6 +67,7 @@ STATUS_NEUTRAL = "#8899aa"  # Neutral log level, no-data mark
 STATUS_AUTHENTICATED = "#00ddff"  # Authenticated / armed indicator text
 PRIMARY_BRIGHT = "#00ffee"  # Brighter cyan accent: privacy dot, Sim tab
 ACCENT_GOLD = "#ffd700"  # Paper lane accent in the visualizer
+SCALE_BLUE = "#5a6eff"  # Bullish end of the bar colour scale (4.81:1 on SURFACE_0)
 LAYER_CRYPTO = "#00ccaa"  # Crypto layer accent
 LAYER_STOCK = "#6699ff"  # Stock layer accent
 
@@ -327,6 +328,7 @@ __all__ = [
     "STATUS_AUTHENTICATED",
     "PRIMARY_BRIGHT",
     "ACCENT_GOLD",
+    "SCALE_BLUE",
     "LAYER_CRYPTO",
     "LAYER_STOCK",
     "TEXT_MAX",

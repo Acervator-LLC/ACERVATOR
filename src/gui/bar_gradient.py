@@ -16,13 +16,18 @@ EMPTY_SHARE = 0.0
 HALF_SHARE = 0.5
 FULL_SHARE = 1.0
 
-#: Red, orange, yellow and green from ``design_system`` at their shares; no vote sits at yellow.
+#: Red, orange, yellow, green and blue from ``design_system``, a quarter apart, so yellow sits at ``HALF_SHARE``.
 GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
     (EMPTY_SHARE, ds.ERROR),
     (0.25, ds.WARNING_STRONG),
     (HALF_SHARE, ds.ACCENT_GOLD),
-    (FULL_SHARE, ds.SUCCESS),
+    (0.75, ds.SUCCESS),
+    (FULL_SHARE, ds.SCALE_BLUE),
 )
+
+#: The colour a bar and its figure draw while ``is_zero`` holds for their value.
+ZERO_COLOR = ds.TEXT_MAX
+ZERO_VALUE = 0.0
 
 #: The colour a bar and its figure draw while ``bar_reading`` cannot read the value or its range.
 UNREADABLE_COLOR = ds.STATUS_NEUTRAL
@@ -104,6 +109,13 @@ def color_position(bar: Bar, share: float, direction: Any) -> float:
     return share
 
 
+def is_zero(bar: Bar, number: float, direction: Any) -> bool:
+    """Whether ``number`` reads exactly ``ZERO_VALUE``, signed by ``direction`` for a ``directed`` bar."""
+    if bar.directed:
+        return number * DIRECTION_SIGNS.get(str(direction), NO_SIGN) == ZERO_VALUE
+    return number == ZERO_VALUE
+
+
 def bar_reading(
     bar: Bar,
     value: Any,
@@ -111,7 +123,7 @@ def bar_reading(
     highest: Any = FULL_SHARE,
     direction: Any = None,
 ) -> BarReading:
-    """``bar``'s share of ``value`` from ``lowest`` to ``highest``, held 0 to 1, and its colour at ``color_position``."""
+    """``bar``'s share of ``value`` from ``lowest`` to ``highest``, held 0 to 1, and its colour: ``ZERO_COLOR`` while ``is_zero``, else at ``color_position``."""
     number = as_finite_float(value)
     low = as_finite_float(lowest)
     high = as_finite_float(highest)
@@ -120,7 +132,10 @@ def bar_reading(
             EMPTY_SHARE, rgb_of(UNREADABLE_COLOR), UNREADABLE_COLOR, False
         )
     share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
-    rgb = gradient_rgb(color_position(bar, share, direction))
+    if is_zero(bar, number, direction):
+        rgb = rgb_of(ZERO_COLOR)
+    else:
+        rgb = gradient_rgb(color_position(bar, share, direction))
     return BarReading(share, rgb, color_of(rgb), True)
 
 

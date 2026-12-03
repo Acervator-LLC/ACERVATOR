@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -24,7 +25,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, distribution
 
-from src._version import COMMIT_DIGITS
+from src._version import COMMIT_DIGITS, DIRTY_SUFFIX, UNRESOLVED_LOCAL, utc_moment
+from tools.build_variants import APP_NAME, VARIANTS, sanitise
+from tools.spec_common import read_acervator_version
 
 # Every argv below runs `sys.executable` or a `shutil.which` result, so no
 # bare program name is resolved through PATH at build time.
@@ -32,6 +35,9 @@ from src._version import COMMIT_DIGITS
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST_DIRNAME = "dist"
+WORK_DIRNAME = "build"
+PROGRAM_SUFFIX = ".exe"
+PACKAGE_SUFFIX = ".pkg"
 WINDOWS_BUILDER = "build_windows.ps1"
 MACOS_BUILDER = "build_mac.sh"
 APP_SUFFIX = ".app"
@@ -77,6 +83,9 @@ UNRESOLVED_LIBRARY_MARKS = (
 REFUSED_SUFFIX = "-refused"
 RENAME_ATTEMPTS = 3
 RENAME_WAIT_SECONDS = 2
+
+# winnt.h IsReparseTagNameSurrogate: a symbolic link or a junction sets this bit.
+REPARSE_NAME_SURROGATE = 0x20000000
 
 _PYTHON_FLOOR = re.compile(r">=\s*(\d+)\.(\d+)")
 
@@ -502,12 +511,17 @@ def _pip_install_argv() -> list[str]:
     return argv
 
 
-def _discard(path: str) -> None:
-    """Remove the file at ``path``, and print a note when ``os.remove`` raises."""
+def _discard(path: str) -> bool:
+    """Remove the file at ``path`` and return True.
+
+    When ``os.remove`` raises, print a note and return False.
+    """
     try:
         os.remove(path)
     except OSError as exc:
         print(f"  NOTE: {path} not removed: {exc}")
+        return False
+    return True
 
 
 def planned_changes(required: list[str], upgrade: bool) -> list[Change] | None:
@@ -953,13 +967,108 @@ def set_aside(root: str, name: str) -> str:
     return ""
 
 
-def pack(spec: str) -> int:
-    """Run PyInstaller on ``spec``, print its log; return 1 on ``unresolved_libraries``.
+def work_folder(spec: str) -> str:
+    """Return the folder PyInstaller works in when ``pack`` runs it on ``spec``.
 
-    Each folder the run adds under the ``DIST_DIRNAME`` of ``spec`` gets ``set_aside``.
+    That is ``WORK_DIRNAME`` and the stem of ``spec``, in the folder ``spec`` sits in.
+    """
+    folder = os.path.dirname(os.path.abspath(spec))
+    stem = os.path.splitext(os.path.basename(spec))[0]
+    return os.path.join(folder, WORK_DIRNAME, stem)
+
+
+def _built_name_pattern() -> re.Pattern[str]:
+    """Return the pattern of each program and package file name a Windows build writes.
+
+    Group ``version`` holds the ``sanitise`` form of a version ``utc_moment`` dates.
+    """
+    unresolved = re.escape(UNRESOLVED_LOCAL)
+    dirty = re.escape(DIRTY_SUFFIX)
+    moment = re.sub(r"\d", r"\\d", re.escape(utc_moment("0")))
+    stamped = rf"{moment}\.g[0-9a-f]{{{COMMIT_DIGITS}}}"
+    version = rf"\d+(?:\.\d+)*-(?:{stamped}|{unresolved})(?:{dirty})?"
+    variant = "|".join(re.escape(name) for name in VARIANTS)
+    suffix = "|".join(re.escape(end) for end in (PROGRAM_SUFFIX, PACKAGE_SUFFIX))
+    return re.compile(
+        rf"{re.escape(APP_NAME)}-(?P<version>{version})-(?:{variant})"
+        rf"(?:-[2-9]|-[1-9]\d+)?(?:{suffix})"
+    )
+
+
+BUILT_FILE_NAME = _built_name_pattern()
+
+
+def _is_link(info: os.stat_result) -> bool:
+    """Report whether ``info`` carries ``REPARSE_NAME_SURROGATE``, as a link does."""
+    return bool(getattr(info, "st_reparse_tag", 0) & REPARSE_NAME_SURROGATE)
+
+
+def is_plain_folder(path: str) -> bool:
+    """Report whether ``os.lstat`` reads ``path`` as a folder and not a link."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(info.st_mode) and not _is_link(info)
+
+
+def earlier_build_files(work: str, version: str) -> list[tuple[str, int]]:
+    """Return each ``BUILT_FILE_NAME`` in ``work`` not of ``version``, with its size.
+
+    Each is a regular file directly in ``work``, with one name and no ``_is_link`` tag.
+    """
+    try:
+        names = sorted(os.listdir(work))
+    except OSError:
+        return []
+    found: list[tuple[str, int]] = []
+    for name in names:
+        built = BUILT_FILE_NAME.fullmatch(name)
+        if built is None or built["version"] == version:
+            continue
+        path = os.path.join(work, name)
+        try:
+            info = os.lstat(path)
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not _is_link(info):
+            found.append((path, info.st_size))
+    return found
+
+
+def remove_earlier_builds(work: str, version: str) -> list[str]:
+    """Remove the ``earlier_build_files`` of ``work``; print one line naming them.
+
+    Nothing goes unless ``work`` and its parent both read as ``is_plain_folder``.
+    """
+    if not (is_plain_folder(os.path.dirname(work)) and is_plain_folder(work)):
+        if os.path.lexists(work):
+            print(f"  NOTE: {work} or its parent is not a plain folder; none removed.")
+        return []
+    removed: list[str] = []
+    total = 0
+    for path, size in earlier_build_files(work, version):
+        if _discard(path):
+            removed.append(os.path.basename(path))
+            total += size
+    if removed:
+        noun = "file" if len(removed) == 1 else "files"
+        print(
+            f"  Removed {len(removed)} earlier build {noun}, {total:,} bytes, "
+            f"from {work}: {', '.join(removed)}"
+        )
+    return removed
+
+
+def pack(spec: str) -> int:
+    """Run PyInstaller on ``spec`` after ``remove_earlier_builds``, and print its log.
+
+    Return 1 on ``unresolved_libraries``; each folder the run adds under the
+    ``DIST_DIRNAME`` of ``spec`` gets ``set_aside``.
     """
     folder = os.path.dirname(os.path.abspath(spec))
     root = os.path.join(folder, DIST_DIRNAME)
+    remove_earlier_builds(work_folder(spec), sanitise(read_acervator_version(folder)))
     before = build_folder_names(root)
     argv = [sys.executable, "-m", "PyInstaller", os.path.abspath(spec), "--noconfirm"]
     log: list[str] = []
@@ -1368,6 +1477,7 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "APP_SUFFIX",
     "BUILDER_NAMES",
+    "BUILT_FILE_NAME",
     "COMMIT_GAP_NOTICE",
     "CONSUMER",
     "DEFENDER_PROMPT_SECONDS",
@@ -1384,12 +1494,16 @@ __all__ = [
     "MAC_BUILDER_NAMES",
     "NOT_SIGNED_IN_NOTICE",
     "NO_ANSWER_NOTICE",
+    "PACKAGE_SUFFIX",
+    "PROGRAM_SUFFIX",
     "PROJECT_ROOT",
     "REFUSED_SUFFIX",
+    "REPARSE_NAME_SURROGATE",
     "SMARTSCREEN_HELP",
     "SMARTSCREEN_NOTICE",
     "UNRESOLVED_LIBRARY_MARKS",
     "WINDOWS_BUILDER",
+    "WORK_DIRNAME",
     "Change",
     "InstallProcess",
     "MacBuildError",
@@ -1410,6 +1524,7 @@ __all__ = [
     "disk_image_names",
     "disk_images",
     "dist_dir",
+    "earlier_build_files",
     "free_dist_path",
     "gh_exe",
     "gh_output",
@@ -1421,6 +1536,7 @@ __all__ = [
     "install_processes",
     "install_requirements",
     "is_macos",
+    "is_plain_folder",
     "is_windows",
     "launch",
     "launch_macos",
@@ -1430,6 +1546,7 @@ __all__ = [
     "pack",
     "planned_changes",
     "powershell_exe",
+    "remove_earlier_builds",
     "required_python",
     "run_build",
     "set_aside",
@@ -1437,6 +1554,7 @@ __all__ = [
     "start_macos_run",
     "unresolved_libraries",
     "wait_for_run",
+    "work_folder",
     "write_smartscreen_help",
 ]
 
