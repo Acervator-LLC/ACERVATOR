@@ -36,7 +36,6 @@ PHANTOMS_ENABLED_DESCRIPTION = "Runs this bot's phantom bots, which read a highe
 PHANTOM_LOCK_DESCRIPTION = "Candles a higher-timeframe lock lasts. Nothing creates a lock today, so Active Locks stays empty and SCRUM stays UNLOCKED."
 
 SETTINGS_TAB_DESCRIPTIONS = {
-    "aggressive": "ON: engine buys and sells fire as Immediate-Or-Cancel limit orders at taker fee. OFF: maker orders. Manual Fire unaffected.",
     "band_travel": "Secondary harvest trigger: % of BB band width price must travel since last fold. 0 disables.",
     "bb_tol": "How close to a Bollinger Band, in percent of price, price must sit to count as at that band.",
     "proximity_boost": "In the zone, raises the bar for waiting up to this % as price nears the band edge.",
@@ -99,7 +98,6 @@ SETTINGS_TAB_DESCRIPTIONS = {
 }
 
 BOT_WIZARD_DESCRIPTIONS = {
-    "aggressive": "ON: engine buys and sells fire as Immediate-Or-Cancel limit orders at taker fee. OFF: maker orders. Manual Fire unaffected.",
     "alt_list": "The alt pairs that trade against this pool's base. The Extractor auto-scans the top-N of them by 24h volume.",
     "band_travel_pct": "Secondary harvest trigger: % of BB band width price must travel since last fold. 0 disables.",
     "base": "The currency this bot trades the target against. Choosing one filters the target list.",

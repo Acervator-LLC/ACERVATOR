@@ -143,8 +143,8 @@ TAB_TOOLTIPS = {
     USER_TAB: "Your user name and the Fleet Lock password.",
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TRADING_TAB: (
-        "Starting choices for each new bot: target, order visibility and "
-        "aggressive mode; and every running bot's price age limit."
+        "Starting choices for each new bot: target and order visibility; "
+        "and every running bot's price age limit."
     ),
     TA_TAB: "How much each indicator's vote counts in the voting engine.",
     PHANTOM_TAB: "Phantom bot choices each new bot starts with.",
@@ -909,7 +909,6 @@ PERSISTED_ROWS = (
     ("username", "username", EMPTY_TEXT),
     ("default_target_balance", "default_balance", 200.0),
     ("bot_visibility", "visibility", "orderbook"),
-    ("aggressive_trading", "aggressive", False),
     (PRICE_AGE_SETTING, "price_age_limit", PRICE_AGE_LIMIT_DEFAULT),
     ("default_enable_phantoms", "phantoms_enabled", PHANTOM_ENABLE_DEFAULT),
     ("default_phantom_timeframe", "phantom_timeframe", PHANTOM_TIMEFRAME_DEFAULT),
@@ -1179,19 +1178,6 @@ CONTROL_SPECS: tuple[dict, ...] = (
         ),
         "kind": COMBO_TEXT,
         "items": ("orderbook", "internal"),
-    },
-    {
-        "tab": TRADING_TAB,
-        "group": None,
-        "label": None,
-        "name": "aggressive",
-        "tooltip": (
-            "A new bot's starting choice. ON places buys and sells as "
-            "immediate-or-cancel taker orders; OFF uses maker orders."
-        ),
-        "kind": CHECK,
-        "text": "Enable aggressive trading mode",
-        "checked": False,
     },
     {
         "tab": TRADING_TAB,
@@ -1950,7 +1936,6 @@ LAYOUT = {
         (
             (CONTROL, "default_balance"),
             (CONTROL, "visibility"),
-            (CONTROL, "aggressive"),
             (
                 GROUP,
                 PRICE_AGE_GROUP_TITLE,

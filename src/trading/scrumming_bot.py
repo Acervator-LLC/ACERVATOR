@@ -401,7 +401,6 @@ class ScrummingBot(
         self._last_price: float = 0.0
         self._initialised = False
         self._invisible = config.visibility == "internal"
-        self._aggressive = config.aggressive_trading
         self._sim_mode = bool(sim_mode)
         self._capital_registry = capital_registry
         if self._sim_mode:
@@ -1107,30 +1106,6 @@ class ScrummingBot(
             "old_invisible": old_inv,
             "new_invisible": self._invisible,
         }
-
-    def set_aggressive_live(self, new_aggressive: bool) -> dict:
-        """Apply a live aggressive-trading toggle, writing ``self._aggressive`` as
-        well as ``config``.
-        """
-        nv = bool(new_aggressive)
-        old = bool(self._aggressive)
-        self._aggressive = nv
-        try:
-            self.config.aggressive_trading = nv
-        except Exception as _sup:
-            logger.debug(
-                "suppressed in %s: %s: %s",
-                "set_aggressive_live",
-                type(_sup).__name__,
-                _sup,
-            )
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(f"AGGRESSIVE TRADING LIVE UPDATE: {old} -> {nv}."),
-        )
-        logger.info("Bot %s aggressive_trading live: %s -> %s", self.bot_id, old, nv)
-        return {"applied": True, "old": old, "new": nv}
 
     def set_hedge_rebalance_active_live(self, active: bool) -> dict:
         """Set hedge_rebalance_active on a running bot and arm _hedge_bal.

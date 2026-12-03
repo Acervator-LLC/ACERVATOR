@@ -242,12 +242,8 @@ class BotConfig:
     hunger_skew_max: float = 0.20
 
     visibility: str = "orderbook"  # "orderbook" or "internal"
-    # Forces engine-initiated trades to execute as IOC-limit taker orders;
-    # Manual Fire is unaffected.
-    aggressive_trading: bool = False
 
-    # Splits a SCRUM sell across upward levels; "orderbook" rests LIMIT SELLs and
-    # "internal" market-sells each tranche as price crosses.
+    # Opens Stack Tranches above each filled buy; no Stack Tranche sends an order.
     stack_mode: bool = STACK_MODE_DEFAULT
     # Percent spacing between tranches, scaled by stack_spacing_mode.
     split_distance: float = 1.0
@@ -431,7 +427,6 @@ _BOT_CONFIG_SHARED_FIELDS: frozenset = frozenset(
         "ta_timeframe_unserved",
         "trading_fee_pct",
         "visibility",
-        "aggressive_trading",
         "stack_mode",
         "split_distance",
         "stack_tranche_count_target",
@@ -539,6 +534,7 @@ _DEPRECATED_KWARGS: frozenset = frozenset(
         "bb_midline_gate",
         "scrum_read_rate_min",
         "bb_bullseye_check",
+        "aggressive_trading",
     }
 )
 
