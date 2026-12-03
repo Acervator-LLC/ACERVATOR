@@ -295,6 +295,10 @@ return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
 
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
+**The words "The panel, Net, Comp and every gate outside the zone keep each indicator's own vote" in the Now line above are overtaken for the MACD.** They are not edited and not removed.
+
+Now: on the first bar of a new MACD histogram colour, the panel, Net, Comp and every gate read the MACD as a momentum reversal, inside the zone and outside it. A rising bar votes bullish and a falling bar votes bearish, at the larger of the MACD's own reading that way and how near price stands to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
+
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
 
 **The words "a queued tranche's rebuy price" in the Now line above are overtaken.** They are not edited and not removed.
@@ -1156,6 +1160,20 @@ The Privacy Mode button sits under the square, level with the main tabs, and spa
 
 Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, its words fit with room to spare, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
 
+**The words "and its bottom edge is level with the main tabs' bottom edge" above are overtaken.** They are not edited and not removed.
+
+Now: the Privacy Mode button is 27 pixels tall in both builds, and it sits centred in the height of the main tab row. In the Qt build the row is the tab bar, and the corner sets the button's margins from the bar's top and height (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+
+```python
+        if self._rows is not None:
+            row_y, row_px = self._rows
+            tall = self.button.height()
+            top = max(0, row_y + (row_px - tall) // 2 - at.y())
+            bottom = max(0, self.height() - top - tall)
+```
+
+Now: in the React build the row is the bar page's tab strip, and the button sits at half its height (`src/gui/web/main_window.js, in PrivacyButton`). Each move of the square also hands the TA-IVP panels the square's edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`).
+
 ### The tab row
 
 | Tab | What it does | Follows the class | Page |
@@ -1821,6 +1839,53 @@ GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
     (0.75, ds.SUCCESS),
     (FULL_SHARE, ds.SCALE_BLUE),
 )
+```
+
+**The words "Reads TA-IVP at 12 pixels", "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right", "and the header grows to hold it" and "In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit" and "The title keeps 12 pixels" above, are overtaken.** They are not edited and not removed.
+
+Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
+
+Now: the window hands each panel the square's left and right edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header, and ends 2 pixels left of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+```python
+    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
+    return {
+        "title": (left, max(left, timing_left - gap)),
+        "timing": (timing_left, timing_right),
+        "selector": (selector_left, min(width_px, anchors["right_x"])),
+    }
+```
+
+Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, or at 9 pixels where the pair needs 9 to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). A pair still too wide at 9 pixels wraps onto a second line inside the selector. The Timing row keeps 10 pixels.
+
+```python
+def selector_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+Now: the header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the 35-pixel flip button. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
+
+```python
+return QSize(
+    sum(one.width() for one in hints)
+    + gaps
+    + margins.left()
+    + margins.right(),
+    max((one.height() for one in hints), default=0)
+    + margins.top()
+    + margins.bottom(),
+)
+```
+
+Now: once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive (`src/gui/web/indicator_panel.js, in HeaderRow`).
+
+```javascript
+var local = localAnchors(spot);
+var spans = local ? headerSpans(head, spot, local) : null;
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)

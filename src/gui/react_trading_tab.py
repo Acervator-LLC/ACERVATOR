@@ -761,6 +761,10 @@ if _HAS_WEBENGINE:
                 self._owner.run_ask(message[len(ASK_PREFIX) :])
             elif message.startswith(EDGE_PREFIX):
                 self._owner.show_bot_pane_edge(message[len(EDGE_PREFIX) :])
+            elif message.startswith(indicator_panel_surface.FIT_PREFIX):
+                self._owner.fit_selector(
+                    message[len(indicator_panel_surface.FIT_PREFIX) :]
+                )
 
     class TradingTabReact(QWidget):
         """The Live tab, drawn by ``trading_tab.js`` and its child modules.
@@ -792,6 +796,7 @@ if _HAS_WEBENGINE:
             self._tab_edges: list = []
             self._main_tab_height: Optional[float] = None
             self._main_bar: Any = None
+            self._header_anchors: dict = {}
             self._window_presses: dict = {}
             self._page_ready = False
             self._web: Any = None
@@ -878,6 +883,36 @@ if _HAS_WEBENGINE:
             return self._run(
                 edges_script(venue_surface.venue_layout(page))
                 + row_edges_script(page, height)
+            )
+
+        def show_header_anchors(self, anchors: dict) -> bool:
+            """Hold ``anchors``, the TA-IVP header's anchors in window pixels, and run ``_run_header_anchors``."""
+            self._header_anchors = dict(anchors or {})
+            return self._run_header_anchors()
+
+        def _run_header_anchors(self) -> bool:
+            """Hand the page's voting panel ``page_anchors`` of the held anchors."""
+            if self._web is None or not self._header_anchors:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            held = indicator_panel_surface.page_anchors(
+                self._header_anchors, left, self._web.zoomFactor()
+            )
+            return self._run(
+                indicator_panel_surface.panel_script(
+                    MODULE_GLOBALS["indicator_panel.js"], "setAnchors", held
+                )
+            )
+
+        def fit_selector(self, report: str) -> bool:
+            """Draw the page's Bot selector at ``fitted_text_px`` of one ``FIT_PREFIX`` report."""
+            size = indicator_panel_surface.fitted_text_px(report)
+            if size is None:
+                return False
+            return self._run(
+                indicator_panel_surface.panel_script(
+                    MODULE_GLOBALS["indicator_panel.js"], "setSelectorPx", size
+                )
             )
 
         def show_main_tab_height(self, height: Any) -> bool:
@@ -1229,6 +1264,7 @@ if _HAS_WEBENGINE:
                 return
             self._venue_published()
             self._run_tab_edges()
+            self._run_header_anchors()
             waited = dict(self._waiting)
             self._waiting = {}
             if waited:
