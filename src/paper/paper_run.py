@@ -1,4 +1,4 @@
-"""Paper Mode: ``PaperRunner`` ticks each ``running`` paper bot every ``TICK_INTERVAL_S`` on one worker thread, reading the adapter's ``ticker`` and ``candles`` and evaluating ``paper_tape_context`` with ``latch``.
+"""Paper Mode: ``PaperRunner`` checks each ``running`` paper bot at each ``TICK_INTERVAL_S`` block of the UTC grid on one worker thread, pricing it from one ``prices`` read per block, and its full check reads the adapter's ``ticker`` and ``candles`` and evaluates ``paper_tape_context`` with ``latch``.
 
 ``apply_scrum`` and ``apply_fold`` fill on ``run_market_rules`` through ``sized_order`` and a ``FakeBalance`` at the tick's ``best_bid`` and ``best_ask``, each ``PaperTrade`` carrying its ``rule_source``, and ``grow_target`` compounds a fold's surplus into the target.
 
@@ -90,6 +90,7 @@ from . import paper_log
 from .fake_balance import FakeBalance, PaperLedger, opening_ledger
 from .fleet_source import PaperBot
 from .paper_wire import PaperWireManager
+from ..exchange.fleet_clock import BLOCK_S
 from ..trading import vote_boost
 
 logger = logging.getLogger("acervator.paper.run")
@@ -106,16 +107,12 @@ STOPPED = "stopped"
 IDLE = "idle"
 RUN_STATES = (IDLE, STARTED, STOPPED)
 
-#: The seconds between two ticks of one bot, ``ScrummingBot.tick_interval``.
-TICK_INTERVAL_S = 5.0
+#: The seconds between two passes of the runner: one fleet-clock block, ``ScrummingBot.tick_interval``.
+TICK_INTERVAL_S = BLOCK_S
 
 #: The venue's taker fee at the default tier, the rate a record with no
 #: ``trading_fee_pct`` fills at; ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
 TAKER_FEE_PCT = DEFAULT_TRADING_FEE_PCT
-
-#: The ``scrum_target_mode`` values under which the worked tick comes ten
-#: times as often, as ``ScrummingBot.tick`` reads them.
-TRACK_MODES = ("track", "fire")
 
 #: The name of the worker thread one Start Paper Run starts.
 RUN_THREAD_NAME = "paper-run"
@@ -208,16 +205,6 @@ class PaperTick:
     zone_state: vote_boost.ZoneState = field(default_factory=vote_boost.ZoneState)
 
 
-def read_tick_skip(read_timeframe: str, scrum_target_mode: Optional[str]) -> int:
-    """``TICK_INTERVAL_S`` ticks between two worked ticks: one ``read_timeframe`` candle, a tenth in ``TRACK_MODES``, as ``ScrummingBot.tick`` reads."""
-    from ..trading.phantom_balance import TIMEFRAME_SECONDS
-
-    base = max(1, int(TIMEFRAME_SECONDS[read_timeframe] / max(TICK_INTERVAL_S, 0.1)))
-    if str(scrum_target_mode or "") in TRACK_MODES:
-        return max(1, base // 10)
-    return base
-
-
 def taker_fee_pct(bot: PaperBot) -> float:
     """``bot.trading_fee_pct`` when set, else ``TAKER_FEE_PCT``."""
     return float(bot.trading_fee_pct or TAKER_FEE_PCT)
@@ -269,6 +256,49 @@ def paper_zone_read(
         tolerance_pct=float(bot.bb_tolerance_pct),
         taper_minimum=int(bot.bb_landing_strip_candles),
         figures=vote_boost.boost_figures(bot),
+    )
+
+
+def price_in_zone(
+    bot: PaperBot,
+    balance: FakeBalance,
+    state: Optional[vote_boost.ZoneState],
+    price: float,
+) -> bool:
+    """True where ``price`` sits in the zone of the panel band ``state`` holds from ``bot``'s last full check, at
+    the Target Delta of ``balance`` priced at ``price``: ``band_zone_at``, the rule ``ScrummingBot`` reads each block.
+    """
+    from ..trading.indicators.bb_proximity import PanelBand, band_zone_at
+
+    if state is None or not state.upper > state.lower:
+        return False
+    band = PanelBand(upper=state.upper, lower=state.lower, close=state.price)
+    target_usd = float(getattr(balance, "target_usd", 0.0) or bot.target_usd or 0.0)
+    delta = target_delta_usd(balance.value_usd(price), target_usd)
+    return any(band_zone_at(band, price, delta, float(bot.bb_tolerance_pct)))
+
+
+def read_period_s(bot: PaperBot) -> float:
+    """Seconds of one candle of ``bot``'s Read Rate, the spacing of its full checks outside the zone."""
+    from ..trading.phantom_balance import TIMEFRAME_SECONDS
+
+    return float(TIMEFRAME_SECONDS.get(str(bot.scrum_read_timeframe or ""), 0))
+
+
+def full_check_cause(bot: PaperBot, first: bool, in_zone: bool, block_s: float) -> str:
+    """Why ``bot``'s full check runs in the block at ``block_s``: its first check, price in its zone, or a
+    boundary of its Read Rate."""
+    from ..exchange.fleet_clock import boundary_before, utc_clock
+
+    if first:
+        return "its first check since it started running"
+    if in_zone:
+        return f"price sits in its zone at the {utc_clock(block_s)} UTC block"
+    period_s = read_period_s(bot)
+    boundary = boundary_before(block_s, period_s) if period_s > 0.0 else block_s
+    return (
+        f"the {utc_clock(boundary)} UTC boundary of its "
+        f"{bot.scrum_read_timeframe} Read Rate"
     )
 
 
@@ -1029,11 +1059,12 @@ def stop(run: PaperRun) -> PaperRun:
 
 
 class PaperRunner:
-    """One worker thread ticking ``run``'s bots over ``exchange`` at Live's
-    cadence: ``states`` answers each record's state so only ``RUNNING_STATE``
-    bots tick, ``on_trade`` takes each ``PaperTrade``, ``on_tick`` each
-    ``PaperTick``, ``on_stats`` each ``BotStatsSnapshot``, ``on_figures`` the
-    ledger's figures after each worked pass, ``on_finished`` the run when the
+    """One worker thread checking ``run``'s bots over ``exchange`` on Live's
+    5-second blocks and Read Rates: ``states`` answers each record's state so only
+    ``RUNNING_STATE`` bots are checked, ``on_trade`` takes each ``PaperTrade``,
+    ``on_tick`` each ``PaperTick``, ``on_stats`` each ``BotStatsSnapshot``,
+    ``on_figures`` the ledger's figures after each pass that priced or worked a
+    bot, ``on_finished`` the run when the
     loop ends, ``say`` each line, and ``clock`` is the one seam time is read
     through.
 
@@ -1072,7 +1103,8 @@ class PaperRunner:
         self._tick_interval_s = float(tick_interval_s)
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
-        self._counters: dict[str, int] = {}
+        #: The block of each running bot's last full check, by ``bot_id``.
+        self._full_block: dict[str, float] = {}
         self._engine = VotingEngine()
 
     @property
@@ -1109,12 +1141,16 @@ class PaperRunner:
         self._stop.set()
 
     def _loop(self) -> None:
+        from ..exchange.fleet_clock import next_boundary
+
         try:
             while not self._stop.is_set():
                 self.advance()
                 if self._stop.is_set():
                     break
-                self._clock.wait(self._stop, self._tick_interval_s)
+                now = self._clock.now()
+                due = next_boundary(now, self._tick_interval_s)
+                self._clock.wait(self._stop, due - now)
         except Exception as exc:
             logger.exception("paper run failed: %s", exc)
             if self._say is not None:
@@ -1154,38 +1190,83 @@ class PaperRunner:
         return posted
 
     def advance(self) -> list[PaperTick]:
-        """One tick over every bot whose state reads ``RUNNING_STATE``: each
-        counts one tick and is worked through ``work`` at its ``read_tick_skip``,
-        the first tick after it starts running always worked, as
-        ``ScrummingBot.tick`` throttles; ``on_figures`` is handed the ledger's
-        figures when any bot was worked."""
+        """One block's check of every bot whose state reads ``RUNNING_STATE``,
+        as ``ScrummingBot.tick`` checks each block: ``work`` runs the full check
+        where ``block_runs_full`` reads a first check, a new boundary of the
+        bot's Read Rate, or the block's ``block_prices`` price in its zone, and
+        that price lands in ``last_price``; ``on_figures`` is handed the ledger's
+        figures after a pass that priced or worked a bot."""
+        from ..exchange.fleet_clock import block_runs_full, block_start
+
         states = dict(self._states() or {})
+        running = [
+            bot for bot in self._run.bots if states.get(bot.bot_id) == RUNNING_STATE
+        ]
+        held = {bot.bot_id for bot in running}
+        for bot_id in [one for one in self._full_block if one not in held]:
+            del self._full_block[bot_id]
+        block_s = block_start(self._clock.now())
+        due = {
+            bot.bot_id: block_runs_full(
+                bot.bot_id not in self._full_block,
+                False,
+                self._full_block.get(bot.bot_id, 0.0),
+                block_s,
+                read_period_s(bot),
+            )
+            for bot in running
+        }
+        prices = self.block_prices(
+            [bot for bot in running if not due[bot.bot_id]], block_s
+        )
         made: list[PaperTick] = []
-        for bot in self._run.bots:
-            if states.get(bot.bot_id) != RUNNING_STATE:
-                self._counters.pop(bot.bot_id, None)
-                continue
+        for bot in running:
             self._run.ticks_made += 1
-            skip = read_tick_skip(bot.scrum_read_timeframe, bot.scrum_target_mode)
-            counter = self._counters.get(bot.bot_id)
-            if counter is not None:
-                counter += 1
-                if counter < skip:
-                    self._counters[bot.bot_id] = counter
+            in_zone = False
+            if not due[bot.bot_id]:
+                price = float(prices.get(bot.symbol, 0.0))
+                if price > 0.0:
+                    self._run.last_price[bot.bot_id] = price
+                balance = self._run.balances.get(bot.bot_id)
+                state = self._run.zone_states.get(bot.bot_id)
+                in_zone = balance is not None and price_in_zone(
+                    bot, balance, state, price
+                )
+                if not in_zone:
                     continue
-            self._counters[bot.bot_id] = 0
-            made.append(self.work(bot))
+            first = bot.bot_id not in self._full_block
+            made.append(self.work(bot, full_check_cause(bot, first, in_zone, block_s)))
+            self._full_block[bot.bot_id] = block_s
             if self._stop.is_set():
                 break
-        if made and self._on_figures is not None:
+        if (made or prices) and self._on_figures is not None:
             self._on_figures(self._run.figures())
         return made
 
-    def work(self, bot: PaperBot) -> PaperTick:
-        """One worked tick of ``bot``: the adapter's ``ticker`` and
-        ``candles`` read on this thread, the balance opened at the read's
-        ``last`` on the first, ``tick`` over them, ``record`` on the run,
-        ``on_trade`` on a fill and ``on_tick`` after.
+    def block_prices(
+        self, bots: Sequence[PaperBot], block_s: float
+    ) -> dict[str, float]:
+        """One ``prices`` read of the markets of ``bots`` for the block at
+        ``block_s``, by symbol; empty without a venue call where ``bots`` is."""
+        from ..exchange.api_logger import asked_because
+        from ..exchange.fleet_clock import utc_clock
+
+        symbols = sorted({bot.symbol for bot in bots})
+        if not symbols:
+            return {}
+        feeds = (
+            f"the 5-second check of {len(symbols)} paper market(s): Current "
+            "Position Value, Target Delta and the place against the bands"
+        )
+        because = f"the paper run's block at {utc_clock(block_s)} UTC began"
+        with asked_because(feeds, because):
+            return self._exchange.prices(symbols)
+
+    def work(self, bot: PaperBot, because: str) -> PaperTick:
+        """One full check of ``bot``: the adapter's ``ticker`` and
+        ``candles`` read on this thread for the cause ``because`` names, the
+        balance opened at the read's ``last`` on the first, ``tick`` over them,
+        ``record`` on the run, ``on_trade`` on a fill and ``on_tick`` after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot
@@ -1195,8 +1276,12 @@ class PaperRunner:
         runs ``land_wire_credits`` once, so a share parked before this bot
         opened reaches the tranches it already holds.
         """
-        book = self._exchange.ticker(bot.symbol)
-        candles = candles_for(self._exchange, bot)
+        from ..exchange.api_logger import asked_because
+
+        feeds = f"the full check of {bot.symbol}: its gates and its fill price"
+        with asked_because(feeds, because):
+            book = self._exchange.ticker(bot.symbol)
+            candles = candles_for(self._exchange, bot)
         balance = self._run.balances.get(bot.bot_id)
         market = self._run.market_rules.get(bot.bot_id)
         opened = False
@@ -1286,7 +1371,6 @@ __all__ = [
     "STOPPED",
     "TAKER_FEE_PCT",
     "TICK_INTERVAL_S",
-    "TRACK_MODES",
     "WALL_CLOCK",
     "WINDOW_CANDLES",
     "PaperRun",
@@ -1309,7 +1393,6 @@ __all__ = [
     "start",
     "stop",
     "taker_fee_pct",
-    "read_tick_skip",
     "tick",
     "wall_clock_ms",
 ]

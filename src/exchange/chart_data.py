@@ -230,9 +230,14 @@ class ChartDataFetcher:
     async def _fetch_exchange(
         self, exchange, symbol: str, timeframe: str, limit: int
     ) -> tuple[list[OHLCVCandle], str]:
-        """Fetch from connected exchange via CCXT."""
+        """The candles of ``symbol`` from the ``MarketDataPool`` slot the bots read, which asks the venue once after
+        each candle closes, the forming candle closed at the pool's shared price."""
+        from .data_pool import get_data_pool
+
         tf = CCXT_TIMEFRAMES.get(timeframe, "1h")
-        raw = await exchange.get_ohlcv(symbol, timeframe=tf, limit=limit)
+        eid = str(getattr(exchange, "exchange_id", "") or "exchange")
+        pool = get_data_pool()
+        raw = await pool.get_or_fetch_ohlcv(exchange, eid, symbol, tf, limit=limit)
         if not raw:
             return [], ""
 
@@ -250,8 +255,13 @@ class ChartDataFetcher:
                         volume=float(row[5]),
                     )
                 )
-
-        eid = getattr(exchange, "exchange_id", "exchange")
+        held = pool.get_ticker(eid, symbol)
+        if candles and held is not None and held.is_fresh:
+            forming = candles[-1]
+            price = float(held.last)
+            forming.close = price
+            forming.high = max(forming.high, price)
+            forming.low = min(forming.low, price)
         return candles, f"{eid.capitalize()} OHLCV"
 
     async def _fetch_coingecko(

@@ -1396,9 +1396,9 @@ if _HAS_QT:
             same dict just rendered; nothing is computed or fetched
             here.
 
-            The dashboard re-feeds the same reading every 2 s until
-            the tick produces a new one, so an unchanged reading is
-            not rewritten.
+            The dashboard re-feeds the same reading at each refresh
+            until the tick produces a new one, so an unchanged reading
+            is not rewritten.
             """
             if not bot_id or not multi_tf_summary:
                 return

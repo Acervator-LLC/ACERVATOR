@@ -1,7 +1,8 @@
 """BTC/USD and ETH/USD rate feed with satoshi, wei and gwei equivalents.
 
-``CurrencyRateMonitor.refresh_from_connectors`` polls ``get_ticker`` on the
-first connector answering both pairs, and ``snapshot`` returns the cached
+``CurrencyRateMonitor.refresh_from_connectors`` reads both pairs through
+``MarketDataPool.get_or_fetch_ticker`` of the first connector answering both,
+each read naming ``RATES_FEEDS`` and why it is due, and ``snapshot`` returns the cached
 ``CurrencyRates``. Readers reach it through ``get_currency_monitor``:
 ``main_window`` (which feeds ``IndicatorVotingPanel.update_currency_rates``),
 ``table_cells``, ``table_cells_surface`` and the Live Settings tab.
@@ -27,6 +28,8 @@ logger = logging.getLogger("acervator.currency_rate_monitor")
 
 DEFAULT_REFRESH_SECONDS = 60.0
 NO_FEED_RATES_ERROR = "the public feed returned no BTC/USD + ETH/USD price"
+#: What a rate read feeds, the words its reason line carries.
+RATES_FEEDS = "the BTC/USD and ETH/USD rate strip and the satoshi and wei prices"
 SATOSHI_PER_BTC = 100_000_000
 WEI_PER_ETH = 10**18
 WEI_PER_GWEI = 10**9
@@ -163,13 +166,21 @@ class CurrencyRateMonitor:
 
         ``feed`` is a keyless public source such as ``LiveFeedSource``; a fresh snapshot, or ``_feed_asking``, keeps it.
         """
+        from .api_logger import asked_because
+
         if self._feed_asking or (not force and not self.is_stale()):
             return self._snapshot
         self._note_asked()
         self._feed_asking = True
+        because = (
+            "a screen asked for the rates at once"
+            if force
+            else f"the rate strip's {self.refresh_seconds:g}-second refresh came due"
+        )
         try:
-            btc = await asyncio.to_thread(feed.ticker, "BTC/USD")
-            eth = await asyncio.to_thread(feed.ticker, "ETH/USD")
+            with asked_because(RATES_FEEDS, because):
+                btc = await asyncio.to_thread(feed.ticker, "BTC/USD")
+                eth = await asyncio.to_thread(feed.ticker, "ETH/USD")
         finally:
             self._feed_asking = False
         if btc and eth and btc > 0 and eth > 0:
@@ -180,17 +191,28 @@ class CurrencyRateMonitor:
     async def refresh_from_connectors(
         self, connectors: dict, force: bool = False
     ) -> CurrencyRates:
-        """Poll the first connector able to answer BTC/USD + ETH/USD.
+        """Read BTC/USD + ETH/USD of the first connector able to answer both,
+        through ``MarketDataPool.get_or_fetch_ticker``, so a venue whose fleet
+        refresher prices them each block answers from that shared read.
 
         Silently skips a refresh if the previous snapshot is still
         fresh (unless ``force=True``). Returns the current snapshot.
         """
+        from .api_logger import asked_because
+        from .data_pool import get_data_pool
+
         if not connectors:
             self._snapshot.error = "no exchange connectors attached"
             return self._snapshot
         if not force and not self.is_stale():
             return self._snapshot
         self._note_asked()
+        pool = get_data_pool()
+        because = (
+            "a screen asked for the rates at once"
+            if force
+            else f"the rate strip's {self.refresh_seconds:g}-second refresh came due"
+        )
         errors: list = []
         btc = 0.0
         eth = 0.0
@@ -198,8 +220,13 @@ class CurrencyRateMonitor:
         for eid, connector in connectors.items():
             self._reads_on_way += 1
             try:
-                btc_ticker = await connector.get_ticker("BTC/USD")
-                eth_ticker = await connector.get_ticker("ETH/USD")
+                with asked_because(RATES_FEEDS, because):
+                    btc_ticker = await pool.get_or_fetch_ticker(
+                        connector, eid, "BTC/USD"
+                    )
+                    eth_ticker = await pool.get_or_fetch_ticker(
+                        connector, eid, "ETH/USD"
+                    )
             except Exception as _exc:  # noqa: BLE001 - per-connector probe
                 errors.append(f"{eid}: {_exc}")
                 continue

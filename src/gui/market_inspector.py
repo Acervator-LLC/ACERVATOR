@@ -305,6 +305,8 @@ ARBITRAGE_MODULE = "arbitrage"
 #: Scan Now runs the phases here; the window-drawing thread only draws.
 ATA_SCAN_THREAD_NAME = "ata-smp-scan"
 ATA_SCAN_THREAD_LOG = "ATA-SPM scan on thread %s: %s"
+#: What a scan thread's venue reads feed, the words their reason lines carry.
+SCAN_READS_FEED = "the ATA-SPM scan's market list, volumes and candles"
 #: Each confirmation read runs here, started by ``_tick_follow_ups`` for the
 #: ``FollowUpTimer`` rows due; the window-drawing thread takes the outcome.
 FOLLOW_UP_THREAD_NAME = "ata-smp-follow-up"
@@ -2023,9 +2025,13 @@ if _HAS_QT:
                 hits=0,
             )
             self._set_scan_busy(True)
+            from ..exchange.api_logger import caused_context
+
+            pressed = caused_context(SCAN_READS_FEED, "Scan Now was pressed")
             self._scan_thread = threading.Thread(
-                target=self._compute_scan,
+                target=pressed.run,
                 args=(
+                    self._compute_scan,
                     settings.message_format,
                     settings.max_supporting_indicators,
                     settings.hits_per_scan,
@@ -2087,9 +2093,16 @@ if _HAS_QT:
                 sectors=len(ata_spm.ASSET_CLASSES),
             )
             self._set_scan_busy(True)
+            from ..exchange.api_logger import caused_context
+
+            pressed = caused_context(SCAN_READS_FEED, "Scan All was pressed")
             self._scan_thread = threading.Thread(
-                target=self._compute_scan_all,
-                args=(settings.message_format, settings.max_supporting_indicators),
+                target=pressed.run,
+                args=(
+                    self._compute_scan_all,
+                    settings.message_format,
+                    settings.max_supporting_indicators,
+                ),
                 name=ATA_SCAN_THREAD_NAME,
                 daemon=True,
             )
@@ -3164,14 +3177,19 @@ if _HAS_QT:
 
             started_at = _time.monotonic()
             try:
+                from src.exchange.api_logger import asked_because
                 from src.exchange.market_inspector_fetcher import fetch_htf_universe
 
-                res = await fetch_htf_universe(
-                    connectors,
-                    active_symbols=self._active_symbols,
-                    progress_cb=self._on_progress,
-                    force_network=force,
-                )
+                with asked_because(
+                    "the Market Inspector's daily and weekly candles and volumes",
+                    "the Market Inspector's Refresh was pressed",
+                ):
+                    res = await fetch_htf_universe(
+                        connectors,
+                        active_symbols=self._active_symbols,
+                        progress_cb=self._on_progress,
+                        force_network=force,
+                    )
             except Exception as exc:  # noqa: BLE001 - fetcher surface
                 logger.exception("market inspector fetch failed: %s", exc)
                 self._last_meta = {

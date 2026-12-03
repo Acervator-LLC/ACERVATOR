@@ -6,6 +6,8 @@ line holding the action, reason, result and elapsed time, never the params.
 credential-labelled values in the free-text fields before they reach that entry.
 ``get_api_log`` returns the process-wide ``APIInteractionLog``, whose
 ``APIFailureStore`` keeps the ``PERSISTED_LEVELS`` entries across a restart.
+``asked_because`` names what a venue read feeds and why it is asked now, and
+``why_now`` writes that cause into the read's reason line.
 """
 
 from __future__ import annotations
@@ -14,11 +16,61 @@ import functools
 import logging
 import re
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import Context, ContextVar, copy_context
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Optional
 
 logger = logging.getLogger("acervator.api")
+
+
+@dataclass(frozen=True)
+class ReadCause:
+    """What one venue read feeds and the event that made it due now."""
+
+    feeds: str
+    because: str
+
+
+_READ_CAUSE: ContextVar[Optional[ReadCause]] = ContextVar("read_cause", default=None)
+
+UNNAMED_CAUSE = "no caller named what this read feeds or why it is asked now"
+"""The words ``why_now`` writes for a read asked outside every ``asked_because``."""
+
+
+@contextmanager
+def asked_because(feeds: str, because: str) -> Iterator[ReadCause]:
+    """Name ``feeds`` and ``because`` for each venue read inside the block; an inner block names its own."""
+    cause = ReadCause(feeds, because)
+    token = _READ_CAUSE.set(cause)
+    try:
+        yield cause
+    finally:
+        _READ_CAUSE.reset(token)
+
+
+def caused_context(feeds: str, cause: str) -> Context:
+    """A copy of this thread's context naming ``feeds`` and ``cause``, for a worker thread to run its reads in."""
+    with asked_because(feeds, cause):
+        return copy_context()
+
+
+def named_feeds(default: str) -> str:
+    """What the innermost ``asked_because`` says a read feeds, else ``default``."""
+    cause = _READ_CAUSE.get()
+    return default if cause is None else cause.feeds
+
+
+def why_now(what: str) -> str:
+    """The reason line of a read of ``what``: what the innermost ``asked_because`` says it feeds, and why now."""
+    cause = _READ_CAUSE.get()
+    if cause is None:
+        return f"{what}; {UNNAMED_CAUSE}"
+    return f"{what} for {cause.feeds}; asked now because {cause.because}"
+
 
 PERSISTED_LEVELS = frozenset({"error", "warning"})
 """The ``record`` levels ``APIFailureStore`` writes to disk."""

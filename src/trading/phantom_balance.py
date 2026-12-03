@@ -311,7 +311,11 @@ class PhantomBot:
         self.state = BotState.STOPPED
 
     async def _run_loop(self) -> None:
-        """Call ``_tick`` until ``_stop_event`` is set, logging any exception."""
+        """Call ``_tick`` at once and then at each UTC boundary of its candle, one minute apart at most, until
+        ``_stop_event`` is set, logging any exception."""
+        from ..exchange.fleet_clock import next_boundary
+
+        period_s = float(min(self.candle_seconds, 60))
         while not self._stop_event.is_set():
             try:
                 await self._tick()
@@ -324,8 +328,8 @@ class PhantomBot:
                     phantom=self.phantom_id,
                     error=str(exc),
                 )
-            # Wall clock: 60s for every phantom once candle_seconds exceeds 60.
-            await asyncio.sleep(min(self.candle_seconds, 60))
+            now = time.time()
+            await asyncio.sleep(next_boundary(now, period_s) - now)
 
     async def _tick(self) -> None:
         """Set ``last_summary`` from ``voting_engine`` and ``last_gates`` from

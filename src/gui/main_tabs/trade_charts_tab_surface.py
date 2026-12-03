@@ -1624,7 +1624,8 @@ class TradeChartsTabModel:
     async def fetch_chart_data(
         self, exchange_connectors: Optional[dict] = None
     ) -> None:
-        """Fetch the shown asset, at most once every throttle window.
+        """Fetch the shown asset: through its venue's connector on every ask, the shared pool asking the venue once
+        after each candle closes; with no connector, at most once every ``FETCH_THROTTLE_S``.
 
         Neither error path clears the candles, so the emitted record reads
         the count back off the chart with the source beside it. An answer
@@ -1643,11 +1644,6 @@ class TradeChartsTabModel:
             self.calls.append([FETCH_CALL_SKIPPED, bot_id])
             self._emit_freshness(now, exchange_connectors)
             return None
-        if now - record.get(LAST_FETCH_KEY, NEVER_FETCHED) < FETCH_THROTTLE_S:
-            self.calls.append([FETCH_THROTTLED, bot_id])
-            self._emit_freshness(now, exchange_connectors)
-            return None
-
         symbol = record[SYMBOL_KEY]
         if WILDCARD in symbol:
             self.calls.append([FETCH_WILDCARD_SKIPPED, bot_id, symbol])
@@ -1660,6 +1656,14 @@ class TradeChartsTabModel:
             exchange = exchange_connectors.get(
                 record.get(EXCHANGE_ID_KEY, DEFAULT_EXCHANGE_ID)
             )
+        keyless = exchange is None
+        if (
+            keyless
+            and now - record.get(LAST_FETCH_KEY, NEVER_FETCHED) < FETCH_THROTTLE_S
+        ):
+            self.calls.append([FETCH_THROTTLED, bot_id])
+            self._emit_freshness(now, exchange_connectors)
+            return None
 
         started = self._tick()
         elapsed: Optional[float] = None

@@ -3,16 +3,17 @@ bot asks of the venue, from the Coinbase Advanced Trade public market
 endpoints, and no write.
 
 ``PaperExchange`` answers ``READ_NAMES`` and nothing else: ``products`` narrowed
-by ``_product_trades``, ``ticker`` with ``best_bid`` and ``best_ask``,
+by ``_product_trades``, ``prices`` of the named markets from one product-list
+call, ``ticker`` with ``best_bid`` and ``best_ask``,
 ``candles`` at the nine ``GRANULARITY`` names with ``1w`` rolled from daily
 pages through ``weekly_rows`` over ``_rollup``, ``windows`` per higher
 timeframe, and ``quote_rate`` off the ``{QUOTE}/USD`` ticker. Each venue call
 waits ``PUBLIC_MIN_INTERVAL_S`` after the one before it, is recorded as one
-``APIInteractionLog`` entry with Live's fields, and on a 429 is recorded,
-waited out once and asked again. Answers are held in a ``TickerEntry`` or a
-``CacheEntry``, whose ``is_stale`` are Live's two cache windows, and
-``__getattribute__`` raises ``SendRefused`` for every public name outside
-``READ_NAMES``.
+``APIInteractionLog`` entry with Live's fields and the reason ``why_now``
+writes, and on a 429 is recorded, waited out once and asked again. Answers are
+held in a ``TickerEntry`` until its ``is_stale``, or a ``CacheEntry`` while its
+``can_serve`` holds, Live's two cache rules, and ``__getattribute__`` raises
+``SendRefused`` for every public name outside ``READ_NAMES``.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ from ..exchange.market_inspector_fetcher import (
 from ..trading.stone_tablets.registry import _rollup
 from .live_feed_source import (
     BAR_SECONDS,
+    FETCH_OHLCV_ACTION,
+    FETCH_TICKER_ACTION,
     GRANULARITY,
     MARKET_BASE_URL,
     MAX_CANDLES,
@@ -63,6 +66,7 @@ READ_NAMES = (
     "granularity",
     "timeframes",
     "products",
+    "prices",
     "ticker",
     "candles",
     "windows",
@@ -79,15 +83,22 @@ TICKER_LIMIT = 1
 TOO_MANY_REQUESTS = 429
 RETRY_AFTER_HEADER = "Retry-After"
 
-#: The action words Live's connector records for the same reads.
-FETCH_TICKER_ACTION = "FETCH_TICKER"
-FETCH_OHLCV_ACTION = "FETCH_OHLCV"
+#: The action words Live's connector records for the reads ``LiveFeedSource`` does not name.
+FETCH_TICKERS_ACTION = "FETCH_TICKERS"
 FETCH_MARKETS_ACTION = "FETCH_MARKETS"
 
+#: The product list's query name for the markets one ``prices`` call asks for.
+PRICES_PARAM = "product_ids"
+
 TICKER_REASON_FORMAT = "Get current price for {symbol}"
-CANDLES_REASON_FORMAT = "Get {count} candles ({timeframe}) for {symbol} - needed for TA indicator computation"
+PRICES_REASON_FORMAT = "Get the last price of {count} paper market(s)"
+CANDLES_REASON_FORMAT = "Get {count} candles ({timeframe}) for {symbol}"
+CANDLES_FEEDS_FORMAT = (
+    "the {timeframe} TA-IVP vote and bands of the paper bots on {symbol}"
+)
 PRODUCTS_REASON = "Paper Trader: which products the venue trades"
 TICKER_RESULT_FORMAT = "last={last} bid={bid} ask={ask}"
+PRICES_RESULT_FORMAT = "{answered} of {asked} market(s) priced"
 CANDLES_RESULT_FORMAT = "{count} candles received, latest close={close}"
 PRODUCTS_RESULT_FORMAT = "{trading} trading, {dead} not trading"
 NO_DATA_RESULT = "No data"
@@ -97,6 +108,10 @@ WAIT_RESULT_FORMAT = (
 )
 TICKER_DATA_USAGE = (
     "Held for the paper bots' price, bid and ask; the Paper Trader sends nothing"
+)
+PRICES_DATA_USAGE = (
+    "Each paper bot's 5-second price, Current Position Value and zone check; "
+    "the Paper Trader sends nothing"
 )
 CANDLES_DATA_USAGE = (
     "Held for the paper bots' voting window; the Paper Trader sends nothing"
@@ -252,9 +267,10 @@ class PaperExchange:
     def products(self) -> list[Product]:
         """The products the venue trades, one ``Product`` each by id, from one
         ``FETCH_MARKETS_ACTION`` call; an empty list on a refusal."""
-        call = self._call(
-            "", FETCH_MARKETS_ACTION, PRODUCTS_REASON, {}, PRODUCTS_DATA_USAGE
-        )
+        from ..exchange.api_logger import why_now
+
+        reason = why_now(PRODUCTS_REASON)
+        call = self._call("", FETCH_MARKETS_ACTION, reason, {}, PRODUCTS_DATA_USAGE)
         rows = call.body.get("products") if isinstance(call.body, dict) else None
         found = [
             one
@@ -262,14 +278,12 @@ class PaperExchange:
             if one is not None
         ]
         if call.status != 200:
-            self._record(
-                FETCH_MARKETS_ACTION, PRODUCTS_REASON, "", {}, call, API_LEVEL_ERROR
-            )
+            self._record(FETCH_MARKETS_ACTION, reason, "", {}, call, API_LEVEL_ERROR)
             return []
         trading = [one for one in found if one.trades]
         self._record(
             FETCH_MARKETS_ACTION,
-            PRODUCTS_REASON,
+            reason,
             "",
             {},
             call,
@@ -291,8 +305,10 @@ class PaperExchange:
             held = self._tickers.get(key)
         if held is not None and not held.is_stale:
             return self._ticker_view(symbol, held)
+        from ..exchange.api_logger import why_now
+
         path = f"{key}/ticker?limit={TICKER_LIMIT}"
-        reason = TICKER_REASON_FORMAT.format(symbol=symbol)
+        reason = why_now(TICKER_REASON_FORMAT.format(symbol=symbol))
         params = {"symbol": symbol, "limit": TICKER_LIMIT}
         call = self._call(path, FETCH_TICKER_ACTION, reason, params, TICKER_DATA_USAGE)
         if call.status != 200:
@@ -340,25 +356,78 @@ class PaperExchange:
         )
         return self._ticker_view(symbol, entry)
 
+    def prices(self, symbols: Sequence[str]) -> dict[str, float]:
+        """The last trade price of each of ``symbols`` the venue prices, by symbol, from one
+        ``FETCH_TICKERS_ACTION`` call on the product list naming them under ``PRICES_PARAM``; an empty answer on a
+        refusal."""
+        from ..exchange.api_logger import why_now
+
+        wanted = {product_id_for(one): str(one) for one in symbols}
+        if not wanted:
+            return {}
+        ids = sorted(wanted)
+        path = "?" + urllib.parse.urlencode({PRICES_PARAM: ids}, doseq=True)
+        reason = why_now(PRICES_REASON_FORMAT.format(count=len(ids)))
+        params = {PRICES_PARAM: ids}
+        call = self._call(path, FETCH_TICKERS_ACTION, reason, params, PRICES_DATA_USAGE)
+        if call.status != 200:
+            self._record(
+                FETCH_TICKERS_ACTION, reason, path, params, call, API_LEVEL_ERROR
+            )
+            return {}
+        rows = call.body.get("products") if isinstance(call.body, dict) else None
+        answered = [product_row(one) for one in rows or [] if isinstance(one, dict)]
+        found = {
+            wanted[one.product_id]: float(one.price)
+            for one in answered
+            if one is not None and one.product_id in wanted and one.price
+        }
+        self._record(
+            FETCH_TICKERS_ACTION,
+            reason,
+            path,
+            params,
+            call,
+            API_LEVEL_SUCCESS if found else API_LEVEL_WARNING,
+            (
+                PRICES_RESULT_FORMAT.format(answered=len(found), asked=len(ids))
+                if found
+                else NO_DATA_RESULT
+            ),
+            PRICES_DATA_USAGE,
+        )
+        return found
+
     def candles(
         self, symbol: str, timeframe: str = "5m", count: int = WINDOW_CANDLES
     ) -> list[list[float]]:
         """The newest ``count`` bars of ``symbol`` at ``timeframe`` as
         ``[ts_ms, open, high, low, close, volume]`` rows oldest first, from the
-        held ``CacheEntry`` within its bar window when it holds enough rows,
-        else ``_weekly`` for ``WEEKLY_TIMEFRAME`` or one ``_read_candles``."""
+        held ``CacheEntry`` while its ``can_serve`` holds, so the venue is asked
+        once after each candle closes, else ``_weekly`` for ``WEEKLY_TIMEFRAME``
+        or one ``_read_candles``, asked for the cause ``CacheEntry.why_asked`` names."""
+        from ..exchange.api_logger import asked_because
+
         key = product_id_for(symbol)
         bars = max(1, min(int(count), MAX_CANDLES))
         with self._cache_lock:
             held = self._candles.get((key, timeframe))
-        if held is not None and not held.is_stale and len(held.candles) >= bars:
+        if held is not None and held.can_serve(bars):
             return list(held.candles[-bars:])
-        if timeframe == WEEKLY_TIMEFRAME:
-            rows = self._weekly(symbol, key, bars)
-        else:
-            end_s = int(time.time())
-            start_s = end_s - bar_seconds(timeframe) * bars
-            rows = self._read_candles(symbol, key, timeframe, start_s, end_s, bars)
+        asked_at = time.time()
+        because = (
+            held.why_asked(bars, asked_at)
+            if held is not None
+            else "no candle of this market is held yet"
+        )
+        feeds = CANDLES_FEEDS_FORMAT.format(timeframe=timeframe, symbol=symbol)
+        with asked_because(feeds, because):
+            if timeframe == WEEKLY_TIMEFRAME:
+                rows = self._weekly(symbol, key, bars)
+            else:
+                end_s = int(asked_at)
+                start_s = end_s - bar_seconds(timeframe) * bars
+                rows = self._read_candles(symbol, key, timeframe, start_s, end_s, bars)
         with self._cache_lock:
             self._candles[(key, timeframe)] = CacheEntry(
                 exchange_id=VENUE,
@@ -366,6 +435,7 @@ class PaperExchange:
                 timeframe=timeframe,
                 candles=rows,
                 fetch_time=time.time(),
+                asked_at=asked_at,
             )
         return list(rows[-bars:])
 
@@ -435,13 +505,17 @@ class PaperExchange:
     ) -> list[list[float]]:
         """One ``FETCH_OHLCV_ACTION`` call for ``limit`` bars of ``timeframe``
         between ``start_s`` and ``end_s``, as sorted ``candle_row`` rows."""
+        from ..exchange.api_logger import why_now
+
         granularity = self.granularity(timeframe)
         path = (
             f"{key}/candles?start={start_s}&end={end_s}"
             f"&granularity={granularity}&limit={limit}"
         )
-        reason = CANDLES_REASON_FORMAT.format(
-            count=limit, timeframe=timeframe, symbol=symbol
+        reason = why_now(
+            CANDLES_REASON_FORMAT.format(
+                count=limit, timeframe=timeframe, symbol=symbol
+            )
         )
         params = {
             "symbol": symbol,
@@ -488,7 +562,11 @@ class PaperExchange:
     def _open(self, path: str) -> _Call:
         """One HTTP GET of ``path`` under ``_base_url`` as a ``_Call``, its
         ``status`` 0 when no answer arrived."""
-        url = f"{self._base_url}/{path}" if path else self._base_url
+        url = (
+            f"{self._base_url}/{path}"
+            if path and not path.startswith("?")
+            else f"{self._base_url}{path}"
+        )
         request = SafeRequest(url)
         for name, value in REQUEST_HEADERS:
             request.add_header(name, value)
@@ -592,15 +670,23 @@ def read_fleet(exchange: PaperExchange, symbols: Sequence[str]) -> dict:
     """One ``products`` read and one ``ticker`` read per symbol in ``symbols``
     through ``exchange``, answering the counts and the symbols the venue's
     trading products do not carry; ``untraded`` stays empty while
-    ``products_answered`` is False, an unanswered list naming no product."""
-    trading = {one.product_id for one in exchange.products()}
-    products_answered = bool(trading)
-    untraded = [
-        one
-        for one in symbols
-        if products_answered and exchange.product_id(one) not in trading
-    ]
-    answered = sum(1 for one in symbols if exchange.ticker(one) is not None)
+    ``products_answered`` is False, an unanswered list naming no product; each
+    read names the paper bots just added to the fleet as its cause."""
+    from ..exchange.api_logger import asked_because
+
+    feeds = (
+        f"the Paper tab's count of which of {len(symbols)} added market(s) "
+        "the venue trades and prices"
+    )
+    with asked_because(feeds, "paper bots were added to the fleet"):
+        trading = {one.product_id for one in exchange.products()}
+        products_answered = bool(trading)
+        untraded = [
+            one
+            for one in symbols
+            if products_answered and exchange.product_id(one) not in trading
+        ]
+        answered = sum(1 for one in symbols if exchange.ticker(one) is not None)
     return {
         "exchange": exchange.venue(),
         "products": len(trading),
@@ -617,6 +703,7 @@ __all__ = [
     "FETCH_MARKETS_ACTION",
     "FETCH_OHLCV_ACTION",
     "FETCH_TICKER_ACTION",
+    "FETCH_TICKERS_ACTION",
     "READ_NAMES",
     "WEEKLY_TIMEFRAME",
     "PaperExchange",

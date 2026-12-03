@@ -574,9 +574,10 @@ class ScrummingBot(
         self._quote_to_usd: float = 1.0
         self._quote_to_usd_warned: bool = False
 
-        self._tick_counter: int = 0
-        self._tick_skip: int = 1
-        self._tick_skip_search: int = 1
+        # The fleet-clock block this pass checks, 0.0 where no clock set one.
+        self._fleet_block_s: float = 0.0
+        # The block of the last full check.
+        self._full_block_s: float = 0.0
         self._cartridge_reached: bool = False
         # The side whose zone visit is open, as zone_visit answers; "" for none.
         self._zone_visit_side: str = ""
@@ -2066,7 +2067,10 @@ class ScrummingBot(
 
     @property
     def tick_interval(self) -> float:
-        return 5.0
+        """Seconds between two passes: one fleet-clock block."""
+        from ..exchange.fleet_clock import BLOCK_S
+
+        return BLOCK_S
 
     @property
     def coordinator(self) -> TimeframeCoordinator:
@@ -3047,7 +3051,6 @@ class ScrummingBot(
         """Manual Fire from the dashboard."""
         if aggressive:
             self._manual_fire_pending = True
-            self._tick_counter = max(self._tick_counter, self._tick_skip - 1)
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
@@ -3060,13 +3063,13 @@ class ScrummingBot(
                 ),
             )
         else:
-            self._tick_counter = max(self._tick_counter, self._tick_skip - 1)
+            self._full_block_s = 0.0
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
                     "MANUAL FIRE: operator requested immediate "
-                    "evaluation. Next tick will run full scrum/fold "
+                    "evaluation. The next 5-second block runs the full scrum/fold "
                     "gate checks. This does NOT bypass gate conditions."
                 ),
             )
@@ -3096,6 +3099,65 @@ class ScrummingBot(
             return ""
         return self._zone_visit_side
 
+    def _price_zone(self, ticker: Any) -> bool:
+        """True where ``ticker``'s price sits in the band zone of the bands in hand at its Target Delta; it sets the
+        ramp mode, so a switch up or down lands on the block where price crosses the zone's edge.
+        """
+        from .indicators.bb_proximity import band_zone_at, panel_band
+
+        summary = self._last_summary
+        band = panel_band(summary.signals) if summary is not None else None
+        price = float(getattr(ticker, "last", 0) or 0.0)
+        if band is None or not price > 0.0:
+            return False
+        value = priced_usd(
+            self._current_holdings, price, float(self._quote_to_usd or 1.0)
+        )
+        upper, lower = band_zone_at(
+            band,
+            price,
+            target_delta_usd(value, self._target_balance),
+            float(self.config.bb_tolerance_pct),
+        )
+        self._tick_target_ramp(upper, lower)
+        return upper or lower
+
+    async def _block_check_runs_full(self, symbol: str) -> bool:
+        """The 5-second check of this block on the shared price and the bands in hand; True where the block runs the
+        full check: a first or Manual Fire check, price in the zone, or a new boundary of the bot's Read Rate.
+        """
+        from ..exchange.fleet_clock import block_runs_full, block_start
+        from .container.config import bot_read_timeframe
+
+        block_s = self._fleet_block_s or block_start(time.time())
+        read_tf = bot_read_timeframe(self.config)
+        first = self._manual_fire_pending or not self._initialised
+        in_zone = False if first else self._price_zone(await self._get_ticker(symbol))
+        full = block_runs_full(
+            first,
+            in_zone,
+            self._full_block_s,
+            block_s,
+            float(TIMEFRAME_SECONDS[read_tf]),
+        )
+        try:
+            from src.core.signal_contract import emit as _block_signal
+
+            _block_signal(
+                "tick.08.002.event.worked" if full else "tick.08.001.event.throttled",
+                actual=True,
+                context={
+                    "bot_id": self.bot_id,
+                    "block_s": block_s,
+                    "read_timeframe": read_tf,
+                },
+            )
+        except Exception as _sup:
+            logger.debug("block signal of %s raised: %s", self.bot_id, _sup)
+        if full:
+            self._full_block_s = block_s
+        return full
+
     async def tick(self) -> None:
         symbol = self.config.symbol
         if self._cb_hard_tripped:
@@ -3112,56 +3174,8 @@ class ScrummingBot(
                 _crr_tick_exc,
             )
 
-        if not self._manual_fire_pending:
-            from .container.config import bot_read_timeframe
-
-            _read_tf = bot_read_timeframe(self.config)
-            _tick_sec = max(self.tick_interval, 0.1)
-            _base_skip = max(1, int(TIMEFRAME_SECONDS[_read_tf] / _tick_sec))
-            self._tick_skip_search = _base_skip
-            if (
-                self._scrum_target_mode in ("track", "fire") or self._cartridge_reached
-            ) and not self._cb_hard_tripped:
-                self._tick_skip = max(1, _base_skip // 10)
-            else:
-                self._tick_skip = _base_skip
-            self._tick_counter += 1
-            if self._tick_counter < self._tick_skip and self._initialised:
-                # Still polling; the init tick always runs.
-                try:
-                    from src.core.signal_contract import emit as _tk
-
-                    _tk(
-                        "tick.08.001.event.throttled",
-                        actual=True,
-                        context={
-                            "bot_id": self.bot_id,
-                            "counter": self._tick_counter,
-                            "skip": self._tick_skip,
-                            "read_timeframe": _read_tf,
-                        },
-                    )
-                except Exception as _sup:  # noqa: BLE001,S110
-                    logger.debug(
-                        "suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup
-                    )
-                return
-            self._tick_counter = 0
-            # The worked path, so a run with no records differs from no work.
-            try:
-                from src.core.signal_contract import emit as _tk2
-
-                _tk2(
-                    "tick.08.002.event.worked",
-                    actual=True,
-                    context={"bot_id": self.bot_id, "skip": self._tick_skip},
-                )
-            except Exception as _sup:  # noqa: BLE001,S110
-                logger.debug(
-                    "suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup
-                )
-        elif self._manual_fire_pending:
-            self._tick_counter = 0
+        if not await self._block_check_runs_full(symbol):
+            return
 
         try:
             await self.refresh_exchange_position_health()

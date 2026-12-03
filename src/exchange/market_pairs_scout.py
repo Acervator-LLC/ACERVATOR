@@ -432,8 +432,11 @@ class MarketPairsScout:
             return False
         return True
 
-    async def _read(self, exchange_id: str, connector: CCXTConnector) -> None:
-        """Make each of ``_calls`` in a free place, then set ``rest_until``."""
+    async def _read(
+        self, exchange_id: str, connector: CCXTConnector, because: str
+    ) -> None:
+        """Make each of ``_calls`` in a free place, each naming ``because`` as its cause, then set ``rest_until``."""
+        from .api_logger import asked_because
         from .ccxt_connector import SYNC_CALL_TIMEOUT_SEC
 
         book = self.books[exchange_id]
@@ -446,8 +449,14 @@ class MarketPairsScout:
                     break
                 shortest_rest = self._refresh_s
                 asked_at = time.monotonic()
+                feeds = (
+                    f"the prices of {len(names)} pair(s) the Target cells and Detail rows read"
+                    if names is not None
+                    else "every market's price the Target cells and Detail rows read"
+                )
                 try:
-                    rows = await connector.get_all_tickers(names)
+                    with asked_because(feeds, because):
+                        rows = await connector.get_all_tickers(names)
                 finally:
                     took += min(time.monotonic() - asked_at, SYNC_CALL_TIMEOUT_SEC)
                 if self._land(exchange_id, connector, names or [], rows):
@@ -488,13 +497,18 @@ class MarketPairsScout:
         A caller that gives up ends no ``reading``, and ``force`` reads one at rest.
         """
         started: list[asyncio.Task[None]] = []
+        because = (
+            "a screen asked for the pairs at once"
+            if force
+            else f"the pairs book's {self._refresh_s:g}-second rest ended while a screen reads it"
+        )
         for eid, connector in (connectors or {}).items():
             book = self.books.setdefault(eid, VenueBook())
             if book.reading is not None and not book.reading.done():
                 continue
             if not force and self._at_rest(eid, connector):
                 continue
-            book.reading = asyncio.create_task(self._read(eid, connector))
+            book.reading = asyncio.create_task(self._read(eid, connector, because))
             started.append(book.reading)
         if started:
             await asyncio.wait(started, timeout=REFRESH_WAIT_S)

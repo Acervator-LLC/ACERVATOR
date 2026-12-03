@@ -22,6 +22,7 @@ from ..core.tick_driver import PUMP_INTERVAL_MS
 from ..trading.ta_engine import MIN_CANDLES_FOR_TA
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
 from .base import Ticker, in_order_turn
+from .fleet_clock import BLOCK_S
 from .lazy_singleton import BACKOFF_FACTOR, DEFAULT_MAX_COOLOFF_S, ThrottledFault
 from .market_pairs_scout import row_quote_volume_24h
 
@@ -31,9 +32,10 @@ logger = logging.getLogger("acervator.data_pool")
 # next_reach_back_ms stops at one traded row in MIN_CANDLES_FOR_TA.
 REACH_BACK_PERIODS = MIN_CANDLES_FOR_TA * MIN_CANDLES_FOR_TA
 
-#: Lifetime of a ticker slot, seconds. `TickerEntry.is_stale` is the contract.
-TICKER_TTL_SECONDS = 5.0
-#: Lifetime of a balance slot, seconds. `BalanceEntry.is_stale` is the contract.
+#: Lifetime of a ticker slot, seconds: one fleet-clock block. `TickerEntry.is_stale` is the contract.
+TICKER_TTL_SECONDS = BLOCK_S
+#: Seconds the shared reads' interval in src/trading/bot_container.py and the stall span in
+#: src/exchange/fetch_stall.py read; a balance slot stands until an event of ours ends it.
 BALANCE_TTL_SECONDS = 10.0
 
 #: How long a fetch waits on a slot's lock before it asks whether the pool has
@@ -53,9 +55,6 @@ TURN_PER_HELD_SECOND = 1.5
 
 # Reads in one turn of an exchange: its prices, then its account.
 READS_PER_TURN = 2
-
-# Seconds a shared account read serves: half of BALANCE_TTL_SECONDS.
-ACCOUNT_READ_PERIOD_S = BALANCE_TTL_SECONDS / 2.0
 
 # Longest a caller waits for a shared read, for its turn to ask alone or for a place.
 SHARED_WAIT_SECONDS = LOCK_WAIT_BUDGET_SECONDS
@@ -256,8 +255,8 @@ class SharedReads:
     answer_s: dict[str, float] = field(
         default_factory=lambda: {PRICES_CALL: 0.0, ACCOUNT_CALL: 0.0}
     )
-    turns: int = 0
-    answered_turn: dict[str, int] = field(default_factory=dict)
+    account_ended: int = 0
+    account_block_s: float = -1.0
     lost_at: dict[str, float] = field(default_factory=dict)
     refused: set[str] = field(default_factory=set)
     places: LinePlaces = field(default_factory=LinePlaces)
@@ -284,11 +283,9 @@ class SharedReads:
             self.attendant = None
 
     def open_read(self) -> None:
-        """Count one read about to be asked, the first of which begins a turn and counts
-        in ``turns``."""
+        """Count one read about to be asked, the first of which begins a turn."""
         if self.turn_reads == 0:
             self.turn_began = time.monotonic()
-            self.turns += 1
         self.turn_reads += 1
 
     @contextmanager
@@ -301,13 +298,11 @@ class SharedReads:
             self.reading = ""
 
     def note_good(self, kind: str) -> None:
-        """Note an answer of ``kind`` in ``answered_turn``, which takes back one of
-        ``steps``."""
+        """Note an answer of ``kind``, which takes back one of ``steps``."""
         self.refused.discard(kind)
         self.lost_at.pop(kind, None)
         self.steps = max(0, self.steps - 1)
         self.answered_at = time.monotonic()
-        self.answered_turn[kind] = self.turns
 
     def note_failed(self, kind: str, exc: BaseException) -> bool:
         """True where ``exc`` lost or throttled a read of ``kind``, adding to ``steps``;
@@ -396,30 +391,14 @@ class SharedReads:
         soon = self.due_at - now <= sum(self.answer_s.values())
         return now < ends_at and (bool(self.reading) or soon)
 
-    def serves_s(self, kind: str) -> float:
-        """Seconds a read of ``kind`` serves: ``interval_s``, and ``ACCOUNT_READ_PERIOD_S``
-        at least for ``ACCOUNT_CALL``."""
-        if kind == ACCOUNT_CALL:
-            return max(self.interval_s, ACCOUNT_READ_PERIOD_S)
-        return self.interval_s
-
-    def account_due(self) -> bool:
-        """True where ``ACCOUNT_CALL`` has no answer in the last whole number of turns
-        of ``period_s`` that ``serves_s`` holds, one at least."""
-        answered = self.answered_turn.get(ACCOUNT_CALL)
-        if answered is None:
-            return True
-        period = self.period_s()
-        held = int(self.serves_s(ACCOUNT_CALL) // period) if period > 0.0 else 1
-        return self.turns - answered >= max(1, held)
-
     def replaces(self, kind: str, age_s: float) -> bool:
-        """True where ``age_s`` passes ``serves_s`` of ``kind`` and the newest answers
-        with ``min_rest_s``, so a caller waits for the next read."""
-        if self.attendant is None or self.left_alone(kind):
+        """True where a price ``age_s`` old passes ``interval_s`` and the newest answers with ``min_rest_s``, so a
+        caller waits for the next shared price read; an account slot stands until an event of ours ends it.
+        """
+        if kind != PRICES_CALL or self.attendant is None or self.left_alone(kind):
             return False
         answers_s = sum(self.answer_s.values())
-        return age_s > max(self.serves_s(kind), answers_s + self.min_rest_s)
+        return age_s > max(self.interval_s, answers_s + self.min_rest_s)
 
 
 @dataclass(frozen=True)
@@ -447,7 +426,6 @@ class CacheEntry:
     fetch_time: float = 0.0
     subscribers: int = 0
     fetch_count: int = 0
-    errors: int = 0
     venue_row_cap: Optional[int] = None
     reach_back_since: Optional[int] = None
     failure: str = ""
@@ -455,6 +433,23 @@ class CacheEntry:
     asked_at: float = 0.0
     bad_owed_ms: set[float] = field(default_factory=set)
     bad_settled_ms: set[float] = field(default_factory=set)
+    rows_kept: int = 0
+
+    def why_asked(self, requested: int, at_s: float) -> str:
+        """Why this slot asks the venue at ``at_s`` for ``requested`` rows: none held, a bad candle owed, a candle
+        closed, or more rows asked than held."""
+        from .fleet_clock import utc_clock
+
+        if not self.candles:
+            return "no candle of this market is held yet"
+        if self.bad_owed_ms:
+            return f"a bad candle at {utc_clock(min(self.bad_owed_ms) / 1000.0)} UTC is asked for once more"
+        if self.is_old(at_s):
+            opened = self.candle_open_s(at_s) - self.ttl_seconds
+            return f"the {self.timeframe} candle that opened at {utc_clock(opened)} UTC closed"
+        if len(self.candles) < requested:
+            return f"{requested} rows are asked where {len(self.candles)} are held"
+        return f"the slot is older than one {self.timeframe} candle"
 
     def refused_ask(self) -> str:
         """``failure`` while ``cool_off`` runs its window, so no ask goes out; else empty."""
@@ -587,7 +582,10 @@ class CacheEntry:
 class BalanceEntry:
     """Free, used and total for one exchange and currency.
 
-    ``is_stale`` turns True 10 seconds after ``fetch_time``. ``has_data`` is
+    ``is_stale`` holds until the first fetch lands and from ``invalidate_balance``
+    to the next answer: an answer stands until an order of ours ends it, and the
+    shared account read takes changes made on the venue's own site at the times
+    ``MarketDataPool.account_due_at`` names. ``has_data`` is
     False until the first fetch lands. ``end_count`` is the pool's
     ``_balance_end_count`` when ``invalidate_balance`` last ended this slot.
     ``answered`` turns True when a venue answer first writes the figures, and
@@ -611,7 +609,7 @@ class BalanceEntry:
 
     @property
     def is_stale(self) -> bool:
-        return self.age_seconds > BALANCE_TTL_SECONDS
+        return not self.has_data
 
     @property
     def has_data(self) -> bool:
@@ -722,8 +720,6 @@ class MarketDataPool:
     def __init__(self):
         self._candles: dict[str, CacheEntry] = {}
         self._tickers: dict[str, TickerEntry] = {}
-        self._lock = asyncio.Lock()
-        self._total_fetches = 0
         self._cache_hits = 0
         self._ticker_fetches = 0
         self._ticker_cache_hits = 0
@@ -1029,10 +1025,21 @@ class MarketDataPool:
     async def _ask_ticker(self, connector, entry: TickerEntry) -> Ticker:
         """``entry`` after one ``get_ticker``; a full queue answers where it ``has_data``,
         whose ``Ticker.read_at`` says how old it is."""
+        from .api_logger import asked_because, named_feeds
         from .ccxt_connector import CCXTQueueFullError
 
+        if in_order_turn():
+            because = "an order's step reads its own price at the send"
+        elif entry.left_out:
+            because = "the shared price read left this market out of its answer"
+        elif self.shared_reads(entry.exchange_id).attendant is None:
+            because = "no shared price read runs on this venue"
+        else:
+            because = "no shared price read on this venue answered in time"
+        feeds = named_feeds(f"the check of {entry.symbol}")
         try:
-            entry.take(await connector.get_ticker(entry.symbol))
+            with asked_because(feeds, because):
+                entry.take(await connector.get_ticker(entry.symbol))
         except CCXTQueueFullError:
             self._ticker_queue_full_skips += 1
             if not entry.has_data:
@@ -1062,6 +1069,9 @@ class MarketDataPool:
         and noted in its ``SharedReads``. Rows that carry no ``read_at`` of their own
         count from the ask.
         """
+        from .api_logger import asked_because
+        from .fleet_clock import block_start, utc_clock
+
         reader = getattr(connector, "get_all_tickers", None)
         if reader is None or not self._slots_held(self._tickers, exchange_id):
             return 0
@@ -1077,7 +1087,12 @@ class MarketDataPool:
                 if entry.exchange_id == exchange_id
             ]
             asked_at = ReadMoment.now()
-            return await reader(asked)
+            with asked_because(
+                f"the 5-second check of the {len(asked)} market(s) the fleet holds here: "
+                "Current Position Value, Target Delta and the place against the bands",
+                f"the fleet clock's block at {utc_clock(block_start(time.time()))} UTC began",
+            ):
+                return await reader(asked)
 
         with reads.on_its_way(PRICES_CALL):
             try:
@@ -1184,19 +1199,25 @@ class MarketDataPool:
                     f"before the next ask"
                 )
             from ..trading.stone_tablets.catch_up import note_closed_candles
+            from .api_logger import asked_because
             from .ccxt_connector import CCXTQueueFullError
 
-            requested = max(limit, 100)
+            requested = max(limit, 100, entry.rows_kept)
+            entry.rows_kept = requested
             await self._await_place(connector, exchange_id, SPARE_PLACES)
             asked_at = time.time()
+            because = entry.why_asked(requested, asked_at)
             window = entry.next_window(requested, asked_at)
             try:
-                candles = await connector.get_ohlcv(
-                    symbol,
-                    timeframe,
-                    limit=window.rows,
-                    since=window.since,
-                )
+                with asked_because(
+                    f"the {timeframe} TA-IVP vote, bands and chart of {symbol}", because
+                ):
+                    candles = await connector.get_ohlcv(
+                        symbol,
+                        timeframe,
+                        limit=window.rows,
+                        since=window.since,
+                    )
             except CCXTQueueFullError:
                 raise
             except Exception as exc:
@@ -1240,9 +1261,8 @@ class MarketDataPool:
         """Return a ``Balance`` for ``currency`` from its slot, the account read on its
         way or due, or one account read of its own.
 
-        ``BalanceEntry.is_stale`` sets the 10-second window, ``invalidate_balance``
-        ends it early, and a read during which ``invalidate_balance`` ends this slot
-        is taken again.
+        A slot's answer serves until ``invalidate_balance`` ends it, and a read during
+        which ``invalidate_balance`` ends this slot is taken again.
         """
         from .base import Balance
 
@@ -1253,11 +1273,7 @@ class MarketDataPool:
             return self._balance_slot(exchange_id, currency)
 
         def served() -> bool:
-            entry = slot()
-            if not entry.is_fresh:
-                return False
-            replaced = bulk and reads.replaces(ACCOUNT_CALL, entry.age_seconds)
-            return in_order_turn() or not replaced
+            return slot().is_fresh
 
         def awaits(ends_at: float) -> bool:
             entry = slot()
@@ -1288,6 +1304,23 @@ class MarketDataPool:
     async def _ask_balance(self, connector, entry: BalanceEntry):
         """The ``Balance`` of ``entry`` from one account read, or ``get_balance`` without
         one; a read ``invalidate_balance`` ended is taken again."""
+        from .api_logger import asked_because, named_feeds
+
+        currency = entry.currency
+        if in_order_turn():
+            because = "an order's step reads the account at the send"
+        elif entry.ended:
+            because = f"an order of ours ended the {currency} balance"
+        elif not entry.has_data:
+            because = f"the {currency} balance has no answer yet"
+        else:
+            because = "no shared account read on this venue answered in time"
+        feeds = named_feeds(f"the {currency} balance of a bot's check")
+        with asked_because(feeds, because):
+            return await self._ask_balance_again(connector, entry)
+
+    async def _ask_balance_again(self, connector, entry: BalanceEntry):
+        """``_ask_balance``'s reads, the slot taken again each time ``invalidate_balance`` ends it mid-read."""
         from .base import Balance
 
         exchange_id, currency = entry.exchange_id, entry.currency
@@ -1431,31 +1464,82 @@ class MarketDataPool:
                 )
         return held
 
-    async def refresh_all_balances(self, connector, exchange_id: str) -> int:
-        """Refill every ``_balances`` slot for ``exchange_id`` from one account read.
+    def _venue_ended(self, exchange_id: str) -> int:
+        """The highest ``BalanceEntry.end_count`` among the slots of ``exchange_id``, which moves each time an
+        order of ours ends one."""
+        return max(
+            (
+                slot.end_count
+                for slot in list(self._balances.values())
+                if slot.exchange_id == exchange_id
+            ),
+            default=0,
+        )
 
-        Returns the number of slots filled, and zero without a venue call when
-        this exchange holds no balance slot, the connector serves no account
-        read, ``SharedReads.account_due`` is False while ``_balance_unread`` is
-        False, or the read raised.
+    def fastest_refresh_s(self, exchange_id: str) -> float:
+        """Seconds of the fastest TA-IVP rate outside the zone among the candle slots bots on ``exchange_id``
+        registered, ``refresh_timeframe`` of each; 0.0 with none."""
+        from .timeframes import refresh_timeframe
+
+        periods = [
+            float(TF_SECONDS.get(refresh_timeframe(exchange_id, entry.timeframe), 0))
+            for entry in list(self._candles.values())
+            if entry.exchange_id == exchange_id and entry.subscribers > 0
+        ]
+        return min((period for period in periods if period > 0.0), default=0.0)
+
+    def account_due_at(self, exchange_id: str, block_s: float) -> str:
+        """Why the shared account read of ``exchange_id`` is due in the block at ``block_s``; "" while its answer
+        can change only on the venue's own site and the block opens no ``fastest_refresh_s`` interval.
         """
+        from .fleet_clock import opens_interval, utc_clock
+
+        reads = self.shared_reads(exchange_id)
+        if reads.account_block_s == block_s:
+            return ""
+        if self._balance_unread(exchange_id):
+            return "a balance this venue holds has no answer yet"
+        if self._venue_ended(exchange_id) > reads.account_ended:
+            return "an order of ours ended a balance since the last account read"
+        if opens_interval(block_s, self.fastest_refresh_s(exchange_id)):
+            return (
+                f"the {utc_clock(block_s)} UTC boundary of the fastest TA-IVP rate on "
+                f"this venue, which reads changes made on the venue's own site"
+            )
+        return ""
+
+    async def refresh_all_balances(self, connector, exchange_id: str) -> int:
+        """Refill every ``_balances`` slot for ``exchange_id`` from one account read, asked for the cause
+        ``account_due_at`` names.
+
+        Returns the number of slots filled, and zero without a venue call when this exchange holds no balance
+        slot, the connector serves no account read, ``account_due_at`` names no cause, or the read raised.
+        """
+        from .api_logger import asked_because
+        from .fleet_clock import block_start
+
         if not hasattr(connector, "get_account_balances"):
             return 0
         if not self._slots_held(self._balances, exchange_id):
             return 0
         reads = self.shared_reads(exchange_id)
-        if not reads.account_due() and not self._balance_unread(exchange_id):
+        block_s = block_start(time.time())
+        why = self.account_due_at(exchange_id, block_s)
+        if not why:
             return 0
         once = getattr(connector, "get_account_balances_once", None)
         reader = connector.get_account_balances if once is None else once
         begun = self._balance_end_count
+        ended = self._venue_ended(exchange_id)
 
         async def read() -> Any:
-            nonlocal begun
+            nonlocal begun, ended
             begun = self._balance_end_count
+            ended = self._venue_ended(exchange_id)
             return await reader()
 
-        with reads.on_its_way(ACCOUNT_CALL):
+        feeds = "the holdings check, the cash check at a buy and the spendable cash"
+        with reads.on_its_way(ACCOUNT_CALL), asked_because(feeds, why):
             token = await self._hold_account_turn(reads, exchange_id)
             if token is None:
                 return 0
@@ -1466,6 +1550,8 @@ class MarketDataPool:
                 if not isinstance(reported, dict):
                     reads.refused.add(ACCOUNT_CALL)
                     return 0
+                reads.account_block_s = block_s
+                reads.account_ended = ended
                 return self._fill_balance_entries(exchange_id, reported, begun)
             except Exception as exc:
                 logger.warning(
@@ -1523,8 +1609,8 @@ class MarketDataPool:
         return invalidated
 
     def seconds_until_next_pull(self) -> float:
-        """Return the smallest remaining TTL across the ticker, candle and
-        balance slots.
+        """Return the smallest remaining TTL across the ticker and candle slots; a
+        balance slot has none, since its next read follows an event of ours.
 
         Returns inf when no slot has been fetched; ``pull_rate_summary`` is the
         only caller in ``src``.
@@ -1541,12 +1627,6 @@ class MarketDataPool:
             if ce.fetch_time <= 0:
                 continue
             remaining = max(0.0, ce.ttl_seconds - (now - ce.fetch_time))
-            if remaining < best:
-                best = remaining
-        for be in self._balances.values():
-            if be.fetch_time <= 0:
-                continue
-            remaining = max(0.0, BALANCE_TTL_SECONDS - (now - be.fetch_time))
             if remaining < best:
                 best = remaining
         return best
@@ -1573,8 +1653,7 @@ class MarketDataPool:
         for be in self._balances.values():
             if be.fetch_time <= 0:
                 continue
-            age = now - be.fetch_time
-            ages.append((age, age > BALANCE_TTL_SECONDS))
+            ages.append((now - be.fetch_time, be.is_stale))
         if not ages:
             return {
                 "freshest_age_s": None,
@@ -1617,71 +1696,6 @@ class MarketDataPool:
             "balance_fetches": self._balance_fetches,
         }
 
-    async def refresh_all(self, connectors: dict) -> dict:
-        """Refresh every stale slot that still has subscribers, one connector
-        call per slot.
-
-        ``connectors`` maps an exchange_id to its connector. Returns counts
-        under ``fetched``, ``skipped`` and ``errors``.
-        """
-        async with self._lock:
-            fetched = 0
-            skipped = 0
-            errors = 0
-
-            for tkey, te in self._tickers.items():
-                if te.subscribers <= 0 or not te.is_stale:
-                    continue
-                connector = connectors.get(te.exchange_id)
-                if not connector:
-                    continue
-                try:
-                    te.take(await connector.get_ticker(te.symbol))
-                    fetched += 1
-                except Exception as exc:
-                    errors += 1
-                    logger.debug(
-                        "DataPool: ticker error %s/%s: %s",
-                        te.exchange_id,
-                        te.symbol,
-                        exc,
-                    )
-
-            for key, entry in self._candles.items():
-                if entry.subscribers <= 0:
-                    continue
-                if not entry.is_stale:
-                    skipped += 1
-                    continue
-                connector = connectors.get(entry.exchange_id)
-                if not connector:
-                    continue
-                try:
-                    rows_requested = 100
-                    candles = await connector.get_ohlcv(
-                        entry.symbol,
-                        entry.timeframe,
-                        limit=rows_requested,
-                        since=entry.next_reach_back_ms(rows_requested),
-                    )
-                    entry.merge_fetch(list(candles or []), rows_requested)
-                    entry.fetch_time = time.time()
-                    entry.fetch_count += 1
-                    fetched += 1
-                    self._total_fetches += 1
-                except Exception as exc:
-                    entry.errors += 1
-                    errors += 1
-                    logger.debug(
-                        "DataPool: OHLCV error %s/%s@%s: %s",
-                        entry.exchange_id,
-                        entry.symbol,
-                        entry.timeframe,
-                        exc,
-                    )
-
-            return {"fetched": fetched, "skipped": skipped, "errors": errors}
-
     def get_status(self) -> dict:
         unique = len(self._candles)
         total_subs = sum(e.subscribers for e in self._candles.values())
@@ -1693,7 +1707,9 @@ class MarketDataPool:
             "total_subscribers": total_subs,
             "api_calls_saved": saved,
             "savings_pct": round(saved / max(total_subs, 1) * 100, 1),
-            "total_fetches": self._total_fetches,
+            "total_fetches": self._ticker_fetches
+            + self._ohlcv_fetches
+            + self._balance_fetches,
             "cache_hits": self._cache_hits,
             "ticker_slots": len(self._tickers),
             "ticker_fetches": self._ticker_fetches,

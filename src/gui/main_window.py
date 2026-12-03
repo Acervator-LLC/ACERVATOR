@@ -83,8 +83,14 @@ from .table_cells import (
     _compose_table_target_denom_cell,
     _fresh_display_price,
 )
+from ..exchange.fleet_clock import BLOCK_WAIT_S
 
 logger = logging.getLogger("acervator.gui")
+
+#: Milliseconds between two runs of the dashboard timer, which redraws only while no
+#: ``FLEET_REFRESHED_TOPIC`` block landed within ``FLEET_REFRESH_LAPSE_S``.
+UNFED_REFRESH_MS = 2000
+FLEET_REFRESH_LAPSE_S = BLOCK_WAIT_S
 
 #: How long the fleet sequence waits for one bot to read running, how often it
 #: looks, and the gap it leaves before the next bot.
@@ -335,6 +341,9 @@ if _HAS_QT:
         #: One bridge press, crossed to the GUI thread for `_run_live_press`.
         livePressAsked = Signal(str, object)
 
+        #: One landed fleet block, crossed to the GUI thread for `_refresh_dashboard`.
+        fleetRefreshed = Signal()
+
         def __init__(self, bot_manager=None, settings_manager=None, parent=None):
             super().__init__(parent)
             self.setWindowTitle("Acervator v" + __version__ + "")
@@ -373,6 +382,9 @@ if _HAS_QT:
             self._bus.subscribe("wire.created", self._on_wire_created)
             self._bus.subscribe("ai.feedback", self._on_ai_feedback)
             self._bus.subscribe("trade.filled", self._on_trade_filled_sfx)
+            from ..exchange.fleet_clock import FLEET_REFRESHED_TOPIC
+
+            self._bus.subscribe(FLEET_REFRESHED_TOPIC, self._on_fleet_refreshed)
             from collections import deque as _deque
 
             self._error_log_buffer: _deque = _deque(maxlen=200)
@@ -1080,10 +1092,25 @@ if _HAS_QT:
                 )
 
         def _setup_refresh_timer(self) -> None:
+            """Redraw the dashboard on each ``fleetRefreshed`` block, and on the ``UNFED_REFRESH_MS`` timer while
+            no block landed within ``FLEET_REFRESH_LAPSE_S``."""
+            self._fleet_refreshed_s = 0.0
+            self.fleetRefreshed.connect(self._refresh_dashboard)
             self._timer = QTimer(self)
-            self._timer.timeout.connect(self._refresh_dashboard)
-            self._timer.start(2000)
+            self._timer.timeout.connect(self._refresh_unfed_dashboard)
+            self._timer.start(UNFED_REFRESH_MS)
             self._setup_trading_timer()
+
+        def _on_fleet_refreshed(self, event) -> None:
+            """Note the landed block and cross it to the GUI thread, where every field redraws from it at once."""
+            self._fleet_refreshed_s = time.monotonic()
+            self.fleetRefreshed.emit()
+
+        @Slot()
+        def _refresh_unfed_dashboard(self) -> None:
+            """``_refresh_dashboard`` while no fleet block landed within ``FLEET_REFRESH_LAPSE_S``."""
+            if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+                self._refresh_dashboard()
 
         def _setup_trading_timer(self) -> None:
             """Run ``_tick_trading_timer`` every ``TIMER_TICK_MS`` on a precise ``QTimer``."""
