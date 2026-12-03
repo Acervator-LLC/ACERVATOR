@@ -2310,8 +2310,7 @@ def _extract_reference_member(
 def _reference_files(git: str, sha: str) -> frozenset[str]:
     """Regular files `git ls-tree` lists under `_GEOMETRY_REFERENCE_PATHS` at `sha`."""
     listing = subprocess.run(
-        [git, "-C", str(REPO_ROOT), "ls-tree", "-r", "-z", sha]
-        + list(_GEOMETRY_REFERENCE_PATHS),
+        [git, "-C", str(REPO_ROOT), "ls-tree", "-rz", sha, *_GEOMETRY_REFERENCE_PATHS],
         capture_output=True,
         encoding="utf-8",
         timeout=60,
@@ -2325,7 +2324,7 @@ def _reference_files(git: str, sha: str) -> frozenset[str]:
 
 
 def _absent_files(root: Path, files: frozenset[str]) -> list[str]:
-    """The paths in `files` that are not a file under `root`, sorted."""
+    """Return the paths in `files` that are not a file under `root`, sorted."""
     return sorted(one for one in files if not (root / one).is_file())
 
 
@@ -2357,7 +2356,7 @@ def _replace_reference(fresh: Path, root: Path, required: frozenset[str]) -> Non
 
 
 def _geometry_reference_tree(commit: str, screen_files: frozenset[str]) -> Path:
-    """A temp-folder copy of `commit` holding `_reference_files` and `screen_files`."""
+    """Return a temp copy of `commit` holding `_reference_files` and `screen_files`."""
     git = _git_executable()
     sha = subprocess.run(
         [git, "-C", str(REPO_ROOT), "rev-parse", commit],
@@ -2375,10 +2374,11 @@ def _geometry_reference_tree(commit: str, screen_files: frozenset[str]) -> Path:
         _extract_reference(git, sha, fresh)
         missing = _absent_files(fresh, required)
         if missing:
-            raise RuntimeError(
+            message = (
                 f"reference {sha[:12]} is unreadable: {len(missing)} file(s) the rule "
                 f"reads are absent after a fresh extraction, first {missing[0]}"
             )
+            raise RuntimeError(message)
         _replace_reference(fresh, root, required)
     finally:
         shutil.rmtree(fresh, ignore_errors=True)
