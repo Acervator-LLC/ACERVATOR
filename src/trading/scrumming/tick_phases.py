@@ -215,6 +215,7 @@ class TickPhaseMixin:
     _phantoms_enabled: bool
     _phantoms_started: bool
     _quote_to_usd: float
+    _read_pool_candles: Callable[..., list]
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_units_after_fill: Callable[..., float]
     _refresh_quote_to_usd: Callable[..., Any]
