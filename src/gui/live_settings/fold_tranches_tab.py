@@ -193,12 +193,11 @@ class FoldTranchesTabMixin:
         if fold_parked_credit_stands(parked):
             body += [
                 "",
-                f"WARNING — this bot also holds "
+                f"WARNING — this bot also has "
                 f"{fold_parked_credit_text(parked)} in "
                 f"pending wire credits. Clearing opens the absorb "
                 f"window, and the next SCRUM will move that entire "
-                f"amount into a SINGLE tranche. If it exceeds the "
-                f"per-cycle cap, that tranche cannot be folded.",
+                f"amount into a SINGLE tranche.",
             ]
 
         box = QMessageBox(self)
@@ -231,7 +230,7 @@ class FoldTranchesTabMixin:
             "\n\n".join(
                 [
                     f"Cleared {report.get('count', 0)} fold tranche(s) "
-                    f"holding "
+                    f"of "
                     f"${float(report.get('usd', 0)):,.4f}.",
                     f"This bot now holds {_now_open} open fold " f"tranche(s).",
                     "\n".join(_settled),
@@ -243,13 +242,7 @@ class FoldTranchesTabMixin:
         )
 
     def _on_clear_wire_credits(self: BotLiveSettingsDialog) -> None:
-        """Discard this bot's parked Smart Wire credits, after confirming.
-
-        Releases an earmark rather than moving funds:
-        `_pending_wire_credits` has no order or transfer site in
-        src/, and all bots share one exchange wallet, so the
-        amount returns to spendable balance.
-        """
+        """Discard this bot's parked Smart Wire credits through ``clear_pending_wire_credits``, after confirming."""
         QMessageBox = self._message_boxes()
 
         bot = self._bot
@@ -280,10 +273,8 @@ class FoldTranchesTabMixin:
                     "",
                     f"    ledger entries   {entries}",
                     "",
-                    "This releases an EARMARK, it does not move money. No "
-                    "order is placed. All bots share one exchange wallet, so "
-                    "the cash simply returns to ordinary spendable balance "
-                    "instead of being reserved for a future fold tranche.",
+                    "This moves no money and places no order. The credit "
+                    "is no longer fed into a Fold Tranche.",
                     "",
                     "This cannot be undone.",
                 ]
@@ -319,8 +310,8 @@ class FoldTranchesTabMixin:
                     f"This bot now has {fold_parked_credit_text(_now_parked)} "
                     f"parked.",
                     "\n".join(_settled),
-                    "No funds moved. This released an EARMARK only, so "
-                    "the cash returns to ordinary spendable balance.",
+                    "No funds moved. The credit is no longer fed into a "
+                    "Fold Tranche.",
                 ]
             ),
         )
@@ -837,9 +828,7 @@ class FoldTranchesTabMixin:
         parked_lbl.setStyleSheet(
             "font-weight: bold; font-size: 13px; " f"color: {ds.FOLD_RATIO_AMBER};"
         )
-        install_health_row(
-            sf, "Parked USD (in fold queue):", parked_lbl, FOLD_PARKED_USD_TOOLTIP
-        )
+        install_health_row(sf, "Fold queue USD:", parked_lbl, FOLD_PARKED_USD_TOOLTIP)
         install_health_row(
             sf,
             fold_surface.WIRE_FIELD_ROW,
@@ -1413,9 +1402,9 @@ class FoldTranchesTabMixin:
             _row_no = idx + 1 if clicked_number is None else int(clicked_number)
             _moved = _row_no != idx + 1
 
-            # ScrummingBot.manual_fire_tranche sizes the buy from the usd field.
+            # ScrummingBot.manual_fire_tranche buys tranche_sale_usd, which reads usd.
             _reads = (
-                ("USD parked", "usd", tranche.get("usd", 0)),
+                ("USD", "usd", tranche.get("usd", 0)),
                 ("Sell ref", "ref", tranche.get("ref", 0)),
                 (
                     "Original cost",
@@ -1466,7 +1455,9 @@ class FoldTranchesTabMixin:
                     f"state before firing it.",
                 )
                 return
-            _usd = _clean["USD parked"]
+            from ...trading.scrumming.sizing import tranche_sale_usd
+
+            _buy = tranche_sale_usd(tranche)
             _ref = _clean["Sell ref"]
             _ibp = _clean["Original cost"]
             _moved_note = (
@@ -1481,7 +1472,7 @@ class FoldTranchesTabMixin:
             )
             _confirm_msg = (
                 f"Fire tranche #{_row_no}?\n\n"
-                f"  USD parked:    ${_usd:.4f}\n"
+                f"  Buy:           ${_buy:.4f}\n"
                 f"  Sell ref:      ${_ref:.8f}\n"
                 f"  Original cost: ${_ibp:.8f}\n\n"
                 f"{_moved_note}"

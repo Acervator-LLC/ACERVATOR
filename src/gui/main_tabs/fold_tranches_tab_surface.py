@@ -345,7 +345,7 @@ COLUMNS = (
     "#",
     "Age",
     "Units",
-    "USD parked",
+    "USD",
     "Sell ref $",
     *PROJECTION_COLUMNS,
     WIRE_COLUMN_HEADER,
@@ -380,7 +380,7 @@ COLUMN_TOOLTIPS = (
     "Position of this tranche in the fold queue.",
     "Time since the scrum created this tranche.",
     "Units this tranche buys back, against the units its scrum sold.",
-    "Cash parked for this tranche's buy-back.",
+    "This tranche's dollars: its sale's dollars plus the wire credits fed into it.",
     "Price per unit at which the scrum sold.",
     (
         "Tokens the Surplus buys at Re-zero $ after the buy fee, or the Cap room "
@@ -481,7 +481,7 @@ ARBITER_TOOLTIP_FORMAT = (
 
 OPEN_COUNT_ROW = "Open tranches:"
 SCRUM_SELLS_ROW = "Standing vs scrums that opened them:"
-PARKED_USD_ROW = "Parked USD (in fold queue):"
+PARKED_USD_ROW = "Fold queue USD:"
 WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
@@ -501,7 +501,7 @@ SCRUM_SELLS_TOOLTIP = (
     "Standing tranches against the sells that opened them. Standing above sells is "
     "expected only in a strong trend."
 )
-PARKED_USD_TOOLTIP = "Total cash parked by every open fold tranche."
+PARKED_USD_TOOLTIP = "Dollars of every open Fold Tranche, wire credits fed in included."
 WIRE_FIELD_TOOLTIP = (
     "Wire Credits parked for this bot, over the Wire Credits loaded into its "
     "open Fold Tranches."
@@ -751,13 +751,12 @@ CLEAR_FOLD_BODY_NOTE = (
 )
 CANNOT_BE_UNDONE = "This cannot be undone."
 CLEAR_FOLD_PARKED_WARNING_FORMAT = (
-    "WARNING — this bot also holds {parked} in "
+    "WARNING — this bot also has {parked} in "
     "pending wire credits. Clearing opens the absorb "
     "window, and the next SCRUM will move that entire "
-    "amount into a SINGLE tranche. If it exceeds the "
-    "per-cycle cap, that tranche cannot be folded."
+    "amount into a SINGLE tranche."
 )
-CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) holding ${usd:,.4f}."
+CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of ${usd:,.4f}."
 CLEAR_FOLD_NOW_OPEN_FORMAT = "This bot now holds {count} open fold tranche(s)."
 CLEAR_FOLD_NO_ORDER = (
     "No order was placed. Holdings, cost basis and "
@@ -770,17 +769,12 @@ CLEAR_WIRE_BODY_HEAD_FORMAT = (
 )
 CLEAR_WIRE_BODY_LEDGER_FORMAT = "    ledger entries   {entries}"
 CLEAR_WIRE_BODY_NOTE = (
-    "This releases an EARMARK, it does not move money. No "
-    "order is placed. All bots share one exchange wallet, so "
-    "the cash simply returns to ordinary spendable balance "
-    "instead of being reserved for a future fold tranche."
+    "This moves no money and places no order. The credit "
+    "is no longer fed into a Fold Tranche."
 )
 CLEAR_WIRE_RESULT_FORMAT = "Cleared ${usd:,.4f} of parked Smart Wire credit."
 CLEAR_WIRE_NOW_PARKED_FORMAT = "This bot now has {parked} parked."
-CLEAR_WIRE_NO_FUNDS = (
-    "No funds moved. This released an EARMARK only, so "
-    "the cash returns to ordinary spendable balance."
-)
+CLEAR_WIRE_NO_FUNDS = "No funds moved. The credit is no longer fed into a Fold Tranche."
 
 CLEAR_COUNTERS_BODY_HEAD_FORMAT = (
     "Set the four lifetime tranche counters for {symbol} to zero?"
@@ -874,7 +868,7 @@ FIRE_GONE_TEXT_FORMAT = (
     "the tab."
 )
 FIRE_READ_FIELDS = (
-    ("USD parked", USD_KEY),
+    ("USD", USD_KEY),
     ("Sell ref", REF_KEY),
     ("Original cost", INITIAL_BUY_PRICE_KEY),
 )
@@ -906,7 +900,7 @@ FIRE_MOVED_NOTE_FORMAT = (
 )
 FIRE_CONFIRM_TEXT_FORMAT = (
     "Fire tranche #{number}?\n\n"
-    "  USD parked:    ${usd:.4f}\n"
+    "  Buy:           ${usd:.4f}\n"
     "  Sell ref:      ${ref:.8f}\n"
     "  Original cost: ${cost:.8f}\n\n"
     "{moved}"
@@ -1940,7 +1934,7 @@ def echo_value(raw: Any) -> str:
 def fire_reads(tranche: dict) -> list:
     """The three money values the Fire confirmation must be able to read."""
     return [
-        ["USD parked", USD_KEY, tranche.get(USD_KEY, 0)],
+        ["USD", USD_KEY, tranche.get(USD_KEY, 0)],
         ["Sell ref", REF_KEY, tranche.get(REF_KEY, 0)],
         [
             "Original cost",
@@ -2916,6 +2910,8 @@ class FoldTranchesTabModel:
             self.calls.append([FIRE_REFUSED, row_number, len(unreadable)])
             return self.outcome
 
+        from ...trading.scrumming.sizing import tranche_sale_usd
+
         moved_note = (
             FIRE_MOVED_NOTE_FORMAT.format(shown=row_number, resolved=index + 1)
             if moved
@@ -2927,7 +2923,7 @@ class FoldTranchesTabModel:
                 FIRE_CONFIRM_TITLE,
                 fire_confirm_text(
                     row_number,
-                    clean["USD parked"],
+                    tranche_sale_usd(tranche),
                     clean["Sell ref"],
                     clean["Original cost"],
                     moved_note,

@@ -32,6 +32,7 @@ from ..simulator.back_test import (
     WINDOW_CANDLES,
     BotStatsSnapshot,
     grow_target,
+    paid_fold_plan,
     reset_growth_cycle,
     signal_detail,
     stats_snapshot,
@@ -50,16 +51,10 @@ from ..trading.scrumming.sizing import (
     HELD_OUTSIDE_SESSION,
     HELD_UNSETTLED_CASH,
     booked_price,
-    cycle_growth_cap_usd,
     delta_below_interval,
-    eligible_fold_tranches,
     estimated_fee_usd,
-    fold_cap_remaining_usd,
     fold_size_taper,
-    fold_spend_usd,
-    fold_surplus_usd,
     market_unit_rule,
-    plan_fold_consumption,
     bot_scrum_excess_usd,
     order_types_for,
     outside_session,
@@ -70,14 +65,14 @@ from ..trading.scrumming.sizing import (
     ratio_to_ceiling,
     sale_profit_usd,
     sale_proceeds_usd,
+    sale_settlement,
     scrumming_interval_usd,
     settle_fold_plan,
     sized_order,
     spend_less_unsettled_usd,
     target_delta_pct,
     target_delta_usd,
-    tranche_short_at_fill,
-    trim_fold_plan,
+    tranche_surplus_usd,
     unit_rule,
     unsettled_usd,
     untradeable_reason,
@@ -147,8 +142,9 @@ class PaperTrade:
     """One scrum sell or fold buy the tick produced against fake money:
     ``price`` is the ``bid`` on a scrum and the ``ask`` on a fold, ``last``
     the same read's last trade, ``delta_usd`` the Target Delta a scrum was
-    sized on, ``eligible_usd`` and ``taper`` what a fold's spend was sized
-    on, ``realized_usd`` a fold's ``fold_surplus_usd``, ``scrum_price`` the
+    sized on, ``eligible_usd`` the dollars of the Fold Tranches a fold paid and
+    ``taper`` its Position Ceiling taper, ``realized_usd`` a fold's
+    ``tranche_surplus_usd``, ``scrum_price`` the
     ``plan_source_price`` a fold re-entered against, and ``target_usd_after``
     the balance's target once ``grow_target`` has taken a fold's surplus."""
 
@@ -390,8 +386,6 @@ def paper_tape_context(
         mem253_at_ceiling=False,
         mem253_smart_ceiling_usd=0.0,
         mem253_current_pos=position_usd,
-        has_fold_tranches=balance.tranches > 0,
-        n_fold_tranches=balance.tranches,
         htf_bias_name=htf_bias_name,
         htf_blocks_scrum=htf_blocks_scrum,
         htf_blocks_fold=htf_blocks_fold,
@@ -530,6 +524,9 @@ def apply_scrum(
         proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     balance.units -= units
     balance.cash_usd += proceeds
+    settled = sale_settlement(proceeds, float(now_s))
+    if settled is not None:
+        balance.sale_settlements.append(settled)
     balance.last_trade_price = float(price)
     balance.last_trade_side = SCRUM_SIDE_WORD
     balance.main_lots.sort(
@@ -581,15 +578,6 @@ def apply_scrum(
     )
 
 
-# OVERTAKEN: "booked as ``fold_units`` at ``price`` under ``rule``".
-# ``sized_order`` books the buy: ``rules`` floors the units onto the venue's
-# recorded size step and refuses them under the venue's recorded minimum, and
-# ``rule`` sizes them only where ``rules`` holds no recorded size rule.
-# OVERTAKEN in apply_fold's docstring below: "spent as ``fold_spend_usd`` under
-# ``fold_taper`` with no wallet cap".
-# ``spend_less_unsettled_usd`` holds the spend to the cash ``unsettled_usd``
-# leaves settled at the tick's ``now_s``, and answers the spend unchanged where
-# the venue published no ``settlement_days``, so the wallet is still uncapped.
 def apply_fold(
     bot: PaperBot,
     balance: FakeBalance,
@@ -600,33 +588,19 @@ def apply_fold(
     rule: str,
     rules: Optional[MarketRules] = None,
     on_refusal: Optional[Callable[[str], None]] = None,
+    *,
+    delta: float,
+    below_interval: bool = False,
 ) -> Optional[PaperTrade]:
-    """Rebuy the tranches ``eligible_fold_tranches`` names at ``ticker_last``
-    under the bot's ``DistanceSettings``, planned under ``cycle_growth_cap_usd`` by
-    ``plan_fold_consumption``, spent as ``fold_spend_usd`` under
-    ``fold_taper`` with no wallet cap, booked as ``fold_units`` at ``price``,
-    the tick's ``best_ask``, under ``rule``, settled by ``settle_fold_plan``,
-    the cash charged the spend plus ``estimated_fee_usd``, the bought units
-    joining ``main_lots`` per consumed slice's share, and the surplus
-    ``fold_surplus_usd`` reads carried as ``realized_usd``: the Simulator's
-    ``apply_fold`` under ``FUNDED_BY_TARGETS`` over a ``FakeBalance``.
+    """Buy the Target Delta ``delta`` times ``fold_taper`` at ``price``, the tick's ``best_ask``, as ``TickPhaseMixin._tick_calibrating_fold`` buys, and pay each Fold Tranche ``paid_fold_plan`` names at ``ticker_last``.
 
-    ``grow_target`` then compounds that surplus into ``balance.target_usd``
-    under the cycle cap, as ``_apply_fold_target_growth`` compounds a live
-    bot's.
-
-    ``price`` is the figure the venue would book, which ``booked_price`` moves
-    onto ``MarketRules.price_increment``, so the rebuy's units and spend are
-    priced as Live's are. ``ticker_last`` is a reading rather than an order
-    price and is not moved.
+    ``unsettled_usd`` of ``balance.sale_settlements`` holds the spend to settled cash, and the cash pays the spend plus ``estimated_fee_usd``.
     """
     price = booked_price(rules, price)
+    if not delta < 0.0 or below_interval:
+        return None
     if outside_session(getattr(rules, "session", None), float(now_s)):
-        logger.info(
-            "%s: a fold is %s; nothing fills and the tranches stay queued",
-            bot.bot_id,
-            HELD_OUTSIDE_SESSION,
-        )
+        logger.info("%s: a fold is %s; nothing fills", bot.bot_id, HELD_OUTSIDE_SESSION)
         if on_refusal is not None:
             on_refusal(HELD_OUTSIDE_SESSION)
         return None
@@ -635,49 +609,19 @@ def apply_fold(
         rules, CLASS_CRYPTO, str(bot.exchange_id or ""), float(ticker_last), _excess
     ):
         held = untradeable_reason(rules, float(ticker_last), _excess)
-        logger.info(
-            "%s: a fold is read and not traded: %s; the tranches stay queued",
-            bot.bot_id,
-            held,
-        )
+        logger.info("%s: a fold is read and not traded: %s", bot.bot_id, held)
         if on_refusal is not None:
             on_refusal(held)
-        return None
-    fee_pct = taker_fee_pct(bot)
-    distance = DistanceSettings(
-        bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT
-    )
-    eligible = [
-        one
-        for one in eligible_fold_tranches(
-            balance.fold_tranches, float(ticker_last), distance
-        )
-        if not tranche_short_at_fill(one, distance, float(price))
-    ]
-    if not eligible:
-        return None
-    ordered = sorted(
-        eligible, key=lambda t: -float(t.get("initial_buy_price", t.get("ref", 0)))
-    )
-    cap = cycle_growth_cap_usd(
-        float(balance.target_usd),
-        balance.cycle_cap_consumed_usd,
-        bot.max_target_growth_pct,
-    )
-    plan, slices, _partial = plan_fold_consumption(
-        ordered, fold_cap_remaining_usd(cap, balance.cycle_cap_consumed_usd)
-    )
-    if not slices:
         return None
     taper = fold_taper(bot, balance)
     if taper <= 0.0:
         return None
-    eligible_usd = sum(one["usd"] for one in slices)
-    spend = fold_spend_usd(eligible_usd, taper)
+    fee_pct = taker_fee_pct(bot)
+    spend = abs(float(delta)) * taper
     # The tick's own ``now_s``, never a real clock read here. A sale the venue
     # has not settled has not returned its cash, so the fold may not spend it.
     unsettled = unsettled_usd(
-        balance.fold_tranches,
+        balance.sale_settlements,
         float(now_s),
         getattr(rules, "settlement_days", None),
     )
@@ -686,7 +630,7 @@ def apply_fold(
         if unsettled > 0.0:
             logger.info(
                 "%s: a fold finds $%.4f of $%.4f cash unsettled at %s day(s); "
-                "nothing fills and the tranches stay queued",
+                "nothing fills",
                 bot.bot_id,
                 unsettled,
                 balance.cash_usd,
@@ -720,24 +664,20 @@ def apply_fold(
         if on_refusal is not None:
             on_refusal(BELOW_POSITION_MINIMUM)
         return None
-    bought_usd = priced_usd(units, float(price))
-    if bought_usd < spend:
-        plan = trim_fold_plan(plan, spend - bought_usd)
-        spend = bought_usd
+    spend = min(spend, priced_usd(units, float(price)))
     fee = estimated_fee_usd(spend, fee_pct)
     balance.units += units
     balance.cash_usd -= spend + fee
     balance.last_trade_price = float(price)
     balance.last_trade_side = FOLD_SIDE_WORD
+    balance.main_lots.append({"units": units, "initial_buy_price": float(price)})
+    plan = paid_fold_plan(
+        balance.fold_tranches,
+        float(ticker_last),
+        DistanceSettings(bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT),
+    )
     scrum_price = plan_source_price(plan)
-    slice_units = sum(float(one.get("units", 0) or 0) for one in slices) + 1e-12
-    for one in slices:
-        balance.main_lots.append(
-            {
-                "units": units * (float(one.get("units", 0) or 0) / slice_units),
-                "initial_buy_price": float(one.get("initial_buy_price", 0) or 0),
-            }
-        )
+    eligible_usd = sum(take_usd for _one, take_usd, _units in plan)
     balance.fold_tranches, removed, _spent = settle_fold_plan(
         balance.fold_tranches, plan
     )
@@ -746,8 +686,11 @@ def apply_fold(
     balance.total_buys += 1
     balance.total_folded_usd += spend
     balance.trade_volume += spend
-    realized = fold_surplus_usd(units, slices, float(price), fee_pct)
-    grow_target(bot, balance, units, slices, float(price), int(candle_ts_ms), fee_pct)
+    realized = (
+        tranche_surplus_usd(eligible_usd, units, float(price), fee_pct) if plan else 0.0
+    )
+    if plan:
+        grow_target(bot, balance, realized, int(candle_ts_ms))
     return PaperTrade(
         bot_id=bot.bot_id,
         symbol=bot.symbol,
@@ -889,7 +832,17 @@ def tick(
         )
     elif armed["fold_armed"]:
         filled = apply_fold(
-            bot, balance, ask, last, now_s, stamp, rule, rules, refused.append
+            bot,
+            balance,
+            ask,
+            last,
+            now_s,
+            stamp,
+            rule,
+            rules,
+            refused.append,
+            delta=context.delta,
+            below_interval=context.below_interval,
         )
     if filled is not None:
         filled = replace(

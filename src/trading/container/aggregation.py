@@ -16,7 +16,6 @@ from ..market_cycles import cycle_figures, cycle_lengths
 from ..smart_wire import is_mature, mature_profit_usd
 from ..target_bands import fleet_ammo
 from ..vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
-from ..wallet_reservations import wallet_currency
 from .config import (
     CASH_CURRENCIES,
     DOLLAR_PEGGED_CURRENCIES,
@@ -148,58 +147,6 @@ def exchange_cash(pool: Any, totals: FleetTotals) -> dict[str, Optional[float]]:
     return cash
 
 
-def held_amount(figure: Any) -> Optional[float]:
-    """``figure`` as a finite float of zero or more, else None."""
-    try:
-        usd = float(figure)
-    except (TypeError, ValueError):
-        return None
-    return usd if math.isfinite(usd) and usd >= 0.0 else None
-
-
-def held_usd(rows: Any, credit: Any, rested: Any = 0.0) -> Optional[float]:
-    """The ``usd`` of fold tranche ``rows`` past ``rested``, plus ``credit``, each read
-    through ``held_amount``; None where one figure is no amount."""
-    queued = [held_amount(row.get("usd", 0.0)) for row in rows]
-    credit_usd = held_amount(credit)
-    rested_usd = held_amount(rested)
-    if credit_usd is None or rested_usd is None or None in queued:
-        return None
-    return max(0.0, sum(queued) - rested_usd) + credit_usd
-
-
-def saved_record_hold(
-    record: Any, exchange_id: str, currency: str
-) -> tuple[Optional[float], str]:
-    """``held_usd`` of a saved bot record's ``scrumming_state`` on ``exchange_id`` and
-    ``currency``, 0.0 for another pool's record. None and the reason where its figures,
-    or the pool of a record holding dollars, cannot be read."""
-    try:
-        config = record["config"]
-        pool: Optional[tuple] = (
-            config["exchange_id"],
-            wallet_currency(config.get("symbol", ""), config.get("base_currency", "")),
-        )
-    except Exception:
-        pool = None
-    if pool is not None and not pool[0]:
-        pool = None
-    if pool is not None and pool != (exchange_id, currency):
-        return 0.0, ""
-    try:
-        saved = record.get("scrumming_state") or {}
-        held = held_usd(
-            saved.get("fold_tranches", ()), saved.get("pending_wire_credits", 0.0)
-        )
-    except Exception as _read_exc:
-        return None, f"its saved record could not be read ({_read_exc})"
-    if held is None:
-        return None, "a held figure in its saved record is no amount"
-    if pool is None and held > 0.0:
-        return None, f"its saved record holds {held:.2f} and names no exchange"
-    return held, ""
-
-
 def accrued_growth_usd(
     target_balance: Any, anchor_target_balance: Any
 ) -> Optional[float]:
@@ -294,9 +241,6 @@ class FleetAggregationMixin:
     #: The marked totals the last pass logged. The dashboard asks every two
     #: seconds, and an unchanged list is not logged again.
     _last_unreadable_totals: Optional[list] = None
-
-    #: The unread bots ``sum_sibling_held_usd`` last logged, per asking bot.
-    _unread_holds_logged: Optional[dict] = None
 
     def _log_unreadable_totals(self, unreadable_totals: list) -> None:
         """Log the totals one pass could not sum whole, once per change.
@@ -588,137 +532,6 @@ class FleetAggregationMixin:
                 currency_norm,
             )
             return None
-        return total
-
-    def _one_sibling_hold(
-        self, other_bot: Any, bodies: Optional[dict] = None
-    ) -> Optional[float]:
-        """``held_usd`` of one other bot's ``_fold_tranches`` and
-        ``_pending_wire_credits``, past its ``resting_tranche_usd``, plus its
-        ``unbooked_sale_usd`` of the order ``bodies`` its resting sales answered."""
-        rows = getattr(other_bot, "_fold_tranches", ()) or ()
-        resting = getattr(other_bot, "resting_tranche_usd", None)
-        unbooked = getattr(other_bot, "unbooked_sale_usd", None)
-        held = held_usd(
-            rows,
-            getattr(other_bot, "_pending_wire_credits", 0.0),
-            resting() if callable(resting) else 0.0,
-        )
-        sold = held_amount(unbooked(bodies)) if bodies and callable(unbooked) else 0.0
-        if held is None or sold is None:
-            return None
-        return held + sold
-
-    @staticmethod
-    def _on_wallet(other_bot: Any, exchange_id: str, currency: str) -> bool:
-        """True where ``other_bot`` trades on ``exchange_id`` from the ``currency``
-        wallet that ``wallet_currency`` names."""
-        other_cfg = other_bot.config
-        return other_cfg.exchange_id == exchange_id and currency == wallet_currency(
-            other_cfg.symbol, getattr(other_cfg, "base_currency", "")
-        )
-
-    async def read_sibling_held_usd(
-        self,
-        bot_id: str,
-        exchange_id: str,
-        currency: str,
-    ) -> Optional[float]:
-        """``sum_sibling_held_usd`` after each other bot on the wallet answers its
-        ``read_buy_back_sales`` from the venue, so a piece sold since that bot's last
-        booking counts."""
-        currency_norm = (currency or "").upper()
-        sales: dict = {}
-        for other_id, other_bot in list(self._bots.items()):
-            reader = getattr(other_bot, "read_buy_back_sales", None)
-            if other_id == bot_id or not callable(reader):
-                continue
-            try:
-                on_wallet = self._on_wallet(other_bot, exchange_id, currency_norm)
-            except Exception as _cfg_exc:
-                logger.debug("Bot %s wallet unreadable: %s", other_id, _cfg_exc)
-                continue
-            if not on_wallet:
-                continue
-            try:
-                sales[other_id] = await reader()
-            except Exception as _read_exc:
-                logger.warning(
-                    "Bot %s resting sales could not be read: %s", other_id, _read_exc
-                )
-                sales[other_id] = None
-        return self.sum_sibling_held_usd(bot_id, exchange_id, currency, sales)
-
-    def sum_sibling_held_usd(
-        self,
-        bot_id: str,
-        exchange_id: str,
-        currency: str,
-        sales: Optional[dict] = None,
-    ) -> Optional[float]:
-        """Sum of what OTHER bots on ``exchange_id`` quoting ``currency`` hold in queued
-        fold tranches and parked wire credits, in that currency's units.
-
-        ``sum_sibling_base_currency_claims`` reads a bot's allocation, and this reads
-        the dollars its buy-backs wait on. Every run state counts, and a
-        ``_boot_state_records`` bot absent from ``_bots`` counts through
-        ``saved_record_hold``. ``sales`` maps a bot to the order bodies of its resting
-        buy-back sales, None where they could not be read. Returns ``None``, never a
-        partial sum, when one bot cannot be read, and a caller that gets ``None`` must
-        refuse to spend.
-        """
-        sales = sales or {}
-        currency_norm = (currency or "").upper()
-        total = 0.0
-        unread: list[str] = []
-        try:
-            unloaded = [
-                (record_id, record)
-                for record_id, record in self._boot_state_records.items()
-                if record_id != bot_id and record_id not in self._bots
-            ]
-        except Exception as _records_exc:
-            unloaded = []
-            unread.append(f"the saved records ({_records_exc})")
-        for record_id, record in unloaded:
-            saved, why = saved_record_hold(record, exchange_id, currency_norm)
-            if saved is None:
-                unread.append(f"{record_id}, not loaded ({why})")
-                continue
-            total += saved
-        for other_id, other_bot in self._bots.items():
-            if other_id == bot_id:
-                continue
-            try:
-                if not self._on_wallet(other_bot, exchange_id, currency_norm):
-                    continue
-                held = self._one_sibling_hold(other_bot, sales.get(other_id))
-            except Exception as _read_exc:
-                unread.append(f"{other_id} ({_read_exc})")
-                continue
-            if other_id in sales and sales[other_id] is None:
-                unread.append(f"{other_id} (its resting sales could not be read)")
-                continue
-            if held is None:
-                unread.append(f"{other_id} (a held figure is no amount)")
-                continue
-            total += held
-        logged = self._unread_holds_logged or {}
-        self._unread_holds_logged = logged
-        if unread:
-            named = "; ".join(unread)
-            if logged.get(bot_id) != named:
-                logged[bot_id] = named
-                logger.warning(
-                    "Could not read what %d of the other bots on %s hold of the %s "
-                    "wallet: %s. Returning no total, so nothing spends on a short one.",
-                    len(unread),
-                    exchange_id,
-                    currency_norm,
-                    named,
-                )
-            return None
-        logged.pop(bot_id, None)
         return total
 
     def _bot_position_usd(self, bot: Any, stats: Any, totals: FleetTotals) -> float:

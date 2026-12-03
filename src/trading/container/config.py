@@ -1332,8 +1332,7 @@ class BotStats:
     accumulated_fold: float = 0.0  # Tracks toward extended position
     # Fold tranches discarded by ScrummingBot.clear_fold_tranches, never folded.
     tranches_discarded_lifetime: int = 0
-    # USD of parked wire credit released by an operator clear; an earmark,
-    # not moved funds.
+    # USD of parked wire credit an operator clear discarded, lifetime total.
     wire_credits_discarded_lifetime: float = 0.0
     extended_positions_created: int = 0
     consecutive_errors: int = 0

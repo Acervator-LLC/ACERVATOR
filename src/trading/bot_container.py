@@ -267,6 +267,8 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
+        # Each sale's dollars and moment, which unsettled_usd reads.
+        self._sale_settlements: list[dict] = []
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual fire hook; the base implementation does nothing."""
@@ -457,6 +459,8 @@ class BotContainer:
             target_growth=growth,
             **fee,
         )
+        if side != FILL_BUY:
+            self._note_sale_settlement(fill.usd)
         try:
             self._write_fill_figures(fill)
         except Exception:
@@ -471,6 +475,17 @@ class BotContainer:
             self._held_fills.append(fill)
             return
         self._bus.emit(FILL_TOPIC, **fill.payload())
+
+    def _note_sale_settlement(self, usd: float) -> None:
+        """Add a sale of ``usd`` at this moment to ``_sale_settlements``, keeping only what ``kept_sale_settlements`` keeps."""
+        from .scrumming.sizing import kept_sale_settlements, sale_settlement
+
+        now = time.time()
+        settled = sale_settlement(usd, now)
+        if settled is not None:
+            self._sale_settlements = kept_sale_settlements(
+                [*self._sale_settlements, settled], now
+            )
 
     def _hold_fill_sends(self) -> Optional[list[SettledFill]]:
         """Start holding ``_announce_fill`` sends on ``_held_fills``, and return the holder ``_send_held_fills`` restores."""
@@ -2026,31 +2041,6 @@ class BotContainer:
         fold_taper = getattr(self, "fold_size_taper", 1.0)
         lot_book_total = getattr(self, "_lot_book_total", None)
 
-        # Queued tranches larger than one cycle's cycle_growth_cap_usd;
-        # each is PART-CONSUMED, not skipped, so the count is advisory.
-        _over_cap_summary = {
-            "tranches_over_cycle_cap": 0,
-            "tranches_over_cycle_cap_usd": 0.0,
-        }
-        try:
-            _budget = float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0)
-            if _budget > 0:
-                _over = [
-                    float(_t.get("usd", 0) or 0)
-                    for _t in (getattr(self, "_fold_tranches", []) or [])
-                    if isinstance(_t, dict) and float(_t.get("usd", 0) or 0) > _budget
-                ]
-                _over_cap_summary = {
-                    "tranches_over_cycle_cap": len(_over),
-                    "tranches_over_cycle_cap_usd": round(sum(_over), 8),
-                }
-        except Exception as _oc_exc:  # noqa: BLE001
-            logger.debug(
-                "over-cap tranche summary unavailable for %s: %s",
-                getattr(self, "bot_id", "?"),
-                _oc_exc,
-            )
-
         return {
             ZONE_COUNT_KEY: count_fields(getattr(self, "zone_count", None)),
             "bot_id": self.bot_id,
@@ -2093,7 +2083,6 @@ class BotContainer:
             "cycle_growth_budget_usd": round(
                 float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0), 8
             ),
-            **_over_cap_summary,
             "ta_timeframe": getattr(self.config, "ta_timeframe", "1h") or "1h",
             "current_holdings": float(getattr(self, "_current_holdings", 0.0)),
             # The last venue reading an audit recorded, net of the personal

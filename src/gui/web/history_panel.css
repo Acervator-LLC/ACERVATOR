@@ -115,7 +115,7 @@ table.history tbody tr:hover td {
   background: var(--grid);
 }
 
-/* Nineteen labelled lights: ten scrum, nine fold, label above the dot.
+/* Eighteen labelled lights: ten scrum, eight fold, label above the dot.
  * The dot's background is set per light from the contract's resolved
  * colour, so no rule here may set one. */
 .gate-lights {

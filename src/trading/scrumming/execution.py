@@ -60,14 +60,12 @@ from .sizing import (
     order_spent_credit,
     priced_usd,
     queued_by,
-    rebalance_held_usd,
     routed_share_pct,
     sale_proceeds_usd,
     scale_wire_credits,
     shadow_exit_decision,
     sized_order,
     spend_leaving_held_usd,
-    spend_less_unsettled_usd,
     standing_fold_decision,
     standing_shadow_exit,
     target_delta_usd,
@@ -75,8 +73,6 @@ from .sizing import (
     tranche_rebuy_price,
     tranche_restore_price,
     units_at_scrum,
-    units_for_contracts,
-    wallet_capped_spend_usd,
 )
 
 logger = logging.getLogger("acervator.scrumming")
@@ -84,7 +80,7 @@ logger = logging.getLogger("acervator.scrumming")
 # A fraction of the price a refusal was taken at, not a percent.
 REFUSAL_HOLD_MOVE_FRACTION: float = 0.001
 
-#: The ``_execute_buy`` paths spending the dollars their own tranche holds.
+#: The ``_execute_buy`` paths whose ``cost`` is a Fold Tranche's own sale dollars, in the quote currency.
 OWN_TRANCHE_PATHS = ("fold_rebuy", "manual_tranche_fire")
 
 #: The ``_execute_buy`` paths and ``_book_manual_purchase`` labels whose filled units open a Stack ladder.
@@ -97,10 +93,6 @@ LADDER_OPENING_BUYS = (
     "MANUAL_FOLD",
     "FOLD",
 )
-
-#: The sale bookers that queue fold tranches, named by a resting record's ``booker``
-#: or its context's ``path_booker``.
-BUY_BACK_SALE_BOOKERS = ("_book_scrum_fill", "_book_dist_fill", "_book_manual_sale")
 
 #: The buy paths held to the venue's coin count, which refuse an omitted coin and
 #: answer ``_unbooked_coin_refusal``.
@@ -134,16 +126,6 @@ EXIT_SPREAD_READ_FORMAT = (
     "venue book spread {spread_pct:.4f}% against the {asset} class tolerance of "
     "{tolerance_pct:.2f}%"
 )
-
-
-def queues_buy_back(record: dict) -> bool:
-    """True for a resting sell ``record`` whose ``booker`` or ``path_booker`` is in
-    ``BUY_BACK_SALE_BOOKERS``."""
-    context = record.get("context") or {}
-    return record.get("side") == "sell" and (
-        record.get("booker") in BUY_BACK_SALE_BOOKERS
-        or context.get("path_booker") in BUY_BACK_SALE_BOOKERS
-    )
 
 
 @dataclass(frozen=True)
@@ -1052,122 +1034,69 @@ class ExecutionEngineMixin:
             "paid_events": paid_events,
         }
 
-    async def _held_for_other_bots(self) -> Optional[float]:
-        """What ``read_sibling_held_usd`` of the attached ``_bot_manager`` answers for
-        this wallet, 0.0 with no fleet to ask and None where it cannot read a bot."""
-        reader = getattr(
-            getattr(self, "_bot_manager", None), "read_sibling_held_usd", None
-        )
-        if not callable(reader):
-            return 0.0
-        held = await reader(
-            self.bot_id, self.config.exchange_id, self._wallet_currency()
-        )
-        return None if held is None else float(held)
+    async def _free_cash(self) -> Any:
+        """``FreeCash`` of this bot's wallet: the venue's free balance, ``get_wallet_reservations`` in flight, and ``unsettled_usd`` of ``_sale_settlements``; None where no balance reads."""
+        from .sizing import FreeCash, unsettled_usd
 
-    def resting_tranche_usd(self) -> float:
-        """The unfilled dollars of this bot's ``_resting_orders`` buys that pay its
-        ``_fold_tranches``, which the venue already moved out of the free balance."""
-        total = 0.0
-        for record in self._resting_orders:
-            context = record.get("context") or {}
-            if record.get("side") == "buy" and (
-                record.get("booker") == "_book_manual_purchase"
-                or context.get("path") in OWN_TRANCHE_PATHS
-            ):
-                rules = self._market_rules_cache.get(record.get("symbol"))
-                asked = float(record.get("asked", 0.0) or 0.0)
-                unfilled = asked - float(record.get("booked", 0.0) or 0.0)
-                total += float(record.get("price", 0.0) or 0.0) * units_for_contracts(
-                    unfilled, getattr(rules, "contract_size", None)
-                )
-        return total
-
-    async def read_buy_back_sales(self) -> Optional[dict]:
-        """The venue's order body for each ``_resting_orders`` sale ``queues_buy_back``
-        names, by order id, or None where one read answered nothing."""
-        bodies: dict = {}
-        for record, body in await self._read_resting_orders(
-            [r for r in self._resting_orders if queues_buy_back(r)]
-        ):
-            if body is None:
-                return None
-            bodies[record["order_id"]] = body
-        return bodies
-
-    def unbooked_sale_usd(self, bodies: dict) -> float:
-        """The dollars of each piece ``bodies`` reports sold past its record's
-        ``booked`` count, at the price ``resting_piece`` gives that piece."""
-        from ..bot_container import resting_piece
-
-        total = 0.0
-        for record in self._resting_orders:
-            body = bodies.get(record.get("order_id"))
-            if body is None or not queues_buy_back(record):
-                continue
-            _, units, fill_price, _ = resting_piece(record, body)
-            rules = self._market_rules_cache.get(record.get("symbol"))
-            total += fill_price * units_for_contracts(
-                units, getattr(rules, "contract_size", None)
-            )
-        return total
-
-    async def _spends_held_dollars(self, cost: float, price: float) -> bool:
-        """True where ``cost`` does not fit the free balance less other bots' in-flight
-        orders, ``_held_for_other_bots`` and this bot's wire credits, and its whole queue
-        while another bot holds dollars, after a refusal line ``_refusal_is_new`` admits.
-        """
-        held = await self._held_for_other_bots()
-        own_usd = float(getattr(self, "_pending_wire_credits", 0.0) or 0.0)
-        own_usd += math.fsum(
-            float(t.get("usd", 0.0) or 0.0) if held != 0.0 else held_wire_usd(t)
-            for t in self._fold_tranches
-        )
-        _quote = self._wallet_currency()
-        _wallet = wallet_key(self.config.exchange_id, _quote)
-        _reservations = get_wallet_reservations()
-        if held == 0.0 and own_usd <= 0.0 and _reservations.reserved(_wallet) <= 0.0:
-            return False
-        free_usd: Optional[float] = None
-        if held is not None:
+        quote = self._wallet_currency()
+        free: Optional[float] = None
+        try:
+            free = float(getattr(await self._get_balance(quote), "free", 0) or 0)
+        except Exception as balance_exc:
             try:
-                _bal = await self._get_balance(_quote)
-                free_usd = float(getattr(_bal, "free", 0) or 0)
-            except Exception as _bal_exc:
+                found = (await self.exchange.get_balances()).get(quote)
+                if found is not None:
+                    free = float(getattr(found, "free", 0) or 0)
+            except Exception as balances_exc:
                 logger.warning(
-                    "Bot %s could not read its %s balance against what other bots "
-                    "hold: %s",
+                    "Bot %s could not read its %s balance: %s; %s",
                     self.bot_id,
-                    _quote,
-                    _bal_exc,
+                    quote,
+                    balance_exc,
+                    balances_exc,
                 )
-        _qrate = float(self._quote_to_usd or 1.0)
-        if free_usd is not None:
-            try:
-                _fee_pct = self.opposing_distance_settings().fee_pct
-            except DistanceSettingUnreadable:
-                _fee_pct = 0.0
-            _left_usd = (
-                _reservations.available(_wallet, free_usd * _qrate)
-                - (float(held) + own_usd) * _qrate
-            )
-            if spend_leaving_held_usd(cost, _left_usd, _fee_pct) >= cost:
-                return False
-        if self._refusal_is_new("buy_held_for_others", price):
+        if free is None:
+            return None
+        rate = float(self._quote_to_usd or 1.0)
+        try:
+            rules = await self._get_market_rules(self.config.symbol)
+            settlement = getattr(rules, "settlement_days", None)
+        except Exception:
+            settlement = None
+        unsettled = unsettled_usd(
+            getattr(self, "_sale_settlements", ()), time.time(), settlement
+        )
+        return FreeCash(
+            free_usd=free * rate,
+            in_flight_usd=get_wallet_reservations().reserved(
+                wallet_key(self.config.exchange_id, quote)
+            ),
+            unsettled_usd=unsettled * rate,
+        )
+
+    async def _buy_exceeds_free_cash(
+        self, cost_usd: float, price: float, watch: OrderWatch
+    ) -> bool:
+        """True where ``cost_usd`` and its fee do not fit ``_free_cash``, after the line ``free_cash_shortfall`` words, kept on ``watch``."""
+        from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
+
+        cash = await self._free_cash()
+        fee_pct = self._fee_pct_read() or 0.0
+        reason = (
+            FREE_CASH_UNREAD
+            if cash is None
+            else free_cash_shortfall(cost_usd, fee_pct, cash)
+        )
+        if not reason:
+            return False
+        watch.cash = watch.refusal = reason
+        if watch.press or self._refusal_is_new("buy_free_cash", price):
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=(
-                    f"BUY REFUSED (held dollars): ${cost:.4f} does not fit "
-                    f"the {_quote} free balance "
-                    f"({'unread' if free_usd is None else f'${free_usd * _qrate:.4f}'}) "
-                    f"less other bots' in-flight orders, what their queued buy-backs "
-                    f"and wire credits hold "
-                    f"({'unread' if held is None else f'${float(held) * _qrate:.4f}'}) "
-                    f"and the ${own_usd * _qrate:.4f} this bot's own queue and "
-                    f"credits wait on."
-                ),
+                message=f"BUY REFUSED (free cash): {reason}.",
             )
+            self._emit_trade_notification("FOLD", "REFUSED", reason)
         return True
 
     def _fee_pct_read(self) -> Optional[float]:
@@ -1427,14 +1356,8 @@ class ExecutionEngineMixin:
         _venue_units: Optional[float] = None
 
         # A refused press carries the words the Fire button itself shows.
-        _refusal_prefix = (
-            "MANUAL FIRE WILL NOT ACT"
-            if caller_intent == "manual_button"
-            else "AUTONOMOUS FIRE REFUSED"
-        )
-        _refusal_subject = (
-            "manual fire" if caller_intent == "manual_button" else "autonomous fire"
-        )
+        _refusal_prefix = "MANUAL FIRE WILL NOT ACT"
+        _refusal_subject = "manual fire"
 
         try:
             _xbal = await self._get_balance(self.config.target_asset)
@@ -1505,33 +1428,6 @@ class ExecutionEngineMixin:
                     self.config.target_asset,
                 )
             return REBALANCE_REFUSED
-        if caller_intent != "manual_button":
-            if delta_usd < 0:
-                _growth = float(target_growth_pct(self.config) or 0.0)
-                _ceiling = float(self._target_balance) * (1.0 + _growth / 100.0)
-                _prospective = _xvalue + abs(delta_usd)
-                if _prospective > _ceiling + dust:
-                    if not self._refusal_is_new("manual_ceiling", price):
-                        return REBALANCE_REFUSED
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"AUTONOMOUS FIRE REFUSED (ceiling): buying "
-                            f"${abs(delta_usd):.2f} would take the position "
-                            f"to ${_prospective:.2f}, above the "
-                            f"${_ceiling:.2f} cap (target "
-                            f"${self._target_balance:.2f} x 1+{_growth:.1f}%)."
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s autonomous buy refused: prospective %.2f "
-                        "> ceiling %.2f",
-                        self.bot_id,
-                        _prospective,
-                        _ceiling,
-                    )
-                    return REBALANCE_REFUSED
 
         if abs(delta_usd) <= dust:
             if _announce_every_refusal or self._refusal_is_new("manual_dust", price):
@@ -1655,116 +1551,6 @@ class ExecutionEngineMixin:
                 )
                 return REBALANCE_REFUSED
 
-            _floor: Optional[DistanceSettings] = None
-            _unpaid: list[dict] = []
-            if caller_intent != "manual_button" and self._fold_tranches:
-                _best_rebuy = 0.0
-                _distance_ok = False
-
-                _unreadable_refs = 0
-                _thresholds: list[float] = []
-                try:
-                    _floor = self.opposing_distance_settings()
-
-                    for _t in self._fold_tranches:
-                        _t_thresh = tranche_rebuy_price(_t, _floor)
-                        if not math.isfinite(_t_thresh):
-                            _unreadable_refs += 1
-                            continue
-                        _thresholds.append(_t_thresh)
-                        if price > _t_thresh:
-                            _unpaid.append(_t)
-                    if _thresholds:
-                        _best_rebuy = max(_thresholds)
-                        _distance_ok = price <= _best_rebuy
-                except (TypeError, ValueError, OverflowError) as _otd_exc:
-                    if not self._refusal_is_new("manual_distance_unreadable", price):
-                        return REBALANCE_REFUSED
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"AUTONOMOUS FIRE REFUSED (opposing distance "
-                            f"unreadable): {_otd_exc}. Gates are bypassed on "
-                            f"this path, so a rebuy distance that cannot be "
-                            f"computed is not traded. Intended BUY of "
-                            f"${abs(delta_usd):.2f} withheld."
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s autonomous fold refused: opposing distance "
-                        "unreadable: %s",
-                        self.bot_id,
-                        _otd_exc,
-                    )
-                    return REBALANCE_REFUSED
-                _unread_tail = ""
-                if _unreadable_refs:
-                    _unread_tail = (
-                        f" {_unreadable_refs} of the "
-                        f"{len(self._fold_tranches)} queued tranche(s) hold "
-                        f"a ref that is not a finite number; those set no "
-                        f"threshold at all, so this answer is the one for "
-                        f"the {len(_thresholds)} readable tranche(s)."
-                    )
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"FOLD REF UNREADABLE: {_unreadable_refs} of "
-                            f"{len(self._fold_tranches)} queued tranche(s) hold a "
-                            f"ref that is not a finite number (nan or inf), so "
-                            f"they set no rebuy threshold and the gate answered "
-                            f"on the {len(_thresholds)} readable one(s). The "
-                            f"ladder is NOT altered here; this gate only "
-                            f"withholds or allows the fire. Repair the row in "
-                            f"bot state to bring those tranches back into the "
-                            f"distance test."
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s fold ref unreadable on %d of %d tranche(s); "
-                        "gated on the %d readable one(s)",
-                        self.bot_id,
-                        _unreadable_refs,
-                        len(self._fold_tranches),
-                        len(_thresholds),
-                    )
-                if not _distance_ok:
-                    if not self._refusal_is_new("manual_opposing_distance", price):
-                        return REBALANCE_REFUSED
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"AUTONOMOUS FIRE REFUSED (opposing distance): at "
-                            f"${price:.8f} not one of the "
-                            f"{len(self._fold_tranches)} queued tranche(s) is "
-                            f"eligible. The highest rebuy any of them allows "
-                            f"is ${_best_rebuy:.8f} (its sale price less the "
-                            f"distance, or lower where its own dollars need it to "
-                            f"restore its units), so price must fall "
-                            f"${price - _best_rebuy:.8f} further. Gates are "
-                            f"bypassed on this path, so it will not rebuy "
-                            f"above what it sold at. Intended BUY of "
-                            f"${abs(delta_usd):.2f} withheld.{_unread_tail}"
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s autonomous fold refused: price %.8f above "
-                        "best rebuy %.8f across %d tranche(s), %d unreadable",
-                        self.bot_id,
-                        price,
-                        _best_rebuy,
-                        len(self._fold_tranches),
-                        _unreadable_refs,
-                    )
-                    return REBALANCE_REFUSED
-            elif caller_intent != "manual_button":
-                try:
-                    _floor = self.opposing_distance_settings()
-                except DistanceSettingUnreadable:
-                    _floor = None
             _fee: Optional[float] = None
             try:
                 _fee = self.opposing_distance_settings().fee_pct
@@ -1830,119 +1616,33 @@ class ExecutionEngineMixin:
                 )
             buy_usd_target = -delta_usd + _growth_preview
             quote_currency = self._wallet_currency()
-            quote_free = 0.0
-            _bal_err = None
-            try:
-                bal = await self._get_balance(quote_currency)
-                quote_free = float(getattr(bal, "free", 0) or 0)
-            except Exception as exc:
-                _bal_err = exc
-                try:
-                    balances = await self.exchange.get_balances()
-                    b = balances.get(quote_currency)
-                    if b is not None:
-                        quote_free = float(getattr(b, "free", 0) or 0)
-                except Exception as exc2:
-                    _bal_err = exc2
-            _others_hold = await self._held_for_other_bots()
-            if _others_hold is None:
-                if _announce_every_refusal or self._refusal_is_new(
-                    "manual_held_unread", price
-                ):
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"MANUAL FIRE FOLD: what other bots' queued buy-backs and "
-                            f"wire credits hold of {quote_currency} could not be read, "
-                            f"so nothing is spent. Cannot rebalance."
-                        ),
-                    )
-                return REBALANCE_UNFUNDED
             _wallet_key = wallet_key(self.config.exchange_id, quote_currency)
             _reservations = get_wallet_reservations()
-            _wallet_free = quote_free * _qrate
-            usd_balance = _reservations.available(_wallet_key, _wallet_free)
-            _held_by_others = _reservations.reserved(_wallet_key)
-            # A sale the venue has not settled has not returned its cash, so its
-            # dollars are held back before the buy is sized against the wallet.
-            _fold_rules = None
-            try:
-                _fold_rules = await self._get_market_rules(self.config.symbol)
-                _settlement = getattr(_fold_rules, "settlement_days", None)
-            except Exception:
-                _settlement = None
-            # The spend leaves unpaid tranches' dollars, wire credits and the
-            # pool in the wallet.
-            _paying = [
-                t for t in self._fold_tranches if not any(t is u for u in _unpaid)
-            ]
-            _unsettled, _held_back = rebalance_held_usd(
-                _paying,
-                _unpaid,
-                time.time(),
-                _settlement,
-                getattr(self, "_pending_wire_credits", 0.0),
+            _cash = await self._free_cash()
+            buy_usd = (
+                0.0
+                if _cash is None
+                else spend_leaving_held_usd(
+                    buy_usd_target, _cash.spendable_usd, _fee or 0.0
+                )
             )
-            buy_usd = spend_less_unsettled_usd(
-                wallet_capped_spend_usd(buy_usd_target, usd_balance),
-                usd_balance,
-                (_unsettled + _held_back) * _qrate,
-            )
-            _left_usd = usd_balance - (_unsettled + _held_back + _others_hold) * _qrate
-            if _others_hold > 0.0:
-                buy_usd = spend_leaving_held_usd(buy_usd, _left_usd, _fee or 0.0)
             denom = price * _qrate
             buy_amount = (
                 fold_units(buy_usd, denom, FRACTIONAL_UNITS) if denom > 0 else 0.0
             )
-            _under_minimum = not _announce_every_refusal and self._under_venue_minimum(
-                buy_amount, price, _fold_rules
-            )
-            if buy_usd <= 0 or _under_minimum:
-                if _announce_every_refusal or self._refusal_is_new(
-                    "manual_wallet_short", price
-                ):
-                    err_tail = f" (fetch error: {_bal_err})" if _bal_err else ""
-                    unsettled_tail = (
-                        f", of which ${_unsettled * _qrate:.4f} is cash the venue has "
-                        f"not settled at {_settlement} day(s)"
-                        if _unsettled > 1e-9
-                        else ""
-                    ) + (
-                        f", of which ${_held_back * _qrate:.4f} is held for tranches "
-                        f"above their own floor and for wire credits"
-                        if _held_back > 1e-9
-                        else ""
-                    )
-                    unsettled_tail += (
-                        f", of which ${_others_hold * _qrate:.4f} is held by other "
-                        f"bots' queued buy-backs and wire credits"
-                        if _others_hold > 1e-9
-                        else ""
-                    )
-                    held_tail = (
-                        f", of which ${_held_by_others:.4f} is reserved by "
-                        f"other bots' in-flight orders"
-                        if _held_by_others > 1e-9
-                        else ""
-                    ) + unsettled_tail
-                    minimum_tail = (
-                        f"; ${buy_usd:.4f} sits under the venue's minimum"
-                        if buy_usd > 0
-                        else ""
-                    )
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"MANUAL FIRE FOLD: delta=-${buy_usd_target:.4f} "
-                            f"but {quote_currency} free={quote_free:.4f} "
-                            f"(~${_wallet_free:.4f} USD{held_tail}; "
-                            f"spendable ${max(0.0, _left_usd):.4f}{minimum_tail})"
-                            f"{err_tail}. Cannot rebalance."
-                        ),
-                    )
+            if buy_usd <= 0:
+                from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
+
+                _why = (
+                    FREE_CASH_UNREAD
+                    if _cash is None
+                    else free_cash_shortfall(buy_usd_target, _fee or 0.0, _cash)
+                )
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=f"MANUAL FIRE FOLD REFUSED: {_why}. Cannot rebalance.",
+                )
                 return REBALANCE_UNFUNDED
             if self.held_by_age(_watch, "BUY"):
                 self._refused_rebalance(
@@ -2012,11 +1712,7 @@ class ExecutionEngineMixin:
                 "label": _fold_label,
                 "operator_initiated": _operator_initiated,
                 "price": float(price),
-                "floor_distance": (
-                    [_floor.interval_pct, _floor.fee_pct, _floor.band_travel_pct]
-                    if _floor is not None
-                    else None
-                ),
+                "floor_distance": None,
                 "fee_pct": _fee,
                 "plan": _plan,
                 "rezero_share": (
@@ -2038,12 +1734,10 @@ class ExecutionEngineMixin:
                     SLIPPAGE_TOLERANCE_PCT,
                 )
             ):
-                _keep_floor = _manual_purchase["floor_distance"]
                 _manual_purchase.pop("plan")
                 _manual_purchase.pop("rezero_share")
                 _manual_purchase.update(self._earlier_order_booking(_lost, price))
-                if _keep_floor is None:
-                    _manual_purchase["floor_distance"] = None
+                _manual_purchase["floor_distance"] = None
             self._hold_resting_order(
                 order,
                 "_book_manual_purchase",
@@ -2310,8 +2004,8 @@ class ExecutionEngineMixin:
             msg = (
                 f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
                 f"${fill_price:.8f}. Paid ${_paid_usd:.4f} of {_discharged} queued "
-                f"Fold Tranche(s) its price reaches; what they hold past re-zeroing "
-                f"the Target Delta is Surplus ${_gain_usd:.4f}."
+                f"Fold Tranche(s) its price reaches; their dollars past re-zeroing "
+                f"the Target Delta are Surplus ${_gain_usd:.4f}."
             )
         elif _floor is None:
             msg = (
@@ -3459,8 +3153,8 @@ class ExecutionEngineMixin:
         callers that add the same units to ``_main_lots``. ``decision`` names the
         order, so a retry keeps its id at any size or price, and an answer to it that
         ``_answers_this_send`` refuses books through ``_book_earlier_order``. A path
-        outside ``OWN_TRANCHE_PATHS`` reads ``cost`` in USD and refuses through
-        ``_spends_held_dollars``, and one inside reads it in the quote currency.
+        outside ``OWN_TRANCHE_PATHS`` reads ``cost`` in USD and one inside reads it in
+        the quote currency, and every path refuses through ``_buy_exceeds_free_cash``.
         """
         self._last_fill_venue_fee = None
         self._last_buy_filled_units = 0.0
@@ -3591,14 +3285,9 @@ class ExecutionEngineMixin:
         _ceiling_units = sum(float(lot.get("units", 0) or 0) for lot in self._main_lots)
         _current_position_usd = _ceiling_units * price * _qrate_buy
         _own_tranche = _path in OWN_TRANCHE_PATHS
-        _projected_position_usd = _current_position_usd + (
-            cost * _qrate_buy if _own_tranche else cost
-        )
-        _in_flight_usd = (
-            0.0
-            if _own_tranche
-            else cost * (1.0 + (self._fee_pct_read() or 0.0) / 100.0)
-        )
+        _cost_usd = cost * _qrate_buy if _own_tranche else cost
+        _projected_position_usd = _current_position_usd + _cost_usd
+        _in_flight_usd = _cost_usd * (1.0 + (self._fee_pct_read() or 0.0) / 100.0)
 
         _target_delta_usd = float(self._target_balance) - _current_position_usd
         _slippage_tol_pct = SLIPPAGE_TOLERANCE_PCT
@@ -3705,7 +3394,7 @@ class ExecutionEngineMixin:
             elif vh_status == "adjusted":
                 self.stats.verify_adjusted += 1
 
-            if not _own_tranche and await self._spends_held_dollars(cost, price):
+            if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
                 return None
             if self.held_by_age(_watch, "BUY"):
                 return None

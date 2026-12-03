@@ -61,12 +61,11 @@ SIDE_FOLD = "fold"
 SIDES = (SIDE_SCRUM, SIDE_FOLD)
 NO_SIDE = ""
 
-#: The four gates a scan stands down; no hypothetical stands in for a
+#: The three gates a scan stands down; no hypothetical stands in for a
 #: holding without inventing one.
 NOT_APPLICABLE_GATES = (
     "delta_positive",
     "interval",
-    "tranches_queued",
     "smart_ceiling",
 )
 
@@ -79,7 +78,6 @@ POSITION_BOUND_GATES = NOT_APPLICABLE_GATES + HYPOTHETICAL_GATES
 NOT_APPLICABLE_REASONS = {
     "delta_positive": "a scan holds nothing, and no surplus exists to test",
     "interval": "the same surplus, and a scan holds none of it",
-    "tranches_queued": "a scan has no fold queue",
     "smart_ceiling": "a scan holds nothing, and any ceiling test passes",
 }
 
@@ -91,7 +89,6 @@ HYPOTHETICAL_FORMAT = (
 #: What a scan holds of a position: nothing on either side.
 NO_DELTA = 0.0
 NO_DELTA_PCT = 0.0
-NO_TRANCHES = 0
 NO_CEILING_USD = 0.0
 NO_POSITION_USD = 0.0
 BELOW_INTERVAL = True
@@ -642,8 +639,6 @@ def build_context(
         mem253_at_ceiling=False,
         mem253_smart_ceiling_usd=NO_CEILING_USD,
         mem253_current_pos=NO_POSITION_USD,
-        has_fold_tranches=False,
-        n_fold_tranches=NO_TRANCHES,
         htf_bias_name=DIRECTION_NAMES.get(bias) if bias is not None else None,
         htf_blocks_scrum=htf_blocks_scrum,
         htf_blocks_fold=htf_blocks_fold,
