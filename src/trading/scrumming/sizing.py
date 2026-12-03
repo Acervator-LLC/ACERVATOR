@@ -703,6 +703,67 @@ def delta_below_interval(delta_usd: float, interval_usd: float) -> bool:
     return abs(delta_usd) < interval_usd
 
 
+def single_unit_tolerance_usd(rule: Any, price: Any, quote_to_usd: Any = 1.0) -> float:
+    """Whole Unit Scrumming's Single Unit Tolerance: one unit at ``price`` and ``quote_to_usd`` under ``WHOLE_UNITS``, else 0.0."""
+    if str(rule) != WHOLE_UNITS:
+        return 0.0
+    if type(price) not in (int, float) or type(quote_to_usd) not in (int, float):
+        return 0.0
+    if not (math.isfinite(price) and price > 0.0):
+        return 0.0
+    if not (math.isfinite(quote_to_usd) and quote_to_usd > 0.0):
+        return 0.0
+    unit_usd = float(price) * float(quote_to_usd)
+    return unit_usd if math.isfinite(unit_usd) else 0.0
+
+
+def trade_trigger_usd(interval_usd: float, tolerance_usd: float) -> float:
+    """The Target Delta a Scrum or a Fold waits for: ``interval_usd``, raised to ``tolerance_usd`` where that is larger."""
+    return max(float(interval_usd), float(tolerance_usd))
+
+
+def tolerance_units(delta_usd: float, tolerance_usd: float) -> Optional[float]:
+    """``scrum_units`` of ``delta_usd`` at ``tolerance_usd`` a unit, None while ``tolerance_usd`` is not a positive finite figure."""
+    if not (math.isfinite(tolerance_usd) and tolerance_usd > 0.0):
+        return None
+    if not math.isfinite(delta_usd):
+        return 0.0
+    return scrum_units(delta_usd, tolerance_usd, WHOLE_UNITS)
+
+
+#: How a tick line names the trigger a Target Delta waits under.
+INTERVAL_TRIGGER_FORMAT = "the {interval}% interval"
+TOLERANCE_TRIGGER_FORMAT = "the ${tolerance:,.2f} Single Unit Tolerance"
+
+#: The quiet-tick exit of a Target Delta under its trigger.
+BELOW_INTERVAL_EXIT_FORMAT = "below-interval({delta_pct:.1f}% of target < {interval}%)"
+BELOW_TOLERANCE_EXIT_FORMAT = (
+    "below-interval(${delta:,.2f} < Single Unit Tolerance ${tolerance:,.2f})"
+)
+
+
+def trigger_words(interval_pct: Any, interval_usd: float, tolerance_usd: float) -> str:
+    """``TOLERANCE_TRIGGER_FORMAT`` while ``tolerance_usd`` exceeds ``interval_usd``, else ``INTERVAL_TRIGGER_FORMAT`` at ``interval_pct``."""
+    if tolerance_usd > interval_usd:
+        return TOLERANCE_TRIGGER_FORMAT.format(tolerance=tolerance_usd)
+    return INTERVAL_TRIGGER_FORMAT.format(interval=interval_pct)
+
+
+def below_trigger_exit(
+    delta_usd: float,
+    delta_pct: float,
+    interval_pct: Any,
+    interval_usd: float,
+    tolerance_usd: float,
+) -> str:
+    """``BELOW_TOLERANCE_EXIT_FORMAT`` while ``tolerance_usd`` exceeds ``interval_usd``, else ``BELOW_INTERVAL_EXIT_FORMAT``."""
+    if tolerance_usd > interval_usd:
+        return BELOW_TOLERANCE_EXIT_FORMAT.format(
+            delta=abs(delta_usd), tolerance=tolerance_usd
+        )
+    return BELOW_INTERVAL_EXIT_FORMAT.format(delta_pct=delta_pct, interval=interval_pct)
+
+
 def unit_rule(asset_class: str, venue: str) -> Optional[str]:
     """The unit rule ``CITED_UNIT_RULES`` cites for ``asset_class`` on
     ``venue``, or None when the table cites none for the pair."""
@@ -4319,8 +4380,10 @@ __all__ = [
     "ASSUMED_EXCESS_NOTE_FORMAT",
     "ASSUMED_SCRUMMING_INTERVAL_PCT",
     "ASSUMED_TARGET_BALANCE_USD",
+    "BELOW_INTERVAL_EXIT_FORMAT",
     "BELOW_POSITION_MINIMUM",
     "BELOW_POSITION_MINIMUM_FORMAT",
+    "BELOW_TOLERANCE_EXIT_FORMAT",
     "CASH_SHAPE_ONLY_FORMAT",
     "CEILING_MULTIPLE_MAX",
     "CEILING_MULTIPLE_MIN",
@@ -4344,6 +4407,7 @@ __all__ = [
     "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
     "FRACTIONAL_UNITS",
+    "INTERVAL_TRIGGER_FORMAT",
     "GROWTH_CYCLE_LOWER_BB",
     "GROWTH_CYCLE_UPPER_BB",
     "GROWTH_SIDE_LOWER",
@@ -4376,6 +4440,7 @@ __all__ = [
     "SURPLUS_GROWTH_SOURCES",
     "TAPER_DROP",
     "TAPER_START_RATIO",
+    "TOLERANCE_TRIGGER_FORMAT",
     "TRADEABLE_NO",
     "TRADEABLE_UNKNOWN",
     "TRADEABLE_YES",
@@ -4400,6 +4465,7 @@ __all__ = [
     "WHOLE_UNIT_POSITION_MINIMUM",
     "WHOLE_UNIT_STEP_IS_A_FRACTION",
     "assumed_excess_note",
+    "below_trigger_exit",
     "bot_scrum_excess_usd",
     "cartridge_reached",
     "cartridge_threshold_usd",
@@ -4464,6 +4530,7 @@ __all__ = [
     "shape_unit_rule",
     "shapes_named",
     "size_shape_refusal",
+    "single_unit_tolerance_usd",
     "sized_units",
     "smallest_order_usd",
     "spend_less_unsettled_usd",
@@ -4471,9 +4538,12 @@ __all__ = [
     "target_delta_usd",
     "record_event_ids",
     "target_growth_applied",
+    "tolerance_units",
+    "trade_trigger_usd",
     "tradeable_answer",
     "tranche_sale_rate",
     "tranche_surplus_usd",
+    "trigger_words",
     "trim_fold_plan",
     "unit_rule",
     "units_at_scrum",

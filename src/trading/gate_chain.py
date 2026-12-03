@@ -49,7 +49,7 @@ class GateContext:
 
     delta: float  # current_value - target_balance
     delta_pct: float  # |delta| / target_balance × 100
-    below_interval: bool  # delta_pct < scrumming_interval_pct
+    below_interval: bool  # |delta| < sizing.trade_trigger_usd
 
     is_bullish: bool
     is_bearish: bool
@@ -124,6 +124,9 @@ class GateContext:
     band_touch: bool = False
     band_racing: bool = False
     band_pace: float = 0.0
+
+    # sizing.single_unit_tolerance_usd at the tick's price; 0.0 on a fractional market.
+    single_unit_tolerance_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -219,7 +222,7 @@ class DeltaPositiveGate(Gate):
 
 
 class IntervalGate(Gate):
-    """SCRUM-only: |Δ%| must be ≥ scrumming_interval_pct."""
+    """SCRUM-only: |Δ%| must be ≥ scrumming_interval_pct and |Δ| ≥ single_unit_tolerance_usd."""
 
     name = "interval"
     side = "scrum"
@@ -229,6 +232,14 @@ class IntervalGate(Gate):
     def evaluate(self, ctx: GateContext) -> GateResult:
         if not ctx.below_interval:
             return GateResult(passed=True)
+        if ctx.single_unit_tolerance_usd > 0.0:
+            return GateResult(
+                passed=False,
+                blocker_message=(
+                    f"below_interval(Δ%<{ctx.scrumming_interval_pct}, Single Unit "
+                    f"Tolerance ${ctx.single_unit_tolerance_usd:,.2f})"
+                ),
+            )
         return GateResult(
             passed=False,
             blocker_message=f"below_interval(Δ%<{ctx.scrumming_interval_pct})",
