@@ -384,6 +384,10 @@ reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phase
 Now: the fold buys the same whole Target Delta at the first read where price
 sits at or past the live lower band, whatever the vote reads (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
+Now: New Trading Rule 1 holds the first buy and each of these folds while the
+forming candle is green, or while its open is not read, as it holds every buy
+([07-indicators.md](07-indicators.md#new-trading-rule-1), `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+
 Now: under 1% of target, a bot takes the first entry with the same read and buys
 its Target Delta, the target less what it holds. Its wallet must hold that buy
 and the trading fee on it after what the other bots claim (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initial_entry`).
@@ -431,6 +435,15 @@ is the new one (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
 
 ```python
 FIRST_BUY_BAND_PACE: "the lower band moves past its normal pace, a large candle",
+```
+
+**The count of 16 in the line above is overtaken.** It is not edited and not
+removed. The table holds 18 now. New Trading Rule 1 adds a hold for a green
+candle and one for an open that is not read yet (`src/trading/gate_vocabulary.py, in FIRST_BUY_HOLD_WORDS`).
+
+```python
+FIRST_BUY_CANDLE_GREEN: RULE_ONE_GREEN_WORDS,
+FIRST_BUY_CANDLE_UNREAD: RULE_ONE_UNREAD_WORDS,
 ```
 
 When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in
@@ -1685,6 +1698,9 @@ if not clearing:
     return
 ```
 
+Now: New Trading Rule 1 holds the DIST sale while the candle is red, or while
+its open is not read, and the sets stay queued for the next read (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_distribute`).
+
 **Current reading, what hunger reaches and when it counts.** Three statements
 in the readings above were wrong. "It changes no scrum" fails when the lower
 band sits at or under zero. The ripe-harvest override does not reach there, so
@@ -1863,6 +1879,10 @@ Opposing Trade Distance, and a row under it waits. The sale takes only what a
 row stands above its cost. The units left are worth what the row paid, and they
 join the lots at the fill price under the cycle growth cap
 (`src/trading/scrumming/execution.py, in _execute_detonation`).
+
+Now: New Trading Rule 1 holds that order while the candle is red, or while its
+open is not read. The regime stays as it read, so the next read can send it
+(`src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow`).
 
 A worked cycle, with room under the growth cap:
 
@@ -3144,6 +3164,10 @@ is_bullish = (
 fired = is_bullish and not self._detonation_last_signal_bullish
 self._detonation_last_signal_bullish = is_bullish
 ```
+
+Now: New Trading Rule 1 holds the detonation's sale while the candle is red, or
+while its open is not read. The held check gives back its edge, so the next tick
+reads it again (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_detonation`).
 
 Both features default to off, and the ceiling multiple defaults to five.
 

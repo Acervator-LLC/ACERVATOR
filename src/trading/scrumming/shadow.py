@@ -148,6 +148,7 @@ class ShadowTrancheMixin:
     _refusal_is_new: Callable[..., bool]
     _refuse_unreadable_distance: Callable[..., None]
     _resting_order_for: Callable[..., Any]
+    _rule_one_holds: Callable[..., bool]
     _route_unfoldable_proceeds: Callable[..., float]
     _shadow_regime: str
     _shadow_tranches: list[dict]
@@ -234,8 +235,10 @@ class ShadowTrancheMixin:
 
         Every send leaves ``_shadow_regime`` at ``REGIME_NONE``, so one reading sends at
         most one order, and a ``_book_shadow_detonation`` order still resting holds the
-        next. A sale an old price held leaves the regime as it read.
+        next. A sale an old price or ``_rule_one_holds`` held leaves the regime as it read.
         """
+        from ..vote_boost import SCRUM_SIDE
+
         if not self._shadow_tranches and not shadow_switched_on(self.config):
             return False
         price = float(getattr(ticker, "last", 0.0) or 0.0)
@@ -249,6 +252,8 @@ class ShadowTrancheMixin:
             clearing = shadow_rows_clearing(self._shadow_tranches, price, otd_pct)
             if not clearing:
                 self._hold_shadow_rows(price, otd_pct)
+                return False
+            if self._rule_one_holds("SHADOW DETONATION", SCRUM_SIDE, price):
                 return False
             self._shadow_regime = REGIME_NONE
             watch = self.order_watch(ticker)

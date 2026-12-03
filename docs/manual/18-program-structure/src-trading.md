@@ -539,7 +539,7 @@ flowchart LR
 
 ## src/trading/gate_chain.py
 
-Imported by 11. Imports 1.
+Imported by 12. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -552,6 +552,7 @@ flowchart LR
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_gate_chain_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_gate_chain_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_chain_py
+    n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_gate_chain_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_chain_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_gate_chain_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_gate_chain_py
@@ -560,7 +561,7 @@ flowchart LR
 
 ## src/trading/gate_vocabulary.py
 
-Imported by 10. Imports 0.
+Imported by 12. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -573,8 +574,11 @@ flowchart LR
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_trading_gate_vocabulary_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_vocabulary_py
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_vocabulary_py
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_gate_vocabulary_py
+    n_src_trading_gate_vocabulary_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
 ```
 
 ## src/trading/live_log_reader.py
@@ -787,7 +791,7 @@ flowchart LR
 
 ## src/trading/scrumming_bot.py
 
-Imported by 9. Imports 39.
+Imported by 9. Imports 40.
 
 ```mermaid
 flowchart LR
@@ -824,6 +828,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
+    n_src_trading_scrumming_bot_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
@@ -1070,7 +1075,7 @@ flowchart LR
 
 ## src/trading/vote_boost.py
 
-Imported by 13. Imports 10.
+Imported by 15. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -1084,6 +1089,8 @@ flowchart LR
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_vote_boost_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_vote_boost_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_vote_boost_py
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_vote_boost_py
+    n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_vote_boost_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_vote_boost_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_boost_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py

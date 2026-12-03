@@ -791,8 +791,8 @@ FIRE_NEEDS_A_TICK = (
 #: What a line says of a send that came back None with no ``OrderWatch.refusal``.
 NO_ORDER_BACK = "exchange returned no order"
 
-#: The ``get_status`` key holding why a Fire press that sells would send nothing.
-MANUAL_SALE_REFUSAL_FIELD = "manual_sale_refusal"
+#: The ``get_status`` key holding why a Fire press would send nothing.
+MANUAL_PRESS_REFUSAL_FIELD = "manual_press_refusal"
 
 
 def despawn_age_seconds(tranche: object, field: str, now: float) -> Optional[float]:
