@@ -193,8 +193,12 @@ RETRIEVAL_REASON_FORMAT = (
 )
 #: Why a retrieval's venue call is asked now: a press on the replay layer, or
 #: the Portfolio Battery reading a tablet before its first walk.
-RETRIEVAL_PRESS_CAUSE = "a Retrieve or Update press on the replay layer started this walk"
-RETRIEVAL_BATTERY_CAUSE = "the Portfolio Battery reads this tablet before its first walk"
+RETRIEVAL_PRESS_CAUSE = (
+    "a Retrieve or Update press on the replay layer started this walk"
+)
+RETRIEVAL_BATTERY_CAUSE = (
+    "the Portfolio Battery reads this tablet before its first walk"
+)
 RETRIEVAL_RESULT_FORMAT = "{rows} candles received, latest close={close}"
 RETRIEVAL_NO_DATA_TEXT = "No data"
 RETRIEVAL_ERROR_RESULT_FORMAT = "refused: {error}"
