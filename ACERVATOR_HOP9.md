@@ -414,11 +414,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/data_pool.py, in SharedReads.note_good`). Row 6 is built: the API
   load pill reads each call the venue's worker ran in the last 60 s, a call still
   running included, names the answer time, and says "waits" while the shared reads
-  rest longer than 2.5 s (`src/exchange/ccxt_connector.py, in CCXTConnector.worker_runs`).
+  rest longer than 5 s (`src/exchange/ccxt_connector.py, in CCXTConnector.worker_runs`).
   Row 12 is built: every venue call kind has its six answers and its need in the
-  ledger comment 7244711836, and the shared account read runs each 5 s, half a
-  balance's lifetime, in every second turn of the shared reads
-  (`src/exchange/data_pool.py, in SharedReads.account_due`). The call account is in
+  ledger comment 7244711836, and the shared account read rides inside a 5-second
+  block's price read only for a cause: a balance with no answer, an order of ours
+  that ended a balance, or the block that opens the fastest TA-IVP rate on the venue
+  (`src/exchange/data_pool.py, in MarketDataPool.account_due_at`). The call account is in
   `docs/manual/06-trading-tab.md`, in its section on the calls behind the API load pill.
   A bot's fill walk runs each hour, and its open-order read keeps 300 s
   (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.FILL_WALK_REFRESH_SEC`).
@@ -436,7 +437,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   500 fills reads the spans before and after that answer
   (`src/exchange/history_helpers.py, in _span_read`). On eleven venues a paged
   fills read and a bot's fill history walk each venue's documented spans
-  (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+  (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`). After a run's first walk,
+  each hourly walk asks only for fills inside the 7-day settle lag
+  (`src/trading/scrumming/reconciliation.py, in ytd_walk_cause`).
+  Rows 82 and 83 are built: every venue call writes one API log line naming what it
+  feeds and why it is asked now (`src/exchange/api_logger.py, in why_now`); a read is
+  asked again only after a refusal a later attempt can clear
+  (`src/exchange/ccxt_connector.py, in answer_can_change`); a buy short of free cash
+  waits without a read (`src/trading/scrumming/execution.py, in
+  ExecutionEngineMixin._buy_exceeds_free_cash`); and every bot on a venue checks on
+  one 5-second fleet clock, its full check at its Read Rate outside the band zone and
+  at each block inside it (`src/exchange/fleet_clock.py, in block_runs_full`).
   Every row of the body is built.
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.
