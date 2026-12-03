@@ -655,7 +655,7 @@ class TickPhaseMixin:
         if self._manual_fire_pending:
             self._manual_fire_pending = False
             self._manual_fire_cancels_resting = False
-            self.note_press(PRESS_REFUSED, f"{wait}. {PRESS_AGAIN_FRESH}.")
+            self.note_press(PRESS_REFUSED, f"{wait}. {PRESS_AGAIN_FRESH}")
             lines.append(AGED_FIRE_FORMAT.format(wait=wait))
         if not self._price_wait_named:
             self._price_wait_named = True

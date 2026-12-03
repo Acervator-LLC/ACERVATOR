@@ -279,11 +279,13 @@ class BotContainer:
         del aggressive, cancel_resting
 
     def note_press(self, kind: str, words: str) -> None:
-        """Keep ``kind`` and ``words`` as the newest Manual Fire press's
-        ``PressOutcome``, stamped now."""
+        """Keep ``kind`` and ``words``, its closing period dropped, as the newest
+        Manual Fire press's ``PressOutcome``, stamped now."""
         from .container.press_outcome import PressOutcome
 
-        self._press_outcome = PressOutcome(kind=kind, words=words, at_s=time.time())
+        self._press_outcome = PressOutcome(
+            kind=kind, words=str(words).rstrip(". "), at_s=time.time()
+        )
 
     def press_reading(self) -> dict:
         """``PressOutcome.reading`` of the newest press, empty before the first."""
@@ -1896,7 +1898,7 @@ class BotContainer:
             from .container.press_outcome import PRESS_REFUSED
 
             self._manual_fire_pending = False
-            self.note_press(PRESS_REFUSED, f"{FIRE_NEEDS_A_TICK}.")
+            self.note_press(PRESS_REFUSED, FIRE_NEEDS_A_TICK)
             self._warn_order(f"MANUAL FIRE DROPPED: {FIRE_NEEDS_A_TICK}.")
 
         if _loop_alive:
@@ -2467,8 +2469,8 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         returns False for an unknown bot or one without ``scrum_target_mode``.
 
         Raises ``RuntimeError`` naming ``order_hold_reason`` while its orders are held,
-        and naming ``FIRE_NEEDS_A_TICK`` while no tick would run the press, each first
-        written as the bot's ``PRESS_REFUSED`` outcome.
+        ``FIRE_NEEDS_A_TICK`` while no tick would run the press, or the bot's own raise,
+        each first written as the bot's ``PRESS_REFUSED`` outcome.
         """
         from .container.press_outcome import PRESS_REFUSED
 
@@ -2477,21 +2479,18 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             return False
         hold = bot.order_hold_reason()
         if hold:
-            bot.note_press(PRESS_REFUSED, f"{hold}. {PRESS_AGAIN}.")
+            bot.note_press(PRESS_REFUSED, f"{hold}. {PRESS_AGAIN}")
             raise RuntimeError(f"refused: {hold}. {PRESS_AGAIN}")
         if not bot.tick_loop_alive() or bot.tick_stop_reason():
-            bot.note_press(PRESS_REFUSED, f"{FIRE_NEEDS_A_TICK}.")
+            bot.note_press(PRESS_REFUSED, FIRE_NEEDS_A_TICK)
             raise RuntimeError(f"refused: {FIRE_NEEDS_A_TICK}")
         try:
-            # Fall back to the no-argument signature on TypeError.
-            try:
-                bot.force_fire(aggressive=aggressive, cancel_resting=cancel_resting)
-            except TypeError:
-                bot.force_fire()
-            return hasattr(bot, "scrum_target_mode")
+            bot.force_fire(aggressive=aggressive, cancel_resting=cancel_resting)
         except Exception as exc:
-            logger.warning("force_fire failed on %s: %s", bot_id, exc)
-            return False
+            words = f"the press raised {type(exc).__name__}: {exc}"
+            bot.note_press(PRESS_REFUSED, words)
+            raise RuntimeError(f"refused: {words}") from exc
+        return hasattr(bot, "scrum_target_mode")
 
     def resting_press_order(self, bot_id: str) -> Optional[dict]:
         """``BotContainer.resting_press_order`` of ``bot_id``, None for an unknown bot."""

@@ -227,9 +227,7 @@ class CircuitBreakerMixin(_Host):
 
             self._manual_fire_pending = False
             self._manual_fire_cancels_resting = False
-            self.note_press(
-                PRESS_REFUSED, f"{self.order_hold_reason()}. {PRESS_AGAIN}."
-            )
+            self.note_press(PRESS_REFUSED, f"{self.order_hold_reason()}. {PRESS_AGAIN}")
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
