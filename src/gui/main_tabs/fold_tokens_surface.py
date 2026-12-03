@@ -132,7 +132,9 @@ FOLD_FILTER_TOOLTIP = "Show only rows that contain this text."
 FOLD_FILTER_PLACEHOLDER = "Filter rows..."
 
 FOLD_OPEN_COUNT_TOOLTIP = "Fold tranches this bot holds in its queue now."
-FOLD_PARKED_USD_TOOLTIP = "Total cash parked by every open fold tranche."
+FOLD_PARKED_USD_TOOLTIP = (
+    "Dollars of every open Fold Tranche, wire credits fed in included."
+)
 FOLD_OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 FOLD_UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 FOLD_WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."
@@ -520,14 +522,14 @@ def extractor_tranche_cells(row: dict, now_ts: float) -> list:
 
     Every column that would mix denominations prints an em dash: the
     price columns carry the parent asset's price per unit, and an
-    Extractor Tranche's prices are quoted in base per alt. ``USD parked``
+    Extractor Tranche's prices are quoted in base per alt. ``USD``
     carries the marked value when the child has priced the position, and
     an em dash when it has not, never cost basis.
 
     ``now_ts`` is passed in. Nothing here reads the clock.
 
     ``opened_at``, ``base_deployed`` and ``mark_value_usd`` all pass the
-    admission rule, so Age, Units and ``USD parked`` each print an em
+    admission rule, so Age, Units and ``USD`` each print an em
     dash on a value that is not a finite number rather than a figure the
     bot does not hold.
     """
@@ -554,7 +556,7 @@ def extractor_tranche_cells(row: dict, now_ts: float) -> list:
         ("#", EXTRACTOR_ROW_INDEX_TEXT),
         ("Age", age),
         ("Units", units_text),
-        ("USD parked", usd_text),
+        ("USD", usd_text),
         ("Status", state),
         ("Source", EXTRACTOR_SOURCE_FORMAT.format(pair=pair)),
     ):

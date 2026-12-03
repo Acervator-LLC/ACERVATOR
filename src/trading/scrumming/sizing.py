@@ -7,8 +7,7 @@ inline, and ``back_test.walk`` calls the same functions over a ``SimPosition``.
 their Live site held, in that site's operand order, holding no state.
 ``unit_rule`` answers the rule ``CITED_UNIT_RULES`` cites for an asset class on
 a venue, ``scrum_units`` and ``fold_units`` size under that rule through
-``sized_units``, and ``trim_fold_plan`` keeps what a whole-unit fold could not
-spend in its tranches. ``plan_source_price`` reads the scrum price a fold plan
+``sized_units``. ``plan_source_price`` reads the scrum price a fold plan
 re-enters against, and ``opposing_trade_distances`` reads the distance between
 each fold and that scrum over a run's pairs. ``tradeable_answer`` is the one
 place that says whether the built variant can trade one market, measuring
@@ -68,7 +67,7 @@ from ...exchange.base import SETTLEMENT_DAY_SECONDS
 from ..bot_container import as_finite_float
 from ...stocks.market_hours import MarketSession, accepts_order, session_at
 from ..container.config import CEILING_MULTIPLE_MAX, CEILING_MULTIPLE_MIN
-from ..stack_math import SHADOW_KIND, TRANCHE_KIND_KEY, is_shadow
+from ..stack_math import is_shadow
 from ..otd_math import (
     WIRE_ABSENT_PCT,
     DistanceSettings,
@@ -4110,13 +4109,13 @@ def cycle_growth_cap_usd(
 
 def fold_cap_remaining_usd(cycle_cap_usd: float, consumed_usd: float) -> float:
     """What is left of ``cycle_cap_usd`` after ``consumed_usd``, never below
-    zero: the room ``plan_fold_consumption`` plans under."""
+    zero: the room target growth applies under."""
     return max(0.0, cycle_cap_usd - consumed_usd)
 
 
 SHADOW_SALE_USD_KEY = "shadow_sale_usd"
 """The dollars of a marked fold slice its own sale produced, ``tranche_sale_usd``'s
-share of what ``plan_fold_consumption`` took; wire dollars stay out of it."""
+share of what a fold paid it; wire dollars stay out of it."""
 
 
 def shadow_take_units(
@@ -4141,50 +4140,6 @@ def shadow_take_units(
     )
     extra = bought - math.fsum(units_at_scrum(one) for one in eligible) * share
     return max(0.0, min(take, extra))
-
-
-def plan_fold_consumption(
-    eligible: list, cap_remaining: float
-) -> tuple[list, list, int]:
-    """What one fold takes from each tranche in ``eligible`` under
-    ``cap_remaining``: the ``(source, usd, units)`` plan, the slices taken, and
-    how many tranches were part-consumed."""
-    plan: list[tuple[dict, float, float]] = []
-    slices: list[dict] = []
-    running_usd = 0.0
-    partial_count = 0
-    for _t in eligible:
-        room = cap_remaining - running_usd
-        if room <= 1e-12:
-            break
-        tranche_usd = float(_t.get("usd", 0) or 0)
-        tranche_units = float(_t.get("units", 0) or 0)
-        if tranche_usd <= 0.0 or tranche_units <= 0.0:
-            continue
-        if tranche_usd <= room + 1e-9:
-            take_usd = tranche_usd
-            take_units = tranche_units
-        else:
-            take_usd = room
-            take_units = tranche_units * (take_usd / tranche_usd)
-            partial_count += 1
-        taken = {
-            "usd": take_usd,
-            "units": take_units,
-            "ref": float(_t.get("ref", 0) or 0),
-            "blend_rate": float(_t.get("blend_rate", 0) or 0),
-            "initial_buy_price": _t["initial_buy_price"],
-            "created_ts": _t.get("created_ts", 0.0),
-        }
-        if is_shadow(_t):
-            taken[TRANCHE_KIND_KEY] = SHADOW_KIND
-            taken[SHADOW_SALE_USD_KEY] = take_usd * (
-                max(0.0, tranche_sale_usd(_t)) / tranche_usd
-            )
-        slices.append(taken)
-        plan.append((_t, take_usd, take_units))
-        running_usd += take_usd
-    return plan, slices, partial_count
 
 
 def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
@@ -4244,23 +4199,6 @@ def opposing_trade_distances(pairs: Sequence[Sequence[float]]) -> dict:
         "median_pct": statistics.median(distances) if distances else None,
         "distances_pct": distances,
     }
-
-
-def fold_spend_usd(eligible_usd: float, taper: float) -> float:
-    """The USD a fold buys with: ``eligible_usd`` times ``taper``."""
-    return eligible_usd * taper
-
-
-def fold_surplus_usd(
-    units_bought: float, slices: list, fill_price: float, buy_fee_pct: Optional[float]
-) -> float:
-    """The surplus one fold realised: ``gain_after_fees_usd`` of ``units_bought`` at
-    ``fill_price`` past the ``units_at_scrum`` of the consumed ``slices``."""
-    asset_at_scrum = sum(units_at_scrum(one) for one in slices)
-    fill = float(fill_price)
-    return gain_after_fees_usd(
-        priced_usd(float(units_bought), fill), asset_at_scrum, fill, buy_fee_pct
-    )
 
 
 def tranche_surplus_usd(
@@ -4368,26 +4306,6 @@ def fold_units(spend_usd: float, price: float, rule: str) -> float:
     """The units a buy of ``spend_usd`` at ``price`` books, sized under
     ``rule``."""
     return sized_units(spend_usd / price, rule)
-
-
-def trim_fold_plan(plan: list, unspent_usd: float) -> list:
-    """``plan`` with ``unspent_usd`` taken back off its last entries, dollars
-    and units alike, so ``settle_fold_plan`` leaves in the tranches what a
-    whole-unit fold could not spend."""
-    left = float(unspent_usd)
-    trimmed: list = []
-    for source, take_usd, take_units in reversed(plan):
-        if left <= 1e-12:
-            trimmed.append((source, take_usd, take_units))
-            continue
-        given_back = min(left, take_usd)
-        keep_usd = take_usd - given_back
-        keep_units = take_units * (keep_usd / take_usd) if take_usd > 0.0 else 0.0
-        left -= given_back
-        if keep_usd > 1e-12:
-            trimmed.append((source, keep_usd, keep_units))
-    trimmed.reverse()
-    return trimmed
 
 
 def position_ceiling(anchor_target_balance: float, multiple: float) -> float:
@@ -4541,8 +4459,6 @@ __all__ = [
     "fleet_excess_note",
     "fold_cap_remaining_usd",
     "fold_size_taper",
-    "fold_spend_usd",
-    "fold_surplus_usd",
     "fold_units",
     "grained_units",
     "growth_cycle_side",
@@ -4561,7 +4477,6 @@ __all__ = [
     "permits_size_shapes",
     "permitted_order_shape",
     "permitted_size_shapes",
-    "plan_fold_consumption",
     "plan_source_price",
     "position_ceiling",
     "position_minimum_reason",
@@ -4603,7 +4518,6 @@ __all__ = [
     "tranche_sale_rate",
     "tranche_surplus_usd",
     "trigger_words",
-    "trim_fold_plan",
     "unit_rule",
     "units_at_scrum",
     "units_for_contracts",

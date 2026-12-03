@@ -88,8 +88,6 @@ def fold_fixture(context: Any, overrides_applied: Sequence[str] = ()) -> dict:
     with each refusal an override replaced under ``OVERRIDES_APPLIED_KEY``."""
     return {
         OVERRIDES_APPLIED_KEY: [str(one) for one in overrides_applied],
-        "has_fold_tranches": bool(context.has_fold_tranches),
-        "n_fold_tranches": int(context.n_fold_tranches),
         "is_bearish": bool(context.is_bearish),
         "eff_direction": str(context.eff_direction_name),
         "fold_ok_midline": bool(context.fold_ok_midline),

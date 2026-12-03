@@ -1089,7 +1089,7 @@ class ExecutionEngineMixin:
         )
         if not reason:
             return False
-        watch.refusal = reason
+        watch.cash = watch.refusal = reason
         if watch.press or self._refusal_is_new("buy_free_cash", price):
             self._bus.emit(
                 "bot.log",
@@ -1356,14 +1356,8 @@ class ExecutionEngineMixin:
         _venue_units: Optional[float] = None
 
         # A refused press carries the words the Fire button itself shows.
-        _refusal_prefix = (
-            "MANUAL FIRE WILL NOT ACT"
-            if caller_intent == "manual_button"
-            else "AUTONOMOUS FIRE REFUSED"
-        )
-        _refusal_subject = (
-            "manual fire" if caller_intent == "manual_button" else "autonomous fire"
-        )
+        _refusal_prefix = "MANUAL FIRE WILL NOT ACT"
+        _refusal_subject = "manual fire"
 
         try:
             _xbal = await self._get_balance(self.config.target_asset)
@@ -1434,33 +1428,6 @@ class ExecutionEngineMixin:
                     self.config.target_asset,
                 )
             return REBALANCE_REFUSED
-        if caller_intent != "manual_button":
-            if delta_usd < 0:
-                _growth = float(target_growth_pct(self.config) or 0.0)
-                _ceiling = float(self._target_balance) * (1.0 + _growth / 100.0)
-                _prospective = _xvalue + abs(delta_usd)
-                if _prospective > _ceiling + dust:
-                    if not self._refusal_is_new("manual_ceiling", price):
-                        return REBALANCE_REFUSED
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"AUTONOMOUS FIRE REFUSED (ceiling): buying "
-                            f"${abs(delta_usd):.2f} would take the position "
-                            f"to ${_prospective:.2f}, above the "
-                            f"${_ceiling:.2f} cap (target "
-                            f"${self._target_balance:.2f} x 1+{_growth:.1f}%)."
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s autonomous buy refused: prospective %.2f "
-                        "> ceiling %.2f",
-                        self.bot_id,
-                        _prospective,
-                        _ceiling,
-                    )
-                    return REBALANCE_REFUSED
 
         if abs(delta_usd) <= dust:
             if _announce_every_refusal or self._refusal_is_new("manual_dust", price):
@@ -1584,7 +1551,6 @@ class ExecutionEngineMixin:
                 )
                 return REBALANCE_REFUSED
 
-            _floor: Optional[DistanceSettings] = None
             _fee: Optional[float] = None
             try:
                 _fee = self.opposing_distance_settings().fee_pct
@@ -1653,11 +1619,6 @@ class ExecutionEngineMixin:
             _wallet_key = wallet_key(self.config.exchange_id, quote_currency)
             _reservations = get_wallet_reservations()
             _cash = await self._free_cash()
-            _fold_rules = None
-            try:
-                _fold_rules = await self._get_market_rules(self.config.symbol)
-            except Exception:
-                _fold_rules = None
             buy_usd = (
                 0.0
                 if _cash is None
@@ -1669,26 +1630,19 @@ class ExecutionEngineMixin:
             buy_amount = (
                 fold_units(buy_usd, denom, FRACTIONAL_UNITS) if denom > 0 else 0.0
             )
-            _under_minimum = not _announce_every_refusal and self._under_venue_minimum(
-                buy_amount, price, _fold_rules
-            )
-            if buy_usd <= 0 or _under_minimum:
-                if _announce_every_refusal or self._refusal_is_new(
-                    "manual_wallet_short", price
-                ):
-                    from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
+            if buy_usd <= 0:
+                from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 
-                    if _cash is None:
-                        _why = FREE_CASH_UNREAD
-                    elif buy_usd <= 0:
-                        _why = free_cash_shortfall(buy_usd_target, _fee or 0.0, _cash)
-                    else:
-                        _why = f"${buy_usd:.4f} sits under the venue's minimum"
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=f"MANUAL FIRE FOLD REFUSED: {_why}. Cannot rebalance.",
-                    )
+                _why = (
+                    FREE_CASH_UNREAD
+                    if _cash is None
+                    else free_cash_shortfall(buy_usd_target, _fee or 0.0, _cash)
+                )
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=f"MANUAL FIRE FOLD REFUSED: {_why}. Cannot rebalance.",
+                )
                 return REBALANCE_UNFUNDED
             if self.held_by_age(_watch, "BUY"):
                 self._refused_rebalance(
@@ -1758,11 +1712,7 @@ class ExecutionEngineMixin:
                 "label": _fold_label,
                 "operator_initiated": _operator_initiated,
                 "price": float(price),
-                "floor_distance": (
-                    [_floor.interval_pct, _floor.fee_pct, _floor.band_travel_pct]
-                    if _floor is not None
-                    else None
-                ),
+                "floor_distance": None,
                 "fee_pct": _fee,
                 "plan": _plan,
                 "rezero_share": (
@@ -1784,12 +1734,10 @@ class ExecutionEngineMixin:
                     SLIPPAGE_TOLERANCE_PCT,
                 )
             ):
-                _keep_floor = _manual_purchase["floor_distance"]
                 _manual_purchase.pop("plan")
                 _manual_purchase.pop("rezero_share")
                 _manual_purchase.update(self._earlier_order_booking(_lost, price))
-                if _keep_floor is None:
-                    _manual_purchase["floor_distance"] = None
+                _manual_purchase["floor_distance"] = None
             self._hold_resting_order(
                 order,
                 "_book_manual_purchase",
@@ -2056,8 +2004,8 @@ class ExecutionEngineMixin:
             msg = (
                 f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
                 f"${fill_price:.8f}. Paid ${_paid_usd:.4f} of {_discharged} queued "
-                f"Fold Tranche(s) its price reaches; what they hold past re-zeroing "
-                f"the Target Delta is Surplus ${_gain_usd:.4f}."
+                f"Fold Tranche(s) its price reaches; their dollars past re-zeroing "
+                f"the Target Delta are Surplus ${_gain_usd:.4f}."
             )
         elif _floor is None:
             msg = (

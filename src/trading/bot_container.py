@@ -2030,31 +2030,6 @@ class BotContainer:
         fold_taper = getattr(self, "fold_size_taper", 1.0)
         lot_book_total = getattr(self, "_lot_book_total", None)
 
-        # Queued tranches larger than one cycle's cycle_growth_cap_usd;
-        # each is PART-CONSUMED, not skipped, so the count is advisory.
-        _over_cap_summary = {
-            "tranches_over_cycle_cap": 0,
-            "tranches_over_cycle_cap_usd": 0.0,
-        }
-        try:
-            _budget = float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0)
-            if _budget > 0:
-                _over = [
-                    float(_t.get("usd", 0) or 0)
-                    for _t in (getattr(self, "_fold_tranches", []) or [])
-                    if isinstance(_t, dict) and float(_t.get("usd", 0) or 0) > _budget
-                ]
-                _over_cap_summary = {
-                    "tranches_over_cycle_cap": len(_over),
-                    "tranches_over_cycle_cap_usd": round(sum(_over), 8),
-                }
-        except Exception as _oc_exc:  # noqa: BLE001
-            logger.debug(
-                "over-cap tranche summary unavailable for %s: %s",
-                getattr(self, "bot_id", "?"),
-                _oc_exc,
-            )
-
         return {
             ZONE_COUNT_KEY: count_fields(getattr(self, "zone_count", None)),
             "bot_id": self.bot_id,
@@ -2097,7 +2072,6 @@ class BotContainer:
             "cycle_growth_budget_usd": round(
                 float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0), 8
             ),
-            **_over_cap_summary,
             "ta_timeframe": getattr(self.config, "ta_timeframe", "1h") or "1h",
             "current_holdings": float(getattr(self, "_current_holdings", 0.0)),
             # The last venue reading an audit recorded, net of the personal

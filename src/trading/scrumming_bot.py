@@ -5,11 +5,12 @@ rights reserved.
 
 The core cycle:
   1. delta = (holdings × price) - target
-  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess,
-     deposit USD into the fold queue)
-  3. fold_queue > 0 and price < fold_ref → FOLD (buy back lower,
-     accumulate extra asset)
-  4. after a fold: target += profit (compound growth)
+  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess;
+     Fold Tranches spawn at the sale's price)
+  3. delta < 0 past the trade trigger, released by the fold chain →
+     FOLD (buy the Target Delta, accumulating extra asset)
+  4. after a fold: target += the Surplus of the Fold Tranches it paid
+     (compound growth)
 
 """
 

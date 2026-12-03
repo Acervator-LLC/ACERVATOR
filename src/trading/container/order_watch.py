@@ -10,6 +10,11 @@ from .config import PRESS_AGAIN
 #: What every line and box that refuses a press over the age of a price says last.
 PRESS_AGAIN_FRESH = "Nothing is kept, so press it again once a fresh price is in"
 
+#: What every line and box that refuses a press over the venue's free cash says last.
+PRESS_AGAIN_CASH = (
+    "Nothing is kept, so press it again once the venue reports the cash free"
+)
+
 
 @dataclass
 class OrderWatch:
@@ -17,8 +22,8 @@ class OrderWatch:
 
     ``trips`` as it began, ``reads`` the prices it stands on, empty where no price
     decides it, ``press`` true for an operator's press, ``refusal`` why
-    ``guarded_place_order`` stopped its newest send, and ``aged`` that text where the
-    age of a price stopped it.
+    ``guarded_place_order`` stopped its newest send, ``aged`` that text where the
+    age of a price stopped it, and ``cash`` that text where the venue's free cash did.
     """
 
     trips: int
@@ -26,6 +31,7 @@ class OrderWatch:
     press: bool = False
     refusal: str = ""
     aged: str = ""
+    cash: str = ""
 
     def price_wait(self) -> str:
         """Why no order starts on ``reads`` now, empty while one may."""
@@ -38,4 +44,8 @@ class OrderWatch:
 
     def press_again(self) -> str:
         """What the line that refuses this press says last."""
-        return PRESS_AGAIN_FRESH if self.held_by_age else PRESS_AGAIN
+        if self.held_by_age:
+            return PRESS_AGAIN_FRESH
+        if self.cash and self.cash == self.refusal:
+            return PRESS_AGAIN_CASH
+        return PRESS_AGAIN
