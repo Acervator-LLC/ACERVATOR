@@ -236,16 +236,19 @@ async def _one_page(
     symbol: str,
     since_ts: float,
     per_page_limit: int,
+    until_ts: Optional[float] = None,
 ) -> tuple[list[Any], bool]:
-    """One ``get_my_trades`` call for ``symbol`` with ``paginate`` set, and whether it read every fill from ``since_ts``."""
+    """One ``get_my_trades`` call for ``symbol`` from ``since_ts`` to ``until_ts`` with ``paginate`` set, and whether it holds fewer than ``per_page_limit`` fills."""
+    params: dict = {"paginate": True}
+    if until_ts is not None:
+        params["until"] = int(until_ts * 1000)
     try:
         trades = await exch.get_my_trades(
             symbol=symbol,
             since=since_ts if since_ts > 0 else None,
             limit=per_page_limit,
-            params={"paginate": True},
+            params=params,
         )
-        return list(trades or []), True
     except TypeError:
         # A connector without a ``params`` kwarg returns at most
         # ``per_page_limit`` trades from ``since_ts``.
@@ -258,22 +261,62 @@ async def _one_page(
     return held, len(held) < per_page_limit
 
 
+async def _span_read(
+    exch: Any,
+    symbol: str,
+    since_ts: float,
+    until_ts: Optional[float],
+    per_page_limit: int,
+) -> tuple[list[Any], bool]:
+    """``symbol``'s fills from ``since_ts`` to ``until_ts``, now where None, and whether every one was read.
+
+    An answer holding ``per_page_limit`` fills leaves the spans before its oldest fill and
+    after its newest to read, and an answer past its span's end, or one that leaves no
+    smaller span, reads short.
+    """
+    from .fill_history import fill_key
+
+    kept: dict = {}
+    whole = True
+    spans: list = [(since_ts, until_ts)]
+    while spans:
+        start, end = spans.pop()
+        await _await_slot(exch, symbol)
+        held, short = await _one_page(exch, symbol, start, per_page_limit, end)
+        for one in held:
+            kept.setdefault(fill_key(one), one)
+        if short:
+            continue
+        times = [float(getattr(one, "timestamp", 0.0) or 0.0) for one in held]
+        oldest, newest = min(times), max(times)
+        if end is not None and newest > end:
+            whole = False
+            continue
+        left = []
+        if start < oldest and (end is None or oldest < end):
+            left.append((start, oldest))
+        if start < newest and (end is None or newest < end):
+            left.append((newest, end))
+        whole = whole and bool(left)
+        spans.extend(left)
+    return list(kept.values()), whole
+
+
 async def _fetch_paginated(
     exch: Any,
     symbol: str,
     since_ts: float,
     per_page_limit: int = CHUNK_PER_CALL_LIMIT,
 ) -> Optional[tuple[list[Any], bool]]:
-    """``_one_page`` for ``symbol``, each attempt behind ``_await_slot``; None where the venue refused.
+    """``_span_read`` for ``symbol`` from ``since_ts`` to now; None where the venue refused.
 
     ``BULK_READ_ATTEMPTS`` bounds the attempts and ``_is_queue_full`` decides which refusal earns another.
     """
     if not hasattr(exch, "get_my_trades"):
         return None
     for attempt in range(BULK_READ_ATTEMPTS):
-        await _await_slot(exch, symbol)
         try:
-            return await _one_page(exch, symbol, since_ts, per_page_limit)
+            return await _span_read(exch, symbol, since_ts, None, per_page_limit)
         except Exception as exc:  # noqa: BLE001 - per-symbol best-effort
             if _is_queue_full(exc) and attempt + 1 < BULK_READ_ATTEMPTS:
                 logger.debug(
@@ -293,6 +336,28 @@ async def _fetch_paginated(
     return None
 
 
+async def _shared_reads(
+    exch: Any, starts: dict[str, float]
+) -> dict[str, tuple[list[Any], float]]:
+    """Each symbol of ``starts`` one ``exch.get_fills`` call from the earliest start
+    serves, to its trades from its own start and the moment that call was asked."""
+    shares = getattr(exch, "shares_fill_calls", None)
+    earliest = min(starts.values(), default=0.0)
+    if shares is None or not shares() or len(starts) < 2 or earliest <= 0:
+        return {}
+    await _await_slot(exch, "every market")
+    asked_s = datetime.now(timezone.utc).timestamp()
+    answered = await exch.get_fills(
+        sorted(starts), earliest, CHUNK_PER_CALL_LIMIT, {"paginate": True}
+    )
+    served: dict[str, tuple[list[Any], float]] = {}
+    for symbol, trades in answered.items():
+        floor_ms = int(starts[symbol] * 1000)
+        held = [one for one in trades if round(one.timestamp * 1000) >= floor_ms]
+        served[symbol] = (held, asked_s)
+    return served
+
+
 async def fetch_all_history_chunked(
     bot_manager: Any,
     since_ts: float,
@@ -301,7 +366,9 @@ async def fetch_all_history_chunked(
 ) -> list[dict]:
     """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first.
 
-    ``chunk_days`` and ``max_chunks`` are accepted and discarded.
+    ``_shared_reads`` serves an exchange's symbols from one call where it can, and
+    ``_fetch_paginated`` reads each symbol it leaves out. ``chunk_days`` and
+    ``max_chunks`` are accepted and discarded.
     """
     from .history_store import get_store
 
@@ -317,13 +384,22 @@ async def fetch_all_history_chunked(
                 "history_helpers: exchange %s has no get_my_trades; skipping", exch_id
             )
             continue
+        starts = {
+            symbol: store.read_from(exch_id, symbol, since_ts)
+            for symbol in sorted(symbols)
+        }
+        shared = await _shared_reads(exch, starts)
         for symbol in sorted(symbols):
-            start = store.read_from(exch_id, symbol, since_ts)
-            asked_s = datetime.now(timezone.utc).timestamp()
-            read = await _fetch_paginated(exch, symbol, start)
-            if read is None:
-                continue
-            trades, whole = read
+            start = starts[symbol]
+            if symbol in shared:
+                trades, asked_s = shared[symbol]
+                whole = True
+            else:
+                asked_s = datetime.now(timezone.utc).timestamp()
+                read = await _fetch_paginated(exch, symbol, start)
+                if read is None:
+                    continue
+                trades, whole = read
             stored = store_reads(
                 exch_id, symbol, trades, (start, asked_s) if whole else None
             )
