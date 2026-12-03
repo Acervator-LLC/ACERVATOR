@@ -1485,10 +1485,12 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         headers = signed_headers(
             self._api_key, self._private_key_b64, path, "POST", text
         )
+        from .api_logger import why_now
+
         log.record(
             exchange=self._exchange_id,
             action="PLACE_ORDER",
-            reason=(
+            reason=why_now(
                 f"Execute {OrderSide(side).value.upper()} {body['type']} order "
                 f"for {body['symbol']}"
             ),
@@ -1507,7 +1509,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
                 "folding or the next scrum/fold cycle"
             ),
         )
-        raw = await self._send("POST", path, text, headers)
+        raw = await self._send("POST", path, text, headers, line_written=True)
         return self._parse_order(raw, body, amount, price)
 
     def _record_refusal(
@@ -1591,13 +1593,19 @@ class RobinhoodCryptoConnector(ExchangeInterface):
             await asyncio.sleep(RATE_LIMIT_WINDOW_S - (now_s - self._sent_at_s[0]))
 
     async def _send(
-        self, method: str, path: str, body: str, headers: dict[str, str]
+        self,
+        method: str,
+        path: str,
+        body: str,
+        headers: dict[str, str],
+        line_written: bool = False,
     ) -> dict:
         """Send one signed request to ``TRADING_HOST`` and answer its JSON.
 
         The one method here that reaches the network, which a caller that must
-        not reach Robinhood replaces; ``record_venue_call`` writes a GET's
-        reason line, answered or not, and ``PLACE_ORDER`` names each order sent.
+        not reach Robinhood replaces; ``record_venue_call`` writes each request's
+        reason line, answered or not, unless ``line_written`` says the caller
+        wrote it, as ``PLACE_ORDER`` names each order before it is sent.
         """
         import aiohttp
 
@@ -1620,7 +1628,7 @@ class RobinhoodCryptoConnector(ExchangeInterface):
                 return json.loads(text) if text else {}
         finally:
             elapsed_ms = (time.monotonic() - started) * 1000
-            if str(method).upper() == "GET":
+            if not line_written:
                 record_venue_call(self._exchange_id, method, path, status, elapsed_ms)
 
     async def _read_pages(
