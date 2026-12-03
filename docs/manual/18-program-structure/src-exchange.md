@@ -244,7 +244,7 @@ flowchart LR
 
 ## src/exchange/ccxt_connector.py
 
-Imported by 25. Imports 26.
+Imported by 25. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -289,6 +289,7 @@ flowchart LR
     n_src_exchange_ccxt_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_circuit_breaker_py["src/exchange/circuit_breaker.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_credential_state_py["src/exchange/credential_state.py"]
+    n_src_exchange_ccxt_connector_py --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
@@ -436,11 +437,12 @@ flowchart LR
 
 ## src/exchange/fill_history.py
 
-Imported by 1. Imports 1.
+Imported by 2. Imports 1.
 
 ```mermaid
 flowchart LR
     n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
+    n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_fill_history_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_fill_history_py
     n_src_exchange_fill_history_py --> n_src_exchange_base_py["src/exchange/base.py"]
 ```
