@@ -652,6 +652,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`), and
   the Privacy Mode button sits centred in the tab row's height
   (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+  Row 77 is built: a Manual Fire press sends one order that fills at once.
+  Where a venue takes no market order, or a whole-unit market buy names a cash
+  amount, the press goes as an immediate-or-cancel limit order priced off the
+  venue's book (`src/trading/bot_container.py, in BotContainer._book_taker_price`).
+  Every press keeps what became of it, QUEUED, SENT, FILLED, HELD or REFUSED,
+  with why. The Fire mouse-over opens with it and the Detail window shows the
+  whole line, in both builds
+  (`src/trading/container/press_outcome.py, in PressOutcome`). A press while the
+  bot has an earlier open order, an earlier press's order or, for a buy, the
+  bot's own buy, asks to cancel that order first
+  (`src/trading/bot_container.py, in BotContainer.order_holding_press`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

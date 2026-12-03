@@ -544,7 +544,7 @@ if _HAS_QT:
             return QInputDialog
 
         def _show_hold(self) -> None:
-            """Write the badge and ``_hold_lbl``, the line hidden with no hold."""
+            """Write the badge and ``_hold_lbl``, the line hidden while ``hold_lines`` names nothing."""
             state = window_surface.window_state(self._bot)
             self._state_lbl.setText(window_surface.state_text(state))
             self._state_lbl.setStyleSheet(window_surface.state_style(state))

@@ -1475,7 +1475,7 @@ return held + TOOLTIP_LINE_GAP + line if line else held
 
 ### The Fire button
 
-A press queues a market order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). A press that buys also sends nothing while the venue lists an open buy on the market, or while that list cannot be read (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy`).
+A press queues an order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). A press that buys also sends nothing while the venue lists an open buy on the market, or while that list cannot be read (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy`).
 
 While the hard breaker holds a bot, a press queues nothing and the status log names the breaker, and the button keeps its colour (`src/trading/bot_container.py, in BotManager.force_fire`).
 
@@ -1492,6 +1492,50 @@ Now: a press that sells takes only the units above the Target past the bot's ope
 **The words "past the bot's open sale orders" in the Now line above and in the No Trade, dotted row below are overtaken.** They are not edited and not removed.
 
 Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
+Now: a press sends one order that fills at once, and the table names the order each market receives. An immediate-or-cancel limit order is priced off the venue's own book, read at the send. A buy takes the offers and a sale the bids, from the best level on, until the levels read hold its units. The venue fills what it can at once and cancels what it cannot fill, so the press leaves no open order (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+
+| Market | The order the venue receives |
+| --- | --- |
+| A whole-unit spot buy on Binance, Bitget, Bybit, Coinbase, Gate, HTX, MEXC or Poloniex, whose market buy names a cash amount | An immediate-or-cancel limit buy in whole units. `src/trading/scrumming/sizing.py, in whole_unit_buy_needs_limit` |
+| Any other spot buy on those venues | A market buy of the cash its units cost at the venue's last price. `src/exchange/ccxt_connector.py, in CCXTConnector.prepare_order` |
+| A market that takes no market order, such as Gemini and Interactive Brokers crypto | An immediate-or-cancel limit order of the same size. `src/trading/scrumming/sizing.py, in market_replaces_market_order` |
+| Every other market | A market order of the same size. |
+
+With no book read, nothing goes out, and the press reads REFUSED with why. A US equity press outside the regular session sends nothing, and the press reads REFUSED, the market is outside the venue's session. Self-Destruct, the expiry close, detonation, the sale and buy of a bot that trades invisible, and an Extractor's exit and buy send their market orders the same way.
+
+`src/trading/scrumming/sizing.py, in taker_limit_price`
+
+```python
+priced.sort(key=lambda level: level[0], reverse=side != SIDE_BUY)
+held = 0.0
+reached = priced[-1][0]
+for price, size in priced:
+    held += size
+    if held >= wanted:
+        reached = price
+        break
+return price_toward_side(reached, tick, side)
+```
+
+Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
+
+`src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`
+
+```python
+PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
+```
+
+Now: a press while the bot has an earlier open order asks first, in both builds. That order is an earlier press's order, or, for a press that buys, the bot's own buy. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while such an order is open also sends nothing and reads HELD. A press that buys while the venue lists an open buy the bot did not record, or while that list cannot be read, sends nothing and reads REFUSED with why (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+
+`src/trading/bot_container.py, in BotContainer.order_holding_press`
+
+```python
+held = self._resting_order_for(*PRESS_BOOKERS)
+if held is None and buys:
+    held = self._resting_order_for(*PRESS_BUY_HOLDERS)
+return held
+```
 
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
@@ -1527,7 +1571,7 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | A rung of the ladder a filled fold opens | Sent. Its price is the fold's own cost, and no market price decides it. `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
 | Fire on a bot's row | Dropped by the tick it asked for, and the status log says to press it again. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Fire on a queued tranche | Refused in words, and the tranche stays as it is. `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
-| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, a fresh price is read first and becomes the limit price. When that read fails, the close waits for the next tick, and Self-Destruct goes at the stored price with its age in the log. `src/trading/bot_container.py, in BotContainer._exit_limit_price` |
+| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, it goes as an immediate-or-cancel limit order priced off the venue's book, read at the send. With no book read nothing goes out: the close tries again at the next tick, and Self-Destruct reads failed and leaves the bot as it was. `src/trading/bot_container.py, in BotContainer._book_taker_price` |
 | The start handshake, the start-up pull, the holdings audit | No unit is adopted and no lot is booked at it. The audit reads the price again first. Each says so and tries again. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lot_price` |
 | An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
@@ -1539,9 +1583,9 @@ Before a sale goes out, the bot reads the venue's best bid and ask. The slippage
 
 | Sale | Order | What the check does |
 | --- | --- | --- |
-| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
-| A Fire press that sells | Market | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
-| Detonation, Self-Destruct, the expiry close | Market | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A Fire press that sells | Market (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+| Detonation, Self-Destruct, the expiry close | Market (an immediate-or-cancel limit where the venue takes no market order) | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
 | A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
 
 Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
@@ -2150,7 +2194,7 @@ The Detail button opens the bot settings window. A Scrumming bot's window carrie
 | Close | Closes the window and drops unapplied edits. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._setup_ui` |
 | Prev, Next | Closes this window and opens the neighbouring bot at the same tab position, dropping unapplied edits. The walk covers every bot the manager holds and wraps at both ends. Both buttons hide below two bots. Ctrl+Left and Ctrl+Right do the same. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._navigate_to_sibling` |
 | Pending line | Names the fields waiting for Apply, then counts what Apply changed. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._mark_changed` |
-| Hold line | Shows under the header while a hard breaker holds the bot, and names the hold. `src/gui/main_tabs/bot_live_settings_surface.py, in hold_text` |
+| Hold line | Shows under the header while a hard breaker holds the bot, while its first buy waits, or after a Fire press, and names each. `src/gui/main_tabs/bot_live_settings_surface.py, in hold_lines` |
 
 ### Rows only a running bot shows
 
