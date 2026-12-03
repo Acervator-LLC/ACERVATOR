@@ -1409,6 +1409,10 @@ is recorded as a warning block, waited out for the venue's `Retry-After`
 seconds when the answer carries one and one interval otherwise, and asked once
 more.
 
+Now: Live's candle window ends at the next candle open, so a Live market asks
+again at its first read after each open. A Paper candle window keeps its one bar
+from the fetch (`src/paper/paper_exchange.py, in PaperExchange.candles`).
+
 `src/paper/paper_exchange.py` — the cache and the pace
 
 ```python

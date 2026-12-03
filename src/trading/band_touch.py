@@ -1,4 +1,4 @@
-"""``touch_read`` reads the price at or past the live band on the Target Delta's side, held while ``BAND_PACE_MULTIPLE`` races."""
+"""``touch_read`` reads the price at or past the live band on the Target Delta's side, and the band's pace against ``BAND_PACE_MULTIPLE``."""
 
 from __future__ import annotations
 

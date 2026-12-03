@@ -163,6 +163,7 @@ class TickPhaseMixin:
     _execute_detonation: Callable[..., Any]
     _execute_manual_rebalance: Callable[..., Any]
     _execute_sell: Callable[..., Any]
+    _exit_spread_note: Callable[..., Any]
     _expiry_close_sent_units: float
     _expiry_start_s: float
     _first_buy_held_exit: str
@@ -215,6 +216,7 @@ class TickPhaseMixin:
     _phantoms_enabled: bool
     _phantoms_started: bool
     _quote_to_usd: float
+    _read_pool_candles: Callable[..., list]
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_units_after_fill: Callable[..., float]
     _refresh_quote_to_usd: Callable[..., Any]
@@ -223,11 +225,10 @@ class TickPhaseMixin:
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
     _resting_sales: Callable[..., list]
-    _resting_units_under: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., float]
-    _sale_room_units: Callable[..., float]
     _scrum_target_mode: str
     _scrum_target_side: Optional[str]
+    _sent_sale_units_under: Callable[..., float]
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
@@ -248,6 +249,7 @@ class TickPhaseMixin:
     _return_shadows_to_lots: Callable[..., float]
     _shadow_take: Callable[..., float]
     _top_up_remnant_fold_tranches: Callable[..., Any]
+    _trade_room_units: Callable[..., float]
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
     _underfunded_log_counter: int
@@ -265,6 +267,9 @@ class TickPhaseMixin:
 
     #: True once a run of ticks that wait for a fresh price has written its line.
     _price_wait_named: bool = False
+
+    #: The ``_single_unit_tolerance`` the last tick read, 0.0 on a fractional market.
+    _single_unit_tolerance_usd: float = 0.0
 
     @property
     def _hedge_balance_initial(self) -> float:
@@ -885,6 +890,7 @@ class TickPhaseMixin:
                 f"the whole position, not a ladder rung. Nothing rebuys it."
             ),
         )
+        await self._exit_spread_note(mark, "EXPIRY CLOSE")
 
         self._expiry_close_sent_units = held
         _watch = self.exit_watch()
@@ -1211,6 +1217,31 @@ class TickPhaseMixin:
             if sig.weight > 0.0
         )
         return f"{size} The vote ran at this bot's own weights: {weights}."
+
+    async def _single_unit_tolerance(
+        self, symbol: str, price: float, delta: float
+    ) -> float:
+        """``single_unit_tolerance_usd`` at ``price`` under the ``market_unit_rule`` an order for ``delta`` is sized by now."""
+        from .sizing import SIDE_SELL, single_unit_tolerance_usd
+
+        rules = await self._get_market_rules(symbol)
+        rule = market_unit_rule(
+            rules,
+            self._asset_class(symbol),
+            self.config.exchange_id,
+            time.time(),
+            SIDE_SELL if delta > 0.0 else SIDE_BUY,
+        )
+        return single_unit_tolerance_usd(rule, price, float(self._quote_to_usd or 1.0))
+
+    def _trade_trigger_usd(self, distance: DistanceSettings) -> float:
+        """``trade_trigger_usd`` of the interval ``distance`` reads at ``_target_balance`` and ``_single_unit_tolerance_usd``."""
+        from .sizing import scrumming_interval_usd, trade_trigger_usd
+
+        return trade_trigger_usd(
+            scrumming_interval_usd(self._target_balance, distance.interval_pct),
+            self._single_unit_tolerance_usd,
+        )
 
     async def _book_reaches_target(self, symbol: str) -> bool:
         """True while a weight sits above zero and ``_main_lots`` at cost reach target less
@@ -1683,13 +1714,15 @@ class TickPhaseMixin:
     def _tick_bullseye_notices(
         self, touch: Any, side: str, result: Any, delta: float
     ) -> None:
-        """One line per new state of a ``touch`` on ``side``: the chain armed, a racing band, or the gate holding it."""
+        """One line per new state of a ``touch`` on ``side``: the chain armed, its ``BandPaceGate`` holding, or another gate holding it."""
         from ..band_touch import BAND_PACE_MULTIPLE
+        from ..gate_chain import BandPaceGate
         from ..vote_boost import FOLD_SIDE
 
         if touch.side != side:
             return
         band = "lower" if side == FOLD_SIDE else "upper"
+        held_by = dict(result.blocked)
         if result.should_fire:
             state = "fires"
             line = (
@@ -1697,7 +1730,7 @@ class TickPhaseMixin:
                 f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
                 f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
             )
-        elif touch.racing:
+        elif BandPaceGate.name_for(side) in held_by:
             state = "racing"
             line = (
                 f"BULLSEYE {side.upper()} HELD (large candle): the {band} band moved "
@@ -1729,8 +1762,8 @@ class TickPhaseMixin:
         position_boost: float,
         _scrum_chain_result: Any,
     ) -> None:
-        """Sell ``_sale_room_units`` at ``ticker.last`` as one sale that re-zeroes the Target Delta and opens no Stack Tranche."""
-        from .sizing import units_above_target
+        """Sell ``_trade_room_units``, capped at ``tolerance_units`` of ``delta``, at ``ticker.last`` as one sale opening no Stack Tranche."""
+        from .sizing import tolerance_units, units_above_target
 
         price = float(ticker.last)
         scrum_asset = units_above_target(
@@ -1755,16 +1788,19 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        resting = self._resting_units_under(price)
-        unrested = self._sale_room_units(price)
+        resting = self._sent_sale_units_under(price)
+        unrested = self._trade_room_units(price)
+        whole = tolerance_units(delta, self._single_unit_tolerance_usd)
+        if whole is not None:
+            unrested = min(unrested, max(0.0, whole - resting))
         if resting > 0.0 and unrested <= 0.0:
             if self._refusal_is_new("scrum_rungs_resting", ticker.last):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"SCRUM RESTING: sales resting at or under "
-                        f"${price:.8f} hold {resting:.8f} units against the "
+                        f"SCRUM RESTING: sales this bot already sent rest at or "
+                        f"under ${price:.8f} with {resting:.8f} units against the "
                         f"{scrum_asset:.8f} units above the Target. No sale is "
                         f"added; a fill or a cancel moves them."
                     ),
@@ -1807,8 +1843,9 @@ class TickPhaseMixin:
                             f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
                         )
                     _rested_note = (
-                        f" {resting:.8f} of them already rest in sales at or "
-                        f"under this price, so {unrested:.8f} remain to sell."
+                        f" {resting:.8f} of them already rest in sales this bot "
+                        f"sent at or under this price, so {unrested:.8f} remain "
+                        f"to sell."
                         if resting > 0.0
                         else ""
                     )
@@ -2206,25 +2243,25 @@ class TickPhaseMixin:
         distance: DistanceSettings,
         chain_result: Any,
     ) -> bool:
-        """Buy the whole Target Delta ``delta`` past the interval of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
+        """Buy the Target Delta ``delta`` past ``_trade_trigger_usd`` of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
         from ..gate_vocabulary import (
             FOLD_AT_CEILING,
             FOLD_NO_DEFICIT,
             FOLD_UNDER_INTERVAL,
         )
-        from .sizing import delta_below_interval, scrumming_interval_usd
+        from .sizing import delta_below_interval, tolerance_units
 
         if not delta < 0.0:
             self._record_fold_hold(FOLD_NO_DEFICIT)
             return False
-        interval_usd = scrumming_interval_usd(
-            self._target_balance, distance.interval_pct
-        )
-        if delta_below_interval(delta, interval_usd):
+        if delta_below_interval(delta, self._trade_trigger_usd(distance)):
             self._record_fold_hold(FOLD_UNDER_INTERVAL)
             return False
         taper = self.fold_size_taper
-        if not taper > 0.0:
+        tapered_units = tolerance_units(
+            abs(delta) * taper, self._single_unit_tolerance_usd
+        )
+        if not taper > 0.0 or tapered_units == 0.0:
             self._record_fold_hold(FOLD_AT_CEILING)
             return False
         try:
@@ -2311,12 +2348,20 @@ class TickPhaseMixin:
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
     ) -> bool:
-        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, whatever Fold Tranches are queued; True means the tick must stop."""
+        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, in ``tolerance_units`` on a whole-unit market; True stops the tick."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED
         from ..vote_boost import FOLD_SIDE
-        from .sizing import CALIBRATING_BUY
+        from .sizing import CALIBRATING_BUY, tolerance_units
 
         buy_cost = abs(float(delta)) * float(taper)
+        whole = tolerance_units(buy_cost, self._single_unit_tolerance_usd)
+        whole_text = ""
+        if whole is not None:
+            buy_cost = whole * self._single_unit_tolerance_usd
+            whole_text = (
+                f", {whole:g} whole units at the "
+                f"${self._single_unit_tolerance_usd:,.2f} Single Unit Tolerance"
+            )
         if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
             where = "price sits at or past the lower band, whatever the vote reads"
         else:
@@ -2337,8 +2382,8 @@ class TickPhaseMixin:
             message=(
                 f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, {where}. "
                 f"Buying ${buy_cost:.2f}, the "
-                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}, "
-                f"under every gate the fold chain keeps. It pays the {len(plan)} "
+                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}"
+                f"{whole_text}, under every gate the fold chain keeps. It pays the {len(plan)} "
                 f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
         )
@@ -2752,7 +2797,7 @@ class TickPhaseMixin:
             self._hold_dist_sets(price, otd_pct)
             return
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
-        dist_asset = min(dist_asset, self._sale_room_units(price))
+        dist_asset = min(dist_asset, self._trade_room_units(price))
         if dist_asset > 0 and not await self._clear_room_for_sale(price, dist_asset):
             return
         if dist_asset > 0:
