@@ -749,6 +749,19 @@ answered = await exchange.get_fills(
 )
 ```
 
+Now: on Crypto.com, Gate, HTX and Poloniex, a fills request that names only its end time gets the fills of a fixed span before that time: 1 day, 7 days, 48 hours and 7 days. So the walk reads each window on those exchanges in spans that name both their start and their end: 24 hours, 30 days, 48 hours and 180 days. A span whose answer fills a whole request is read again in two halves (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+
+`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`
+
+```python
+WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "cryptocom": FillsWindow(widest_h=24, rows=100),
+    "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
+    "huobi": FillsWindow(widest_h=48, rows=500),
+    "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
+}
+```
+
 Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
 
 `src/exchange/data_pool.py, in CacheEntry.is_old`

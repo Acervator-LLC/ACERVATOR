@@ -67,6 +67,16 @@ answered = await exch.get_fills(
 )
 ```
 
+Now: a market read alone whose answer holds 500 fills is read again from that answer's newest fill, until an answer holds fewer than 500. The record marks the span whole only then (`src/exchange/history_helpers.py, in _span_read`).
+
+`src/exchange/history_helpers.py, in _span_read`
+
+```python
+if newest <= start:
+    return list(kept.values()), False
+start = newest
+```
+
 ### The venue call queue a refresh shares
 
 One connector serves every bot on a venue and runs a single worker, so every

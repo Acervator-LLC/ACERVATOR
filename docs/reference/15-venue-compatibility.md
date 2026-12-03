@@ -11189,3 +11189,42 @@ fills = list(
     or []
 )
 ```
+
+## 2026-12-02 - paged fills reads name both ends on four venues
+
+ccxt pages a fills read on Binance, Crypto.com, Gate, HTX, KuCoin, OKX and
+Poloniex back from each page's oldest fill, and each request names its end time
+alone. Where a venue answers that request over a fixed span, a span with no fill
+ends the walk. Driven on each venue's documented answers, with 20 days of no fill
+inside the read, the History read or the YTD walk read short on Crypto.com, Gate,
+HTX and Poloniex. On Crypto.com, Gate, HTX and Poloniex, a paged fills
+read now walks spans that name their start and their end, each no wider than the
+venue allows. A span whose answer fills a whole request is read again in two
+halves. HTX refuses a span that starts more than 120 days back, so a read that
+reaches further back raises and stores nothing.
+
+`src/exchange/ccxt_connector.py, in CCXTConnector._windowed_rows`
+
+```python
+while high > since_ms:
+    low = max(since_ms, high - window.widest_ms)
+    rows.extend(await self._window_span_rows(window, symbol, low, high))
+    high = low
+```
+
+### Each windowed venue's fills request
+
+| Venue | A request naming its end alone | The widest span naming both ends | The most fills one request returns | Source |
+| --- | --- | --- | --- | --- |
+| cryptocom | start_time "Default: `end_time - 1 day`." | 24 hours, as ccxt 4.5.95 records it; the page states no maximum | "Max: 100." | https://exchange-docs.crypto.com/exchange/v1/rest-ws/index-insto-8556ea5c-4dbb-44d4-beb0-20a4d31f63a7.html |
+| gateio | "only 7-day data from the start (or end) of the specified time is returned" | "The range not allowed to exceed 30 days." | "maximum: 1000" | https://www.gate.com/docs/developers/apiv4/en/spot/ |
+| huobi | start-time default "((end-time) – 48hour)" | "The maximum size of the query window is 48 hour." | size "[1-500]" | https://huobiapi.github.io/docs/spot/v1/en/ |
+| poloniex | "If only endTime is populated then startTime will default to 7 days before endTime." | "Interval between startTime and endTime cannot exceed 180 days." | "Max value is 1000." | https://api-docs.poloniex.com/spot/api/private/trade |
+
+### The venues that keep ccxt's own fills pager
+
+| Venue | Why | Source |
+| --- | --- | --- |
+| binance | its page names no fixed span for a request naming endTime alone, and "The time between `startTime` and `endTime` can't be longer than 24 hours." | https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints |
+| okx, okxus | its fills section, "Transaction details (last 3 months)", was not reached by the reader; with no fixed span, the walk read every fill | https://www.okx.com/docs-v5/en/ |
+| kucoin | "The system allows you to retrieve up to one week's worth of data (starting from the last day by default)." The page lists no page size, so a full answer cannot be told from a short one | https://www.kucoin.com/docs-new/abandoned-endpoints/spot-trading/orders/get-trade-history-old |
