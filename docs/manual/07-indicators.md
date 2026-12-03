@@ -2943,6 +2943,7 @@ return GateChain(
         EfficiencyRatioRegimeGate(),
         ZScoreExtremityGate(side="scrum"),
         ZoneTimingGate(side="scrum"),
+        CandleColourGate(side="scrum"),
     ],
     side="scrum",
 )
@@ -2995,12 +2996,15 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |
 | `zone_timing_scrum` | inside the upper zone, the vote does not read price going deeper | the vote, its line and the boost | none |
 | `band_pace_scrum` | no touch of the upper band, or the band moves within 4.58 times its normal pace | the touch and its pace | none |
+| `candle_colour_scrum` | the forming candle is not red, and its open is read | the read price and the forming candle's open | none |
 
 **The "none" under Overridden by in the `zone_timing_scrum` row above is
 overtaken at the band itself.** It is not edited and not removed. A touch of
 the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 **The `band_pace_scrum` row above is overtaken.** It is not edited and not removed. The scrum chain holds no band-pace gate, so a touch of the live upper band fires at once, however fast the band moves (`src/trading/gate_chain.py, in build_scrumming_scrum_chain`).
+
+Now: the `candle_colour_scrum` row still holds that touch while the forming candle is red, or while its open is not read (`src/trading/gate_chain.py, in CandleColourGate`).
 
 **On a market that trades only whole units, the words "the delta clears the
 scrumming interval" in the `interval` row above are overtaken.** They are not
@@ -3052,6 +3056,7 @@ return GateChain(
         ZScoreExtremityGate(side="fold"),
         ZoneTimingGate(side="fold"),
         BandPaceGate(side="fold"),
+        CandleColourGate(side="fold"),
     ],
     side="fold",
 )
@@ -3093,10 +3098,13 @@ Now: the fold chain holds no tranche gate, so the buy side runs ten gates agains
             ZScoreExtremityGate(side="fold"),
             ZoneTimingGate(side="fold"),
             BandPaceGate(side="fold"),
+            CandleColourGate(side="fold"),
         ],
         side="fold",
     )
 ```
+
+**The count "ten gates against the sell side's fourteen" in the Now line above this block is overtaken.** It is not edited and not removed. Each chain now ends with its candle colour gate, so the buy side runs eleven gates against the sell side's fifteen (`src/trading/gate_chain.py, in CandleColourGate`).
 
 **Design intention.** The two chains mirror each other, and two of the six
 absences carry a written reason. The interval gate says in its own source that
@@ -3144,6 +3152,7 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
 | `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
+| `candle_colour_fold` | the forming candle is not green, and its open is read | none |
 
 **The `tranches_queued` row in the table above is overtaken.** It is not edited and not removed. The fold chain holds no such gate (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
@@ -3163,6 +3172,44 @@ MACD's vote turned the reversal's way, inside the zone and outside it
 **The "none" under Overridden by in the `zone_timing_fold` row above is
 overtaken at the band itself.** It is not edited and not removed. A touch of
 the live lower band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
+
+### New Trading Rule 1
+
+> New Trading Rule 1 - I want to codify our rule for not buying on green candles or selling on red ones.  This will further harder the platform against being able to execute incorrect trades.
+
+Now: the last gate of each chain holds a buy while the bot's current candle is
+green and a sale while it is red. The colour is the live price against the open
+of the forming candle on the bot's own timeframe. A price exactly at the open is
+neither colour, and it holds neither side (`src/trading/gate_chain.py, in CandleColourGate`).
+
+`src/trading/gate_chain.py` — `candle_colour_refusal`
+
+```python
+colour = candle_colour(price, candle_open)
+if colour == CANDLE_UNREAD:
+    return CANDLE_UNREAD_HOLD
+if colour != RULE_ONE_HELD_COLOUR[side]:
+    return ""
+return RULE_ONE_HOLD_FORMATS[side].format(price=price, candle_open=candle_open)
+```
+
+Now: the open is the open of the newest candle the bot read, while that candle's
+period covers the moment. The first read after each candle opens asks the venue
+for the new candle (`src/exchange/data_pool.py, in CacheEntry.is_old`). Until a
+read holds the new candle, the open is unread, and the gate holds both sides
+(`src/trading/gate_chain.py, in forming_candle_open`).
+
+Now: no zone, band touch or override passes this gate. The same reading holds
+each trade the bot sends to fill at once outside the chains: the first buy,
+Manual Fire, a Fold Tranche's Fire, the hedge buy, the DIST sale, the detonation
+and the shadow detonation. Self Destruct and the expiry close still sell
+everything. An open order that waits at its own price, such as a Stack Tranche,
+is not held (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._rule_one_refusal`).
+
+Now: a held trade writes one bot log line that names New Trading Rule 1 and no
+other hold, and the line reads no Fold Tranche's dollars. The History tab's Gates
+cell shows the same words, and the TA-IVP's Timing row names the hold Rule 1
+(`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
 
 ### The zone release
 

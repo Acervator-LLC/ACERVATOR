@@ -793,6 +793,7 @@
 
   var UNPLACED = { left: 0, width: 0, lead: 0, title: 0 };
   var ANCHOR_KEYS = ["left_x", "right_x"];
+  var ANCHOR_SLACK_PX = "anchor_slack_px";
   var TITLE_SLOT = "title";
 
   // The header row's left edge and width on the page, the lead dot's width
@@ -832,7 +833,8 @@
   }
 
   // Each part's left and right edge in the header's own pixels, as
-  // indicator_panel_surface.header_spans decides them in Python.
+  // indicator_panel_surface.header_spans decides them, or null without
+  // square_over_header.
   function headerSpans(head, spot, local) {
     var margins = listField(head, MARGINS_PX);
     var left = number(margins[0], 0);
@@ -840,7 +842,10 @@
     var gap = number(head[SPACING_PX], 0);
     var count = listField(head, "parts").length;
     var share = (spot.width - left - right - gap * (count - 1)) / count;
-    var selectorLeft = Math.max(left, local.left_x - gap - spot.lead);
+    var selectorLeft = local.left_x - gap - spot.lead;
+    if (selectorLeft < left || local.right_x > spot.width + number(head[ANCHOR_SLACK_PX], 0)) {
+      return null;
+    }
     var timingRight = Math.max(left, selectorLeft - gap);
     var timingLeft = Math.min(timingRight, Math.max(left + spot.title + gap, timingRight - share));
     return {

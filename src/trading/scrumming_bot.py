@@ -548,6 +548,7 @@ class ScrummingBot(
         self._scrum_target_side: Optional[str] = None
 
         self._manual_fire_pending: bool = False
+        self._manual_fire_cancels_resting: bool = False
 
         self._anchor_target_balance: float = float(config.target_balance)
 
@@ -1696,6 +1697,35 @@ class ScrummingBot(
                     "applied": False,
                     "reason": f"tranche_index must be int; got {tranche_index!r}",
                 }
+        try:
+            ticker = await self._get_ticker(self.config.symbol)
+        except Exception as exc:
+            return {
+                "applied": False,
+                "reason": f"ticker fetch failed: {type(exc).__name__}: {exc}",
+            }
+        price = getattr(ticker, "last", 0) or 0
+        if not price or price <= 0:
+            return {"applied": False, "reason": "no valid price"}
+        await self._refresh_quote_to_usd()
+        _watch.reads = self.price_reads(ticker)
+        _hold = self.order_refusal(_watch)
+        if _hold:
+            return self._refuse_tranche_fire(_watch, _hold)
+
+        from .gate_vocabulary import RULE_ONE_PRESS_AGAIN
+        from .vote_boost import FOLD_SIDE
+
+        _rule_one = self._rule_one_refusal(FOLD_SIDE, price)
+        if _rule_one:
+            _held = f"{_rule_one}. {RULE_ONE_PRESS_AGAIN}"
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=f"MANUAL TRANCHE FIRE HELD: {_held}.",
+            )
+            return {"applied": False, "reason": _held}
+
         if not (0 <= tranche_index < len(self._fold_tranches)):
             return {
                 "applied": False,
@@ -1719,22 +1749,6 @@ class ScrummingBot(
             )
         except DistanceSettingUnreadable:
             _wire_share = WIRE_ABSENT_PCT
-
-        try:
-            ticker = await self._get_ticker(self.config.symbol)
-        except Exception as exc:
-            return {
-                "applied": False,
-                "reason": f"ticker fetch failed: {type(exc).__name__}: {exc}",
-            }
-        price = getattr(ticker, "last", 0) or 0
-        if not price or price <= 0:
-            return {"applied": False, "reason": "no valid price"}
-        await self._refresh_quote_to_usd()
-        _watch.reads = self.price_reads(ticker)
-        _hold = self.order_refusal(_watch)
-        if _hold:
-            return self._refuse_tranche_fire(_watch, _hold)
 
         self._bus.emit(
             "bot.log",
@@ -2938,8 +2952,9 @@ class ScrummingBot(
 
         Returns:
             'scrum' — above target, Manual Fire sells to rebalance unless
-                      ``manual_sale_refusal`` names why it sells nothing
-            'fold'  — below target, Manual Fire buys to rebalance
+                      ``manual_press_refusal`` names why it sends nothing
+            'fold'  — below target, Manual Fire buys to rebalance unless
+                      ``manual_press_refusal`` names why it sends nothing
             None    — within the dust band (|delta| < 1% of target), or
                       price/holdings unavailable; Manual Fire is a no-op.
 
@@ -2979,12 +2994,22 @@ class ScrummingBot(
         rules = self._market_rules_cache.get(self.config.symbol)
         return self._manual_sale_plan(price, rules)[1]
 
+    def manual_press_refusal(self) -> str:
+        """Why a Fire press at ``stats.current_price`` sends nothing: ``_rule_one_refusal`` on the ``armed_action`` side, else ``manual_sale_refusal``."""
+        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+
+        side = {"scrum": SCRUM_SIDE, "fold": FOLD_SIDE}.get(self.armed_action or "")
+        if not side:
+            return ""
+        price = as_finite_float(self.stats.current_price) or 0.0
+        return self._rule_one_refusal(side, price) or self.manual_sale_refusal()
+
     def get_status(self) -> dict:
-        """``BotContainer.get_status`` with ``manual_sale_refusal`` under ``MANUAL_SALE_REFUSAL_FIELD``."""
-        from .container.config import MANUAL_SALE_REFUSAL_FIELD
+        """``BotContainer.get_status`` with ``manual_press_refusal`` under ``MANUAL_PRESS_REFUSAL_FIELD``."""
+        from .container.config import MANUAL_PRESS_REFUSAL_FIELD
 
         status = super().get_status()
-        status[MANUAL_SALE_REFUSAL_FIELD] = self.manual_sale_refusal()
+        status[MANUAL_PRESS_REFUSAL_FIELD] = self.manual_press_refusal()
         return status
 
     @property
@@ -3044,20 +3069,41 @@ class ScrummingBot(
             return 1.0
         return fold_size_taper(ratio)
 
-    def force_fire(self, aggressive: bool = False) -> None:
-        """Manual Fire from the dashboard."""
+    def force_fire(
+        self, aggressive: bool = False, cancel_resting: bool = False
+    ) -> None:
+        """Manual Fire from the dashboard; ``cancel_resting`` has the next tick run
+        ``cancel_resting_press`` before the press."""
+        from .gate_chain import RULE_ONE
+
         if aggressive:
+            from .container.press_outcome import (
+                PRESS_QUEUED,
+                PRESS_QUEUED_CANCEL_WORDS,
+                PRESS_QUEUED_WORDS,
+            )
+
             self._manual_fire_pending = True
+            self._manual_fire_cancels_resting = cancel_resting
             self._tick_counter = max(self._tick_counter, self._tick_skip - 1)
+            self.note_press(
+                PRESS_QUEUED,
+                PRESS_QUEUED_CANCEL_WORDS if cancel_resting else PRESS_QUEUED_WORDS,
+            )
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
                     "MANUAL FIRE (aggressive): operator requested "
                     "immediate rebalance-to-target. Next tick sends one "
-                    "MARKET order: a sale of the units above the Target "
-                    "past the sales this bot already sent, or a buy of the "
-                    "Target Delta. Bypasses TA/BB/fold gates."
+                    "order that fills at once: a sale of the units above the "
+                    "Target past the sales this bot already sent, or a buy of "
+                    f"the Target Delta. Bypasses TA/BB/fold gates, not {RULE_ONE}."
+                    + (
+                        " It cancels the earlier open order first."
+                        if cancel_resting
+                        else ""
+                    )
                 ),
             )
         else:
@@ -3845,6 +3891,7 @@ class ScrummingBot(
         _eff_htf_blocks = _effective.eff_htf_blocks_scrum
         _eff_is_bearish = _effective.eff_is_bearish
         _eff_htf_blocks_fold = _effective.eff_htf_blocks_fold
+        _candle_open = self._forming_candle_open()
 
         _scrum_ctx = GateContext(
             symbol=str(self.config.symbol),
@@ -3907,9 +3954,13 @@ class ScrummingBot(
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
             single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
+            candle_open=_candle_open,
         )
         _scrum_chain_result = self._scrum_chain.evaluate(_scrum_ctx)
         self._tick_bullseye_notices(_touch, SCRUM_SIDE, _scrum_chain_result, delta)
+        _scrum_rule_one = self._tick_candle_colour_notice(
+            _touch, SCRUM_SIDE, _scrum_chain_result, float(ticker.last)
+        )
         _scrum_blockers = [message for _name, message in _scrum_chain_result.blocked]
         _scrum_replaced = list(_scrum_chain_result.overrides_applied)
         if _trend_hold_cleared_by and _flag_hold_in_uptrend:
@@ -4001,7 +4052,13 @@ class ScrummingBot(
                 _scrum_chain_result,
             )
 
-        elif delta > 0 and not below_interval and trend_hold and not _bb_upper_zone:
+        elif (
+            delta > 0
+            and not _scrum_rule_one
+            and not below_interval
+            and trend_hold
+            and not _bb_upper_zone
+        ):
             if self._refusal_is_new("scrum_trend_hold", ticker.last):
                 self._bus.emit(
                     "bot.log",
@@ -4010,7 +4067,9 @@ class ScrummingBot(
                     f"is active at {trend_strength:.0%} bullish",
                 )
 
-        elif delta > 0 and not below_interval and not is_bullish:
+        elif (
+            delta > 0 and not _scrum_rule_one and not below_interval and not is_bullish
+        ):
             # is_bullish is a conjunction, so exactly one half failed here.
             if self._refusal_is_new("scrum_ta_hold", ticker.last):
                 if eff_direction not in (
@@ -4031,6 +4090,7 @@ class ScrummingBot(
 
         elif (
             delta > 0
+            and not _scrum_rule_one
             and not below_interval
             and is_bullish
             and not trend_hold
@@ -4157,9 +4217,13 @@ class ScrummingBot(
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
             single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
+            candle_open=_candle_open,
         )
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
         self._tick_bullseye_notices(_touch, FOLD_SIDE, _fold_chain_result, delta)
+        _fold_rule_one = self._tick_candle_colour_notice(
+            _touch, FOLD_SIDE, _fold_chain_result, float(ticker.last)
+        )
         self._zone_state = _zone_rule.zone_state(
             _zone,
             past_interval=not below_interval,
@@ -4246,7 +4310,7 @@ class ScrummingBot(
             ):
                 return
 
-        elif _fold_wanted and not is_bearish:
+        elif _fold_wanted and not _fold_rule_one and not is_bearish:
             if self._refusal_is_new("fold_ta_hold", ticker.last):
                 _dir_ok = eff_direction in (
                     SignalDirection.BEARISH,
@@ -4272,7 +4336,13 @@ class ScrummingBot(
                     message=f"HOLD FOLD: Target Delta ${delta:+.4f} — {_why}",
                 )
 
-        elif _fold_wanted and is_bearish and not fold_ok_midline and not _bb_lower_zone:
+        elif (
+            _fold_wanted
+            and not _fold_rule_one
+            and is_bearish
+            and not fold_ok_midline
+            and not _bb_lower_zone
+        ):
             if self._refusal_is_new("fold_bb_midline", ticker.last):
                 self._bus.emit(
                     "bot.log",
@@ -4285,6 +4355,7 @@ class ScrummingBot(
 
         elif (
             _fold_wanted
+            and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling
@@ -4310,6 +4381,7 @@ class ScrummingBot(
 
         elif (
             _fold_wanted
+            and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling
@@ -4344,8 +4416,12 @@ class ScrummingBot(
             _gap = _hedge_gap_usd
             if _gap / max(self._target_balance, 1e-9) >= 0.01:
                 _use = min(self._hedge_bal * 0.5, _gap)
-                if _use > 0.01 and await self._first_buy_clears(
-                    ticker, symbol, current_value, _cartridge_pct
+                if (
+                    _use > 0.01
+                    and await self._first_buy_clears(
+                        ticker, symbol, current_value, _cartridge_pct
+                    )
+                    and not self._rule_one_holds("HEDGE BUY", FOLD_SIDE, ticker.last)
                 ):
                     hedge_fill = await self._execute_buy(
                         _use,

@@ -171,7 +171,11 @@ Now: a scrum sells the units above the Target as one sale, which re-zeroes the T
 
 Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
 
+Now: New Trading Rule 1 holds a Detonation while the candle is red, or while its open is not read. Self Destruct and the expiry close still sell on any candle, because each exit sells everything (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_detonation`).
+
 Now: a Manual Fire press that sells takes only the units above the Target at its read, past the bot's open sale orders at or under the price, as every automatic sale does. It first cancels each open Stack Tranche order whose fill after the sale would take the held units below the Target. With no such units, or fewer than the venue's minimum order, it sends nothing, and the bot log and its REFUSED line name why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
+Now: New Trading Rule 1 refuses a Manual Fire press that would sell on a red candle or buy on a green one, and a Fold Tranche's Fire that would buy on a green one. Nothing is sent, the bot log line names the rule, and the press can be made again on a later read (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
 
 Now: a filled Stack rung takes its units off the bot's lots in the same booking that lowers its holdings, in Order Book mode and in Internal mode, so the next buy's Layer 1 check reads the two in step (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_stack_tranches_visible`).
 
@@ -282,6 +286,8 @@ if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
     rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
 ```
 
+Now: New Trading Rule 1 holds the band touch while the candle is the wrong colour: no scrum at the upper band while the forming candle is red, and no fold at the lower band while it is green. While no candle the bot holds covers the moment, it holds both ([07-indicators.md](07-indicators.md#new-trading-rule-1), `src/trading/gate_chain.py, in CandleColourGate`).
+
 Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read (`src/trading/band_touch.py, in vote_candles`).
 
 `src/trading/band_touch.py, in vote_candles`
@@ -353,6 +359,8 @@ TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 **The words "The band-pace gate holds the touch while the band moves past its normal pace" in the Now line above this block are overtaken.** They are not edited and not removed.
 
 Now: the band-pace gate holds a fold's touch only, and a scrum's touch passes at once. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
+
+Now: New Trading Rule 1 also still holds a trade inside the zone and at the band, on both sides: a scrum while the forming candle is red, a fold while it is green, and either while its open is not read (`src/trading/gate_chain.py, in CandleColourGate`).
 
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
@@ -503,6 +511,8 @@ Now: while ticked, the reserve reads no entry price and buys from 1% under targe
 Hedge Balance - Sets a limit on the amount of additional liquidity a given bot is allowed to absorb when Current Price drifts below Initial Entry Price.
 
 Now: Hedge Balance caps a dollar reserve separate from Target Balance; each hedge buy spends up to half of it, and 8% of compound growth refills it (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). A hedge or an entry holds its dollars on the in-flight ledger until its send ends, so a second buyer cannot pass on them (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`). Every venue call of a hedge buy, from its open-orders read to its send, waits its turn in the venue's call queue, and a full queue does not refuse it (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+
+Now: New Trading Rule 1 holds a hedge buy while the candle is green, or while its open is not read (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
 
 ![The Circuit Breakers group.](p21-i0.png)
 
@@ -1475,7 +1485,7 @@ return held + TOOLTIP_LINE_GAP + line if line else held
 
 ### The Fire button
 
-A press queues a market order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). A press that buys also sends nothing while the venue lists an open buy on the market, or while that list cannot be read (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy`).
+A press queues an order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). A press that buys also sends nothing while the venue lists an open buy on the market, or while that list cannot be read (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy`).
 
 While the hard breaker holds a bot, a press queues nothing and the status log names the breaker, and the button keeps its colour (`src/trading/bot_container.py, in BotManager.force_fire`).
 
@@ -1493,6 +1503,50 @@ Now: a press that sells takes only the units above the Target past the bot's ope
 
 Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
 
+Now: a press sends one order that fills at once, and the table names the order each market receives. An immediate-or-cancel limit order is priced off the venue's own book, read at the send. A buy takes the offers and a sale the bids, from the best level on, until the levels read hold its units. The venue fills what it can at once and cancels what it cannot fill, so the press leaves no open order (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+
+| Market | The order the venue receives |
+| --- | --- |
+| A whole-unit spot buy on Binance, Bitget, Bybit, Coinbase, Gate, HTX, MEXC or Poloniex, whose market buy names a cash amount | An immediate-or-cancel limit buy in whole units. `src/trading/scrumming/sizing.py, in whole_unit_buy_needs_limit` |
+| Any other spot buy on those venues | A market buy of the cash its units cost at the venue's last price. `src/exchange/ccxt_connector.py, in CCXTConnector.prepare_order` |
+| A market that takes no market order, such as Gemini and Interactive Brokers crypto | An immediate-or-cancel limit order of the same size. `src/trading/scrumming/sizing.py, in market_replaces_market_order` |
+| Every other market | A market order of the same size. |
+
+With no book read, nothing goes out, and the press reads REFUSED with why. A US equity press outside the regular session sends nothing, and the press reads REFUSED, the market is outside the venue's session. Self-Destruct, the expiry close, detonation, the sale and buy of a bot that trades invisible, and an Extractor's exit and buy send their market orders the same way.
+
+`src/trading/scrumming/sizing.py, in taker_limit_price`
+
+```python
+priced.sort(key=lambda level: level[0], reverse=side != SIDE_BUY)
+held = 0.0
+reached = priced[-1][0]
+for price, size in priced:
+    held += size
+    if held >= wanted:
+        reached = price
+        break
+return price_toward_side(reached, tick, side)
+```
+
+Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
+
+`src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`
+
+```python
+PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
+```
+
+Now: a press while the bot has an earlier open order asks first, in both builds. That order is an earlier press's order, or, for a press that buys, the bot's own buy. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while such an order is open also sends nothing and reads HELD. A press that buys while the venue lists an open buy the bot did not record, or while that list cannot be read, sends nothing and reads REFUSED with why (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+
+`src/trading/bot_container.py, in BotContainer.order_holding_press`
+
+```python
+held = self._resting_order_for(*PRESS_BOOKERS)
+if held is None and buys:
+    held = self._resting_order_for(*PRESS_BUY_HOLDERS)
+return held
+```
+
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
 | What the button shows | What it means |
@@ -1506,6 +1560,8 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 | No Trade, dotted | A press will not act. The distance sits inside 1% of target, or the exchange disputes the bot's unit count. A press that sells also will not act while no units stand above the Target past the bot's open sale orders, or too few for the venue's minimum order, and the mouse-over names which. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Grey, off | The bot is neither running nor paused. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
+
+Now: a press also will not act while New Trading Rule 1 holds its side: a press that sells while the forming candle is red, a press that buys while it is green, and either while the open is not read. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule holds reads REFUSED with those words (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
 
 ### An order and the age of its price
 
@@ -1527,7 +1583,7 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | A rung of the ladder a filled fold opens | Sent. Its price is the fold's own cost, and no market price decides it. `src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold` |
 | Fire on a bot's row | Dropped by the tick it asked for, and the status log says to press it again. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Fire on a queued tranche | Refused in words, and the tranche stays as it is. `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
-| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, a fresh price is read first and becomes the limit price. When that read fails, the close waits for the next tick, and Self-Destruct goes at the stored price with its age in the log. `src/trading/bot_container.py, in BotContainer._exit_limit_price` |
+| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, it goes as an immediate-or-cancel limit order priced off the venue's book, read at the send. With no book read nothing goes out: the close tries again at the next tick, and Self-Destruct reads failed and leaves the bot as it was. `src/trading/bot_container.py, in BotContainer._book_taker_price` |
 | The start handshake, the start-up pull, the holdings audit | No unit is adopted and no lot is booked at it. The audit reads the price again first. Each says so and tries again. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lot_price` |
 | An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
@@ -1539,9 +1595,9 @@ Before a sale goes out, the bot reads the venue's best bid and ask. The slippage
 
 | Sale | Order | What the check does |
 | --- | --- | --- |
-| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
-| A Fire press that sells | Market | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
-| Detonation, Self-Destruct, the expiry close | Market | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A Fire press that sells | Market (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+| Detonation, Self-Destruct, the expiry close | Market (an immediate-or-cancel limit where the venue takes no market order) | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
 | A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
 
 Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
@@ -1796,6 +1852,8 @@ Now: the Timing row's vote, its confidence and its bar are the vote the zone tim
 
 **The words "so it shows outside the zone, Fold waiting or Fold trade now" in the Timing row above are overtaken.** They are not edited and not removed. A first buy that a racing band holds shows Fold held by band pace, as a later fold does, and the mouse-over reads the band moving past its normal pace, a large candle (`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
 
+Now: a trade New Trading Rule 1 holds shows Rule 1 as its hold in the Timing row, and the mouse-over names the rule and the colour that holds the side (`src/gui/main_tabs/indicator_panel_surface.py, in ZONE_GATE_WORDS`).
+
 **The words "such as Scrum held by MOTD", "such as Scrum held by Minimum Opposing Trade Distance" and "The bar is the vote's confidence over the waiting bar, as a share of the room above that bar, and it is empty when the trade fires" in the Timing row above are overtaken.** They are not edited and not removed.
 
 Now: the Timing row names the phase the bot's last read stands in, in the strategy's terms, and gives each phase its own bar: MOTD + BBEx, Zone Approach and Zone Travel. The figure after the bars is the percent of the phase the row names (`src/trading/zone_phase.py, in zone_phase`).
@@ -1940,6 +1998,17 @@ Now: once the window hands a React page the anchors, each part sits at its span 
 ```javascript
 var local = localAnchors(spot);
 var spans = local ? headerSpans(head, spot, local) : null;
+```
+
+**The words "The Bot selector and its two arrows fill the square's width" and "once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive" above, and the code line `selector_left = max(left, anchors["left_x"] - gap - lead_px)`, are overtaken.** They are not edited and not removed.
+
+Now: the selector part sits under the Market Sector square only while the square, the privacy dot and a 2-pixel gap lie wholly over the header. Where they do not, as when a 1024-pixel screen holds the window and the square sits past the window's right edge, each build lays the header out as it does with no anchors. The React page stacks the parts in one column where the panel is narrower than the three side by side, so the selector and its arrows stay in view. Qt gives each part an even share (`src/gui/main_tabs/indicator_panel_surface.py, in square_over_header`).
+
+```python
+return (
+    anchors["left_x"] - CONTAINER_SPACING_PX - lead_px >= HEADER_MARGINS_PX[0]
+    and anchors["right_x"] <= width_px + HEADER_ANCHOR_SLACK_PX
+)
 ```
 
 **The words "every bar on the panel fills its value's share of its own range", "A voter's bar fills its confidence", "The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero" and "The Comp pillar does the same against the largest weight of the rows it blends" above are overtaken.** They are not edited and not removed.
@@ -2167,7 +2236,7 @@ The Detail button opens the bot settings window. A Scrumming bot's window carrie
 | Close | Closes the window and drops unapplied edits. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._setup_ui` |
 | Prev, Next | Closes this window and opens the neighbouring bot at the same tab position, dropping unapplied edits. The walk covers every bot the manager holds and wraps at both ends. Both buttons hide below two bots. Ctrl+Left and Ctrl+Right do the same. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._navigate_to_sibling` |
 | Pending line | Names the fields waiting for Apply, then counts what Apply changed. `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._mark_changed` |
-| Hold line | Shows under the header while a hard breaker holds the bot, and names the hold. `src/gui/main_tabs/bot_live_settings_surface.py, in hold_text` |
+| Hold line | Shows under the header while a hard breaker holds the bot, while its first buy waits, or after a Fire press, and names each. `src/gui/main_tabs/bot_live_settings_surface.py, in hold_lines` |
 
 ### Rows only a running bot shows
 
@@ -2210,6 +2279,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
 
 Now: Fire on the Fold Tranches tab buys the tranche's own sale dollars, and its confirmation shows that figure as Buy (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). The tab's total reads Fold queue USD, the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit is no longer fed into a Fold Tranche.
+
+Now: New Trading Rule 1 refuses that Fire while the forming candle is green, or while its open is not read. The Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`).
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 

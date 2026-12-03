@@ -28,9 +28,11 @@ from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...trading import vote_boost as zone
 from ...trading import zone_phase as phases
 from ...trading.gate_chain import (
+    RULE_ONE,
     ADXTrendSuppressionGate,
     BandPaceGate,
     BBProximityGate,
+    CandleColourGate,
     CircuitBreakerGate,
     DeltaPositiveGate,
     EfficiencyRatioRegimeGate,
@@ -62,8 +64,16 @@ TIMING_PHASE_WORDS = {
     ),
 }
 
-#: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing and of band pace.
+#: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing, of band pace and of ``CandleColourGate``.
 ZONE_GATE_WORDS = {
+    CandleColourGate("scrum").name: (
+        "Rule 1",
+        f"{RULE_ONE}, no sale while the candle is red or its open is unread",
+    ),
+    CandleColourGate("fold").name: (
+        "Rule 1",
+        f"{RULE_ONE}, no buy while the candle is green or its open is unread",
+    ),
     TADirectionGate("scrum").name: ("TA gate", "the TA gate"),
     TADirectionGate("fold").name: ("TA gate", "the TA gate"),
     TrendHoldGate.name: ("trend hold", "trend hold"),
@@ -261,6 +271,8 @@ BOT_LABEL_STYLE_SHEET = HEADER_TEXT_STYLE_FORMAT.format(
     color=HEADER_TEXT_COLOR, size_px=HEADER_TEXT_FONT_PX
 )
 BOT_LABEL_TEXT = "Bot:"
+#: Pixels the sector square's right edge may pass the header's and still lie over it.
+HEADER_ANCHOR_SLACK_PX = 1
 
 HEADER = {
     "margins_px": list(HEADER_MARGINS_PX),
@@ -278,6 +290,7 @@ HEADER = {
     "selector_border_px": SELECTOR_BORDER_PX,
     "selector_drop_width_px": SELECTOR_DROP_WIDTH_PX,
     "selector_tooltip": INDICATOR_PANEL_DESCRIPTIONS["bot_selector"],
+    "anchor_slack_px": HEADER_ANCHOR_SLACK_PX,
 }
 
 TITLE_HEADING_PROPERTY = "heading"
@@ -391,13 +404,23 @@ def fitted_text_px(report: str) -> Optional[int]:
     return selector_text_px(lambda size: widths.get(size, math.inf), room)
 
 
+def square_over_header(
+    width_px: float, anchors: dict[str, float], lead_px: float = 0
+) -> bool:
+    """True while ``anchors`` put the sector square, ``lead_px`` and a gap wholly over a header ``width_px`` wide."""
+    return (
+        anchors["left_x"] - CONTAINER_SPACING_PX - lead_px >= HEADER_MARGINS_PX[0]
+        and anchors["right_x"] <= width_px + HEADER_ANCHOR_SLACK_PX
+    )
+
+
 def header_spans(
     width_px: float,
     anchors: Optional[dict] = None,
     lead_px: float = 0,
     title_px: float = 0,
 ) -> dict:
-    """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each with no ``anchors``.
+    """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each unless ``square_over_header``.
 
     With ``header_anchors`` in the header's pixels, the selector part runs from ``lead_px`` and a gap left of the square to its right edge, the timing part keeps that share and ends a gap left of the selector part, and the title part takes the room left of it, never under ``title_px``.
     """
@@ -405,12 +428,12 @@ def header_spans(
     gap = CONTAINER_SPACING_PX
     count = len(HEADER_PART_ORDER)
     share = (width_px - left - right - gap * (count - 1)) / count
-    if not anchors:
+    if not anchors or not square_over_header(width_px, anchors, lead_px):
         return {
             name: (left + at * (share + gap), left + at * (share + gap) + share)
             for at, name in enumerate(HEADER_PART_ORDER)
         }
-    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    selector_left = anchors["left_x"] - gap - lead_px
     timing_right = max(left, selector_left - gap)
     timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
     return {
