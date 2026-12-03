@@ -107,6 +107,32 @@ if interval + extension < fee:
 return clamped_otd_pct(interval + fee + extension)
 ```
 
+#### Whole Unit Scrumming and its Single Unit Tolerance
+
+Whole Unit Scrumming - Given the concept of "threshold rebalancing" which requires Current Position Value to increase by a % that allows one or more whole units to represent that value i.e. 100 units of an asset that is $10 per unit must trade against the price action in increments of $10 (1% minimum price movement...) and must trade enough units to get within the tolerance of one unit price of the Target Balance using a specific Whole Unit Scrumming variant-specific feature we will have to add called Single Unit Tolerance.  Naturally, the increment size will change as unit price of the target asset fluctuate.
+
+Now: on a market that trades only whole units, a Scrum or a Fold waits until the position's value stands at least one unit's price from the Target Balance. That distance is the Single Unit Tolerance. It is one unit at the price the tick reads, so it moves with the price. A Scrumming Interval wider than one unit still holds, because the tick waits for the larger of the two (`src/trading/scrumming/sizing.py, in trade_trigger_usd`).
+
+Now: the trade takes the whole units the Target Delta holds, rounded down, so the value lands within one unit's price of the Target and never past it. At 100 units and a $1,000 Target, $10.05 trades nothing, $10.30 sells 2 units to $1,009.40, and $9.70 buys 3 units to $999.10 (`src/trading/scrumming/sizing.py, in tolerance_units`). The Minimum Opposing Trade Distance and every other gate still hold.
+
+Now: the bot wizard's Whole-Unit Market notes show the tolerance in dollars at the current price, in both builds (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
+
+`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`
+
+```python
+def single_unit_tolerance_usd(rule: Any, price: Any, quote_to_usd: Any = 1.0) -> float:
+    if str(rule) != WHOLE_UNITS:
+        return 0.0
+    if type(price) not in (int, float) or type(quote_to_usd) not in (int, float):
+        return 0.0
+    if not (math.isfinite(price) and price > 0.0):
+        return 0.0
+    if not (math.isfinite(quote_to_usd) and quote_to_usd > 0.0):
+        return 0.0
+    unit_usd = float(price) * float(quote_to_usd)
+    return unit_usd if math.isfinite(unit_usd) else 0.0
+```
+
 #### The midline rule and the growth cap
 
 **Functional.** A sell is not allowed below the Bollinger midline and a buy is

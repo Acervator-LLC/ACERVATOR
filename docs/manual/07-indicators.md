@@ -2988,6 +2988,14 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 overtaken at the band itself.** It is not edited and not removed. A touch of
 the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
+**On a market that trades only whole units, the words "the delta clears the
+scrumming interval" in the `interval` row above are overtaken.** They are not
+edited and not removed.
+
+Now: on such a market the `interval` gate passes once the delta clears the
+larger of the scrumming interval and the Single Unit Tolerance, one unit's
+price, and its refusal names both figures (`src/trading/gate_chain.py, in IntervalGate`).
+
 **Functional.** Three of those gates skip the collated vote and read one
 indicator's own number: ADX, the Efficiency Ratio and the Z-Score. The bot
 fills each field from that indicator's signal on the tick. A reading of zero or
