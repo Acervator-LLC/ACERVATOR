@@ -808,7 +808,7 @@ API_LOG_VIEW = {
     "tab_index": API_LOG_TAB_INDEX,
     "placeholder": API_LOG_PLACEHOLDER,
     "tooltip": API_LOG_TOOLTIP,
-    "wrap": False,
+    "wrap": True,
     "max_blocks": API_LOG_MAX_BLOCKS,
 }
 
