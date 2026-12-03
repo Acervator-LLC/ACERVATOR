@@ -3075,15 +3075,22 @@ def _write_market(
     return (name, _save(figure, figures_dir / name))
 
 
+def labelled_exports(
+    evidence_dir: Path,
+) -> tuple[dict[Path, list[Fill]], dict[str, str]]:
+    """Return each ``export_files`` export with its ``load_fills`` fills, and the
+    ``labels_across`` them; both are empty where ``evidence_dir`` holds no export."""
+    indexed = {path: load_fills(path)[0] for path in export_files(evidence_dir)}
+    return indexed, labels_across(indexed) if indexed else {}
+
+
 def read_evidence(
     evidence_dir: Path, motd_pct: float = DEFAULT_MOTD_PCT
 ) -> Evidence | None:
     """Return ``evidence_dir``'s newest ``Evidence``, its pairs at ``motd_pct``, or None."""
-    paths = export_files(evidence_dir)
-    if not paths:
+    indexed, labels = labelled_exports(evidence_dir)
+    if not indexed:
         return None
-    indexed = {path: load_fills(path)[0] for path in paths}
-    labels = labels_across(indexed)
     newest = newest_export(indexed)
     dated = {
         path: export_fills
@@ -3102,7 +3109,7 @@ def read_evidence(
         by_asset.setdefault(fill.asset, []).append(fill)
     ranked = sorted(by_asset.items(), key=lambda one: labels[one[0]])
     return Evidence(
-        exports=len(paths),
+        exports=len(indexed),
         labels=labels,
         fills=indexed[newest],
         reading=export_reading(newest),
@@ -4160,6 +4167,15 @@ def write_cache_file(
     )
 
 
+def catch_up_charted(evidence_dir: Path) -> int:
+    """Run ``run_catch_up`` over the ``TABLETS_DIR`` tablets of the bases ``labelled_exports``
+    labels in ``evidence_dir``, and return its exit code."""
+    from src.trading.stone_tablets.catch_up import run_catch_up
+
+    _, labels = labelled_exports(evidence_dir)
+    return run_catch_up(TABLETS_DIR, frozenset(labels))
+
+
 def fill_candle_cache(evidence_dir: Path) -> Iterator[str]:
     """Write each ``cache_plan`` base's file under ``CANDLE_CACHE_FOLDER``, yielding
     the request count before the first request and one line per base."""
@@ -4234,8 +4250,9 @@ def main(argv: list[str] | None = None) -> int:
         "--fetch-candles",
         action="store_true",
         help=(
-            "bring every tracked Stone Tablet to the newest closed candle, then fill "
-            "the five-minute candle cache from the venue, and build no PDF"
+            "bring the tracked Stone Tablet of each charted base to the newest closed "
+            "candle, then fill the five-minute candle cache from the venue, and build "
+            "no PDF"
         ),
     )
     args = parser.parse_args(argv)
@@ -4246,9 +4263,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.fetch_candles:
-        from src.trading.stone_tablets.catch_up import run_catch_up
-
-        if run_catch_up(TABLETS_DIR):
+        if catch_up_charted(args.evidence_dir):
             return 1
         for line in fill_candle_cache(args.evidence_dir):
             print(console_safe(line), flush=True)

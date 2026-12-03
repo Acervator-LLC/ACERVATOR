@@ -864,14 +864,13 @@ ratio                                   1.0720
 Across all 38 bases the platform holds 1.0543 times the net cash it committed,
 valued at the final recorded price.
 
-Now: the tracked Stone Tablets reach the newest closed candle. Eleven bases, A02,
-A03, A04, A07, A10, A11, A15, A20, A32, A34 and A35, take their final recorded
-price from 2026-12-01, and the other 27 still end on 2026-10-02. Valued that
-way, held now reads 1.1040 of the baseline, so the difference is 0.1040 and the
-ratio 1.1040. Across all 38 bases the platform holds 0.8773 times the net cash
-it committed (`tools/build_product_manual.py, in hodl_rows`). The unit figures
-above do not move, because they read each base's close on the baseline day and
-no recorded candle changed.
+Now: the tracked Stone Tablets reach the newest closed candle. All 38 bases take
+their final recorded price from 2026-12-02. Valued that way, held now reads
+1.1024 of the baseline, so the difference is 0.1024 and the ratio 1.1024. Across
+all 38 bases the platform holds 0.6120 times the net cash it committed
+(`tools/build_product_manual.py, in hodl_rows`). The unit figures above do not
+move, because they read each base's close on the baseline day and no recorded
+candle changed.
 
 Read the two together. The dollar figure is one number and it rides whatever the
 market did; the unit figure is 34 separate answers to the question the engine is
@@ -959,6 +958,41 @@ compared against a base with a longer one.
 The accumulation result above does not rest on any of this. It is an arithmetic
 comparison of units against units at one price, and it reads the same whichever
 way the market went.
+
+Now: the tracked Stone Tablets of all 38 bases reach 2 December 2026, so the
+window runs to 2 December and the figures above, read on the window to 2
+October, move. The turn is still 1 August. October took all 33 bases down and
+November took 32 of them. The second stretch now falls, the median base ends
+the window below its start, and it ends below its 12 April level
+(`tools/build_product_manual.py, in market_window`).
+
+```
+window        2026-04-01 00:00 UTC to 2026-12-02 20:50 UTC
+bases          33 of 38; A02, A03, A11, A24 and A26 dropped as later listings
+turn          2026-08-01, the month start carrying the lowest index
+
+                        fell         median      index
+1 Apr to 1 Aug        21 of 33       -11.4%      1.0058
+1 Aug to 2 Dec        24 of 33       -10.2%      0.9717
+12 Apr to 1 Aug       22 of 33       -16.0%      0.9181
+
+Apr      7 of 33 fell    median  +7.2%
+May     22 of 33 fell    median  -4.2%
+Jun     32 of 33 fell    median -21.8%
+Jul     21 of 33 fell    median  -3.4%
+Aug      3 of 33 fell    median +18.9%
+Sep      4 of 33 fell    median +25.2%
+Oct     33 of 33 fell    median -20.0%
+Nov     32 of 33 fell    median -26.4%
+1-2 Dec 11 of 33 fell    median  +0.5%
+
+whole window              11 up, 22 down, median -21.7%, index 1.0331
+less the two best and two worst                      index 0.9249
+lowest from 12 April      median -27.9%, index 0.8753, both on 21 November
+median below 12 April     124 of the window's 246 days, the last 2 December
+mean spike                3.68 on 2026-04-18; A01 at 85.2 times its start
+each base, first close to last close, no common window      median -43.7%
+```
 
 ![Each base's change across the first stretch beside its change across the second, and the equal-weight index and median through the whole window.](../manual/figures/evidence_market.png)
 
