@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..core.encryption import unescape_pem_newlines
 from ..core.fmt import fmt_price_coerced
-from ..core.retry import linear_delay, retry_any, retry_sync, with_retry
+from ..core.retry import exponential_delay, linear_delay, retry_async, retry_sync
 from ..core.safe_url import SafeRequest, safe_urlopen
 from ..trading.ta_engine import DEFAULT_WEIGHTS
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
@@ -199,6 +199,9 @@ FILLS_REACH_MARGIN_S: float = 3600.0
 # Counted calls past this depth are refused; SyncCall.counted is False for an order's.
 SYNC_QUEUE_CAP: int = 8
 
+#: The ccxt call name prefix of a send, whose lines ``place_order`` writes; ``_record_call`` writes each other call's.
+SEND_CALL_PREFIX: str = "create_"
+
 
 # The name CCXTConnector.latest_run keeps this task's runs under, empty for none.
 _RUN_LABEL: ContextVar[str] = ContextVar("run_label", default="")
@@ -213,6 +216,21 @@ def run_timed_as(label: str) -> Iterator[None]:
         yield
     finally:
         _RUN_LABEL.reset(token)
+
+
+# True inside a caller that writes the log line of its own answered venue call.
+_CALLER_RECORDS: ContextVar[bool] = ContextVar("caller_records", default=False)
+
+
+@contextmanager
+def caller_records() -> Iterator[None]:
+    """Leave the log line of each venue call answered inside the block to its caller;
+    ``CCXTConnector._call_sync_timed`` still writes the line of a call that fails."""
+    token = _CALLER_RECORDS.set(True)
+    try:
+        yield
+    finally:
+        _CALLER_RECORDS.reset(token)
 
 
 # The task inside one _with_retry call, and when the turn of its attempts ends.
@@ -316,7 +334,7 @@ class ConnectorClosed(RuntimeError):
 
 
 class TurnMissed(asyncio.TimeoutError):
-    """Raised for a read unstarted at its ``turn_wait_sec``, which ``with_retry`` ends."""
+    """Raised for a read unstarted at its ``turn_wait_sec``, which ``answer_can_change`` does not retry."""
 
 
 @dataclass
@@ -661,6 +679,17 @@ def classify_venue_refusal(exc: BaseException) -> str:
         if types and isinstance(exc, types):
             return label
     return VENUE_ANSWERED
+
+
+def answer_can_change(exc: BaseException) -> bool:
+    """True where a later attempt can change the answer ``exc`` gave: ccxt's ``OperationFailed``
+    family, which its Manual files as temporary, or a call past its limit; a ``TurnMissed``
+    read never started, and an ``ExchangeError`` answers the same request the same way."""
+    if isinstance(exc, TurnMissed):
+        return False
+    return isinstance(
+        exc, _ccxt_error_types(("OperationFailed", "NetworkError")) + (TimeoutError,)
+    )
 
 
 def order_stayed_home(exc: BaseException) -> bool:
@@ -2239,21 +2268,48 @@ def ohlcv_data_usage() -> str:
 _LOGO_FALLBACK = "https://www.cryptocompare.com/media/img/cc_icons/{symbol}.png"
 
 
-# Retry decorator for transient failures
 def _with_retry(max_retries: int = 3, base_delay: float = 1.0):
-    """Bind :func:`src.core.retry.with_retry` to this module's logger, every attempt of
-    one call inside one ``READ_TURN_WAIT_SEC``."""
-    retry = with_retry(max_retries=max_retries, base_delay=base_delay, log=logger)
+    """Ask a call again where ``answer_can_change`` reads its refusal, ``base_delay * 2 **
+    attempt`` seconds later, every attempt inside one ``READ_TURN_WAIT_SEC`` and each
+    retry under ``asked_again``."""
 
     def decorator(method):
-        retried = retry(method)
-
         @functools.wraps(method)
         async def in_one_turn(self, *args, **kwargs):
+            from .api_logger import asked_again
+
+            refused: list[BaseException] = []
+
+            async def attempt() -> Any:
+                if not refused:
+                    return await method(self, *args, **kwargs)
+                with asked_again(refused[-1]):
+                    return await method(self, *args, **kwargs)
+
+            def note(
+                exc: BaseException, attempt_index: int, will_retry: bool, delay: float
+            ) -> None:
+                refused.append(exc)
+                if will_retry:
+                    logger.warning(
+                        "%s on %s (attempt %d/%d), asked again in %.1fs",
+                        type(exc).__name__,
+                        method.__name__,
+                        attempt_index + 1,
+                        max_retries,
+                        delay,
+                    )
+
             ends_at = time.monotonic() + READ_TURN_WAIT_SEC
             token = _READ_TURN.set((asyncio.current_task(), ends_at))
             try:
-                return await retried(self, *args, **kwargs)
+                return await retry_async(
+                    attempt,
+                    attempts=max_retries,
+                    delay_for=exponential_delay(base_delay),
+                    is_retryable=answer_can_change,
+                    on_failure=note,
+                )
             finally:
                 _READ_TURN.reset(token)
 
@@ -2372,10 +2428,15 @@ class CCXTConnector(ExchangeInterface):
         self, api_key: str, api_secret: str, passphrase: str = ""
     ) -> None:
         """Run ``sync_connect`` on the single worker, off the caller's thread, inside
-        ``CONNECT_LIMIT_SEC`` and outside ``_sync_queue_depth``."""
+        ``CONNECT_LIMIT_SEC`` and outside ``_sync_queue_depth``, in a copy of the
+        caller's context so its log lines carry the caller's ``asked_because``."""
+        from contextvars import copy_context
+
         call = SyncCall(
             "connect",
-            functools.partial(self.sync_connect, api_key, api_secret, passphrase),
+            functools.partial(
+                copy_context().run, self.sync_connect, api_key, api_secret, passphrase
+            ),
             turn_wait_sec=math.inf,
             limit_sec=CONNECT_LIMIT_SEC,
             counted=False,
@@ -2461,12 +2522,14 @@ class CCXTConnector(ExchangeInterface):
                 data_usage="Check exchange terms of service for your region.",
             )
 
+        from .api_logger import why_now
+
         preflight_url = PREFLIGHT_URLS.get(self._exchange_id)
         if preflight_url:
             _log.record(
                 exchange=self._exchange_id,
                 action="PREFLIGHT_CHECK",
-                reason=f"Testing connectivity to {preflight_url}",
+                reason=why_now(f"Test connectivity to {preflight_url}"),
                 result="Checking...",
                 level="info",
                 data_usage="Direct HTTP request to verify endpoint is reachable",
@@ -2517,7 +2580,7 @@ class CCXTConnector(ExchangeInterface):
         _log.record(
             exchange=self._exchange_id,
             action="CONNECTING",
-            reason="Creating synchronous CCXT connection",
+            reason=why_now(f"Load the {self.display_name} markets"),
             endpoint="load_markets",
             params={"exchange": self._exchange_id},
             result="Connecting...",
@@ -2579,6 +2642,10 @@ class CCXTConnector(ExchangeInterface):
 
             threading.Thread(
                 target=self._scan_trade_history,
+                kwargs={
+                    "because": f"{self.display_name} connected, and fills made "
+                    "while this connector was closed are unread"
+                },
                 daemon=True,
                 name="trade-historian",
             ).start()
@@ -2586,16 +2653,21 @@ class CCXTConnector(ExchangeInterface):
         def _note_load_failure(
             exc: BaseException, attempt: int, will_retry: bool, delay: float
         ) -> None:
-            del delay
+            failed = type(exc).__name__
+            if will_retry:
+                next_step = f"asked again in {delay:.0f}s: a later attempt can clear {failed}"
+            elif answer_can_change(exc):
+                next_step = "all attempts exhausted"
+            else:
+                next_step = f"not asked again: the venue answers this request with {failed} each time"
             _log.record(
                 exchange=self._exchange_id,
                 action="CONNECT_RETRY",
-                reason=f"Attempt {attempt + 1}/{CONNECT_ATTEMPTS} failed",
+                reason=f"Attempt {attempt + 1}/{CONNECT_ATTEMPTS} failed; {next_step}",
                 endpoint="load_markets",
                 params={"attempt": attempt + 1},
                 result=self._format_exchange_error(exc),
                 level="warning" if will_retry else "error",
-                data_usage=("Retrying..." if will_retry else "All attempts exhausted"),
             )
 
         try:
@@ -2603,7 +2675,7 @@ class CCXTConnector(ExchangeInterface):
                 _load_markets_once,
                 attempts=CONNECT_ATTEMPTS,
                 delay_for=linear_delay(CONNECT_BACKOFF_STEP_S),
-                is_retryable=retry_any,
+                is_retryable=answer_can_change,
                 on_failure=_note_load_failure,
             )
         except Exception as exc:
@@ -2872,13 +2944,42 @@ class CCXTConnector(ExchangeInterface):
         )
         try:
             result = await self._sync_call_answer(call)
+            if not _CALLER_RECORDS.get():
+                self._record_call(call, args, None)
             return result, call.timing
         except Exception as refused:
             if not call.dropped:
                 self._note_venue_refusal(refused)
+                self._record_call(call, args, refused)
             raise
         finally:
             self._release_bulk_read_slot()
+
+    def _record_call(
+        self, call: SyncCall, args: tuple, failure: Optional[BaseException]
+    ) -> None:
+        """One API log line for ``call`` made with ``args``, its reason ``why_now`` writes
+        and its error ``failure`` where one is held; a ``SEND_CALL_PREFIX`` call writes none."""
+        from .api_logger import why_now
+
+        if call.name.startswith(SEND_CALL_PREFIX):
+            return
+        named = [one for one in args if isinstance(one, str)]
+        get_api_log().record(
+            exchange=self._exchange_id,
+            action=call.name.upper(),
+            reason=why_now(" ".join([call.name, *named])),
+            endpoint=call.name,
+            params={"args": named} if named else {},
+            result=(
+                "answered"
+                if failure is None
+                else f"{type(failure).__name__}: {failure}"
+            ),
+            elapsed_ms=call.timing.served_ms,
+            queued_ms=call.timing.queued_ms,
+            level="success" if failure is None else "error",
+        )
 
     def set_history_callback(self, callback: HistoryCallback) -> None:
         """Register a callback the historian thread calls as ``(symbol, analysis)``."""
@@ -2940,10 +3041,12 @@ class CCXTConnector(ExchangeInterface):
         )
         return fresh
 
-    def _scan_trade_history(self, symbols=None) -> None:
-        """Scan trade history for *symbols*, or for the registered set when None."""
+    def _scan_trade_history(self, because: str, symbols=None) -> None:
+        """Scan trade history for *symbols*, or for the registered set when None, each
+        read naming the History tab and the stored fills it feeds and ``because``."""
         if not self._ccxt_sync:
             return
+        from .api_logger import asked_because
 
         symbols = (
             [str(x) for x in symbols]
@@ -2967,12 +3070,18 @@ class CCXTConnector(ExchangeInterface):
             try:
                 # Timed inside the lock so the duration excludes waiting for a turn.
                 _dur_t0 = time.monotonic()
-                results = scan_on_connect(
-                    exchange=self._ccxt_sync,
-                    symbols=symbols,
-                    on_result=self._on_history_result,
-                    pace_s=float(getattr(self, "_min_request_interval", 0.1) or 0.0),
-                )
+                with asked_because(
+                    f"the History tab and the stored fills of {len(symbols)} market(s)",
+                    because,
+                ):
+                    results = scan_on_connect(
+                        exchange=self._ccxt_sync,
+                        symbols=symbols,
+                        on_result=self._on_history_result,
+                        pace_s=float(
+                            getattr(self, "_min_request_interval", 0.1) or 0.0
+                        ),
+                    )
                 _dur_elapsed = time.monotonic() - _dur_t0
                 self._history_analyses.update(results)
                 logger.info(
@@ -3039,8 +3148,12 @@ class CCXTConnector(ExchangeInterface):
                 import threading
 
                 threading.Thread(
-                    target=self.refresh_history,
-                    kwargs={"symbol": symbol},
+                    target=self._scan_trade_history,
+                    kwargs={
+                        "because": f"a bot registered {symbol} after "
+                        f"{self.display_name} connected",
+                        "symbols": [symbol],
+                    },
                     daemon=True,
                     name=f"trade-historian-late-{symbol}",
                 ).start()
@@ -3063,10 +3176,11 @@ class CCXTConnector(ExchangeInterface):
 
     def refresh_history(self, symbol: str | None = None):
         """Re-scan *symbol*, or every registered symbol when None."""
+        because = f"a rescan of {symbol or 'every registered market'} was asked for"
         if symbol:
-            self._scan_trade_history(symbols=[symbol])
+            self._scan_trade_history(because, symbols=[symbol])
         else:
-            self._scan_trade_history()
+            self._scan_trade_history(because)
 
     @staticmethod
     def _format_exchange_error(exc: Exception) -> str:
@@ -3274,10 +3388,14 @@ class CCXTConnector(ExchangeInterface):
 
     @_with_retry()
     async def get_ticker(self, symbol: str) -> Ticker:
+        """``symbol``'s ticker from one ``fetch_ticker``, its log line naming the cause ``why_now`` holds."""
+        from .api_logger import why_now
+
         self._ensure_connected()
         await self._rate_limit()
         _log = get_api_log()
-        raw, timing = await self._call_sync_timed(self._ex.fetch_ticker, symbol)
+        with caller_records():
+            raw, timing = await self._call_sync_timed(self._ex.fetch_ticker, symbol)
         ticker = Ticker(
             symbol=symbol,
             bid=float(raw.get("bid", 0) or 0),
@@ -3290,7 +3408,7 @@ class CCXTConnector(ExchangeInterface):
         _log.record(
             exchange=self._exchange_id,
             action="FETCH_TICKER",
-            reason=f"Get current price for {symbol}",
+            reason=why_now(f"Get current price for {symbol}"),
             endpoint="fetch_ticker",
             params={"symbol": symbol},
             result=f"last={fmt_price_coerced(ticker.last)} bid={fmt_price_coerced(ticker.bid)} ask={fmt_price_coerced(ticker.ask)} vol24h={ticker.volume_24h:.0f}",
@@ -3421,21 +3539,24 @@ class CCXTConnector(ExchangeInterface):
         since: Optional[int] = None,
     ) -> list[list[float]]:
         """Fetch ``limit`` OHLCV candles ending at the newest bar, or starting
-        at ``since`` epoch milliseconds."""
+        at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds."""
+        from .api_logger import why_now
+
         self._ensure_connected()
         await self._rate_limit()
         _log = get_api_log()
-        data, timing = await self._call_sync_timed(
-            self._ex.fetch_ohlcv,
-            symbol,
-            timeframe,
-            None if since is None else int(since),
-            int(limit),
-        )
+        with caller_records():
+            data, timing = await self._call_sync_timed(
+                self._ex.fetch_ohlcv,
+                symbol,
+                timeframe,
+                None if since is None else int(since),
+                int(limit),
+            )
         _log.record(
             exchange=self._exchange_id,
             action="FETCH_OHLCV",
-            reason=f"Get {limit} candles ({timeframe}) for {symbol} - needed for TA indicator computation",
+            reason=why_now(f"Get {limit} candles ({timeframe}) for {symbol}"),
             endpoint="fetch_ohlcv",
             params={"symbol": symbol, "timeframe": timeframe, "limit": limit},
             result=(
@@ -3461,11 +3582,14 @@ class CCXTConnector(ExchangeInterface):
         A zero total carries ``absent=False``, so a caller can tell "the venue
         said zero" from "the venue did not list it" without a second read.
         """
+        from .api_logger import why_now
+
         self._ensure_connected()
         await self._rate_limit()
         _log = get_api_log()
         fetch = self._run_timed(self._ex.fetch_balance)
-        raw, timing = await self._call_sync_timed(fetch)
+        with caller_records():
+            raw, timing = await self._call_sync_timed(fetch)
         self._note_venue_answer()
         result: dict[str, Balance] = {}
         for currency, info in (raw.get("total") or {}).items():
@@ -3483,7 +3607,7 @@ class CCXTConnector(ExchangeInterface):
         _log.record(
             exchange=self._exchange_id,
             action="FETCH_BALANCES",
-            reason="Retrieve account balances to verify funds and calculate position values",
+            reason=why_now("Retrieve account balances"),
             endpoint="fetch_balance",
             params={},
             result=(
@@ -3558,10 +3682,17 @@ class CCXTConnector(ExchangeInterface):
             and side == OrderSide.BUY
             and exec_price is None
         ):
+            from .api_logger import asked_because
+
             no_price_cause = ""
             try:
                 async with asyncio.timeout(ORDER_TURN_WAIT_SEC):
-                    ticker = await self._call_sync(self._ex.fetch_ticker, symbol)
+                    with asked_because(
+                        f"the price of a MARKET BUY on {symbol}",
+                        "the venue prices a MARKET BUY as amount times price, "
+                        "and this order names no price",
+                    ):
+                        ticker = await self._call_sync(self._ex.fetch_ticker, symbol)
                 exec_price = float(ticker.get("last", 0) or ticker.get("ask", 0) or 0)
                 if exec_price <= 0:
                     exec_price = None
@@ -3616,9 +3747,16 @@ class CCXTConnector(ExchangeInterface):
             or is_option_market(market)
         ):
             return
+        from .api_logger import asked_because
+
         try:
             async with asyncio.timeout(ORDER_TURN_WAIT_SEC):
-                held = await self.get_balance(quote)
+                with asked_because(
+                    f"the free {quote} a buy on {symbol} spends",
+                    f"a buy reached its send, and the venue's free {quote} decides "
+                    "whether it goes",
+                ):
+                    held = await self.get_balance(quote)
         except Exception as unread:
             logger.warning(
                 "%s %s balance unread before a %s buy, sent unread: %s",
@@ -3683,10 +3821,14 @@ class CCXTConnector(ExchangeInterface):
                 symbol, _market, order_type, float(amount), exec_price
             )
 
+        from .api_logger import why_now
+
         _log.record(
             exchange=self._exchange_id,
             action="PLACE_ORDER",
-            reason=f"Execute {side.value.upper()} {order_type.value} order for {symbol}",
+            reason=why_now(
+                f"Execute {side.value.upper()} {order_type.value} order for {symbol}"
+            ),
             endpoint="create_order",
             params={
                 "symbol": symbol,
@@ -3856,14 +3998,19 @@ class CCXTConnector(ExchangeInterface):
     ) -> Optional[Order]:
         """``get_order_by_client_id`` of a used ``client_order_id`` since
         ``IdempotencyLayer.issued_at``, None where it raised."""
+        from .api_logger import asked_because
         from .idempotency import get_idempotency_layer
 
         try:
-            return await self.get_order_by_client_id(
-                client_order_id,
-                symbol,
-                get_idempotency_layer().issued_at(client_order_id),
-            )
+            with asked_because(
+                f"the answer of the send under {client_order_id}",
+                "the venue refused the send as a used id, so an earlier order holds it",
+            ):
+                return await self.get_order_by_client_id(
+                    client_order_id,
+                    symbol,
+                    get_idempotency_layer().issued_at(client_order_id),
+                )
         except Exception as exc:
             logger.warning(
                 "%s refused used id %s on %s and the earlier order could not be read: "

@@ -1707,9 +1707,11 @@ class RobinhoodCryptoConnector(ExchangeInterface):
 
         Robinhood's published document names 14 paths and no candle path, so
         ``CoinbasePublicCandles`` is the source and a timeframe it does not
-        serve raises ``RobinhoodPathUnpublished``.
+        serve raises ``RobinhoodPathUnpublished``; each read writes one Coinbase
+        API log line naming its ``why_now`` cause.
         """
         from ..trading.stone_tablets.ra_fetcher import CoinbasePublicCandles
+        from .api_logger import get_api_log, why_now
 
         reader = CoinbasePublicCandles()
         if timeframe not in reader.GRANULARITY_S:
@@ -1718,7 +1720,28 @@ class RobinhoodCryptoConnector(ExchangeInterface):
                     served=sorted(reader.GRANULARITY_S), timeframe=timeframe
                 )
             )
-        return await reader.get_ohlcv(symbol, timeframe, limit, since)
+        started = time.monotonic()
+        failure = ""
+        try:
+            rows = await reader.get_ohlcv(symbol, timeframe, limit, since)
+        except Exception as refused:
+            failure = f"{type(refused).__name__}: {refused}"
+            raise
+        finally:
+            get_api_log().record(
+                exchange="coinbase",
+                action="FETCH_OHLCV",
+                reason=why_now(
+                    f"Get {limit} candles ({timeframe}) for {symbol} from Coinbase's "
+                    "public candles"
+                ),
+                endpoint="candles",
+                params={"symbol": symbol, "timeframe": timeframe, "limit": limit},
+                result=failure or "answered",
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                level="error" if failure else "success",
+            )
+        return rows
 
     async def get_balances(self) -> dict[str, Balance]:
         """Every ``Balance`` Robinhood's published holdings path answers,

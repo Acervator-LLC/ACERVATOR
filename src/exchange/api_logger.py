@@ -64,6 +64,22 @@ def named_feeds(default: str) -> str:
     return default if cause is None else cause.feeds
 
 
+@contextmanager
+def asked_again(refused: BaseException) -> Iterator[Optional[ReadCause]]:
+    """Name each venue read inside the block a retry after ``refused``, keeping the innermost
+    ``asked_because`` feeds; with none, ``why_now`` keeps ``UNNAMED_CAUSE``."""
+    cause = _READ_CAUSE.get()
+    if cause is None:
+        yield None
+        return
+    again = (
+        f"{cause.because}, and the last attempt ended in {type(refused).__name__}, "
+        "which a later attempt can clear"
+    )
+    with asked_because(cause.feeds, again) as named:
+        yield named
+
+
 def why_now(what: str) -> str:
     """The reason line of a read of ``what``: what the innermost ``asked_because`` says it feeds, and why now."""
     cause = _READ_CAUSE.get()
