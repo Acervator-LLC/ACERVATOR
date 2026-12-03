@@ -3,7 +3,8 @@
 Inside the BB Tolerance zone ``zone_timing`` reads the panel's vote to wait while price
 goes deeper, or to re-zero the Target Delta now as it slips out. ``zone_side_boost`` raises
 the bar for waiting by Max Cartridge Size, BB Proximity and the Landing Strip; ``ScrummingBot.tick``,
-``tape_context`` and ``paper_tape_context`` call both.
+``tape_context`` and ``paper_tape_context`` call both. ``VotingEngine.compute_all`` tallies
+``colour_turn_signals`` on every vote, so a ``COLOUR_TURNS`` reversal votes its way outside the zone too.
 """
 
 from __future__ import annotations

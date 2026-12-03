@@ -39,7 +39,8 @@ Each voting indicator produces a Signal with:
 
 The VotingEngine aggregates those signals across indicators and timeframes
 into a consensus. It computes no indicator maths itself: it calls each
-indicator and adds up the votes.
+indicator, turns each colour-change reversal through ``colour_turn_signals``,
+and adds up the votes.
 """
 
 from __future__ import annotations
