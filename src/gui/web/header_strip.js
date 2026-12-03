@@ -799,8 +799,8 @@
 
   // segmentNeeds answers each grey segment's text room in a panel `panelWidth`
   // wide: its floor, never under its box, and where the panel is short of
-  // every floor, each floor above its box gives the shortfall back in
-  // proportion.
+  // every floor, the rightmost floor above its box gives the shortfall back
+  // first.
   function segmentNeeds(panelWidth, grid, floors, boxes) {
     var wanted = boxes.map(function (box, at) {
       return Math.max(Number(floors[at]) || 0, box);
@@ -809,19 +809,13 @@
     var short = wanted.reduce(function (sum, one) {
       return sum + one;
     }, 0) + rules + 2 * gridNumber(grid, GRID_INSET) - panelWidth;
-    var spare = wanted.map(function (one, at) {
-      return one - boxes[at];
-    });
-    var held = spare.reduce(function (sum, one) {
-      return sum + one;
-    }, 0);
-    if (short <= 0 || held <= 0) {
-      return wanted;
+    var held = wanted.slice();
+    for (var at = held.length - 1; at >= 0 && short > 0; at--) {
+      var given = Math.min(short, held[at] - boxes[at]);
+      held[at] -= given;
+      short -= given;
     }
-    var share = Math.min(short, held) / held;
-    return wanted.map(function (one, at) {
-      return one - spare[at] * share;
-    });
+    return held;
   }
 
   // counterPlacer answers `placeSegments` the grey panel's segments, each at

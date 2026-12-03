@@ -88,6 +88,10 @@ Now: a scrum fires the Target Delta, and so does every fold the gate chain arms.
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "a scrum fires the Target Delta", "The fold buys the whole Target Delta once it is past the Scrumming Interval" and "Only the Position Ceiling taper sizes it down" above are overtaken.** They are not edited and not removed.
+
+Now: on a market that trades only whole units, a scrum and a fold wait until the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance, one unit's price. Each then trades the whole units the Target Delta holds, rounded down, so the position lands within one unit's price of the Target and never past it. Where the Position Ceiling taper leaves less than one whole unit, the fold holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+
 Now: the fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
@@ -175,6 +179,23 @@ Now: each Stack rung records the size the venue rests after the market's size st
 
 Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first, by the units it sells. A Stack Tranche the sale spends in full reads filled. One it spends in part keeps its open units, and the next read cancels them where their fill would take the held units below the Target. An Order Book Stack Tranche fills on the venue, and the scrum sells around it (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
 
+**The words "past the bot's open sale orders at or under the price" in the Manual Fire Now line above, and "and the scrum sells around it" in the Internal mode Now line above, are overtaken.** They are not edited and not removed.
+
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. Each takes the units above the Target at its read, past only the sales the bot already sent that still rest at or under the price. Before the sale goes out, each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled. Where the venue refuses that cancel, nothing is sold until the next read books what the order did (`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`
+
+```python
+        past = past_target_after_sale(
+            RestingSale(price, units),
+            self._held_sales(),
+            self._open_stack_sales(),
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+```
+
 **The words "every filled buy ladders the units it bought above its fill" in the first Stack Mode Now line above are overtaken.** They are not edited and not removed.
 
 Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
@@ -250,6 +271,17 @@ if delta < 0 and price <= band.lower:
 return ""
 ```
 
+**The words "and the bot holds the fire until a read where the band steadies" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+Now: the band-pace hold keeps the fold side only. At the first read at or past the upper band, the scrum fires at once, however fast the band moves. A fold at the lower band still waits for a read where the band steadies (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+
+`src/trading/gate_chain.py, in GateChain.releases`
+
+```python
+if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
+    rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
+```
+
 Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read (`src/trading/band_touch.py, in vote_candles`).
 
 `src/trading/band_touch.py, in vote_candles`
@@ -302,6 +334,10 @@ TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     for side in ("scrum", "fold")
 }
 ```
+
+**The words "The band-pace gate holds the touch while the band moves past its normal pace" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+Now: the band-pace gate holds a fold's touch only, and a scrum's touch passes at once. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
 
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
@@ -489,6 +525,10 @@ Now: with Fold Tranches queued, a slipping read past the Scrumming Interval stil
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "buys the whole Target Delta as one FOLD", "a scrum sells the whole Target Delta, as every scrum does" and "a slipping read past the Scrumming Interval still buys the whole Target Delta" above are overtaken.** They are not edited and not removed.
+
+Now: on such a market a scrum or a FOLD trades the whole units the Target Delta holds, once the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance (`src/trading/scrumming/sizing.py, in trade_trigger_usd`).
+
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
@@ -662,6 +702,17 @@ Now: the pill's colour moves along the one gradient every bar takes, from green 
 colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
 ```
 
+**The words "from green with no load, through yellow and orange," above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour reads the one colour scale every bar takes. With no load it is white. With any load it starts at blue, then runs through green, yellow and orange to red at the share where new phantom sets are refused (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+if is_zero(bar, number, direction):
+    rgb = rgb_of(ZERO_COLOR)
+else:
+    rgb = gradient_rgb(color_position(bar, share, direction))
+```
+
 ### The calls behind the API load pill
 
 Each call the pill counts feeds one figure or one decision. A call runs only as often
@@ -725,6 +776,23 @@ the hour. A walk the venue refuses is tried again at the next position read.
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 ```
 
+Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
+
+`src/exchange/data_pool.py, in CacheEntry.is_old`
+
+```python
+return self.asked_at < self.candle_open_s(at_s)
+```
+
+Now: a read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes. So no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+
+`src/exchange/data_pool.py, in CacheEntry.can_serve`
+
+```python
+if self.is_stale or self.is_old(time.time()):
+    return False
+```
+
 ### The header strip
 
 Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot, or the active class's bots with no bot selected.
@@ -748,8 +816,8 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | CYCLES TODAY | Cycles that ended since 00:00 on the computer's own clock, in its own time zone, over every bot. A cycle is three points of a bot's zig-zag of 5-minute candles that touch its Bollinger Bands, and it ends as the first candle of its third point closes. `src/trading/market_cycles.py, in cycle_figures` |
 | TOTAL CYCLES | Cycles since each bot was created, summed over every bot. A bot saved before creation times were kept counts from the first candle its Stone Tablet holds. `src/trading/market_cycles.py, in count_start_ms` |
 | CYCLE TIME | Hours, minutes and seconds of the selected bot's mean cycle length: the bot the bot list highlights and the TA-IVP's Bot selector shows. With no bot selected, the mean over every cycle of the bots in the active class. A dash while those bots hold no cycle, and with Sim or Paper in front. `src/gui/main_tabs/header_strip_surface.py, in cycle_time_s` |
-| TRADES PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, each market a bot trades counted once from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it with the orders no bot made. `src/trading/container/aggregation.py, in local_day_start_s` |
-| TOTAL TRADES | Orders filled since 1 April on the computer's own clock, one per order, read as TRADES PER DAY reads them. `src/exchange/history_store.py, in HistoryStore.fleet_counts` |
+| TRADES / FILLS PER DAY | Orders filled since 00:00 on the computer's own clock, in its own time zone, one per order, each market a bot trades counted once from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while a market has had no whole read since launch, and the mouse-over names it with the trades no bot made. `src/trading/container/aggregation.py, in local_day_start_s` |
+| TOTAL TRADES / FILLS | Orders filled since 1 April on the computer's own clock, one per order, read as TRADES / FILLS PER DAY reads them. `src/exchange/history_store.py, in HistoryStore.fleet_counts` |
 | TRADING TIMER | Hours, minutes and seconds since the newest verified fill on any venue. It counts up each second, starts again at each new fill, and shows a dash while no fill is on record. `src/gui/main_tabs/header_strip_surface.py, in timer_cell` |
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
@@ -850,14 +918,14 @@ The money strip's least width holds the six columns, the rule left of QUINT and 
 return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
 ```
 
-The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, so every caption keeps its whole width on one line. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in DejaVu Serif Bold, the widest face it draws in, so at the narrowest window every caption still fits. The second and third segments hold ZONE and CYCLES.
+The grey panel has six segments with a rule between two. Each segment starts where its card stood before. A segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it. Where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, the rightmost first, so every caption keeps its whole width on one line and no segment left of the spare room moves. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than its six widest captions need in the face the window draws them in, so at the narrowest window every caption still fits. Before a window exists, or on a machine with no installed font, the floor reads those captions in DejaVu Serif Bold. The second and third segments hold ZONE and CYCLES.
 
 `src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`
 
 ```python
 floors = max(
     sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
-    COUNTER_TEXT_FLOOR_W,
+    counter_text_floor_w(),
 )
 ```
 
@@ -906,7 +974,7 @@ Every caption draws on one line, at 10 pixels and weight 600. Every figure draws
 MASK_GROUPS = (("counter.scrummed", "counter.folded", "counter.accumulated"),)
 ```
 
-The Trades segment holds TRADES PER DAY, TOTAL TRADES and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES PER DAY counts the orders that filled at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
+The Trades segment holds TRADES / FILLS PER DAY, TOTAL TRADES / FILLS and TRADING TIMER on rows 1 to 6, in that order. Its one dot on row 7 masks all three. TRADES / FILLS PER DAY counts the orders that filled at or after 00:00 on the computer's clock, in its own time zone, so the count starts again at midnight. TOTAL TRADES / FILLS is the count the TRADES caption drew before. TRADING TIMER counts up each second from the newest verified fill on any venue in any sector. A newer fill starts it again, and for one second the figure takes the colour of that fill's Market Sector, on the tint the sector's own button wears when pressed. A refused order moves none of the three.
 
 `src/gui/main_tabs/header_strip_surface.py, in timer_cell`
 
@@ -920,6 +988,19 @@ return {
     "skin": timer_skin(sector) if newer else "",
     "seen": shown if seen is None else max(shown, seen),
 }
+```
+
+One order can fill in several pieces. The header counts trades and fills: each trade is one filled order, and where any order filled in more than one piece, the count of fills follows a slash. The venue's statement lists one row for each fill, so its rows match the fills. An order cancelled before any piece fills counts in neither figure. Every caption over such a figure names both in the order they print, from one name: the header's two captions, the bot list's Trades / Fills column, the Status tab's Total Trades / Fills row and the Swarm card's trades / fills line. The header's mouse-overs and the History tab's summary line count trades and fills in the same words. The Trades segment widens to the right as far as its captions need, and BOTS and ERRORS shift right beside it.
+
+`src/exchange/history_store.py, in figure_text`
+
+```python
+TRADES_FILLS_WORDS = "Trades / Fills"
+
+text = str(counts.orders)
+if counts.fills != counts.orders:
+    text = f"{text} / {counts.fills}"
+return text if complete else text + COUNTING_MARK
 ```
 
 The ZONE segment holds TRADE NOW, WAITING and OUTSIDE on rows 1 to 6, in that order. Each counts the running Scrumming bots by the Timing row's phase of their newest read and by the orders they send, so the three add up to every running Scrumming bot. A bot counts in TRADE NOW on the read on which the venue answers its order to re-zero the Target Delta, and its Fire button glows solid on that read. On its next read it counts in WAITING while the Timing row still reads Zone Travel. A bot in Zone Travel counts in WAITING, and stays there until a read shows price outside the zone, or back inside its MOTD + BBEx price. A read that tests no zone keeps each bot where it was, so a read under the Scrumming Interval and a change of vote move no bot out. OUTSIDE holds the rest. A bot that is not running, and every Extractor bot, counts in none of the three. Its one dot on row 7 masks all three, and a figure moves at the first refresh after a tick or a start or stop changes it. Each figure's mouse-over lists its bots by phase, within twenty words, and names no bot while the dot masks.
@@ -951,6 +1032,20 @@ if at_upper == at_lower:
 return BAND_UPPER if at_upper else BAND_LOWER
 ```
 
+> Cycles - Refinement - When counting based on BB contacts be sure only count each contact once when multiple candles of a given swing touch.  Just a cautionary counting error prevention...
+
+Now: every candle of one swing that touches the same band counts as one contact, even with candles inside the bands between them. A new contact counts only once price touches the other band, and a candle that reaches both bands counts as neither.
+
+`src/trading/market_cycles.py, in zigzag_points`
+
+```python
+points: list[tuple[int, str]] = []
+for at_ms, band in touches:
+    if not points or points[-1][1] != band:
+        points.append((int(at_ms), band))
+return tuple(points)
+```
+
 Consecutive touches of one band make one point, at its first candle. From the first point, every third point completes a cycle, and the count starts again at the next point. A cycle runs from the open of its first point's candle to the close of the candle that completes it, and a point left over waits for the next two.
 
 `src/trading/market_cycles.py, in cycle_spans`
@@ -978,15 +1073,22 @@ bot.market_cycles = await asyncio.to_thread(
 return write_missed(bot)
 ```
 
-Each completed cycle that holds none of the bot's fills writes one line on the Trading Gate Activity: MISSED CYCLE, the bot's pair, and the cycle's start and end in local time. A bot's cycles are judged once its fills of the year have been read, and each cycle writes its line once, because the bot saves the end of the last cycle it judged. The first launch can write more lines than the pane holds; the diagnostics log keeps every one.
+Each cycle that completes while the program runs and holds none of the bot's fills writes one line on the Trading Gate Activity: MISSED CYCLE, the bot's pair, and the cycle's start and end in local time. A bot's cycles are judged once its fills of the year have been read, and each cycle writes its line once, because the bot saves the end of the last cycle it judged. The first judgement after launch writes one line for the bot instead: MISSED CYCLES, the pair, how many cycles held no trade, and the first start and the last end. The diagnostics log keeps the MISSED CYCLE line of every one of those cycles, so the pane keeps room for the gates.
 
 `src/trading/market_cycles.py, in write_missed`
 
 ```python
-fresh = [span for span in bot.market_cycles.spans if span[1] > through_ms]
-if not fresh:
-    return []
-missed = missed_spans(fresh, times)
+for span in missed:
+    bus.emit(
+        "bot.log",
+        bot_id=bot.bot_id,
+        message=missed_line(symbol, span),
+        **{GATE_ACTIVITY_KEY: not backlog},
+    )
+if backlog and missed:
+    bus.emit(
+        "bot.log", bot_id=bot.bot_id, message=missed_count_line(symbol, missed)
+    )
 ```
 
 CYCLE TIME shows the selected bot's mean cycle length: the bot the TA-IVP's Bot selector shows and every bot list highlights. With no bot selected, it shows the mean over every cycle of the bots in the active class. It changes when a cycle completes, at each change of selection and at each press of a class.
@@ -1239,7 +1341,7 @@ for column in range(len(widths), table.columnCount()):
     header.setSectionResizeMode(column, QHeaderView.Stretch)
 ```
 
-Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Current Position Value, Trades, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+Now: each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`). A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
 
 ```python
 def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
@@ -1251,12 +1353,24 @@ def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
     return CELL_MIN_FONT_PX
 ```
 
+Now: every caption in the bot list draws on one line, in both builds. The Trades column reads Trades / Fills, the two figures it prints, and its mouse-over names both. The Current Position Value column reads Value.
+
+`src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
+
+```python
+COLUMN_LABELS = (
+    "Asset",
+    "Symbol",
+    "Value",
+    TRADES_FILLS_WORDS,
+```
+
 | Scrumming Bots column | What it shows and what it reads |
 | --- | --- |
 | Asset | The asset's kept logo, else its name. A press opens the asset's organisation site over https, and an asset with no address opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address` |
 | Symbol | The pair, coloured by bot state. A press opens the pair's chart on the exchange's site. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._symbol_cell` |
-| Current Position Value | Held units at a fresh exchange price. Blank when the price is missing or over 20 seconds old. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`. The 20 is the stored limit an order reads too. `src/core/price_age.py, in price_age_limit_s`. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. |
-| Trades | The bot's trade count. It is its market's orders since 1 April from the stored trade record, then the fills after a slash where more, and a + while the market has had no whole read since launch. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`, `src/exchange/history_store.py, in stats_figure` |
+| Value | The Current Position Value: held units at a fresh exchange price. Blank when the price is missing or over 20 seconds old. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`. The 20 is the stored limit an order reads too. `src/core/price_age.py, in price_age_limit_s`. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. |
+| Trades / Fills | The bot's trade count. It is its market's orders since 1 April from the stored trade record, then the fills after a slash where more, and a + while the market has had no whole read since launch. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`, `src/exchange/history_store.py, in stats_figure` |
 | Target | The balance the bot returns to: the grown target, else the Target Balance. `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
 | Target A15, Target A14 | The target restated in that asset, with its 24-hour drift. Blank when the asset is that market, a dash when the pair is unlisted, and pending until the rate arrives. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
 | Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It is Current Position Value less the Target, from the same units. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
@@ -1303,6 +1417,10 @@ Now: a press that buys spends only dollars no other bot's queued buy-backs or wi
 
 Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
+**The words "past the bot's open sale orders" in the Now line above and in the No Trade, dotted row below are overtaken.** They are not edited and not removed.
+
+Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
 | What the button shows | What it means |
@@ -1342,6 +1460,27 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
 | A cancel | Always sent, because it carries no price. `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
+
+### A sale and the venue's book spread
+
+Before a sale goes out, the bot reads the venue's best bid and ask. The slippage check judges their spread against the tolerance of the asset's class (`src/core/execution_discipline.py, in verify_book_spread`).
+
+| Sale | Order | What the check does |
+| --- | --- | --- |
+| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A Fire press that sells | Market | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+| Detonation, Self-Destruct, the expiry close | Market | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+| A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
+
+Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
+
+`src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
+
+```python
+kept_price, status, spread = await self._judged_book_spread(price)
+if spread is None:
+    return SaleCheck(status, spread, SPREAD_UNREAD_REFUSAL)
+```
 
 ### A market's hours
 
@@ -1526,6 +1665,25 @@ BAD_CANDLE_KEPT_FORMAT: str = (
 )
 ```
 
+Now: the market's next candle fetch asks the venue once more for a candle a read could not use. That fetch runs anyway, after the next candle open, and its window reaches back past the bad candle's open time, so the refresh adds no call. A copy that comes back bad again is never asked for again, because each later window starts after it (`src/exchange/data_pool.py, in CacheEntry.next_window`).
+
+`src/exchange/data_pool.py, in CacheEntry.next_window`
+
+```python
+if self.bad_settled_ms:
+    first_ms = max(self.bad_settled_ms) + period_ms
+```
+
+Now: every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, the Robinhood candle reader does it for Robinhood, and `src/stocks/broker_exchange.py, in bar_figure` does it for the brokers. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
+
+| Venue | Candle sizes | Refresh of a bad candle |
+| --- | --- | --- |
+| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list (`src/exchange/timeframes.py, in available_timeframes`) | the window starts after a known-bad candle |
+| Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
+| Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
+| Alpaca, IBKR, Robinhood stocks, Webull | each broker's own bar widths | the bar count ends before a known-bad candle while no market close lies after it |
+| E*TRADE, Schwab, Fidelity, Tastytrade | none: each connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1586,6 +1744,10 @@ PHASE_APPROACH: str = "Zone Approach"
 PHASE_TRAVEL: str = "Zone Travel"
 ```
 
+**The words "or band pace while a large candle holds the trade" in the Now line above this block are overtaken on the scrum side.** They are not edited and not removed.
+
+Now: the words name band pace for a fold only. A scrum at the upper band is never held by band pace, and a gate that still holds it is named by its short name, such as MOTD (`src/gui/main_tabs/indicator_panel_surface.py, in HOLD_WORDS`).
+
 **The words "larger than the header's other text at 10 pixels" in the Title row, "Its words draw at 10 pixels" in the Bot selector row, and "Where the part is too narrow, the bar and its figure move under the words" in the Timing row above are overtaken.** They are not edited and not removed.
 
 Now: the header's three parts each fill a third of its width. Every header text draws in the colour of the Bot selector's arrows. All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit. The title keeps 12 pixels. A selector entry still too wide at 9 pixels wraps onto a second line (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
@@ -1623,6 +1785,15 @@ def timing_share(bar: dict) -> Optional[float]:
     return percent / PERCENT_SCALE
 ```
 
+**The words "red at 0% and green at 100%" above are overtaken.** They are not edited and not removed.
+
+Now: the Timing bar's colour reads the one colour scale at its percent. It is white at 0%, red from 1%, orange at 25%, yellow at 50%, green at 75% and blue at 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
+
+```python
+def timing_bar_reading(bar: dict) -> gradient.BarReading:
+    return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
+```
+
 Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 ```python
@@ -1636,6 +1807,20 @@ if number is None or low is None or high is None or high == low:
 share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
 rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
+```
+
+**The words "red at 0, orange at a quarter, yellow at a half and green at 1" and "no vote is yellow and a strong bullish vote is green" above are overtaken.** They are not edited and not removed.
+
+Now: every bar takes its colour from the one colour scale. Red sits at 0, orange at a quarter, yellow at a half, green at three quarters and blue at 1, and a bar whose value is exactly 0 is white. A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`).
+
+```python
+GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
+    (EMPTY_SHARE, ds.ERROR),
+    (0.25, ds.WARNING_STRONG),
+    (HALF_SHARE, ds.ACCENT_GOLD),
+    (0.75, ds.SUCCESS),
+    (FULL_SHARE, ds.SCALE_BLUE),
+)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
@@ -1709,6 +1894,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 **The words "and the size of each fold order" and "and stops folds" in the Max Target Growth % row above are overtaken.** They are not edited and not removed.
 
 Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle, and 0% freezes the Target. No fold reads it, so a fold still buys the whole Target Delta (`src/trading/scrumming/sizing.py, in target_growth_applied`).
+
+Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, one unit's price in dollars at the current price, and say that each trade leaves the position within that amount of the Target (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
 
 ### Advanced Scrumming rows
 
@@ -1887,6 +2074,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
+
+Now: the Status tab's trade row reads Total Trades / Fills on both builds, over the bot's trades and, after a slash, its fills where an order filled in pieces. It takes those words from the name the header and the bot list read (`src/gui/main_tabs/live_status_tab_surface.py, in TOTAL_TRADES_ROW_LABEL`).
 
 Now: each wire row on the Bot Swarm tab ends in a Carries money cell. Yes shows the dollars the wire takes from the Profit of a sale the size of the scrumming interval, and the dollars it carries now until they reach a whole cent; No names why it carries nothing: its target trades another wallet, no bot with that id is in the fleet, or such a sale leaves no Profit (`src/gui/main_tabs/bot_swarm_tab_surface.py, in carry_text`).
 

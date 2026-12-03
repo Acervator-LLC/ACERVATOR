@@ -47,8 +47,14 @@ READ_INTERVAL_S = 60.0
 #: The line ``write_missed`` sends on ``bot.log`` for one cycle that holds no fill.
 MISSED_LINE = "MISSED CYCLE {symbol}: {start} to {end}"
 
+#: The one Trading Gate Activity line for the missed cycles of a bot's first judgement in a run.
+MISSED_COUNT_LINE = "MISSED CYCLES {symbol}: {count} held no trade, {start} to {end}"
+
 #: The local time ``MISSED_LINE`` names a cycle's start and end in.
 MISSED_TIME_FORMAT = "%Y-%m-%d %H:%M"
+
+#: The ``bot.log`` key whose False keeps a line out of the Trading Gate Activity, not ``diagnostics.log``.
+GATE_ACTIVITY_KEY = "gate_activity"
 
 
 def zigzag_points(touches: Iterable[tuple[int, str]]) -> tuple[tuple[int, str], ...]:
@@ -256,32 +262,54 @@ def read_market(
     )
 
 
+def local_minute(at_ms: float) -> str:
+    """``at_ms`` as local time in ``MISSED_TIME_FORMAT``."""
+    return datetime.fromtimestamp(int(at_ms) // MS_PER_S).strftime(MISSED_TIME_FORMAT)
+
+
 def missed_line(symbol: str, span: Sequence[int]) -> str:
     """``MISSED_LINE`` for ``symbol`` naming ``span``'s start and end in local time."""
-    start_text, end_text = (
-        datetime.fromtimestamp(int(at_ms) // MS_PER_S).strftime(MISSED_TIME_FORMAT)
-        for at_ms in span[:2]
+    return MISSED_LINE.format(
+        symbol=symbol, start=local_minute(span[0]), end=local_minute(span[1])
     )
-    return MISSED_LINE.format(symbol=symbol, start=start_text, end=end_text)
 
 
-def write_missed(bot: Any) -> list[tuple[int, int]]:
-    """One ``bot.log`` ``missed_line`` per cycle past ``missed_cycles_through_ms`` holding no fill of ``cycle_fill_times``."""
+def missed_count_line(symbol: str, spans: Sequence[Sequence[int]]) -> str:
+    """``MISSED_COUNT_LINE`` for ``symbol`` naming how many ``spans``, from the first start to the last end."""
+    return MISSED_COUNT_LINE.format(
+        symbol=symbol,
+        count=len(spans),
+        start=local_minute(spans[0][0]),
+        end=local_minute(spans[-1][1]),
+    )
+
+
+def write_missed(bot: Any, backlog: bool = False) -> Optional[list[tuple[int, int]]]:
+    """Send one ``missed_line`` per cycle past ``missed_cycles_through_ms`` holding no fill, None before ``cycle_fill_times`` answers.
+
+    With ``backlog`` each line carries ``GATE_ACTIVITY_KEY`` False and one ``missed_count_line`` follows.
+    """
     reader = getattr(bot, "cycle_fill_times", None)
     times = reader() if callable(reader) else None
     if times is None:
-        return []
+        return None
     through_ms = float(getattr(bot.stats, "missed_cycles_through_ms", 0.0) or 0.0)
     fresh = [span for span in bot.market_cycles.spans if span[1] > through_ms]
     if not fresh:
         return []
     missed = missed_spans(fresh, times)
+    symbol = str(bot.config.symbol)
     bus = get_event_bus()
     for span in missed:
         bus.emit(
             "bot.log",
             bot_id=bot.bot_id,
-            message=missed_line(str(bot.config.symbol), span),
+            message=missed_line(symbol, span),
+            **{GATE_ACTIVITY_KEY: not backlog},
+        )
+    if backlog and missed:
+        bus.emit(
+            "bot.log", bot_id=bot.bot_id, message=missed_count_line(symbol, missed)
         )
     bot.stats.missed_cycles_through_ms = float(fresh[-1][1])
     return missed
@@ -293,13 +321,17 @@ class CycleReader:
     def __init__(self, root: Optional[Path] = None) -> None:
         self._root = Path(root) if root is not None else STONE_TABLETS_DIR
         self._stopping = False
+        self._judged_ids: set[str] = set()
 
     def stop(self) -> None:
         """End ``run`` before its next read."""
         self._stopping = True
 
     async def read_bot(self, bot: Any) -> list[tuple[int, int]]:
-        """Advance ``bot.market_cycles`` through ``read_market`` on a worker thread, then answer ``write_missed``."""
+        """Advance ``bot.market_cycles`` through ``read_market`` on a worker thread, then answer ``write_missed``.
+
+        A bot's first judgement in this run sends its missed cycles as a backlog.
+        """
         market = tablet_market(bot)
         if market is None:
             return []
@@ -317,7 +349,11 @@ class CycleReader:
             state,
             datetime.now(timezone.utc).timestamp(),
         )
-        return write_missed(bot)
+        missed = write_missed(bot, backlog=bot.bot_id not in self._judged_ids)
+        if missed is None:
+            return []
+        self._judged_ids.add(bot.bot_id)
+        return missed
 
     async def run(
         self, bots: Callable[[], Iterable[Any]], interval_s: float = READ_INTERVAL_S

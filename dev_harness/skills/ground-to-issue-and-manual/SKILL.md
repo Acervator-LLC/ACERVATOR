@@ -129,6 +129,45 @@ When the answer is the second, the row is not dispatched. Where no sentence of
 his states the behaviour, or two of his sentences disagree, the row goes to him
 as one line inside its issue.
 
+## A question to him carries his ground, never the code's
+
+Measured on #1836, 2026-12-02. On 2026-10-30 the referee asked him whether a
+bot's cartridge and Manual Fire should "leave alone the dollars another bot's
+queued buy-backs and wire credits are waiting on" (#1622 comment 6537151060).
+"Queued buy-backs" is the code's term for a Fold Tranche, and it carried the
+code's picture of a tranche as money set aside. Section 11 of
+`docs/manual/05-novel-concepts.md` gives a tranche no money. He answered "Leave
+it alone". That answer was read as approval of a cash hold, the hold was built
+on 2026-11-05 for every buy a tick fires, and from 2026-11-30 it refused folds
+on 6 bots.
+
+Before a question goes to him:
+
+```
+quote the sentence of his that the question's premise rests on
+write it in his words and the manual's, never in a code name or a coined term
+a premise that is only the code's present behaviour is no premise: do not send it
+read a short answer as answering the question asked, never as a wider rule
+```
+
+A note's paraphrase is never quoted as his words. The referee's private notes
+put "a record" and "a lock" into his mouth, and he answered: "I never called a
+Tranche a record or a lock". Quote only an issue comment, an issue body or the
+manual.
+
+## A ruling about a concept reaches every site the concept reaches
+
+His ruling of 2026-11-29, "tranches of either type should not be defining
+whether a trade occurs" (#1440 comment 7266174230), was applied to the one path
+in front of the unit, the fold's size. The cash check that counted tranche
+dollars against every buy was never read against it, and #1836's spine and row
+14 were marked built.
+
+When he rules on a concept, the unit that applies it lists every site the
+concept reaches, by two methods that do not rest on each other, posts the list
+on the issue, and changes every site that breaks the ruling. A row is marked
+built only after its property is driven at every site on that list.
+
 ## Falsification
 
 This skill is wrong if a unit needs a rule that exists in no skill, no issue and

@@ -10,6 +10,9 @@ This command, run from the repository root, draws every page below:
 python -m tools.butterfly_charts
 ```
 
+If pydeps reads no arrow from a file outside `src/` that imports `src`, the command stops.
+It names that file and writes no page.
+
 The Python charts come from pydeps v3.0.9, the call-graph tool in the `dev` extra of `pyproject.toml`.
 pydeps reads every import line, at the top of a file or inside a function.
 It does not read a module that another loads by a name built while the program runs.
@@ -78,6 +81,7 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
+    n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"] --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]

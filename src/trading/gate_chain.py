@@ -49,7 +49,7 @@ class GateContext:
 
     delta: float  # current_value - target_balance
     delta_pct: float  # |delta| / target_balance × 100
-    below_interval: bool  # delta_pct < scrumming_interval_pct
+    below_interval: bool  # |delta| < sizing.trade_trigger_usd
 
     is_bullish: bool
     is_bearish: bool
@@ -124,6 +124,9 @@ class GateContext:
     band_touch: bool = False
     band_racing: bool = False
     band_pace: float = 0.0
+
+    # sizing.single_unit_tolerance_usd at the tick's price; 0.0 on a fractional market.
+    single_unit_tolerance_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -219,7 +222,7 @@ class DeltaPositiveGate(Gate):
 
 
 class IntervalGate(Gate):
-    """SCRUM-only: |Δ%| must be ≥ scrumming_interval_pct."""
+    """SCRUM-only: |Δ%| must be ≥ scrumming_interval_pct and |Δ| ≥ single_unit_tolerance_usd."""
 
     name = "interval"
     side = "scrum"
@@ -229,6 +232,14 @@ class IntervalGate(Gate):
     def evaluate(self, ctx: GateContext) -> GateResult:
         if not ctx.below_interval:
             return GateResult(passed=True)
+        if ctx.single_unit_tolerance_usd > 0.0:
+            return GateResult(
+                passed=False,
+                blocker_message=(
+                    f"below_interval(Δ%<{ctx.scrumming_interval_pct}, Single Unit "
+                    f"Tolerance ${ctx.single_unit_tolerance_usd:,.2f})"
+                ),
+            )
         return GateResult(
             passed=False,
             blocker_message=f"below_interval(Δ%<{ctx.scrumming_interval_pct})",
@@ -603,7 +614,12 @@ class BandPaceGate(Gate):
 
     def __init__(self, side: Literal["scrum", "fold"]):
         self.side = side
-        self.name = f"band_pace_{side}"
+        self.name = self.name_for(side)
+
+    @staticmethod
+    def name_for(side: str) -> str:
+        """The ``name`` a ``BandPaceGate`` on ``side`` carries."""
+        return f"band_pace_{side}"
 
     def evaluate(self, ctx: GateContext) -> GateResult:
         if not (ctx.band_touch and ctx.band_racing):
@@ -637,7 +653,7 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 """The gates ``BAND_ZONE_RELEASE`` passes on each side; ``ZoneTimingGate`` sets the timing there."""
 
 BAND_TOUCH_RELEASE = "band_touch"
-"""The rule ``GateChain.releases`` names at a ``ctx.band_touch`` that ``ctx.band_racing`` does not hold."""
+"""The rule ``GateChain.releases`` names at a ``ctx.band_touch``, withheld while ``ctx.band_racing`` on a chain holding ``BandPaceGate``."""
 
 TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
@@ -657,6 +673,7 @@ class GateChain:
         self._side = side
         self._gates = [g for g in gates if g.side in (side, "both")]
         self._gates_by_name = {g.name: g for g in self._gates}
+        self._has_band_pace = any(isinstance(g, BandPaceGate) for g in self._gates)
         self._override_gates = [g for g in self._gates if g.overrides]
         self._regular_gates = [g for g in self._gates if not g.overrides]
         covered: dict[str, list[str]] = {}
@@ -675,7 +692,7 @@ class GateChain:
         rules: list[tuple[str, tuple[str, ...]]] = []
         if in_zone:
             rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
-        if ctx.band_touch and not ctx.band_racing:
+        if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
             rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
         return tuple(rules)
 
@@ -766,14 +783,13 @@ def build_scrumming_scrum_chain() -> GateChain:
             EfficiencyRatioRegimeGate(),
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
-            BandPaceGate(side="scrum"),
         ],
         side="scrum",
     )
 
 
 def build_scrumming_fold_chain() -> GateChain:
-    """Build the chain ScrummingBot.tick holds as ``self._fold_chain``."""
+    """Build the chain ScrummingBot.tick holds as ``self._fold_chain``, the one chain holding ``BandPaceGate``."""
     return GateChain(
         gates=[
             TranchesQueuedGate(),
