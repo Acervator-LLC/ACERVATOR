@@ -52,6 +52,7 @@ from .sizing import (
     decision_tranche_events,
     fold_tranche_records,
     fold_units,
+    free_cash_spend_usd,
     held_wire_usd,
     lost_fold_tranches,
     market_unit_rule,
@@ -65,7 +66,6 @@ from .sizing import (
     scale_wire_credits,
     shadow_exit_decision,
     sized_order,
-    spend_leaving_held_usd,
     standing_fold_decision,
     standing_shadow_exit,
     target_delta_usd,
@@ -1640,7 +1640,7 @@ class ExecutionEngineMixin:
             buy_usd = (
                 0.0
                 if _cash is None
-                else spend_leaving_held_usd(
+                else free_cash_spend_usd(
                     buy_usd_target, _cash.spendable_usd, _fee or 0.0
                 )
             )
