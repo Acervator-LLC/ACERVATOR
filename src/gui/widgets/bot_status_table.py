@@ -180,7 +180,7 @@ if _HAS_QT:
             option.decorationPosition = QStyleOptionViewItem.Top
 
     class ColumnHeaderCell(QWidget):
-        """One column's wrapped label, over the privacy dot that masks it.
+        """One column's label, wrapped as ``HEADER_LABEL_WRAP`` says, over the privacy dot that masks it.
 
         ``fit`` re-sizes the label to a width and answers the height that
         width needs, and a press anywhere but on the dot calls ``on_sort``.
@@ -527,7 +527,7 @@ if _HAS_QT:
             return self.release_selection_off_view()
 
         def _build_header(self) -> None:
-            """Put one wrapped label, over its own dot, on every column.
+            """Put one ``ColumnHeaderCell`` label, over its own dot, on every column.
 
             The header item keeps the tooltip and gives up its text, so the
             section paints its ground and the cell paints the label.

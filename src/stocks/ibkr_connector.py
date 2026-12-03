@@ -906,11 +906,11 @@ class IbkrConnector(BrokerBase):
             built.append(
                 {
                     "timestamp": bar.get("t", ""),
-                    "open": float(bar.get("o", 0) or 0),
-                    "high": float(bar.get("h", 0) or 0),
-                    "low": float(bar.get("l", 0) or 0),
-                    "close": float(bar.get("c", 0) or 0),
-                    "volume": int(float(bar.get("v", 0) or 0)),
+                    "open": bar.get("o"),
+                    "high": bar.get("h"),
+                    "low": bar.get("l"),
+                    "close": bar.get("c"),
+                    "volume": bar.get("v"),
                 }
             )
         return built
