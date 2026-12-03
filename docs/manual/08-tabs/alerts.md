@@ -106,6 +106,15 @@ manager at launch, and every 2 seconds the refresh tick hands it the fleet P/L
 for the milestone check. The screen's own surface loads only when a request for
 this page arrives, so a session that never asks for it never imports it.
 
+**The words "every 2 seconds the refresh tick hands it the fleet P/L" above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
+
 `src/gui/main_tabs/alerts_tab_surface.py` — `METHOD`, read from the one module that names every retired page's method
 
 ```python

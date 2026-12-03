@@ -212,17 +212,31 @@ def filter_timeframes(exchange_id: str | None, requested: Iterable[str]) -> list
     return [tf for tf in requested if tf in allow]
 
 
-def read_timeframes(exchange_id: str | None, ta_timeframe: str) -> tuple[str, ...]:
-    """Each ``available_timeframes(exchange_id)`` entry below ``ta_timeframe``, else ``ta_timeframe`` alone; an unlisted length offers the venue's shortest."""
+REFRESH_BELOW: dict[str, str] = {"5m": "1m", "30m": "5m", "1h": "30m", "1d": "1h"}
+"""The size a bot's TA-IVP refreshes on outside the zone, for each candle size the operator named."""
+
+
+def refresh_timeframe(exchange_id: str | None, ta_timeframe: str) -> str:
+    """The size whose UTC boundaries a bot's TA-IVP refreshes on outside the zone: ``REFRESH_BELOW``'s size where
+    the venue serves it, else the longest size the venue serves below ``ta_timeframe``, else ``ta_timeframe``.
+    """
     served = available_timeframes(exchange_id)
     if ta_timeframe not in ALL_TIMEFRAMES:
-        return served[:1]
+        return served[0] if served else ta_timeframe
+    named = REFRESH_BELOW.get(ta_timeframe)
+    if named in served:
+        return named
     cut = ALL_TIMEFRAMES.index(ta_timeframe)
-    below = tuple(tf for tf in served if ALL_TIMEFRAMES.index(tf) < cut)
-    return below or (ta_timeframe,)
+    below = [tf for tf in served if ALL_TIMEFRAMES.index(tf) < cut]
+    return below[-1] if below else ta_timeframe
+
+
+def read_timeframes(exchange_id: str | None, ta_timeframe: str) -> tuple[str, ...]:
+    """The one Read Rate a bot of ``ta_timeframe`` on ``exchange_id`` offers: its ``refresh_timeframe``."""
+    return (refresh_timeframe(exchange_id, ta_timeframe),)
 
 
 def read_timeframe(exchange_id: str | None, ta_timeframe: str, chosen: str) -> str:
-    """``chosen`` where ``read_timeframes(exchange_id, ta_timeframe)`` offers it, else the last offered, one step below ``ta_timeframe``."""
+    """``chosen`` where ``read_timeframes(exchange_id, ta_timeframe)`` offers it, else the ``refresh_timeframe`` it offers."""
     offered = read_timeframes(exchange_id, ta_timeframe)
     return chosen if chosen in offered else offered[-1]

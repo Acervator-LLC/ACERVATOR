@@ -41,10 +41,16 @@ async def verify_buy_safe_or_refuse(
         over ``.free``; both zero with ``expected_units`` above zero
         refuses, and so does any exception from ``get_balance``.
     """
+    from ..exchange.api_logger import asked_because
+
     _fresh_units: Optional[float] = None
     _refuse_reason: str = ""
     try:
-        _fresh_bal = await exchange.get_balance(target_asset)
+        with asked_because(
+            f"the holdings check of {target_asset} before a buy is sent",
+            "a buy reached its check against the venue's own figures",
+        ):
+            _fresh_bal = await exchange.get_balance(target_asset)
         # ``total`` includes units locked in an open order; ``None`` must
         # not become 0, or a bad response passes the check.
         _t = getattr(_fresh_bal, "total", None)

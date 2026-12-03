@@ -593,8 +593,11 @@ class AlpacaConnector(BrokerBase):
     async def _request(
         self, method: str, path: str, body: dict = None, base_url: str = None
     ) -> dict:
-        """Make authenticated API request to Alpaca."""
+        """Make authenticated API request to Alpaca; ``record_venue_call`` writes the
+        request's reason line, answered or not."""
         import aiohttp
+
+        from ..exchange.api_logger import record_venue_call
 
         url = (base_url or self._base_url) + path
         headers = dict(self._auth_headers)
@@ -602,16 +605,23 @@ class AlpacaConnector(BrokerBase):
         if not self._session:
             self._session = aiohttp.ClientSession()
 
-        async with self._session.request(
-            method, url, headers=headers, json=body
-        ) as resp:
-            if resp.status == 200:
-                return await resp.json()
-            elif resp.status == 204:
-                return {}
-            else:
-                text = await resp.text()
-                raise Exception(f"Alpaca API {resp.status}: {text}")
+        started = time.monotonic()
+        status = 0
+        try:
+            async with self._session.request(
+                method, url, headers=headers, json=body
+            ) as resp:
+                status = resp.status
+                if resp.status == 200:
+                    return await resp.json()
+                elif resp.status == 204:
+                    return {}
+                else:
+                    text = await resp.text()
+                    raise Exception(f"Alpaca API {resp.status}: {text}")
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            record_venue_call(VENUE_ID, method, path, status, elapsed_ms)
 
 
 #: Each venue id in ``SUPPORTED_BROKERS`` that has a ``BrokerBase`` subclass.

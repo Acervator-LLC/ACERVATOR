@@ -142,6 +142,10 @@ YTD_SETTLE_LAG_SEC = 7 * 24 * 3600.0
 YTD_FULL_REWALK_SEC = 3600.0
 ```
 
+OVERTAKEN, the sentences "It drops the held windows once the re-walk interval has passed since the last walk that started at the anchor" and "Past the re-walk interval the same bot read 7 requests again", and the constant `YTD_FULL_REWALK_SEC` in the block above.
+
+True today: the walk keeps the settled windows for the life of the program, so after its first walk each walk asks only for fills inside the 7-day settle lag. A fill the exchange adds more than 7 days late is counted at the next start of the program (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._ytd_resume_point`).
+
 The walk replays the settled windows from the fills the last walk read, in
 window order, so the five figures come out the same whichever windows this walk
 asked for. It drops the held windows once the re-walk interval has passed since

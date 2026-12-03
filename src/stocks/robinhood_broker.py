@@ -374,13 +374,19 @@ def urlopen_route(body: Any, bearer: Any) -> dict:
 
     ``HTTPS_SCHEME`` is the whole allowlist, and a refusal raises
     ``RouteRefused`` carrying the status the route answered.
+    ``record_venue_call`` writes the envelope's reason line, answered or not.
     """
+    import time
+
     from ..core.safe_url import SafeRequest, safe_urlopen
+    from ..exchange.api_logger import record_venue_call
 
     sent = SafeRequest(MCP_ENDPOINT, allowed_schemes=(HTTPS_SCHEME,))
     for name, value in bearer_headers(bearer).items():
         sent.add_header(str(name), str(value))
     sent.method = METHOD_POST
+    started = time.monotonic()
+    status = 0
     try:
         with safe_urlopen(
             sent,
@@ -388,13 +394,18 @@ def urlopen_route(body: Any, bearer: Any) -> dict:
             timeout=TRANSPORT_TIMEOUT_SECONDS,
             allowed_schemes=(HTTPS_SCHEME,),
         ) as answered:
+            status = int(getattr(answered, "status", 0) or 0)
             return dict(json.loads(answered.read().decode()))
     except urllib.error.HTTPError as exc:
+        status = int(getattr(exc, "code", 0) or 0)
         raise RouteRefused(
             HTTP_REFUSAL_FORMAT.format(
                 status=getattr(exc, "code", ""), reason=getattr(exc, "reason", "")
             )
         ) from exc
+    finally:
+        elapsed_ms = (time.monotonic() - started) * 1000
+        record_venue_call(VENUE_ID, METHOD_POST, MCP_ENDPOINT, status, elapsed_ms)
 
 
 def read_trade_approval(bearer: Any, transport: Any = urlopen_route) -> str:

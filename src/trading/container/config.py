@@ -194,8 +194,8 @@ class BotConfig:
     # Weights this bot votes at; empty votes at the stored ta_indicator_weights.
     own_ta_weights: dict = field(default_factory=dict)
 
-    # SEARCH reads once per candle of it; read_timeframes(exchange_id, ta_timeframe)
-    # holds the choices.
+    # The TA-IVP refreshes once per candle of it outside the zone;
+    # read_timeframes(exchange_id, ta_timeframe) holds the one size it takes.
     scrum_read_timeframe: str = ""
     # The saved length exchange_id does not serve, which _resolve_read_timeframe replaced.
     scrum_read_timeframe_unserved: str = ""

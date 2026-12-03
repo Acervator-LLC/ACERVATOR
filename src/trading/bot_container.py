@@ -32,7 +32,6 @@ from ..core.emit_contracts import FILL_BUY, FILL_TOPIC, TRADE_TYPES, SettledFill
 from ..core.event_bus import get_event_bus
 from ..core.price_age import PriceRead, ReadMoment
 from ..exchange.base import OrderRefused, OrderStatus, order_turn
-from ..exchange.data_pool import BALANCE_TTL_SECONDS, TICKER_TTL_SECONDS
 from ..exchange.history_store import DUST_UNITS
 from ..exchange.timeframes import ALL_TIMEFRAMES
 from .container import (
@@ -82,9 +81,6 @@ from .container.config import (
 from .container.order_watch import OrderWatch
 
 logger = logging.getLogger("acervator.bot")
-
-#: Normal period of ``_refresh_exchange``, half of the shortest lifetime it fills.
-TICKER_REFRESH_INTERVAL_S = min(TICKER_TTL_SECONDS, BALANCE_TTL_SECONDS) / 2.0
 
 #: Shortest rest ``_refresh_exchange`` takes after a turn that overran its period.
 REFRESH_MIN_SLEEP_S = 0.1
@@ -249,6 +245,8 @@ class BotContainer:
         self._start_time: float = 0.0
         self._bus = get_event_bus()
         self._data_pool = None  # set by BotManager.set_data_pool
+        # The fleet-clock block this pass checks, 0.0 before the first.
+        self._fleet_block_s: float = 0.0
         self._market_rules_cache: dict[str, "MarketRules"] = {}
         self._asset_class_cache: dict[str, str] = {}
         # Declared so get_full_state always finds the key. ScrummingBot and
@@ -748,11 +746,18 @@ class BotContainer:
         last = order
         order_id = str(getattr(order, "id", "") or "")
         if order_id:
+            from ..exchange.api_logger import asked_because
+
             try:
                 for _attempt in range(SETTLE_REREADS):
                     try:
                         await asyncio.sleep(SETTLE_REREAD_DELAY_S)
-                        fetched = await self.exchange.get_order(order_id, symbol)
+                        with asked_because(
+                            f"the filled count and average price of order {order_id}",
+                            f"{SETTLE_REREAD_DELAY_S:g}s passed since an answer that "
+                            "named no filled count and average price",
+                        ):
+                            fetched = await self.exchange.get_order(order_id, symbol)
                     except Exception as exc:
                         logger.debug(
                             "settled-fill re-read failed for %s: %s", order_id, exc
@@ -884,11 +889,17 @@ class BotContainer:
         Asks ``get_open_orders`` once per symbol and ``get_order`` for each record that
         list no longer names.
         """
+        from ..exchange.api_logger import asked_because
+
         answers: list[tuple[dict, object]] = []
         for symbol in sorted({str(r.get("symbol", "")) for r in records}):
             held = [r for r in records if r.get("symbol") == symbol]
             try:
-                listed = await self.exchange.get_open_orders(symbol)
+                with asked_because(
+                    f"the fills of {len(held)} order(s) of ours resting on {symbol}",
+                    "an order of ours held unfilled units at the venue's last answer",
+                ):
+                    listed = await self.exchange.get_open_orders(symbol)
             except Exception as exc:
                 logger.warning(
                     "Bot %s held orders on %s: get_open_orders raised %s: %s",
@@ -904,7 +915,13 @@ class BotContainer:
                 body = open_by_id.get(record["order_id"])
                 if body is None:
                     try:
-                        body = await self.exchange.get_order(record["order_id"], symbol)
+                        with asked_because(
+                            f"the fills of order {record['order_id']}",
+                            "the open-order answer no longer lists it",
+                        ):
+                            body = await self.exchange.get_order(
+                                record["order_id"], symbol
+                            )
                     except Exception as exc:
                         logger.warning(
                             "Bot %s held order %s: get_order raised %s: %s",
@@ -1303,14 +1320,19 @@ class BotContainer:
         The price is None, and the words name why, where the read raised or answered
         no level on that side.
         """
+        from ..exchange.api_logger import asked_because
         from ..exchange.ccxt_connector import SYNC_CALL_TIMEOUT_SEC
         from .scrumming.sizing import SIDE_BUY, taker_limit_price
 
         named = "offer" if side == SIDE_BUY else "bid"
         try:
-            book = await asyncio.wait_for(
-                self.exchange.get_orderbook(symbol), timeout=SYNC_CALL_TIMEOUT_SEC
-            )
+            with asked_because(
+                f"the limit price of an order of {units:.8f} units of {symbol}",
+                f"the order prices at the book's {named}s at its send",
+            ):
+                book = await asyncio.wait_for(
+                    self.exchange.get_orderbook(symbol), timeout=SYNC_CALL_TIMEOUT_SEC
+                )
         except Exception as exc:
             return None, (
                 f"the venue's book could not be read ({type(exc).__name__}: {exc})"
@@ -1800,6 +1822,7 @@ class BotContainer:
         _price_read = float(price or self.stats.current_price or 0.0)
         _coid = _idem.derive_coid(_intent, _price_read, _amt)
 
+        from ..exchange.api_logger import asked_because
         from .container.order_watch import sent_phrase
         from .scrumming.sizing import market_buy_names_cash
 
@@ -1816,19 +1839,28 @@ class BotContainer:
 
         try:
             if _read_only:
-                order = await self.exchange.get_order_by_client_id(
-                    _coid, symbol, _idem.issued_at(_coid)
-                )
+                with asked_because(
+                    f"the answer of the send under {_coid}",
+                    "the venue refused this decision's id as used, so the decision "
+                    "reads that order in place of a send",
+                ):
+                    order = await self.exchange.get_order_by_client_id(
+                        _coid, symbol, _idem.issued_at(_coid)
+                    )
             else:
-                order = await self.exchange.send_order(
-                    symbol,
-                    side,
-                    order_type,
-                    amount,
-                    price,
-                    client_order_id=_coid,
-                    hold_reason=partial(self.order_refusal, _watch),
-                )
+                with asked_because(
+                    f"the {_side_str} of {symbol} under {_coid}",
+                    f"the {purpose.split(':')[-1]} decision fired",
+                ):
+                    order = await self.exchange.send_order(
+                        symbol,
+                        side,
+                        order_type,
+                        amount,
+                        price,
+                        client_order_id=_coid,
+                        hold_reason=partial(self.order_refusal, _watch),
+                    )
         except OrderHeld as _held:
             _idem.withdraw_send(_intent, _price_read, _amt)
             self._report_held_order(_watch, _side_str, symbol, str(_held))
@@ -1991,10 +2023,14 @@ class BotContainer:
         self._bus.emit("bot.resumed", bot_id=self.bot_id)
 
     async def _run_with_guard(self) -> None:
-        """Run ``tick`` until stopped, emitting ``bot.error`` on failure
-        and cooling down after ``MAX_CONSECUTIVE_ERRORS``."""
+        """Run ``tick`` once per fleet-clock block of this bot's venue until stopped,
+        emitting ``bot.error`` on failure and cooling down after
+        ``MAX_CONSECUTIVE_ERRORS``."""
+        from ..exchange.fleet_clock import venue_clock
+
         if self.state == BotState.STARTING:
             self.state = BotState.RUNNING
+        clock = venue_clock(str(getattr(self.config, "exchange_id", "") or ""))
         try:
             while not self._stop_event.is_set():
                 try:
@@ -2002,7 +2038,14 @@ class BotContainer:
                     if self._stop_event.is_set():
                         break
 
-                    await self.tick()
+                    block_s = await clock.next_block(
+                        self._fleet_block_s, self._venue_attended()
+                    )
+                    self._fleet_block_s = block_s
+                    try:
+                        await self.tick()
+                    finally:
+                        clock.checked(block_s)
 
                     self.stats.consecutive_errors = 0
                     # Only ERROR is cleared; COOLDOWN and PAUSED own
@@ -2054,17 +2097,19 @@ class BotContainer:
                                 else BotState.PAUSED
                             )
 
-                await asyncio.sleep(self.tick_interval)
-
         except asyncio.CancelledError:
             pass
         finally:
             self.stats.uptime_seconds = time.monotonic() - self._start_time
 
-    @property
-    def tick_interval(self) -> float:
-        """Seconds between trading ticks; subclasses override."""
-        return 5.0
+    def _venue_attended(self) -> bool:
+        """True while a ``BotManager._refresh_exchange`` attends this bot's venue, so its blocks land on the
+        venue's clock."""
+        pool = self._data_pool
+        if pool is None:
+            return False
+        exch_id = str(getattr(self.config, "exchange_id", "") or "")
+        return pool.shared_reads(exch_id).attendant is not None
 
     async def tick(self) -> None:
         """One iteration of the trading loop; subclasses must override."""
@@ -2552,31 +2597,53 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                 out[exch_id] = conn
         return out
 
-    async def _refresh_exchange(self, exch_id: str, interval: float) -> None:
-        """Read the prices and the account of ``exch_id`` in turn, with the rest its
-        ``SharedReads`` asks for after each."""
+    async def _refresh_exchange(self, exch_id: str) -> None:
+        """At each fleet-clock block, read ``exch_id``'s shared prices and the account read
+        ``account_due_at`` names a cause for, land the block on ``venue_clock``, wait up to
+        ``SETTLE_SHARE`` of a block for every bot's check of it, then emit
+        ``FLEET_REFRESHED_TOPIC``; a slowed ``SharedReads`` skips blocks."""
+        from ..exchange.fleet_clock import (
+            BLOCK_S,
+            FLEET_REFRESHED_TOPIC,
+            SETTLE_SHARE,
+            block_start,
+            boundary_at_or_after,
+            venue_clock,
+        )
+
         pool = self._data_pool
         reads = pool.shared_reads(exch_id)
-        token = reads.attend(interval, REFRESH_MIN_SLEEP_S)
-        prices = False
+        clock = venue_clock(exch_id)
+        token = reads.attend(BLOCK_S, REFRESH_MIN_SLEEP_S)
+        wake = boundary_at_or_after(time.time(), BLOCK_S)
         try:
             while not self._ticker_refresh_stop:
+                await asyncio.sleep(max(0.0, wake - time.time()))
                 connector = self._connectors_by_exchange().get(exch_id)
                 if connector is None:
                     return
-                prices = not prices
-                refresh = (
-                    pool.refresh_all_tickers if prices else pool.refresh_all_balances
-                )
+                block_s = block_start(time.time())
                 reads.open_read()
-                try:
-                    await refresh(connector, exch_id)
-                except Exception as exc:
-                    kind = type(exc).__name__
-                    logger.warning("Market refresh of %s failed: %s", exch_id, kind)
+                for refresh in (pool.refresh_all_tickers, pool.refresh_all_balances):
+                    try:
+                        await refresh(connector, exch_id)
+                    except Exception as exc:
+                        kind = type(exc).__name__
+                        logger.warning("Market refresh of %s failed: %s", exch_id, kind)
+                blocks = max(1, math.ceil(reads.period_s() / BLOCK_S - 1e-9))
                 rest = reads.rest_s()
-                if rest > 0.0:
-                    await asyncio.sleep(rest)
+                wake = block_s + blocks * BLOCK_S
+                if reads.slowed():
+                    wake = max(wake, boundary_at_or_after(time.time() + rest, BLOCK_S))
+                woken = clock.land(block_s)
+                settled = await clock.all_checked(BLOCK_S * SETTLE_SHARE)
+                self._bus.emit(
+                    FLEET_REFRESHED_TOPIC,
+                    exchange_id=exch_id,
+                    block_s=block_s,
+                    bots=woken,
+                    settled=settled,
+                )
         except Exception as exc:
             logger.warning("Market refresher of %s ended: %s", exch_id, exc)
         finally:
@@ -2625,10 +2692,12 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                 )
             await asyncio.sleep(look_s)
 
-    async def _ticker_refresh_loop(self, interval: float) -> None:
+    async def _ticker_refresh_loop(self) -> None:
         """Keep one ``_refresh_exchange`` task and one ``_walk_exchange_fills`` task for
-        each exchange of the fleet."""
-        logger.info("Bulk market refresher started (every %.1fs)", interval)
+        each exchange of the fleet, looking once per fleet-clock block."""
+        from ..exchange.fleet_clock import BLOCK_S
+
+        logger.info("Bulk market refresher started (every %.1fs block)", BLOCK_S)
         lanes: dict[str, asyncio.Task] = {}
         rounds: dict[str, asyncio.Task] = {}
         async with asyncio.TaskGroup() as group:
@@ -2639,7 +2708,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                         lane = lanes.get(exch_id)
                         if lane is None or lane.done():
                             lanes[exch_id] = group.create_task(
-                                self._refresh_exchange(exch_id, interval)
+                                self._refresh_exchange(exch_id)
                             )
                         walk = rounds.get(exch_id)
                         if walk is None or walk.done():
@@ -2648,12 +2717,10 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                             )
                 except Exception as exc:
                     logger.warning("Market refresher scan failed: %s", exc)
-                await asyncio.sleep(interval)
+                await asyncio.sleep(BLOCK_S)
         logger.info("Bulk market refresher stopped.")
 
-    def start_ticker_refresher(
-        self, interval: float = TICKER_REFRESH_INTERVAL_S
-    ) -> bool:
+    def start_ticker_refresher(self) -> bool:
         """Launch the refresher on the manager's loop; idempotent."""
         if getattr(self, "_ticker_refresh_task", None) is not None:
             return False
@@ -2663,7 +2730,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             return False
         self._ticker_refresh_stop = False
         self._ticker_refresh_task = asyncio.run_coroutine_threadsafe(
-            self._ticker_refresh_loop(interval), loop
+            self._ticker_refresh_loop(), loop
         )
         return True
 

@@ -284,7 +284,7 @@ flowchart LR
 
 ## src/gui/main_tabs/bot_live_settings_surface.py
 
-Imported by 9. Imports 7.
+Imported by 9. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -299,6 +299,8 @@ flowchart LR
     n_src_gui_simulator_sim_bot_live_settings_surface_py["src/gui/simulator/sim_bot_live_settings_surface.py"] --> n_src_gui_main_tabs_bot_live_settings_surface_py
     n_src_gui_simulator_sim_react_bot_detail_py["src/gui/simulator/sim_react_bot_detail.py"] --> n_src_gui_main_tabs_bot_live_settings_surface_py
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src___init___py["src/__init__.py"]
+    n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
-from src.core.retry import exponential_delay, is_transient, retry_sync
+from src.core.retry import exponential_delay, retry_sync
 
 logger = logging.getLogger("acervator.trade_historian")
 
@@ -453,24 +453,55 @@ class TradeHistorian:
     def _fetch_sync(self, symbol: str, limit: int) -> list[dict]:
         """Call ``fetch_my_trades`` on the sync ccxt exchange, paced and retried.
 
-        ``_FETCH_GATE`` spaces the call at ``HISTORY_FETCH_INTERVAL_S`` and
-        ``retry_sync`` repeats a transient refusal up to
-        ``HISTORY_FETCH_ATTEMPTS`` times before the ``RuntimeError``.
+        ``_FETCH_GATE`` spaces the call at ``HISTORY_FETCH_INTERVAL_S``, each request
+        writes one API log line, and ``retry_sync`` asks again after a refusal
+        ``answer_can_change`` reads, up to ``HISTORY_FETCH_ATTEMPTS`` times before the
+        ``RuntimeError``.
         """
+        from src.exchange.api_logger import asked_again, get_api_log, why_now
+        from src.exchange.ccxt_connector import answer_can_change
+
+        exchange_id = str(getattr(self._exchange, "id", "unknown"))
+        refused: list[BaseException] = []
+
+        def record(result: str, started: float, level: str) -> None:
+            what = f"Get up to {limit} fills of {symbol}"
+            if refused:
+                with asked_again(refused[-1]):
+                    reason = why_now(what)
+            else:
+                reason = why_now(what)
+            get_api_log().record(
+                exchange=exchange_id,
+                action="FETCH_MY_TRADES",
+                reason=reason,
+                endpoint="fetch_my_trades",
+                params={"symbol": symbol, "limit": limit},
+                result=result,
+                elapsed_ms=(time.monotonic() - started) * 1000,
+                level=level,
+            )
 
         def one_fetch() -> list[dict]:
             _FETCH_GATE.wait()
-            trades = self._exchange.fetch_my_trades(symbol, limit=limit) or []
+            started = time.monotonic()
+            try:
+                trades = self._exchange.fetch_my_trades(symbol, limit=limit) or []
+            except Exception as failure:
+                record(f"{type(failure).__name__}: {failure}", started, "error")
+                raise
+            record(f"{len(trades)} fills", started, "success")
             logger.info("TradeHistorian: fetched %d trades for %s", len(trades), symbol)
             return trades
 
         def note(
             exc: BaseException, attempt: int, will_retry: bool, delay: float
         ) -> None:
+            refused.append(exc)
             if not will_retry:
                 return
             logger.warning(
-                "TradeHistorian: %s on %s (attempt %d/%d), retrying in %.1fs",
+                "TradeHistorian: %s on %s (attempt %d/%d), asked again in %.1fs",
                 type(exc).__name__,
                 symbol,
                 attempt + 1,
@@ -483,7 +514,7 @@ class TradeHistorian:
                 one_fetch,
                 attempts=HISTORY_FETCH_ATTEMPTS,
                 delay_for=exponential_delay(HISTORY_RETRY_BASE_DELAY_S),
-                is_retryable=is_transient,
+                is_retryable=answer_can_change,
                 on_failure=note,
             )
         except Exception as e:

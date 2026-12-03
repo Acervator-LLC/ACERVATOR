@@ -539,6 +539,15 @@ schedules `fetch_chart_data`, and that pass calls `set_candles` on every fetch
 that returns candles for the chart on screen. The other thirty-five need a press, a
 pointer, a call, or a run the operator starts.
 
+**The words "the 2000 ms dashboard timer schedules" above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
+
 Twenty-seven entries left, each with no call site under `src/`: every
 `fleet.03.*` entry (8), every `sim.06.*` entry (14), `ta.07.001` and `ta.07.002`,
 and every `ytd.10.*` entry (3). Two of them were always-on,

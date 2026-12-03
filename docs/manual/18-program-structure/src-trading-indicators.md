@@ -82,11 +82,12 @@ flowchart LR
 
 ## src/trading/indicators/bb_proximity.py
 
-Imported by 8. Imports 3.
+Imported by 9. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
+    n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bb_proximity_py

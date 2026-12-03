@@ -659,8 +659,8 @@ if _HAS_QT:
                 bool(_was and _now and _was != _now)
                 for _was, _now in zip(_sel_before, _sel_after, strict=True)
             ]
-            # Called per exchange tab on the 2000 ms _refresh_dashboard
-            # tick. instance= gives each exchange its own throttle window.
+            # Called per exchange tab at each _refresh_dashboard.
+            # instance= gives each exchange its own throttle window.
             try:
                 from src.core.signal_contract import emit as _ex_emit
 
