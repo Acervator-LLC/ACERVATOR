@@ -407,7 +407,7 @@ FIRE_TIP_SCRUM_SOLID = (
     "its newest read."
 )
 FIRE_TIP_SCRUM_OUTLINE = (
-    "Auto-scrum is held. Pressing sells back to target at market anyway."
+    "Auto-scrum is held. Pressing sells back to target at once anyway."
 )
 FIRE_TIP_FOLD_CEILING = (
     "Fold stopped at the position ceiling. Pressing still rebalances past it."
@@ -417,7 +417,7 @@ FIRE_TIP_FOLD_SOLID = (
     "its newest read."
 )
 FIRE_TIP_FOLD_OUTLINE = (
-    "Auto-fold is held. Pressing buys back to target at market anyway."
+    "Auto-fold is held. Pressing buys back to target at once anyway."
 )
 FIRE_TIP_PHASE_FIRE = (
     "At the band, but within the dust band of target. Pressing does nothing."
@@ -729,17 +729,19 @@ def symbol_tooltip(tooltip: Any, status: Any) -> str:
     return held + TOOLTIP_LINE_GAP + line if line else held
 
 
-#: The line naming what became of a bot's newest Fire press.
+#: The line under the Detail window's header naming what became of the newest press.
 PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
-#: How ``press_line`` writes the moment a press ended.
+#: The Fire mouse-over's first line after a press, within ``DESCRIPTION_WORD_LIMIT``.
+PRESS_BRIEF_FORMAT = "Last press {at}: {kind}."
+#: How ``press_parts`` writes the moment a press ended.
 PRESS_TIME_FORMAT = "%H:%M:%S"
-#: What ``press_line`` writes where the moment is not a number.
+#: What ``press_parts`` writes where the moment is not a number.
 PRESS_TIME_UNREAD = "?"
 
 
-def press_line(reading: Any) -> str:
-    """``PRESS_LINE_FORMAT`` over one ``PressOutcome.reading``, empty for a reading
-    whose ``kind`` ``PRESS_KINDS`` does not hold."""
+def press_parts(reading: Any) -> Optional[tuple]:
+    """The moment, the kind and the words of one ``PressOutcome.reading``, None for
+    a reading whose ``kind`` ``PRESS_KINDS`` does not hold."""
     import time
 
     from ...trading.container.press_outcome import PRESS_KINDS
@@ -747,25 +749,34 @@ def press_line(reading: Any) -> str:
     held = reading if isinstance(reading, dict) else {}
     kind = held.get("kind")
     if kind not in PRESS_KINDS:
-        return EMPTY_TEXT
+        return None
     try:
         at = time.strftime(PRESS_TIME_FORMAT, time.localtime(float(held["at_s"])))
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
         at = PRESS_TIME_UNREAD
-    return PRESS_LINE_FORMAT.format(
-        at=at, kind=str(kind).upper(), words=held.get("words", EMPTY_TEXT)
-    )
+    return at, str(kind), str(held.get("words", EMPTY_TEXT))
+
+
+def press_line(reading: Any) -> str:
+    """``PRESS_LINE_FORMAT`` over ``press_parts`` of ``reading``, empty for none."""
+    parts = press_parts(reading)
+    if parts is None:
+        return EMPTY_TEXT
+    at, kind, words = parts
+    return PRESS_LINE_FORMAT.format(at=at, kind=kind.upper(), words=words)
 
 
 def press_tooltip(tooltip: Any, status: Any) -> str:
-    """``tooltip`` with ``press_line`` of ``status``'s ``PRESS_OUTCOME_FIELD`` on its
-    own line, ``tooltip`` unchanged before the bot's first press."""
+    """``PRESS_BRIEF_FORMAT`` of ``status``'s ``PRESS_OUTCOME_FIELD`` first, and
+    ``tooltip`` on its own line while ``fitted`` keeps both within
+    ``DESCRIPTION_WORD_LIMIT``; ``tooltip`` unchanged before the bot's first press."""
     from ...trading.container.press_outcome import PRESS_OUTCOME_FIELD
 
-    line = press_line(status.get(PRESS_OUTCOME_FIELD))
-    if not line:
+    parts = press_parts(status.get(PRESS_OUTCOME_FIELD))
+    if parts is None:
         return str(tooltip)
-    return str(tooltip) + TOOLTIP_LINE_GAP + line if tooltip else line
+    brief = PRESS_BRIEF_FORMAT.format(at=parts[0], kind=parts[1])
+    return fitted(brief, TOOLTIP_LINE_GAP + str(tooltip)) if tooltip else brief
 
 
 #: The title of the box a press asks through while an earlier press's order rests.
@@ -1251,11 +1262,11 @@ RUNNING_STATE = "running"
 TRADE_NOW_TIPS = {
     FIRE_PATH_SCRUM_SOLID: (
         FIRE_TIP_SCRUM_SOLID,
-        "Pressing sells back to target at market.",
+        "Pressing sells back to target at once.",
     ),
     FIRE_PATH_FOLD_SOLID: (
         FIRE_TIP_FOLD_SOLID,
-        "Pressing buys back to target at market.",
+        "Pressing buys back to target at once.",
     ),
 }
 
@@ -1289,7 +1300,19 @@ def armed_fire(
     target_val: float,
     dispute: Optional[Dict[str, float]] = None,
 ) -> tuple:
-    """The path and tooltip of an enabled Fire button, solid only on ``trade_now_path``, for both build variants."""
+    """``armed_path_and_tip`` with its tooltip under ``press_tooltip``, the one
+    reading both build variants draw on an enabled Fire button."""
+    path, tip = armed_path_and_tip(status, ammo, target_val, dispute)
+    return path, press_tooltip(tip, status)
+
+
+def armed_path_and_tip(
+    status: Any,
+    ammo: Any,
+    target_val: float,
+    dispute: Optional[Dict[str, float]] = None,
+) -> tuple:
+    """The path and tooltip of an enabled Fire button, solid only on ``trade_now_path``."""
     ceiling_enabled = status.get("position_ceiling_enabled", False)
     ceiling_ratio = status.get("ceiling_ratio")
     fold_blocked = (
@@ -1925,8 +1948,8 @@ class BotStatusTableModel:
         ``ammo`` is this row's own Ammo cell, already built, so the button
         reads the same distance the cell beside it drew. The word comes from
         ``FIRE_LABELS`` on the path the chain chose, so a refused press cannot
-        draw a word that promises an order. The tooltip ends with
-        ``press_tooltip``'s line for the bot's newest press.
+        draw a word that promises an order. ``armed_fire`` opens an enabled
+        button's tooltip with the bot's newest press.
         """
         is_scrumming = mode == MODE_SCRUMMING
         is_active = state in ACTIVE_STATES
@@ -1955,7 +1978,7 @@ class BotStatusTableModel:
             "height": BUTTON_HEIGHT_PX,
             "focus_policy": FOCUS_POLICY,
             "style_sheet": FIRE_STYLES[path],
-            "tooltip": press_tooltip(held_tooltip(tip, status), status),
+            "tooltip": held_tooltip(tip, status),
             "path": path,
             "glow": glow,
             "glow_blur_radius": GLOW_BLUR_RADIUS if glow else 0,

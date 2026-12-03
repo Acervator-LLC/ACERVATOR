@@ -1601,6 +1601,7 @@ class BotContainer:
         # Last point before any venue contact, so a hold can only stop an order
         # that every check above already passed.
         if outside_session(_rules.session, time.time()):
+            _watch.refusal = f"the market is {HELD_OUTSIDE_SESSION} ({_rules.session})"
             self._warn_order(
                 f"HELD: {_side_str} {symbol} {_amt:.10f} is "
                 f"{HELD_OUTSIDE_SESSION} ({_rules.session}). Nothing is "
@@ -1752,6 +1753,9 @@ class BotContainer:
             purpose=purpose,
         )
         if _idem.in_flight(_intent):
+            _watch.refusal = (
+                "an order under this decision still waits on the venue's answer"
+            )
             self._warn_order(
                 f"SECOND SEND REFUSED: {_side_str} {symbol} {_amt:.10f} is held: an "
                 f"order under this decision still waits on the venue's answer. "
