@@ -499,10 +499,17 @@ class ExtractorBot(BotContainer):
 
         # Pull 24h volume for each (best-effort; if a ticker fails,
         # that pair is dropped from THIS refresh and may reappear next).
+        from ..exchange.api_logger import asked_because
+
         ranked: list[tuple[str, float]] = []
+        cause = (
+            f"the watch list's refresh of every "
+            f"{self.config.extractor_scan_refresh_candles} candles came due"
+        )
         for sym in candidates:
             try:
-                ticker = await self.exchange.get_ticker(sym)
+                with asked_because("the Extractor's watch list by 24 h volume", cause):
+                    ticker = await self.exchange.get_ticker(sym)
                 vol = float(getattr(ticker, "volume_24h", 0) or 0)
                 ranked.append((sym, vol))
             except Exception as exc:  # per-symbol probe failure
@@ -589,8 +596,14 @@ class ExtractorBot(BotContainer):
         if base in DOLLAR_PEGGED_CURRENCIES:
             rate = 1.0
         else:
+            from ..exchange.api_logger import asked_because
+
             try:
-                ticker = await self.exchange.get_ticker(f"{base}/USD")
+                with asked_because(
+                    f"the Extractor's dollar rate of its {base}",
+                    "its base-rate refresh came due",
+                ):
+                    ticker = await self.exchange.get_ticker(f"{base}/USD")
                 rate = float(ticker.last)
             except Exception as exc:  # the tick must not stop on a price read
                 logger.warning(
@@ -633,8 +646,14 @@ class ExtractorBot(BotContainer):
         _base = (base or "").upper()
         if not _base:
             return None
+        from ..exchange.api_logger import asked_because
+
         try:
-            _bal = await self.exchange.get_balance(_base)
+            with asked_because(
+                f"the Extractor's first chunk size on the {_base} it holds",
+                "its first dollar rate arrived with nothing deployed",
+            ):
+                _bal = await self.exchange.get_balance(_base)
         except Exception as _bal_exc:  # an unread balance is None, never 0
             logger.warning(
                 "Bot %s could not read its %s balance (%s: %s).",
@@ -859,8 +878,14 @@ class ExtractorBot(BotContainer):
             }
 
         # Fetch current price (base-per-alt) for the close.
+        from ..exchange.api_logger import asked_because
+
         try:
-            ticker = await self.exchange.get_ticker(pair)
+            with asked_because(
+                f"the close price of the {pair} position",
+                "Manual Fire was pressed on it",
+            ):
+                ticker = await self.exchange.get_ticker(pair)
             alt_price_in_base = float(ticker.last)
         except Exception as exc:
             msg = (
@@ -1437,6 +1462,8 @@ class ExtractorBot(BotContainer):
             await self._acquire_usd_per_base_rate()
             await self._refresh_watch_list()
 
+        from ..exchange.api_logger import asked_because
+
         # Step 1: manage open positions
         for pair, pos in list(self._positions.items()):
             if pair in _held_pairs:
@@ -1445,7 +1472,11 @@ class ExtractorBot(BotContainer):
             if snapshot is None:
                 continue  # warmup or exchange hiccup; skip this pair
             try:
-                ticker = await self.exchange.get_ticker(pair)
+                with asked_because(
+                    f"the drawdown and exit check of the open {pair} position",
+                    "the Extractor's tick checks each open position",
+                ):
+                    ticker = await self.exchange.get_ticker(pair)
                 alt_price_in_base = float(ticker.last)
             except Exception as exc:  # per-pair best-effort
                 logger.debug(
@@ -1488,7 +1519,10 @@ class ExtractorBot(BotContainer):
             if not self._entry_signal_matched(snapshot):
                 continue
             try:
-                ticker = await self.exchange.get_ticker(pair)
+                with asked_because(
+                    f"the entry price of {pair}", "its entry signal matched"
+                ):
+                    ticker = await self.exchange.get_ticker(pair)
                 alt_price_in_base = float(ticker.last)
             except Exception as _tk_exc:  # noqa: BLE001 - skip this pair
                 logger.warning(

@@ -5394,9 +5394,14 @@ class ScrummingBot(
         if not pending_visible or not hasattr(self.exchange, "get_open_orders"):
             return 0
 
+        from ..exchange.api_logger import asked_because
+
         symbol = self.config.symbol
+        feeds = f"the fills of {len(pending_visible)} open Stack Tranche order(s)"
+        cause = "an open order of ours stands on the venue at this full check"
         try:
-            open_orders = await self.exchange.get_open_orders(symbol=symbol)
+            with asked_because(feeds, cause):
+                open_orders = await self.exchange.get_open_orders(symbol=symbol)
         except Exception as exc:
             logger.warning(
                 "Bot %s stack visible reconcile: get_open_orders failed: %s",
@@ -5416,7 +5421,13 @@ class ScrummingBot(
             body = listed.get(oid)
             if body is None:
                 try:
-                    body = await self.exchange.get_order(order_id=oid, symbol=symbol)
+                    with asked_because(
+                        f"the fill of Stack Tranche order {oid}",
+                        "the open-order answer no longer lists it",
+                    ):
+                        body = await self.exchange.get_order(
+                            order_id=oid, symbol=symbol
+                        )
                 except Exception as exc:
                     logger.warning(
                         "Bot %s stack visible reconcile: get_order(%s) failed: %s",
