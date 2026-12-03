@@ -625,13 +625,14 @@ flowchart LR
 
 ## src/trading/market_cycles.py
 
-Imported by 4. Imports 13.
+Imported by 5. Imports 13.
 
 ```mermaid
 flowchart LR
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_main_py["main.py"] --> n_src_trading_market_cycles_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_market_cycles_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_market_cycles_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py
     n_src_trading_market_cycles_py --> n_src_core___init___py["src/core/__init__.py"]

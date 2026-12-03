@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import design_system as ds
+from ..main_tabs.live_status_tab_surface import TOTAL_TRADES_ROW_LABEL
 from ..tooltips import set_description
 
 
@@ -94,7 +95,7 @@ class StatusTabMixin:
 
         from ...exchange.history_store import stats_figure
 
-        sf.addRow("Total Trades:", QLabel(stats_figure(stats)))
+        sf.addRow(TOTAL_TRADES_ROW_LABEL, QLabel(stats_figure(stats)))
         sf.addRow("Active Buys:", QLabel(str(stats.get("active_buys", 0))))
         sf.addRow("Active Sells:", QLabel(str(stats.get("active_sells", 0))))
 

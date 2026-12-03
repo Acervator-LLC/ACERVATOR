@@ -171,6 +171,8 @@
   var PRICE_TOP_PX = "price_top_px";
   var FACT_HEIGHT_PX = "fact_height_px";
   var FACT_SIZE_PT = "fact_size_pt";
+  var FACT_MIN_PT = "fact_min_pt";
+  var FACT_STEP_PT = "fact_step_pt";
   var TRADES_FORMAT = "trades_format";
 
   var LABEL_FIELDS = [
@@ -179,7 +181,9 @@
     BOT_ID_COLOR,
     BOT_ID_HEIGHT_PX,
     FACT_HEIGHT_PX,
+    FACT_MIN_PT,
     FACT_SIZE_PT,
+    FACT_STEP_PT,
     LEFT_PX,
     PNL_BOTTOM_PX,
     PNL_HEIGHT_PX,
@@ -295,6 +299,8 @@
   var KEY_SPLIT = ":";
   var HASH = "#";
   var GAP = " ";
+  var CANVAS_TAG = "canvas";
+  var CANVAS_CONTEXT = "2d";
   var COMMA = ",";
   var CLOSE = ")";
   var PX = "px";
@@ -364,6 +370,7 @@
   var THREE = TWO + ONE;
 
   var held = null;
+  var measuring = null;
   var cardFaults = [];
   var loadFault = null;
   var asked = null;
@@ -891,6 +898,35 @@
     });
   }
 
+  // wordsWidth answers the width `words` draw at `size` points in `paint`'s
+  // weight and family.
+  function wordsWidth(paint, words, size) {
+    if (!global.document) {
+      return ZERO;
+    }
+    if (measuring === null) {
+      measuring = global.document.createElement(CANVAS_TAG).getContext(CANVAS_CONTEXT);
+    }
+    measuring.font = [paint.weight, points(size), paint.family].join(GAP);
+    return measuring.measureText(String(words)).width;
+  }
+
+  // fittedSize is bot_node_surface.fitted_fact_pt for the trades words: their
+  // size, down by the model's step to its least, until they fit `room`.
+  function fittedSize(model, paint, words, room) {
+    var labels = objectField(model, LABELS);
+    var least = labels[FACT_MIN_PT];
+    var step = labels[FACT_STEP_PT];
+    var size = paint.size;
+    if (!isNumber(size) || !isNumber(least) || !isNumber(step) || !isNumber(room) || step <= ZERO) {
+      return size;
+    }
+    while (size > least && wordsWidth(paint, words, size) > room) {
+      size -= step;
+    }
+    return Math.max(size, least);
+  }
+
   function textNode(model, call, index, paint) {
     var where = String(index);
     var rect = at(call, ONE);
@@ -917,7 +953,7 @@
       words: words,
       paint: paint.pen,
       family: paint.family,
-      size: paint.size,
+      size: label === TRADES_LABEL ? fittedSize(model, paint, words, at(rect, TWO)) : paint.size,
       weight: paint.weight
     });
   }
