@@ -216,22 +216,6 @@ class ReconciliationEngineMixin:
         return _closer
 
     async def refresh_exchange_position_health(self, force: bool = False) -> bool:
-        """``_refresh_position_health`` with each read naming why the refresh is due."""
-        from ...exchange.api_logger import asked_because
-
-        because = (
-            "its connector attached, and its saved figures predate this connection"
-            if force
-            else f"{self.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC:g}s passed since the "
-            "last health refresh"
-        )
-        with asked_because(
-            f"the P/L, cost basis, cash and open-order counts of bot {self.bot_id}",
-            because,
-        ):
-            return await self._refresh_position_health(force)
-
-    async def _refresh_position_health(self, force: bool) -> bool:
         """Refresh the exchange-pulled fields on ``stats``.
 
         The fill-derived fields are written only when ``FillHistory.complete``
@@ -1000,8 +984,17 @@ class ReconciliationEngineMixin:
                 _units * _price * float(self._quote_to_usd or 1.0),
             )
 
+            from ...exchange.api_logger import asked_because
+
             try:
-                _refreshed = await self.refresh_exchange_position_health(force=True)
+                with asked_because(
+                    f"the P/L, cost basis, cash and open-order counts of bot {self.bot_id}",
+                    "its connector attached, and its saved figures predate this "
+                    "connection",
+                ):
+                    _refreshed = await self.refresh_exchange_position_health(
+                        force=True
+                    )
                 if _refreshed:
                     logger.info(
                         "Bot %s bootstrap_exchange_state: position health "

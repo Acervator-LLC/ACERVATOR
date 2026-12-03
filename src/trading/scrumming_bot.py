@@ -3175,8 +3175,15 @@ class ScrummingBot(
         if not await self._block_check_runs_full(symbol):
             return
 
+        from ..exchange.api_logger import asked_because
+
         try:
-            await self.refresh_exchange_position_health()
+            with asked_because(
+                f"the P/L, cost basis, cash and open-order counts of bot {self.bot_id}",
+                f"{self.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC:g}s passed since the "
+                "last health refresh",
+            ):
+                await self.refresh_exchange_position_health()
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
