@@ -1718,11 +1718,11 @@ class WebullConnector(BrokerBase):
             found.append(
                 {
                     "timestamp": bar_stamp(one.get("time")),
-                    "open": rule_number(one.get("open")) or 0.0,
-                    "high": rule_number(one.get("high")) or 0.0,
-                    "low": rule_number(one.get("low")) or 0.0,
-                    "close": rule_number(one.get("close")) or 0.0,
-                    "volume": rule_number(one.get("volume")) or 0.0,
+                    "open": rule_number(one.get("open")),
+                    "high": rule_number(one.get("high")),
+                    "low": rule_number(one.get("low")),
+                    "close": rule_number(one.get("close")),
+                    "volume": rule_number(one.get("volume")),
                 }
             )
         return found

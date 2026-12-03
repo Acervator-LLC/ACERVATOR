@@ -715,11 +715,11 @@ class RobinhoodMcpBroker(BrokerBase):
             found.append(
                 {
                     "timestamp": str(row.get("begins_at", "")),
-                    "open": rule_number(row.get("open_price")) or 0.0,
-                    "high": rule_number(row.get("high_price")) or 0.0,
-                    "low": rule_number(row.get("low_price")) or 0.0,
-                    "close": rule_number(row.get("close_price")) or 0.0,
-                    "volume": int(rule_number(row.get("volume")) or 0),
+                    "open": rule_number(row.get("open_price")),
+                    "high": rule_number(row.get("high_price")),
+                    "low": rule_number(row.get("low_price")),
+                    "close": rule_number(row.get("close_price")),
+                    "volume": rule_number(row.get("volume")),
                 }
             )
         return found
