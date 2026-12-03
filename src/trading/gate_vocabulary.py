@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 # Scrum and fold are asymmetric: the bot evaluates a different condition
-# set on each side. 10 scrum labels, 9 fold labels, 19 lights per row.
+# set on each side. 10 scrum labels, 8 fold labels, 18 lights per row.
 _GATE_ORDER_SCRUM: tuple[str, ...] = (
     "TGT",  # delta<=0
     "INT",  # below_interval(delta% < scrumming_interval_pct)
@@ -31,7 +31,6 @@ _GATE_ORDER_FOLD: tuple[str, ...] = (
     "MID",  # fold_ok_midline=False
     "TA",  # TA-not-bearish
     "LS",  # landing-strip override
-    "TRNQ",  # no-tranches-queued
     "CEIL",  # position ceiling
     "HTF",  # HTF-bearish
     "CB",  # circuit breaker
@@ -65,7 +64,6 @@ _BLOCKER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("BB-above-lower", "BB"),
     ("fold_ok_midline", "MID"),
     ("TA-not-bearish", "TA"),
-    ("no-tranches-queued", "TRNQ"),
     ("position-ceiling", "CEIL"),
     ("HTF-bearish", "HTF"),
     # The exit TickPhaseMixin._first_buy_clears writes for a held fold.
@@ -87,7 +85,6 @@ _BLOCKER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("hysteresis_scrum", "OTD"),
     ("hysteresis_fold", "OTD"),
     ("interval", "INT"),
-    ("tranches_queued", "TRNQ"),
 )
 
 # The six light states and the colour each one paints. "override" is the LS
@@ -196,7 +193,7 @@ def gate_light_row(
     scrum_not_run: Optional[list] = None,
     fold_not_run: Optional[list] = None,
 ) -> list[dict]:
-    """The nineteen lights, in draw order: the scrum bank then the fold.
+    """The eighteen lights, in draw order: the scrum bank then the fold.
 
     ``scrum_overridden`` and ``fold_overridden`` carry each refusal an
     override replaced, and a gate ``scrum_not_run`` or ``fold_not_run`` names

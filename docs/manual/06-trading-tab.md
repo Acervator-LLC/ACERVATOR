@@ -295,6 +295,10 @@ return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
 
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
 
+**The words "The panel, Net, Comp and every gate outside the zone keep each indicator's own vote" in the Now line above are overtaken for the MACD.** They are not edited and not removed.
+
+Now: on the first bar of a new MACD histogram colour, the panel, Net, Comp and every gate read the MACD as a momentum reversal, inside the zone and outside it. A rising bar votes bullish and a falling bar votes bearish, at the larger of the MACD's own reading that way and how near price stands to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
+
 Now: inside the zone the gate chain passes the TA gate, trend hold, ADX, the efficiency ratio and the z-score on a scrum, and the tranche gate, the TA gate and the z-score on a fold. Each of those lights reads overridden by band_zone. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance and its two-fee floor, a queued tranche's rebuy price, a circuit breaker, the Price Age Limit, missing funds and the position ceiling still hold a trade (`src/trading/gate_chain.py, in GateChain.releases`).
 
 **The words "a queued tranche's rebuy price" in the Now line above are overtaken.** They are not edited and not removed.
@@ -321,6 +325,17 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 ```
 
 **The words "and the Stack Tranches stay queued" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+**The `TranchesQueuedGate.name` entry in the block above is overtaken.** It is not edited and not removed.
+
+Now: the fold chain holds no tranche gate, so inside the zone the fold side passes the vote and the z-score gate alone (`src/trading/gate_chain.py, in ZONE_RELEASED_GATES`).
+
+```python
+    "fold": (
+        TADirectionGate("fold").name,
+        ZScoreExtremityGate.name,
+    ),
+```
 
 Now: the armed scrum spends the Internal-mode Stack Tranches at or under its price, as the Stack Mode lines say (`src/trading/stack_math.py, in sale_rung_spend`).
 
@@ -515,11 +530,17 @@ Now: at this share of Target Balance the bot fires a market rebalance past the b
 
 Now: each piece another bot's resting sale has sold holds its dollars from the moment the venue reports the fill, before that bot books it. A resting sale with nothing sold holds nothing, and a venue that does not answer lets nothing spend (`src/trading/container/aggregation.py, in FleetAggregationMixin.read_sibling_held_usd`).
 
+**The Now line above, on another bot's resting sale, is overtaken.** It is not edited and not removed.
+
+Now: no buy counts another bot's sales, Fold Tranches or wire credits against the cash it may spend. Each buy reads the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._free_cash`).
+
 **The first Max Cartridge Size Now line above is overtaken.** It is not edited and not removed.
 
 Now: at this share of Target Balance the bot reads ten times as often and Cartridge Boost is full; the gate chain decides every trade, and no order goes out on a cartridge path (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`).
 
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
+
+**The words "with no tranche queued, the fold chain passes its tranche gate" in the Now line above are overtaken.** They are not edited and not removed. The fold chain holds no tranche gate, so the zone reads the same with Fold Tranches queued or none (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
 Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
@@ -774,6 +795,39 @@ the hour. A walk the venue refuses is tried again at the next position read.
 
 ```python
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
+```
+
+Now: on an exchange whose own documentation says one fills call answers every market, the YTD windows of every running bot on that exchange are read together, once an hour. One call reads each 30-day window for all their markets, and each bot counts its own market's fills from that answer. Coinbase, Kraken, Bitfinex and Alpaca answer that way. A window whose answer holds as many fills as one call returns is read again in two halves on Coinbase and Kraken, which take an end time. Where the halves would cost as many calls as the window has markets, and for a market with 500 fills in one window, each market reads its own as before. Each bot's fill history keeps its own call (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`).
+
+`src/trading/scrumming/reconciliation.py, in walk_ytd_together`
+
+```python
+answered = await exchange.get_fills(
+    markets,
+    cursor,
+    walk.YTD_TRADE_PAGE_LIMIT,
+    {"paginate": True, "until": end_ms},
+)
+```
+
+Now: on eleven exchanges, ccxt's fills read misses fills. There, a request that names only its end time gets a fixed span before that time, or one request returns a capped page with nothing behind it. On those exchanges the walk reads each window in spans that name both their start and their end, no wider than the exchange allows, and asks for each exchange's documented page. A span whose answer fills a whole page is read again as two spans: the span before the oldest fill of that answer and the span after its newest fill. Each bot's fill history there makes one such read from where its last whole read ended (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+
+`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`
+
+```python
+WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "bitfinex": FillsWindow(widest_h=None, rows=1000, end_param="end"),
+    "bybit": FillsWindow(widest_h=7 * 24, rows=100),
+    "cryptocom": FillsWindow(widest_h=24, rows=100),
+    "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
+    "huobi": FillsWindow(widest_h=48, rows=500, reach_h=120 * 24),
+    "kraken": FillsWindow(widest_h=None, rows=50),
+    "kucoin": FillsWindow(widest_h=7 * 24, rows=None),
+    "mexc": FillsWindow(widest_h=None, rows=100, reach_h=30 * 24),
+    "okx": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
+}
 ```
 
 Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
@@ -1156,6 +1210,20 @@ The Privacy Mode button sits under the square, level with the main tabs, and spa
 
 Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, its words fit with room to spare, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
 
+**The words "and its bottom edge is level with the main tabs' bottom edge" above are overtaken.** They are not edited and not removed.
+
+Now: the Privacy Mode button is 27 pixels tall in both builds, and it sits centred in the height of the main tab row. In the Qt build the row is the tab bar, and the corner sets the button's margins from the bar's top and height (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+
+```python
+        if self._rows is not None:
+            row_y, row_px = self._rows
+            tall = self.button.height()
+            top = max(0, row_y + (row_px - tall) // 2 - at.y())
+            bottom = max(0, self.height() - top - tall)
+```
+
+Now: in the React build the row is the bar page's tab strip, and the button sits at half its height (`src/gui/web/main_window.js, in PrivacyButton`). Each move of the square also hands the TA-IVP panels the square's edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`).
+
 ### The tab row
 
 | Tab | What it does | Follows the class | Page |
@@ -1414,6 +1482,10 @@ While the hard breaker holds a bot, a press queues nothing and the status log na
 Now: while the hold stands, the button reads Held, dotted, and its mouse-over names the hold (`src/gui/main_tabs/bot_status_table_surface.py, in refused_fire`).
 
 Now: a press that buys spends only dollars no other bot's queued buy-backs or wire credits hold, and the log names those dollars when none are left (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._held_for_other_bots`). A press on a tranche whose fold still waits on the venue's answer sends nothing and reads refused (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+
+**The first sentence of the Now line above is overtaken.** It is not edited and not removed.
+
+Now: a press that buys spends the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled. No Fold Tranche's dollars or wire credits, this bot's or another's, count against it. A rebalance buy is cut to that figure, and a tranche's Fire it cannot cover is refused, keeps nothing and asks to be pressed again once the venue reports the cash free (`src/trading/container/order_watch.py, in OrderWatch.press_again`).
 
 Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
@@ -1823,6 +1895,53 @@ GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
 )
 ```
 
+**The words "Reads TA-IVP at 12 pixels", "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right", "and the header grows to hold it" and "In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit" and "The title keeps 12 pixels" above, are overtaken.** They are not edited and not removed.
+
+Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
+
+Now: the window hands each panel the square's left and right edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header, and ends 2 pixels left of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+```python
+    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
+    return {
+        "title": (left, max(left, timing_left - gap)),
+        "timing": (timing_left, timing_right),
+        "selector": (selector_left, min(width_px, anchors["right_x"])),
+    }
+```
+
+Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, or at 9 pixels where the pair needs 9 to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). A pair still too wide at 9 pixels wraps onto a second line inside the selector. The Timing row keeps 10 pixels.
+
+```python
+def selector_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+Now: the header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the 35-pixel flip button. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
+
+```python
+return QSize(
+    sum(one.width() for one in hints)
+    + gaps
+    + margins.left()
+    + margins.right(),
+    max((one.height() for one in hints), default=0)
+    + margins.top()
+    + margins.bottom(),
+)
+```
+
+Now: once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive (`src/gui/web/indicator_panel.js, in HeaderRow`).
+
+```javascript
+var local = localAnchors(spot);
+var spans = local ? headerSpans(head, spot, local) : null;
+```
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard
@@ -2072,6 +2191,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Bot Swarm | Read-only: wires, lifetime totals, pending credits and recent transfers. Wires change on the main Swarm tab. `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
+
+Now: Fire on the Fold Tranches tab buys the tranche's own sale dollars, and its confirmation shows that figure as Buy (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). The tab's total reads Fold queue USD, the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit is no longer fed into a Fold Tranche.
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 

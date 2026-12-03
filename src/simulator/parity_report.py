@@ -117,7 +117,7 @@ COUNT_DEFINITIONS = {
     ),
     DIFFERS: "a light in both whose recorded and rerun states differ (disagreed)",
     VARIANT_DIFFERS: (
-        "a row whose nineteen lights all agree and whose armed flags differ"
+        "a row whose eighteen lights all agree and whose armed flags differ"
     ),
 }
 
@@ -1708,10 +1708,10 @@ FILL_COLUMNS = (
 )
 
 COMPOUNDING_RULE = (
-    "Each fold's surplus is the units bought less the units its consumed "
-    "tranches sold, priced at the fill; it grows the target up to what the "
-    "cycle cap leaves, the rest standing until the cycle resets at the "
-    "opposite Bollinger extreme."
+    "Each fold's surplus is the dollars of the Fold Tranches it paid less "
+    "what its units cost at the fill, buy fee included; it grows the target "
+    "up to what the cycle cap leaves, the rest standing until the cycle "
+    "resets at the opposite Bollinger extreme."
 )
 
 HTF_RULE = (

@@ -224,7 +224,7 @@ class FoldTrancheAccountingMixin:
 
         Args:
           plan: ``(source tranche, usd taken, units taken)`` triples,
-            as ``plan_fold_consumption`` returns them.
+            as ``_pay_reached_tranches`` builds them.
 
         Returns:
           (records removed from the queue, records drained to nothing).
@@ -826,8 +826,7 @@ class FoldTrancheAccountingMixin:
         nothing while ``order_hold_reason`` names a hold.
 
         Removing a fold tranche recomputes ``_fold_queue_usd``, the
-        derived aggregate behind the tick's ``_fold_queue_usd == 0``
-        short-circuit and the panel's "Parked USD", and counts the
+        derived aggregate behind the panel's "Fold queue USD", and counts the
         record in ``_tranches_discarded_lifetime``, never in
         ``_tranches_closed_lifetime``, because a closed tranche is one
         that FOLDED. That split keeps

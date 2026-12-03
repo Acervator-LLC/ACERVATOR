@@ -367,7 +367,7 @@ class SnapshotEmitterMixin(_Host):
     #   side's chain, naming the blockers and the voter panel behind them."
     #   "Quiet by design: emits nothing when no risk gate is in the blocked
     #   list."
-    # It writes one GATES line a tick carrying ``gate_light_row``'s nineteen
+    # It writes one GATES line a tick carrying ``gate_light_row``'s eighteen
     # lights for both banks, and it is quiet while the light row is unchanged.
     def _emit_gate_light_line(
         self,

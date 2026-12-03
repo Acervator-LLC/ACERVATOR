@@ -57,6 +57,27 @@ self.show_stored(keep_page=self._store_version >= 0)
 return True
 ```
 
+Now: on an exchange whose own documentation says one fills call answers every market, Refresh and the read at a fleet start ask that exchange once for all its markets, from the earliest span start among them. Each market keeps the fills from its own start. A market whose part could hold more than that call returns is read alone, as before (`src/exchange/history_helpers.py, in _shared_reads`).
+
+`src/exchange/history_helpers.py, in _shared_reads`
+
+```python
+answered = await exch.get_fills(
+    sorted(starts), earliest, CHUNK_PER_CALL_LIMIT, {"paginate": True}
+)
+```
+
+Now: a market read alone whose answer holds 500 fills reads two more spans: the one before that answer's oldest fill and the one after its newest. Each is read the same way until every answer holds fewer than 500, whichever end of a span the exchange answers first. The record marks the span whole only then (`src/exchange/history_helpers.py, in _span_read`).
+
+`src/exchange/history_helpers.py, in _span_read`
+
+```python
+if start < oldest and (end is None or oldest < end):
+    left.append((start, oldest))
+if start < newest and (end is None or newest < end):
+    left.append((newest, end))
+```
+
 ### The venue call queue a refresh shares
 
 One connector serves every bot on a venue and runs a single worker, so every
@@ -1142,6 +1163,10 @@ def gate_light_row(
     """
 ```
 
+**The count "Nineteen" in the paragraph before the block above, and "The nineteen lights" in the block, are overtaken.** They are not edited and not removed.
+
+Now: the vocabulary holds eighteen lights, the ten of the scrum bank then the eight of the fold bank (`src/trading/gate_vocabulary.py, in gate_light_row`).
+
 Five states, five colours.
 
 `src/trading/gate_vocabulary.py` — `LIGHT_COLORS`
@@ -1350,6 +1375,10 @@ the ten scrum gates TGT, INT, BB, FIRE, TA, LS, TRND, HTF, CB and OTD, then the
 nine fold gates BB, MID, TA, LS, TRNQ, CEIL, HTF, CB and OTD. Each light draws
 under its own label, and each bank ends with an `S` or an `F` marker. Five
 states, five colours.
+
+**The count "Nineteen", the words "nine fold gates" and the label TRNQ in the paragraph above are overtaken.** They are not edited and not removed.
+
+Now: eighteen lights: the same ten scrum gates, then eight fold gates BB, MID, TA, LS, CEIL, HTF, CB and OTD (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`).
 
 `src/trading/gate_vocabulary.py` — `LIGHT_COLORS`
 
