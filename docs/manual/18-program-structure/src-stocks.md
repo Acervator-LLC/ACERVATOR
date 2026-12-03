@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/stocks/__init__.py
 
-Imported by 7. Imports 0.
+Imported by 8. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -21,6 +21,7 @@ flowchart LR
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_stocks___init___py
     n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_stocks___init___py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_stocks___init___py
+    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_stocks___init___py
 ```
 
 ## src/stocks/alpaca_connector.py
@@ -139,7 +140,7 @@ flowchart LR
 
 ## src/stocks/market_hours.py
 
-Imported by 3. Imports 0.
+Imported by 4. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -147,6 +148,7 @@ flowchart LR
     n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_stocks_market_hours_py
     n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_stocks_market_hours_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_stocks_market_hours_py
+    n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_stocks_market_hours_py
 ```
 
 ## src/stocks/robinhood_broker.py

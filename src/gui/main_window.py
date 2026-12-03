@@ -2240,14 +2240,13 @@ if _HAS_QT:
             import time as _clock
 
             from ..trading.band_touch import MS_PER_S, vote_candles
-            from ..trading.candle_feed import VOTE_CANDLES
+            from ..trading.candle_feed import VOTE_CANDLES, CandleRepairs
             from ..trading.phantom_balance import TIMEFRAME_SECONDS
-            from ..trading.ta_engine import candles_from_raw
 
             timeframe = getattr(bot.config, "ta_timeframe", "1h") or "1h"
             seconds = TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"])
             return vote_candles(
-                candles_from_raw(raw or []),
+                CandleRepairs().read(raw or [])[0],
                 self._ivp_last_read_price(bot),
                 _clock.time() * MS_PER_S,
                 seconds * MS_PER_S,

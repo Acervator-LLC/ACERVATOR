@@ -128,6 +128,10 @@ class VolumeAnalysis:
         return "none"
 
     def compute(self, candles: list, timeframe: str = "1h") -> Signal:
+        """The suite's ``Signal`` over ``reported_volume_run`` of ``candles``, abstaining short of ``min_len``."""
+        from .types import reported_volume_run
+
+        candles = reported_volume_run(candles)
         min_len = (
             max(
                 self.period,

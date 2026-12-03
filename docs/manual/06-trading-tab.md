@@ -115,6 +115,12 @@ Now: a fold from the tick spends the dollars of each queued Fold Tranche its pri
 
 Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
+Now: a scrum that the gate chain arms and that sends no order writes one entry in the gate record too. Its scrum blocker names why: scrum-sales-resting, below-minimum(scrum), scrum-cancel-refused or scrum-sale-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
+
+```python
+self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
+```
+
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
 When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode”
@@ -1551,6 +1557,19 @@ if self.error:
         f"TA NOT READ: the {frame} candle fetch failed ({self.error}). "
         f"No vote and no trade until a fetch answers."
     )
+```
+
+Now: a venue candle that a read cannot use no longer stops the read. The read names that candle once, by its open time, and goes on. A candle with no volume keeps its prices for the vote and the band, and a candle whose prices do not read counts as an interval with no trade. No later read tries the same copy again, and a new copy from the venue takes its place. This adds no call to the venue (`src/trading/candle_feed.py, in CandleRepairs.read`).
+
+`src/trading/candle_feed.py, in BAD_CANDLE_KEPT_FORMAT`
+
+```python
+BAD_CANDLE_KEPT_FORMAT: str = (
+    "TA CANDLE WITHOUT VOLUME: the venue's {frame} candle at {at} UTC came back "
+    "with {reason}. The vote reads its prices, and the volume indicators read the "
+    "candles after it. No read tries this copy again, and a new copy from the "
+    "venue takes its place."
+)
 ```
 
 ### The Indicator Voting Panel on this tab
