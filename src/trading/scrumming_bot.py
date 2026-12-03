@@ -548,6 +548,7 @@ class ScrummingBot(
         self._scrum_target_side: Optional[str] = None
 
         self._manual_fire_pending: bool = False
+        self._manual_fire_cancels_resting: bool = False
 
         self._anchor_target_balance: float = float(config.target_balance)
 
@@ -3044,20 +3045,39 @@ class ScrummingBot(
             return 1.0
         return fold_size_taper(ratio)
 
-    def force_fire(self, aggressive: bool = False) -> None:
-        """Manual Fire from the dashboard."""
+    def force_fire(
+        self, aggressive: bool = False, cancel_resting: bool = False
+    ) -> None:
+        """Manual Fire from the dashboard; ``cancel_resting`` has the next tick run
+        ``cancel_resting_press`` before the press."""
         if aggressive:
+            from .container.press_outcome import (
+                PRESS_QUEUED,
+                PRESS_QUEUED_CANCEL_WORDS,
+                PRESS_QUEUED_WORDS,
+            )
+
             self._manual_fire_pending = True
+            self._manual_fire_cancels_resting = cancel_resting
             self._tick_counter = max(self._tick_counter, self._tick_skip - 1)
+            self.note_press(
+                PRESS_QUEUED,
+                PRESS_QUEUED_CANCEL_WORDS if cancel_resting else PRESS_QUEUED_WORDS,
+            )
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
                     "MANUAL FIRE (aggressive): operator requested "
                     "immediate rebalance-to-target. Next tick sends one "
-                    "MARKET order: a sale of the units above the Target "
-                    "past the sales this bot already sent, or a buy of the "
-                    "Target Delta. Bypasses TA/BB/fold gates."
+                    "order that fills at once: a sale of the units above the "
+                    "Target past the sales this bot already sent, or a buy of "
+                    "the Target Delta. Bypasses TA/BB/fold gates."
+                    + (
+                        " It cancels the earlier open order first."
+                        if cancel_resting
+                        else ""
+                    )
                 ),
             )
         else:
