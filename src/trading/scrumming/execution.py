@@ -1235,7 +1235,7 @@ class ExecutionEngineMixin:
     ) -> str:
         """Write ``tag``'s line and ``role``'s ``REFUSED`` trade line for a send that came
         back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``, and telling a
-        press an old price held to press again; answer the line's words after ``tag``."""
+        press an old price held to press again; answer the words after ``tag``."""
         reason = watch.refusal or NO_ORDER_BACK
         words = reason
         if pressed and watch.held_by_age:
@@ -1314,6 +1314,8 @@ class ExecutionEngineMixin:
         if record is not None:
             open_units = float(record["asked"]) - float(record["booked"])
             words += f", and {count_text(open_units)} stay open at the venue"
+        elif filled <= 0.0:
+            words += ", and no part of it stays open"
         elif asked - filled > FILL_DUST_UNITS:
             words += f", and the other {count_text(asked - filled)} did not fill"
         self.note_press(kind, words)
