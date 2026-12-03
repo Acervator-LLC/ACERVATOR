@@ -31,7 +31,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
-| [src-trading-container.md](18-program-structure/src-trading-container.md) | 6 modules |
+| [src-trading-container.md](18-program-structure/src-trading-container.md) | 7 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
@@ -39,7 +39,7 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 452 Python modules and 94 scripts.
+The pages draw 453 Python modules and 94 scripts.
 
 ## Cycle Groups
 
@@ -217,12 +217,14 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -239,6 +241,7 @@ flowchart LR
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]

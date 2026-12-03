@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any, Optional
 
 from ...core.price_age import PriceRead, first_wait
 from .config import PRESS_AGAIN
+from .press_outcome import count_text
 
 #: What every line and box that refuses a press over the age of a price says last.
 PRESS_AGAIN_FRESH = "Nothing is kept, so press it again once a fresh price is in"
@@ -15,6 +17,35 @@ PRESS_AGAIN_CASH = (
     "Nothing is kept, so press it again once the venue reports the cash free"
 )
 
+#: The words ``sent_phrase`` gives each ``OrderType`` value.
+ORDER_TYPE_WORDS = {
+    "market": "market",
+    "limit": "limit",
+    "ioc_limit": "immediate-or-cancel limit",
+}
+
+#: What ``sent_phrase`` adds for a market buy the venue takes as cash.
+CASH_BUY_NOTE = ", which the venue takes as the cash those units cost at its last price"
+
+
+def sent_phrase(
+    side: str,
+    order_type: Any,
+    count: float,
+    price: Optional[float],
+    noun: str = "units",
+    cash_buy: bool = False,
+) -> str:
+    """The order one send hands the venue: its type, ``side``, ``count`` ``noun`` and
+    its limit ``price``, with ``CASH_BUY_NOTE`` where ``cash_buy`` holds."""
+    kind = str(getattr(order_type, "value", order_type))
+    words = ORDER_TYPE_WORDS.get(kind, kind)
+    article = "an" if words[:1] in "aeiou" else "a"
+    phrase = f"{article} {words} {side.upper()} of {count_text(count)} {noun}"
+    if price is not None:
+        phrase += f" at ${count_text(price)}"
+    return phrase + (CASH_BUY_NOTE if cash_buy else "")
+
 
 @dataclass
 class OrderWatch:
@@ -23,7 +54,8 @@ class OrderWatch:
     ``trips`` as it began, ``reads`` the prices it stands on, empty where no price
     decides it, ``press`` true for an operator's press, ``refusal`` why
     ``guarded_place_order`` stopped its newest send, ``aged`` that text where the
-    age of a price stopped it, and ``cash`` that text where the venue's free cash did.
+    age of a price stopped it, ``cash`` that text where the venue's free cash did, and
+    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue.
     """
 
     trips: int
@@ -32,6 +64,7 @@ class OrderWatch:
     refusal: str = ""
     aged: str = ""
     cash: str = ""
+    sent: str = ""
 
     def price_wait(self) -> str:
         """Why no order starts on ``reads`` now, empty while one may."""

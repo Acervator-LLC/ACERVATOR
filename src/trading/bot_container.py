@@ -269,12 +269,64 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
+        # The newest Manual Fire press's PressOutcome, which get_status carries.
+        self._press_outcome: Any = None
         # Each sale's dollars and moment, which unsettled_usd reads.
         self._sale_settlements: list[dict] = []
 
-    def force_fire(self, aggressive: bool = False) -> None:
+    def force_fire(
+        self, aggressive: bool = False, cancel_resting: bool = False
+    ) -> None:
         """Manual fire hook; the base implementation does nothing."""
-        return
+        del aggressive, cancel_resting
+
+    def note_press(self, kind: str, words: str) -> None:
+        """Keep ``kind`` and ``words``, its closing period dropped, as the newest
+        Manual Fire press's ``PressOutcome``, stamped now."""
+        from .container.press_outcome import PressOutcome
+
+        self._press_outcome = PressOutcome(
+            kind=kind, words=str(words).rstrip(". "), at_s=time.time()
+        )
+
+    def press_reading(self) -> dict:
+        """``PressOutcome.reading`` of the newest press, empty before the first."""
+        outcome = self._press_outcome
+        return {} if outcome is None else dict(outcome.reading())
+
+    def press_buys(self) -> bool:
+        """True while ``stats.position_value`` sits more than ``manual_fire_dust_band``
+        under ``_target_balance``, where a Manual Fire press buys."""
+        from .scrumming.sizing import target_delta_usd
+        from .target_bands import manual_fire_dust_band
+
+        target = float(getattr(self, "_target_balance", 0.0) or 0.0)
+        position = float(getattr(self.stats, "position_value", 0.0) or 0.0)
+        return target_delta_usd(position, target) < -manual_fire_dust_band(target)
+
+    def order_holding_press(self, buys: bool) -> Optional[dict]:
+        """The ``_resting_orders`` record a Manual Fire press waits on: an earlier
+        press's order a ``PRESS_BOOKERS`` booker books, else, for a press that
+        ``buys``, the bot's own buy a ``PRESS_BUY_HOLDERS`` booker books."""
+        from .container.press_outcome import PRESS_BOOKERS, PRESS_BUY_HOLDERS
+
+        held = self._resting_order_for(*PRESS_BOOKERS)
+        if held is None and buys:
+            held = self._resting_order_for(*PRESS_BUY_HOLDERS)
+        return held
+
+    def hold_press(self, record: dict) -> str:
+        """Write the ``PRESS_HELD`` outcome naming ``record``, the earlier order that
+        holds the press, and answer its words."""
+        from .container.press_outcome import (
+            PRESS_HELD,
+            PRESS_HELD_FORMAT,
+            resting_words,
+        )
+
+        words = PRESS_HELD_FORMAT.format(order=resting_words(record))
+        self.note_press(PRESS_HELD, words)
+        return words
 
     def order_hold_reason(self) -> str:
         """Why ``guarded_place_order`` sends nothing now, empty while it may send;
@@ -793,6 +845,36 @@ class BotContainer:
         return None
 
     @order_turn
+    async def cancel_resting_press(self) -> str:
+        """Cancel at the venue the order ``order_holding_press`` names over
+        ``press_buys``, book what it filled through ``_book_resting_progress``, and drop
+        it once the venue reads it closed.
+
+        Answers why it may still be open, empty once it is not or no order holds the
+        press.
+        """
+        from .container.press_outcome import resting_words
+
+        record = self.order_holding_press(self.press_buys())
+        if record is None:
+            return ""
+        order_id = str(record["order_id"])
+        symbol = str(record.get("symbol") or self.config.symbol)
+        try:
+            await self.exchange.cancel_order(order_id, symbol)
+            body = await self.exchange.get_order(order_id, symbol)
+        except Exception as exc:
+            return (
+                f"the cancel of {resting_words(record)} raised "
+                f"{type(exc).__name__}: {exc}, so it may still be open"
+            )
+        await self._book_resting_progress(record, body)
+        if order_status_text(body) not in CLOSED_ORDER_STATUSES:
+            return f"the venue still reads {resting_words(record)} open"
+        self._retire_resting_order(record)
+        return ""
+
+    @order_turn
     async def _read_resting_orders(
         self, records: list[dict]
     ) -> list[tuple[dict, object]]:
@@ -1211,65 +1293,37 @@ class BotContainer:
         return True
 
     @order_turn
-    async def _exit_limit_price(
-        self, symbol: str, watch: OrderWatch, stored_px: float
-    ) -> float:
-        """The limit price of a sale no price decides: ``stored_px`` inside the age limit,
-        else one fresh read.
+    async def _book_taker_price(
+        self, symbol: str, side: str, units: float, tick: Any
+    ) -> tuple[Optional[float], str]:
+        """``taker_limit_price`` of ``units`` over ``symbol``'s book, read once now: its
+        offers for ``SIDE_BUY`` and its bids for ``SIDE_SELL``, with the words naming
+        the read.
 
-        A read that fails leaves a press at ``stored_px``, with its age on the Console,
-        and leaves a tick's sale unsent, with why on ``OrderWatch.refusal``.
+        The price is None, and the words name why, where the read raised or answered
+        no level on that side.
         """
-        wait = self.market_read().wait()
-        if not wait:
-            return stored_px
-        cause = "the venue answered no price"
-        try:
-            ticker = await self.exchange.get_ticker(symbol)
-            fresh_px = finite_reading(ticker.last)
-            if fresh_px > 0.0:
-                self.note_price(ticker)
-                return fresh_px
-        except Exception as exc:
-            cause = f"{type(exc).__name__}: {exc}"
-        unread = f"{wait}, and a fresh price could not be read ({cause})"
-        if watch.press:
-            self._warn_order(f"SELL {symbol} GOES AT THE STORED PRICE: {unread}.")
-        else:
-            watch.aged = watch.refusal = unread
-        return stored_px
+        from ..exchange.ccxt_connector import SYNC_CALL_TIMEOUT_SEC
+        from .scrumming.sizing import SIDE_BUY, taker_limit_price
 
-    # OVERTAKEN in the docstring below: "``amount`` reaches ``place_order``
-    # unchanged; the market's rules are read to refuse a sub-minimum size and a
-    # sub-minimum notional, and ``CCXTConnector.place_order`` is where a size is
-    # stepped."
-    # ``sized_order`` floors ``amount`` onto ``MarketRules.amount_increment``
-    # here, before ``min_cost`` is measured and before ``place_order`` is called.
-    # ``venue_variant`` then refuses an unbuilt variant and replaces
-    # ``OrderType.MARKET`` where the venue declares none.
-    # OVERTAKEN, the sentence above reading "``venue_variant`` then refuses an
-    # unbuilt variant": ``variant_permits_close`` exempts one unbuilt variant,
-    # ``VARIANT_ROLLING_POSITION``, and only for ``OrderSide.SELL``, so a
-    # position in a market the venue expires can still be closed.
-    # OVERTAKEN, the same sentence: ``variant_holds_market`` reads the refusal,
-    # and it holds ``VARIANT_WHOLE_UNIT`` where ``market_unit_rule`` reads
-    # ``WHOLE_UNITS`` for the symbol's own class and venue.
-    # ``position_minimum_refusal`` then refuses a BUY opening such a position
-    # below ``WHOLE_UNIT_POSITION_MINIMUM`` units.
-    # OVERTAKEN, the two sentences above naming ``VARIANT_ROLLING_POSITION`` and
-    # ``VARIANT_WHOLE_UNIT`` as what ``venue_variant`` selects: ``sector_variant``
-    # selects the variant off the sector, ``market_permits_close`` reads the
-    # expiry off the market, and ``market_replaces_market_order`` reads the
-    # venue's missing market order off it.
-    # OVERTAKEN, the ``sized_order`` sentence above: ``contracts_for_units``
-    # divides the unit count by ``MarketRules.contract_size`` first, so the step
-    # floors a contract count and ``place_order`` receives one.
-    # ``market_replaces_market_order`` also reads ``session_order_types`` at the
-    # moment of the order, so a market order outside a US equity session becomes
-    # a limit order where the venue takes nothing else.
-    # ``clearing_refusal`` runs before all of them and refuses a product the
-    # venue clears somewhere this platform's order path does not reach, naming
-    # the clearing venue.
+        named = "offer" if side == SIDE_BUY else "bid"
+        try:
+            book = await asyncio.wait_for(
+                self.exchange.get_orderbook(symbol), timeout=SYNC_CALL_TIMEOUT_SEC
+            )
+        except Exception as exc:
+            return None, (
+                f"the venue's book could not be read ({type(exc).__name__}: {exc})"
+            )
+        levels = list(getattr(book, "asks" if side == SIDE_BUY else "bids", None) or [])
+        price = taker_limit_price(levels, units, tick, side)
+        if price is None:
+            return None, f"the venue's book answered no {named}"
+        return price, (
+            f"the price the venue's {named}s reach for that size across the "
+            f"{len(levels)} level(s) read"
+        )
+
     @order_turn
     async def guarded_place_order(
         self,
@@ -1281,14 +1335,13 @@ class BotContainer:
         purpose: str = "trade",
         watch: Optional[OrderWatch] = None,
     ) -> Optional[Order]:
-        """Place an order through ``exchange.send_order``, sizing ``amount``
-        onto the market's own rules first and refusing a non-finite,
-        non-positive or sub-minimum size with ``PRE-FLIGHT REJECTED``.
+        """Place an order through ``exchange.send_order``, with ``amount`` floored onto
+        the market's own step by ``sized_order`` and a non-finite, non-positive or
+        sub-minimum size refused with ``PRE-FLIGHT REJECTED``.
 
-        OVERTAKEN: "sizing ``amount`` onto the market's own rules first".
-        ``amount`` reaches ``place_order`` unchanged; the market's rules are read
-        to refuse a sub-minimum size and a sub-minimum notional, and
-        ``CCXTConnector.place_order`` is where a size is stepped.
+        A market order the venue cannot take as one, sized in units, goes as
+        ``OrderType.IOC_LIMIT`` at the ``_book_taker_price`` of its size, and
+        ``OrderWatch.sent`` names the order handed the venue.
 
         Answers None and keeps the text on ``OrderWatch.refusal`` while ``order_refusal``
         of ``watch`` answers, read here and after the waits below, with the send taken back.
@@ -1581,6 +1634,7 @@ class BotContainer:
         # Last point before any venue contact, so a hold can only stop an order
         # that every check above already passed.
         if outside_session(_rules.session, time.time()):
+            _watch.refusal = f"the market is {HELD_OUTSIDE_SESSION} ({_rules.session})"
             self._warn_order(
                 f"HELD: {_side_str} {symbol} {_amt:.10f} is "
                 f"{HELD_OUTSIDE_SESSION} ({_rules.session}). Nothing is "
@@ -1668,61 +1722,39 @@ class BotContainer:
                 f"{_expiry['horizon_days']:.2f} days); {_expiry['reason']}."
             )
 
-        if (
-            market_replaces_market_order(
-                _rules, _ref_px or None, _excess, moment_s=_now
-            )
-            and order_type == OrderType.MARKET
-        ):
-            if not _watch.reads:
-                _ref_px = await self._exit_limit_price(symbol, _watch, _ref_px)
-                if _watch.refusal:
-                    self._report_held_order(_watch, _side_str, symbol, _watch.refusal)
-                    return None
-            _limit_px = _rules.price_on_tick(_ref_px) if _ref_px else None
-            if _limit_px is None or not math.isfinite(_limit_px) or _limit_px <= 0.0:
-                _limit_px = _ref_px
-            if _limit_px <= 0.0:
-                self._refuse_order(
-                    f"PRE-FLIGHT REJECTED: {_side_str} {symbol} needs a limit "
-                    f"price on a venue declaring no market order, and no price "
-                    f"is known for this market. "
-                    f"API not called."
-                )
-            order_type = OrderType.LIMIT
-            price = _limit_px
-            self._warn_order(
-                f"LIMIT FOR A VENUE TAKING NO MARKET ORDER: {_side_str} "
-                f"{symbol} {_amt:.10f} at ${_limit_px:.8f} on a price tick of "
-                f"{_rules.price_increment} ({_variant}, {_mechanic})."
-            )
+        # A market order the venue cannot take as one, sized in units, goes as an
+        # immediate-or-cancel limit order priced off the venue's own book.
+        _taker_reason = ""
+        if order_type == OrderType.MARKET:
+            from .scrumming.sizing import NO_MARKET_ORDER
 
-        # A market buy on this venue names a cash amount, so the whole unit
-        # count ``sized_order`` floored rides on a limit order instead.
-        if (
-            side == OrderSide.BUY
-            and order_type == OrderType.MARKET
-            and whole_unit_buy_needs_limit(symbol, self.config.exchange_id, _rule)
-        ):
-            _buy_px = _rules.price_on_tick(_ref_px) if _ref_px else None
-            if _buy_px is None or not math.isfinite(_buy_px) or _buy_px <= 0.0:
-                _buy_px = _ref_px
-            if _buy_px <= 0.0:
+            if market_replaces_market_order(
+                _rules, _ref_px or None, _excess, moment_s=_now
+            ):
+                _taker_reason = NO_MARKET_ORDER
+            elif side == OrderSide.BUY and whole_unit_buy_needs_limit(
+                symbol, self.config.exchange_id, _rule
+            ):
+                _taker_reason = MARKET_BUY_NAMES_CASH
+        if _taker_reason:
+            _taker_px, _book_read = await self._book_taker_price(
+                symbol, _side_name, _contracts, _rules.price_increment
+            )
+            if _taker_px is None:
                 self._refuse_order(
-                    f"PRE-FLIGHT REJECTED: BUY {symbol} {_amt:.10f} needs a "
-                    f"limit price to name a unit count, because "
-                    f"{MARKET_BUY_NAMES_CASH}, and no price is known for this "
-                    f"market. "
+                    f"PRE-FLIGHT REJECTED: {_side_str} {symbol} {_contracts:.10f} "
+                    f"goes as an immediate-or-cancel limit order, because "
+                    f"{_taker_reason}, and {_book_read}. "
                     f"API not called."
                 )
-            order_type = OrderType.LIMIT
-            price = _buy_px
+            order_type = OrderType.IOC_LIMIT
+            price = _taker_px
             self._warn_order(
-                f"LIMIT FOR A WHOLE-UNIT BUY: BUY {symbol} names "
-                f"{_amt:.10f} units at ${_buy_px:.8f} on a price tick of "
-                f"{_rules.price_increment} and a size step of "
-                f"{_rules.amount_increment}, so the venue credits "
-                f"{_amt:.10f} units. {MARKET_BUY_NAMES_CASH}."
+                f"IMMEDIATE-OR-CANCEL LIMIT: {_side_str} {symbol} "
+                f"{_contracts:.10f} at ${_taker_px:.8f}, {_book_read}, on a price "
+                f"tick of {_rules.price_increment}, because {_taker_reason} "
+                f"({_variant}, {_mechanic}). The venue fills it at once and "
+                f"cancels any part it cannot fill."
             )
 
         # The venue's size field names contracts, so the count it receives is
@@ -1754,6 +1786,9 @@ class BotContainer:
             purpose=purpose,
         )
         if _idem.in_flight(_intent):
+            _watch.refusal = (
+                "an order under this decision still waits on the venue's answer"
+            )
             self._warn_order(
                 f"SECOND SEND REFUSED: {_side_str} {symbol} {_amt:.10f} is held: an "
                 f"order under this decision still waits on the venue's answer. "
@@ -1764,6 +1799,20 @@ class BotContainer:
         _read_only = _idem.id_refused(_intent)
         _price_read = float(price or self.stats.current_price or 0.0)
         _coid = _idem.derive_coid(_intent, _price_read, _amt)
+
+        from .container.order_watch import sent_phrase
+        from .scrumming.sizing import market_buy_names_cash
+
+        _watch.sent = sent_phrase(
+            _side_name,
+            order_type,
+            float(amount),
+            None if price is None else float(price),
+            "contracts" if _submit_note else "units",
+            order_type == OrderType.MARKET
+            and side == OrderSide.BUY
+            and market_buy_names_cash(symbol, self.config.exchange_id),
+        )
 
         try:
             if _read_only:
@@ -1877,7 +1926,10 @@ class BotContainer:
         self.stats.last_error = ""
         self.stats.consecutive_errors = 0
         if getattr(self, "_manual_fire_pending", False):
+            from .container.press_outcome import PRESS_REFUSED
+
             self._manual_fire_pending = False
+            self.note_press(PRESS_REFUSED, FIRE_NEEDS_A_TICK)
             self._warn_order(f"MANUAL FIRE DROPPED: {FIRE_NEEDS_A_TICK}.")
 
         if _loop_alive:
@@ -2020,6 +2072,7 @@ class BotContainer:
 
     def get_status(self) -> dict:
         """Return a snapshot of the bot's state and stats."""
+        from .container.press_outcome import PRESS_OUTCOME_FIELD
         from .zone_phase import ZONE_COUNT_KEY, count_fields
 
         scrum_mode = getattr(self, "scrum_target_mode", None)
@@ -2036,6 +2089,7 @@ class BotContainer:
             "state": self.state.value,
             "hold_reason": self.order_hold_reason(),
             "first_buy_hold": self.first_buy_hold(),
+            PRESS_OUTCOME_FIELD: self.press_reading(),
             "exchange": self.config.exchange_id,
             "symbol": self.config.symbol,
             "asset_class": self._asset_class(self.config.symbol),
@@ -2413,29 +2467,47 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         )
         return reached
 
-    def force_fire(self, bot_id: str, aggressive: bool = False) -> bool:
-        """Call ``force_fire`` on ``bot_id``; returns False for an
-        unknown bot or one without ``scrum_target_mode``, and raises
-        ``RuntimeError`` naming ``order_hold_reason`` while its orders are held, and
-        naming ``FIRE_NEEDS_A_TICK`` while no tick would run the press."""
+    def force_fire(
+        self, bot_id: str, aggressive: bool = False, cancel_resting: bool = False
+    ) -> bool:
+        """Call ``force_fire`` on ``bot_id`` with ``aggressive`` and ``cancel_resting``;
+        returns False for an unknown bot or one without ``scrum_target_mode``.
+
+        Raises ``RuntimeError`` naming ``order_hold_reason`` while its orders are held,
+        ``FIRE_NEEDS_A_TICK`` while no tick would run the press, or the bot's own raise,
+        each first written as the bot's ``PRESS_REFUSED`` outcome.
+        """
+        from .container.press_outcome import PRESS_REFUSED
+
         bot = self._bots.get(bot_id)
         if bot is None:
             return False
         hold = bot.order_hold_reason()
         if hold:
+            bot.note_press(PRESS_REFUSED, f"{hold}. {PRESS_AGAIN}")
             raise RuntimeError(f"refused: {hold}. {PRESS_AGAIN}")
         if not bot.tick_loop_alive() or bot.tick_stop_reason():
+            bot.note_press(PRESS_REFUSED, FIRE_NEEDS_A_TICK)
             raise RuntimeError(f"refused: {FIRE_NEEDS_A_TICK}")
         try:
-            # Fall back to the no-argument signature on TypeError.
-            try:
-                bot.force_fire(aggressive=aggressive)
-            except TypeError:
-                bot.force_fire()
-            return hasattr(bot, "scrum_target_mode")
+            bot.force_fire(aggressive=aggressive, cancel_resting=cancel_resting)
         except Exception as exc:
-            logger.warning("force_fire failed on %s: %s", bot_id, exc)
-            return False
+            words = f"the press raised {type(exc).__name__}: {exc}"
+            bot.note_press(PRESS_REFUSED, words)
+            raise RuntimeError(f"refused: {words}") from exc
+        return hasattr(bot, "scrum_target_mode")
+
+    def order_holding_press(self, bot_id: str) -> Optional[dict]:
+        """``BotContainer.order_holding_press`` of ``bot_id`` over its ``press_buys``,
+        None for an unknown bot."""
+        bot = self._bots.get(bot_id)
+        return None if bot is None else bot.order_holding_press(bot.press_buys())
+
+    def hold_press(self, bot_id: str, record: dict) -> str:
+        """``BotContainer.hold_press`` of ``bot_id`` over ``record``, empty for an
+        unknown bot."""
+        bot = self._bots.get(bot_id)
+        return "" if bot is None else bot.hold_press(record)
 
     def held_bot_ids(self) -> list[str]:
         """Every bot whose ``order_hold_reason`` names a hold, in fleet order."""
