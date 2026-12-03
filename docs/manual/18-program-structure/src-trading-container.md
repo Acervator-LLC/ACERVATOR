@@ -1,6 +1,6 @@
 # Structure Map of src/trading/container
 
-Reference. One chart for each of the 6 Python modules in `src/trading/container/`.
+Reference. One chart for each of the 7 Python modules in `src/trading/container/`.
 An arrow from A to B means that A imports B.
 The modules that import a module are on its left.
 The modules it imports are on its right.
@@ -181,7 +181,7 @@ flowchart LR
 
 ## src/trading/container/order_watch.py
 
-Imported by 5. Imports 3.
+Imported by 5. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -194,6 +194,23 @@ flowchart LR
     n_src_trading_container_order_watch_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_order_watch_py --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_trading_container_order_watch_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_container_order_watch_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
+```
+
+## src/trading/container/press_outcome.py
+
+Imported by 7. Imports 0.
+
+```mermaid
+flowchart LR
+    n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
+    n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_press_outcome_py
 ```
 
 ## src/trading/container/registry.py
