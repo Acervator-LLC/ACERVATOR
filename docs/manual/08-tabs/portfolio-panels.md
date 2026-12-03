@@ -50,15 +50,15 @@ Overtaken, quoted whole: "Both halves carry one floor, `half_floor_w`, the wider
 of the money strip's whole amounts and the grey panel's segments with the square
 beside them."
 
-True today: the money strip's share of that floor also holds QUINT past the six
-columns: the rule left of it, as wide as its own glyph, and 40 pixels for its
-caption. The two halves still stay equal at every window wide enough to hold
-them.
+True today: the money strip's share of that floor holds its four columns, each
+at the room its widest figure needs at 14 pixels. The grey panel's half is the
+wider, so it sets the floor both halves share. The two halves still stay equal
+at every window wide enough to hold them.
 
-`src/gui/main_tabs/header_strip_surface.py` — `spendable_floor_w`
+`src/gui/main_tabs/header_strip_surface.py` — `half_floor_w`
 
 ```python
-return spendable_natural_w() + quint_rule_px() + QUINT_TEXT_FLOOR_W
+return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
 ```
 
 Overtaken, quoted whole: "The first six divide the whole row between them, at
@@ -70,8 +70,8 @@ the width they held beside six separate cards, so the room right of AMMO is empt
 Overtaken, quoted whole: "Its columns span the width they held beside six
 separate cards, so the room right of AMMO is empty."
 
-True today: the six columns keep that span, and QUINT sits in the room right of
-AMMO, drawn inactive with no balance.
+True today: the four columns share the strip's whole width equally, and QUINT
+sits between AMMO and P/L, drawn inactive with no balance.
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the number the React page sets on the same slot, and the surface serves
@@ -121,9 +121,9 @@ Overtaken, quoted whole: "`top_row_min_w` adds up the same `slot_floor_w`, so
 the narrowest window the budget names is the narrowest the row can draw at —
 1428 pixels under the machine's own font."
 
-True today: `slot_floor_w` answers `half_floor_w` for both halves, and that floor
-holds the QUINT caption. The narrowest window is 1452 pixels under the machine's
-own font.
+True today: `slot_floor_w` answers `half_floor_w` for both halves, and the grey
+panel's half sets that floor. The narrowest window is 1400 pixels under the
+machine's own font, the floor the window holds of its own.
 
 ## Left: the spendable columns
 
@@ -166,15 +166,15 @@ Overtaken, quoted whole: "True today: the strip draws six columns and REALISED
 is not one of them." and "`spendable_profits_surface.py, in COLUMNS` declares the
 same six".
 
-True today: the strip draws seven columns, the six `KPI_COLUMNS` declares and
-then QUINT, and REALISED is still not one of them. The AMMO column holds three
-lines, AMMO TOTAL, BUYERS and SELLERS. Both builds draw one column per entry of the same
-list.
+True today: the strip draws four columns, the four `KPI_COLUMNS` declares:
+SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in
+the second, then QUINT and P/L. REALISED is still not one of them. Both builds
+draw one column per entry of the same list.
 
 `src/gui/main_tabs/spendable_profits_surface.py` — `COLUMNS`
 
 ```python
-COLUMNS = header.STRIP_COLUMNS
+COLUMNS = header.KPI_COLUMNS
 ```
 
 One payload draws all five. A value the payload leaves out draws an em dash
@@ -406,7 +406,8 @@ True today: one grey panel of six segments follows the money strip. The first
 segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
 next two segments hold ZONE, with Trade Now, Waiting and Outside, and CYCLES,
 with Cycles Today, Total Cycles and Cycle Time. Trades holds three lines: Trades Per Day, Total
-Trades and Trading Timer. Bots and Errors each hold one line. Each
+Trades and Trading Timer. Exchanges, Bots and Errors share the fifth segment,
+and the sixth is empty. Each
 caption sits on the row above its figure, and one privacy dot sits under each
 segment that shows figures. See
 [06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
@@ -419,12 +420,12 @@ COUNTER_SEGMENTS = (
     {"key": "zone", "lines": ("zone_trade_now", "zone_waiting", "zone_outside")},
     {"key": "cycles", "lines": ("cycles_today", "cycles", CYCLE_TIME_KEY)},
     {"key": "trades", "lines": ("trades_today", "trades", TIMER_KEY)},
-    {"key": "bots", "lines": ("bots",)},
-    {"key": "errors", "lines": ("errors",)},
+    {"key": "bots", "lines": ("exchanges", "bots", "errors")},
+    {"key": "market_fear", "lines": ()},
 )
 ```
 
-The Errors segment is the one you can click, anywhere inside it.
+The ERRORS line is the one you can click.
 
 Errors is the one card you can click. Arming it takes one call, and the click
 opens the rolling error buffer with its Reset button.
@@ -542,11 +543,12 @@ if column["field_id"]:
 The registry behind those field ids is shared. Hide a field here and the same
 field hides on the Bot Swarm tab, because both surfaces ask the one registry.
 
-Every dot in the row, the money strip's six included, sits on the seventh row
+Every dot in the row, the money strip's three included, sits on the seventh row
 of its panel, under its segment's text. One dot serves Scrummed, Folded and
 Accumulated: the store holds those three field ids as one group, so a press
 masks or shows all three, and a saved state that differs between them loads
-masked.
+masked. Spendable, Locked and Mature share one dot the same way, and so do
+Exchanges, Bots and Errors.
 
 `src/core/privacy_mask_registry.py` — `PrivacyMaskRegistry.is_masked`
 

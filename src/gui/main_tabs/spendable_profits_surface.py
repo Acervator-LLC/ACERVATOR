@@ -100,21 +100,18 @@ _DOT_FIELDS = (
     "cursor_shape",
 )
 
-EXCHANGE_COUNT_DEFAULT = None
-
 #: How ``header.kpi_cell`` renders one line, named per line so no cell is
 #: drawn from its position; ``header.KPI_LINES`` declares each line's own.
 RENDER_SPENDABLE = header.RENDER_SPENDABLE
 RENDER_MONEY = header.RENDER_MONEY
-RENDER_COUNT = header.RENDER_COUNT
 RENDER_BUYERS = header.RENDER_BUYERS
 RENDER_SELLERS = header.RENDER_SELLERS
 RENDER_INACTIVE = header.RENDER_INACTIVE
 RENDER_PNL = header.RENDER_PNL
 
-#: The strip's columns, ``header.STRIP_COLUMNS``: each names its lines and the
+#: The strip's columns, ``header.KPI_COLUMNS``: each names its lines and the
 #: field its one dot masks, and QUINT names none.
-COLUMNS = header.STRIP_COLUMNS
+COLUMNS = header.KPI_COLUMNS
 
 #: Every line those columns draw, by its key.
 LINES_BY_KEY = {line["key"]: line for line in header.KPI_LINES}
@@ -122,12 +119,9 @@ LINES_BY_KEY = {line["key"]: line for line in header.KPI_LINES}
 COLUMN_ORDER = tuple(column["key"] for column in COLUMNS)
 FIELD_ID_BY_KEY = {column["key"]: column["field_id"] for column in COLUMNS}
 
-#: Every line drawing money. Those shrink to fit before they shorten; a count
-#: and QUINT's dash stay at their declared size.
+#: Every line drawing money, which shrinks to fit before it shortens; QUINT's dash keeps its declared size.
 MONEY_KEYS = tuple(
-    line["key"]
-    for line in header.KPI_LINES
-    if line["render"] not in (RENDER_COUNT, RENDER_INACTIVE)
+    line["key"] for line in header.KPI_LINES if line["render"] != RENDER_INACTIVE
 )
 
 #: The payload key the SPENDABLE amount reads, which names the call it earns.
@@ -167,11 +161,6 @@ def money_amount(value: Any) -> Any:
 def money_text(value: Any) -> str:
     """Render one amount as money text, or as the strip's empty marker."""
     return header.money_text(value)
-
-
-def count_text(value: Any) -> str:
-    """Render a whole exchange count, or the strip's empty marker."""
-    return header.count_text(value)
 
 
 def is_masked(field_id: Any) -> bool:
@@ -353,10 +342,7 @@ def live_view_model(params: dict, live: Any) -> dict:
     if asked.get(PROFITS_PARAM) is None:
         aggregate = header_strip_surface.fleet_aggregate(live)
         if aggregate is not None:
-            asked[PROFITS_PARAM] = header_strip_surface.profits_payload(
-                aggregate,
-                header_strip_surface.configured_exchange_count(live) or 0,
-            )
+            asked[PROFITS_PARAM] = header_strip_surface.profits_payload(aggregate)
     return view_model(asked)
 
 

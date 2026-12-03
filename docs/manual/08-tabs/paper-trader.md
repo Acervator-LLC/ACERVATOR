@@ -990,7 +990,7 @@ ACTION_PREFIX = "acervator-paper:"
 The window's header strip stays on screen while the Paper tab is in front.
 `ISOLATED_TABS` names no tab now, so the strip hides on nothing. While Paper
 is in front the ten fields carry the Paper Trader's figures: SPENDABLE,
-REALISED, LOCKED and MATURE from the paper ledger, EXCH from the seated
+REALISED, LOCKED and MATURE from the paper ledger, EXCHANGES from the seated
 venues, and the five cards from the held records. On every other tab the
 strip carries what it carried before; the live fleet's figures do not appear
 while Paper is in front, and no paper figure appears on Live.

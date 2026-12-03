@@ -40,8 +40,8 @@ CALL_PREFIX = "acervator-call:"
 #: The method name the page reports a press of the card itself under.
 CARD_METHOD = "dashboard_stat_card.clicked"
 
-#: The method name the page reports a press of a clickable segment under.
-SEGMENT_METHOD = "dashboard_stat_card.segment_clicked"
+#: The method name the page reports a press of a clickable line under.
+LINE_METHOD = "dashboard_stat_card.line_clicked"
 
 #: The element ``dashboard_stat_card.js`` draws the card into.
 CARD_ROOT_ID = "stat-card-root"
@@ -111,8 +111,10 @@ HOST_SCRIPT = """(function (global) {
           });
           return;
         }
-        if (part === "segment" && at.getAttribute("data-clickable") === "true") {
-          global.acervator.call("%(segment)s", { key: at.getAttribute("data-key") });
+        if (part === "line" && at.getAttribute("data-clickable") === "true") {
+          global.acervator.call("%(line)s", {
+            field_id: at.getAttribute("data-field-id")
+          });
           return;
         }
         if (part === "card") {
@@ -145,7 +147,7 @@ HOST_SCRIPT = """(function (global) {
 })(window);""" % {
     "call": CALL_PREFIX,
     "card": CARD_METHOD,
-    "segment": SEGMENT_METHOD,
+    "line": LINE_METHOD,
     "dot": dot_surface.METHOD,
     "part": "data-part",
     "root": CARD_ROOT_ID,
@@ -178,14 +180,14 @@ def segments_draw_script(model: dict) -> str:
 
 
 def press_asked(payload: str) -> tuple:
-    """The method, the ``field_id`` and the segment ``key`` a ``CALL_PREFIX`` console line asks for."""
+    """The method and the ``field_id`` a ``CALL_PREFIX`` console line asks for."""
     try:
         asked = json.loads(payload)
     except ValueError:
-        return ("", None, None)
+        return ("", None)
     params = asked.get("params")
     held = params if isinstance(params, dict) else {}
-    return (str(asked.get("method") or ""), held.get("field_id"), held.get("key"))
+    return (str(asked.get("method") or ""), held.get("field_id"))
 
 
 if _HAS_QT and _HAS_WEBENGINE:
@@ -274,12 +276,11 @@ if _HAS_QT and _HAS_WEBENGINE:
             super().setToolTip(self._model.tooltip)
             self._push()
 
-        def pressed(self, method: str, field_id: Any, key: Any = None) -> bool:
+        def pressed(self, method: str, field_id: Any) -> bool:
             """Answer one press the page reports, and redraw the card.
 
             A press the page names no handler for answers False.
             """
-            del key
             if method == CARD_METHOD:
                 if self._model.is_clickable:
                     self._model.mouse_pressed(surface.LEFT_BUTTON)
@@ -331,6 +332,8 @@ if _HAS_QT and _HAS_WEBENGINE:
         It answers the ``StatLine`` calls the header strip and the window make, and stays hidden.
         """
 
+        clicked = Signal()
+
         def __init__(
             self,
             label: str,
@@ -340,16 +343,33 @@ if _HAS_QT and _HAS_WEBENGINE:
             caption_colour: Any = None,
         ):
             super().__init__(segment)
-            del caption_colour
             self._segment = segment
             self._money = bool(money)
             self._model = surface.StatCardModel(label, value)
+            if caption_colour is not None:
+                self._model.caption_colour = str(caption_colour)
             self.setAccessibleName(str(label))
             self.hide()
 
         def money(self) -> bool:
             """Whether this line draws money, which shrinks to keep its digits."""
             return self._money
+
+        def field_id(self) -> Any:
+            """The field this line's figure masks under, or None before ``attach_privacy_dot``."""
+            return self._model.field_id
+
+        def set_clickable(self, clickable: bool) -> None:
+            """Arm or disarm this line's press on the page."""
+            self._model.set_clickable(clickable)
+            self._segment.redraw()
+
+        def press(self) -> bool:
+            """Emit ``clicked`` for a press the page reports, while clickable."""
+            if not self._model.is_clickable:
+                return False
+            self.clicked.emit()
+            return True
 
         def set_value(self, value: str) -> None:
             """Write ``value`` into ``_model`` through its mask and redraw the page."""
@@ -394,21 +414,14 @@ if _HAS_QT and _HAS_WEBENGINE:
         It answers the ``StatSegment`` calls and stays hidden, while the page draws it.
         """
 
-        clicked = Signal()
-
         def __init__(self, key: str, panel: Any):
             super().__init__(panel)
             self._key = str(key)
             self._panel = panel
             self._lines: list = []
             self._dot: Optional[dot_surface.PrivacyDotModel] = None
-            self._is_clickable = False
             self.setAccessibleName(f"Header column {self._key}")
             self.hide()
-
-        def key(self) -> str:
-            """The ``COUNTER_SEGMENTS`` key this segment draws."""
-            return self._key
 
         def lines(self) -> list:
             """Every ``StatLineReact`` this segment holds, top to bottom."""
@@ -449,18 +462,6 @@ if _HAS_QT and _HAS_WEBENGINE:
                 self._dot.refresh()
             self._remask()
 
-        def set_clickable(self, clickable: bool) -> None:
-            """Arm or disarm the segment's press on the page."""
-            self._is_clickable = bool(clickable)
-            self.redraw()
-
-        def press(self) -> bool:
-            """Emit ``clicked`` for a press the page reports, while clickable."""
-            if not self._is_clickable:
-                return False
-            self.clicked.emit()
-            return True
-
         def press_dot(self, field_id: Any) -> bool:
             """Click the segment's dot when ``field_id`` names it; False for any other field."""
             if self._dot is None or field_id != self._dot.field_id():
@@ -469,7 +470,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             return True
 
         def view(self) -> dict:
-            """The ``segment_view`` input: key, line models, money flags, dot, press and tooltip."""
+            """The ``segment_view`` input: key, line models, money flags and dot."""
             return {
                 "key": self._key,
                 "lines": [line.card_model() for line in self._lines],
@@ -479,8 +480,6 @@ if _HAS_QT and _HAS_WEBENGINE:
                     if self._dot is not None
                     else None
                 ),
-                "clickable": self._is_clickable,
-                "tooltip": self.toolTip(),
             }
 
     class CounterPanelReact(QFrame):
@@ -536,12 +535,13 @@ if _HAS_QT and _HAS_WEBENGINE:
             if getattr(self, "_page_ready", False):
                 self._web.page().runJavaScript(segments_draw_script(self.model()))
 
-        def pressed(self, method: str, field_id: Any, key: Any = None) -> bool:
-            """Answer a dot or segment press the page reports; False for any other press."""
-            if method == SEGMENT_METHOD:
+        def pressed(self, method: str, field_id: Any) -> bool:
+            """Answer a dot or line press the page reports; False for any other press."""
+            if method == LINE_METHOD:
                 for segment in self._segments:
-                    if segment.key() == key:
-                        return segment.press()
+                    for line in segment.lines():
+                        if line.field_id() == field_id:
+                            return line.press()
                 return False
             if method != dot_surface.METHOD:
                 return False

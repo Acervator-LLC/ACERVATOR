@@ -177,10 +177,12 @@ The five cards are Scrummed, Folded, Trades, Bots and Errors. One aggregate
 call fills every field on the strip once a tick, which keeps two cards from
 disagreeing about the same fleet.
 
-Today the left columns fill the left half of the row. The right half holds one
+Today the left columns fill the left half of the row: Spendable, Locked and
+Mature in one column, then Ammo, Quint and P/L. The right half holds one
 grey panel of six segments, then the class group square. The first segment
-holds Scrummed, Folded and Accumulated, the next two hold ZONE and CYCLES, and Trades,
-Bots and Errors follow. Both panels share seven rows of equal height, and every
+holds Scrummed, Folded and Accumulated, the next two hold ZONE and CYCLES, then
+Trades follows, then Exchanges, Bots and Errors in one segment, and the sixth
+is empty. Both panels share seven rows of equal height, and every
 privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
 
@@ -206,6 +208,7 @@ Each has one privacy dot that masks its three figures.
                     model["label"],
                     model["initial_text"],
                     money=model["format"] == surface.MONEY_FORMAT,
+                    caption_colour=surface.counter_caption_colour(model),
                 )
 ```
 
