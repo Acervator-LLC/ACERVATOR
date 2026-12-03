@@ -60,7 +60,7 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from typing import Any, Optional, Sequence
 
 from ...exchange.base import SETTLEMENT_DAY_SECONDS
@@ -1388,12 +1388,30 @@ SETTLE_LEG = ":"
 # the quantity the operator names, so a row here would claim a cash market buy
 # this engine's sizes cannot use, and ``fidelity_connector.asset_rules`` publishes
 # ``amount_increment`` on the share and leaves the dollar shape unnamed.
+# ``bybit`` is a sixth. Its own Place Order page gives a spot ``qty`` "Market Buy
+# order by value by default, you can set ``marketUnit`` field to choose order by
+# value or qty for market orders", and ``ccxt.bybit.create_order_request`` writes
+# ``qty`` from ``amount`` times ``price`` on a spot market buy carrying a price,
+# which ``CCXTConnector.prepare_order`` supplies on every MARKET BUY.
+# ``huobi`` is a seventh, the registry name of the venue ccxt calls ``htx``. Its
+# own Place a New Order page describes ``amount`` as "order size (for buy market
+# order, it's order value)", and ``ccxt.htx.create_spot_order_request`` writes
+# ``amount`` from ``amount`` times ``price`` on a market buy carrying a price.
+# ``poloniex`` is an eighth. Its own Create Order page gives ``amount`` "Quote
+# units for the order. Amount is required for MARKET BUY order" beside
+# ``quantity``, "Base units for the order. Quantity is required for MARKET SELL or
+# any LIMIT orders", and ``ccxt.poloniex.create_order_request`` writes the quote
+# amount from ``amount`` times ``price`` on a market buy.
 CITED_CASH_MARKET_BUY: frozenset[str] = frozenset(
-    {"binance", "bitget", "coinbase", "gateio", "mexc"}
+    {"binance", "bitget", "bybit", "coinbase", "gateio", "huobi", "mexc", "poloniex"}
 )
 
-#: Why a ``WHOLE_UNITS`` market buy names a limit order.
+#: Why a ``WHOLE_UNITS`` market buy goes as an immediate-or-cancel limit order.
 MARKET_BUY_NAMES_CASH = "a market buy names a cash amount, not a unit count"
+
+#: Why a market order goes as an immediate-or-cancel limit order where
+#: ``market_replaces_market_order`` reads True.
+NO_MARKET_ORDER = "the venue takes no market order on this market"
 
 
 def market_buy_names_cash(symbol: Any, venue: Any) -> bool:
@@ -1420,6 +1438,58 @@ def whole_unit_buy_needs_limit(symbol: Any, venue: Any, rule: Any) -> bool:
     if str(rule) != WHOLE_UNITS:
         return False
     return market_buy_names_cash(symbol, venue)
+
+
+def price_toward_side(price: float, tick: Any, side: str) -> float:
+    """``price`` moved onto ``tick``, up to the next step for ``SIDE_BUY`` and down
+    for ``SIDE_SELL``; ``price`` itself where ``tick`` is not a finite positive number.
+    """
+    try:
+        step = Decimal(repr(float(tick)))
+        held = Decimal(repr(float(price)))
+    except (TypeError, ValueError, InvalidOperation):
+        return price
+    if not step.is_finite() or step <= 0 or not held.is_finite():
+        return price
+    rounding = ROUND_CEILING if side == SIDE_BUY else ROUND_FLOOR
+    return float((held / step).to_integral_value(rounding=rounding) * step)
+
+
+def taker_limit_price(levels: Any, units: Any, tick: Any, side: str) -> Optional[float]:
+    """The limit price that takes ``units`` from ``levels`` at once, through
+    ``price_toward_side``: the offers for ``SIDE_BUY`` from the lowest up, the bids
+    for ``SIDE_SELL`` from the highest down, to the first level by which they hold
+    ``units``, else the last level.
+
+    A level is a ``(price, size)`` pair; one whose price is not a finite positive
+    number is skipped, and a size that is not one adds nothing. None where no level
+    is left or ``units`` is not a finite positive number.
+    """
+    try:
+        wanted = float(units)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(wanted) or wanted <= 0.0:
+        return None
+    priced: list[tuple[float, float]] = []
+    for level in levels or ():
+        try:
+            price, size = float(level[0]), float(level[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if math.isfinite(price) and price > 0.0:
+            priced.append((price, size if math.isfinite(size) and size > 0.0 else 0.0))
+    if not priced:
+        return None
+    priced.sort(key=lambda level: level[0], reverse=side != SIDE_BUY)
+    held = 0.0
+    reached = priced[-1][0]
+    for price, size in priced:
+        held += size
+        if held >= wanted:
+            reached = price
+            break
+    return price_toward_side(reached, tick, side)
 
 
 # OVERTAKEN, the CITED_VENUE_ORDER_TYPES comment above reading "The order types
@@ -2684,8 +2754,6 @@ def growth_within_target(
 
 def rung_floor_units(rules: Any, price: float) -> Optional[float]:
     """``rules.smallest_amount`` raised to ``min_cost`` at ``price``, ceiled onto ``amount_increment``; None while ``smallest_amount`` is."""
-    from decimal import ROUND_CEILING
-
     smallest = rules.smallest_amount
     cost = rules.min_cost
     if smallest is None or cost is None or not math.isfinite(cost) or cost <= 0.0:
@@ -4394,6 +4462,7 @@ __all__ = [
     "HELD_UNSETTLED_CASH",
     "MANUAL_FIRE_SOURCE",
     "MARKET_BUY_NAMES_CASH",
+    "NO_MARKET_ORDER",
     "NO_PERMITTED_SHAPE_FORMAT",
     "ORDER_SIDES",
     "ORDER_TYPES_DECLARED",
@@ -4482,6 +4551,7 @@ __all__ = [
     "position_ceiling",
     "position_minimum_reason",
     "position_minimum_refusal",
+    "price_toward_side",
     "priced_usd",
     "ratio_to_ceiling",
     "recorded_unit_rule",
@@ -4509,6 +4579,7 @@ __all__ = [
     "sized_units",
     "smallest_order_usd",
     "spend_less_unsettled_usd",
+    "taker_limit_price",
     "target_delta_pct",
     "target_delta_usd",
     "record_event_ids",
