@@ -57,6 +57,27 @@ self.show_stored(keep_page=self._store_version >= 0)
 return True
 ```
 
+Now: on an exchange whose own documentation says one fills call answers every market, Refresh and the read at a fleet start ask that exchange once for all its markets, from the earliest span start among them. Each market keeps the fills from its own start. A market whose part could hold more than that call returns is read alone, as before (`src/exchange/history_helpers.py, in _shared_reads`).
+
+`src/exchange/history_helpers.py, in _shared_reads`
+
+```python
+answered = await exch.get_fills(
+    sorted(starts), earliest, CHUNK_PER_CALL_LIMIT, {"paginate": True}
+)
+```
+
+Now: a market read alone whose answer holds 500 fills reads two more spans: the one before that answer's oldest fill and the one after its newest. Each is read the same way until every answer holds fewer than 500, whichever end of a span the exchange answers first. The record marks the span whole only then (`src/exchange/history_helpers.py, in _span_read`).
+
+`src/exchange/history_helpers.py, in _span_read`
+
+```python
+if start < oldest and (end is None or oldest < end):
+    left.append((start, oldest))
+if start < newest and (end is None or newest < end):
+    left.append((newest, end))
+```
+
 ### The venue call queue a refresh shares
 
 One connector serves every bot on a venue and runs a single worker, so every

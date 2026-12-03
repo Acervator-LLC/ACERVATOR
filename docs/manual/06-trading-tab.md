@@ -797,6 +797,39 @@ the hour. A walk the venue refuses is tried again at the next position read.
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 ```
 
+Now: on an exchange whose own documentation says one fills call answers every market, the YTD windows of every running bot on that exchange are read together, once an hour. One call reads each 30-day window for all their markets, and each bot counts its own market's fills from that answer. Coinbase, Kraken, Bitfinex and Alpaca answer that way. A window whose answer holds as many fills as one call returns is read again in two halves on Coinbase and Kraken, which take an end time. Where the halves would cost as many calls as the window has markets, and for a market with 500 fills in one window, each market reads its own as before. Each bot's fill history keeps its own call (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`).
+
+`src/trading/scrumming/reconciliation.py, in walk_ytd_together`
+
+```python
+answered = await exchange.get_fills(
+    markets,
+    cursor,
+    walk.YTD_TRADE_PAGE_LIMIT,
+    {"paginate": True, "until": end_ms},
+)
+```
+
+Now: on eleven exchanges, ccxt's fills read misses fills. There, a request that names only its end time gets a fixed span before that time, or one request returns a capped page with nothing behind it. On those exchanges the walk reads each window in spans that name both their start and their end, no wider than the exchange allows, and asks for each exchange's documented page. A span whose answer fills a whole page is read again as two spans: the span before the oldest fill of that answer and the span after its newest fill. Each bot's fill history there makes one such read from where its last whole read ended (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+
+`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`
+
+```python
+WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "bitfinex": FillsWindow(widest_h=None, rows=1000, end_param="end"),
+    "bybit": FillsWindow(widest_h=7 * 24, rows=100),
+    "cryptocom": FillsWindow(widest_h=24, rows=100),
+    "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
+    "huobi": FillsWindow(widest_h=48, rows=500, reach_h=120 * 24),
+    "kraken": FillsWindow(widest_h=None, rows=50),
+    "kucoin": FillsWindow(widest_h=7 * 24, rows=None),
+    "mexc": FillsWindow(widest_h=None, rows=100, reach_h=30 * 24),
+    "okx": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
+}
+```
+
 Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
 
 `src/exchange/data_pool.py, in CacheEntry.is_old`

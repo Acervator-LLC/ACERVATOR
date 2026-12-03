@@ -119,7 +119,24 @@ class ReconciliationEngineMixin:
     # Unix seconds of the last position read whose fill page and YTD walk both answered.
     _fill_walk_ts: float = 0.0
 
+    # Unix seconds of the last sync_ytd_trade_count that answered a reading.
+    _ytd_walk_ts: float = 0.0
+
+    # Unix seconds a venue round last named this bot in note_ytd_round.
+    _ytd_round_ts: float = 0.0
+
     EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC = 300.0
+
+    # Seconds after note_ytd_round in which the venue round alone walks the YTD windows.
+    YTD_ROUND_HOLD_SEC = 2 * EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC
+
+    def ytd_walk_due(self, now: float) -> bool:
+        """True once ``FILL_WALK_REFRESH_SEC`` has passed since ``_ytd_walk_ts``."""
+        return now - self._ytd_walk_ts >= self.FILL_WALK_REFRESH_SEC
+
+    def note_ytd_round(self, now: float) -> None:
+        """Hold ``now`` as ``_ytd_round_ts``, the moment a venue round last named this bot."""
+        self._ytd_round_ts = now
 
     async def fetch_fill_history(self) -> Optional[list]:
         """Every fill for ``config.symbol`` from ``_fill_history``, refreshed and passed to ``_store_walk_page``; None when the exchange answers None."""
@@ -214,7 +231,9 @@ class ReconciliationEngineMixin:
 
         ``fetch_fill_history`` and ``sync_ytd_trade_count`` run once each
         ``FILL_WALK_REFRESH_SEC`` or on ``force``; between them the fill-derived
-        fields stand as ``_join_walk_readings`` wrote them at each fill.
+        fields stand as ``_join_walk_readings`` wrote them at each fill. Without
+        ``force``, ``sync_ytd_trade_count`` is left to ``walk_ytd_together`` for
+        ``YTD_ROUND_HOLD_SEC`` after ``note_ytd_round``.
         """
         import time as _t
 
@@ -288,7 +307,12 @@ class ReconciliationEngineMixin:
                 self._log_basis_check(_venue.cost_basis_usd, _ph)
             if _walks:
                 try:
-                    if await self.sync_ytd_trade_count() is not None:
+                    if (
+                        not force
+                        and _now - self._ytd_round_ts < self.YTD_ROUND_HOLD_SEC
+                    ):
+                        self._fill_walk_ts = _now
+                    elif await self.sync_ytd_trade_count() is not None:
                         self._fill_walk_ts = _now
                 except Exception as _ytd_exc:
                     logger.debug(
@@ -407,7 +431,9 @@ class ReconciliationEngineMixin:
             return False
         return isinstance(exc, CCXTQueueFullError)
 
-    async def _ytd_window_page(self, cursor: float, end_ms: int) -> list:
+    async def _ytd_window_page(
+        self, cursor: float, end_ms: int, served: Optional[dict] = None
+    ) -> list:
         """One window's ``get_my_trades`` rows, each attempt behind ``_await_ytd_read_slot``.
 
         The rows, their order and their count are the connector's own answer to
@@ -416,8 +442,12 @@ class ReconciliationEngineMixin:
         ``_is_bulk_queue_full`` decides which refusal earns another; every other
         exception, and a refusal on the last attempt, propagate, so
         ``sync_ytd_trade_count`` reports no reading rather than count this
-        window short.
+        window short. A window ``served`` holds under ``(cursor, end_ms)``
+        answers those rows with no venue call.
         """
+        _held = None if served is None else served.get((cursor, end_ms))
+        if _held is not None:
+            return list(_held)
         _attempt = 0
         while True:
             await self._await_ytd_read_slot()
@@ -620,8 +650,10 @@ class ReconciliationEngineMixin:
         )
         return end, False
 
-    async def sync_ytd_trade_count(self) -> Optional[int]:
-        """Walk ``get_my_trades`` from the YTD anchor to the present in 30-day windows.
+    async def sync_ytd_trade_count(
+        self, now: Optional[float] = None, served: Optional[dict] = None
+    ) -> Optional[int]:
+        """Walk ``get_my_trades`` from the YTD anchor to ``now``, else the present, in 30-day windows.
 
         The accounted span always starts at the anchor, but only the windows
         ``_ytd_resume_point`` leaves unsettled are requested; the settled ones
@@ -636,7 +668,10 @@ class ReconciliationEngineMixin:
 
         Each fill, replayed or freshly read, is counted by ``_ytd_tally_fill``
         in window order, so the five figures are the same whichever windows
-        this walk requested.
+        this walk requested. ``served`` holds the rows ``walk_ytd_together``
+        read for this bot's market, which ``_ytd_window_page`` answers first.
+        With ``now`` given, ``stats.exchange_data_fresh_ts`` is left to
+        ``refresh_exchange_position_health``, whose cooldown it times.
 
         A walk that counted every window writes the venue's own numbers over
         ``stats.exchange_trade_count``, ``stats.total_trades``,
@@ -655,7 +690,7 @@ class ReconciliationEngineMixin:
         _persisted = int(getattr(self.stats, "total_trades", 0) or 0)
         import time as _t
 
-        _now = _t.time()
+        _now = _t.time() if now is None else float(now)
         _window_s = self.YTD_TRADE_WINDOW_SEC
         _settle_horizon = _now - self.YTD_SETTLE_LAG_SEC
         _replayed, _cursor = self._ytd_resume_point(_now)
@@ -684,7 +719,7 @@ class ReconciliationEngineMixin:
             while _cursor < _now:
                 _end = min(_cursor + _window_s, _now)
                 _end_ms = int(_end * 1000)
-                _page = await self._ytd_window_page(_cursor, _end_ms)
+                _page = await self._ytd_window_page(_cursor, _end_ms, served)
                 _rows: list = []
                 _new = 0
                 for _index, _tr in enumerate(_page):
@@ -801,9 +836,11 @@ class ReconciliationEngineMixin:
         )
         if not _replayed:
             self._ytd_full_walk_ts = _now
+        self._ytd_walk_ts = _now
         import time as _t
 
-        self.stats.exchange_data_fresh_ts = _t.time()
+        if now is None:
+            self.stats.exchange_data_fresh_ts = _t.time()
         logger.info(
             "Bot %s YTD trade-count sync: venue_orders=%d venue_fills=%d "
             "platform_tally=%d prev_venue_orders=%d",
@@ -1978,3 +2015,36 @@ class ReconciliationEngineMixin:
                         internal_units,
                     )
         return True
+
+
+async def walk_ytd_together(exchange: Any, bots: list, now: float) -> None:
+    """Read each YTD window once through ``exchange.get_fills`` for every market ``bots`` trade, then run each bot's ``sync_ytd_trade_count`` over those rows at ``now``."""
+    walk = ReconciliationEngineMixin
+    markets = sorted({str(bot.config.symbol) for bot in bots})
+    served: dict[str, dict] = {market: {} for market in markets}
+    cursor = walk.YTD_TRADE_ANCHOR_UTC
+    while cursor < now:
+        end = min(cursor + walk.YTD_TRADE_WINDOW_SEC, now)
+        end_ms = int(end * 1000)
+        await exchange.await_bulk_read_slot()
+        answered = await exchange.get_fills(
+            markets,
+            cursor,
+            walk.YTD_TRADE_PAGE_LIMIT,
+            {"paginate": True, "until": end_ms},
+        )
+        for market, trades in answered.items():
+            served[market][(cursor, end_ms)] = trades
+        cursor = end
+    for bot in bots:
+        try:
+            await bot.sync_ytd_trade_count(
+                now=now, served=served[str(bot.config.symbol)]
+            )
+        except Exception as exc:
+            logger.warning(
+                "Bot %s YTD walk in its venue round raised: %s: %s",
+                bot.bot_id,
+                type(exc).__name__,
+                exc,
+            )

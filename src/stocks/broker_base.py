@@ -179,6 +179,11 @@ class BrokerBase(ABC):
     #: ``list_fills``.
     PUBLISHES_FILL_HISTORY: bool = False
 
+    #: Whether this broker's fills route names no market, so ``list_fills`` with no
+    #: ``symbol`` walks the same pages each market's own walk reads;
+    #: ``BrokerExchange.get_fills`` serves several markets from one walk where True.
+    FILLS_NAME_NO_MARKET: bool = False
+
     def __init__(self, broker_id: str):
         self.broker_id = broker_id
         self._connected = False
