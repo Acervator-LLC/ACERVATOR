@@ -278,6 +278,10 @@ class AlpacaConnector(BrokerBase):
     #: ``list_fills`` instead of refusing.
     PUBLISHES_FILL_HISTORY: bool = True
 
+    #: ``GET /v2/account/activities/FILL`` takes no symbol, so ``list_fills`` keeps
+    #: one market from the account's whole list.
+    FILLS_NAME_NO_MARKET: bool = True
+
     def __init__(self):
         super().__init__(VENUE_ID)
         self._auth_headers: dict[str, str] = {}
