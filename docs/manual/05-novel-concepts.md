@@ -1960,6 +1960,8 @@ Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persist
     )
 ```
 
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. The sale takes the units above the Target past only the sales the bot already sent, and each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled before the sale goes out (`src/trading/scrumming/sizing.py, in past_target_after_sale`).
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
