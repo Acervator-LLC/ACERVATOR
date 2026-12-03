@@ -803,12 +803,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   7 and 8 are built: the AMMO column shows BUYERS in red and SELLERS in green,
   which add up to the AMMO total
   (`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`), and an inactive
-  QUINT field with no balance and no dot sits right of it
-  (`src/gui/main_tabs/header_strip_surface.py, in QUINT_COLUMN`), past a rule as
-  wide as its own glyph (`src/gui/main_tabs/header_strip_surface.py, in
-  quint_rule_px`), so the narrowest window is 1452 pixels under the machine's
-  own font. With Paper or Sim in front both read a dash, because the strip
+  QUINT field with no balance and no dot sits right of it. With Paper or Sim in
+  front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
+  Rows 14 and 20 are built: the money strip reads SPENDABLE, LOCKED and MATURE
+  in one column under one dot, then AMMO, QUINT and P/L, four columns of equal
+  width (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). EXCH
+  draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
+  under one dot, and the sixth segment is empty
+  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the
+  ERRORS line opens the Error Log, and the narrowest window is 1400 pixels
+  under the machine's own font.
   Row 25 is built, and it overtakes rows 10 and 24: a cycle is three points
   of a zig-zag of the bot's 5-minute candles that touch its Bollinger Bands,
   touches in a row on one band making one point, counted from the first
