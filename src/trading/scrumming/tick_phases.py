@@ -715,9 +715,16 @@ class TickPhaseMixin:
         try:
             await self._execute_manual_rebalance(ticker, caller_intent="manual_button")
         except Exception as exc:
+            from ...exchange.base import OrderRefused
+
             self._manual_fire_pending = False
             self.note_press(
-                PRESS_REFUSED, f"the press raised {type(exc).__name__}: {exc}"
+                PRESS_REFUSED,
+                (
+                    str(exc)
+                    if isinstance(exc, OrderRefused)
+                    else f"the press raised {type(exc).__name__}: {exc}"
+                ),
             )
             self._bus.emit(
                 "bot.log",
