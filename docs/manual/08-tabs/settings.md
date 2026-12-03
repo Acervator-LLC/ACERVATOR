@@ -18,6 +18,10 @@ This page is for lookup. Each row of a control table names a control or a group 
 | SMS | Text message alerts: how they go, which events send them, and how often. |
 | AI Monitor | The API key, the handshake phrases and the monitor's behaviour. |
 
+**The words "and aggressive mode" in the Trading row above are overtaken.** They are not edited and not removed.
+
+Now: the Trading page opens a new bot's wizard on its target and order visibility, and no page offers an aggressive mode (`src/gui/main_tabs/settings_dialog_surface.py, in PERSISTED_ROWS`).
+
 Only the Exchanges page changes with the asset class. The title bar reads Settings — Crypto Wing on the Crypto class and Settings on every other class (`src/gui/settings_dialog.py, in SettingsDialog.__init__`).
 
 The React page draws a second title line. It reads Settings — Crypto Wing on Crypto, Settings — Stock Wing on Stock, and Settings — Crypto Wing on every other class (`src/gui/main_tabs/settings_dialog_surface.py, in wing_or_default`, `src/gui/main_tabs/settings_dialog_surface.py, in title_for`).
@@ -95,6 +99,8 @@ The Twilio Auth Token, SMTP Password and Anthropic API Key rows hide only the sc
 | SMS | `message_channels` | At Save. |
 | AI Monitor | `ai_monitor` | At Save. |
 
+**The key `aggressive_trading` in the Trading row above is overtaken.** It is not edited and not removed. A settings file that holds it loads without it (`src/core/settings.py, in SettingsManager._apply_dict`).
+
 The Trading page's Price Age Limit row writes `price_age_limit_s`. It is the most seconds old a price may be when an order starts on it, 20 at the start ([the Trading tab page](../06-trading-tab.md#an-order-and-the-age-of-its-price)). It takes effect at each read (`src/core/price_age.py, in price_age_limit_s`).
 
 | Control | What it does and what it reads |
@@ -168,9 +174,9 @@ Each row but the last sets where a bot wizard opens. A running bot keeps its own
 | Enable aggressive trading mode (off) | Opens the wizard's Aggressive Trading. The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one. The mouse-over says it changes every buy and sell. Reads `aggressive_trading`. `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack` |
 | Price Age Limit (10 to 60 sec, 20) | The oldest price an order starts on, and the oldest a Current Position Value cell draws. It sits in the group Acts on the Running Fleet at Save. Save hands it to every running bot, and the next check of each order and the next paint read it. Under 20, it is also the longest rest of each exchange's shared reads after a throttled or lost answer ([the History page](history.md#the-pace-of-the-shared-reads), `src/exchange/data_pool.py, in longest_period_s`). 10 is two lifetimes of a stored price, and 60 is the age at which the platform reports that fetching stopped. At 10, a buy that asks for other bots' resting sales is held beside more than 16 of them while its price is 5 seconds old. A stored value the row cannot hold reads as 20. Reads `price_age_limit_s`. `src/core/price_age.py, in limit_range_s` |
 
-**The words "The engine changes only Stack tranches in Order Book mode, which go out as immediate-or-cancel limits. A tranche above the market cancels unfilled, and Robinhood on the Crypto class refuses each one." in the Enable aggressive trading mode row above are overtaken.** They are not edited and not removed.
+**The Enable aggressive trading mode row above is overtaken.** It is not edited and not removed.
 
-Now: Aggressive Trading changes no order. A Stack Tranche sends no order of its own, and every other order ignores the box. The bot's log still names it in the Mode line a bot writes at start (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`).
+Now: the Trading page has no aggressive trading row. A Stack Tranche sends no order of its own, so the box changed no order, and the Live, Paper and Simulator wizards and settings tabs no longer offer it in either build. A saved bot that holds the setting loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 ### Settings > TA Indicators
 

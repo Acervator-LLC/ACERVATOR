@@ -165,7 +165,7 @@ Now: only Stack tranches in Order Book mode change, each going out as an immedia
 
 **The words "only Stack tranches in Order Book mode change, each going out as an immediate-or-cancel limit at its ladder price, and" in the Now line above are overtaken.** They are not edited and not removed.
 
-Now: no order reads this box. A Stack Tranche sends no order of its own in either visibility, and every other order ignores the box (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
+Now: no bot offers this setting. A Stack Tranche sends no order of its own in either visibility, so the box changed no order, and it is gone from every wizard and settings tab in both builds. A saved bot that holds the setting loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. This forms the “upside” of the organic ladder structure whereas Fold Tranches form its “downside”.
 
@@ -2198,7 +2198,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 
 **The words "and rests tranches on the book" in the Order Visibility row above, and the Aggressive Trading row above, are overtaken.** They are not edited and not removed.
 
-Now: Order Book sends limit orders and Internal sends market orders, and neither rests a Stack Tranche on the book. Aggressive Trading changes no order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`).
+Now: Order Book sends limit orders and Internal sends market orders, and neither rests a Stack Tranche on the book (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`). The page has no Aggressive Trading row, so the words "Aggressive Trading," in the paragraph above the table are overtaken too (`src/gui/bot_wizard.py, in TradingParamsPage`).
 
 ### Scrumming Settings rows
 
