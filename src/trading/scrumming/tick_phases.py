@@ -56,12 +56,12 @@ from .sizing import (
     cartridge_reached,
     cartridge_threshold_usd,
     fold_tranche_records,
+    free_cash_spend_usd,
     market_unit_rule,
     opposing_event_id,
     priced_usd,
     tranche_short_at_fill,
     routed_share_pct,
-    spend_leaving_held_usd,
     target_delta_usd,
     tranche_rebuy_price,
     units_at_scrum,
@@ -1520,7 +1520,7 @@ class TickPhaseMixin:
 
         buy_cost = max(0.0, -target_delta_usd(current_value, self._target_balance))
         fee_pct = self._fee_pct_read() or 0.0
-        if spend_leaving_held_usd(buy_cost, _quote_free, fee_pct) < buy_cost:
+        if free_cash_spend_usd(buy_cost, _quote_free, fee_pct) < buy_cost:
             self._underfunded_log_counter = (
                 getattr(self, "_underfunded_log_counter", 0) + 1
             )
