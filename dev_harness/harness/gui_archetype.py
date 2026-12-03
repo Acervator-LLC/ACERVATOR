@@ -2307,20 +2307,29 @@ def _extract_reference_member(
     held.extract(member, root, filter="data")
 
 
-def _geometry_reference_tree(commit: str) -> Path:
-    """Extract `src` from `commit` into a scratch directory and return its root."""
-    git = _git_executable()
-    sha = subprocess.run(
-        [git, "-C", str(REPO_ROOT), "rev-parse", commit],
+def _reference_files(git: str, sha: str) -> frozenset[str]:
+    """Regular files `git ls-tree` lists under `_GEOMETRY_REFERENCE_PATHS` at `sha`."""
+    listing = subprocess.run(
+        [git, "-C", str(REPO_ROOT), "ls-tree", "-rz", sha, *_GEOMETRY_REFERENCE_PATHS],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         timeout=60,
         check=True,
-    ).stdout.strip()
-    root = Path(tempfile.gettempdir()) / f"acervator_geometry_{sha[:12]}"
-    if all((root / one).is_dir() for one in _GEOMETRY_REFERENCE_PATHS):
-        return root
-    root.mkdir(parents=True, exist_ok=True)
+    ).stdout
+    return frozenset(
+        entry.partition("\t")[2]
+        for entry in listing.split("\0")
+        if entry.partition(" ")[0] in ("100644", "100755")
+    )
+
+
+def _absent_files(root: Path, files: frozenset[str]) -> list[str]:
+    """Return the paths in `files` that are not a file under `root`, sorted."""
+    return sorted(one for one in files if not (root / one).is_file())
+
+
+def _extract_reference(git: str, sha: str, root: Path) -> None:
+    """Write `_GEOMETRY_REFERENCE_PATHS` at `sha` under `root` through `git archive`."""
     bundle = root / "src.tar"
     with bundle.open("wb") as sink:
         subprocess.run(
@@ -2333,6 +2342,46 @@ def _geometry_reference_tree(commit: str) -> Path:
         for member in held.getmembers():
             _extract_reference_member(held, member, root)
     bundle.unlink()
+
+
+def _replace_reference(fresh: Path, root: Path, required: frozenset[str]) -> None:
+    """Keep a `root` holding all of `required`, else replace it whole with `fresh`."""
+    if not root.exists():
+        fresh.rename(root)
+    elif _absent_files(root, required):
+        stale = fresh.with_name(f"{fresh.name}_stale")
+        root.rename(stale)
+        fresh.rename(root)
+        shutil.rmtree(stale, ignore_errors=True)
+
+
+def _geometry_reference_tree(commit: str, screen_files: frozenset[str]) -> Path:
+    """Return a temp copy of `commit` holding `_reference_files` and `screen_files`."""
+    git = _git_executable()
+    sha = subprocess.run(
+        [git, "-C", str(REPO_ROOT), "rev-parse", commit],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    ).stdout.strip()
+    required = _reference_files(git, sha) | screen_files
+    root = Path(tempfile.gettempdir()) / f"acervator_geometry_{sha[:12]}"
+    if not _absent_files(root, required):
+        return root
+    fresh = Path(tempfile.mkdtemp(prefix=f"{root.name}_", dir=root.parent))
+    try:
+        _extract_reference(git, sha, fresh)
+        missing = _absent_files(fresh, required)
+        if missing:
+            message = (
+                f"reference {sha[:12]} is unreadable: {len(missing)} file(s) the rule "
+                f"reads are absent after a fresh extraction, first {missing[0]}"
+            )
+            raise RuntimeError(message)
+        _replace_reference(fresh, root, required)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
     return root
 
 
@@ -2624,8 +2673,11 @@ def scan_geometry_drift(
         return
 
     variants = _GEOMETRY_SCREEN_VARIANTS.get(screen, _GEOMETRY_VARIANTS)
+    screen_files = frozenset(
+        path for path, name in _GEOMETRY_SCREEN_FILES.items() if name == screen
+    )
     try:
-        reference = _geometry_reference_tree(against)
+        reference = _geometry_reference_tree(against, screen_files)
         readings = {
             (tree_name, variant, width, height): _geometry_reading(
                 tree, screen, variant, width, height
