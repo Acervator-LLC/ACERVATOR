@@ -35,6 +35,10 @@
   var VALUE_SKIN = "value_skin";
   var CARD_VALUE_SKIN_PARAM = "value_skin";
 
+  // A counter's caption colour, and the line request field it reaches the panel in.
+  var CAPTION_COLOUR = "caption_colour";
+  var CARD_CAPTION_COLOUR_PARAM = "caption_colour";
+
   var DECLARED_FIELDS = [
     ACTIONS,
     CARD_LABEL_PROPERTY,
@@ -74,7 +78,6 @@
   var GRID_BORDER = "border_px";
   var GRID_INSET = "inset_px";
   var GRID_RULE = "rule_px";
-  var GRID_QUINT_RULE = "quint_rule_px";
   var GRID_GAP = "gap_px";
   var GRID_GROUP_SIDE = "group_side_px";
   var GRID_KPI_COLUMNS = "kpi_columns";
@@ -533,7 +536,9 @@
     return rowWidth - gridNumber(grid, GRID_GROUP_SIDE) - gaps;
   }
 
-  function kpiSpan(rowWidth, grid) {
+  // anchorSpan answers the room counterAnchors leaves the money strip: half
+  // the anchor room, never under the strip's natural width.
+  function anchorSpan(rowWidth, grid) {
     return Math.max(gridNumber(grid, GRID_KPI_NATURAL), anchorRoom(rowWidth, grid) / 2);
   }
 
@@ -542,44 +547,32 @@
     return Math.max(gridNumber(grid, GRID_SPENDABLE_FLOOR), half);
   }
 
-  // kpiPlaces answers each money strip column's (left, right), each rule's
-  // centre and each rule's width, in the strip's own pixels: the KPI columns
-  // share the span, and the last column runs from the quint_rule_px width
-  // past them to the text edge.
+  // kpiPlaces answers each money strip column's (left, right) and each rule's
+  // centre, in the strip's own pixels: the columns share its text room equally.
   function kpiPlaces(panelWidth, grid) {
-    var rowWidth = 2 * panelWidth + gridNumber(grid, GRID_GAP);
-    var span = kpiSpan(rowWidth, grid);
     var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
     var inset = gridNumber(grid, GRID_INSET);
     var rule = gridNumber(grid, GRID_RULE);
-    var lastRule = gridNumber(grid, GRID_QUINT_RULE) || rule;
-    var width = (span - 2 * inset - (count - 1) * rule) / count;
+    var width = (panelWidth - 2 * inset - (count - 1) * rule) / count;
     var columns = [];
     var rules = [];
-    var ruleWidths = [];
     for (var at = 0; at < count; at++) {
       var left = inset + at * (width + rule);
       columns.push([left, left + width]);
       if (at > 0) {
         rules.push(left - rule / 2);
-        ruleWidths.push(rule);
       }
     }
-    var past = columns[count - 1][1] + lastRule;
-    rules.push(past - lastRule / 2);
-    ruleWidths.push(lastRule);
-    columns.push([past, Math.max(panelWidth - inset, past)]);
-    return { columns: columns, rules: rules, ruleWidths: ruleWidths };
+    return { columns: columns, rules: rules };
   }
 
   // counterAnchors answers each counter segment's place, as (left, right) in
-  // the grey panel's own pixels: equal shares of the room right of the money
-  // strip's columns.
+  // the grey panel's own pixels: equal shares of the room right of anchorSpan.
   function counterAnchors(panelWidth, grid) {
     var gap = gridNumber(grid, GRID_GAP);
     var beside = panelWidth + gap + gridNumber(grid, GRID_GROUP_SIDE);
     var rowWidth = 2 * beside + gap;
-    var span = kpiSpan(rowWidth, grid);
+    var span = anchorSpan(rowWidth, grid);
     var count = Math.max(gridNumber(grid, GRID_SEGMENTS), 1);
     var share = (anchorRoom(rowWidth, grid) - span) / count;
     var origin = span - halfWidth(rowWidth, grid);
@@ -762,7 +755,7 @@
     });
     ownParts(frame, SEGMENT_RULE_PART).forEach(function (rule, at) {
       var x = places.rules[at];
-      var width = (places.ruleWidths && places.ruleWidths[at]) || gridNumber(grid, GRID_RULE);
+      var width = gridNumber(grid, GRID_RULE);
       centreText(rule);
       placeAt(rule, x - width / 2 - border, 0, width, height - 2 * border);
     });
@@ -791,8 +784,7 @@
         centres: placed.columns.map(function (one) {
           return (one[0] + one[1]) / 2;
         }),
-        rules: placed.rules,
-        ruleWidths: placed.ruleWidths
+        rules: placed.rules
       };
     };
   }
@@ -1490,7 +1482,8 @@
     });
   }
 
-  // One counter as the label, value, field_id, tooltip and money flag a line is built from.
+  // One counter as the label, value, field_id, tooltip, money flag, skin,
+  // caption colour and press a line is built from.
   function lineRequest(card) {
     var asked = {};
     asked[CARD_LABEL_PARAM] = text(card[LABEL]);
@@ -1501,24 +1494,21 @@
     asked[CARD_TOOLTIP_PARAM] = text(card[TOOLTIP]);
     asked[MONEY_PARAM] = card[FORMAT] === MONEY_FORMAT;
     asked[CARD_VALUE_SKIN_PARAM] = typeof card[VALUE_SKIN] === "string" ? card[VALUE_SKIN] : EMPTY;
+    if (typeof card[CAPTION_COLOUR] === "string") {
+      asked[CARD_CAPTION_COLOUR_PARAM] = card[CAPTION_COLOUR];
+    }
+    asked[CARD_CLICKABLE_PARAM] = card[CLICKABLE] === true;
     return asked;
   }
 
-  // One COUNTER_SEGMENTS entry as the key, lines and press its segment is built from.
+  // One COUNTER_SEGMENTS entry as the key and lines its segment is built from.
   function segmentRequest(model, segment) {
-    var lines = listField(segment, LINES).map(function (key) {
+    var asked = {};
+    asked[KEY] = text(segment[KEY]);
+    asked[LINES] = listField(segment, LINES).map(function (key) {
       var card = counterFor(model, key);
       return lineRequest(isPlainObject(card) ? card : {});
     });
-    var asked = {};
-    asked[KEY] = text(segment[KEY]);
-    asked[LINES] = lines;
-    asked[CARD_CLICKABLE_PARAM] = lines.length > 0 && listField(segment, LINES).some(
-      function (key) {
-        var card = counterFor(model, key);
-        return isPlainObject(card) && card[CLICKABLE] === true;
-      }
-    );
     return asked;
   }
 

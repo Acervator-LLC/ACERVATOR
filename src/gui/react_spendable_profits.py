@@ -168,8 +168,8 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._setup_ui()
 
         def sizeHint(self) -> "QSize":
-            """The money strip's least width, ``spendable_floor_w``, which the page cannot report."""
-            return QSize(header.spendable_floor_w(), STRIP_HEIGHT_PX)
+            """The money strip's least width, ``spendable_natural_w``, which the page cannot report."""
+            return QSize(header.spendable_natural_w(), STRIP_HEIGHT_PX)
 
         def _setup_ui(self) -> None:
             """Build the one web view the whole strip is drawn in."""
