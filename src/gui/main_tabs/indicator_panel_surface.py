@@ -43,7 +43,6 @@ from ...trading.gate_chain import (
     SmartCeilingGate,
     TADirectionGate,
     TargetFiresGate,
-    TranchesQueuedGate,
     TrendHoldGate,
     ZoneTimingGate,
     ZScoreExtremityGate,
@@ -208,9 +207,8 @@ TABLE_KIND = "QTableWidget"
 CELL_KIND = "QTableWidgetItem"
 
 TITLE_TEXT = "TA-IVP"
-TITLE_FONT_PX = 12
-#: The page's title line box in pixels, equal to the 11-pixel title's line box.
-TITLE_LINE_PX = 15.390625
+#: The title's size, the design system's card title size, larger than ``HEADER_TEXT_FONT_PX``.
+TITLE_FONT_PX = ds.TYPE_H4
 #: The colour every header text draws in, the colour the enabled arrows draw their glyphs in.
 HEADER_TEXT_COLOR = ds.PRIMARY
 TITLE_STYLE_SHEET = f"font-size: {TITLE_FONT_PX}px; color: {HEADER_TEXT_COLOR};"
@@ -226,9 +224,11 @@ ALPHA_UNIT = 1.0 / ALPHA_SCALE
 #: A 0-1 fraction reaches CSS as a percentage of this.
 PERCENT_SCALE = 100.0
 
+CONTAINER_SPACING_PX = 2
+
 CONTAINER = {
     "margins_px": [0, 0, 0, 0],
-    "spacing_px": 2,
+    "spacing_px": CONTAINER_SPACING_PX,
     "children": [
         "header",
         "staleness",
@@ -239,24 +239,27 @@ CONTAINER = {
     ],
 }
 
-#: The header's parts, left to right; each takes an even share of the header's width.
+from .exchange_tab_surface import PRIVACY_SLOT_HEIGHT_PX
+
+#: The header's parts, left to right; with no anchors each takes an even share of the header's width.
 HEADER_PART_ORDER = ["title", "timing", "selector"]
 HEADER_PART_STRETCH = [1, 1, 1]
-HEADER_PART_ALIGNMENT = {"title": "left", "timing": "center", "selector": "right"}
+HEADER_PART_ALIGNMENT = {"title": "center", "timing": "center", "selector": "right"}
+HEADER_MARGINS_PX = [4, 2, 4, 2]
 HEADER_TEXT_FONT_PX = 10
 HEADER_ACCESSIBLE_NAME = "TA-IVP Header"
 SELECTOR_ACCESSIBLE_NAME = "TA-IVP Bot Selector"
 SELECTOR_TEXT_ALIGNMENT = "center"
-#: The page select's least height in pixels, the height it drew with the browser's own look.
-SELECTOR_PAGE_MIN_HEIGHT_PX = 20
-SELECTOR_SIDE_PADDING_PX = 6
+#: The Bot selector's height in pixels, the Privacy Mode button's height.
+SELECTOR_HEIGHT_PX = PRIVACY_SLOT_HEIGHT_PX
+#: The selector's frame line and its drop arrow's width, in pixels, in both builds.
+SELECTOR_BORDER_PX = 1
 SELECTOR_DROP_WIDTH_PX = 16
 SELECTOR_STYLE_SHEET = (
-    f"QComboBox {{ padding-left: {SELECTOR_SIDE_PADDING_PX}px; "
-    f"padding-right: {SELECTOR_SIDE_PADDING_PX}px; color: {HEADER_TEXT_COLOR}; }}"
+    f"QComboBox {{ padding: 0px; color: {HEADER_TEXT_COLOR}; }}"
     f"QComboBox::drop-down {{ width: {SELECTOR_DROP_WIDTH_PX}px; }}"
 )
-#: The style a header text other than the title takes: ``HEADER_TEXT_COLOR`` at the header's one size.
+#: The style a header text other than the title takes: ``HEADER_TEXT_COLOR`` at ``size_px``.
 HEADER_TEXT_STYLE_FORMAT = "color: {color}; font-size: {size_px}px;"
 BOT_LABEL_STYLE_SHEET = HEADER_TEXT_STYLE_FORMAT.format(
     color=HEADER_TEXT_COLOR, size_px=HEADER_TEXT_FONT_PX
@@ -264,19 +267,20 @@ BOT_LABEL_STYLE_SHEET = HEADER_TEXT_STYLE_FORMAT.format(
 BOT_LABEL_TEXT = "Bot:"
 
 HEADER = {
-    "margins_px": [4, 2, 4, 2],
-    "spacing_px": CONTAINER["spacing_px"],
+    "margins_px": list(HEADER_MARGINS_PX),
+    "spacing_px": CONTAINER_SPACING_PX,
     "parts": list(HEADER_PART_ORDER),
     "part_stretch": list(HEADER_PART_STRETCH),
     "part_alignments": dict(HEADER_PART_ALIGNMENT),
-    "part_spacing_px": CONTAINER["spacing_px"],
+    "part_spacing_px": CONTAINER_SPACING_PX,
     "bot_label_text": BOT_LABEL_TEXT,
     "text_font_px": HEADER_TEXT_FONT_PX,
     "text_color": HEADER_TEXT_COLOR,
     "title_font_px": TITLE_FONT_PX,
-    "title_line_px": TITLE_LINE_PX,
     "selector_text_alignment": SELECTOR_TEXT_ALIGNMENT,
-    "selector_min_height_px": SELECTOR_PAGE_MIN_HEIGHT_PX,
+    "selector_height_px": SELECTOR_HEIGHT_PX,
+    "selector_border_px": SELECTOR_BORDER_PX,
+    "selector_drop_width_px": SELECTOR_DROP_WIDTH_PX,
     "selector_tooltip": INDICATOR_PANEL_DESCRIPTIONS["bot_selector"],
 }
 
@@ -292,6 +296,11 @@ NEXT_BOT_TOOLTIP = "Show the next bot."
 ARROW_WIDTH_PX = 24
 ARROW_HEIGHT_PX = CONTROL_HEIGHT_PX
 ARROW_GLYPH_PX = 12
+ARROW_BORDER_PX = 1
+#: The arrow glyph's ink width in pixels at ``ARROW_GLYPH_PX`` in Segoe UI Symbol, read off Qt.
+ARROW_GLYPH_INK_PX = 10
+#: The TA-IVP selector's arrows: the glyph's ink, ``ARROW_BORDER_PX`` and 1 px clear on each side.
+SELECTOR_ARROW_WIDTH_PX = ARROW_GLYPH_INK_PX + 2 * (ARROW_BORDER_PX + 1)
 
 #: A press moves the dropdown this many places, and stops at either end.
 STEP_BACK = -1
@@ -299,20 +308,20 @@ STEP_ON = 1
 
 ARROW_STYLE_SHEET = (
     f"QPushButton {{ background: {ds.SURFACE_CONTROL}; color: {HEADER_TEXT_COLOR}; "
-    f"border: 1px solid {ds.GLOW_PRIMARY_EDGE}; "
+    f"border: {ARROW_BORDER_PX}px solid {ds.GLOW_PRIMARY_EDGE}; "
     f"border-radius: {ds.RADIUS_XS}px; "
     f"font-family: {ARROW_GLYPH_FAMILY}; font-size: {ARROW_GLYPH_PX}px; "
     "padding: 0px; }"
     f"QPushButton:hover {{ background: {ds.GLOW_PRIMARY_FAINT}; "
-    f"border: 1px solid {ds.PRIMARY}; }}"
+    f"border: {ARROW_BORDER_PX}px solid {ds.PRIMARY}; }}"
     f"QPushButton:disabled {{ background: {ds.CARD_METRIC_BORDER}; "
     f"color: {ds.TEXT_PLACEHOLDER}; "
-    f"border: 1px solid {ds.CARD_METRIC_BORDER}; }}"
+    f"border: {ARROW_BORDER_PX}px solid {ds.CARD_METRIC_BORDER}; }}"
 )
 
 
 def arrows_payload() -> dict:
-    """The two arrows as the page draws them, glyphs, size and skin."""
+    """The selector's two arrows as the page draws them, glyphs, size and skin."""
     return {
         "previous": {
             "text": PREV_BOT_TEXT,
@@ -324,7 +333,7 @@ def arrows_payload() -> dict:
             "tooltip": NEXT_BOT_TOOLTIP,
             "step": STEP_ON,
         },
-        "width_px": ARROW_WIDTH_PX,
+        "width_px": SELECTOR_ARROW_WIDTH_PX,
         "height_px": ARROW_HEIGHT_PX,
         "glyph_px": ARROW_GLYPH_PX,
         "glyph_family": ARROW_GLYPH_FAMILY,
@@ -332,18 +341,87 @@ def arrows_payload() -> dict:
     }
 
 
-def header_text_px(width_at: Any, room_px: float) -> int:
-    """The size every header text but the title draws at: ``fitted_font_px`` of the selector's widest pair in ``room_px``."""
+def selector_text_px(width_at: Any, room_px: float) -> int:
+    """The size the Bot selector draws its shown words at: ``fitted_font_px`` of those words in ``room_px``, from ``HEADER_TEXT_FONT_PX``.
+
+    Each build calls it with ``width_at`` measuring the words in its own selector face, at a size in pixels.
+    """
     from .bot_status_table_surface import fitted_font_px
 
     return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
 
 
 def header_payload() -> dict:
-    """``HEADER`` with ``text_floor_px``, the least size ``header_text_px`` steps down to."""
+    """``HEADER`` with ``text_floor_px``, the least size ``selector_text_px`` steps down to."""
     from .bot_status_table_surface import CELL_MIN_FONT_PX
 
     return dict(HEADER, text_floor_px=CELL_MIN_FONT_PX)
+
+
+def header_anchors(left_x: float, right_x: float) -> dict:
+    """The header's anchors, each a window x: the Market Sector square's left and right edges."""
+    return {"left_x": left_x, "right_x": right_x}
+
+
+#: The console line prefix a page writes its Bot selector's shown words' widths on, for ``fitted_text_px``.
+FIT_PREFIX = "acervator-fit:"
+
+
+def page_anchors(anchors: dict, origin_x: float, zoom: float) -> dict:
+    """``anchors`` moved from window pixels into a page's: less the view's window x ``origin_x``, over its ``zoom``."""
+    scale = zoom or 1.0
+    return {key: (value - origin_x) / scale for key, value in anchors.items()}
+
+
+def panel_script(module: str, setter: str, value: Any) -> str:
+    """The one JS statement handing ``value`` to the ``setter`` of the page's ``module`` global."""
+    import json
+
+    held = json.dumps(value, ensure_ascii=True)
+    return f"window.{module} && window.{module}.{setter}({held});"
+
+
+def fitted_text_px(report: str) -> Optional[int]:
+    """``selector_text_px`` of one ``FIT_PREFIX`` report's ``widths`` by size and its ``room``, or None for a report that does not parse."""
+    import json
+    import math
+
+    try:
+        held = json.loads(report)
+        widths = {int(size): float(wide) for size, wide in dict(held["widths"]).items()}
+        room = float(held["room"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    return selector_text_px(lambda size: widths.get(size, math.inf), room)
+
+
+def header_spans(
+    width_px: float,
+    anchors: Optional[dict] = None,
+    lead_px: float = 0,
+    title_px: float = 0,
+) -> dict:
+    """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each with no ``anchors``.
+
+    With ``header_anchors`` in the header's pixels, the selector part runs from ``lead_px`` and a gap left of the square to its right edge, the timing part keeps that share and ends a gap left of the selector part, and the title part takes the room left of it, never under ``title_px``.
+    """
+    left, right = HEADER_MARGINS_PX[0], HEADER_MARGINS_PX[2]
+    gap = CONTAINER_SPACING_PX
+    count = len(HEADER_PART_ORDER)
+    share = (width_px - left - right - gap * (count - 1)) / count
+    if not anchors:
+        return {
+            name: (left + at * (share + gap), left + at * (share + gap) + share)
+            for at, name in enumerate(HEADER_PART_ORDER)
+        }
+    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
+    return {
+        "title": (left, max(left, timing_left - gap)),
+        "timing": (timing_left, timing_right),
+        "selector": (selector_left, min(width_px, anchors["right_x"])),
+    }
 
 
 TIMING_KIND = "ZoneTimingRow"
@@ -411,7 +489,6 @@ HOLD_WORDS = {
     HysteresisGate("fold").name: ("MOTD", "Minimum Opposing Trade Distance"),
     CircuitBreakerGate("scrum").name: ("CB", "Circuit Breaker"),
     CircuitBreakerGate("fold").name: ("CB", "Circuit Breaker"),
-    TranchesQueuedGate.name: ("tranche", "a queued tranche"),
     SmartCeilingGate.name: ("Ceiling", "Position Ceiling"),
     MidlineGate("scrum").name: ("phantom", "the phantom lock"),
     MidlineGate("fold").name: ("phantom", "the phantom lock"),

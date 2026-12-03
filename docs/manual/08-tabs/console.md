@@ -873,6 +873,10 @@ gate that holds it. A touched side writes no ZONE TIMING line (`src/trading/scru
 | `BULLSEYE FOLD` | `state_bullseye_fold_<fires\|racing\|gate>` | 2, plus one per fold gate |
 | `BULLSEYE SCRUM` | `state_bullseye_scrum_<fires\|racing\|gate>` | 2, plus one per scrum gate |
 
+**The values "racing" and "2, plus one per scrum gate" in the BULLSEYE SCRUM row above are overtaken.** They are not edited and not removed.
+
+Now: a scrum at the upper band writes no racing line, because no band-pace gate holds a scrum. Its key takes fires or the name of the gate that holds it, 1 plus one per scrum gate (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_bullseye_notices`).
+
 ### What it reads like now
 
 Driven on the real `tick`, a bot built from invented configuration, with the

@@ -73,6 +73,15 @@ EXCHANGE_PANE_STYLE = (
 #: The width, in pixels, of the theme's pane line ``EXCHANGE_PANE_STYLE`` takes off the left side.
 EXCHANGE_PANE_LINE_PX = 1
 
+#: The object name ``MAIN_PANE_STYLE`` selects, so the rule reaches no tab book on a page.
+MAIN_BOOK_OBJECT_NAME = "MainTabBook"
+
+#: The main tab book's frame with no right line, so each page meets the Market Sector square's right edge.
+MAIN_PANE_STYLE = (
+    f"QTabWidget#{MAIN_BOOK_OBJECT_NAME}::pane {{ border-right: none; "
+    "border-top-right-radius: 0px; border-bottom-right-radius: 0px; }"
+)
+
 #: The handle events that carry a new left edge.
 EDGE_EVENTS = (QEvent.Type.Move, QEvent.Type.Resize, QEvent.Type.Show)
 
@@ -122,36 +131,46 @@ class MainTabBar(QTabBar):
 
 
 class PrivacySlot(QWidget):
-    """The tab row's right corner; ``place`` keeps ``button`` on one window x range."""
+    """The tab row's right corner; ``place`` keeps ``button`` on one window x range, centred in the tab row's height."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
+        from .main_tabs.exchange_tab_surface import PRIVACY_SLOT_HEIGHT_PX
+
         super().__init__(parent)
         self.setAccessibleName(PRIVACY_SLOT_NAME)
         self._span: Optional[tuple] = None
+        self._rows: Optional[tuple] = None
         self._width_px = 0
         self.button = QPushButton(privacy_slot_label(False), self)
         self.button.setAccessibleName(PRIVACY_BUTTON_NAME)
         self.button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.button.setStyleSheet(privacy_style(False))
+        self.button.setFixedHeight(PRIVACY_SLOT_HEIGHT_PX)
         set_description(self.button, PRIVACY_SLOT_TOOLTIP)
         self._row = QHBoxLayout(self)
         self._row.setContentsMargins(0, 0, 0, 0)
         self._row.setSpacing(0)
         self._row.addWidget(self.button)
 
-    def place(self, left_x: int, right_x: int, width_px: int) -> None:
-        """Hold ``left_x`` to ``right_x``, in window pixels, as the span ``button`` covers, in a corner ``width_px`` wide."""
+    def place(
+        self, left_x: int, right_x: int, width_px: int, row_y: int, row_px: int
+    ) -> None:
+        """Hold ``left_x`` to ``right_x`` as the span ``button`` covers, in a corner ``width_px`` wide, centred in the row from ``row_y`` ``row_px`` tall, all window pixels."""
         self._span = (int(left_x), int(right_x))
-        if int(width_px) != self._width_px:
+        rows = (int(row_y), max(0, int(row_px)))
+        if int(width_px) != self._width_px or rows != self._rows:
             self._width_px = max(0, int(width_px))
+            self._rows = rows
             self.setFixedWidth(self._width_px)
             self.updateGeometry()
         self._fit()
 
     def sizeHint(self) -> QSize:
-        """``_width_px`` wide once placed, so the tab book seats this corner flush with its right edge."""
+        """``_width_px`` wide and the tab row's height once placed, so the tab book seats this corner across the row."""
         natural = super().sizeHint()
-        return QSize(self._width_px, natural.height()) if self._width_px else natural
+        if not self._width_px or self._rows is None:
+            return natural
+        return QSize(self._width_px, max(natural.height(), self._rows[1]))
 
     def show_masked(self, masked: bool) -> None:
         """Draw ``privacy_slot_label`` and ``privacy_style`` for ``masked`` on ``button``."""
@@ -169,13 +188,19 @@ class PrivacySlot(QWidget):
         self._fit()
 
     def _fit(self) -> None:
-        """Set ``_row``'s side margins so ``button`` covers ``_span`` from where the corner sits."""
+        """Set ``_row``'s margins so ``button`` covers ``_span`` and sits centred in ``_rows`` from where the corner sits."""
         if self._span is None:
             return
-        left = self.mapTo(self.window(), QPoint(0, 0)).x()
+        at = self.mapTo(self.window(), QPoint(0, 0))
         start, end = self._span
+        top = bottom = 0
+        if self._rows is not None:
+            row_y, row_px = self._rows
+            tall = self.button.height()
+            top = max(0, row_y + (row_px - tall) // 2 - at.y())
+            bottom = max(0, self.height() - top - tall)
         self._row.setContentsMargins(
-            max(0, start - left), 0, max(0, left + self.width() - end), 0
+            max(0, start - at.x()), top, max(0, at.x() + self.width() - end), bottom
         )
 
 
@@ -185,6 +210,8 @@ class MainTabBook(QTabWidget):
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setAccessibleName(ACCESSIBLE_NAME)
+        self.setObjectName(MAIN_BOOK_OBJECT_NAME)
+        self.setStyleSheet(MAIN_PANE_STYLE)
         self._bar = MainTabBar(self)
         self.setTabBar(self._bar)
         self._privacy = PrivacySlot(self)
@@ -229,12 +256,13 @@ class MainTabBook(QTabWidget):
         self._fit_privacy()
 
     def _fit_privacy(self) -> None:
-        """Widen ``_privacy`` from ``_privacy_span``'s start to this book's right edge, and place it."""
+        """Widen ``_privacy`` from ``_privacy_span``'s start to this book's right edge, and place it in the tab row's height."""
         if self._privacy_span is None:
             return
         right = self.mapTo(self.window(), QPoint(self.width(), 0)).x()
+        row_y = self._bar.mapTo(self.window(), QPoint(0, 0)).y()
         start, end = self._privacy_span
-        self._privacy.place(start, end, right - start)
+        self._privacy.place(start, end, right - start, row_y, self._bar.height())
 
 
 class ExchangeTabBar(QTabBar):
@@ -330,7 +358,7 @@ class ExchangeTabBar(QTabBar):
 
 
 class ArrowSlot(QWidget):
-    """The exchange tab row's last place: ``back`` and ``on`` at its right end, with the TA-IVP arrows' glyphs, size and sheet."""
+    """The exchange tab row's last place: ``back`` and ``on`` at its right end, with the TA-IVP arrows' glyphs and sheet at ``ARROW_WIDTH_PX``."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)

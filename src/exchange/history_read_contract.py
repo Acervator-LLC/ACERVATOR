@@ -596,9 +596,9 @@ def _gate_color(text: str) -> Optional[str]:
 
 
 def _gate_lights(entry: Optional[dict]) -> Optional[dict]:
-    """The five raw gate fields plus the nineteen ``gate_light_row`` lights.
+    """The five raw gate fields plus the eighteen ``gate_light_row`` lights.
 
-    A falsy ``entry`` returns None, never a row of nineteen unlit lights.
+    A falsy ``entry`` returns None, never a row of eighteen unlit lights.
     """
     if not entry:
         return None

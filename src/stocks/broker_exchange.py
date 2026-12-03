@@ -106,8 +106,11 @@ NO_LIMIT_PRICE = (
 
 #: Why a reading an exchange takes has no broker answer at all. Each is raised
 #: and never answered, so nothing reads a figure the venue never published.
-NO_ORDERBOOK = "{venue} publishes no orderbook, so no depth is read for {symbol}"
 NO_FILL_HISTORY = "{venue} publishes no filled-trade history"
+
+#: The size of a quote's one book level: a broker quote names a best bid and
+#: ask and no size.
+QUOTE_LEVEL_QUANTITY = 0.0
 
 #: Why a session did not open, carrying the broker's own refusal word for word.
 SESSION_REFUSED = "{venue} session did not open: {refusal}"
@@ -135,6 +138,12 @@ def finite_number(value: Any) -> float:
         return 0.0
     held = float(value)
     return held if math.isfinite(held) else 0.0
+
+
+def quote_levels(price: Any) -> list[tuple[float, float]]:
+    """One ``(price, QUOTE_LEVEL_QUANTITY)`` book level for a quote ``price`` above zero, else none."""
+    level = finite_number(price)
+    return [(level, QUOTE_LEVEL_QUANTITY)] if level > 0.0 else []
 
 
 def decimal_number(value: Any) -> float:
@@ -433,11 +442,14 @@ class BrokerExchange(ExchangeInterface):
         )
 
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
-        """Raises ``NotImplementedError``: a broker publishes no depth tool, and
-        no level is read for ``symbol``."""
+        """The one-level ``OrderBook`` of the best bid and ask ``get_quote`` answers for ``symbol``; ``limit`` is unread."""
         del limit
-        raise NotImplementedError(
-            NO_ORDERBOOK.format(venue=self.display_name, symbol=symbol)
+        quote = await self._broker.get_quote(str(symbol))
+        return OrderBook(
+            symbol=str(getattr(quote, "symbol", "") or symbol),
+            bids=quote_levels(getattr(quote, "bid", 0.0)),
+            asks=quote_levels(getattr(quote, "ask", 0.0)),
+            timestamp=finite_number(getattr(quote, "timestamp", 0.0)),
         )
 
     async def get_ohlcv(
@@ -659,6 +671,71 @@ class BrokerExchange(ExchangeInterface):
         )
         return [broker_trade(one, symbol=str(symbol)) for one in fills or []]
 
+    def shares_fill_calls(self) -> bool:
+        """True where the broker's ``PUBLISHES_FILL_HISTORY`` and ``FILLS_NAME_NO_MARKET``
+        both read True."""
+        return bool(getattr(self._broker, "PUBLISHES_FILL_HISTORY", False)) and bool(
+            getattr(self._broker, "FILLS_NAME_NO_MARKET", False)
+        )
+
+    async def get_fills(
+        self,
+        symbols: list[str],
+        since: float,
+        limit: Optional[int] = None,
+        params: Optional[dict] = None,
+    ) -> dict[str, list]:
+        """Each of ``symbols``'s ``get_my_trades`` answer, split from one
+        ``BrokerBase.list_fills`` walk naming no market that answers fewer than ``limit``
+        records.
+
+        A symbol left out takes its own call, and a walk that raises serves none.
+        """
+        asked = list(dict.fromkeys(str(one) for one in symbols))
+        if (
+            not self.shares_fill_calls()
+            or not since
+            or type(limit) is not int
+            or len(asked) < 2
+        ):
+            return {}
+        held = params if isinstance(params, dict) else {}
+        try:
+            fills = list(
+                await self._broker.list_fills(
+                    symbol="",
+                    since_ms=finite_number(since) * 1000.0,
+                    until_ms=held.get("until"),
+                    limit=limit,
+                )
+                or []
+            )
+        except Exception as exc:
+            logger.warning(
+                "%s: one fills walk for %d markets failed, so each reads its own: "
+                "%s: %s",
+                self.display_name,
+                len(asked),
+                type(exc).__name__,
+                exc,
+            )
+            return {}
+        if len(fills) >= limit:
+            return {}
+        parts: dict[str, list] = {one: [] for one in asked}
+        for one in fills:
+            part = (
+                parts.get(str(one.get("symbol") or ""))
+                if isinstance(one, dict)
+                else None
+            )
+            if part is not None:
+                part.append(one)
+        return {
+            name: [broker_trade(one, symbol=name) for one in part]
+            for name, part in parts.items()
+        }
+
     async def get_markets(self) -> list[AssetInfo]:
         """Every market the broker's held asset list publishes, as
         ``AssetInfo``, read through ``BrokerBase.asset_infos``.
@@ -683,11 +760,11 @@ __all__ = [
     "FILL_MOMENT_FIELD",
     "NO_FILL_HISTORY",
     "NO_LIMIT_PRICE",
-    "NO_ORDERBOOK",
     "NO_ORDER_SIDE",
     "NO_ORDER_SIZE",
     "NO_ORDER_TYPE",
     "ORDER_STATUSES",
+    "QUOTE_LEVEL_QUANTITY",
     "SESSION_REFUSED",
     "BrokerExchange",
     "bar_epoch_ms",
@@ -699,4 +776,5 @@ __all__ = [
     "exchange_order_type",
     "finite_number",
     "order_size",
+    "quote_levels",
 ]

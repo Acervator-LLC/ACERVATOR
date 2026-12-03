@@ -5,11 +5,12 @@ rights reserved.
 
 The core cycle:
   1. delta = (holdings × price) - target
-  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess,
-     deposit USD into the fold queue)
-  3. fold_queue > 0 and price < fold_ref → FOLD (buy back lower,
-     accumulate extra asset)
-  4. after a fold: target += profit (compound growth)
+  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess;
+     Fold Tranches spawn at the sale's price)
+  3. delta < 0 past the trade trigger, released by the fold chain →
+     FOLD (buy the Target Delta, accumulating extra asset)
+  4. after a fold: target += the Surplus of the Fold Tranches it paid
+     (compound growth)
 
 """
 
@@ -2475,6 +2476,7 @@ class ScrummingBot(
             logger.debug(
                 "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
             )
+        await self._exit_spread_note(ref_price, "SELF-DESTRUCT")
 
         try:
             order = await self.guarded_place_order(
@@ -3068,7 +3070,7 @@ class ScrummingBot(
                     "MANUAL FIRE (aggressive): operator requested "
                     "immediate rebalance-to-target. Next tick sends one "
                     "MARKET order: a sale of the units above the Target "
-                    "past this bot's open sale orders, or a buy of the "
+                    "past the sales this bot already sent, or a buy of the "
                     "Target Delta. Bypasses TA/BB/fold gates."
                 ),
             )
@@ -3367,7 +3369,7 @@ class ScrummingBot(
 
         below_interval = delta_below_interval(delta, self._trade_trigger_usd(_distance))
 
-        if below_interval and self._fold_queue_usd == 0 and self._dist_accumulator == 0:
+        if below_interval and self._dist_accumulator == 0:
             if self._refusal_is_new("state_read", ticker.last):
                 ta_dir = summary.consensus_direction.name if summary else "N/A"
                 ta_conf = f"{summary.consensus_confidence:.0%}" if summary else "—"
@@ -3901,8 +3903,6 @@ class ScrummingBot(
             mem253_at_ceiling=False,
             mem253_smart_ceiling_usd=0.0,
             mem253_current_pos=0.0,
-            has_fold_tranches=bool(self._fold_tranches),
-            n_fold_tranches=len(self._fold_tranches or []),
             htf_bias_name=(
                 str(_htf_bias_dir.name) if _htf_bias_dir is not None else None
             ),
@@ -4167,8 +4167,6 @@ class ScrummingBot(
             mem253_current_pos=float(
                 _mem253_current_pos if _mem253_current_pos else 0.0
             ),
-            has_fold_tranches=bool(self._fold_tranches),
-            n_fold_tranches=len(self._fold_tranches or []),
             htf_bias_name=(
                 str(_htf_bias_dir.name) if _htf_bias_dir is not None else None
             ),
@@ -4214,8 +4212,6 @@ class ScrummingBot(
             self._last_gate_state["fold_blockers"] = list(_fold_blockers)
             self._last_gate_state["fold_fixture"] = {
                 OVERRIDES_APPLIED_KEY: list(_fold_replaced),
-                "has_fold_tranches": bool(self._fold_tranches),
-                "n_fold_tranches": len(self._fold_tranches or []),
                 "landing_strip": bool(bb_result.landing_strip if bb_result else False),
                 "landing_strip_side": str(
                     bb_result.landing_strip_side if bb_result else ""
@@ -4273,6 +4269,7 @@ class ScrummingBot(
         _scrum_sent = bool(self._last_gate_state.get("scrum_armed"))
         if not _scrum_sent and not _fold_chain_result.should_fire:
             self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
+        _fold_wanted = delta < 0.0 and not below_interval
         if _fold_chain_result.should_fire:
             if await self._first_buy_clears(
                 ticker, symbol, current_value, _cartridge_pct
@@ -4281,7 +4278,7 @@ class ScrummingBot(
             ):
                 return
 
-        elif self._fold_tranches and not _fold_rule_one and not is_bearish:
+        elif _fold_wanted and not _fold_rule_one and not is_bearish:
             if self._refusal_is_new("fold_ta_hold", ticker.last):
                 _dir_ok = eff_direction in (
                     SignalDirection.BEARISH,
@@ -4304,12 +4301,11 @@ class ScrummingBot(
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
-                    message=f"HOLD FOLD: {len(self._fold_tranches)} tranche(s) "
-                    f"(${self._fold_queue_usd:.4f}) queued — {_why}",
+                    message=f"HOLD FOLD: Target Delta ${delta:+.4f} — {_why}",
                 )
 
         elif (
-            self._fold_tranches
+            _fold_wanted
             and not _fold_rule_one
             and is_bearish
             and not fold_ok_midline
@@ -4319,14 +4315,14 @@ class ScrummingBot(
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
-                    message=f"HOLD FOLD: BEARISH and {len(self._fold_tranches)} "
-                    f"tranche(s) queued, but the "
+                    message=f"HOLD FOLD: BEARISH with Target Delta ${delta:+.4f}, "
+                    f"but the "
                     f"{self._phantom_lock_timeframe or 'higher-timeframe'} "
                     f"phantom lock holds the fold outside the BB Tolerance zone.",
                 )
 
         elif (
-            self._fold_tranches
+            _fold_wanted
             and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
@@ -4352,7 +4348,7 @@ class ScrummingBot(
                 )
 
         elif (
-            self._fold_tranches
+            _fold_wanted
             and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
@@ -5091,12 +5087,12 @@ class ScrummingBot(
         return len(_opened_rungs) + _combined_n
 
     def _resting_sales(self) -> list:
-        """A ``RestingSale`` for each pending Stack Tranche order of ``order_records`` and each held sale ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
-        from .scrumming.sizing import (
-            CANCEL_SENT_KEY,
-            TARGET_HELD_SALE_BOOKERS,
-            RestingSale,
-        )
+        """``_open_stack_sales`` followed by ``_held_sales``."""
+        return self._open_stack_sales() + self._held_sales()
+
+    def _open_stack_sales(self) -> list:
+        """A ``RestingSale`` for each pending Stack Tranche order of ``order_records`` with units left and no cancel sent."""
+        from .scrumming.sizing import CANCEL_SENT_KEY, RestingSale
         from .stack_math import order_records, rung_is_pending, rung_open_units
 
         sales = []
@@ -5112,6 +5108,17 @@ class ScrummingBot(
             if units > 0.0 and not one.get(CANCEL_SENT_KEY):
                 price = as_finite_float(one.get("price")) or 0.0
                 sales.append(RestingSale(price, units, one))
+        return sales
+
+    def _held_sales(self) -> list:
+        """A ``RestingSale`` for each sale this bot sent that ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
+        from .scrumming.sizing import (
+            CANCEL_SENT_KEY,
+            TARGET_HELD_SALE_BOOKERS,
+            RestingSale,
+        )
+
+        sales = []
         for held in self._resting_orders:
             if str(held.get("side", "")).lower() != "sell":
                 continue
@@ -5224,6 +5231,25 @@ class ScrummingBot(
             float(self._quote_to_usd or 1.0),
         )
 
+    def _sent_sale_units_under(self, price: float) -> float:
+        """The units the ``_held_sales`` holding a venue order at or under ``price`` can still sell."""
+        return math.fsum(
+            sale.units
+            for sale in self._held_sales()
+            if sale.price <= price and sale.record.get("order_id")
+        )
+
+    def _trade_room_units(self, price: float) -> float:
+        """``units_above_target`` at ``price`` after ``_sent_sale_units_under`` it: the units a scrum, a distribution sale or a Manual Fire sale there takes."""
+        from .scrumming.sizing import units_above_target
+
+        return units_above_target(
+            self._current_holdings - self._sent_sale_units_under(price),
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
+
     def _sale_target_refusal(self, amount: Any, price: Optional[float]) -> str:
         """The SALE REFUSED line for ``amount`` at ``price`` past ``_sale_room_units``, else empty."""
         from .scrumming.sizing import SALE_ROOM_TOLERANCE_UNITS
@@ -5274,11 +5300,13 @@ class ScrummingBot(
         ]
 
     async def _clear_room_for_sale(self, price: float, units: float) -> bool:
-        """Cancel each resting sale ``sales_past_target`` names once ``units`` sell at ``price``; False where the venue refused one."""
-        from .scrumming.sizing import RestingSale, sales_past_target
+        """Cancel each ``_held_sales`` and ``_open_stack_sales`` order ``past_target_after_sale`` names for ``units`` sold at ``price``; False where the venue refused one."""
+        from .scrumming.sizing import RestingSale, past_target_after_sale
 
-        past = sales_past_target(
-            self._resting_sales() + [RestingSale(price, units)],
+        past = past_target_after_sale(
+            RestingSale(price, units),
+            self._held_sales(),
+            self._open_stack_sales(),
             self._current_holdings,
             self._target_balance,
             float(self._quote_to_usd or 1.0),

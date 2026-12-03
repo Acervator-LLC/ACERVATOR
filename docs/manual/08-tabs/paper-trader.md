@@ -817,6 +817,14 @@ room = self._bot_selector.text_area().width()
 size = ivp.header_text_px(widest_at, room)
 ```
 
+**The words "The Bot: label draws at the header's one size, in the colour of the rest of the header" above are overtaken.** They are not edited and not removed.
+
+Now: the Bot: label draws at 10 pixels, the Timing row's size. The privacy dot sits left of the Market Sector square, and the Bot: label and the selector fill the square's width, as on [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). The selector shows its words on one line at 10 pixels, or at 9 pixels where they need 9 to fit (`src/gui/widgets/header_parts.py, in WrappedComboBox._refit`).
+
+```python
+            self.set_text_px(self._fit(width_at, self.text_area().width()))
+```
+
 Three positions differ from Live by ruling, the ruling unit 7 of issue #117
 made for the Simulator. The corner Live gives `＋ Add Crypto Exchange` holds
 Import Live Fleet and Start Paper Run, each at Live's corner-button width. The
@@ -1671,6 +1679,10 @@ the target's growth from the surplus is unit Q4's.
 
 Now: the fold reads each tranche against the bot's distance settings, as Live's fold does, and the factor helper named above is gone (`src/paper/paper_run.py, in apply_fold`).
 
+**Three function names in the paragraph above that list the fold's figures, and the sentence on a fold planned under the cycle growth cap, are overtaken.** They are not edited and not removed. Nothing defines the plan, spend or surplus functions they name now.
+
+Now: a Paper fold buys the Target Delta times the Position Ceiling taper, as Live's calibrating fold buys, and pays each Fold Tranche its price reaches (`src/paper/paper_run.py, in apply_fold`). The Surplus of those tranches grows the target under the cycle cap.
+
 `src/paper/paper_run.py` — the scrum's size and proceeds
 
 ```python
@@ -1749,6 +1761,10 @@ fold is refused for cash; the spend is not capped by the wallet, the
 Spendable reads negative rather than refuse. Paper Realized Profits is the
 sum of `fold_surplus_usd` over the run's folds, added through `record_close`
 at each fold.
+
+**The name `fold_surplus_usd` in the paragraph above is overtaken.** It is not edited and not removed.
+
+Now: Paper Realized Profits sums each fold's Surplus over the Fold Tranches it paid (`src/paper/fake_balance.py, in PaperLedger`).
 
 `src/paper/fake_balance.py` — the two figures over the open balances
 
@@ -1913,6 +1929,8 @@ stand-in calls over the run                     79: 1 products, 58 ticker,  79, 
 sockets opened outside loopback                 0                           0
 ```
 
+**The name `fold_surplus_usd` in the record above is overtaken.** It is not edited and not removed. The record names the function that run read; nothing defines it now.
+
 The stand-in's tape holds fewer than one hundred bars, so the adapter's
 candle cache never held enough rows and every worked tick read a fresh
 window; on the real venue a 5m window holds one hundred bars and is served
@@ -2067,6 +2085,18 @@ opened on the upper side when it reaches 0.25.
     grow_target(bot, balance, units, slices, float(price), int(candle_ts_ms), fee_pct)
 ```
 
+**The block above, and the words "reads `fold_surplus_usd` over the consumed slices" before it, are overtaken.** They are not edited and not removed.
+
+Now: the fold takes the Surplus of the Fold Tranches it paid, and `grow_target` holds it to what the cycle cap leaves (`src/paper/paper_run.py, in apply_fold`).
+
+```python
+    realized = (
+        tranche_surplus_usd(eligible_usd, units, float(price), fee_pct) if plan else 0.0
+    )
+    if plan:
+        grow_target(bot, balance, realized, int(candle_ts_ms))
+```
+
 `FakeBalance` in `src/paper/fake_balance.py` gains the two fields
 `grow_target` writes, `growth_applied_usd` and `target_path`. Every
 `PaperTrade` now carries `target_usd_after`, the balance's target once the
@@ -2088,6 +2118,21 @@ fill = float(fill_price)
 return gain_after_fees_usd(
     priced_usd(float(units_bought), fill), asset_at_scrum, fill, buy_fee_pct
 )
+```
+
+**The `fold_surplus_usd` block above is overtaken.** It is not edited and not removed. Nothing defines that function now.
+
+Now: Live, Paper and the Simulator take a fold's Surplus as the paid Fold Tranches' dollars, less what the fold's units cost at the fill with the buy fee (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
+
+```python
+def tranche_surplus_usd(
+    reached_usd: float,
+    units_bought: float,
+    fill_price: float,
+    buy_fee_pct: Optional[float],
+) -> float:
+    """The Surplus a buy of ``units_bought`` at ``fill_price`` leaves of ``reached_usd``, through ``gain_after_fees_usd`` at ``buy_fee_pct``."""
+    return gain_after_fees_usd(reached_usd, units_bought, fill_price, buy_fee_pct)
 ```
 
 ### The run writes the record, and the row follows
@@ -3477,6 +3522,10 @@ that replaced it.
 | written above | what it reads now |
 | --- | --- |
 | "`plan_fold_consumption`, `fold_rate_taper`, `fold_spend_usd`, `fold_units`" | The same four, with the schedule now named `fold_size_taper`. It multiplies the dollars a fold spends, which is what the Paper fold always used it for |
+
+**The names `plan_fold_consumption` and `fold_spend_usd` in the table above are overtaken.** They are not edited and not removed.
+
+Now: a Paper fold spends the Target Delta times the taper below, and nothing defines those two functions (`src/paper/paper_run.py, in apply_fold`).
 
 `src/paper/paper_run.py, in fold_taper` — the Paper reading
 

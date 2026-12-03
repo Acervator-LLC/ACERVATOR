@@ -125,6 +125,77 @@ EVERY_MARKET_OPEN_ORDERS: dict[str, OpenOrdersPage] = {
 }
 
 
+@dataclass(frozen=True)
+class FillsPage:
+    """The ``rows`` one ``fetch_my_trades`` request naming no market answers while its
+    venue holds more, sent as its limit where ``asks_rows``; ``splits`` where ccxt
+    sends its ``until``, so a span cut short is read again in halves."""
+
+    rows: int
+    paginate: bool = False
+    asks_rows: bool = False
+    splits: bool = False
+
+    @property
+    def limit(self) -> Optional[int]:
+        """The limit the call naming no market sends."""
+        return self.rows if self.asks_rows else None
+
+    def held(self, sent: dict) -> int:
+        """Rows an answer to ``sent`` holds at which its venue may hold more, over
+        ``CCXT_PAGINATION_CALLS`` requests where ``paginate`` and ``sent`` page."""
+        pages = CCXT_PAGINATION_CALLS if self.paginate and sent.get("paginate") else 1
+        return self.rows * pages
+
+
+#: Venues whose documentation says one ``fetch_my_trades`` naming no market answers
+#: every market's fills.
+EVERY_MARKET_FILLS: dict[str, FillsPage] = {
+    "coinbase": FillsPage(rows=100, paginate=True, splits=True),
+    "kraken": FillsPage(rows=50, splits=True),
+    "bitfinex": FillsPage(rows=1000, asks_rows=True),
+}
+
+
+@dataclass(frozen=True)
+class FillsWindow:
+    """One venue's fills request: the widest span in hours, ``widest_h``, naming both its
+    ends, None for any span; the most fills it returns, ``rows``, None where unstated;
+    ``reach_h`` hours back it serves fills, None where unstated; ``end_param`` names
+    the end."""
+
+    widest_h: Optional[float]
+    rows: Optional[int]
+    reach_h: Optional[float] = None
+    end_param: str = "until"
+
+    @property
+    def widest_ms(self) -> Optional[int]:
+        """``widest_h`` in milliseconds."""
+        return None if self.widest_h is None else int(self.widest_h * 3600 * 1000)
+
+
+#: Venues whose ccxt fills read misses fills of a span: a request naming its end alone
+#: answers a fixed span, or one request answers a capped page with no pager behind it.
+WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "bitfinex": FillsWindow(widest_h=None, rows=1000, end_param="end"),
+    "bybit": FillsWindow(widest_h=7 * 24, rows=100),
+    "cryptocom": FillsWindow(widest_h=24, rows=100),
+    "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
+    "huobi": FillsWindow(widest_h=48, rows=500, reach_h=120 * 24),
+    "kraken": FillsWindow(widest_h=None, rows=50),
+    "kucoin": FillsWindow(widest_h=7 * 24, rows=None),
+    "mexc": FillsWindow(widest_h=None, rows=100, reach_h=30 * 24),
+    "okx": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
+}
+
+#: Seconds a fill history's first span starts inside its venue's reach: a span walk of
+#: 60 requests at 60 s each still asks its oldest span before it leaves that reach.
+FILLS_REACH_MARGIN_S: float = 3600.0
+
+
 # Counted calls past this depth are refused; SyncCall.counted is False for an order's.
 SYNC_QUEUE_CAP: int = 8
 
@@ -233,6 +304,10 @@ SPOT_POSITIONS_CACHE_SEC: float = 60.0
 
 class CCXTQueueFullError(RuntimeError):
     """Raised by ``_call_sync`` when the connector's queue is at capacity."""
+
+
+class CCXTFillsCutError(RuntimeError):
+    """Raised by ``_window_span_rows`` when an answer of ``FillsWindow.rows`` fills leaves no smaller span to read."""
 
 
 class ConnectorClosed(RuntimeError):
@@ -3851,7 +3926,6 @@ class CCXTConnector(ExchangeInterface):
         key = (symbol, tuple(sorted(sent)))
         return list(await self._open_orders_call.ask(key, start) or [])
 
-    @_with_retry()
     async def get_my_trades(
         self,
         symbol: str,
@@ -3859,17 +3933,255 @@ class CCXTConnector(ExchangeInterface):
         limit: Optional[int] = None,
         params: Optional[dict] = None,
     ) -> list:
-        """Fetch executed trades; ``params`` forwards per-exchange overrides to ccxt."""
-        from .base import Trade, OrderSide
+        """Fetch executed trades; ``params`` forwards per-exchange overrides to ccxt.
 
+        A paged read from ``since`` on a ``WINDOWED_FILLS`` venue is ``_windowed_rows``
+        to the ``until`` of ``params``, else now, cut to its oldest ``limit`` fills as
+        ccxt cuts a paged read; it sends no other ``params``.
+        """
+        window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
+        _params = params if params is not None else {}
+        if window is None or not _params.get("paginate") or not since:
+            return await self._my_trades(symbol, since, limit, _params)
+        self._ensure_connected()
+        since_ms = int(since * 1000)
+        until = _params.get("until")
+        end_ms = int(until) if until is not None else int(time.time() * 1000)
+        rows = await self._windowed_rows(window, symbol, since_ms, end_ms)
+        return self._trades_of(self._oldest_rows(rows, since_ms, limit), symbol)
+
+    @_with_retry()
+    async def _my_trades(
+        self, symbol: str, since: Optional[float], limit: Optional[int], params: dict
+    ) -> list:
+        """One ccxt ``fetch_my_trades`` call for ``symbol`` from ``since``, as ``Trade`` rows."""
         self._ensure_connected()
         await self._rate_limit()
         # ccxt's `since` is millisecond unix; convert from seconds
         _since_ms = int(since * 1000) if since else None
-        _params = params if params is not None else {}
         raw_list = await self._call_sync(
-            self._ex.fetch_my_trades, symbol, _since_ms, limit, _params
+            self._ex.fetch_my_trades, symbol, _since_ms, limit, params
         )
+        return self._trades_of(raw_list, symbol)
+
+    def fills_span_start(self, since_s: float, now_s: float) -> Optional[float]:
+        """``since_s``, or ``FILLS_REACH_MARGIN_S`` past the earliest moment a
+        ``WINDOWED_FILLS`` venue serves at ``now_s`` where later; None on any other
+        venue."""
+        window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
+        if window is None:
+            return None
+        if window.reach_h is None:
+            return since_s
+        return max(since_s, now_s - window.reach_h * 3600 + FILLS_REACH_MARGIN_S)
+
+    async def _windowed_rows(
+        self, window: FillsWindow, symbol: str, since_ms: int, end_ms: int
+    ) -> list:
+        """``symbol``'s fill rows from ``since_ms`` to ``end_ms``, newest span first, in
+        ``_window_span_rows`` spans no wider than ``FillsWindow.widest_ms``."""
+        width_ms = window.widest_ms
+        rows: list = []
+        high = end_ms
+        while high > since_ms:
+            low = since_ms if width_ms is None else max(since_ms, high - width_ms)
+            rows.extend(await self._window_span_rows(window, symbol, low, high))
+            high = low
+        return rows
+
+    async def _window_span_rows(
+        self, window: FillsWindow, symbol: str, low: int, high: int
+    ) -> list:
+        """``symbol``'s fill rows from ``low`` to ``high`` by ``_fills_span``; an answer
+        holding ``window.rows`` leaves the spans before its oldest fill and after its
+        newest to read."""
+        rows: list = []
+        spans = [(low, high)]
+        while spans:
+            start, end = spans.pop()
+            page = await self._fills_span(symbol, start, end, window)
+            rows.extend(page)
+            if window.rows is None or len(page) < window.rows:
+                continue
+            times = [row.get("timestamp") or 0 for row in page]
+            oldest, newest = min(times), max(times)
+            left = [(start, oldest)] if start < oldest < end else []
+            left += [(newest, end)] if start < newest < end else []
+            if not left:
+                raise CCXTFillsCutError(
+                    f"{self._exchange_id}: {len(page)} fills of {symbol} from {start} "
+                    f"to {end} ms answer a full request with no smaller span left"
+                )
+            spans.extend(left)
+        return rows
+
+    @_with_retry()
+    async def _fills_span(
+        self, symbol: str, low: int, high: int, window: FillsWindow
+    ) -> list:
+        """One ccxt ``fetch_my_trades`` request for ``window.rows`` of ``symbol``'s fill rows
+        from ``low`` to ``high`` ms, the end sent as ``window.end_param``."""
+        self._ensure_connected()
+        await self._rate_limit()
+        return list(
+            await self._call_sync(
+                self._ex.fetch_my_trades,
+                symbol,
+                low,
+                window.rows,
+                {window.end_param: high},
+            )
+            or []
+        )
+
+    @classmethod
+    def _oldest_rows(cls, rows: list, since_ms: int, limit: Optional[int]) -> list:
+        """``rows`` once each by ``_row_key``, oldest first from ``since_ms``, the first
+        ``limit`` of them."""
+        kept: dict = {}
+        for row in rows:
+            if (row.get("timestamp") or 0) >= since_ms:
+                kept.setdefault(cls._row_key(row), row)
+        ordered = sorted(kept.values(), key=lambda row: row.get("timestamp") or 0)
+        return ordered if limit is None else ordered[: int(limit)]
+
+    def shares_fill_calls(self) -> bool:
+        """True where ``_every_market_fills`` names a page for this venue."""
+        return self._every_market_fills() is not None
+
+    def _every_market_fills(self) -> Optional[FillsPage]:
+        """The ``EVERY_MARKET_FILLS`` page of this venue, None where its ``has`` map
+        lacks ``fetchMyTrades`` or no page is named."""
+        page = EVERY_MARKET_FILLS.get(venue_record_key(self._exchange_id))
+        has = getattr(self._ex, "has", None) or {}
+        return page if page is not None and has.get("fetchMyTrades") else None
+
+    async def get_fills(
+        self,
+        symbols: list[str],
+        since: float,
+        limit: Optional[int] = None,
+        params: Optional[dict] = None,
+    ) -> dict[str, list]:
+        """Each loaded one of ``symbols``'s ``get_my_trades`` answer, split from the
+        ``fetch_my_trades`` calls naming no market ``_every_market_rows`` makes, where
+        ``FillsPage.held`` and ``limit`` show its part whole.
+
+        A symbol left out takes its own call, and a call that raises serves none.
+        """
+        page = self._every_market_fills()
+        markets = getattr(self._ex, "markets", None) or {}
+        asked = [one for one in dict.fromkeys(symbols) if one in markets]
+        if page is None or not since or len(asked) < 2:
+            return {}
+        sent = dict(params or {})
+        try:
+            self._ensure_connected()
+            raw_list, _spent = await self._every_market_rows(
+                page, int(since * 1000), sent, len(asked) - 1
+            )
+        except Exception as exc:
+            logger.warning(
+                "%s: one fills call for %d markets failed, so each reads its own: "
+                "%s: %s",
+                self._exchange_id,
+                len(asked),
+                type(exc).__name__,
+                exc,
+            )
+            return {}
+        if raw_list is None:
+            return {}
+        held = page.held(sent)
+        parts: dict[str, list] = {one: [] for one in asked}
+        for row in raw_list:
+            part = parts.get(row.get("symbol")) if isinstance(row, dict) else None
+            if part is not None:
+                part.append(row)
+        whole = held if limit is None else min(int(limit), held)
+        return {
+            one: self._trades_of(part, one)
+            for one, part in parts.items()
+            if len(part) < whole
+        }
+
+    async def _every_market_rows(
+        self, page: FillsPage, since_ms: int, sent: dict, budget: int
+    ) -> tuple[Optional[list], int]:
+        """Every market's fill rows of ``sent`` from ``since_ms``, and the calls spent.
+
+        A span whose answer reaches ``FillsPage.held`` is read again as two halves
+        where ``FillsPage.splits`` and ``sent`` carries ``until``, the newer reaching
+        ``FILL_PAGE_OVERLAP_S`` back; None where settling it needs ``budget`` calls.
+        """
+        from .fill_history import FILL_PAGE_OVERLAP_S
+
+        if budget < 1:
+            return None, 0
+        await self._rate_limit()
+        rows = list(
+            await self._call_sync(
+                self._ex.fetch_my_trades, None, since_ms, page.limit, dict(sent)
+            )
+            or []
+        )
+        if len(rows) < page.held(sent):
+            return rows, 1
+        until = sent.get("until")
+        reach_ms = int(FILL_PAGE_OVERLAP_S * 1000)
+        ascending = self._rows_ascending(rows)
+        if (
+            not page.splits
+            or until is None
+            or ascending is None
+            or budget < 3
+            or int(until) - since_ms <= 2 * reach_ms
+        ):
+            return None, 1
+        middle = (since_ms + int(until)) // 2
+        newer, spent = await self._every_market_rows(
+            page, middle - reach_ms, sent, budget - 1
+        )
+        if newer is None:
+            return None, 1 + spent
+        older, more = await self._every_market_rows(
+            page, since_ms, {**sent, "until": middle}, budget - 1 - spent
+        )
+        if older is None:
+            return None, 1 + spent + more
+        seen = {self._row_key(row) for row in newer}
+        kept = [row for row in older if self._row_key(row) not in seen]
+        merged = kept + newer if ascending else newer + kept
+        return merged, 1 + spent + more
+
+    @staticmethod
+    def _rows_ascending(rows: list) -> Optional[bool]:
+        """True where ``rows`` run oldest first, False newest first, None where their
+        first and last ``timestamp`` agree."""
+        first = rows[0].get("timestamp") or 0
+        last = rows[-1].get("timestamp") or 0
+        if first == last:
+            return None
+        return last > first
+
+    @staticmethod
+    def _row_key(row: dict) -> Any:
+        """A ccxt fill row's ``id``, or its time, market, side, amount and price where
+        the venue gave no id."""
+        return row.get("id") or (
+            row.get("timestamp"),
+            row.get("symbol"),
+            row.get("side"),
+            row.get("amount"),
+            row.get("price"),
+        )
+
+    @staticmethod
+    def _trades_of(raw_list: Any, symbol: Optional[str]) -> list:
+        """Each ccxt fill row of ``raw_list`` as a ``Trade``, naming ``symbol`` where the
+        row names none; a malformed row is logged and left out."""
+        from .base import Trade, OrderSide
+
         result: list = []
         for r in raw_list or []:
             try:
@@ -3894,7 +4206,7 @@ class CCXTConnector(ExchangeInterface):
                 )
             except (TypeError, ValueError, KeyError) as _exc:
                 logger.warning(
-                    "get_my_trades: skipping malformed trade %s: %s",
+                    "_trades_of: skipping malformed trade %s: %s",
                     r.get("id", "?"),
                     _exc,
                 )

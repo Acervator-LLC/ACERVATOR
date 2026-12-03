@@ -188,6 +188,10 @@ read sites carrying their own fallback            0
 The gate set the bot writes is named in one place: ten scrum labels and nine
 fold labels, nineteen lights per bot.
 
+**The words "nine fold labels, nineteen lights per bot" above are overtaken.** They are not edited and not removed.
+
+Now: ten scrum labels and eight fold labels, eighteen lights per bot. The fold bank has no light for a tranche gate (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`).
+
 `src/trading/gate_vocabulary.py` — `_GATE_ORDER_SCRUM`
 
 ```python
@@ -1863,6 +1867,10 @@ tranche and is spent inside it. The units it buys stay with the parent, under
 the growth cap. The exit routes nothing down a wire
 (`src/trading/scrumming/sizing.py, in plan_fold_consumption`).
 
+**The citation of `plan_fold_consumption` in the paragraph above is overtaken.** It is not edited and not removed. Nothing defines that function now.
+
+Now: a fold pays the Fold Tranches `TickPhaseMixin._reached_fold_plan` names, and a rebalance press pays a marked one like any other, so the units it buys stay with the parent (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+
 Now: the exit sends each wire its percentage of the sale, as a detonation does, because none of it can be folded back (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._route_unfoldable_proceeds`).
 
 A bullish regime sends every row at or over its floor through the detonation
@@ -1954,9 +1962,29 @@ vocabulary gains one fold label, taking the row from nineteen lights to twenty.
 A threshold of one reproduces present behaviour exactly. Issue #433 carries the
 build.
 
+**The sentence "The fold chain already carries a gate that refuses when no tranche is queued, and the context it reads already counts them", the words "taking the row from nineteen lights to twenty" and the sentence "A threshold of one reproduces present behaviour exactly" above are overtaken.** They are not edited and not removed.
+
+Now: the fold chain carries no gate that reads a tranche, its context counts none, and its row holds eighteen lights. A threshold of one would refuse a fold with no Fold Tranche queued, which the chain sends today (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+
 ## 11 - Fold, Stack, Extractor, and Shadow Tranches / Provenance Queue
 
 The term tranche emerged in Acervator as the concept of placing soft boundaries around where an opposing trade 1) can initially happen in terms of price level, 2) denote the amount of the position expected to be transacted once the price thresholds are met or exceeded, 3) allows wire credits to be fed into Fold Tranches (Buys) and Extractor Tranche profits to be distributed across Stack Tranches (Scrums / Sells) for additional accumulation and profit optimization. For the sake of clarity, Fold Tranches spawn after a Scrum (Sell) occurs; Stack Tranches spawn after a Fold (Buy) occurs; and Extractor Tranches spawn when an Extractor Bot finds a favorable Alternate Currency entry on its chosen timeframe and these tranches remain until the acquired Alternate Currency stack is sold by either the Extractor Bot (Sibling) or its corresponding Scrumming Bot (Parent). All Tranches will persist under a bot’s Details > Tranches Tab.
+
+I said Tranches should never exceed the dollar amounts that are traded!!!!  One Scrum for $40 means a Fold spawns with $40 at the required price threshold as defined by MOTD+BBex and the Zone.  They do not reserve money.  They do not hold money.  They do not control money.  They do not dictate trades.  They say where a trade related to a previous trade should optimally occur so that wire credits, surplus. and extractor credits can be used to compound the Target Balance at those price levels.
+
+Now: every buy a Scrumming Bot sends spends the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled: a fold the gate chain fires, a tranche's Fire and the market rebalance alike. No Fold Tranche's dollars or wire credits, of this bot or another, count against it, and no queued Fold Tranche refuses or releases a fold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`).
+
+Tranches demark money that has changed market sides so that we can optimally profit from our fractional selling of the positions.
+
+Now: a sale queues Fold Tranches at its own price, carrying its own dollars and the units it sold. A fold buys the Target Delta and pays each queued Fold Tranche whose price it reaches (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`).
+
+There must not be any Tranche hold or any similar function or error message.  This is not their correct function or design.
+
+Now: no function holds a dollar for a Fold Tranche, and no log line or screen says one does. A buy the free cash cannot cover writes one line that names only the venue's free cash, the orders in flight and the unsettled sale cash (`src/trading/scrumming/sizing.py, in free_cash_shortfall`). Shadow Tranches still keep their units from every sale, as entry 9 builds them.
+
+If tranche behavior is correct then too much reserved or locked money could not occur in addition to them not even supposed to be having this authority nor any part of the platform extrapolating this function by referencing them.  They are only referenced for Surplus + Wire Credits compounding on the Fold side and Extractor Credits distribution on the Stack Side.  MOTD+BBex is already calculated when they spawn so the boosted spends are nearly all they are supposed to do insofar as trades are concerned.
+
+Now: a fold reads the Fold Tranches its price reaches for their Surplus, which grows the Target Balance (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`), and a wire credit raises a queued Fold Tranche's dollars. Other parts still read a tranche: the Tranches tabs, saving and loading, Shadow Tranches, despawn and clear, the logs, the Fire press and the Extractor's one position per pair.
 
 Now: Shadow Tranches are listed on the bot's Stack Tranches tab, each with SHADOW in its Mode column (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_shadow_rows`).
 
@@ -1979,6 +2007,8 @@ Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persist
         proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
     )
 ```
+
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. The sale takes the units above the Target past only the sales the bot already sent, and each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled before the sale goes out (`src/trading/scrumming/sizing.py, in past_target_after_sale`).
 
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
@@ -2123,6 +2153,10 @@ before the queue is discarded. Both figures are totalled by
 total is reported only when every queued row is readable; otherwise the figure
 draws an em dash rather than a partial sum offered as the whole queue. A missing
 key counts as nothing, which is how the table's own cells read it.
+
+**The words "the queued cash" above are overtaken.** They are not edited and not removed. A Fold Tranche sets aside no cash.
+
+Now: the confirmation states the queued USD, the dollars the queued Fold Tranches carry, and the queued units (`src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_clear_fold_tranches`).
 
 The same confirmation warns him when the bot also holds parked Smart Wire
 credit, because clearing the queue opens the absorb window. That figure reads
@@ -2831,6 +2865,11 @@ downward line at its ceiling, a MACD histogram rising below zero, a Stochastic
 RSI %K under 15 and a falling ADX with -DI on top each count as a vote for the
 turn, not as a bearish vote (`src/trading/vote_boost.py, in radar_signals`).
 
+Now: the first bar of a new MACD histogram colour counts as well. A rising bar is
+a vote for the turn and a falling bar a vote for price going deeper, at the
+larger of the MACD's own reading that way and how near price stands to the band
+on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
+
 ## 13 - Initial-Purchase-Price Floor on Folds
 
 This rule asserts that a subsequent Fold occurring after a Scrum MUST be less than sell. This, of course, is asserted by Bollinger Band Travel, Minimum Opposing Trade Distance, Target Balance Not Zero, etc.
@@ -2893,6 +2932,10 @@ if units is None or units <= 0.0:
     return 0.0
 return units
 ```
+
+**The name `fold_surplus_usd` in the paragraph before the Current reading above is overtaken.** It is not edited and not removed. Nothing defines that function now.
+
+Now: a fold's Surplus is the dollars of the Fold Tranches it paid, less what the units it bought cost at the fill with the buy fee (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
 **Design intention.** The same distance is held in three places so the rule
 cannot be true for the bot and false for a row. The bot-wide hysteresis gate
@@ -2967,6 +3010,18 @@ Fire confirmation.
 FIRE_CONFIRM_TEXT_FORMAT = (
     "Fire tranche #{number}?\n\n"
     "  USD parked:    ${usd:.4f}\n"
+    "  Sell ref:      ${ref:.8f}\n"
+    "  Original cost: ${cost:.8f}\n\n"
+```
+
+**The line "USD parked" in the block above is overtaken.** It is not edited and not removed.
+
+Now: the confirmation shows Buy, the dollars the press buys, which are the tranche's own sale dollars (`src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_CONFIRM_TEXT_FORMAT`).
+
+```python
+FIRE_CONFIRM_TEXT_FORMAT = (
+    "Fire tranche #{number}?\n\n"
+    "  Buy:           ${usd:.4f}\n"
     "  Sell ref:      ${ref:.8f}\n"
     "  Original cost: ${cost:.8f}\n\n"
 ```
