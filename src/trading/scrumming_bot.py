@@ -2337,8 +2337,14 @@ class ScrummingBot(
                 "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
             )
 
+        from ..exchange.api_logger import asked_because
+
         try:
-            bal = await self._get_balance(self.config.target_asset)
+            with asked_because(
+                f"the units Self-Destruct sells of bot {self.bot_id}",
+                "Self-Destruct was confirmed",
+            ):
+                bal = await self._get_balance(self.config.target_asset)
             units = float(getattr(bal, "total", 0) or bal.free or 0)
         except Exception as exc:
             try:
@@ -5310,8 +5316,11 @@ class ScrummingBot(
                     ),
                 )
                 continue
+            from ..exchange.api_logger import asked_because
+
             try:
-                await self.exchange.cancel_order(oid, self.config.symbol)
+                with asked_because(f"the cancel of {name} order {oid}", reason):
+                    await self.exchange.cancel_order(oid, self.config.symbol)
             except Exception as exc:
                 refused += 1
                 self._bus.emit(

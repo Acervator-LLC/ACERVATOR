@@ -694,11 +694,18 @@ class BotContainer:
         last = order
         order_id = str(getattr(order, "id", "") or "")
         if order_id:
+            from ..exchange.api_logger import asked_because
+
             try:
                 for _attempt in range(SETTLE_REREADS):
                     try:
                         await asyncio.sleep(SETTLE_REREAD_DELAY_S)
-                        fetched = await self.exchange.get_order(order_id, symbol)
+                        with asked_because(
+                            f"the filled count and average price of order {order_id}",
+                            f"{SETTLE_REREAD_DELAY_S:g}s passed since an answer that "
+                            "named no filled count and average price",
+                        ):
+                            fetched = await self.exchange.get_order(order_id, symbol)
                     except Exception as exc:
                         logger.debug(
                             "settled-fill re-read failed for %s: %s", order_id, exc
@@ -800,11 +807,17 @@ class BotContainer:
         Asks ``get_open_orders`` once per symbol and ``get_order`` for each record that
         list no longer names.
         """
+        from ..exchange.api_logger import asked_because
+
         answers: list[tuple[dict, object]] = []
         for symbol in sorted({str(r.get("symbol", "")) for r in records}):
             held = [r for r in records if r.get("symbol") == symbol]
             try:
-                listed = await self.exchange.get_open_orders(symbol)
+                with asked_because(
+                    f"the fills of {len(held)} order(s) of ours resting on {symbol}",
+                    "an order of ours held unfilled units at the venue's last answer",
+                ):
+                    listed = await self.exchange.get_open_orders(symbol)
             except Exception as exc:
                 logger.warning(
                     "Bot %s held orders on %s: get_open_orders raised %s: %s",
@@ -820,7 +833,13 @@ class BotContainer:
                 body = open_by_id.get(record["order_id"])
                 if body is None:
                     try:
-                        body = await self.exchange.get_order(record["order_id"], symbol)
+                        with asked_because(
+                            f"the fills of order {record['order_id']}",
+                            "the open-order answer no longer lists it",
+                        ):
+                            body = await self.exchange.get_order(
+                                record["order_id"], symbol
+                            )
                     except Exception as exc:
                         logger.warning(
                             "Bot %s held order %s: get_order raised %s: %s",
@@ -1221,9 +1240,12 @@ class BotContainer:
         wait = self.market_read().wait()
         if not wait:
             return stored_px
+        from ..exchange.api_logger import asked_because
+
         cause = "the venue answered no price"
         try:
-            ticker = await self.exchange.get_ticker(symbol)
+            with asked_because(f"the limit price of a sale of {symbol}", wait):
+                ticker = await self.exchange.get_ticker(symbol)
             fresh_px = finite_reading(ticker.last)
             if fresh_px > 0.0:
                 self.note_price(ticker)
@@ -1763,21 +1785,32 @@ class BotContainer:
         _price_read = float(price or self.stats.current_price or 0.0)
         _coid = _idem.derive_coid(_intent, _price_read, _amt)
 
+        from ..exchange.api_logger import asked_because
+
         try:
             if _read_only:
-                order = await self.exchange.get_order_by_client_id(
-                    _coid, symbol, _idem.issued_at(_coid)
-                )
+                with asked_because(
+                    f"the answer of the send under {_coid}",
+                    "the venue refused this decision's id as used, so the decision "
+                    "reads that order in place of a send",
+                ):
+                    order = await self.exchange.get_order_by_client_id(
+                        _coid, symbol, _idem.issued_at(_coid)
+                    )
             else:
-                order = await self.exchange.send_order(
-                    symbol,
-                    side,
-                    order_type,
-                    amount,
-                    price,
-                    client_order_id=_coid,
-                    hold_reason=partial(self.order_refusal, _watch),
-                )
+                with asked_because(
+                    f"the {_side_str} of {symbol} under {_coid}",
+                    f"the {purpose.split(':')[-1]} decision fired",
+                ):
+                    order = await self.exchange.send_order(
+                        symbol,
+                        side,
+                        order_type,
+                        amount,
+                        price,
+                        client_order_id=_coid,
+                        hold_reason=partial(self.order_refusal, _watch),
+                    )
         except OrderHeld as _held:
             _idem.withdraw_send(_intent, _price_read, _amt)
             self._report_held_order(_watch, _side_str, symbol, str(_held))

@@ -216,6 +216,22 @@ class ReconciliationEngineMixin:
         return _closer
 
     async def refresh_exchange_position_health(self, force: bool = False) -> bool:
+        """``_refresh_position_health`` with each read naming why the refresh is due."""
+        from ...exchange.api_logger import asked_because
+
+        because = (
+            "its connector attached, and its saved figures predate this connection"
+            if force
+            else f"{self.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC:g}s passed since the "
+            "last health refresh"
+        )
+        with asked_because(
+            f"the P/L, cost basis, cash and open-order counts of bot {self.bot_id}",
+            because,
+        ):
+            return await self._refresh_position_health(force)
+
+    async def _refresh_position_health(self, force: bool) -> bool:
         """Refresh the exchange-pulled fields on ``stats``.
 
         The fill-derived fields are written only when ``FillHistory.complete``
@@ -251,7 +267,19 @@ class ReconciliationEngineMixin:
 
             _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
             if _walks:
-                _trades = await self.fetch_fill_history()
+                from ...exchange.api_logger import asked_because
+
+                with asked_because(
+                    f"the realised P/L and fees of bot {self.bot_id} from its fills",
+                    (
+                        "its connector attached, and its saved figures predate this "
+                        "connection"
+                        if force
+                        else f"{self.FILL_WALK_REFRESH_SEC:g}s passed since the last "
+                        "fill walk"
+                    ),
+                ):
+                    _trades = await self.fetch_fill_history()
                 if _trades is None:
                     return False
                 self._fills_since_walk = ()
@@ -870,6 +898,16 @@ class ReconciliationEngineMixin:
         return _order_count
 
     async def bootstrap_exchange_state(self) -> None:
+        """``_pull_exchange_state`` with each read naming the connector's attach."""
+        from ...exchange.api_logger import asked_because
+
+        with asked_because(
+            f"the start-up holdings, price and open orders of bot {self.bot_id}",
+            "its connector attached, and its saved state predates this connection",
+        ):
+            await self._pull_exchange_state()
+
+    async def _pull_exchange_state(self) -> None:
         """One-shot live pull of exchange state after the connector attaches.
 
         Sets ``_current_holdings``, ``stats.current_price`` and
@@ -1231,8 +1269,13 @@ class ReconciliationEngineMixin:
         limit, and 0.0 with why where neither is inside it."""
         wait = self.market_read().wait()
         if wait:
+            from ...exchange.api_logger import asked_because
+
             try:
-                await self._get_ticker(self.config.symbol)
+                with asked_because(
+                    f"the price a lot of {self.config.symbol} is booked at", wait
+                ):
+                    await self._get_ticker(self.config.symbol)
             except Exception as exc:
                 return 0.0, (
                     f"{wait}, and a fresh one could not be read "
@@ -1290,8 +1333,14 @@ class ReconciliationEngineMixin:
     @read_turn
     async def refresh_priced_figures_after_fill(self, reason: str = "fill") -> bool:
         """Read ``_venue_claimable_units`` once after a sale's booking; True once it landed, else ``_venue_units_refusal`` names why."""
+        from ...exchange.api_logger import asked_because
+
         try:
-            _units, _why = await self._venue_claimable_units()
+            with asked_because(
+                f"the sellable units of bot {self.bot_id}",
+                f"a {reason} was booked, and the venue's units moved",
+            ):
+                _units, _why = await self._venue_claimable_units()
         except Exception as exc:
             _units, _why = None, (f"the venue read raised {type(exc).__name__}: {exc}")
         if _why is None and _units is not None:
@@ -1611,12 +1660,18 @@ class ReconciliationEngineMixin:
             order_filled_and_average,
             order_status_text,
         )
+        from ...exchange.api_logger import asked_because
         from .sizing import order_units_moved
 
         try:
-            order = await self.exchange.get_order_by_client_id(
-                send.coid, self.config.symbol, send.issued_at
-            )
+            with asked_because(
+                f"the answer of a send under {send.coid} whose answer was lost",
+                f"the holdings audit found {units:.8f} units moved on the {side} "
+                "side, and that send may hold them",
+            ):
+                order = await self.exchange.get_order_by_client_id(
+                    send.coid, self.config.symbol, send.issued_at
+                )
         except Exception as exc:
             return None, (
                 f"the venue's order under this id could not be read "
@@ -1764,6 +1819,21 @@ class ReconciliationEngineMixin:
 
     @read_turn
     async def _reconcile_holdings(self, reason: str = "periodic") -> bool:
+        """``_audit_holdings`` for ``reason``, each read naming why the audit runs now."""
+        from ...exchange.api_logger import asked_because
+
+        because = (
+            f"{getattr(self, '_reconcile_interval', 0)} checks passed since the last "
+            "holdings audit"
+            if reason == "periodic"
+            else "a send failed, and the venue may hold units the books do not"
+        )
+        with asked_because(
+            f"the holdings audit of bot {self.bot_id} against the venue", because
+        ):
+            return await self._audit_holdings(reason)
+
+    async def _audit_holdings(self, reason: str) -> bool:
         """Compare ``_current_holdings`` and the ``_main_lots`` total against the
         venue, and on drift down ``_adopt_drift_down`` sets both to the venue.
 

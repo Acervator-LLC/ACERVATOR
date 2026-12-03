@@ -3232,13 +3232,15 @@ if _HAS_QT:
             held = getattr(self, "_venue_starts", {}).get(bot_id)
             return held is not None and not held.done()
 
-        def _begin_venue_start(self, bot, command: str, sound) -> None:
+        def _begin_venue_start(self, bot, command: str, sound, route: str) -> None:
             """Schedule ``_run_venue_start`` unless ``_venue_start_on_way`` reads True, and keep its Future."""
             from concurrent.futures import Future
 
             if self._venue_start_on_way(bot.bot_id):
                 return
-            future = self._schedule_async(self._run_venue_start(bot, command, sound))
+            future = self._schedule_async(
+                self._run_venue_start(bot, command, sound, route)
+            )
             if future is not None:
                 starts = getattr(self, "_venue_starts", None)
                 if starts is None:
@@ -4214,12 +4216,18 @@ if _HAS_QT:
             finally:
                 bot.start_pending = False
 
-        async def _run_venue_start(self, bot, command: str, sound) -> None:
-            """Await ``_connect_exchange_for_bot`` under ``_venue_lock``, then finish the Start or Restart *command* names."""
+        async def _run_venue_start(self, bot, command: str, sound, route: str) -> None:
+            """Await ``_connect_exchange_for_bot`` under ``_venue_lock``, its reads naming *command* and *route*, then finish the Start or Restart."""
+            from ..exchange.api_logger import asked_because
+
             success, msg, raised = False, "", None
             try:
                 async with self._venue_lock(bot.config.exchange_id):
-                    success, msg = await self._connect_exchange_for_bot(bot)
+                    with asked_because(
+                        f"the venue connection and start balances of bot {bot.bot_id}",
+                        f"{command.capitalize()} came from {route}",
+                    ):
+                        success, msg = await self._connect_exchange_for_bot(bot)
             except Exception as exc:
                 raised = exc
                 msg = f"{type(exc).__name__}: {exc}"
@@ -4392,7 +4400,7 @@ if _HAS_QT:
                 )
                 self._ask_for_missing_credential(bot)
                 try:
-                    self._begin_venue_start(bot, START_COMMAND, sound)
+                    self._begin_venue_start(bot, START_COMMAND, sound, route)
                 except Exception as exc:
                     bot.start_pending = False
                     self._status_log.log(
@@ -4431,7 +4439,7 @@ if _HAS_QT:
                 )
                 self._ask_for_missing_credential(bot)
                 try:
-                    self._begin_venue_start(bot, RESTART_COMMAND, sound)
+                    self._begin_venue_start(bot, RESTART_COMMAND, sound, route)
                 except Exception as exc:
                     self._status_log.log(
                         f"Failed to restart bot {bot_id}: {exc}", "error"
@@ -4717,12 +4725,15 @@ if _HAS_QT:
             return total
 
         def _scan_history_after_sequence(self) -> None:
-            """The fleet sequence's last step: ``_history_tab.refresh``, which asks each market for the span ``history_store`` lacks."""
+            """The fleet sequence's last step: ``_history_tab.refresh_because``, which asks each market for the span ``history_store`` lacks."""
             hist = getattr(self, "_history_tab", None)
             if hist is None:
                 return
             try:
-                hist.refresh()
+                hist.refresh_because(
+                    "the fleet sequence ended, and fills since the store's last read "
+                    "are unread"
+                )
             except (AttributeError, RuntimeError) as exc:
                 logger.warning(
                     "The History scan after the fleet sequence did not start: %s", exc
