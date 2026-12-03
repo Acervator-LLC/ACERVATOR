@@ -4078,9 +4078,9 @@ if _HAS_QT:
         def _on_bot_fire(self, bot_id: str) -> None:
             """Call ``force_fire(bot_id, aggressive=True)`` and play the fire sound.
 
-            While an earlier press's order rests, the press first asks through
-            ``FIRE_CANCEL_TITLE``: Yes passes ``cancel_resting``, and No writes the
-            bot's ``hold_press`` outcome and sends nothing.
+            While ``order_holding_press`` names an earlier order of the bot, the press
+            first asks through ``FIRE_CANCEL_TITLE``: Yes passes ``cancel_resting``,
+            and No writes the bot's ``hold_press`` outcome and sends nothing.
             """
             if not self._bot_manager:
                 return
@@ -4089,7 +4089,7 @@ if _HAS_QT:
                 fire_cancel_question,
             )
 
-            resting = self._bot_manager.resting_press_order(bot_id)
+            resting = self._bot_manager.order_holding_press(bot_id)
             if resting is not None:
                 answer = QMessageBox.question(
                     self,

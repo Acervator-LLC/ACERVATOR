@@ -1472,15 +1472,15 @@ Now: the Fire button's mouse-over opens with the newest press, its time and what
 PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
 ```
 
-Now: a press while an earlier press's order still rests asks first, in both builds. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while an earlier press's order rests also sends nothing and reads HELD (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+Now: a press while an earlier order of the bot still rests asks first, in both builds. That order is an earlier press's order, or, for a press that buys, the bot's own buy. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while such an order rests also sends nothing and reads HELD. A press that buys while the venue lists an open buy the bot did not record, or while that list cannot be read, sends nothing and reads REFUSED with why (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
 
-`src/trading/bot_container.py, in BotContainer.cancel_resting_press`
+`src/trading/bot_container.py, in BotContainer.order_holding_press`
 
 ```python
-await self._book_resting_progress(record, body)
-if order_status_text(body) not in CLOSED_ORDER_STATUSES:
-    return f"the venue still reads {resting_words(record)} open"
-self._retire_resting_order(record)
+held = self._resting_order_for(*PRESS_BOOKERS)
+if held is None and buys:
+    held = self._resting_order_for(*PRESS_BUY_HOLDERS)
+return held
 ```
 
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.

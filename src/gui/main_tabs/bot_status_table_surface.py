@@ -779,11 +779,11 @@ def press_tooltip(tooltip: Any, status: Any) -> str:
     return fitted(brief, TOOLTIP_LINE_GAP + str(tooltip)) if tooltip else brief
 
 
-#: The title of the box a press asks through while an earlier press's order rests.
+#: The title of the box a press asks through while an earlier order holds it.
 FIRE_CANCEL_TITLE = "Manual Fire: an earlier order still rests"
 #: The question that box asks, over ``resting_words``.
 FIRE_CANCEL_QUESTION_FORMAT = (
-    "An earlier Manual Fire order still rests at the venue: {order}.\n\n"
+    "An earlier order of this bot still rests at the venue: {order}.\n\n"
     "Yes cancels it at the venue and sends this press at the bot's next tick.\n"
     "No sends nothing, and the earlier order keeps resting."
 )

@@ -643,8 +643,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   with why. The Fire mouse-over opens with it and the Detail window shows the
   whole line, in both builds
   (`src/trading/container/press_outcome.py, in PressOutcome`). A press while an
-  earlier press's order rests asks to cancel that order first
-  (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+  earlier order of the bot rests, an earlier press's order or, for a buy, the
+  bot's own buy, asks to cancel that order first
+  (`src/trading/bot_container.py, in BotContainer.order_holding_press`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

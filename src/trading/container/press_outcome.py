@@ -12,6 +12,9 @@ PRESS_OUTCOME_FIELD = "manual_fire_press"
 #: The ``_resting_orders`` bookers a Manual Fire press's order books through.
 PRESS_BOOKERS = ("_book_manual_sale", "_book_manual_purchase")
 
+#: The ``_resting_orders`` booker of the bot's own buy, which holds a press that buys.
+PRESS_BUY_HOLDERS = ("_book_purchase_fill",)
+
 PRESS_QUEUED = "queued"
 PRESS_SENT = "sent"
 PRESS_FILLED = "filled"
@@ -24,15 +27,15 @@ PRESS_KINDS = (PRESS_QUEUED, PRESS_SENT, PRESS_FILLED, PRESS_HELD, PRESS_REFUSED
 #: The ``PRESS_QUEUED`` words ``ScrummingBot.force_fire`` writes.
 PRESS_QUEUED_WORDS = "it waits for the bot's next tick"
 
-#: The ``PRESS_QUEUED`` words of a press that cancels the earlier press's order first.
+#: The ``PRESS_QUEUED`` words of a press that cancels an earlier order first.
 PRESS_QUEUED_CANCEL_WORDS = (
-    "it waits for the bot's next tick, which cancels the earlier press's order first"
+    "it waits for the bot's next tick, which cancels the earlier order first"
 )
 
 #: The ``PRESS_HELD`` words ``BotContainer.hold_press`` writes over ``resting_words``.
 PRESS_HELD_FORMAT = (
-    "an earlier press's order still rests at the venue: {order}. No second order "
-    "goes out while it rests. Press Fire again to cancel it and send this press"
+    "an earlier order of this bot still rests at the venue: {order}. No second "
+    "order goes out while it rests. Press Fire again to cancel it and send this press"
 )
 
 #: The ``PRESS_REFUSED`` words of a press whose cancel of the earlier order failed.

@@ -292,16 +292,30 @@ class BotContainer:
         outcome = self._press_outcome
         return {} if outcome is None else dict(outcome.reading())
 
-    def resting_press_order(self) -> Optional[dict]:
-        """The ``_resting_orders`` record of an earlier press's order, which a
-        ``PRESS_BOOKERS`` booker books, or None."""
-        from .container.press_outcome import PRESS_BOOKERS
+    def press_buys(self) -> bool:
+        """True while ``stats.position_value`` sits more than ``manual_fire_dust_band``
+        under ``_target_balance``, where a Manual Fire press buys."""
+        from .scrumming.sizing import target_delta_usd
+        from .target_bands import manual_fire_dust_band
 
-        return self._resting_order_for(*PRESS_BOOKERS)
+        target = float(getattr(self, "_target_balance", 0.0) or 0.0)
+        position = float(getattr(self.stats, "position_value", 0.0) or 0.0)
+        return target_delta_usd(position, target) < -manual_fire_dust_band(target)
+
+    def order_holding_press(self, buys: bool) -> Optional[dict]:
+        """The ``_resting_orders`` record a Manual Fire press waits on: an earlier
+        press's order a ``PRESS_BOOKERS`` booker books, else, for a press that
+        ``buys``, the bot's own buy a ``PRESS_BUY_HOLDERS`` booker books."""
+        from .container.press_outcome import PRESS_BOOKERS, PRESS_BUY_HOLDERS
+
+        held = self._resting_order_for(*PRESS_BOOKERS)
+        if held is None and buys:
+            held = self._resting_order_for(*PRESS_BUY_HOLDERS)
+        return held
 
     def hold_press(self, record: dict) -> str:
-        """Write the ``PRESS_HELD`` outcome naming ``record``, the earlier press's
-        order that rests, and answer its words."""
+        """Write the ``PRESS_HELD`` outcome naming ``record``, the earlier order that
+        holds the press, and answer its words."""
         from .container.press_outcome import (
             PRESS_HELD,
             PRESS_HELD_FORMAT,
@@ -817,30 +831,32 @@ class BotContainer:
 
     @order_turn
     async def cancel_resting_press(self) -> str:
-        """Cancel at the venue each ``_resting_orders`` order a ``PRESS_BOOKERS`` booker
-        books, book what it filled through ``_book_resting_progress``, and drop it once
-        the venue reads it closed.
+        """Cancel at the venue the order ``order_holding_press`` names over
+        ``press_buys``, book what it filled through ``_book_resting_progress``, and drop
+        it once the venue reads it closed.
 
-        Answers why one may still rest, empty once none does.
+        Answers why it may still rest, empty once it does not or no order holds the
+        press.
         """
-        from .container.press_outcome import PRESS_BOOKERS, resting_words
+        from .container.press_outcome import resting_words
 
-        held = [r for r in self._resting_orders if r.get("booker") in PRESS_BOOKERS]
-        for record in held:
-            order_id = str(record["order_id"])
-            symbol = str(record.get("symbol") or self.config.symbol)
-            try:
-                await self.exchange.cancel_order(order_id, symbol)
-                body = await self.exchange.get_order(order_id, symbol)
-            except Exception as exc:
-                return (
-                    f"the cancel of {resting_words(record)} raised "
-                    f"{type(exc).__name__}: {exc}, so it may still rest"
-                )
-            await self._book_resting_progress(record, body)
-            if order_status_text(body) not in CLOSED_ORDER_STATUSES:
-                return f"the venue still reads {resting_words(record)} open"
-            self._retire_resting_order(record)
+        record = self.order_holding_press(self.press_buys())
+        if record is None:
+            return ""
+        order_id = str(record["order_id"])
+        symbol = str(record.get("symbol") or self.config.symbol)
+        try:
+            await self.exchange.cancel_order(order_id, symbol)
+            body = await self.exchange.get_order(order_id, symbol)
+        except Exception as exc:
+            return (
+                f"the cancel of {resting_words(record)} raised "
+                f"{type(exc).__name__}: {exc}, so it may still rest"
+            )
+        await self._book_resting_progress(record, body)
+        if order_status_text(body) not in CLOSED_ORDER_STATUSES:
+            return f"the venue still reads {resting_words(record)} open"
+        self._retire_resting_order(record)
         return ""
 
     @order_turn
@@ -2492,10 +2508,11 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             raise RuntimeError(f"refused: {words}") from exc
         return hasattr(bot, "scrum_target_mode")
 
-    def resting_press_order(self, bot_id: str) -> Optional[dict]:
-        """``BotContainer.resting_press_order`` of ``bot_id``, None for an unknown bot."""
+    def order_holding_press(self, bot_id: str) -> Optional[dict]:
+        """``BotContainer.order_holding_press`` of ``bot_id`` over its ``press_buys``,
+        None for an unknown bot."""
         bot = self._bots.get(bot_id)
-        return None if bot is None else bot.resting_press_order()
+        return None if bot is None else bot.order_holding_press(bot.press_buys())
 
     def hold_press(self, bot_id: str, record: dict) -> str:
         """``BotContainer.hold_press`` of ``bot_id`` over ``record``, empty for an
