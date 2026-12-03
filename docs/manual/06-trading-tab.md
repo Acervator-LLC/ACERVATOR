@@ -922,7 +922,7 @@ return {
 }
 ```
 
-One order can fill in several pieces. The header counts trades and fills: each trade is one filled order, and where any order filled in more than one piece, the count of fills follows a slash. The venue's statement lists one row for each fill, so its rows match the figure after the slash. Every caption over such a figure names both in the order they print, from one name: the header's two captions, the bot list's Trades / Fills column, the Status tab's Total Trades / Fills row and the Swarm card's trades / fills line. The header's mouse-overs and the History tab's summary line count trades and fills in the same words. The Trades segment widens to the right as far as its captions need, and BOTS and ERRORS shift right beside it.
+One order can fill in several pieces. The header counts trades and fills: each trade is one filled order, and where any order filled in more than one piece, the count of fills follows a slash. The venue's statement lists one row for each fill, so its rows match the fills. An order cancelled before any piece fills counts in neither figure. Every caption over such a figure names both in the order they print, from one name: the header's two captions, the bot list's Trades / Fills column, the Status tab's Total Trades / Fills row and the Swarm card's trades / fills line. The header's mouse-overs and the History tab's summary line count trades and fills in the same words. The Trades segment widens to the right as far as its captions need, and BOTS and ERRORS shift right beside it.
 
 `src/exchange/history_store.py, in figure_text`
 
