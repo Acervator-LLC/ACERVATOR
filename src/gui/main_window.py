@@ -16,6 +16,7 @@ from typing import Optional
 
 from ..core.event_bus import get_event_bus
 from .. import __version__
+from ..trading.market_cycles import GATE_ACTIVITY_KEY
 from . import design_system as ds
 from .main_tabs.exchange_tab_surface import (
     ADJUST_STACK_COMMAND,
@@ -2932,9 +2933,11 @@ if _HAS_QT:
 
         def _on_bot_log(self, event) -> None:
             """Prefix each bot log line with [TICKER/last4] for the Trading Gate
-            Activity."""
+            Activity, leaving out a line whose ``GATE_ACTIVITY_KEY`` is False."""
             message = event.data.get("message", "")
             if not (message and self._status_log):
+                return
+            if event.data.get(GATE_ACTIVITY_KEY) is False:
                 return
             bot_id = event.data.get("bot_id", "")
             prefix = ""

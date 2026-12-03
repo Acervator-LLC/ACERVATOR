@@ -98,8 +98,8 @@ Both tables are Live's. The Scrumming table is Live's own class with three readi
 | Row press, column sort | A row press that changes the panel's bot also moves the Tablet chooser to that bot's tablet. On the React page the sort mark sits at the top of the label, where Live's sits at the bottom, and a scroll leaves the highlight on a row out of view, where Live's drops it. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._follow_bot_tablet`, `src/gui/web/sim_bot_status_table.js, in SortMark` |
 | Round header dots | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 | Asset, Symbol | The Qt build opens the site, as [Live's rows](../06-trading-tab.md#the-bot-tables) say. On the React page the press opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_cell_clicked`, `src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer` |
-| Trades, Target | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable` |
-| Current Position Value | Held units at the row's own last price, which a walk writes. No age check applies. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable._display_price` |
+| Trades / Fills, Target | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable` |
+| Value | Held units at the row's own last price, which a walk writes. No age check applies. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable._display_price` |
 | Target A15, Target A14 | The target at the rate of the A15 or A14 row in this table, with no 24-hour drift. It reads pending with no such row or with no price on that row, and it never reads Live's unlisted dash. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table_surface.py, in sim_target_denom_cell` |
 | Ammo | Live's cell, over the row's own last price. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
 | Fire | A press on a running or paused bot writes one refusal line on the Trading Gate Activity and moves nothing. A stored record arms nothing, so Live's solid, dashed and ceiling looks do not draw. See [The Fire button](../06-trading-tab.md#the-fire-button). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_fire`, `src/simulator/fleet_source.py, in row_status` |
@@ -243,7 +243,7 @@ While the program runs, the tablet of each market the fleet trades gains each 5m
 
 No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
 
-From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, so the tracked folder reaches the newest closed candle each time the evidence is rebuilt.
+From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, and only over the tracked tablets of the markets the manual's charts read. Those tablets reach the newest closed candle each time the evidence is rebuilt. Every other tracked tablet keeps the candles it holds, so the repository grows only by the charted markets' candles.
 
 ```
 python -m src.trading.stone_tablets.fetcher catch-up
@@ -274,6 +274,10 @@ _splash._on_finished_callback = catch_up_after_boot(
 note_closed_candles(
     exchange_id, symbol, timeframe, candles or [], time.time()
 )
+
+# the evidence fetch: tools/build_product_manual.py, in catch_up_charted
+_, labels = labelled_exports(evidence_dir)
+return run_catch_up(TABLETS_DIR, frozenset(labels))
 ```
 
 ### The YTD trade files

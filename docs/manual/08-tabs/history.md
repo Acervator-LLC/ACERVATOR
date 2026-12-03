@@ -1061,7 +1061,7 @@ def page_label(page: int, total: int) -> str:
     return f"Page {page + 1} / {page_count(total)} ({total} fills)"
 ```
 
-Now: the summary line counts one trade per venue order. Where the orders hold more fills, it shows the orders and the fills as two figures, and it names the orders no bot made (`src/exchange/history_read_contract.py, in summary_text`).
+Now: the summary line counts one trade per venue order. Where the orders hold more fills, it shows the trades and the fills as two figures, and it names the trades no bot made (`src/exchange/history_read_contract.py, in summary_text`).
 
 Now: the Bot column reads `no bot` on an order no bot booked. Before a market's first stored piece, an order on a market a bot trades reads as that bot's (`src/exchange/history_store.py, in market_rows`).
 

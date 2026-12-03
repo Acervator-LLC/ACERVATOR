@@ -19,7 +19,7 @@ from .growth_stage import (
     stage_colors,
     stage_for,
 )
-from ..main_tabs.bot_node_surface import TOOLTIP_FORMAT
+from ..main_tabs.bot_node_surface import TOOLTIP_FORMAT, fitted_fact_pt, trades_text
 from ..main_tabs.bot_status_table_surface import shown_state
 from .particle import Particle
 from .privacy import _mask_or
@@ -55,6 +55,7 @@ try:
         QBrush,
         QColor,
         QFont,
+        QFontMetricsF,
         QRadialGradient,
         QLinearGradient,
         QPainterPath,
@@ -67,6 +68,16 @@ except ImportError:
 
 
 if _HAS_QT:
+
+    def line_width_at(font: QFont, line: str):
+        """The ``width_at`` ``fitted_fact_pt`` reads: ``line``'s width in ``font`` at a point size."""
+
+        def width_at(size: float) -> float:
+            sized = QFont(font)
+            sized.setPointSizeF(size)
+            return QFontMetricsF(sized).horizontalAdvance(line)
+
+        return width_at
 
     class BotNodeWidget(QWidget):
         """Paint one bot as a locust, fed by set_bot_data and animate.
@@ -559,13 +570,17 @@ if _HAS_QT:
             )
 
             font.setBold(False)
+            line = trades_text(trades)
+            font.setPointSizeF(fitted_fact_pt(line_width_at(font, line), w))
             p.setFont(font)
             p.setPen(t["text"])
             p.drawText(
                 QRectF(0, TRADES_RECT_TOP_PX, w, FACT_RECT_HEIGHT_PX),
                 Qt.AlignCenter,
-                f"{trades} trades",
+                line,
             )
+            font.setPointSize(FACT_FONT_PT)
+            p.setFont(font)
             p.drawText(
                 QRectF(0, PRICE_RECT_TOP_PX, w, FACT_RECT_HEIGHT_PX),
                 Qt.AlignCenter,
@@ -585,7 +600,6 @@ if _HAS_QT:
                     symbol=_mask_or(symbol, "bot_swarm.identifiers"),
                     state=state.upper(),
                     mode=mode.upper(),
-                    trades=trades,
                     price=price_str,
                     volume=vol_str,
                     pnl=_fpnl(pnl),

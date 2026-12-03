@@ -184,8 +184,8 @@ Bots and Errors follow. Both panels share seven rows of equal height, and every
 privacy dot sits on the seventh.
 See [the header strip](06-trading-tab.md#the-header-strip).
 
-The Trades segment holds three lines: Trades Per Day, Total Trades and Trading
-Timer. Its one privacy dot masks all three, and the timer counts up each second
+The Trades segment holds three lines: Trades / Fills Per Day, Total Trades / Fills
+and Trading Timer. Its one privacy dot masks all three, and the timer counts up each second
 from the newest verified fill.
 
 The ZONE segment holds Trade Now, Waiting and Outside, the running Scrumming
@@ -690,6 +690,17 @@ Now: the pill's colour moves along the one gradient every bar takes, from green 
 
 ```python
 colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
+**The words "from green with no load" above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour reads the one colour scale every bar takes. It is white with no load and blue at the lightest load, then runs through green, yellow and orange to red at the monitor's safety percentage (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+if is_zero(bar, number, direction):
+    rgb = rgb_of(ZERO_COLOR)
+else:
+    rgb = gradient_rgb(color_position(bar, share, direction))
 ```
 
 React draws this screen. Both halves are one web page inside a single view,

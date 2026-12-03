@@ -24,6 +24,7 @@ import time
 from typing import Any, Optional
 
 from ...core.fmt import fmt_price
+from ...exchange.history_store import TRADES_FILLS_WORDS
 from .. import design_system as ds
 
 METHOD = "live_status_tab.state"
@@ -47,7 +48,7 @@ UNREALISED_ROW_LABEL = "Unrealised P/L:"
 AVG_ENTRY_ROW_LABEL = "Avg Entry (exchange):"
 COST_BASIS_ROW_LABEL = "Cost Basis Total:"
 FEES_ROW_LABEL = "Fees Paid:"
-TOTAL_TRADES_ROW_LABEL = "Total Trades:"
+TOTAL_TRADES_ROW_LABEL = f"Total {TRADES_FILLS_WORDS}:"
 ACTIVE_BUYS_ROW_LABEL = "Active Buys:"
 ACTIVE_SELLS_ROW_LABEL = "Active Sells:"
 CURRENT_PRICE_ROW_LABEL = "Current Price:"

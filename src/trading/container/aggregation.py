@@ -41,10 +41,10 @@ ZONE_BOTS_KEY = "zone_bots"
 #: The published map of each bot id to its ``cycle_lengths``; the header strip's CYCLE TIME reads the selected bot's or the sector's.
 CYCLE_LENGTHS_KEY = "cycle_lengths"
 
-#: The published ``published_figure`` of the fleet's markets from ``year_start_s``; the header strip's TOTAL TRADES draws it.
+#: The published ``published_figure`` of the fleet's markets from ``year_start_s``; the header strip's TOTAL TRADES / FILLS draws it.
 TRADES_FIGURE_KEY = "trades_figure"
 
-#: The published ``published_figure`` of the fleet's markets from ``local_day_start_s``; TRADES PER DAY draws it.
+#: The published ``published_figure`` of the fleet's markets from ``local_day_start_s``; TRADES / FILLS PER DAY draws it.
 TRADES_TODAY_FIGURE_KEY = "trades_today_figure"
 
 
@@ -908,7 +908,7 @@ class FleetAggregationMixin:
 
     @staticmethod
     def _trade_figures(markets: set, day_start_s: float) -> dict:
-        """TOTAL TRADES and TRADES PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""
+        """TOTAL TRADES / FILLS and TRADES / FILLS PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""
         from ...exchange.history_store import get_store, published_figure, year_start_s
 
         store = get_store()
