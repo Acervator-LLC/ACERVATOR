@@ -729,6 +729,62 @@ def symbol_tooltip(tooltip: Any, status: Any) -> str:
     return held + TOOLTIP_LINE_GAP + line if line else held
 
 
+#: The line naming what became of a bot's newest Fire press.
+PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
+#: How ``press_line`` writes the moment a press ended.
+PRESS_TIME_FORMAT = "%H:%M:%S"
+#: What ``press_line`` writes where the moment is not a number.
+PRESS_TIME_UNREAD = "?"
+
+
+def press_line(reading: Any) -> str:
+    """``PRESS_LINE_FORMAT`` over one ``PressOutcome.reading``, empty for a reading
+    whose ``kind`` ``PRESS_KINDS`` does not hold."""
+    import time
+
+    from ...trading.container.press_outcome import PRESS_KINDS
+
+    held = reading if isinstance(reading, dict) else {}
+    kind = held.get("kind")
+    if kind not in PRESS_KINDS:
+        return EMPTY_TEXT
+    try:
+        at = time.strftime(PRESS_TIME_FORMAT, time.localtime(float(held["at_s"])))
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        at = PRESS_TIME_UNREAD
+    return PRESS_LINE_FORMAT.format(
+        at=at, kind=str(kind).upper(), words=held.get("words", EMPTY_TEXT)
+    )
+
+
+def press_tooltip(tooltip: Any, status: Any) -> str:
+    """``tooltip`` with ``press_line`` of ``status``'s ``PRESS_OUTCOME_FIELD`` on its
+    own line, ``tooltip`` unchanged before the bot's first press."""
+    from ...trading.container.press_outcome import PRESS_OUTCOME_FIELD
+
+    line = press_line(status.get(PRESS_OUTCOME_FIELD))
+    if not line:
+        return str(tooltip)
+    return str(tooltip) + TOOLTIP_LINE_GAP + line if tooltip else line
+
+
+#: The title of the box a press asks through while an earlier press's order rests.
+FIRE_CANCEL_TITLE = "Manual Fire: an earlier order still rests"
+#: The question that box asks, over ``resting_words``.
+FIRE_CANCEL_QUESTION_FORMAT = (
+    "An earlier Manual Fire order still rests at the venue: {order}.\n\n"
+    "Yes cancels it at the venue and sends this press at the bot's next tick.\n"
+    "No sends nothing, and the earlier order keeps resting."
+)
+
+
+def fire_cancel_question(record: Any) -> str:
+    """``FIRE_CANCEL_QUESTION_FORMAT`` over ``resting_words`` of ``record``."""
+    from ...trading.container.press_outcome import resting_words
+
+    return FIRE_CANCEL_QUESTION_FORMAT.format(order=resting_words(record))
+
+
 def base_asset_of(symbol: Any) -> str:
     """The traded asset's name, taken from the left of the pair."""
     if SYMBOL_SEPARATOR in symbol:
@@ -1869,7 +1925,8 @@ class BotStatusTableModel:
         ``ammo`` is this row's own Ammo cell, already built, so the button
         reads the same distance the cell beside it drew. The word comes from
         ``FIRE_LABELS`` on the path the chain chose, so a refused press cannot
-        draw a word that promises an order.
+        draw a word that promises an order. The tooltip ends with
+        ``press_tooltip``'s line for the bot's newest press.
         """
         is_scrumming = mode == MODE_SCRUMMING
         is_active = state in ACTIVE_STATES
@@ -1898,7 +1955,7 @@ class BotStatusTableModel:
             "height": BUTTON_HEIGHT_PX,
             "focus_policy": FOCUS_POLICY,
             "style_sheet": FIRE_STYLES[path],
-            "tooltip": held_tooltip(tip, status),
+            "tooltip": press_tooltip(held_tooltip(tip, status), status),
             "path": path,
             "glow": glow,
             "glow_blur_radius": GLOW_BLUR_RADIUS if glow else 0,

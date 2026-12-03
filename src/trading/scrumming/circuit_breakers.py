@@ -192,6 +192,8 @@ class CircuitBreakerMixin(_Host):
     _cb_feed_out: bool
     _cb_unreadable_named: tuple
     _manual_fire_pending: bool
+    _manual_fire_cancels_resting: bool
+    note_press: Any
     _pause_event: Any
     _tick_candles: list
     tick_loop_alive: Any
@@ -221,7 +223,13 @@ class CircuitBreakerMixin(_Host):
             return False
         self.stats.position_value = position_usd
         if self._manual_fire_pending:
+            from ..container.press_outcome import PRESS_REFUSED
+
             self._manual_fire_pending = False
+            self._manual_fire_cancels_resting = False
+            self.note_press(
+                PRESS_REFUSED, f"{self.order_hold_reason()}. {PRESS_AGAIN}."
+            )
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
