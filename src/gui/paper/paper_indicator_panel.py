@@ -414,18 +414,16 @@ if _HAS_QT:
                     label_x = x - gap / 2
                     label_w = bar_w + gap
 
-                # `conf` is clamped to [0, 1] before use; an unclamped
-                # value would corrupt the glow, gradient and shine geometry.
-                try:
-                    _conf_raw = float(bar.get("confidence", 0) or 0.0)
-                except (TypeError, ValueError):
-                    _conf_raw = 0.0
-                conf = min(max(_conf_raw, 0.0), 1.0)
                 direction = bar.get("direction", "NEUTRAL")
                 name = bar.get("name", "?")
 
-                bar_h = gradient.fill_px(conf, max_h)
-                y = h - margin_bottom - bar_h
+                y, end = ivp.fill_edges_px(
+                    ivp.signed_share(bar),
+                    ivp.CENTRE_LINE_SHARE,
+                    margin_top,
+                    h - margin_bottom,
+                )
+                bar_h = end - y
 
                 r, g, b = bar.get("rgb") or _UNREADABLE_RGB
 
@@ -435,7 +433,7 @@ if _HAS_QT:
                     p.setBrush(glow_color)
                     p.drawRoundedRect(QRectF(x - 3, y - 3, bar_w + 6, bar_h + 6), 6, 6)
 
-                    grad = QLinearGradient(x, y, x, h - margin_bottom)
+                    grad = QLinearGradient(x, y, x, end)
                     grad.setColorAt(0, QColor(r, g, b, 220))
                     grad.setColorAt(0.6, QColor(r, g, b, 160))
                     grad.setColorAt(1, QColor(r, g, b, 60))
@@ -508,9 +506,10 @@ if _HAS_QT:
         """Paints one pillar per collated column behind both mini-panels.
 
         ``set_pillars`` takes one mapping per pillar in this widget's own
-        coordinates, carrying ``x``, ``width``, ``name``, ``fraction`` and
-        ``rgb``. Each pillar stands on the base label strip at its own
-        fraction of the span, behind both tables and both bar graphs.
+        coordinates, carrying ``x``, ``width``, ``name``, ``line_share``,
+        ``signed_share`` and ``rgb``. Each pillar fills from its
+        ``line_share`` of the span by its ``signed_share``, behind both tables
+        and both bar graphs.
         """
 
         def __init__(self, parent=None):
@@ -553,13 +552,16 @@ if _HAS_QT:
                 width = one["width"]
                 name = one["name"]
                 pad = max(2, width * PILLAR_PAD_FRACTION)
-                stands = gradient.fill_px(one.get("fraction"), base - top)
-                body = QRectF(x + pad, base - stands, max(2, width - pad * 2), stands)
+                fill_top, fill_bottom = ivp.fill_edges_px(
+                    one.get("signed_share"), one.get("line_share"), top, base
+                )
+                stands = fill_bottom - fill_top
+                body = QRectF(x + pad, fill_top, max(2, width - pad * 2), stands)
                 if stands > 0:
                     p.setPen(Qt.NoPen)
                     p.setBrush(QColor(r, g, b, PILLAR_GLOW_ALPHA))
                     p.drawRoundedRect(body.adjusted(-3, 0, 3, 0), 6, 6)
-                    grad = QLinearGradient(body.x(), body.top(), body.x(), base)
+                    grad = QLinearGradient(body.x(), body.top(), body.x(), fill_bottom)
                     grad.setColorAt(0, QColor(r, g, b, 220))
                     grad.setColorAt(0.6, QColor(r, g, b, 160))
                     grad.setColorAt(1, QColor(r, g, b, 60))
@@ -1275,9 +1277,9 @@ if _HAS_QT:
         def _collated_bars(self, tf_data) -> list:
             """_AGGREGATE_TITLES pillars, each drawn from its own reading.
 
-            ``ivp.collated_pillars`` settles the height fraction and the
-            colour over the whole reading, so this host and the page draw one
-            definition.
+            ``ivp.collated_pillars`` settles each pillar's line, signed share
+            and colour over the whole reading, so this host and the page draw
+            one definition.
             """
             return ivp.collated_pillars(tf_data, self._data)
 

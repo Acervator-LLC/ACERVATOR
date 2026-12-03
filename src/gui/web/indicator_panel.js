@@ -58,7 +58,9 @@
   var MINIMUM_HEIGHT_PX = "minimum_height_px";
   var NAME = "name";
   var OUTLINE_ALPHA = "outline_alpha";
-  var PILLAR_FRACTION = "fraction";
+  var LINE_SHARE = "line_share";
+  var SIGNED_SHARE = "signed_share";
+  var SIGNS = "signs";
   var PILLAR_RGB = "rgb";
   var PAINT = "paint";
   var PILLARS = "pillars";
@@ -184,6 +186,9 @@
   var BAR_AREA_PART = "indicator-bar-area";
   var BODY_PART = "indicator-body";
   var PILLAR_PART = "indicator-pillar";
+  var PILLAR_SPACE_PART = "indicator-pillar-space";
+  var ABOVE_LINE_PART = "indicator-above-line";
+  var BELOW_LINE_PART = "indicator-below-line";
   var PILLAR_LABEL_PART = "indicator-pillar-label";
   var PAD_CELL_PART = "indicator-bars-pad-cell";
   var LOCKS_PART = "indicator-locks";
@@ -203,7 +208,8 @@
   var AUTO = "auto";
   var HIDDEN = "hidden";
   var CENTER = "center";
-  var END = "end";
+  var FLEX_START = "flex-start";
+  var FLEX_END = "flex-end";
   var RELATIVE = "relative";
   var BOLD = "bold";
   var NORMAL = "normal";
@@ -1105,6 +1111,44 @@
     return rgba(model, listField(one, BAR_RGB), byte);
   }
 
+  // A bar's confidence, held 0 to 1, times the sign paint.signs gives its
+  // direction, as indicator_panel_surface.signed_share reads it.
+  function barLean(paint, one) {
+    var sign = number(objectField(paint, SIGNS)[text(one[DIRECTION])], ALPHA_FLOOR);
+    var share = Math.min(
+      Math.max(number(one[CONFIDENCE], ALPHA_FLOOR), ALPHA_FLOOR),
+      FULL
+    );
+    return sign * share;
+  }
+
+  // A fill's space split at line, its share up from the base: the part above
+  // holds a fill that rises from the line and the part below one that falls,
+  // each sized as a share of its own part.
+  function lineParts(key, line, lean, body) {
+    function part(name, grow, justify, held) {
+      var partProps = {
+        key: key + name,
+        style: {
+          display: FLEX,
+          flexDirection: COLUMN,
+          justifyContent: justify,
+          flexGrow: grow,
+          flexShrink: FULL,
+          flexBasis: ZERO,
+          minHeight: ZERO
+        }
+      };
+      partProps[PART_ATTR] = name;
+      return element(DIV_TAG, partProps, held);
+    }
+    var falls = lean < ALPHA_FLOOR;
+    return [
+      part(ABOVE_LINE_PART, FULL - line, FLEX_END, falls ? null : body),
+      part(BELOW_LINE_PART, line, FLEX_START, falls ? body : null)
+    ];
+  }
+
   // Qt tests an ornament against the bar it painted, so a measured
   // areaHeight decides by pixels and the published fraction stands in
   // until renderPanel has one.
@@ -1126,15 +1170,18 @@
     var faces = stops.map(function (stop, at) {
       return barColour(model, one, alphas[at]) + SPACE + percent(model, stop);
     });
-    var filled = Math.min(
-      Math.max(number(one[CONFIDENCE], ALPHA_FLOOR), ALPHA_FLOOR),
-      FULL
-    );
-    var painted = filled * areaHeight;
-    // An empty bar draws no border and no glow, so it paints no pixel.
-    var hasBody = filled > ALPHA_FLOOR;
+    var line = number(shape[LINE_SHARE], ALPHA_FLOOR);
+    var lean = barLean(paint, one);
+    var filled = Math.abs(lean);
+    var painted = filled * (lean < ALPHA_FLOOR ? line : FULL - line) * areaHeight;
+    // A body that rounds to 0 measured pixels draws no border and no glow.
+    var hasBody =
+      areaHeight > ALPHA_FLOOR
+        ? Math.round(painted) > ALPHA_FLOOR
+        : filled > ALPHA_FLOOR;
     var style = {
-      height: percent(model, filled),
+      height: percent(model, hasBody ? filled : ALPHA_FLOOR),
+      boxSizing: BORDER_BOX,
       // Qt pads each side by column_pad_fraction and never under
       // column_min_pad_px, which is what the body leaves of its column.
       width:
@@ -1401,7 +1448,12 @@
             element(
               DIV_TAG,
               barArea(BAR_AREA_PART, model, paint, true, shape),
-              element(Bar, { key: BAR_PART, model: model, bars: bars, bar: one })
+              lineParts(
+                BAR_PART,
+                number(shape[LINE_SHARE], ALPHA_FLOOR),
+                barLean(paint, one),
+                element(Bar, { key: BAR_PART, model: model, bars: bars, bar: one })
+              )
             ),
             element(
               DIV_TAG,
@@ -1435,9 +1487,9 @@
 
 
   // One pillar per collated column, behind both mini-panels. The body is a
-  // grid, so a pillar takes its own column and the row above the label strip.
-  // Qt stands the body on the floor of that row at its own fraction of it,
-  // in the colour the payload shaded for that fraction.
+  // grid, so a pillar's space takes its own column and the rows from the
+  // row-A plot to the row-B plot. The fill leaves the space's line_share and
+  // travels its signed_share, in the colour the payload gave it.
   function Pillar(props) {
     var model = props.model;
     var spec = props.spec;
@@ -1450,15 +1502,17 @@
     var faces = stops.map(function (stop, at) {
       return rgba(model, channels, alphas[at]) + SPACE + percent(model, stop);
     });
-    var share = number(spec[PILLAR_FRACTION], ALPHA_FLOOR);
+    var lean = Math.min(
+      Math.max(number(spec[SIGNED_SHARE], ALPHA_FLOOR), -FULL),
+      FULL
+    );
+    var share = Math.abs(lean);
     // An empty pillar draws no border and no glow, so it paints no pixel.
     var drawn = share > ALPHA_FLOOR;
     var bodyProps = {
       style: {
-        gridColumn: cell,
-        gridRow: PILLAR_ROWS,
         height: percent(model, share),
-        alignSelf: END,
+        boxSizing: BORDER_BOX,
         marginLeft: pad,
         marginRight: pad,
         borderRadius: length(pillars.body_radius_px),
@@ -1480,6 +1534,16 @@
     bodyProps[PART_ATTR] = PILLAR_PART;
     bodyProps[STATE_ATTR] = text(spec[DIRECTION]);
     bodyProps[ARIA_LABEL] = label(text(spec[NAME]));
+    var spaceProps = {
+      style: {
+        gridColumn: cell,
+        gridRow: PILLAR_ROWS,
+        display: FLEX,
+        flexDirection: COLUMN,
+        minHeight: ZERO
+      }
+    };
+    spaceProps[PART_ATTR] = PILLAR_SPACE_PART;
     // Qt centres the name in the label_strip_px strip under the pillar.
     var labelProps = {
       style: {
@@ -1494,9 +1558,19 @@
     };
     labelProps[PART_ATTR] = PILLAR_LABEL_PART;
     bodyProps.key = text(spec[NAME]) + PILLAR_PART;
+    spaceProps.key = text(spec[NAME]) + PILLAR_SPACE_PART;
     labelProps.key = text(spec[NAME]) + PILLAR_LABEL_PART;
     return [
-      element(DIV_TAG, bodyProps, null),
+      element(
+        DIV_TAG,
+        spaceProps,
+        lineParts(
+          PILLAR_PART,
+          number(spec[LINE_SHARE], ALPHA_FLOOR),
+          lean,
+          element(DIV_TAG, bodyProps, null)
+        )
+      ),
       element(DIV_TAG, labelProps, text(spec[NAME]))
     ];
   }
