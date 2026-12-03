@@ -499,7 +499,7 @@ if _HAS_QT:
             rooms, centres, end = self._places(width)
             edges = [round(left) for left, _right in rooms]
             for at, (segment, centre) in enumerate(zip(self._segments, centres)):
-                span = max(round(rooms[at][1]) - edges[at], 1)
+                span = max(round(rooms[at][1]) - edges[at], 0)
                 self._row.setStretch(self._row.indexOf(segment), span)
                 segment.set_span(span, centre - edges[at])
             past = max(round(width - PANEL_TEXT_INSET_PX - end), 0)
