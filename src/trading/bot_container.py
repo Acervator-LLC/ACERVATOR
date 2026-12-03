@@ -850,7 +850,7 @@ class BotContainer:
         ``press_buys``, book what it filled through ``_book_resting_progress``, and drop
         it once the venue reads it closed.
 
-        Answers why it may still rest, empty once it does not or no order holds the
+        Answers why it may still be open, empty once it is not or no order holds the
         press.
         """
         from .container.press_outcome import resting_words
@@ -866,7 +866,7 @@ class BotContainer:
         except Exception as exc:
             return (
                 f"the cancel of {resting_words(record)} raised "
-                f"{type(exc).__name__}: {exc}, so it may still rest"
+                f"{type(exc).__name__}: {exc}, so it may still be open"
             )
         await self._book_resting_progress(record, body)
         if order_status_text(body) not in CLOSED_ORDER_STATUSES:

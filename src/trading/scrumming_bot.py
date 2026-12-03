@@ -3074,7 +3074,7 @@ class ScrummingBot(
                     "Target past the sales this bot already sent, or a buy of "
                     "the Target Delta. Bypasses TA/BB/fold gates."
                     + (
-                        " It cancels the earlier order that rests first."
+                        " It cancels the earlier open order first."
                         if cancel_resting
                         else ""
                     )

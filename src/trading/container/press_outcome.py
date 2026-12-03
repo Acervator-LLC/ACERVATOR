@@ -27,15 +27,15 @@ PRESS_KINDS = (PRESS_QUEUED, PRESS_SENT, PRESS_FILLED, PRESS_HELD, PRESS_REFUSED
 #: The ``PRESS_QUEUED`` words ``ScrummingBot.force_fire`` writes.
 PRESS_QUEUED_WORDS = "it waits for the bot's next tick"
 
-#: The ``PRESS_QUEUED`` words of a press that cancels an earlier order first.
+#: The ``PRESS_QUEUED`` words of a press that cancels an earlier open order first.
 PRESS_QUEUED_CANCEL_WORDS = (
-    "it waits for the bot's next tick, which cancels the earlier order first"
+    "it waits for the bot's next tick, which cancels the earlier open order first"
 )
 
 #: The ``PRESS_HELD`` words ``BotContainer.hold_press`` writes over ``resting_words``.
 PRESS_HELD_FORMAT = (
-    "an earlier order of this bot still rests at the venue: {order}. No second "
-    "order goes out while it rests. Press Fire again to cancel it and send this press"
+    "this bot has an earlier open order at the venue: {order}. No second order goes "
+    "out while it is open. Press Fire again to cancel it and send this press"
 )
 
 #: The ``PRESS_REFUSED`` words of a press whose cancel of the earlier order failed.

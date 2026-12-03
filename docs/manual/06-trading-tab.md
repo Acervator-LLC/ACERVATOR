@@ -1493,7 +1493,7 @@ Now: a press that sells takes only the units above the Target past the bot's ope
 
 Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
 
-Now: a press sends one order that fills at once, and the table names the order each market receives. An immediate-or-cancel limit order is priced off the venue's own book, read at the send. A buy takes the offers and a sale the bids, from the best level on, until the levels read hold its units. The venue fills what it can at once and cancels the rest, so no part of it rests (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+Now: a press sends one order that fills at once, and the table names the order each market receives. An immediate-or-cancel limit order is priced off the venue's own book, read at the send. A buy takes the offers and a sale the bids, from the best level on, until the levels read hold its units. The venue fills what it can at once and cancels what it cannot fill, so the press leaves no open order (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
 | Market | The order the venue receives |
 | --- | --- |
@@ -1518,7 +1518,7 @@ for price, size in priced:
 return price_toward_side(reached, tick, side)
 ```
 
-Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier order that still rests, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
+Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
 
 `src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`
 
@@ -1526,7 +1526,7 @@ Now: the Fire button's mouse-over opens with the newest press, its time and what
 PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
 ```
 
-Now: a press while an earlier order of the bot still rests asks first, in both builds. That order is an earlier press's order, or, for a press that buys, the bot's own buy. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while such an order rests also sends nothing and reads HELD. A press that buys while the venue lists an open buy the bot did not record, or while that list cannot be read, sends nothing and reads REFUSED with why (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+Now: a press while the bot has an earlier open order asks first, in both builds. That order is an earlier press's order, or, for a press that buys, the bot's own buy. Yes cancels that order at the venue, books what it filled, and sends this press at the bot's next tick. No sends nothing, and the line reads HELD. A press that reaches its tick while such an order is open also sends nothing and reads HELD. A press that buys while the venue lists an open buy the bot did not record, or while that list cannot be read, sends nothing and reads REFUSED with why (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
 
 `src/trading/bot_container.py, in BotContainer.order_holding_press`
 

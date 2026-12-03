@@ -659,8 +659,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Every press keeps what became of it, QUEUED, SENT, FILLED, HELD or REFUSED,
   with why. The Fire mouse-over opens with it and the Detail window shows the
   whole line, in both builds
-  (`src/trading/container/press_outcome.py, in PressOutcome`). A press while an
-  earlier order of the bot rests, an earlier press's order or, for a buy, the
+  (`src/trading/container/press_outcome.py, in PressOutcome`). A press while the
+  bot has an earlier open order, an earlier press's order or, for a buy, the
   bot's own buy, asks to cancel that order first
   (`src/trading/bot_container.py, in BotContainer.order_holding_press`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform

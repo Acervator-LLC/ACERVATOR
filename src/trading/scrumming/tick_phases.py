@@ -676,7 +676,7 @@ class TickPhaseMixin:
         """Run the operator-invoked rebalance for this tick, after
         ``cancel_resting_press`` where the press asked for it.
 
-        A cancel that may leave the earlier order resting, or a raise, ends the press
+        A cancel that may leave the earlier order open, or a raise, ends the press
         as its ``PRESS_REFUSED`` outcome.
         """
         from ..container.press_outcome import (
