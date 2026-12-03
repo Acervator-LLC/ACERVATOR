@@ -37,7 +37,9 @@
   var OBJECT_KIND = "object";
   var PX = "px";
   var NO_FLEX = "none";
-  var AUTO = "auto";
+  var ABSOLUTE = "absolute";
+  var HALF = "50%";
+  var LIFT_HALF = "translateY(-50%)";
 
   var roots = [];
   var dragging = null;
@@ -122,9 +124,12 @@
       style[name] = given[name];
     });
     style.flex = NO_FLEX;
-    style.marginLeft = AUTO;
-    style.marginRight = String(model.margin_right_px) + PX;
+    style.position = ABSOLUTE;
+    style.top = HALF;
+    style.transform = LIFT_HALF;
+    style.right = String(model.margin_right_px) + PX;
     style.width = String(model.width_px) + PX;
+    style.height = String(model.height_px) + PX;
     var made = {
       type: "button",
       style: style,
