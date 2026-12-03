@@ -88,8 +88,6 @@ class GateContext:
     mem253_at_ceiling: bool
     mem253_smart_ceiling_usd: float
     mem253_current_pos: float
-    has_fold_tranches: bool
-    n_fold_tranches: int
 
     htf_bias_name: Optional[str]  # "BULLISH"/"BEARISH"/"NEUTRAL"/None
     htf_blocks_scrum: bool  # raw, before flag_defer_to_htf
@@ -226,8 +224,8 @@ class IntervalGate(Gate):
 
     name = "interval"
     side = "scrum"
-    # No FOLD twin; ScrummingBot.tick returns early on below_interval when both
-    # its fold queue and distribution accumulator are empty.
+    # No FOLD twin; ScrummingBot.tick returns early on below_interval while its
+    # distribution accumulator is empty.
 
     def evaluate(self, ctx: GateContext) -> GateResult:
         if not ctx.below_interval:
@@ -244,18 +242,6 @@ class IntervalGate(Gate):
             passed=False,
             blocker_message=f"below_interval(Δ%<{ctx.scrumming_interval_pct})",
         )
-
-
-class TranchesQueuedGate(Gate):
-    """FOLD-only: at least one fold tranche must be queued."""
-
-    name = "tranches_queued"
-    side = "fold"
-
-    def evaluate(self, ctx: GateContext) -> GateResult:
-        if ctx.has_fold_tranches:
-            return GateResult(passed=True)
-        return GateResult(passed=False, blocker_message="no-tranches-queued")
 
 
 class TADirectionGate(Gate):
@@ -645,7 +631,6 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
         ZScoreExtremityGate.name,
     ),
     "fold": (
-        TranchesQueuedGate.name,
         TADirectionGate("fold").name,
         ZScoreExtremityGate.name,
     ),
@@ -792,7 +777,6 @@ def build_scrumming_fold_chain() -> GateChain:
     """Build the chain ScrummingBot.tick holds as ``self._fold_chain``, the one chain holding ``BandPaceGate``."""
     return GateChain(
         gates=[
-            TranchesQueuedGate(),
             TADirectionGate(side="fold"),
             MidlineGate(side="fold"),
             SmartCeilingGate(),

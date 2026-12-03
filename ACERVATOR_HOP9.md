@@ -522,6 +522,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   field sits centred, and both builds open the window wide enough for a whole
   tranche row
   (`src/gui/main_tabs/bot_live_settings_surface.py, in page_open_width_px`).
+  Rows 22 and 23 are done as well. Every buy a Scrumming Bot sends spends the
+  cash the venue reports free, less the orders sent and not yet answered and the
+  sale cash the venue has not settled; no Fold Tranche's dollars or wire credits,
+  of this bot or another, count against it, and the fold chain holds no tranche
+  gate (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`).
+  The Simulator and Paper fold the Target Delta the same way
+  (`src/simulator/back_test.py, in apply_fold`). Rows 24 to 26 hold the census
+  of every other tranche site, posted on the issue.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

@@ -768,6 +768,10 @@ def _despawn_aged_tranches(self, now: Optional[float] = None) -> dict:
     ``created - closed - discarded == standing`` true.
 ```
 
+**The words "the tick's ``_fold_queue_usd == 0`` short-circuit and the panel's "Parked USD"" in the block above are overtaken.** They are not edited and not removed.
+
+Now: the queue total stands behind the panel's Fold queue USD alone. The tick's early return below the interval reads its distribution accumulator, not the fold queue (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`).
+
 An aged stack tranche still holding a resting limit order is kept and counted
 separately, since removing it would leave that order on the book with nothing
 tracking it. The threshold reads the same shared helper the settings spinbox

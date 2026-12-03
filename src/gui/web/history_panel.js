@@ -22,7 +22,7 @@
   var GATES_COLUMN_KEY = "gates";
 
   // Pixels every Gates cell holds open for its indicator zone, lights or
-  // none. The nineteen lights measure 297px after the 8px `.gate-lights`
+  // none. The eighteen lights measure under 297px after the 8px `.gate-lights`
   // margin in history_panel.css, so 312 clears the widest row there is.
   var GATE_ZONE_PX = 312;
 
@@ -286,8 +286,8 @@
     );
   }
 
-  // The nineteen labelled lights the Simulator's GateLightsCell paints:
-  // the ten scrum gates then the nine fold gates, label above the light,
+  // The eighteen labelled lights the Simulator's GateLightsCell paints:
+  // the ten scrum gates then the eight fold gates, label above the light,
   // bank marker after each bank. `state` and `color` arrive resolved.
   function GateLights(props) {
     var lights = props.lights;

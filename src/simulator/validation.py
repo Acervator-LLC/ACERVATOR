@@ -4,7 +4,7 @@
 it and ``coverage`` reports how many could not be placed and over what period.
 ``rerun_context`` rebuilds a ``GateContext`` from that candle and the recorded
 ``GateRow`` fixture, ``latch`` evaluates the shipped scrum and fold chains on
-it, and ``compare_row`` puts the rerun's nineteen ``gate_vocabulary`` lights
+it, and ``compare_row`` puts the rerun's eighteen ``gate_vocabulary`` lights
 beside the recorded ones. ``run`` drives the whole pass and reports agreement,
 never profit and never a trade count.
 """
@@ -106,7 +106,6 @@ LABEL_DRIVER: dict[tuple[str, str], str] = {
     ("F", "MID"): TAPE,
     ("F", "TA"): RECORD,
     ("F", "LS"): OVERRIDE,
-    ("F", "TRNQ"): RECORD,
     ("F", "CEIL"): RECORD,
     ("F", "HTF"): RECORD,
     ("F", "CB"): RECORD,
@@ -157,7 +156,6 @@ LABEL_FIELDS: dict[tuple[str, str], tuple[tuple[str, str], ...]] = {
     ("F", "MID"): (),
     ("F", "TA"): ((FOLD_FIXTURE, "eff_is_bearish"),),
     ("F", "LS"): (),
-    ("F", "TRNQ"): ((FOLD_FIXTURE, "has_fold_tranches"),),
     ("F", "CEIL"): ((FOLD_FIXTURE, "mem253_at_ceiling"),),
     ("F", "HTF"): ((FOLD_FIXTURE, "eff_htf_blocks_fold"),),
     ("F", "CB"): ((FOLD_FIXTURE, "cb_blocks_fold"),),
@@ -260,7 +258,7 @@ class RowComparison:
 
     @property
     def agreed(self) -> int:
-        """How many of the nineteen lights read the same on both sides."""
+        """How many of the eighteen lights read the same on both sides."""
         return sum(1 for one in self.labels if one.agrees)
 
     @property
@@ -486,8 +484,6 @@ def rerun_context(
         mem253_at_ceiling=bool(fold.get("mem253_at_ceiling")),
         mem253_smart_ceiling_usd=float(fold.get("mem253_smart_ceiling_usd") or 0.0),
         mem253_current_pos=float(fold.get("mem253_current_pos") or 0.0),
-        has_fold_tranches=bool(fold.get("has_fold_tranches")),
-        n_fold_tranches=int(fold.get("n_fold_tranches") or 0),
         htf_bias_name=scrum.get("htf_bias_dir"),
         htf_blocks_scrum=bool(scrum.get("htf_blocks_scrum")),
         htf_blocks_fold=bool(fold.get("htf_blocks_fold")),
@@ -523,7 +519,7 @@ def light_states(
     scrum_blockers: Sequence[str],
     fold_blockers: Sequence[str],
 ) -> list[dict]:
-    """The nineteen ``gate_vocabulary`` lights for one armed-and-blocked
+    """The eighteen ``gate_vocabulary`` lights for one armed-and-blocked
     reading."""
     return gate_light_row(
         scrum_armed=scrum_armed,
@@ -662,7 +658,7 @@ def recorded_row_fields(row: Any) -> dict:
 def rerun_row_fields(row: Any, seen: RowComparison) -> dict:
     """The fields a rerun's gate row adds beside Live's: ``recorded`` from
     ``recorded_row_fields`` and ``comparison`` from ``comparison_row`` with
-    all nineteen ``lights`` and their ``agrees``."""
+    all eighteen ``lights`` and their ``agrees``."""
     from .parity_report import comparison_row
 
     comparison = comparison_row(seen)

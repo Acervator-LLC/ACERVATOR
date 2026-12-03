@@ -67,11 +67,8 @@ from ..trading.scrumming.sizing import (
     estimated_fee_usd,
     fold_cap_remaining_usd,
     fold_size_taper,
-    fold_spend_usd,
-    fold_surplus_usd,
     growth_cycle_side,
     market_unit_rule,
-    plan_fold_consumption,
     REFERENCE_SCRUM_EXCESS_USD,
     bot_scrum_excess_usd,
     plan_source_price,
@@ -82,6 +79,7 @@ from ..trading.scrumming.sizing import (
     recorded_size_rules,
     sale_profit_usd,
     sale_proceeds_usd,
+    sale_settlement,
     scrumming_interval_usd,
     order_types_for,
     outside_session,
@@ -91,8 +89,10 @@ from ..trading.scrumming.sizing import (
     target_delta_pct,
     target_delta_usd,
     target_growth_applied,
-    trim_fold_plan,
+    tranche_short_at_fill,
+    tranche_surplus_usd,
     unit_rule,
+    units_at_scrum,
     unsettled_usd,
     untradeable_reason,
     variant_holds_market,
@@ -333,6 +333,7 @@ class SimPosition:
     units: float = 0.0
     cash_usd: float = 0.0
     fold_tranches: list = field(default_factory=list)
+    sale_settlements: list = field(default_factory=list)
     opening_price: float = 0.0
     last_trade_price: float = 0.0
     cycle_cap_consumed_usd: float = 0.0
@@ -1087,7 +1088,7 @@ def tape_context(
 
     The tape drives ``ticker_last``, ``bb_pos`` and every indicator;
     ``position`` drives ``delta`` (against its own grown ``target_usd``, the
-    bot's when it holds none) and ``n_fold_tranches``; ``htf_bias_name`` sets
+    bot's when it holds none); ``htf_bias_name`` sets
     the higher-timeframe fields as ``ScrummingBot.tick`` sets them off the
     coordinator's bias, blocking a scrum on ``BULLISH`` and a fold on
     ``BEARISH`` under the two defer flags; the circuit breaker and hysteresis
@@ -1159,8 +1160,6 @@ def tape_context(
         mem253_at_ceiling=False,
         mem253_smart_ceiling_usd=0.0,
         mem253_current_pos=position.value_usd(close),
-        has_fold_tranches=position.tranches > 0,
-        n_fold_tranches=position.tranches,
         htf_bias_name=htf_bias_name,
         htf_blocks_scrum=htf_blocks_scrum,
         htf_blocks_fold=htf_blocks_fold,
@@ -1301,6 +1300,9 @@ def apply_scrum(
         proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     position.units -= units
     position.cash_usd += proceeds
+    settled = sale_settlement(proceeds, float(ts_ms) / 1000.0)
+    if settled is not None:
+        position.sale_settlements.append(settled)
     position.last_trade_price = float(price)
     position.last_trade_side = SCRUM_SIDE_WORD
     position.main_lots.sort(
@@ -1365,18 +1367,17 @@ def fold_taper(bot: SimBot, position: SimPosition) -> float:
     return fold_size_taper(ratio_to_ceiling(value, ceiling))
 
 
-# OVERTAKEN: "booked as ``fold_units`` at ``price`` under ``rule``".
-# ``sized_order`` books the buy: ``rules`` floors the units onto the venue's
-# recorded size step and refuses them under the venue's recorded minimum, and
-# ``rule`` sizes them only where ``rules`` holds no recorded size rule.
-# OVERTAKEN: "under ``WHOLE_UNITS`` the fold spends the whole units' price".
-# The fold spends the stepped units' price whenever the step left dollars over.
-# OVERTAKEN in apply_fold's docstring below: "``FUNDED_BY_PROCEEDS`` holds the
-# spend to ``position.cash_usd`` through ``wallet_capped_spend_usd`` and
-# ``FUNDED_BY_TARGETS`` caps nothing".
-# ``spend_less_unsettled_usd`` then holds the spend to the cash ``unsettled_usd``
-# leaves settled at the bar's own moment, under both funding words, and answers
-# the spend unchanged where the venue published no ``settlement_days``.
+def paid_fold_plan(tranches: list, price: float, distance: DistanceSettings) -> list:
+    """``(tranche, usd, units_at_scrum)`` for each Fold Tranche of ``tranches`` that ``eligible_fold_tranches`` reaches at ``price``, as ``TickPhaseMixin._reached_fold_plan`` names them."""
+    return [
+        (one, float(one.get("usd", 0) or 0), units_at_scrum(one))
+        for one in eligible_fold_tranches(tranches, float(price), distance)
+        if not tranche_short_at_fill(one, distance, float(price))
+        and units_at_scrum(one) > 0.0
+        and float(one.get("usd", 0) or 0) > 0.0
+    ]
+
+
 def apply_fold(
     bot: SimBot,
     position: SimPosition,
@@ -1388,37 +1389,17 @@ def apply_fold(
     rule: str,
     rules: Optional[MarketRules] = None,
     on_refusal: Optional[Callable[[str], None]] = None,
+    below_interval: bool = False,
 ) -> Optional[SimTrade]:
-    """Rebuy the eligible tranches as ``_tick_execute_fold`` does: the tranches
-    ``eligible_fold_tranches`` names under the bot's ``DistanceSettings``, sorted highest
-    ``initial_buy_price`` first, planned under ``cycle_growth_cap_usd`` by
-    ``plan_fold_consumption``, spent as ``fold_spend_usd`` under ``fold_taper``,
-    booked as ``fold_units`` at ``price`` under ``rule``, and settled by
-    ``settle_fold_plan``.
+    """Buy the Target Delta ``delta`` times ``fold_taper`` at ``price``, as ``TickPhaseMixin._tick_calibrating_fold`` buys, and pay each Fold Tranche ``paid_fold_plan`` names.
 
-    ``FUNDED_BY_PROCEEDS`` holds the spend to ``position.cash_usd`` through
-    ``wallet_capped_spend_usd`` and ``FUNDED_BY_TARGETS`` caps nothing, while
-    ``delta`` sizes nothing here as it sizes nothing in ``_tick_execute_fold``,
-    and under ``WHOLE_UNITS`` the fold spends the whole units' price with
-    ``trim_fold_plan`` leaving the rest in the tranches, or fills nothing and
-    logs ``BELOW_ONE_UNIT`` when the spend buys under one unit. The bought
-    units join ``main_lots`` per consumed tranche's share, and the surplus
-    ``fold_surplus_usd`` reads grows ``position.target_usd`` through
-    ``target_growth_applied`` under the cycle cap, as
-    ``_apply_fold_target_growth`` grows a live bot's target.
-
-    ``price`` is the figure the venue would book, which ``booked_price`` moves
-    onto ``MarketRules.price_increment``, so the rebuy's units and spend are
-    priced as Live's are.
+    ``FUNDED_BY_PROCEEDS`` holds the spend to ``position.cash_usd``, and ``unsettled_usd`` of ``position.sale_settlements`` holds it to settled cash.
     """
-    del delta
     price = booked_price(rules, price)
+    if not delta < 0.0 or below_interval:
+        return None
     if outside_session(getattr(rules, "session", None), float(ts_ms) / 1000.0):
-        logger.info(
-            "%s: a fold is %s; nothing fills and the tranches stay queued",
-            bot.bot_id,
-            HELD_OUTSIDE_SESSION,
-        )
+        logger.info("%s: a fold is %s; nothing fills", bot.bot_id, HELD_OUTSIDE_SESSION)
         if on_refusal is not None:
             on_refusal(HELD_OUTSIDE_SESSION)
         return None
@@ -1426,44 +1407,21 @@ def apply_fold(
     _excess = sim_scrum_excess_usd(bot, position)
     if not variant_holds_market(rules, class_name, venue, float(price), _excess):
         held = untradeable_reason(rules, float(price), _excess)
-        logger.info(
-            "%s: a fold is read and not traded: %s; the tranches stay queued",
-            bot.bot_id,
-            held,
-        )
+        logger.info("%s: a fold is read and not traded: %s", bot.bot_id, held)
         if on_refusal is not None:
             on_refusal(held)
-        return None
-    fee_pct = bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT
-    distance = DistanceSettings(
-        bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT
-    )
-    eligible = eligible_fold_tranches(position.fold_tranches, float(price), distance)
-    if not eligible:
-        return None
-    ordered = sorted(
-        eligible, key=lambda t: -float(t.get("initial_buy_price", t.get("ref", 0)))
-    )
-    cap = cycle_growth_cap_usd(
-        float(position.target_usd),
-        position.cycle_cap_consumed_usd,
-        bot.max_target_growth_pct,
-    )
-    plan, slices, _partial = plan_fold_consumption(
-        ordered, fold_cap_remaining_usd(cap, position.cycle_cap_consumed_usd)
-    )
-    if not slices:
         return None
     taper = fold_taper(bot, position)
     if taper <= 0.0:
         return None
-    spend = fold_spend_usd(sum(one["usd"] for one in slices), taper)
+    fee_pct = bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT
+    spend = abs(float(delta)) * taper
     if funding == FUNDED_BY_PROCEEDS:
         spend = wallet_capped_spend_usd(spend, position.cash_usd)
     # The bar's own moment, never a real clock. A sale the venue has not settled
     # has not returned its cash, so the fold may not spend it yet.
     unsettled = unsettled_usd(
-        position.fold_tranches,
+        position.sale_settlements,
         float(ts_ms) / 1000.0,
         getattr(rules, "settlement_days", None),
     )
@@ -1472,7 +1430,7 @@ def apply_fold(
         if unsettled > 0.0:
             logger.info(
                 "%s: a fold finds $%.4f of $%.4f cash unsettled at %s day(s); "
-                "nothing fills and the tranches stay queued",
+                "nothing fills",
                 bot.bot_id,
                 unsettled,
                 position.cash_usd,
@@ -1506,24 +1464,20 @@ def apply_fold(
         if on_refusal is not None:
             on_refusal(BELOW_POSITION_MINIMUM)
         return None
-    bought_usd = priced_usd(units, float(price))
-    if bought_usd < spend:
-        plan = trim_fold_plan(plan, spend - bought_usd)
-        spend = bought_usd
+    spend = min(spend, priced_usd(units, float(price)))
     fee = estimated_fee_usd(spend, fee_pct)
     position.units += units
     position.cash_usd -= spend
     position.last_trade_price = float(price)
     position.last_trade_side = FOLD_SIDE_WORD
+    position.main_lots.append({"units": units, "initial_buy_price": float(price)})
+    plan = paid_fold_plan(
+        position.fold_tranches,
+        float(price),
+        DistanceSettings(bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT),
+    )
     scrum_price = plan_source_price(plan)
-    slice_units = sum(float(one.get("units", 0) or 0) for one in slices) + 1e-12
-    for one in slices:
-        position.main_lots.append(
-            {
-                "units": units * (float(one.get("units", 0) or 0) / slice_units),
-                "initial_buy_price": float(one.get("initial_buy_price", 0) or 0),
-            }
-        )
+    paid_usd = sum(take_usd for _one, take_usd, _units in plan)
     position.fold_tranches, removed, _spent = settle_fold_plan(
         position.fold_tranches, plan
     )
@@ -1532,8 +1486,15 @@ def apply_fold(
     position.total_buys += 1
     position.total_folded_usd += spend
     position.trade_volume += spend
-    growth = grow_target(
-        bot, position, units, slices, float(price), int(ts_ms), fee_pct
+    growth = (
+        grow_target(
+            bot,
+            position,
+            tranche_surplus_usd(paid_usd, units, float(price), fee_pct),
+            int(ts_ms),
+        )
+        if plan
+        else 0.0
     )
     return SimTrade(
         bot_id=bot.bot_id,
@@ -1553,27 +1514,14 @@ def apply_fold(
 
 
 def grow_target(
-    bot: SimBot,
-    position: SimPosition,
-    units_bought: float,
-    slices: list,
-    price: float,
-    ts_ms: int,
-    fee_pct: float,
+    bot: SimBot, position: SimPosition, surplus: float, ts_ms: int
 ) -> float:
-    """Grow ``position.target_usd`` by the fold's surplus as
-    ``_apply_fold_target_growth`` grows a live bot's: ``fold_surplus_usd``
-    over the consumed ``slices`` at the buy fee ``fee_pct``,
-    ``target_growth_applied`` under what
-    ``cycle_growth_cap_usd`` leaves of the cycle, the applied growth added to
-    the target and to the consumed cap, the rest parked as standing surplus,
-    the growth side set to ``GROWTH_SIDE_LOWER``; nothing moves with
-    ``profit_folding_active`` off. Answers the growth applied and records the
-    step on ``position.target_path``.
+    """Grow ``position.target_usd`` by ``surplus`` as ``_apply_fold_target_growth`` grows a live bot's, under ``cycle_growth_cap_usd``, the rest kept as standing surplus.
+
+    Nothing moves with ``profit_folding_active`` off; the step is recorded on ``position.target_path``.
     """
     if not bot.profit_folding_active:
         return 0.0
-    surplus = fold_surplus_usd(units_bought, slices, price, fee_pct)
     standing_before = float(position.standing_surplus_usd)
     if surplus <= 1e-9 and standing_before <= 1e-9:
         return 0.0
@@ -1811,6 +1759,7 @@ def walk(
                 rule=rule,
                 rules=rules,
                 on_refusal=note_refusal,
+                below_interval=context.below_interval,
             )
         if filled is not None:
             filled = replace(
