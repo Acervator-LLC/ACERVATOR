@@ -2461,6 +2461,7 @@ class ScrummingBot(
             logger.debug(
                 "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
             )
+        await self._exit_spread_note(ref_price, "SELF-DESTRUCT")
 
         try:
             order = await self.guarded_place_order(
@@ -3054,7 +3055,7 @@ class ScrummingBot(
                     "MANUAL FIRE (aggressive): operator requested "
                     "immediate rebalance-to-target. Next tick sends one "
                     "MARKET order: a sale of the units above the Target "
-                    "past this bot's open sale orders, or a buy of the "
+                    "past the sales this bot already sent, or a buy of the "
                     "Target Delta. Bypasses TA/BB/fold gates."
                 ),
             )
@@ -5041,12 +5042,12 @@ class ScrummingBot(
         return len(_opened_rungs) + _combined_n
 
     def _resting_sales(self) -> list:
-        """A ``RestingSale`` for each pending Stack Tranche order of ``order_records`` and each held sale ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
-        from .scrumming.sizing import (
-            CANCEL_SENT_KEY,
-            TARGET_HELD_SALE_BOOKERS,
-            RestingSale,
-        )
+        """``_open_stack_sales`` followed by ``_held_sales``."""
+        return self._open_stack_sales() + self._held_sales()
+
+    def _open_stack_sales(self) -> list:
+        """A ``RestingSale`` for each pending Stack Tranche order of ``order_records`` with units left and no cancel sent."""
+        from .scrumming.sizing import CANCEL_SENT_KEY, RestingSale
         from .stack_math import order_records, rung_is_pending, rung_open_units
 
         sales = []
@@ -5062,6 +5063,17 @@ class ScrummingBot(
             if units > 0.0 and not one.get(CANCEL_SENT_KEY):
                 price = as_finite_float(one.get("price")) or 0.0
                 sales.append(RestingSale(price, units, one))
+        return sales
+
+    def _held_sales(self) -> list:
+        """A ``RestingSale`` for each sale this bot sent that ``TARGET_HELD_SALE_BOOKERS`` names, with units left and no cancel sent."""
+        from .scrumming.sizing import (
+            CANCEL_SENT_KEY,
+            TARGET_HELD_SALE_BOOKERS,
+            RestingSale,
+        )
+
+        sales = []
         for held in self._resting_orders:
             if str(held.get("side", "")).lower() != "sell":
                 continue
@@ -5174,6 +5186,25 @@ class ScrummingBot(
             float(self._quote_to_usd or 1.0),
         )
 
+    def _sent_sale_units_under(self, price: float) -> float:
+        """The units the ``_held_sales`` holding a venue order at or under ``price`` can still sell."""
+        return math.fsum(
+            sale.units
+            for sale in self._held_sales()
+            if sale.price <= price and sale.record.get("order_id")
+        )
+
+    def _trade_room_units(self, price: float) -> float:
+        """``units_above_target`` at ``price`` after ``_sent_sale_units_under`` it: the units a scrum, a distribution sale or a Manual Fire sale there takes."""
+        from .scrumming.sizing import units_above_target
+
+        return units_above_target(
+            self._current_holdings - self._sent_sale_units_under(price),
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
+
     def _sale_target_refusal(self, amount: Any, price: Optional[float]) -> str:
         """The SALE REFUSED line for ``amount`` at ``price`` past ``_sale_room_units``, else empty."""
         from .scrumming.sizing import SALE_ROOM_TOLERANCE_UNITS
@@ -5224,11 +5255,13 @@ class ScrummingBot(
         ]
 
     async def _clear_room_for_sale(self, price: float, units: float) -> bool:
-        """Cancel each resting sale ``sales_past_target`` names once ``units`` sell at ``price``; False where the venue refused one."""
-        from .scrumming.sizing import RestingSale, sales_past_target
+        """Cancel each ``_held_sales`` and ``_open_stack_sales`` order ``past_target_after_sale`` names for ``units`` sold at ``price``; False where the venue refused one."""
+        from .scrumming.sizing import RestingSale, past_target_after_sale
 
-        past = sales_past_target(
-            self._resting_sales() + [RestingSale(price, units)],
+        past = past_target_after_sale(
+            RestingSale(price, units),
+            self._held_sales(),
+            self._open_stack_sales(),
             self._current_holdings,
             self._target_balance,
             float(self._quote_to_usd or 1.0),
