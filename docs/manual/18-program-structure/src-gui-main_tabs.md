@@ -879,7 +879,7 @@ flowchart LR
 
 ## src/gui/main_tabs/header_strip_surface.py
 
-Imported by 11. Imports 26.
+Imported by 10. Imports 26.
 
 ```mermaid
 flowchart LR
@@ -888,7 +888,6 @@ flowchart LR
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_header_strip_surface_py
     n_src_gui_main_tabs_dashboard_stat_card_surface_py["src/gui/main_tabs/dashboard_stat_card_surface.py"] --> n_src_gui_main_tabs_header_strip_surface_py
     n_src_gui_main_tabs_header_strip_py["src/gui/main_tabs/header_strip.py"] --> n_src_gui_main_tabs_header_strip_surface_py
-    n_src_gui_main_tabs_privacy_slot_py["src/gui/main_tabs/privacy_slot.py"] --> n_src_gui_main_tabs_header_strip_surface_py
     n_src_gui_main_tabs_spendable_profits_surface_py["src/gui/main_tabs/spendable_profits_surface.py"] --> n_src_gui_main_tabs_header_strip_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_header_strip_surface_py
     n_src_gui_react_dashboard_stat_card_py["src/gui/react_dashboard_stat_card.py"] --> n_src_gui_main_tabs_header_strip_surface_py
@@ -1420,7 +1419,7 @@ flowchart LR
 
 ## src/gui/main_tabs/privacy_slot.py
 
-Imported by 1. Imports 8.
+Imported by 1. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -1431,7 +1430,6 @@ flowchart LR
     n_src_gui_main_tabs_privacy_slot_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_main_tabs_privacy_slot_py --> n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"]
     n_src_gui_main_tabs_privacy_slot_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
-    n_src_gui_main_tabs_privacy_slot_py --> n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"]
     n_src_gui_main_tabs_privacy_slot_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_main_tabs_privacy_slot_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
 ```
