@@ -10,7 +10,7 @@ the panel, where Live emits on the bus.
 
 Layout:
   ┌─────────────────────────────────────────────────────────────┐
-  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%       Bot: [bot] ●  │
+  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%       ● Bot: [bot]  │
   ├─────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┤
   │ TF  │ BB   │ VTX  │ MACD │ SRsi │ Ichi │ Vol  │ Sling    │
   ├─────┼──────┼──────┼──────┼──────┼──────┼──────┼──────────┤
@@ -176,7 +176,6 @@ try:
         QStyledItemDelegate,
         QWidget,
         QVBoxLayout,
-        QHBoxLayout,
         QLabel,
         QTableWidget,
         QTableWidgetItem,
@@ -626,7 +625,6 @@ if _HAS_QT:
 
             self._header = HeaderParts(ivp.HEADER, ivp.HEADER_ACCESSIBLE_NAME, self)
             self._header_parts = self._header.parts()
-            self._header_row: QHBoxLayout = self._header.layout()
             self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
             self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
@@ -893,10 +891,6 @@ if _HAS_QT:
             except Exception as _dot_exc:  # noqa: BLE001 - dot best-effort
                 logger.debug("privacy dot refresh raised: %s", _dot_exc)
             self._apply_privacy_mask()
-
-        def header_row(self):
-            """The header's outer layout, around its three parts."""
-            return self._header_row
 
         def show_timing(self, bot_id: str, state) -> dict:
             """Hold ``state``, the zone state ``bot_id``'s Paper tick stored, and draw the Timing row for the selected bot."""

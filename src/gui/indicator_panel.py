@@ -8,7 +8,7 @@ engine produces new signals.
 
 Layout:
   ┌─────────────────────────────────────────────────────────────┐
-  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%   ◀ [bot] ▶ ●  │
+  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%   ● ◀ [bot] ▶  │
   ├─────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┤
   │ TF  │ BB   │ VTX  │ MACD │ SRsi │ Ichi │ Vol  │ Sling    │
   ├─────┼──────┼──────┼──────┼──────┼──────┼──────┼──────────┤

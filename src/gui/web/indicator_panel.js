@@ -478,9 +478,7 @@
     return element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null));
   }
 
-  // The Timing row: timing_payload's phase words, then its bar across the
-  // width the part leaves beside them, then the phase figure, under one
-  // tooltip, at the header's one text size.
+  // The Timing row: timing_payload's phase words, its bar and the phase figure, under one tooltip, at props.textPx.
   function TimingRow(props) {
     var row = objectField(props.model, TIMING);
     var size = length(props.textPx || row.font_px);
@@ -604,9 +602,7 @@
     return shown;
   }
 
-  // The select and the chosen bot's words share one grid cell: the select
-  // keeps its own height and arrow, and the words, at the header's text size,
-  // cover its own text and wrap where the cell is narrower than them.
+  // The select and the chosen bot's words share one grid cell; the words draw at props.textPx and wrap.
   function BotSelector(props) {
     var model = props.model;
     var head = objectField(model, HEADER);
