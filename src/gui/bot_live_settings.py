@@ -326,7 +326,7 @@ if _HAS_QT:
             self._pending_navigate_to: str | None = None
             self._setup_ui()
             self._hold_shown = window_surface.hold_reading(bot)
-            period = window_surface.hold_reread_ms(bot)
+            period = window_surface.hold_reread_ms()
             if period:
                 from PySide6.QtCore import QTimer
 

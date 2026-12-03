@@ -774,7 +774,7 @@ flowchart LR
 
 ## src/core/trade_historian.py
 
-Imported by 2. Imports 6.
+Imported by 2. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -785,6 +785,8 @@ flowchart LR
     n_src_core_trade_historian_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_core_trade_historian_py --> n_src_core_retry_py["src/core/retry.py"]
     n_src_core_trade_historian_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_core_trade_historian_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_core_trade_historian_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_core_trade_historian_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_core_trade_historian_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
 ```

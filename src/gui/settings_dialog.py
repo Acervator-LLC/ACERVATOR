@@ -967,12 +967,21 @@ if _HAS_QT:
             self._add_btn.setEnabled(False)
             safe_process_events("legacy processEvents site")
 
+            from src.exchange.api_logger import caused_context
             from src.exchange.api_validator import validate_credentials
 
+            checked = caused_context(
+                f"the check of the {eid.capitalize()} key typed in Settings",
+                (
+                    "Test Connection was pressed"
+                    if then is None
+                    else "Add Exchange was pressed, and a key is checked before it is stored"
+                ),
+            )
             self._ask_venue(
                 eid,
                 f"Testing connection to {eid.capitalize()}",
-                lambda: validate_credentials(eid, key, secret, pp),
+                lambda: checked.run(validate_credentials, eid, key, secret, pp),
                 lambda result: self._tested(eid, result, then),
                 self._test_failed,
             )

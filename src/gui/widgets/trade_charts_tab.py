@@ -19,6 +19,7 @@ from ..main_tabs.native_chart_surface import (
 )
 from ..main_tabs.trade_charts_tab_surface import (
     FETCH_LIMIT,
+    FETCH_THROTTLE_S,
     bot_timeframe,
     fill_record,
     header_label,
@@ -85,7 +86,6 @@ PANEL_TIMEFRAME = "1h"
 PANEL_MINIMUM_HEIGHT_PX = 300
 NUCLEAR_TIMEFRAME = "1m"
 
-FETCH_THROTTLE_S = 30
 STALE_AFTER_S = 90.0
 AGE_DECIMALS = 3
 
@@ -824,7 +824,8 @@ if _HAS_QT:
             )
 
         async def fetch_chart_data(self, exchange_connectors: dict = None) -> None:
-            """Fetch OHLCV for the asset on screen, at most every 30 seconds.
+            """Fetch OHLCV for the asset on screen: through its venue's connector on every ask, the shared pool
+            asking the venue once after each candle closes; with no connector, at most every ``FETCH_THROTTLE_S``.
 
             Neither ``set_error`` path clears the candles, so ``REFRESHED_SIGNAL``
             reads the count back off the chart with the source beside it. An
@@ -841,15 +842,15 @@ if _HAS_QT:
                 # A called market draws the call's own candles; nothing is fetched.
                 self._emit_freshness(now)
                 return
-            if now - entry.get("last_fetch", 0) < FETCH_THROTTLE_S:
-                self._emit_freshness(now)
-                return
 
             symbol = entry["symbol"]
             timeframe = self._panel.timeframe
             exchange = None
             if exchange_connectors:
                 exchange = exchange_connectors.get(entry.get("exchange_id", ""))
+            if exchange is None and now - entry.get("last_fetch", 0) < FETCH_THROTTLE_S:
+                self._emit_freshness(now)
+                return
 
             started = _time.monotonic()
             elapsed = None

@@ -87,7 +87,7 @@ flowchart LR
 
 ## src/paper/live_feed_source.py
 
-Imported by 4. Imports 2.
+Imported by 4. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -98,6 +98,8 @@ flowchart LR
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_paper_live_feed_source_py
     n_src_paper_live_feed_source_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_paper_live_feed_source_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
+    n_src_paper_live_feed_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_paper_live_feed_source_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
 ```
 
 ## src/paper/paper_bot_manager.py
@@ -189,7 +191,7 @@ flowchart LR
 
 ## src/paper/paper_run.py
 
-Imported by 3. Imports 26.
+Imported by 3. Imports 29.
 
 ```mermaid
 flowchart LR
@@ -199,7 +201,9 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_paper_paper_run_py
     n_src_paper_paper_run_py --> n_src___init___py["src/__init__.py"]
     n_src_paper_paper_run_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_paper_paper_run_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_paper_paper_run_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_paper_paper_run_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_paper_paper_run_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_paper_paper_run_py --> n_src_paper___init___py["src/paper/__init__.py"]
     n_src_paper_paper_run_py --> n_src_paper_fake_balance_py["src/paper/fake_balance.py"]
@@ -216,6 +220,7 @@ flowchart LR
     n_src_paper_paper_run_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_paper_paper_run_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_paper_paper_run_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_paper_paper_run_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_paper_paper_run_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
     n_src_paper_paper_run_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_paper_paper_run_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]

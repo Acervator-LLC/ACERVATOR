@@ -81,12 +81,18 @@ def venue_markets(exchange: Any) -> dict[str, list[dict]]:
 
     A ``Product`` carries a last price and neither a volume nor a volatility,
     so each row reads ``NO_VOLUME`` and ``NO_VOLATILITY`` and the asset page
-    labels by price.
+    labels by price. The product read names the wizard's opening as its cause.
     """
+    from ...exchange.api_logger import asked_because
+
     venue = str(exchange.venue())
     rows: list[dict] = []
     seen: set[str] = set()
-    for product in exchange.products():
+    with asked_because(
+        "the market list of the Paper bot wizard", "+ New Bot opened the wizard"
+    ):
+        products = exchange.products()
+    for product in products:
         base = str(product.base).upper()
         quote = str(product.quote).upper()
         symbol = f"{base}/{quote}"

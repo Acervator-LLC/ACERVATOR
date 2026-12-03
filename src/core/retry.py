@@ -15,37 +15,15 @@ submission — see TD-014 in ``src/exchange/ccxt_connector.py``.
 from __future__ import annotations
 
 import asyncio
-import functools
-import logging
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any, Optional, TypeVar, cast
-
-logger = logging.getLogger("acervator.core.retry")
+from typing import Optional, TypeVar
 
 T = TypeVar("T")
-AsyncMethod = TypeVar("AsyncMethod", bound=Callable[..., Awaitable[Any]])
 
 FailureHook = Callable[[BaseException, int, bool, float], None]
 """Called on every failed attempt as ``(exc, attempt, will_retry, delay)``.
 ``attempt`` counts from 0. ``delay`` is 0.0 when ``will_retry`` is False."""
-
-TRANSIENT_NAME_KEYWORDS: tuple[str, ...] = (
-    "ratelimit",
-    "timeout",
-    "network",
-    "request",
-)
-
-
-def is_transient(exc: BaseException) -> bool:
-    """True when the exception CLASS NAME contains a transient keyword.
-
-    Matches on the name, not the type, because ccxt raises a different
-    exception hierarchy per exchange.
-    """
-    name = type(exc).__name__.lower()
-    return any(keyword in name for keyword in TRANSIENT_NAME_KEYWORDS)
 
 
 def retry_any(exc: BaseException) -> bool:
@@ -152,47 +130,3 @@ def retry_sync(
                 raise
             time.sleep(delay)
             attempt += 1
-
-
-def with_retry(
-    max_retries: int = 3,
-    base_delay: float = 1.0,
-    log: Optional[logging.Logger] = None,
-) -> Callable[[AsyncMethod], AsyncMethod]:
-    """Decorator: retry an async method on transient exchange errors.
-
-    Retries only when :func:`is_transient` accepts the exception, backs
-    off ``base_delay * 2 ** attempt``, and raises the last exception.
-    ``log`` receives the retry warning so the record keeps the calling
-    module's logger name.
-    """
-    emit = log if log is not None else logger
-
-    def decorator(func: AsyncMethod) -> AsyncMethod:
-        @functools.wraps(func)
-        async def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
-            def note(
-                exc: BaseException, attempt: int, will_retry: bool, delay: float
-            ) -> None:
-                if not will_retry:
-                    return
-                emit.warning(
-                    "%s on %s (attempt %d/%d), retrying in %.1fs",
-                    type(exc).__name__,
-                    func.__name__,
-                    attempt + 1,
-                    max_retries,
-                    delay,
-                )
-
-            return await retry_async(
-                lambda: func(self, *args, **kwargs),
-                attempts=max_retries,
-                delay_for=exponential_delay(base_delay),
-                is_retryable=is_transient,
-                on_failure=note,
-            )
-
-        return cast(AsyncMethod, wrapper)
-
-    return decorator

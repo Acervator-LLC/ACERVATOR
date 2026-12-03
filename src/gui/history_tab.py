@@ -477,8 +477,12 @@ if _HAS_QT:
             return (len(self._filtered), len(self._all_trades))
 
         def refresh(self) -> None:
-            """Start an async trade fetch and re-render when it lands."""
-            self._kick_async_fetch()
+            """Start an async trade fetch for a Refresh press and re-render when it lands."""
+            self.refresh_because("Refresh was pressed on the History tab")
+
+        def refresh_because(self, because: str) -> None:
+            """Start an async trade fetch whose reads name *because*, and re-render when it lands."""
+            self._kick_async_fetch(because)
 
         def get_history_callback(self):
             """Return the callable the connector calls as ``(symbol, analysis)``."""
@@ -790,7 +794,7 @@ if _HAS_QT:
             self._remember_to_bound()
             return self._to_default_ts
 
-        def _kick_async_fetch(self) -> None:
+        def _kick_async_fetch(self, because: str) -> None:
             if self._fetch_in_flight:
                 return
             if self._bot_manager is None:
@@ -807,13 +811,18 @@ if _HAS_QT:
             self._set_status(hrc.STATUS_TEXT["fetching"])
 
             try:
+                from src.exchange.api_logger import asked_because
                 from src.exchange.history_helpers import fetch_all_history_chunked
                 from src.exchange.history_store import get_store
 
                 version = get_store().rows_version
-                future = asyncio.run_coroutine_threadsafe(
-                    fetch_all_history_chunked(self._bot_manager, since_ts), loop
-                )
+                bot_manager = self._bot_manager
+
+                async def read_fills() -> list[dict]:
+                    with asked_because("the History tab's fill table", because):
+                        return await fetch_all_history_chunked(bot_manager, since_ts)
+
+                future = asyncio.run_coroutine_threadsafe(read_fills(), loop)
             except Exception as exc:
                 self._set_fetching(False)
                 self._set_status(f"Schedule failed: {exc}")

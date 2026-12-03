@@ -1048,6 +1048,15 @@ flowchart LR
     live --> strip
 ```
 
+**The words "dashboard tick, 2000 ms" in the chart above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
+
 ### BUYERS and SELLERS with Paper in front
 
 With Paper in front, AMMO TOTAL, BUYERS and SELLERS read a dash in both builds. The strip
@@ -1658,6 +1667,23 @@ base = max(1, int(TIMEFRAME_SECONDS[read_timeframe] / max(TICK_INTERVAL_S, 0.1))
 if str(scrum_target_mode or "") in TRACK_MODES:
     return max(1, base // 10)
 return base
+```
+
+**The loop paragraph, the Now line on `read_tick_skip` and the two blocks above are overtaken.** They are not edited and not removed.
+
+Now: the runner checks each running paper bot at each 5-second block on the UTC clock, as each Live bot checks. One `prices` read per block prices every bot that runs no full check. A bot runs its full check at its first check, at each new candle of its Read Rate, and at each block while that price sits in its band zone. Only the full check reads the ticker and the candles (`src/paper/paper_run.py, in PaperRunner.advance`).
+
+```python
+due = {
+    bot.bot_id: block_runs_full(
+        bot.bot_id not in self._full_block,
+        False,
+        self._full_block.get(bot.bot_id, 0.0),
+        block_s,
+        read_period_s(bot),
+    )
+    for bot in running
+}
 ```
 
 A worked tick reads `ticker` and `candles` on the runner's thread, never on
@@ -2301,6 +2327,8 @@ One candle read serves the whole run, because the adapter holds a 5m window for
 three hundred seconds; the ticker is read once per five-second tick, the
 cadence `ScrummingBot.tick_interval` sets. That is 0.19 calls a second, and the
 adapter's own `PUBLIC_MIN_INTERVAL_S` paces them.
+
+**The words "the cadence `ScrummingBot.tick_interval` sets" above are overtaken.** They are not edited and not removed. A paper bot outside its band zone reads the ticker once per candle of its Read Rate, and one `prices` read per 5-second block prices it between (`src/paper/paper_run.py, in PaperRunner.block_prices`).
 
 **Two controls could not be pressed, and the routes are named.** The command
 bar starts the first row and no other: `PaperBotStatusTable.get_selected_bot_id`

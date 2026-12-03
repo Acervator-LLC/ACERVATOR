@@ -721,12 +721,17 @@ class ExecutionEngineMixin:
         """
         try:
             from ...core.execution_discipline import book_spread_pct
+            from ...exchange.api_logger import asked_because
             from ...exchange.ccxt_connector import SYNC_CALL_TIMEOUT_SEC
 
-            book = await asyncio.wait_for(
-                self.exchange.get_orderbook(symbol),
-                timeout=SYNC_CALL_TIMEOUT_SEC,
-            )
+            with asked_because(
+                f"the spread check of an order on {symbol}",
+                "the order passed every check on the figures in hand",
+            ):
+                book = await asyncio.wait_for(
+                    self.exchange.get_orderbook(symbol),
+                    timeout=SYNC_CALL_TIMEOUT_SEC,
+                )
             bids = list(getattr(book, "bids", None) or [])
             asks = list(getattr(book, "asks", None) or [])
             if not bids or not asks:
@@ -875,10 +880,17 @@ class ExecutionEngineMixin:
         _symbol = str(getattr(self.config, "symbol", "") or "")
         if not _order_id or not _symbol:
             return
+        from ...exchange.api_logger import asked_because
+
         for _attempt in range(self._VENUE_FEE_REREADS):
             try:
                 await asyncio.sleep(self._VENUE_FEE_REREAD_DELAY_S)
-                _settled = await self.exchange.get_order(_order_id, _symbol)
+                with asked_because(
+                    f"the venue fee of order {_order_id}",
+                    f"{self._VENUE_FEE_REREAD_DELAY_S:g}s passed since an answer that "
+                    "named no fee",
+                ):
+                    _settled = await self.exchange.get_order(_order_id, _symbol)
             except Exception as exc:
                 logger.debug("venue-fee re-read failed for %s: %s", _order_id, exc)
                 return
@@ -1081,7 +1093,9 @@ class ExecutionEngineMixin:
     async def _buy_exceeds_free_cash(
         self, cost_usd: float, price: float, watch: OrderWatch
     ) -> bool:
-        """True where ``cost_usd`` and its fee do not fit ``_free_cash``, after the line ``free_cash_shortfall`` words, kept on ``watch``."""
+        """True where ``cost_usd`` and its fee do not fit ``_free_cash``, kept on ``watch``; the line
+        ``free_cash_shortfall`` words is written once for each ``_cash_waited`` figure, and on a press.
+        """
         from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 
         cash = await self._free_cash()
@@ -1092,13 +1106,27 @@ class ExecutionEngineMixin:
             else free_cash_shortfall(cost_usd, fee_pct, cash)
         )
         if not reason:
+            self._cash_waited: Optional[tuple] = None
             return False
         watch.cash = watch.refusal = reason
-        if watch.press or self._refusal_is_new("buy_free_cash", price):
+        held = (
+            None
+            if cash is None
+            else tuple(
+                round(figure, 2)
+                for figure in (cash.free_usd, cash.in_flight_usd, cash.unsettled_usd)
+            )
+        )
+        if watch.press or held != getattr(self, "_cash_waited", ()):
+            self._cash_waited = held
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=f"BUY REFUSED (free cash): {reason}.",
+                message=(
+                    f"BUY REFUSED (free cash) at ${price:.8f}: {reason}. It waits for "
+                    f"the venue's free cash to move, and no read is asked for it "
+                    f"until then."
+                ),
             )
             self._emit_trade_notification("FOLD", "REFUSED", reason)
         return True
@@ -2524,7 +2552,13 @@ class ExecutionEngineMixin:
                 watch=_watch,
             )
 
-        venue_units, refusal = await self._venue_claimable_units()
+        from ...exchange.api_logger import asked_because
+
+        with asked_because(
+            f"the units a detonation of bot {self.bot_id} sells",
+            "the detonation decision fired",
+        ):
+            venue_units, refusal = await self._venue_claimable_units()
         if venue_units is None:
             self._bus.emit(
                 "bot.log",
@@ -2938,8 +2972,14 @@ class ExecutionEngineMixin:
                 )
             return None
 
+        from ...exchange.api_logger import asked_because
+
         try:
-            _open = await self.exchange.get_open_orders(self.config.symbol)
+            with asked_because(
+                f"the open-order check of a sale on {self.config.symbol}",
+                "the sale passed every check on the figures in hand",
+            ):
+                _open = await self.exchange.get_open_orders(self.config.symbol)
         except Exception as _oo_exc:
             if self._refusal_is_new("sell_open_orders_unreadable", price):
                 self._bus.emit(
@@ -3143,8 +3183,14 @@ class ExecutionEngineMixin:
         """Why no buy goes out where ``get_open_orders`` raises or names an open BUY on
         ``config.symbol``, empty otherwise, after the P0b line ``_refusal_is_new``
         admits, or every line with ``announce_every``."""
+        from ...exchange.api_logger import asked_because
+
         try:
-            _open = await self.exchange.get_open_orders(self.config.symbol)
+            with asked_because(
+                f"the open-order check of a buy on {self.config.symbol}",
+                "the buy passed every check on the figures in hand",
+            ):
+                _open = await self.exchange.get_open_orders(self.config.symbol)
         except Exception as _oo_exc:
             if announce_every or self._refusal_is_new(
                 "buy_open_orders_unreadable", price
@@ -3414,8 +3460,6 @@ class ExecutionEngineMixin:
                 )
             return None
 
-        if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(price):
-            return None
         if self.held_by_age(_watch, "BUY"):
             return None
 
@@ -3424,12 +3468,6 @@ class ExecutionEngineMixin:
         _cap_pct = float(target_growth_pct(self.config))
         _anchor = float(getattr(self, "_anchor_target_balance", self._target_balance))
         _per_cycle_growth_budget = _anchor * (_cap_pct / 100.0)
-
-        _fresh_units, _refuse_reason_msg = await self._verify_buy_safe_or_refuse(
-            path=_path, price=price
-        )
-        if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
-            return None
 
         _qrate_buy = float(self._quote_to_usd or 1.0)
         _ceiling_units = sum(float(lot.get("units", 0) or 0) for lot in self._main_lots)
@@ -3470,7 +3508,7 @@ class ExecutionEngineMixin:
             _reason = (
                 f"LAYER 1 BREACH — buy REFUSED. "
                 f"Path={_path}. Current position=${_current_position_usd:.2f} "
-                f"({_fresh_units:.8f} {self.config.target_asset} @ "
+                f"({_ceiling_units:.8f} {self.config.target_asset} @ "
                 f"${price:.8f}). Target=${self._target_balance:.2f}, "
                 f"Target Delta=${_target_delta_usd:+.2f}. "
                 f"Path budget=${_path_budget:.2f} (+{_slippage_tol_pct:.2f}% "
@@ -3511,6 +3549,18 @@ class ExecutionEngineMixin:
             if not _own_tranche and _qrate_buy > 0 and abs(_qrate_buy - 1.0) > 1e-9:
                 amount = amount / _qrate_buy
 
+            if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
+                return None
+            if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(
+                price
+            ):
+                return None
+            _fresh_units, _refuse_reason_msg = await self._verify_buy_safe_or_refuse(
+                path=_path, price=price
+            )
+            if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
+                return None
+
             from ...core.execution_discipline import verify_book_spread as _vbs
 
             _book_spread = await self._book_spread_pct(self.config.symbol)
@@ -3544,8 +3594,6 @@ class ExecutionEngineMixin:
             elif vh_status == "adjusted":
                 self.stats.verify_adjusted += 1
 
-            if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
-                return None
             if self.held_by_age(_watch, "BUY"):
                 return None
             _wallet = wallet_key(self.config.exchange_id, self._wallet_currency())

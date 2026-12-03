@@ -105,6 +105,12 @@ from .native_chart_surface import (
 SPAN_LOWEST = -1.0
 SPAN_HIGHEST = 1.0
 
+#: The share of its space, up from its base, where a voter's bar and the Net and Comp pillars start.
+CENTRE_LINE_SHARE = gradient.HALF_SHARE
+
+#: The share of its space, up from its base, where the Conf pillar starts.
+BASE_LINE_SHARE = gradient.EMPTY_SHARE
+
 
 def indicator_reading(signal: Any) -> gradient.BarReading:
     """``INDICATOR_BAR``'s reading of one vote: its ``confidence``, its colour signed by its ``direction``."""
@@ -146,7 +152,7 @@ def comp_span(multi_tf_summary: Any) -> Optional[float]:
 
 
 def net_reading(tf_data: Any) -> gradient.BarReading:
-    """``NET_PILLAR``'s reading: ``net_score`` over minus to plus its ``vote_span``, half full at zero."""
+    """``NET_PILLAR``'s reading: ``net_score`` over minus to plus its ``vote_span``, its ``share`` a half at zero."""
     entry = tf_data if isinstance(tf_data, dict) else {}
     return gradient.bar_reading(
         gradient.NET_PILLAR,
@@ -973,7 +979,9 @@ def _bar_fraction(threshold_px: int) -> float:
     pane's own minimum height is the one height that is known before
     layout, so a frontend gets the fraction rather than a pixel count.
     """
-    usable = BARS_MINIMUM_HEIGHT_PX - BARS_MARGIN_TOP_PX - BARS_MARGIN_BOTTOM_PX
+    usable = (
+        BARS_MINIMUM_HEIGHT_PX - BARS_MARGIN_TOP_PX - BARS_MARGIN_BOTTOM_PX
+    ) * CENTRE_LINE_SHARE
     if usable <= 0:
         return 1.0
     return min(1.0, threshold_px / usable)
@@ -1410,7 +1418,8 @@ HEADER_TOOLTIPS = {
     ),
     "Net": (
         "Net vote — the voters' bullish weight less their bearish weight. "
-        "The bar is half full at zero."
+        "The bar rises from its middle when bullish, falls when bearish "
+        "and is empty at zero."
     ),
     "Comp": (
         "Comp — this bot's Net joined with each higher timeframe a "
@@ -1643,6 +1652,7 @@ class ConfidenceBarsModel:
                 "label_height_px": BARS_LABEL_HEIGHT_PX,
                 "label_offset_px": BARS_LABEL_OFFSET_PX,
                 "arrow_height_px": BARS_ARROW_HEIGHT_PX,
+                "line_share": CENTRE_LINE_SHARE,
             },
             "paint": {
                 "background_rgb": list(BARS_BACKGROUND_RGB),
@@ -1663,6 +1673,7 @@ class ConfidenceBarsModel:
                 "label_font": list(BARS_LABEL_FONT),
                 "arrow_font": list(BARS_ARROW_FONT),
                 "symbols": dict(DIR_SYMBOLS),
+                "signs": dict(gradient.DIRECTION_SIGNS),
             },
         }
 
@@ -1798,21 +1809,69 @@ def column_body_fraction() -> float:
     return 1.0 - 2.0 * BARS_COLUMN_PAD_FRACTION
 
 
+def signed_share(bar: Any) -> float:
+    """``bar``'s ``confidence``, held 0 to 1, times the sign ``gradient.DIRECTION_SIGNS`` gives its ``direction``."""
+    entry = bar if isinstance(bar, dict) else {}
+    read = as_finite_float(entry.get("confidence"))
+    share = REFUSED_READING if read is None else _clamped(read)
+    sign = gradient.DIRECTION_SIGNS.get(str(entry.get("direction")), gradient.NO_SIGN)
+    return sign * share
+
+
+def span_signed_share(reading: gradient.BarReading) -> float:
+    """``reading.share`` back on ``SPAN_LOWEST`` to ``SPAN_HIGHEST``; ``REFUSED_READING`` while it is not ``readable``."""
+    if not reading.readable:
+        return REFUSED_READING
+    return SPAN_LOWEST + reading.share * (SPAN_HIGHEST - SPAN_LOWEST)
+
+
+def fill_edges_px(
+    signed: Any, line_share: Any, top_px: int, base_px: int
+) -> tuple[int, int]:
+    """The top and bottom pixel rows of a fill leaving ``line_share`` of ``top_px`` to ``base_px``, up while ``signed`` is positive."""
+    line = base_px - gradient.fill_px(line_share, base_px - top_px)
+    read = as_finite_float(signed)
+    lean = (
+        REFUSED_READING if read is None else _clamped(read, SPAN_LOWEST, SPAN_HIGHEST)
+    )
+    if lean > 0.0:
+        return line - gradient.fill_px(lean, line - top_px), line
+    if lean < 0.0:
+        return line, line + gradient.fill_px(-lean, base_px - line)
+    return line, line
+
+
 def collated_pillars(tf_data: dict, multi_tf_summary: Any) -> list:
     """One pillar per AGGREGATE_TITLES entry, each drawn from its own reading.
 
-    A pillar carries its name, its state, the grid column it stands in, and
-    the share of the span it fills and its colour from ``net_reading``,
-    ``comp_reading`` over ``multi_tf_summary`` and ``conf_reading``.
+    A pillar carries its name, its state, the grid column it stands in, the
+    ``line_share`` its fill leaves and the ``signed_share`` it travels, and
+    its colour from ``net_reading``, ``comp_reading`` over
+    ``multi_tf_summary`` and ``conf_reading``.
     """
     entry = tf_data if isinstance(tf_data, dict) else {}
+    net = net_reading(entry)
+    comp = comp_reading(entry, multi_tf_summary)
+    conf = conf_reading(entry)
     drawn = [
-        (sign_direction(entry.get("net_score")), net_reading(entry)),
+        (
+            sign_direction(entry.get("net_score")),
+            net,
+            CENTRE_LINE_SHARE,
+            span_signed_share(net),
+        ),
         (
             sign_direction(entry.get("composite_net")),
-            comp_reading(entry, multi_tf_summary),
+            comp,
+            CENTRE_LINE_SHARE,
+            span_signed_share(comp),
         ),
-        (str(entry.get("direction", DEFAULT_DIRECTION)), conf_reading(entry)),
+        (
+            str(entry.get("direction", DEFAULT_DIRECTION)),
+            conf,
+            BASE_LINE_SHARE,
+            conf.share,
+        ),
     ]
     first = PANEL_COLUMN_COUNT - len(AGGREGATE_TITLES)
     return [
@@ -1820,10 +1879,13 @@ def collated_pillars(tf_data: dict, multi_tf_summary: Any) -> list:
             "name": title,
             "direction": state,
             "column": first + at,
-            "fraction": reading.share,
+            "line_share": line,
+            "signed_share": travel,
             "rgb": list(reading.rgb),
         }
-        for at, (title, (state, reading)) in enumerate(zip(AGGREGATE_TITLES, drawn))
+        for at, (title, (state, reading, line, travel)) in enumerate(
+            zip(AGGREGATE_TITLES, drawn, strict=True)
+        )
     ]
 
 

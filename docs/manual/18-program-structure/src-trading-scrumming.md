@@ -112,7 +112,7 @@ flowchart LR
 
 ## src/trading/scrumming/execution.py
 
-Imported by 5. Imports 23.
+Imported by 5. Imports 24.
 
 ```mermaid
 flowchart LR
@@ -126,6 +126,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_trading_scrumming_execution_py --> n_src_core_execution_discipline_py["src/core/execution_discipline.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_scrumming_execution_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
@@ -166,7 +167,7 @@ flowchart LR
 
 ## src/trading/scrumming/reconciliation.py
 
-Imported by 2. Imports 12.
+Imported by 2. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -176,6 +177,7 @@ flowchart LR
     n_src_trading_scrumming_reconciliation_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_scrumming_reconciliation_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_reconciliation_py --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]

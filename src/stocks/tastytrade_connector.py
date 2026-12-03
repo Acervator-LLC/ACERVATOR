@@ -1627,9 +1627,12 @@ class TastytradeConnector(BrokerBase):
 
         ``USER_AGENT`` rides on every request: the venue answers 401 with an HTML
         body and no error code when the header is missing or malformed, even on a
-        valid token.
+        valid token. ``record_venue_call`` writes the request's reason line,
+        answered or not.
         """
         import aiohttp
+
+        from ..exchange.api_logger import record_venue_call
 
         headers = {
             "User-Agent": USER_AGENT,
@@ -1640,20 +1643,27 @@ class TastytradeConnector(BrokerBase):
             headers["Authorization"] = f"Bearer {await self._held_bearer()}"
         if self._session is None:
             self._session = aiohttp.ClientSession()
-        async with self._session.request(
-            method, self._base_url + path, headers=headers, json=body
-        ) as resp:
-            if resp.status == 204:
-                return {}
-            text = await resp.text()
-            if resp.status not in (200, 201):
-                raise ValueError(f"tastytrade API {resp.status}: {text}")
-            try:
-                return json.loads(text) if text else {}
-            except ValueError as exc:
-                raise ValueError(
-                    f"tastytrade answered no JSON on {path}: {exc}"
-                ) from exc
+        started = time.monotonic()
+        status = 0
+        try:
+            async with self._session.request(
+                method, self._base_url + path, headers=headers, json=body
+            ) as resp:
+                status = resp.status
+                if resp.status == 204:
+                    return {}
+                text = await resp.text()
+                if resp.status not in (200, 201):
+                    raise ValueError(f"tastytrade API {resp.status}: {text}")
+                try:
+                    return json.loads(text) if text else {}
+                except ValueError as exc:
+                    raise ValueError(
+                        f"tastytrade answered no JSON on {path}: {exc}"
+                    ) from exc
+        finally:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            record_venue_call(VENUE_ID, method, path, status, elapsed_ms)
 
 
 __all__ = [

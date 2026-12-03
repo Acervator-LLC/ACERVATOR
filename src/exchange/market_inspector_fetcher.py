@@ -423,11 +423,14 @@ def _record_api(
     elapsed_ms: float,
     level: str,
 ) -> None:
-    """One get_api_log record for a public-route call, with SCAN_DATA_USAGE."""
+    """One get_api_log record for a public-route call, with SCAN_DATA_USAGE and the cause why_now adds to
+    reason."""
+    from .api_logger import why_now
+
     get_api_log().record(
         exchange=exchange,
         action=action,
-        reason=reason,
+        reason=why_now(reason),
         endpoint=endpoint,
         params=params,
         result=result,
