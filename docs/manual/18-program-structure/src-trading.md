@@ -362,7 +362,7 @@ flowchart LR
 
 ## src/trading/bot_container.py
 
-Imported by 24. Imports 25.
+Imported by 23. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -382,7 +382,6 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_bot_container_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_bot_container_py
-    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_bot_container_py
@@ -1097,7 +1096,7 @@ flowchart LR
 
 ## src/trading/wallet_reservations.py
 
-Imported by 7. Imports 2.
+Imported by 6. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -1105,7 +1104,6 @@ flowchart LR
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_wallet_reservations_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_wallet_reservations_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_wallet_reservations_py
-    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_wallet_reservations_py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_wallet_reservations_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_wallet_reservations_py
     n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_trading_wallet_reservations_py

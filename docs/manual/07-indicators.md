@@ -3063,6 +3063,28 @@ so the buy side runs eleven gates against the sell side's fifteen (`src/trading/
 
 Now: only the fold chain ends with its band-pace gate, so the buy side runs eleven gates against the sell side's fourteen. The band-pace gate is the third gate present only on the buy side (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
+**The `TranchesQueuedGate()` entry in the block above, the name `tranches_queued` in the list after it and the count "eleven gates" in the Now line above are overtaken.** They are not edited and not removed.
+
+Now: the fold chain holds no tranche gate, so the buy side runs ten gates against the sell side's fourteen, and no queued Fold Tranche, nor the lack of one, refuses or releases a fold (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+
+```python
+    return GateChain(
+        gates=[
+            TADirectionGate(side="fold"),
+            MidlineGate(side="fold"),
+            SmartCeilingGate(),
+            BBProximityGate(side="fold"),
+            CircuitBreakerGate(side="fold"),
+            HTFDeferGate(side="fold"),
+            HysteresisGate(side="fold"),
+            ZScoreExtremityGate(side="fold"),
+            ZoneTimingGate(side="fold"),
+            BandPaceGate(side="fold"),
+        ],
+        side="fold",
+    )
+```
+
 **Design intention.** The two chains mirror each other, and two of the six
 absences carry a written reason. The interval gate says in its own source that
 it needs no fold twin, because the bot returns early on the same condition. The
@@ -3084,6 +3106,15 @@ twenty candles all closing above their open, the sell side reported
 # its fold queue and distribution accumulator are empty.
 ```
 
+**The words "when both its fold queue and" in the block above are overtaken.** They are not edited and not removed.
+
+Now: the tick returns early below the interval while its distribution accumulator is empty, whatever Fold Tranches are queued (`src/trading/gate_chain.py, in IntervalGate`).
+
+```python
+    # No FOLD twin; ScrummingBot.tick returns early on below_interval while its
+    # distribution accumulator is empty.
+```
+
 The other four absences carry no stated reason in the code at all. That is
 worth knowing before anyone assumes the asymmetry is deliberate.
 
@@ -3100,6 +3131,8 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
 | `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
+
+**The `tranches_queued` row in the table above is overtaken.** It is not edited and not removed. The fold chain holds no such gate (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
 Now: both zone timing gates read the vote with each indicator's early reversal
 reading counted as a vote for the turn. The reading is the zone timing's, so
@@ -3159,6 +3192,10 @@ OVERRIDE_NOT_APPLIED_FORMAT = "{message} [override not applied: {overrides}]"
 | -------- | ------- | ------------ |
 | `band_zone`, a rule of `GateChain.releases` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum `ta_bullish`, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold `tranches_queued`, `ta_bearish` and `zscore_extremity` |
 | `band_touch`, a rule of `GateChain.releases` | price at or past the live band on the Target Delta's side, while the band moves within 4.58 times its normal pace | every gate `band_zone` passes on that side, and `zone_timing_scrum` or `zone_timing_fold` |
+
+**The name `tranches_queued` in the `band_zone` row above is overtaken.** It is not edited and not removed.
+
+Now: on a fold, the zone release force-passes the bearish vote gate and the z-score gate alone (`src/trading/gate_chain.py, in ZONE_RELEASED_GATES`).
 
 **Design intention.** At the band extreme, the band position outranks the vote,
 and the vote sets only when the trade goes. The release touches neither the
@@ -3332,6 +3369,10 @@ still reads there as a plain pass. Its two sides are a recorded row and a
 rerun of the same inputs, and a row recorded before the key existed carries
 none, so reading the override into those lights would move the parity verdict
 on past rows.
+
+**The count "nineteen" in the paragraph above is overtaken.** It is not edited and not removed.
+
+Now: the parity comparison draws eighteen lights, ten scrum and eight fold (`src/simulator/validation.py, in light_states`).
 
 `src/simulator/validation.py` — `light_states`, the four inputs it takes
 

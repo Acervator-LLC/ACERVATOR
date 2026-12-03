@@ -326,6 +326,17 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 
 **The words "and the Stack Tranches stay queued" in the Now line above this block are overtaken.** They are not edited and not removed.
 
+**The `TranchesQueuedGate.name` entry in the block above is overtaken.** It is not edited and not removed.
+
+Now: the fold chain holds no tranche gate, so inside the zone the fold side passes the vote and the z-score gate alone (`src/trading/gate_chain.py, in ZONE_RELEASED_GATES`).
+
+```python
+    "fold": (
+        TADirectionGate("fold").name,
+        ZScoreExtremityGate.name,
+    ),
+```
+
 Now: the armed scrum spends the Internal-mode Stack Tranches at or under its price, as the Stack Mode lines say (`src/trading/stack_math.py, in sale_rung_spend`).
 
 Now: at the band, the touch passes those gates and the zone timing too, and each of their lights reads overridden by band_touch. The band-pace gate holds the touch while the band moves past its normal pace. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold it. The bot's log names each hold in one line (`src/trading/gate_chain.py, in GateChain.releases`).
@@ -519,11 +530,17 @@ Now: at this share of Target Balance the bot fires a market rebalance past the b
 
 Now: each piece another bot's resting sale has sold holds its dollars from the moment the venue reports the fill, before that bot books it. A resting sale with nothing sold holds nothing, and a venue that does not answer lets nothing spend (`src/trading/container/aggregation.py, in FleetAggregationMixin.read_sibling_held_usd`).
 
+**The Now line above, on another bot's resting sale, is overtaken.** It is not edited and not removed.
+
+Now: no buy counts another bot's sales, Fold Tranches or wire credits against the cash it may spend. Each buy reads the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._free_cash`).
+
 **The first Max Cartridge Size Now line above is overtaken.** It is not edited and not removed.
 
 Now: at this share of Target Balance the bot reads ten times as often and Cartridge Boost is full; the gate chain decides every trade, and no order goes out on a cartridge path (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`).
 
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
+
+**The words "with no tranche queued, the fold chain passes its tranche gate" in the Now line above are overtaken.** They are not edited and not removed. The fold chain holds no tranche gate, so the zone reads the same with Fold Tranches queued or none (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
 Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
@@ -1433,6 +1450,10 @@ Now: while the hold stands, the button reads Held, dotted, and its mouse-over na
 
 Now: a press that buys spends only dollars no other bot's queued buy-backs or wire credits hold, and the log names those dollars when none are left (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._held_for_other_bots`). A press on a tranche whose fold still waits on the venue's answer sends nothing and reads refused (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
+**The first sentence of the Now line above is overtaken.** It is not edited and not removed.
+
+Now: a press that buys spends the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled. No Fold Tranche's dollars or wire credits, this bot's or another's, count against it. A rebalance buy is cut to that figure, and a tranche's Fire it cannot cover is refused, keeps nothing and asks to be pressed again once the venue reports the cash free (`src/trading/container/order_watch.py, in OrderWatch.press_again`).
+
 Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
 **The words "past the bot's open sale orders" in the Now line above and in the No Trade, dotted row below are overtaken.** They are not edited and not removed.
@@ -2137,6 +2158,8 @@ These sit on the Settings tab beside the wizard's rows.
 | Bot Swarm | Read-only: wires, lifetime totals, pending credits and recent transfers. Wires change on the main Swarm tab. `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin._create_bot_swarm_tab` |
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
+
+Now: Fire on the Fold Tranches tab buys the tranche's own sale dollars, and its confirmation shows that figure as Buy (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). The tab's total reads Fold queue USD, the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit is no longer fed into a Fold Tranche.
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 

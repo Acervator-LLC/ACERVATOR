@@ -111,7 +111,7 @@ flowchart LR
 
 ## src/trading/scrumming/execution.py
 
-Imported by 5. Imports 20.
+Imported by 5. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -129,7 +129,6 @@ flowchart LR
     n_src_trading_scrumming_execution_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_scrumming_execution_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
-    n_src_trading_scrumming_execution_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_buy_safety_py["src/trading/buy_safety.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -207,7 +206,7 @@ flowchart LR
 
 ## src/trading/scrumming/sizing.py
 
-Imported by 42. Imports 9.
+Imported by 43. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -249,6 +248,7 @@ flowchart LR
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming_sizing_py
@@ -288,7 +288,7 @@ flowchart LR
 
 ## src/trading/scrumming/state_io.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -299,6 +299,7 @@ flowchart LR
     n_src_trading_scrumming_state_io_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
+    n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
 ```
