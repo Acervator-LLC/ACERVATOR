@@ -341,13 +341,14 @@ flowchart LR
 
 ## src/trading/band_touch.py
 
-Imported by 5. Imports 6.
+Imported by 6. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_band_touch_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_band_touch_py
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_band_touch_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_band_touch_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_band_touch_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_band_touch_py
@@ -456,7 +457,7 @@ flowchart LR
 
 ## src/trading/candle_feed.py
 
-Imported by 7. Imports 3.
+Imported by 7. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -468,6 +469,7 @@ flowchart LR
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_candle_feed_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_candle_feed_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_candle_feed_py
+    n_src_trading_candle_feed_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_candle_feed_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_trading_candle_feed_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
     n_src_trading_candle_feed_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]

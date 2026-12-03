@@ -1,4 +1,4 @@
-"""``catch_up`` brings every Stone Tablet of a root to the newest closed candle the venue holds.
+"""``catch_up`` brings the Stone Tablets of a root to the newest closed candle the venue holds.
 
 ``PublicCandleAdapter`` asks the venue's public candles at most once each
 ``REQUEST_SPACING_S``, and only while its ``ready`` answers True. ``catch_up`` runs
@@ -311,13 +311,21 @@ async def catch_up(
     closed_ms: int,
     on_reach: Optional[Callable[[TabletReach], None]] = None,
     markets: Iterable[tuple[str, str]] = (),
+    assets: Optional[frozenset[str]] = None,
 ) -> CatchUp:
     """Fill every tablet ``registry`` holds on ``adapter.exchange_id``, and each of ``markets``
-    there with none, from its last candle to ``closed_ms`` and from ``YTD_START_MS``.
+    there with none, from its last candle to ``closed_ms`` and from ``YTD_START_MS``; where
+    ``assets`` is not None, only the tablets of the assets it names.
 
     Stops at the first refused reply other than ``NOT_LISTED_STATUS``; ``on_reach`` takes
     each tablet as each pass leaves it.
     """
+    named = None if assets is None else {asset.upper() for asset in assets}
+    rows = [
+        row
+        for row in registry.coverage_summary()
+        if row.exchange_id == adapter.exchange_id
+    ]
     result = CatchUp(
         [
             TabletReach(
@@ -329,13 +337,17 @@ async def catch_up(
                 last_after_ms=row.last_ts_ms,
                 candles_after=row.total_candles,
             )
-            for row in registry.coverage_summary()
-            if row.exchange_id == adapter.exchange_id
+            for row in rows
+            if named is None or row.asset in named
         ]
     )
-    held = {(reach.asset, reach.exchange_id) for reach in result.reaches}
+    held = {(row.asset, row.exchange_id) for row in rows}
     for exchange_id, asset in sorted(set(markets)):
-        if exchange_id == adapter.exchange_id and (asset, exchange_id) not in held:
+        if (
+            exchange_id == adapter.exchange_id
+            and (asset, exchange_id) not in held
+            and (named is None or asset in named)
+        ):
             result.reaches.append(TabletReach(asset, exchange_id, 0, 0, 0))
     filler = GapFiller(
         registry,
@@ -633,11 +645,13 @@ def catch_up_after_boot(
     return after_splash
 
 
-def run_catch_up(root: Optional[Path] = None) -> int:
-    """``catch_up`` over the tablets under ``root`` through ``PublicCandleAdapter``,
-    printing each tablet's reach, the outcome and the closest two requests.
+def run_catch_up(
+    root: Optional[Path] = None, assets: Optional[frozenset[str]] = None
+) -> int:
+    """``catch_up`` over the tablets under ``root`` that ``assets`` names, or every one where
+    ``assets`` is None, printing each ``TabletReach``, the outcome and the closest two requests.
 
-    Returns 1 where a refused reply stopped it, else 0.
+    Returns 1 where ``CatchUp.stopped`` holds a refusal, else 0.
     """
     registry = StoneTabletsRegistry(Path(root) if root is not None else None)
     adapter = PublicCandleAdapter(
@@ -653,6 +667,7 @@ def run_catch_up(root: Optional[Path] = None) -> int:
             adapter,
             closed_until_ms(),
             on_reach=lambda reach: print(reach.line(), flush=True),
+            assets=assets,
         )
     )
     print(result.line(), flush=True)

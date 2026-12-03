@@ -115,6 +115,12 @@ Now: a fold from the tick spends the dollars of each queued Fold Tranche its pri
 
 Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
+Now: a scrum that the gate chain arms and that sends no order writes one entry in the gate record too. Its scrum blocker names why: scrum-sales-resting, below-minimum(scrum), scrum-cancel-refused or scrum-sale-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
+
+```python
+self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
+```
+
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
 When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode”
@@ -654,6 +660,17 @@ Now: the pill's colour moves along the one gradient every bar takes, from green 
 
 ```python
 colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
+**The words "from green with no load, through yellow and orange," above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour reads the one colour scale every bar takes. With no load it is white. With any load it starts at blue, then runs through green, yellow and orange to red at the share where new phantom sets are refused (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+if is_zero(bar, number, direction):
+    rgb = rgb_of(ZERO_COLOR)
+else:
+    rgb = gradient_rgb(color_position(bar, share, direction))
 ```
 
 ### The calls behind the API load pill
@@ -1507,6 +1524,19 @@ if self.error:
     )
 ```
 
+Now: a venue candle that a read cannot use no longer stops the read. The read names that candle once, by its open time, and goes on. A candle with no volume keeps its prices for the vote and the band, and a candle whose prices do not read counts as an interval with no trade. No later read tries the same copy again, and a new copy from the venue takes its place. This adds no call to the venue (`src/trading/candle_feed.py, in CandleRepairs.read`).
+
+`src/trading/candle_feed.py, in BAD_CANDLE_KEPT_FORMAT`
+
+```python
+BAD_CANDLE_KEPT_FORMAT: str = (
+    "TA CANDLE WITHOUT VOLUME: the venue's {frame} candle at {at} UTC came back "
+    "with {reason}. The vote reads its prices, and the volume indicators read the "
+    "candles after it. No read tries this copy again, and a new copy from the "
+    "venue takes its place."
+)
+```
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1604,6 +1634,15 @@ def timing_share(bar: dict) -> Optional[float]:
     return percent / PERCENT_SCALE
 ```
 
+**The words "red at 0% and green at 100%" above are overtaken.** They are not edited and not removed.
+
+Now: the Timing bar's colour reads the one colour scale at its percent. It is white at 0%, red from 1%, orange at 25%, yellow at 50%, green at 75% and blue at 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
+
+```python
+def timing_bar_reading(bar: dict) -> gradient.BarReading:
+    return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
+```
+
 Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 ```python
@@ -1619,9 +1658,23 @@ rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
 ```
 
+**The words "red at 0, orange at a quarter, yellow at a half and green at 1" and "no vote is yellow and a strong bullish vote is green" above are overtaken.** They are not edited and not removed.
+
+Now: every bar takes its colour from the one colour scale. Red sits at 0, orange at a quarter, yellow at a half, green at three quarters and blue at 1, and a bar whose value is exactly 0 is white. A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`).
+
+```python
+GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
+    (EMPTY_SHARE, ds.ERROR),
+    (0.25, ds.WARNING_STRONG),
+    (HALF_SHARE, ds.ACCENT_GOLD),
+    (0.75, ds.SUCCESS),
+    (FULL_SHARE, ds.SCALE_BLUE),
+)
+```
+
 **The words "every bar on the panel fills its value's share of its own range", "A voter's bar fills its confidence", "The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero" and "The Comp pillar does the same against the largest weight of the rows it blends" above are overtaken.** They are not edited and not removed.
 
-Now: each voter's bar and the Net and Comp pillars start from a centre line across the middle of their space, in both builds, on Live, Paper and Sim. A bullish reading fills up from the line and a bearish one fills down. The fill is the reading's share of half the space, to the nearest whole pixel, so a full reading reaches the top or the bottom edge. A reading of 0 draws no fill, and a neutral vote reads 0. A reading under half a pixel draws no fill. The arrow inside a voter's bar keeps its direction. The Timing bar, the Conf pillar and the Conf cell's bar still fill from their base (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`).
+Now: each voter's bar and the Net and Comp pillars start from a centre line across the middle of their space, in both builds, on Live, Paper and Sim. A bullish reading fills up from the line and a bearish one fills down. The fill is the reading's share of half the space, to the nearest whole pixel, so a full reading reaches the top or the bottom edge. A reading of 0 draws no fill, so its white shows in its figure alone, and a neutral vote reads 0. A reading under half a pixel draws no fill. The arrow inside a voter's bar keeps its direction. The Timing bar, the Conf pillar and the Conf cell's bar still fill from their base (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`).
 
 ```python
 line = base_px - gradient.fill_px(line_share, base_px - top_px)

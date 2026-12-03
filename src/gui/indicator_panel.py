@@ -528,7 +528,7 @@ if _HAS_QT:
             set_description(
                 self,
                 "Each voter's confidence for the bot's timeframe: red strong "
-                "bearish, yellow no vote, green strong bullish.",
+                "bearish, yellow weak, white no vote, blue strong bullish.",
             )
             self.setAccessibleName("Indicator Confidence Bar Graph")
 
