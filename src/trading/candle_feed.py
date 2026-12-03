@@ -1,12 +1,19 @@
-"""``fill_empty_intervals`` fills the intervals a candle answer skips, and ``FeedRead`` names what one candle fetch answered."""
+"""``fill_empty_intervals`` fills the intervals a candle answer skips, ``CandleRepairs`` reads past a bad candle, and ``FeedRead`` names what one candle fetch answered."""
 
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Optional
 
-from .indicators.types import Candle
+from .indicators.types import (
+    Candle,
+    CandleDomainError,
+    candle_from_row,
+    candle_without_volume,
+)
 from .ta_engine import MIN_CANDLES_FOR_TA
 
 VOTE_CANDLES: int = 100
@@ -17,6 +24,21 @@ FEED_FAILED: str = "fetch_failed"
 
 FEED_SHORT: str = "too_few_candles"
 """The ``FeedRead.cause`` of an answer under ``MIN_CANDLES_FOR_TA`` intervals."""
+
+BAD_CANDLE_KEPT_FORMAT: str = (
+    "TA CANDLE WITHOUT VOLUME: the venue's {frame} candle at {at} UTC came back "
+    "with {reason}. The vote reads its prices, and the volume indicators read the "
+    "candles after it. No read tries this copy again, and a new copy from the "
+    "venue takes its place."
+)
+"""The line ``BadCandle.line`` writes for a candle whose prices read."""
+
+BAD_CANDLE_LEFT_OUT_FORMAT: str = (
+    "TA CANDLE LEFT OUT: the venue's {frame} candle at {at} UTC came back with "
+    "{reason}. The vote reads its interval as one with no trade. No read tries "
+    "this copy again, and a new copy from the venue takes its place."
+)
+"""The line ``BadCandle.line`` writes for a candle whose prices do not read."""
 
 
 def no_trade_candle(prior: Candle, timestamp: float) -> Candle:
@@ -49,6 +71,95 @@ def fill_empty_intervals(
             )
         series.append(candle)
     return [candle for candle in series if candle.timestamp >= oldest_ms]
+
+
+@dataclass(frozen=True)
+class BadCandle:
+    """One venue candle ``CandleRepairs.read`` could not use: ``at_ms``, the ``reason``, and ``kept`` where its prices read."""
+
+    at_ms: Optional[float]
+    reason: str
+    kept: bool
+
+    def line(self, frame: str) -> str:
+        """The Trading Gate Activity line that names this candle on ``frame`` by its open time."""
+        from .band_touch import MS_PER_S
+
+        at = "an unknown time"
+        if self.at_ms is not None:
+            at = time.strftime("%Y-%m-%d %H:%M", time.gmtime(self.at_ms / MS_PER_S))
+        template = BAD_CANDLE_KEPT_FORMAT if self.kept else BAD_CANDLE_LEFT_OUT_FORMAT
+        return template.format(frame=frame, at=at, reason=self.reason)
+
+
+def _candle_key(row: Sequence[object]) -> tuple:
+    """``row`` as a hashable key, so ``CandleRepairs`` knows one venue copy of a candle."""
+    try:
+        key = tuple(row)
+        hash(key)
+    except TypeError:
+        return (repr(row),)
+    return key
+
+
+def _row_open_ms(row: Sequence[object]) -> Optional[float]:
+    """The finite ``row[0]`` of a venue row, None where it holds none."""
+    try:
+        stamp = row[0]
+    except (IndexError, KeyError, TypeError):
+        return None
+    if type(stamp) not in (int, float) or not math.isfinite(float(stamp)):
+        return None
+    return float(stamp)
+
+
+def _candle_reason(exc: Exception) -> str:
+    """The ``exc`` message with the ``candles_from_raw`` position prefix dropped."""
+    text = str(exc)
+    head, _, rest = text.partition(": ")
+    return rest if head.startswith("row ") and rest else text
+
+
+class CandleRepairs:
+    """The venue copies of candles one bot's reads found unusable, each with the ``Candle`` its reads take instead."""
+
+    def __init__(self) -> None:
+        self._known: dict[tuple, Optional[Candle]] = {}
+
+    def read(
+        self, raw: Sequence[Sequence[object]]
+    ) -> tuple[list[Candle], tuple[BadCandle, ...]]:
+        """Every usable candle of ``raw``, and a ``BadCandle`` for each copy this read finds bad for the first time.
+
+        A known copy reads its kept ``Candle`` or nothing, and a copy the venue no longer sends is forgotten.
+        """
+        candles: list[Candle] = []
+        found: list[BadCandle] = []
+        sent: set[tuple] = set()
+        for position, row in enumerate(raw):
+            key = _candle_key(row)
+            sent.add(key)
+            if key in self._known:
+                kept = self._known[key]
+                if kept is not None:
+                    candles.append(kept)
+                continue
+            try:
+                candles.append(candle_from_row(row, position))
+                continue
+            except (CandleDomainError, IndexError, TypeError) as exc:
+                reason = _candle_reason(exc)
+            try:
+                kept = candle_without_volume(row, position)
+            except (CandleDomainError, IndexError, TypeError):
+                kept = None
+            self._known[key] = kept
+            if kept is not None:
+                candles.append(kept)
+            found.append(BadCandle(_row_open_ms(row), reason, kept is not None))
+        for key in [one for one in self._known if one not in sent]:
+            del self._known[key]
+        return candles, tuple(found)
 
 
 @dataclass(frozen=True)
