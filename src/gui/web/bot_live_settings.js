@@ -1022,7 +1022,7 @@
     );
   }
 
-  // Why this bot sends no order, under the header. Drawn only during a hold.
+  // The `hold_lines` text under the header, drawn while it names a hold, a first-buy wait or a Fire press.
   function HoldLine(props) {
     var lineProps = { className: WINDOW_CLASS, style: styleOf(props.model[HOLD_STYLE]) };
     lineProps[PART_ATTR] = HOLD_LABEL_PART;

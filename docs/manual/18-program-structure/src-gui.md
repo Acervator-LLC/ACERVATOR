@@ -760,7 +760,7 @@ flowchart LR
 
 ## src/gui/main_window.py
 
-Imported by 3. Imports 100.
+Imported by 3. Imports 101.
 
 ```mermaid
 flowchart LR
@@ -797,6 +797,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
+    n_src_gui_main_window_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_bot_swarm_tab_py["src/gui/main_tabs/bot_swarm_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_charts_tab_py["src/gui/main_tabs/charts_tab.py"]

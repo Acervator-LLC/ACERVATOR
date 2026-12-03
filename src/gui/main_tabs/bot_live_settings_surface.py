@@ -169,7 +169,7 @@ STATE_BACKGROUND_ALPHA = 34
 HOLD_FORMAT = "HELD: {reason}."
 HOLD_STYLE = f"color: {ds.ERROR}; font-size: 12px; font-weight: bold;"
 NO_HOLD = ""
-#: What ``hold_lines`` puts between the order hold and the first-buy hold.
+#: What ``hold_lines`` puts between the lines it joins.
 HOLD_LINES_SEPARATOR = " "
 
 STATE_RUNNING = "running"
@@ -591,9 +591,18 @@ def first_buy_text(bot: Any) -> str:
     return first_buy_line(reader() if callable(reader) else NO_HOLD)
 
 
+def press_text(bot: Any) -> str:
+    """``press_line`` over ``bot.press_reading``, empty before the bot's first press."""
+    from .bot_status_table_surface import press_line
+
+    reader = getattr(bot, "press_reading", None)
+    return press_line(reader() if callable(reader) else None)
+
+
 def hold_lines(bot: Any) -> str:
-    """``hold_text`` and ``first_buy_text`` of ``bot``, each that shows, ``HOLD_LINES_SEPARATOR`` apart."""
-    shown = (hold_text(bot), first_buy_text(bot))
+    """``hold_text``, ``first_buy_text`` and ``press_text`` of ``bot``, each that
+    shows, ``HOLD_LINES_SEPARATOR`` apart."""
+    shown = (hold_text(bot), first_buy_text(bot), press_text(bot))
     return HOLD_LINES_SEPARATOR.join(part for part in shown if part)
 
 

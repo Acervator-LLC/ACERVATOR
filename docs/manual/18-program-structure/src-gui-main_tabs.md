@@ -338,7 +338,7 @@ flowchart LR
 
 ## src/gui/main_tabs/bot_status_table_surface.py
 
-Imported by 26. Imports 22.
+Imported by 27. Imports 23.
 
 ```mermaid
 flowchart LR
@@ -354,6 +354,7 @@ flowchart LR
     n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
     n_src_gui_paper_paper_bot_status_table_py["src/gui/paper/paper_bot_status_table.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
     n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
     n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src_gui_main_tabs_bot_status_table_surface_py
@@ -387,6 +388,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]

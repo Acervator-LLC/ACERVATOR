@@ -4105,18 +4105,46 @@ if _HAS_QT:
             sound.play_state_change()
 
         def _on_bot_fire(self, bot_id: str) -> None:
-            """Call `force_fire(bot_id, aggressive=True)` and play the fire sound."""
+            """Call ``force_fire(bot_id, aggressive=True)`` and play the fire sound.
+
+            While ``order_holding_press`` names an earlier order of the bot, the press
+            first asks through ``FIRE_CANCEL_TITLE``: Yes passes ``cancel_resting``,
+            and No writes the bot's ``hold_press`` outcome and sends nothing.
+            """
             if not self._bot_manager:
                 return
+            from .main_tabs.bot_status_table_surface import (
+                FIRE_CANCEL_TITLE,
+                fire_cancel_question,
+            )
+
+            resting = self._bot_manager.order_holding_press(bot_id)
+            if resting is not None:
+                answer = QMessageBox.question(
+                    self,
+                    FIRE_CANCEL_TITLE,
+                    fire_cancel_question(resting),
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    words = self._bot_manager.hold_press(bot_id, resting)
+                    self._status_log.log(
+                        f"Manual Fire on {bot_id[:8]} held: {words}.", "warning"
+                    )
+                    return
             try:
-                ok = self._bot_manager.force_fire(bot_id, aggressive=True)
+                ok = self._bot_manager.force_fire(
+                    bot_id, aggressive=True, cancel_resting=resting is not None
+                )
             except Exception as exc:
                 self._status_log.log(f"Fire on {bot_id[:8]} failed: {exc}", "error")
                 return
             if ok:
+                first = "cancel its earlier order, then " if resting is not None else ""
                 self._status_log.log(
                     f"🎯 Manual Fire (aggressive): {bot_id[:8]} will "
-                    f"rebalance to target on next tick "
+                    f"{first}rebalance to target on next tick "
                     f"(bypasses gates).",
                     "info",
                 )

@@ -205,6 +205,9 @@ class TickPhaseMixin:
     _last_trade_side: Optional[str]
     _main_lots: list[dict]
     _manual_fire_pending: bool
+    _manual_fire_cancels_resting: bool
+    cancel_resting_press: Callable[..., Any]
+    note_press: Callable[..., None]
     _clear_room_for_sale: Callable[..., Any]
     _open_fold_stack: Callable[..., Any]
     _pending_wire_credits: float
@@ -638,9 +641,12 @@ class TickPhaseMixin:
         """True where a price ``watch`` stands on is past the age limit, which ends the
         tick with nothing decided, booked or counted as an error.
 
-        A pending Manual Fire is dropped in words, ``PRICE_WAIT_FORMAT`` is written once a
-        run of such ticks, and both sides of the gate record name ``PRICE_BLOCKER``.
+        A pending Manual Fire is dropped in words and as its ``PRESS_REFUSED`` outcome,
+        ``PRICE_WAIT_FORMAT`` is written once a run of such ticks, and both sides of the
+        gate record name ``PRICE_BLOCKER``.
         """
+        from ..container.press_outcome import PRESS_REFUSED
+
         wait = watch.price_wait()
         if not wait:
             self._price_wait_named = False
@@ -648,6 +654,8 @@ class TickPhaseMixin:
         lines = []
         if self._manual_fire_pending:
             self._manual_fire_pending = False
+            self._manual_fire_cancels_resting = False
+            self.note_press(PRESS_REFUSED, f"{wait}. {PRESS_AGAIN_FRESH}")
             lines.append(AGED_FIRE_FORMAT.format(wait=wait))
         if not self._price_wait_named:
             self._price_wait_named = True
@@ -665,7 +673,17 @@ class TickPhaseMixin:
         return True
 
     async def _tick_manual_fire(self, ticker: Any) -> None:
-        """Run the operator-invoked rebalance for this tick."""
+        """Run the operator-invoked rebalance for this tick, after
+        ``cancel_resting_press`` where the press asked for it.
+
+        A cancel that may leave the earlier order open, or a raise, ends the press
+        as its ``PRESS_REFUSED`` outcome.
+        """
+        from ..container.press_outcome import (
+            PRESS_CANCEL_REFUSED_FORMAT,
+            PRESS_REFUSED,
+        )
+
         _mf_usd = priced_usd(
             self._current_holdings, ticker.last, float(self._quote_to_usd or 1.0)
         )
@@ -681,10 +699,33 @@ class TickPhaseMixin:
                 f"price=${ticker.last:.8f} target=${self._target_balance:.2f})"
             ),
         )
+        if self._manual_fire_cancels_resting:
+            self._manual_fire_cancels_resting = False
+            unsent = await self.cancel_resting_press()
+            if unsent:
+                self._manual_fire_pending = False
+                words = PRESS_CANCEL_REFUSED_FORMAT.format(reason=unsent)
+                self.note_press(PRESS_REFUSED, words)
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=f"MANUAL FIRE REFUSED: {words}.",
+                )
+                return
         try:
             await self._execute_manual_rebalance(ticker, caller_intent="manual_button")
         except Exception as exc:
+            from ...exchange.base import OrderRefused
+
             self._manual_fire_pending = False
+            self.note_press(
+                PRESS_REFUSED,
+                (
+                    str(exc)
+                    if isinstance(exc, OrderRefused)
+                    else f"the press raised {type(exc).__name__}: {exc}"
+                ),
+            )
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
