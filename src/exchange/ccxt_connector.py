@@ -157,6 +157,30 @@ EVERY_MARKET_FILLS: dict[str, FillsPage] = {
 }
 
 
+@dataclass(frozen=True)
+class FillsWindow:
+    """The widest span in hours, ``widest_h``, one fills request naming both its ends
+    answers, and the most fills, ``rows``, that request returns."""
+
+    widest_h: float
+    rows: int
+
+    @property
+    def widest_ms(self) -> int:
+        """``widest_h`` in milliseconds."""
+        return int(self.widest_h * 3600 * 1000)
+
+
+#: Venues whose ccxt fills pager sends each request its end time alone, which their
+#: documentation answers over a fixed span, so a span holding no fill ends that walk.
+WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "cryptocom": FillsWindow(widest_h=24, rows=100),
+    "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
+    "huobi": FillsWindow(widest_h=48, rows=500),
+    "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
+}
+
+
 # Counted calls past this depth are refused; SyncCall.counted is False for an order's.
 SYNC_QUEUE_CAP: int = 8
 
@@ -265,6 +289,10 @@ SPOT_POSITIONS_CACHE_SEC: float = 60.0
 
 class CCXTQueueFullError(RuntimeError):
     """Raised by ``_call_sync`` when the connector's queue is at capacity."""
+
+
+class CCXTFillsCutError(RuntimeError):
+    """Raised by ``_window_span_rows`` when a span two overlaps wide still answers ``FillsWindow.rows`` fills."""
 
 
 class ConnectorClosed(RuntimeError):
@@ -3883,7 +3911,6 @@ class CCXTConnector(ExchangeInterface):
         key = (symbol, tuple(sorted(sent)))
         return list(await self._open_orders_call.ask(key, start) or [])
 
-    @_with_retry()
     async def get_my_trades(
         self,
         symbol: str,
@@ -3891,16 +3918,94 @@ class CCXTConnector(ExchangeInterface):
         limit: Optional[int] = None,
         params: Optional[dict] = None,
     ) -> list:
-        """Fetch executed trades; ``params`` forwards per-exchange overrides to ccxt."""
+        """Fetch executed trades; ``params`` forwards per-exchange overrides to ccxt.
+
+        A paged read from ``since`` on a ``WINDOWED_FILLS`` venue is ``_windowed_rows``,
+        cut to its oldest ``limit`` fills as ccxt cuts a paged read.
+        """
+        window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
+        _params = params if params is not None else {}
+        if window is None or not _params.get("paginate") or not since:
+            return await self._my_trades(symbol, since, limit, _params)
+        self._ensure_connected()
+        since_ms = int(since * 1000)
+        until = _params.get("until")
+        end_ms = int(until) if until is not None else int(time.time() * 1000)
+        rows = await self._windowed_rows(window, symbol, since_ms, end_ms)
+        return self._trades_of(self._oldest_rows(rows, since_ms, limit), symbol)
+
+    @_with_retry()
+    async def _my_trades(
+        self, symbol: str, since: Optional[float], limit: Optional[int], params: dict
+    ) -> list:
+        """One ccxt ``fetch_my_trades`` call for ``symbol`` from ``since``, as ``Trade`` rows."""
         self._ensure_connected()
         await self._rate_limit()
         # ccxt's `since` is millisecond unix; convert from seconds
         _since_ms = int(since * 1000) if since else None
-        _params = params if params is not None else {}
         raw_list = await self._call_sync(
-            self._ex.fetch_my_trades, symbol, _since_ms, limit, _params
+            self._ex.fetch_my_trades, symbol, _since_ms, limit, params
         )
         return self._trades_of(raw_list, symbol)
+
+    async def _windowed_rows(
+        self, window: FillsWindow, symbol: str, since_ms: int, end_ms: int
+    ) -> list:
+        """``symbol``'s fill rows from ``since_ms`` to ``end_ms``, newest span first, in
+        ``_window_span_rows`` spans no wider than ``FillsWindow.widest_ms``."""
+        rows: list = []
+        high = end_ms
+        while high > since_ms:
+            low = max(since_ms, high - window.widest_ms)
+            rows.extend(await self._window_span_rows(window, symbol, low, high))
+            high = low
+        return rows
+
+    async def _window_span_rows(
+        self, window: FillsWindow, symbol: str, low: int, high: int
+    ) -> list:
+        """``symbol``'s fill rows from ``low`` to ``high`` in one ``_fills_span`` request,
+        or in two halves where it answers ``window.rows``, the newer reaching back
+        ``FILL_PAGE_OVERLAP_S``."""
+        from .fill_history import FILL_PAGE_OVERLAP_S
+
+        rows = await self._fills_span(symbol, low, high, window.rows)
+        if len(rows) < window.rows:
+            return rows
+        reach_ms = int(FILL_PAGE_OVERLAP_S * 1000)
+        if high - low <= 2 * reach_ms:
+            raise CCXTFillsCutError(
+                f"{self._exchange_id}: {len(rows)} fills of {symbol} from {low} to "
+                f"{high} ms answer a full request, so the span cannot be split"
+            )
+        middle = (low + high) // 2
+        older = await self._window_span_rows(window, symbol, low, middle)
+        newer = await self._window_span_rows(window, symbol, middle - reach_ms, high)
+        return older + newer
+
+    @_with_retry()
+    async def _fills_span(self, symbol: str, low: int, high: int, rows: int) -> list:
+        """One ccxt ``fetch_my_trades`` request for ``rows`` of ``symbol``'s fill rows from
+        ``low`` to ``high`` ms."""
+        self._ensure_connected()
+        await self._rate_limit()
+        return list(
+            await self._call_sync(
+                self._ex.fetch_my_trades, symbol, low, rows, {"until": high}
+            )
+            or []
+        )
+
+    @classmethod
+    def _oldest_rows(cls, rows: list, since_ms: int, limit: Optional[int]) -> list:
+        """``rows`` once each by ``_row_key``, oldest first from ``since_ms``, the first
+        ``limit`` of them."""
+        kept: dict = {}
+        for row in rows:
+            if (row.get("timestamp") or 0) >= since_ms:
+                kept.setdefault(cls._row_key(row), row)
+        ordered = sorted(kept.values(), key=lambda row: row.get("timestamp") or 0)
+        return ordered if limit is None else ordered[: int(limit)]
 
     def shares_fill_calls(self) -> bool:
         """True where ``_every_market_fills`` names a page for this venue."""

@@ -236,16 +236,19 @@ async def _one_page(
     symbol: str,
     since_ts: float,
     per_page_limit: int,
+    until_ts: Optional[float] = None,
 ) -> tuple[list[Any], bool]:
-    """One ``get_my_trades`` call for ``symbol`` with ``paginate`` set, and whether it read every fill from ``since_ts``."""
+    """One ``get_my_trades`` call for ``symbol`` from ``since_ts`` to ``until_ts``, and whether it holds fewer than ``per_page_limit`` fills."""
+    params: dict = {"paginate": True}
+    if until_ts is not None:
+        params["until"] = int(until_ts * 1000)
     try:
         trades = await exch.get_my_trades(
             symbol=symbol,
             since=since_ts if since_ts > 0 else None,
             limit=per_page_limit,
-            params={"paginate": True},
+            params=params,
         )
-        return list(trades or []), True
     except TypeError:
         # A connector without a ``params`` kwarg returns at most
         # ``per_page_limit`` trades from ``since_ts``.
@@ -258,22 +261,58 @@ async def _one_page(
     return held, len(held) < per_page_limit
 
 
+async def _span_read(
+    exch: Any,
+    symbol: str,
+    since_ts: float,
+    until_ts: Optional[float],
+    per_page_limit: int,
+) -> tuple[list[Any], bool]:
+    """``symbol``'s fills from ``since_ts`` to ``until_ts``, now where None, and whether every one was read.
+
+    Each ``_one_page`` call waits on ``_await_slot``. An answer holding ``per_page_limit`` fills
+    is read again as two halves, the newer reaching ``FILL_PAGE_OVERLAP_S`` back; a span no
+    wider than two overlaps, or an answer holding a fill past the span's end, reads short.
+    """
+    from .fill_history import FILL_PAGE_OVERLAP_S, fill_key
+
+    await _await_slot(exch, symbol)
+    end_s = until_ts if until_ts is not None else datetime.now(timezone.utc).timestamp()
+    held, short = await _one_page(exch, symbol, since_ts, per_page_limit, until_ts)
+    if short:
+        return held, True
+    if end_s - since_ts <= 2 * FILL_PAGE_OVERLAP_S or any(
+        float(getattr(one, "timestamp", 0.0) or 0.0) > end_s for one in held
+    ):
+        return held, False
+    middle = (since_ts + end_s) / 2
+    older, older_whole = await _span_read(
+        exch, symbol, since_ts, middle, per_page_limit
+    )
+    newer, newer_whole = await _span_read(
+        exch, symbol, middle - FILL_PAGE_OVERLAP_S, end_s, per_page_limit
+    )
+    kept: dict = {}
+    for one in older + newer:
+        kept.setdefault(fill_key(one), one)
+    return list(kept.values()), older_whole and newer_whole
+
+
 async def _fetch_paginated(
     exch: Any,
     symbol: str,
     since_ts: float,
     per_page_limit: int = CHUNK_PER_CALL_LIMIT,
 ) -> Optional[tuple[list[Any], bool]]:
-    """``_one_page`` for ``symbol``, each attempt behind ``_await_slot``; None where the venue refused.
+    """``_span_read`` for ``symbol`` from ``since_ts`` to now; None where the venue refused.
 
     ``BULK_READ_ATTEMPTS`` bounds the attempts and ``_is_queue_full`` decides which refusal earns another.
     """
     if not hasattr(exch, "get_my_trades"):
         return None
     for attempt in range(BULK_READ_ATTEMPTS):
-        await _await_slot(exch, symbol)
         try:
-            return await _one_page(exch, symbol, since_ts, per_page_limit)
+            return await _span_read(exch, symbol, since_ts, None, per_page_limit)
         except Exception as exc:  # noqa: BLE001 - per-symbol best-effort
             if _is_queue_full(exc) and attempt + 1 < BULK_READ_ATTEMPTS:
                 logger.debug(
