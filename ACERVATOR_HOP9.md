@@ -312,6 +312,9 @@ wrong far more often than right.
   in catch_up` runs after each boot, and `note_closed_candles` appends each
   closed pool candle. `python -m src.trading.stone_tablets.fetcher catch-up`
   brings the tracked `stone_tablets` folder to the newest closed candle.
+  `python -m tools.build_product_manual --fetch-candles` brings only the tracked
+  tablets of the bases the manual's charts read, through
+  `tools/build_product_manual.py, in catch_up_charted`.
 
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
@@ -638,6 +641,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and no vote is yellow. The Timing bar fills, colours and prints one whole
   percent, and the status bar's API figure reaches red at the share where new
   phantom sets are refused.
+  Row 64's bars are built: the gradient is now the one colour scale, red,
+  orange, yellow, green and blue a quarter apart, and a bar whose value is
+  exactly 0 draws white, so no vote is white and a strong bullish vote is blue
+  (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The status colours outside
+  the bars are row 64's next part.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
