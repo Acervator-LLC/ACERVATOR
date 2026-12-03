@@ -795,9 +795,7 @@ class TickPhaseMixin:
                     held = self._rule_one_holds(
                         "DETONATION", SCRUM_SIDE, float(ticker.last or 0.0)
                     )
-                    if not held and await self._execute_detonation(
-                        ticker, watch=watch
-                    ):
+                    if not held and await self._execute_detonation(ticker, watch=watch):
                         return True
                     self._detonation_last_signal_bullish = False
                     if held or watch.held_by_age:
@@ -1774,20 +1772,21 @@ class TickPhaseMixin:
 
     def _tick_candle_colour_notice(
         self, touch: Any, side: str, result: Any, price: float
-    ) -> None:
-        """One ``RULE_ONE_HELD_FORMAT`` line per new hold ``rule_one_hold`` reads on ``side``'s chain away from a band touch."""
+    ) -> str:
+        """``rule_one_hold`` of ``side``'s chain ``result``, writing one ``RULE_ONE_HELD_FORMAT`` line per new hold away from a band touch."""
         from ..gate_chain import rule_one_hold
         from ..gate_vocabulary import RULE_ONE_HELD_FORMAT
 
         held = rule_one_hold(result)
         if not held or touch.side == side:
-            return
+            return held
         if self._refusal_is_new(f"rule_one_{side}", price):
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=RULE_ONE_HELD_FORMAT.format(trade=side.upper(), refusal=held),
             )
+        return held
 
     async def _tick_execute_scrum(
         self,

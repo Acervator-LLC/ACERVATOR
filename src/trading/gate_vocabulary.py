@@ -18,7 +18,9 @@ from .gate_chain import RULE_ONE
 RULE_ONE_GREEN_WORDS = f"{RULE_ONE} holds a buy while the candle is green"
 
 #: The words ``FIRST_BUY_HOLD_WORDS`` gives a first buy ``RULE_ONE`` holds on an unread open.
-RULE_ONE_UNREAD_WORDS = f"{RULE_ONE} holds a buy until the forming candle's open is read"
+RULE_ONE_UNREAD_WORDS = (
+    f"{RULE_ONE} holds a buy until the forming candle's open is read"
+)
 
 #: The line ``TickPhaseMixin._rule_one_holds`` writes once per new hold of a trade no chain decides.
 RULE_ONE_HELD_FORMAT = (

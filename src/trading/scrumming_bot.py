@@ -1695,30 +1695,6 @@ class ScrummingBot(
                     "applied": False,
                     "reason": f"tranche_index must be int; got {tranche_index!r}",
                 }
-        if not (0 <= tranche_index < len(self._fold_tranches)):
-            return {
-                "applied": False,
-                "reason": (
-                    f"invalid tranche_index {tranche_index} "
-                    f"(have {len(self._fold_tranches)} tranches)"
-                ),
-            }
-
-        tranche = self._fold_tranches[tranche_index]
-        cost = tranche_sale_usd(tranche)
-        ibp = float(tranche.get("initial_buy_price", tranche.get("ref", 0)) or 0)
-        if cost <= 0:
-            return {
-                "applied": False,
-                "reason": f"tranche #{tranche_index+1} has zero USD of its own sale",
-            }
-        try:
-            _wire_share = tranche_wire_share_pct(
-                tranche, self.opposing_distance_settings().fee_pct
-            )
-        except DistanceSettingUnreadable:
-            _wire_share = WIRE_ABSENT_PCT
-
         try:
             ticker = await self._get_ticker(self.config.symbol)
         except Exception as exc:
@@ -1748,6 +1724,30 @@ class ScrummingBot(
                 ),
             )
             return {"applied": False, "reason": _rule_one}
+
+        if not (0 <= tranche_index < len(self._fold_tranches)):
+            return {
+                "applied": False,
+                "reason": (
+                    f"invalid tranche_index {tranche_index} "
+                    f"(have {len(self._fold_tranches)} tranches)"
+                ),
+            }
+
+        tranche = self._fold_tranches[tranche_index]
+        cost = tranche_sale_usd(tranche)
+        ibp = float(tranche.get("initial_buy_price", tranche.get("ref", 0)) or 0)
+        if cost <= 0:
+            return {
+                "applied": False,
+                "reason": f"tranche #{tranche_index+1} has zero USD of its own sale",
+            }
+        try:
+            _wire_share = tranche_wire_share_pct(
+                tranche, self.opposing_distance_settings().fee_pct
+            )
+        except DistanceSettingUnreadable:
+            _wire_share = WIRE_ABSENT_PCT
 
         self._bus.emit(
             "bot.log",
@@ -3912,7 +3912,7 @@ class ScrummingBot(
         )
         _scrum_chain_result = self._scrum_chain.evaluate(_scrum_ctx)
         self._tick_bullseye_notices(_touch, SCRUM_SIDE, _scrum_chain_result, delta)
-        self._tick_candle_colour_notice(
+        _scrum_rule_one = self._tick_candle_colour_notice(
             _touch, SCRUM_SIDE, _scrum_chain_result, float(ticker.last)
         )
         _scrum_blockers = [message for _name, message in _scrum_chain_result.blocked]
@@ -4006,7 +4006,13 @@ class ScrummingBot(
                 _scrum_chain_result,
             )
 
-        elif delta > 0 and not below_interval and trend_hold and not _bb_upper_zone:
+        elif (
+            delta > 0
+            and not _scrum_rule_one
+            and not below_interval
+            and trend_hold
+            and not _bb_upper_zone
+        ):
             if self._refusal_is_new("scrum_trend_hold", ticker.last):
                 self._bus.emit(
                     "bot.log",
@@ -4015,7 +4021,9 @@ class ScrummingBot(
                     f"is active at {trend_strength:.0%} bullish",
                 )
 
-        elif delta > 0 and not below_interval and not is_bullish:
+        elif (
+            delta > 0 and not _scrum_rule_one and not below_interval and not is_bullish
+        ):
             # is_bullish is a conjunction, so exactly one half failed here.
             if self._refusal_is_new("scrum_ta_hold", ticker.last):
                 if eff_direction not in (
@@ -4036,6 +4044,7 @@ class ScrummingBot(
 
         elif (
             delta > 0
+            and not _scrum_rule_one
             and not below_interval
             and is_bullish
             and not trend_hold
@@ -4167,7 +4176,7 @@ class ScrummingBot(
         )
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
         self._tick_bullseye_notices(_touch, FOLD_SIDE, _fold_chain_result, delta)
-        self._tick_candle_colour_notice(
+        _fold_rule_one = self._tick_candle_colour_notice(
             _touch, FOLD_SIDE, _fold_chain_result, float(ticker.last)
         )
         self._zone_state = _zone_rule.zone_state(
@@ -4257,7 +4266,7 @@ class ScrummingBot(
             ):
                 return
 
-        elif self._fold_tranches and not is_bearish:
+        elif self._fold_tranches and not _fold_rule_one and not is_bearish:
             if self._refusal_is_new("fold_ta_hold", ticker.last):
                 _dir_ok = eff_direction in (
                     SignalDirection.BEARISH,
@@ -4286,6 +4295,7 @@ class ScrummingBot(
 
         elif (
             self._fold_tranches
+            and not _fold_rule_one
             and is_bearish
             and not fold_ok_midline
             and not _bb_lower_zone
@@ -4302,6 +4312,7 @@ class ScrummingBot(
 
         elif (
             self._fold_tranches
+            and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling
@@ -4327,6 +4338,7 @@ class ScrummingBot(
 
         elif (
             self._fold_tranches
+            and not _fold_rule_one
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling
