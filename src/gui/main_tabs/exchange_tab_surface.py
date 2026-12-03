@@ -51,6 +51,8 @@ PRIVACY_TOOLTIP = (
 PRIVACY_SLOT_LABEL_ON = "Privacy: On"
 PRIVACY_SLOT_LABEL_OFF = "Privacy: Off"
 PRIVACY_SLOT_TOOLTIP = f"Privacy Mode. {PRIVACY_TOOLTIP}"
+#: The Privacy Mode button's height in pixels, in both builds; the TA-IVP Bot selector takes it too.
+PRIVACY_SLOT_HEIGHT_PX = 27
 
 
 def privacy_slot_label(all_masked: bool) -> str:

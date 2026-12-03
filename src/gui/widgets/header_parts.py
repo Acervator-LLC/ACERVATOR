@@ -1,11 +1,11 @@
-"""``HeaderParts``, the TA-IVP header's even parts, and the wrapping widgets that draw their text uncut."""
+"""``HeaderParts``, the TA-IVP header's parts, and the wrapping widgets that draw their text uncut."""
 
 from __future__ import annotations
 
 import math
 
 try:
-    from PySide6.QtCore import QRect, QSize, Qt
+    from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
     from PySide6.QtGui import QPainter, QPalette, QTextLayout, QTextOption
     from PySide6.QtWidgets import (
         QComboBox,
@@ -147,7 +147,7 @@ if _HAS_QT:
         return math.ceil(tall)
 
     class WrappedComboBox(QComboBox):
-        """A combo box drawing every entry at ``text_alignment``, its face wrapping the current text at ``text_font_px``."""
+        """A combo box drawing every entry at ``text_alignment``, its face wrapping the current text at ``text_font_px``, or at ``fit`` of its width."""
 
         def __init__(
             self,
@@ -156,6 +156,7 @@ if _HAS_QT:
             parent=None,
             *,
             text_alignment: str,
+            fit=None,
         ):
             super().__init__(parent)
             self.setAccessibleName(accessible_name)
@@ -168,6 +169,7 @@ if _HAS_QT:
             self.setSizePolicy(policy)
             self._text_font_px = int(text_font_px)
             self._text_alignment = ALIGNMENTS[text_alignment]
+            self._fit = fit
             self._laid_text = ""
             self.currentTextChanged.connect(self._reflow)
             model = self.model()
@@ -208,12 +210,31 @@ if _HAS_QT:
             self._reflow()
 
         def _reflow(self, *_changed: object) -> None:
-            """Lay out and redraw once the current text differs from ``_laid_text``."""
+            """Lay out, fit and redraw once the current text differs from ``_laid_text``."""
             if self.currentText() == self._laid_text:
                 return
             self._laid_text = self.currentText()
+            self._refit()
             self.updateGeometry()
             self.update()
+
+        def _refit(self) -> None:
+            """Draw the face at ``fit`` of the current words' width in the box's font, against ``text_area``'s width."""
+            if self._fit is None:
+                return
+            face = self.font()
+            shown = self.currentText()
+
+            def width_at(size: int) -> int:
+                face.setPixelSize(size)
+                return text_width(shown, face)
+
+            self.set_text_px(self._fit(width_at, self.text_area().width()))
+
+        def resizeEvent(self, event) -> None:
+            """Fit the face to the new width."""
+            super().resizeEvent(event)
+            self._refit()
 
         def _field(self, width: int, height: int) -> QRect:
             """The text field the style gives a face ``width`` by ``height``."""
@@ -364,19 +385,116 @@ if _HAS_QT:
                 top += tall + gap
             return max(0, top - gap - rect.y())
 
+    class AnchoredParts(QLayout):
+        """Lays the header's parts, title first, at ``header_spans`` of its width, its anchors and its lead widget's width."""
+
+        def __init__(self, header: dict, parent=None):
+            super().__init__(parent)
+            self._items: list = []
+            self._anchors: dict = {}
+            self._lead = None
+            self.setContentsMargins(*header["margins_px"])
+            self.setSpacing(int(header["spacing_px"]))
+
+        def addItem(self, item) -> None:
+            """Keep ``item`` after the parts already held."""
+            self._items.append(item)
+
+        def count(self) -> int:
+            """How many parts the row holds."""
+            return len(self._items)
+
+        def itemAt(self, index: int):
+            """The part at ``index``, or None past the end."""
+            return self._items[index] if 0 <= index < len(self._items) else None
+
+        def takeAt(self, index: int):
+            """Remove and answer the part at ``index``, or None past the end."""
+            return self._items.pop(index) if 0 <= index < len(self._items) else None
+
+        def expandingDirections(self):
+            """Across: the row takes the header's whole width."""
+            return Qt.Horizontal
+
+        def set_anchors(self, anchors: dict) -> None:
+            """Hold ``anchors``, ``header_anchors`` in window pixels, and lay the parts out again."""
+            self._anchors = dict(anchors or {})
+            self.invalidate()
+
+        def set_lead(self, widget) -> None:
+            """Hold ``widget``, the selector part's first widget, which sits left of the square's left edge."""
+            self._lead = widget
+            self.invalidate()
+
+        def sizeHint(self) -> QSize:
+            """Every part at its own width side by side, at the tallest part's height."""
+            margins = self.contentsMargins()
+            hints = [item.sizeHint() for item in self._items]
+            gaps = self.spacing() * max(0, len(hints) - 1)
+            return QSize(
+                sum(one.width() for one in hints) + gaps + margins.left() + margins.right(),
+                max((one.height() for one in hints), default=0)
+                + margins.top()
+                + margins.bottom(),
+            )
+
+        def minimumSize(self) -> QSize:
+            """Every part at the widest part's floor, so even parts still fit at the narrowest width."""
+            margins = self.contentsMargins()
+            floors = [item.minimumSize() for item in self._items]
+            widest = max((one.width() for one in floors), default=0)
+            gaps = self.spacing() * max(0, len(floors) - 1)
+            return QSize(
+                widest * len(floors) + gaps + margins.left() + margins.right(),
+                max((one.height() for one in floors), default=0)
+                + margins.top()
+                + margins.bottom(),
+            )
+
+        def setGeometry(self, rect: QRect) -> None:
+            """Place each part at its ``header_spans`` span, the anchors moved from window pixels into the header's."""
+            from ..main_tabs.indicator_panel_surface import header_spans
+
+            super().setGeometry(rect)
+            owner = self.parentWidget()
+            origin = owner.mapTo(owner.window(), QPoint(0, 0)).x() if owner else 0
+            local = {
+                key: value - origin - rect.x() for key, value in self._anchors.items()
+            }
+            lead = self._lead
+            lead_px = (
+                0
+                if lead is None or lead.isHidden()
+                else lead.sizeHint()
+                .expandedTo(lead.minimumSize())
+                .boundedTo(lead.maximumSize())
+                .width()
+            )
+            title_px = self._items[0].sizeHint().width() if self._items else 0
+            spans = header_spans(rect.width(), local or None, lead_px, title_px)
+            margins = self.contentsMargins()
+            tall = rect.height() - margins.top() - margins.bottom()
+            for item, (left, right) in zip(self._items, spans.values()):
+                start = rect.x() + round(left)
+                item.setGeometry(
+                    QRect(
+                        start,
+                        rect.y() + margins.top(),
+                        rect.x() + round(right) - start,
+                        tall,
+                    )
+                )
+
     class HeaderParts(QWidget):
-        """The TA-IVP header: one even part per ``header["parts"]`` name, each seating its widgets at its alignment."""
+        """The TA-IVP header: one part per ``header["parts"]`` name, each seating its widgets at its alignment, placed by ``AnchoredParts``."""
 
         def __init__(self, header: dict, accessible_name: str, parent=None):
             super().__init__(parent)
             self.setAccessibleName(accessible_name)
-            row = QHBoxLayout(self)
-            row.setContentsMargins(*header["margins_px"])
-            row.setSpacing(int(header["spacing_px"]))
+            row = AnchoredParts(header, self)
             self._order = list(header["parts"])
             self._parts: dict = {}
-            shares = header["part_stretch"]
-            for name, share in zip(self._order, shares, strict=True):
+            for name in self._order:
                 part = QWidget(self)
                 part.setAccessibleName(f"{accessible_name} {name}")
                 part.setSizePolicy(
@@ -386,8 +504,10 @@ if _HAS_QT:
                 seat.setContentsMargins(0, 0, 0, 0)
                 seat.setSpacing(int(header["part_spacing_px"]))
                 seat.setAlignment(ALIGNMENTS[header["part_alignments"][name]])
-                row.addWidget(part, int(share))
+                row.addWidget(part)
                 self._parts[name] = part
+            if parent is not None:
+                parent.installEventFilter(self)
 
         def part(self, name: str) -> QHBoxLayout:
             """The layout of the part ``name``, where its widgets are seated."""
@@ -401,16 +521,16 @@ if _HAS_QT:
             """Each part's widget, left to right."""
             return [self._parts[name] for name in self._order]
 
-        def minimumSizeHint(self) -> QSize:
-            """Every part at the widest part's floor, so the parts stay even at the narrowest width."""
-            row = self.layout()
-            margins = row.contentsMargins()
-            widest = max(part.minimumSizeHint().width() for part in self.parts())
-            count = len(self._order)
-            width = (
-                margins.left()
-                + margins.right()
-                + row.spacing() * (count - 1)
-                + widest * count
-            )
-            return QSize(width, super().minimumSizeHint().height())
+        def set_anchors(self, anchors: dict) -> None:
+            """Place the parts at ``anchors``, ``header_anchors`` in window pixels."""
+            self.layout().set_anchors(anchors)
+
+        def set_lead(self, widget) -> None:
+            """Seat ``widget`` left of the square's left edge, as the selector part's first widget."""
+            self.layout().set_lead(widget)
+
+        def eventFilter(self, watched, event) -> bool:
+            """Lay the parts out again once the panel moves, since the anchors are window pixels."""
+            if watched is self.parentWidget() and event.type() == QEvent.Type.Move:
+                self.layout().invalidate()
+            return False

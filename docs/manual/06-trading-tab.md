@@ -1048,6 +1048,20 @@ The Privacy Mode button sits under the square, level with the main tabs, and spa
 
 Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, its words fit with room to spare, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
 
+**The words "and its bottom edge is level with the main tabs' bottom edge" above are overtaken.** They are not edited and not removed.
+
+Now: the Privacy Mode button is 27 pixels tall in both builds, and it sits centred in the height of the main tab row. In the Qt build the row is the tab bar, and the corner sets the button's margins from the bar's top and height (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+
+```python
+        if self._rows is not None:
+            row_y, row_px = self._rows
+            tall = self.button.height()
+            top = max(0, row_y + (row_px - tall) // 2 - at.y())
+            bottom = max(0, self.height() - top - tall)
+```
+
+Now: in the React build the row is the bar page's tab strip, and the button sits at half its height (`src/gui/web/main_window.js, in PrivacyButton`). Each move of the square also hands the TA-IVP panels the square's edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`).
+
 ### The tab row
 
 | Tab | What it does | Follows the class | Page |
@@ -1617,6 +1631,33 @@ if number is None or low is None or high is None or high == low:
 share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
 rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
+```
+
+**The words "Reads TA-IVP at 12 pixels" and "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit", "The title keeps 12 pixels" and "A selector entry still too wide at 9 pixels wraps onto a second line" above, are overtaken.** They are not edited and not removed.
+
+Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
+
+Now: the window reads the square's left and right edges and the x of the header strip's rule between TOTAL TRADES and BOTS, and hands them to each panel (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._read_divider`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its width, a third of the header, starts at the rule, and stops short of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+```python
+    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    timing_left = max(anchors["divider_x"], left + title_px + gap)
+    timing_right = max(timing_left, min(timing_left + share, selector_left - gap))
+    return {
+        "title": (left, max(left, timing_left - gap)),
+        "timing": (timing_left, timing_right),
+        "selector": (selector_left, min(width_px, anchors["right_x"])),
+    }
+```
+
+Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, and steps down a size only where that pair needs it to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). The Timing row keeps 10 pixels.
+
+```python
+def selector_text_px(width_at: Any, room_px: float) -> int:
+    for size in range(HEADER_TEXT_FONT_PX, 1, -1):
+        if width_at(size) <= room_px:
+            return size
+    return 1
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
