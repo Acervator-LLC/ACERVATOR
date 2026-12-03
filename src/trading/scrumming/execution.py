@@ -335,12 +335,11 @@ class ExecutionEngineMixin:
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
     _resting_orders: list[dict]
-    _resting_units_under: Callable[..., float]
     _return_wire_credits_to_pool: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., Any]
     _run_booker: Callable[..., Any]
-    _sale_room_units: Callable[..., float]
     _send_held_fills: Callable[..., None]
+    _sent_sale_units_under: Callable[..., float]
     _settle_dist_set: Callable[..., None]
     _shadow_exit_plan: Callable[..., tuple]
     _shadow_held_units: Callable[..., float]
@@ -350,6 +349,7 @@ class ExecutionEngineMixin:
     _standing_surplus_usd: float
     _target_balance: Any
     _top_up_remnant_fold_tranches: Callable[..., Any]
+    _trade_room_units: Callable[..., float]
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
     _tranches_discarded_lifetime: Any
@@ -1318,10 +1318,10 @@ class ExecutionEngineMixin:
             self._refused_no_order(f"MANUAL FIRE {side}", role, watch, pressed=pressed)
 
     def _manual_sale_plan(self, price: float, rules: Any) -> tuple[float, str]:
-        """The ``_sale_room_units`` a Manual Fire sale at ``price`` sends, and why it sends none, else empty."""
+        """The ``_trade_room_units`` a Manual Fire sale at ``price`` sends, and why it sends none, else empty."""
         from .sizing import NO_UNITS_ABOVE_TARGET, UNDER_VENUE_MINIMUM
 
-        units = self._sale_room_units(price)
+        units = self._trade_room_units(price)
         if units <= 0.0:
             return 0.0, NO_UNITS_ABOVE_TARGET
         if self._under_venue_minimum(units, price, rules, SIDE_SELL):
@@ -1331,15 +1331,15 @@ class ExecutionEngineMixin:
     def _refuse_manual_sale(
         self, role: str, reason: str, units: float, price: float
     ) -> None:
-        """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and ``_resting_units_under`` ``price``, and ``role``'s REFUSED line."""
+        """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and ``_sent_sale_units_under`` ``price``, and ``role``'s REFUSED line."""
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
                 f"MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand "
                 f"above the Target at ${price:.8f} past the "
-                f"{self._resting_units_under(price):.8f} units in open sale "
-                f"orders at or under that price. Nothing is sold."
+                f"{self._sent_sale_units_under(price):.8f} units in sales this "
+                f"bot already sent at or under that price. Nothing is sold."
             ),
         )
         self._emit_trade_notification(role, "REFUSED", reason)
@@ -1585,8 +1585,8 @@ class ExecutionEngineMixin:
                     f"over target → selling {sell_amount:.6f} "
                     f"{self.config.symbol.split('/')[0]} @ MARKET "
                     f"(~${price:.8f}), the units above the Target past the "
-                    f"{self._resting_units_under(price):.6f} in open sale orders "
-                    f"at or under that price."
+                    f"{self._sent_sale_units_under(price):.6f} in sales this bot "
+                    f"already sent at or under that price."
                 ),
             )
 

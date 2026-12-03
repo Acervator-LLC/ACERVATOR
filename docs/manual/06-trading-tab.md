@@ -179,6 +179,23 @@ Now: each Stack rung records the size the venue rests after the market's size st
 
 Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first, by the units it sells. A Stack Tranche the sale spends in full reads filled. One it spends in part keeps its open units, and the next read cancels them where their fill would take the held units below the Target. An Order Book Stack Tranche fills on the venue, and the scrum sells around it (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
 
+**The words "past the bot's open sale orders at or under the price" in the Manual Fire Now line above, and "and the scrum sells around it" in the Internal mode Now line above, are overtaken.** They are not edited and not removed.
+
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. Each takes the units above the Target at its read, past only the sales the bot already sent that still rest at or under the price. Before the sale goes out, each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled. Where the venue refuses that cancel, nothing is sold until the next read books what the order did (`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`
+
+```python
+        past = past_target_after_sale(
+            RestingSale(price, units),
+            self._held_sales(),
+            self._open_stack_sales(),
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+```
+
 **The words "every filled buy ladders the units it bought above its fill" in the first Stack Mode Now line above are overtaken.** They are not edited and not removed.
 
 Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
@@ -1400,6 +1417,10 @@ Now: a press that buys spends only dollars no other bot's queued buy-backs or wi
 
 Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
+**The words "past the bot's open sale orders" in the Now line above and in the No Trade, dotted row below are overtaken.** They are not edited and not removed.
+
+Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
 | What the button shows | What it means |
@@ -1446,7 +1467,7 @@ Before a sale goes out, the bot reads the venue's best bid and ask. The slippage
 
 | Sale | Order | What the check does |
 | --- | --- | --- |
-| A scrum, a distribution sale, an activated Stack Tranche | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
 | A Fire press that sells | Market | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
 | Detonation, Self-Destruct, the expiry close | Market | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
 | A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
