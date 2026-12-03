@@ -689,7 +689,8 @@
         background: FACE_BACKGROUND,
         fontSize: length(props.textPx || head.text_font_px),
         color: text(head.text_color),
-        whiteSpace: NO_WRAP
+        whiteSpace: NORMAL,
+        overflowWrap: ANYWHERE
       }
     };
     textProps[PART_ATTR] = SELECT_TEXT_PART;

@@ -819,7 +819,7 @@ size = ivp.header_text_px(widest_at, room)
 
 **The words "The Bot: label draws at the header's one size, in the colour of the rest of the header" above are overtaken.** They are not edited and not removed.
 
-Now: the Bot: label draws at 10 pixels, the Timing row's size. The privacy dot sits left of the Market Sector square, and the Bot: label and the selector fill the square's width, as on [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). The selector shows its words on one line at 10 pixels, and steps down a size only where they need it (`src/gui/widgets/header_parts.py, in WrappedComboBox._refit`).
+Now: the Bot: label draws at 10 pixels, the Timing row's size. The privacy dot sits left of the Market Sector square, and the Bot: label and the selector fill the square's width, as on [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). The selector shows its words on one line at 10 pixels, or at 9 pixels where they need 9 to fit (`src/gui/widgets/header_parts.py, in WrappedComboBox._refit`).
 
 ```python
             self.set_text_px(self._fit(width_at, self.text_area().width()))
