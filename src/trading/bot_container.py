@@ -1695,12 +1695,12 @@ class BotContainer:
         # immediate-or-cancel limit order priced off the venue's own book.
         _taker_reason = ""
         if order_type == OrderType.MARKET:
-            from .scrumming.sizing import NO_MARKET_ORDER_NOW
+            from .scrumming.sizing import NO_MARKET_ORDER
 
             if market_replaces_market_order(
                 _rules, _ref_px or None, _excess, moment_s=_now
             ):
-                _taker_reason = NO_MARKET_ORDER_NOW
+                _taker_reason = NO_MARKET_ORDER
             elif side == OrderSide.BUY and whole_unit_buy_needs_limit(
                 symbol, self.config.exchange_id, _rule
             ):

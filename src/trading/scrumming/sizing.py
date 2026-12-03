@@ -1412,7 +1412,7 @@ MARKET_BUY_NAMES_CASH = "a market buy names a cash amount, not a unit count"
 
 #: Why a market order goes as an immediate-or-cancel limit order where
 #: ``market_replaces_market_order`` reads True.
-NO_MARKET_ORDER_NOW = "the venue takes no market order on this market at this hour"
+NO_MARKET_ORDER = "the venue takes no market order on this market"
 
 
 def market_buy_names_cash(symbol: Any, venue: Any) -> bool:
@@ -4502,7 +4502,7 @@ __all__ = [
     "HELD_UNSETTLED_CASH",
     "MANUAL_FIRE_SOURCE",
     "MARKET_BUY_NAMES_CASH",
-    "NO_MARKET_ORDER_NOW",
+    "NO_MARKET_ORDER",
     "NO_PERMITTED_SHAPE_FORMAT",
     "ORDER_SIDES",
     "ORDER_TYPES_DECLARED",
