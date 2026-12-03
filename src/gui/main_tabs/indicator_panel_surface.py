@@ -28,9 +28,11 @@ from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...trading import vote_boost as zone
 from ...trading import zone_phase as phases
 from ...trading.gate_chain import (
+    RULE_ONE,
     ADXTrendSuppressionGate,
     BandPaceGate,
     BBProximityGate,
+    CandleColourGate,
     CircuitBreakerGate,
     DeltaPositiveGate,
     EfficiencyRatioRegimeGate,
@@ -62,8 +64,16 @@ TIMING_PHASE_WORDS = {
     ),
 }
 
-#: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing and of band pace.
+#: The row's short name and the tooltip's full name of each gate the zone releases, of zone timing, of band pace and of ``CandleColourGate``.
 ZONE_GATE_WORDS = {
+    CandleColourGate("scrum").name: (
+        "Rule 1",
+        f"{RULE_ONE}, no sale while the candle is red or its open is unread",
+    ),
+    CandleColourGate("fold").name: (
+        "Rule 1",
+        f"{RULE_ONE}, no buy while the candle is green or its open is unread",
+    ),
     TADirectionGate("scrum").name: ("TA gate", "the TA gate"),
     TADirectionGate("fold").name: ("TA gate", "the TA gate"),
     TrendHoldGate.name: ("trend hold", "trend hold"),
