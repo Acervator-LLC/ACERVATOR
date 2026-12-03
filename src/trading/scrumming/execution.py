@@ -2491,7 +2491,7 @@ class ExecutionEngineMixin:
                 message=(
                     f"SHADOW DETONATION: {len(shadow_rows)} row(s) hold "
                     f"{self._shadow_held_units():.8f} units, selling "
-                    f"{sell_amount:.8f} @ MARKET (~${price:.8f}), what they stand "
+                    f"{sell_amount:.8f} (~${price:.8f}), what they stand "
                     f"above their cost."
                 ),
             )
@@ -2551,7 +2551,7 @@ class ExecutionEngineMixin:
                 f"(value=${current_value:.2f}), "
                 f"anchor=${self._anchor_target_balance:.2f}, "
                 f"selling {sell_amount:.6f} "
-                f"{self.config.symbol.split('/')[0]} @ MARKET "
+                f"{self.config.symbol.split('/')[0]} "
                 f"(~${price:.8f}) to lock in "
                 f"${excess_usd:.2f} gains."
             ),
