@@ -662,6 +662,17 @@ Now: the pill's colour moves along the one gradient every bar takes, from green 
 colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
 ```
 
+**The words "from green with no load, through yellow and orange," above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour reads the one colour scale every bar takes. With no load it is white. With any load it starts at blue, then runs through green, yellow and orange to red at the share where new phantom sets are refused (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+if is_zero(bar, number, direction):
+    rgb = rgb_of(ZERO_COLOR)
+else:
+    rgb = gradient_rgb(color_position(bar, share, direction))
+```
+
 ### The calls behind the API load pill
 
 Each call the pill counts feeds one figure or one decision. A call runs only as often
@@ -1669,6 +1680,15 @@ def timing_share(bar: dict) -> Optional[float]:
     return percent / PERCENT_SCALE
 ```
 
+**The words "red at 0% and green at 100%" above are overtaken.** They are not edited and not removed.
+
+Now: the Timing bar's colour reads the one colour scale at its percent. It is white at 0%, red from 1%, orange at 25%, yellow at 50%, green at 75% and blue at 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
+
+```python
+def timing_bar_reading(bar: dict) -> gradient.BarReading:
+    return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
+```
+
 Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 ```python
@@ -1682,6 +1702,20 @@ if number is None or low is None or high is None or high == low:
 share = min(max((number - low) / (high - low), EMPTY_SHARE), FULL_SHARE)
 rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
+```
+
+**The words "red at 0, orange at a quarter, yellow at a half and green at 1" and "no vote is yellow and a strong bullish vote is green" above are overtaken.** They are not edited and not removed.
+
+Now: every bar takes its colour from the one colour scale. Red sits at 0, orange at a quarter, yellow at a half, green at three quarters and blue at 1, and a bar whose value is exactly 0 is white. A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`).
+
+```python
+GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
+    (EMPTY_SHARE, ds.ERROR),
+    (0.25, ds.WARNING_STRONG),
+    (HALF_SHARE, ds.ACCENT_GOLD),
+    (0.75, ds.SUCCESS),
+    (FULL_SHARE, ds.SCALE_BLUE),
+)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)

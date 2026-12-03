@@ -636,6 +636,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and no vote is yellow. The Timing bar fills, colours and prints one whole
   percent, and the status bar's API figure reaches red at the share where new
   phantom sets are refused.
+  Row 64's bars are built: the gradient is now the one colour scale, red,
+  orange, yellow, green and blue a quarter apart, and a bar whose value is
+  exactly 0 draws white, so no vote is white and a strong bullish vote is blue
+  (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The status colours outside
+  the bars are row 64's next part.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
