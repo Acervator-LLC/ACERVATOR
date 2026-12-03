@@ -88,6 +88,10 @@ Now: a scrum fires the Target Delta, and so does every fold the gate chain arms.
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "a scrum fires the Target Delta", "The fold buys the whole Target Delta once it is past the Scrumming Interval" and "Only the Position Ceiling taper sizes it down" above are overtaken.** They are not edited and not removed.
+
+Now: on a market that trades only whole units, a scrum and a fold wait until the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance, one unit's price. Each then trades the whole units the Target Delta holds, rounded down, so the position lands within one unit's price of the Target and never past it. Where the Position Ceiling taper leaves less than one whole unit, the fold holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+
 Now: the fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
@@ -175,6 +179,23 @@ Now: each Stack rung records the size the venue rests after the market's size st
 
 Now: in Internal mode, each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first, by the units it sells. A Stack Tranche the sale spends in full reads filled. One it spends in part keeps its open units, and the next read cancels them where their fill would take the held units below the Target. An Order Book Stack Tranche fills on the venue, and the scrum sells around it (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
 
+**The words "past the bot's open sale orders at or under the price" in the Manual Fire Now line above, and "and the scrum sells around it" in the Internal mode Now line above, are overtaken.** They are not edited and not removed.
+
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. Each takes the units above the Target at its read, past only the sales the bot already sent that still rest at or under the price. Before the sale goes out, each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled. Where the venue refuses that cancel, nothing is sold until the next read books what the order did (`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._clear_room_for_sale`
+
+```python
+        past = past_target_after_sale(
+            RestingSale(price, units),
+            self._held_sales(),
+            self._open_stack_sales(),
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+```
+
 **The words "every filled buy ladders the units it bought above its fill" in the first Stack Mode Now line above are overtaken.** They are not edited and not removed.
 
 Now: a scrum writes on each Stack Tranche it leaves unfilled or part filled that it left it. The next buy opens no ladder while one stands. The lowest-priced one in Internal mode grows instead by that scrum's profit against the buy, in units, held to the units above the Target. An Order Book one keeps its open order as it stands, and the lowest-priced one gets one more open order of those units at its price, joined to it. That order takes only the room above the Target that every resting sale leaves, and one under the venue's minimum is not sent. A refused or unanswered order leaves the tranche as it was, and the bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`).
@@ -250,6 +271,17 @@ if delta < 0 and price <= band.lower:
 return ""
 ```
 
+**The words "and the bot holds the fire until a read where the band steadies" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+Now: the band-pace hold keeps the fold side only. At the first read at or past the upper band, the scrum fires at once, however fast the band moves. A fold at the lower band still waits for a read where the band steadies (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+
+`src/trading/gate_chain.py, in GateChain.releases`
+
+```python
+if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
+    rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
+```
+
 Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read (`src/trading/band_touch.py, in vote_candles`).
 
 `src/trading/band_touch.py, in vote_candles`
@@ -302,6 +334,10 @@ TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     for side in ("scrum", "fold")
 }
 ```
+
+**The words "The band-pace gate holds the touch while the band moves past its normal pace" in the Now line above this block are overtaken.** They are not edited and not removed.
+
+Now: the band-pace gate holds a fold's touch only, and a scrum's touch passes at once. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
 
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
@@ -488,6 +524,10 @@ Now: inside BB Tolerance of the lower band with no tranche queued, the fold chai
 Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
+
+**On a market that trades only whole units, the words "buys the whole Target Delta as one FOLD", "a scrum sells the whole Target Delta, as every scrum does" and "a slipping read past the Scrumming Interval still buys the whole Target Delta" above are overtaken.** They are not edited and not removed.
+
+Now: on such a market a scrum or a FOLD trades the whole units the Target Delta holds, once the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance (`src/trading/scrumming/sizing.py, in trade_trigger_usd`).
 
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
@@ -734,6 +774,23 @@ the hour. A walk the venue refuses is tried again at the next position read.
 
 ```python
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
+```
+
+Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
+
+`src/exchange/data_pool.py, in CacheEntry.is_old`
+
+```python
+return self.asked_at < self.candle_open_s(at_s)
+```
+
+Now: a read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes. So no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+
+`src/exchange/data_pool.py, in CacheEntry.can_serve`
+
+```python
+if self.is_stale or self.is_old(time.time()):
+    return False
 ```
 
 ### The header strip
@@ -1099,6 +1156,20 @@ The Privacy Mode button sits under the square, level with the main tabs, and spa
 
 Read in both builds at 1536 by 937 at 125 percent, at 1400 by 900 and at 2560 by 1440: the button spans the square's width under it, its words fit with room to spare, and its bottom edge is level with the main tabs' bottom edge. It hides on the Charts tab. A press masks all 21 registered fields and the six header figures, and a second press shows them again.
 
+**The words "and its bottom edge is level with the main tabs' bottom edge" above are overtaken.** They are not edited and not removed.
+
+Now: the Privacy Mode button is 27 pixels tall in both builds, and it sits centred in the height of the main tab row. In the Qt build the row is the tab bar, and the corner sets the button's margins from the bar's top and height (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+
+```python
+        if self._rows is not None:
+            row_y, row_px = self._rows
+            tall = self.button.height()
+            top = max(0, row_y + (row_px - tall) // 2 - at.y())
+            bottom = max(0, self.height() - top - tall)
+```
+
+Now: in the React build the row is the bar page's tab strip, and the button sits at half its height (`src/gui/web/main_window.js, in PrivacyButton`). Each move of the square also hands the TA-IVP panels the square's edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`).
+
 ### The tab row
 
 | Tab | What it does | Follows the class | Page |
@@ -1360,6 +1431,10 @@ Now: a press that buys spends only dollars no other bot's queued buy-backs or wi
 
 Now: a press that sells takes only the units above the Target past the bot's open sale orders, and the order door refuses it where a newer price shows it would take the held units below the Target. A part the venue leaves open counts as an open sale order until it fills or a read cancels it. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
+**The words "past the bot's open sale orders" in the Now line above and in the No Trade, dotted row below are overtaken.** They are not edited and not removed.
+
+Now: a press that sells takes the units above the Target past only the sales the bot already sent. An open Stack Tranche order does not shrink it, and one whose fill after the sale would take the held units below the Target is cancelled first. The mouse-over reads "no units stand above the Target past the sales this bot already sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
 Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
 
 | What the button shows | What it means |
@@ -1399,6 +1474,27 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 | An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
 | A cancel | Always sent, because it carries no price. `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
+
+### A sale and the venue's book spread
+
+Before a sale goes out, the bot reads the venue's best bid and ask. The slippage check judges their spread against the tolerance of the asset's class (`src/core/execution_discipline.py, in verify_book_spread`).
+
+| Sale | Order | What the check does |
+| --- | --- | --- |
+| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A Fire press that sells | Market | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+| Detonation, Self-Destruct, the expiry close | Market | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+| A Stack Tranche order, opened or joined | Limit at the tranche's own price, cancelled on the spot when the bot trades aggressive | No check. The limit price bounds the fill. `src/trading/scrumming_bot.py, in ScrummingBot._join_stack_order` |
+
+Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
+
+`src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
+
+```python
+kept_price, status, spread = await self._judged_book_spread(price)
+if spread is None:
+    return SaleCheck(status, spread, SPREAD_UNREAD_REFUSAL)
+```
 
 ### A market's hours
 
@@ -1583,6 +1679,25 @@ BAD_CANDLE_KEPT_FORMAT: str = (
 )
 ```
 
+Now: the market's next candle fetch asks the venue once more for a candle a read could not use. That fetch runs anyway, after the next candle open, and its window reaches back past the bad candle's open time, so the refresh adds no call. A copy that comes back bad again is never asked for again, because each later window starts after it (`src/exchange/data_pool.py, in CacheEntry.next_window`).
+
+`src/exchange/data_pool.py, in CacheEntry.next_window`
+
+```python
+if self.bad_settled_ms:
+    first_ms = max(self.bad_settled_ms) + period_ms
+```
+
+Now: every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, the Robinhood candle reader does it for Robinhood, and `src/stocks/broker_exchange.py, in bar_figure` does it for the brokers. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
+
+| Venue | Candle sizes | Refresh of a bad candle |
+| --- | --- | --- |
+| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list (`src/exchange/timeframes.py, in available_timeframes`) | the window starts after a known-bad candle |
+| Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
+| Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
+| Alpaca, IBKR, Robinhood stocks, Webull | each broker's own bar widths | the bar count ends before a known-bad candle while no market close lies after it |
+| E*TRADE, Schwab, Fidelity, Tastytrade | none: each connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1642,6 +1757,10 @@ PHASE_MOTD: str = "MOTD + BBEx"
 PHASE_APPROACH: str = "Zone Approach"
 PHASE_TRAVEL: str = "Zone Travel"
 ```
+
+**The words "or band pace while a large candle holds the trade" in the Now line above this block are overtaken on the scrum side.** They are not edited and not removed.
+
+Now: the words name band pace for a fold only. A scrum at the upper band is never held by band pace, and a gate that still holds it is named by its short name, such as MOTD (`src/gui/main_tabs/indicator_panel_surface.py, in HOLD_WORDS`).
 
 **The words "larger than the header's other text at 10 pixels" in the Title row, "Its words draw at 10 pixels" in the Bot selector row, and "Where the part is too narrow, the bar and its figure move under the words" in the Timing row above are overtaken.** They are not edited and not removed.
 
@@ -1716,6 +1835,53 @@ GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
     (0.75, ds.SUCCESS),
     (FULL_SHARE, ds.SCALE_BLUE),
 )
+```
+
+**The words "Reads TA-IVP at 12 pixels", "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right", "and the header grows to hold it" and "In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit" and "The title keeps 12 pixels" above, are overtaken.** They are not edited and not removed.
+
+Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
+
+Now: the window hands each panel the square's left and right edges (`src/gui/main_tabs/privacy_slot.py, in PrivacySlotMixin._place_privacy_slot`). The Bot selector and its two arrows fill the square's width. The privacy dot sits left of the square, 2 pixels from the left arrow. On Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header, and ends 2 pixels left of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+```python
+    selector_left = max(left, anchors["left_x"] - gap - lead_px)
+    timing_right = max(left, selector_left - gap)
+    timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
+    return {
+        "title": (left, max(left, timing_left - gap)),
+        "timing": (timing_left, timing_right),
+        "selector": (selector_left, min(width_px, anchors["right_x"])),
+    }
+```
+
+Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, or at 9 pixels where the pair needs 9 to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). A pair still too wide at 9 pixels wraps onto a second line inside the selector. The Timing row keeps 10 pixels.
+
+```python
+def selector_text_px(width_at: Any, room_px: float) -> int:
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+Now: the header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the 35-pixel flip button. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
+
+```python
+return QSize(
+    sum(one.width() for one in hints)
+    + gaps
+    + margins.left()
+    + margins.right(),
+    max((one.height() for one in hints), default=0)
+    + margins.top()
+    + margins.bottom(),
+)
+```
+
+Now: once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive (`src/gui/web/indicator_panel.js, in HeaderRow`).
+
+```javascript
+var local = localAnchors(spot);
+var spans = local ? headerSpans(head, spot, local) : null;
 ```
 
 **The words "every bar on the panel fills its value's share of its own range", "A voter's bar fills its confidence", "The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero" and "The Comp pillar does the same against the largest weight of the rows it blends" above are overtaken.** They are not edited and not removed.
@@ -1806,6 +1972,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 **The words "and the size of each fold order" and "and stops folds" in the Max Target Growth % row above are overtaken.** They are not edited and not removed.
 
 Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle, and 0% freezes the Target. No fold reads it, so a fold still buys the whole Target Delta (`src/trading/scrumming/sizing.py, in target_growth_applied`).
+
+Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, one unit's price in dollars at the current price, and say that each trade leaves the position within that amount of the Target (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
 
 ### Advanced Scrumming rows
 

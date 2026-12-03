@@ -1364,9 +1364,15 @@ class SimTradingTab(QWidget):
         self._stats_redraw_timer.stop()
         self.refresh_bots()
 
+    def show_header_anchors(self, anchors: dict) -> None:
+        """Hand ``anchors``, the TA-IVP header's anchors in window pixels, to ``_indicator_panel``."""
+        self._indicator_panel.show_header_anchors(anchors)
+
     def _build(self) -> None:
+        from ..main_tabs.trading_tab_surface import CONTAINER_MARGINS_PX
+
         trading_layout = QVBoxLayout(self)
-        trading_layout.setContentsMargins(2, 2, 2, 2)
+        trading_layout.setContentsMargins(*CONTAINER_MARGINS_PX)
         trading_layout.setSpacing(2)
 
         # Full-height splitter: exchange tabs + indicators on top, logs on bottom

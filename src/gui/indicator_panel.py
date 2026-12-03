@@ -8,7 +8,7 @@ engine produces new signals.
 
 Layout:
   ┌─────────────────────────────────────────────────────────────┐
-  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%   ◀ [bot] ▶ ●  │
+  │  TA-IVP  Timing: Scrum waiting ▮▮▯ gap +8.3%   ● ◀ [bot] ▶  │
   ├─────┬──────┬──────┬──────┬──────┬──────┬──────┬──────────┤
   │ TF  │ BB   │ VTX  │ MACD │ SRsi │ Ichi │ Vol  │ Sling    │
   ├─────┼──────┼──────┼──────┼──────┼──────┼──────┼──────────┤
@@ -865,15 +865,20 @@ if _HAS_QT:
             self._title = QLabel(ivp.TITLE_TEXT)
             self._title.setProperty("heading", True)
             self._title.setStyleSheet(ivp.TITLE_STYLE_SHEET)
+            self._title.setAlignment(Qt.AlignCenter)
             self._header.seat("title", self._title, 1)
 
-            self._header_text_px = ivp.HEADER_TEXT_FONT_PX
             self._timing: dict | None = None
             self._timing_row = ZoneTimingRow(self)
             self._timing_row.draw(ivp.timing_payload(None, ""))
             self._header.seat("timing", self._timing_row, 1)
 
             selector_part: QHBoxLayout = self._header.part("selector")
+            self._privacy_dot = PrivacyDot(
+                ivp.PRIVACY_FIELD_ID, on_toggle=self._apply_privacy_mask
+            )
+            selector_part.addWidget(self._privacy_dot, 0, Qt.AlignVCenter)
+            self._header.set_lead(self._privacy_dot)
             self._prev_bot_btn = self._build_bot_arrow(
                 ivp.PREV_BOT_TEXT,
                 ivp.PREV_BOT_TOOLTIP,
@@ -885,11 +890,13 @@ if _HAS_QT:
                 ivp.HEADER_TEXT_FONT_PX,
                 self,
                 text_alignment=ivp.SELECTOR_TEXT_ALIGNMENT,
+                fit=ivp.selector_text_px,
             )
             set_description(
                 self._bot_selector, INDICATOR_PANEL_DESCRIPTIONS["bot_selector"]
             )
             self._bot_selector.setStyleSheet(ivp.SELECTOR_STYLE_SHEET)
+            self._bot_selector.setFixedHeight(ivp.SELECTOR_HEIGHT_PX)
             self._bot_selector.addItem(ivp.SELECTOR_PLACEHOLDER_TEXT, "")
             self._bot_selector.currentIndexChanged.connect(self._on_bot_selected)
             selector_part.addWidget(self._bot_selector, 1, Qt.AlignVCenter)
@@ -899,10 +906,6 @@ if _HAS_QT:
                 ivp.STEP_ON,
             )
             selector_part.addWidget(self._next_bot_btn, 0, Qt.AlignVCenter)
-            self._privacy_dot = PrivacyDot(
-                ivp.PRIVACY_FIELD_ID, on_toggle=self._apply_privacy_mask
-            )
-            selector_part.addWidget(self._privacy_dot, 0, Qt.AlignVCenter)
             layout.addWidget(self._header)
             self._refresh_bot_arrows()
 
@@ -1216,7 +1219,7 @@ if _HAS_QT:
             """
             button = QPushButton(glyph, self)
             set_description(button, tip)
-            button.setFixedSize(ivp.ARROW_WIDTH_PX, ivp.ARROW_HEIGHT_PX)
+            button.setFixedSize(ivp.SELECTOR_ARROW_WIDTH_PX, ivp.ARROW_HEIGHT_PX)
             button.setStyleSheet(ivp.ARROW_STYLE_SHEET)
             button.setFocusPolicy(Qt.NoFocus)
             button.setCursor(Qt.PointingHandCursor)
@@ -1276,31 +1279,15 @@ if _HAS_QT:
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:
-            """Draw ``timing_payload`` of the held reading at the selected bot at ``_header_text_px``, and answer it."""
+            """Draw ``timing_payload`` of the held reading at the selected bot at ``HEADER_TEXT_FONT_PX``, and answer it."""
             row = ivp.timing_payload(self._timing, self._selected_bot_id)
-            row["font_px"] = row["figure_font_px"] = self._header_text_px
+            row["font_px"] = row["figure_font_px"] = ivp.HEADER_TEXT_FONT_PX
             self._timing_row.draw(row)
             return row
 
-        def _fit_header_text(self) -> int:
-            """Set the selector and the Timing row to ``ivp.header_text_px`` of the selector's widest entry, and answer it."""
-            from .widgets.header_parts import text_width
-
-            face = self._bot_selector.font()
-            count = self._bot_selector.count()
-            entries = [self._bot_selector.itemText(at) for at in range(count)]
-
-            def widest_at(size: int) -> int:
-                face.setPixelSize(size)
-                return max((text_width(one, face) for one in entries), default=0)
-
-            room = self._bot_selector.text_area().width()
-            size = ivp.header_text_px(widest_at, room)
-            if size != self._header_text_px:
-                self._header_text_px = size
-                self._bot_selector.set_text_px(size)
-                self._draw_timing()
-            return size
+        def show_header_anchors(self, anchors: dict) -> None:
+            """Place the header at ``anchors``, ``ivp.header_anchors`` in window pixels."""
+            self._header.set_anchors(anchors)
 
         def timing_reading(self) -> dict:
             """What the Timing row draws, read off ``ZoneTimingRow``."""
@@ -1783,7 +1770,6 @@ if _HAS_QT:
                 self._apply_privacy_mask()
             except Exception as _pm_exc:  # noqa: BLE001 - mask best-effort
                 logger.debug("privacy mask re-apply raised: %s", _pm_exc)
-            self._fit_header_text()
             self._on_bot_selected()
 
         def update_data(self, multi_tf_summary: dict, symbol: str = "") -> None:
@@ -2021,7 +2007,6 @@ if _HAS_QT:
             super().resizeEvent(event)
             QTimer.singleShot(50, self._sync_bar_columns)
             QTimer.singleShot(50, self._emit_fit_resized)
-            QTimer.singleShot(50, self._fit_header_text)
 
         def showEvent(self, event):
             """Emit the fit measurement on show, matching resizeEvent's timing.

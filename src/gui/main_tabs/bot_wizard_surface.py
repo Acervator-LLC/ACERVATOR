@@ -977,13 +977,23 @@ COARSE_POSITION_FORMAT = (
     "move is coarser than the interval it was given."
 )
 
+#: What the Single Unit Tolerance line says, at one unit's price in dollars.
+SINGLE_UNIT_TOLERANCE_FORMAT = (
+    "Single Unit Tolerance: ${tolerance:,.2f}, one unit at the current price. "
+    "The bot trades only once the position is this far from the Target "
+    "Balance, and each trade takes whole units that leave the position within "
+    "this amount of the Target, never past it."
+)
+
 #: The part each unit note is drawn under, one name per line.
 UNIT_RULE_NOTE = "unit_rule_note"
+UNIT_TOLERANCE_NOTE = "unit_tolerance_note"
 UNIT_MINIMUM_NOTE = "unit_minimum_note"
 UNIT_INTERVAL_NOTE = "unit_interval_note"
 UNIT_COARSE_NOTE = "unit_coarse_note"
 UNIT_NOTES = (
     UNIT_RULE_NOTE,
+    UNIT_TOLERANCE_NOTE,
     UNIT_MINIMUM_NOTE,
     UNIT_INTERVAL_NOTE,
     UNIT_COARSE_NOTE,
@@ -1740,6 +1750,16 @@ def coarse_position_note(balance_usd: Any, price: Any, interval_pct: Any) -> str
     )
 
 
+def tolerance_note(rule: Any, price: Any) -> str:
+    """``SINGLE_UNIT_TOLERANCE_FORMAT`` at ``sizing.single_unit_tolerance_usd``, empty while that reads 0.0."""
+    from ...trading.scrumming.sizing import single_unit_tolerance_usd
+
+    tolerance = single_unit_tolerance_usd(rule, price)
+    if tolerance <= 0.0:
+        return EMPTY_TEXT
+    return SINGLE_UNIT_TOLERANCE_FORMAT.format(tolerance=tolerance)
+
+
 def unit_rule_note(rule: Any, market_picked: Any = True) -> str:
     """The sentence naming the smallest move one market's rule allows.
 
@@ -1771,6 +1791,7 @@ def unit_notes(
     held[UNIT_RULE_NOTE] = unit_rule_note(rule, market_picked)
     if not sizes_in_whole_units(rule):
         return held
+    held[UNIT_TOLERANCE_NOTE] = tolerance_note(rule, price)
     held[UNIT_MINIMUM_NOTE] = position_minimum_note(price)
     held[UNIT_INTERVAL_NOTE] = interval_units_note(interval_pct)
     held[UNIT_COARSE_NOTE] = coarse_position_note(balance_usd, price, interval_pct)
