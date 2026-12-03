@@ -834,6 +834,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   ```
   python -m tools.build_launcher --help                  # the install and pack steps
   ```
+- **#571, Stocks Mode. Row 26 is built.** On a market that trades only whole
+  units, a Scrum or a Fold waits until the Target Delta reaches one unit's price,
+  the Single Unit Tolerance, or the Scrumming Interval where that is wider. It
+  trades the whole units the Target Delta holds, so the value never passes the
+  Target (`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`). The
+  bot wizard's Whole-Unit Market notes show it in both builds. Real-money trading
+  on a market still waits on row 10 for that market (`gh issue view 571`).
 - The rest of the queue: read each body.
 
 ---

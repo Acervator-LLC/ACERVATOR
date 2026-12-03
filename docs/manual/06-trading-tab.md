@@ -88,6 +88,10 @@ Now: a scrum fires the Target Delta, and so does every fold the gate chain arms.
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "a scrum fires the Target Delta", "The fold buys the whole Target Delta once it is past the Scrumming Interval" and "Only the Position Ceiling taper sizes it down" above are overtaken.** They are not edited and not removed.
+
+Now: on a market that trades only whole units, a scrum and a fold wait until the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance, one unit's price. Each then trades the whole units the Target Delta holds, rounded down, so the position lands within one unit's price of the Target and never past it. Where the Position Ceiling taper leaves less than one whole unit, the fold holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+
 Now: the fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
@@ -488,6 +492,10 @@ Now: inside BB Tolerance of the lower band with no tranche queued, the fold chai
 Now: with Fold Tranches queued, a slipping read past the Scrumming Interval still buys the whole Target Delta as one FOLD, and they stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`).
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
+
+**On a market that trades only whole units, the words "buys the whole Target Delta as one FOLD", "a scrum sells the whole Target Delta, as every scrum does" and "a slipping read past the Scrumming Interval still buys the whole Target Delta" above are overtaken.** They are not edited and not removed.
+
+Now: on such a market a scrum or a FOLD trades the whole units the Target Delta holds, once the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance (`src/trading/scrumming/sizing.py, in trade_trigger_usd`).
 
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
@@ -1709,6 +1717,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 **The words "and the size of each fold order" and "and stops folds" in the Max Target Growth % row above are overtaken.** They are not edited and not removed.
 
 Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle, and 0% freezes the Target. No fold reads it, so a fold still buys the whole Target Delta (`src/trading/scrumming/sizing.py, in target_growth_applied`).
+
+Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, one unit's price in dollars at the current price, and say that each trade leaves the position within that amount of the Target (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
 
 ### Advanced Scrumming rows
 
