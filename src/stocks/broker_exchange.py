@@ -184,14 +184,28 @@ def bar_epoch_ms(stamp: Any) -> Optional[float]:
     return None
 
 
-def candle_rows(bars: Any) -> list[list[float]]:
+def bar_figure(value: Any) -> Optional[float]:
+    """A bar ``value`` as a finite float from a number or decimal string, None where it is missing or blank."""
+    if type(value) is str:
+        try:
+            held = float(value)
+        except ValueError:
+            return None
+    elif type(value) in (int, float):
+        held = float(value)
+    else:
+        return None
+    return held if math.isfinite(held) else None
+
+
+def candle_rows(bars: Any) -> list[list[Any]]:
     """Every bar of ``bars`` as one ``[timestamp_ms, open, high, low, close,
     volume]`` row, in the order the broker answered them.
 
     A bar whose moment ``bar_epoch_ms`` cannot read is dropped, and the dropped
     count is logged.
     """
-    rows: list[list[float]] = []
+    rows: list[list[Any]] = []
     dropped = 0
     for bar in bars or []:
         if not isinstance(bar, dict):
@@ -204,11 +218,11 @@ def candle_rows(bars: Any) -> list[list[float]]:
         rows.append(
             [
                 moment,
-                finite_number(bar.get("open")),
-                finite_number(bar.get("high")),
-                finite_number(bar.get("low")),
-                finite_number(bar.get("close")),
-                finite_number(bar.get("volume")),
+                bar_figure(bar.get("open")),
+                bar_figure(bar.get("high")),
+                bar_figure(bar.get("low")),
+                bar_figure(bar.get("close")),
+                bar_figure(bar.get("volume")),
             ]
         )
     if dropped:

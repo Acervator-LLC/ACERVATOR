@@ -88,6 +88,10 @@ Now: a scrum fires the Target Delta, and so does every fold the gate chain arms.
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "a scrum fires the Target Delta", "The fold buys the whole Target Delta once it is past the Scrumming Interval" and "Only the Position Ceiling taper sizes it down" above are overtaken.** They are not edited and not removed.
+
+Now: on a market that trades only whole units, a scrum and a fold wait until the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance, one unit's price. Each then trades the whole units the Target Delta holds, rounded down, so the position lands within one unit's price of the Target and never past it. Where the Position Ceiling taper leaves less than one whole unit, the fold holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+
 Now: the fold pays each unmarked queued Fold Tranche whose rebuy price its price reaches. A Fold Tranche whose rebuy price sits under the fold's price stays queued unchanged, and no Fold Tranche changes the size of the fold (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
@@ -489,6 +493,10 @@ Now: with Fold Tranches queued, a slipping read past the Scrumming Interval stil
 
 **The words "and they stay queued unchanged" in the Now line above are overtaken.** They are not edited and not removed.
 
+**On a market that trades only whole units, the words "buys the whole Target Delta as one FOLD", "a scrum sells the whole Target Delta, as every scrum does" and "a slipping read past the Scrumming Interval still buys the whole Target Delta" above are overtaken.** They are not edited and not removed.
+
+Now: on such a market a scrum or a FOLD trades the whole units the Target Delta holds, once the Target Delta reaches the larger of the Scrumming Interval and the Single Unit Tolerance (`src/trading/scrumming/sizing.py, in trade_trigger_usd`).
+
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
 Cartridge Boost - Raises the bar for waiting inside the zone as the Target Delta grows toward Max Cartridge Size, in full from there.
@@ -734,6 +742,23 @@ the hour. A walk the venue refuses is tried again at the next position read.
 
 ```python
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
+```
+
+Now: a bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`).
+
+`src/exchange/data_pool.py, in CacheEntry.is_old`
+
+```python
+return self.asked_at < self.candle_open_s(at_s)
+```
+
+Now: a read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes. So no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+
+`src/exchange/data_pool.py, in CacheEntry.can_serve`
+
+```python
+if self.is_stale or self.is_old(time.time()):
+    return False
 ```
 
 ### The header strip
@@ -1583,6 +1608,25 @@ BAD_CANDLE_KEPT_FORMAT: str = (
 )
 ```
 
+Now: the market's next candle fetch asks the venue once more for a candle a read could not use. That fetch runs anyway, after the next candle open, and its window reaches back past the bad candle's open time, so the refresh adds no call. A copy that comes back bad again is never asked for again, because each later window starts after it (`src/exchange/data_pool.py, in CacheEntry.next_window`).
+
+`src/exchange/data_pool.py, in CacheEntry.next_window`
+
+```python
+if self.bad_settled_ms:
+    first_ms = max(self.bad_settled_ms) + period_ms
+```
+
+Now: every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, the Robinhood candle reader does it for Robinhood, and `src/stocks/broker_exchange.py, in bar_figure` does it for the brokers. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
+
+| Venue | Candle sizes | Refresh of a bad candle |
+| --- | --- | --- |
+| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list (`src/exchange/timeframes.py, in available_timeframes`) | the window starts after a known-bad candle |
+| Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
+| Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
+| Alpaca, IBKR, Robinhood stocks, Webull | each broker's own bar widths | the bar count ends before a known-bad candle while no market close lies after it |
+| E*TRADE, Schwab, Fidelity, Tastytrade | none: each connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1789,6 +1833,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 **The words "and the size of each fold order" and "and stops folds" in the Max Target Growth % row above are overtaken.** They are not edited and not removed.
 
 Now: Max Target Growth % caps only the Surplus that grows the Target in a cycle, and 0% freezes the Target. No fold reads it, so a fold still buys the whole Target Delta (`src/trading/scrumming/sizing.py, in target_growth_applied`).
+
+Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, one unit's price in dollars at the current price, and say that each trade leaves the position within that amount of the Target (`src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note`).
 
 ### Advanced Scrumming rows
 

@@ -3349,13 +3349,23 @@ class ScrummingBot(
         _interval_usd = scrumming_interval_usd(
             self._target_balance, _distance.interval_pct
         )
+        self._single_unit_tolerance_usd = await self._single_unit_tolerance(
+            symbol, float(ticker.last), delta
+        )
+        from .scrumming.sizing import below_trigger_exit, trigger_words
+
+        _trigger_words = trigger_words(
+            self.config.scrumming_interval_pct,
+            _interval_usd,
+            self._single_unit_tolerance_usd,
+        )
 
         feed = self.ta_feed
         candles = self._vote_candles
         summary = self._last_summary if feed is not None and feed.votes else None
         bb_result = self._last_bb if summary is not None else None
 
-        below_interval = delta_below_interval(delta, _interval_usd)
+        below_interval = delta_below_interval(delta, self._trade_trigger_usd(_distance))
 
         if below_interval and self._fold_queue_usd == 0 and self._dist_accumulator == 0:
             if self._refusal_is_new("state_read", ticker.last):
@@ -3365,13 +3375,17 @@ class ScrummingBot(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=f"READ: ${ticker.last:.8f} | delta ${delta:+.4f} "
-                    f"({delta_pct:.1f}% of target, under the "
-                    f"{self.config.scrumming_interval_pct}% interval) | "
+                    f"({delta_pct:.1f}% of target, under {_trigger_words}) | "
                     f"TA={ta_dir} ({ta_conf}) | holding",
                 )
             self._emit_gate_decision_at_quiet_tick(
-                f"below-interval({delta_pct:.1f}% of target < "
-                f"{self.config.scrumming_interval_pct}%)"
+                below_trigger_exit(
+                    delta,
+                    delta_pct,
+                    self.config.scrumming_interval_pct,
+                    _interval_usd,
+                    self._single_unit_tolerance_usd,
+                )
             )
             self._last_price = ticker.last
             return
@@ -3765,8 +3779,7 @@ class ScrummingBot(
                 _blocked = []
                 if below_interval:
                     _blocked.append(
-                        f"the {delta_pct:.1f}% move is under the "
-                        f"{self.config.scrumming_interval_pct}% interval"
+                        f"the {delta_pct:.1f}% move is under {_trigger_words}"
                     )
                 if not is_bullish:
                     # is_bullish is a conjunction; name the half that failed.
@@ -3908,6 +3921,7 @@ class ScrummingBot(
             band_touch=bool(_touch_scrum),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
             candle_open=_candle_open,
         )
         _scrum_chain_result = self._scrum_chain.evaluate(_scrum_ctx)
@@ -4172,6 +4186,7 @@ class ScrummingBot(
             band_touch=bool(_touch_fold),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
             candle_open=_candle_open,
         )
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
