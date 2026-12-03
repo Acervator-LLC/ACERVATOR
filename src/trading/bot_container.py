@@ -269,6 +269,8 @@ class BotContainer:
         self._last_settled_order: object = None
         # (order_hold_reason, side) pairs _report_held_order has already logged.
         self._held_orders_named: set[tuple[str, str]] = set()
+        # Each sale's dollars and moment, which unsettled_usd reads.
+        self._sale_settlements: list[dict] = []
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual fire hook; the base implementation does nothing."""
@@ -459,6 +461,8 @@ class BotContainer:
             target_growth=growth,
             **fee,
         )
+        if side != FILL_BUY:
+            self._note_sale_settlement(fill.usd)
         try:
             self._write_fill_figures(fill)
         except Exception:
@@ -473,6 +477,17 @@ class BotContainer:
             self._held_fills.append(fill)
             return
         self._bus.emit(FILL_TOPIC, **fill.payload())
+
+    def _note_sale_settlement(self, usd: float) -> None:
+        """Add a sale of ``usd`` at this moment to ``_sale_settlements``, keeping only what ``kept_sale_settlements`` keeps."""
+        from .scrumming.sizing import kept_sale_settlements, sale_settlement
+
+        now = time.time()
+        settled = sale_settlement(usd, now)
+        if settled is not None:
+            self._sale_settlements = kept_sale_settlements(
+                [*self._sale_settlements, settled], now
+            )
 
     def _hold_fill_sends(self) -> Optional[list[SettledFill]]:
         """Start holding ``_announce_fill`` sends on ``_held_fills``, and return the holder ``_send_held_fills`` restores."""

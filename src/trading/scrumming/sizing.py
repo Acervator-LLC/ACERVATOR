@@ -1545,8 +1545,8 @@ def venue_settlement_days(asset_class: str, venue: str) -> Optional[float]:
     return CITED_VENUE_SETTLEMENT.get((str(asset_class), str(venue)))
 
 
-def unsettled_usd(tranches: Any, moment_s: Any, settlement_days: Any) -> float:
-    """The dollars in ``tranches`` the venue has not settled at ``moment_s``: the
+def unsettled_usd(sales: Any, moment_s: Any, settlement_days: Any) -> float:
+    """The dollars in ``sales`` the venue has not settled at ``moment_s``: the
     ``usd`` of each whose ``created_ts`` falls inside ``settlement_days``.
 
     Zero where the venue published no delay, where ``settlement_days`` is no
@@ -1561,7 +1561,7 @@ def unsettled_usd(tranches: Any, moment_s: Any, settlement_days: Any) -> float:
         return 0.0
     cutoff = float(moment_s) - days * SETTLEMENT_DAY_SECONDS
     held = 0.0
-    for one in tranches or ():
+    for one in sales or ():
         if not isinstance(one, dict):
             continue
         created = one.get("created_ts")
@@ -1578,25 +1578,27 @@ def unsettled_usd(tranches: Any, moment_s: Any, settlement_days: Any) -> float:
     return held
 
 
-def rebalance_held_usd(
-    paying: list,
-    unpaid: list,
-    moment_s: Any,
-    settlement_days: Any,
-    pool_usd: Any,
-) -> tuple[float, float]:
-    """``(unsettled, held)`` for a rebalance buy: ``unsettled_usd`` of ``paying``,
-    and beside it every ``usd`` in ``unpaid``, the ``held_wire_usd`` of each
-    settled record in ``paying``, and ``pool_usd``."""
-    unsettled = unsettled_usd(paying, moment_s, settlement_days)
-    held = sum((as_finite_float(one.get("usd", 0.0)) or 0.0 for one in unpaid), 0.0)
-    for one in paying:
-        if unsettled_usd([one], moment_s, settlement_days) <= 0.0:
-            held += held_wire_usd(one)
-    pool = as_finite_float(pool_usd)
-    if pool is not None and pool > 0.0:
-        held += pool
-    return unsettled, held
+def sale_settlement(usd: Any, moment_s: Any) -> Optional[dict]:
+    """One sale's ``usd`` and ``created_ts`` as ``unsettled_usd`` reads them, None where either is no finite figure."""
+    amount = as_finite_float(usd)
+    stamp = as_finite_float(moment_s)
+    if amount is None or stamp is None or amount <= 0.0:
+        return None
+    return {"created_ts": stamp, "usd": amount}
+
+
+def kept_sale_settlements(sales: Any, moment_s: float) -> list:
+    """The ``sales`` still inside the longest ``CITED_VENUE_SETTLEMENT`` delay at ``moment_s``."""
+    days = max(CITED_VENUE_SETTLEMENT.values(), default=0.0)
+    cutoff = float(moment_s) - days * SETTLEMENT_DAY_SECONDS
+    kept: list = []
+    for one in sales or ():
+        if not isinstance(one, dict):
+            continue
+        settled = sale_settlement(one.get("usd"), one.get("created_ts"))
+        if settled is not None and settled["created_ts"] > cutoff:
+            kept.append(settled)
+    return kept
 
 
 def spend_less_unsettled_usd(spend: float, cash_usd: Any, held_usd: Any) -> float:
@@ -1618,6 +1620,40 @@ def spend_leaving_held_usd(spend_usd: float, left_usd: float, fee_pct: float) ->
     """``spend_usd`` held so that it and ``fee_pct`` of it fit ``left_usd``, never
     below zero; the venue charges the fee on top of the order."""
     return min(spend_usd, max(0.0, left_usd) / (1.0 + fee_pct / 100.0))
+
+
+#: What a buy carries when the venue's free balance cannot be read.
+FREE_CASH_UNREAD = "the venue's free balance could not be read"
+
+
+@dataclass(frozen=True)
+class FreeCash:
+    """A wallet's ``free_usd`` the venue reports, ``in_flight_usd`` of orders not yet answered, and ``unsettled_usd`` of sales."""
+
+    free_usd: float
+    in_flight_usd: float
+    unsettled_usd: float
+
+    @property
+    def spendable_usd(self) -> float:
+        """``free_usd`` less ``in_flight_usd`` and ``unsettled_usd``, never below zero."""
+        return max(0.0, self.free_usd - self.in_flight_usd - self.unsettled_usd)
+
+
+def free_cash_shortfall(cost_usd: float, fee_pct: float, cash: FreeCash) -> str:
+    """Why ``cost_usd`` and its ``fee_pct`` fee do not fit ``cash.spendable_usd``, empty where they fit."""
+    if spend_leaving_held_usd(cost_usd, cash.spendable_usd, fee_pct) >= cost_usd:
+        return ""
+    unsettled = (
+        f", less ${cash.unsettled_usd:.4f} of sales the venue has not settled"
+        if cash.unsettled_usd > 0.0
+        else ""
+    )
+    return (
+        f"${cost_usd:.4f} and its {fee_pct:g}% fee do not fit the "
+        f"${cash.free_usd:.4f} the venue reports free, less "
+        f"${cash.in_flight_usd:.4f} in orders sent and not yet answered{unsettled}"
+    )
 
 
 @dataclass(frozen=True)
@@ -4407,6 +4443,11 @@ __all__ = [
     "EARLIER_ORDER_SOURCE",
     "FLEET_EXCESS_NOTE_FORMAT",
     "FRACTIONAL_UNITS",
+    "FREE_CASH_UNREAD",
+    "FreeCash",
+    "free_cash_shortfall",
+    "kept_sale_settlements",
+    "sale_settlement",
     "INTERVAL_TRIGGER_FORMAT",
     "GROWTH_CYCLE_LOWER_BB",
     "GROWTH_CYCLE_UPPER_BB",
