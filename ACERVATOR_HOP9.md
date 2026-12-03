@@ -727,7 +727,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/exchange_tab_surface.py, in filling_rights`). Each
   figure in both lists shrinks its text, to 9 pixels at the least, to stay whole
   in its cell (`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`).
-  Each exchange tab takes the place and the height of the main tab above it, and
+  Row 53 is built: every bot list caption draws on one line in both builds, the
+  Trades column reads Trades / Fills and the Current Position Value column
+  reads Value (`src/gui/main_tabs/bot_status_table_surface.py, in
+  COLUMN_LABELS`). Each exchange tab takes the place and the height of the main tab above it, and
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
@@ -747,8 +750,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/gui/main_tabs/header_strip_surface.py, in panel_rows`). The dot under
   Scrummed, Folded and Accumulated masks all three
   (`src/core/privacy_mask_registry.py, in MASK_GROUPS`). Rows 3 and 4 are
-  built: the Trades segment holds Trades Per Day, Total Trades and Trading
-  Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
+  built: the Trades segment holds Trades / Fills Per Day, Total Trades / Fills
+  and Trading Timer under one dot (`src/gui/main_tabs/header_strip_surface.py, in
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
   are built: ZONE counts the running Scrumming bots
@@ -756,7 +759,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and CYCLES counts each bot's market cycles
   (`src/trading/market_cycles.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
-  (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_TEXT_FLOOR_W`). Rows
+  in the face it draws them in (`src/gui/main_tabs/header_strip_surface.py, in
+  counter_text_floor_w`). Rows
   7 and 8 are built: the AMMO column shows BUYERS in red and SELLERS in green,
   which add up to the AMMO total
   (`src/gui/main_tabs/header_strip_surface.py, in ammo_sides`), and an inactive
@@ -773,9 +777,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   CycleReader.read_bot`). CYCLE TIME shows the selected bot's mean cycle
   length, or the active class's mean with no bot selected
   (`src/gui/main_tabs/header_strip_surface.py, in cycle_time_s`). Each
-  completed cycle that holds no fill writes one MISSED CYCLE line on the
-  Trading Gate Activity (`src/trading/market_cycles.py, in write_missed`),
-  each market the fleet trades gains a Stone Tablet
+  cycle that completes in a run and holds no fill writes one MISSED CYCLE line
+  on the Trading Gate Activity (`src/trading/market_cycles.py, in
+  write_missed`), each market the fleet trades gains a Stone Tablet
   (`src/trading/stone_tablets/catch_up.py, in TabletKeeper.hold_markets`),
   and the History scan counts no cycles. Rows 9, 11 and 19 are built: each running
   Scrumming bot counts by the Timing row's phase of its newest read, TRADE NOW
@@ -796,10 +800,21 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   window reads the bot the TA-IVP holds and every bot list highlights, and
   after a bot is created each venue's bot list takes its row and highlights
   it (`src/gui/main_window.py, in MainWindow._seed_panel_for`). Row 23 is
-  built: TRADES PER DAY and TOTAL TRADES read the stored trade record, each
-  market once, so a restart keeps both, and while a market has had no whole read
-  since launch the figure ends in + (`src/exchange/history_store.py, in
-  HistoryStore.fleet_counts`).
+  built: TRADES / FILLS PER DAY and TOTAL TRADES / FILLS read the stored trade
+  record, each market once, so a restart keeps both, and while a market has had
+  no whole read since launch the figure ends in + (`src/exchange/history_store.py,
+  in HistoryStore.fleet_counts`). Row 26 is built: every caption over a trades
+  and fills figure reads Trades / Fills from one name
+  (`src/exchange/history_store.py, in TRADES_FILLS_WORDS`): the header, the bot
+  list, the Status tab and the Swarm card, whose trades line shrinks to stay on
+  the card (`src/gui/main_tabs/bot_node_surface.py, in fitted_fact_pt`). The
+  Trades segment widens to the right, BOTS and ERRORS shift right, and a short
+  panel gives room back from its rightmost segment first
+  (`src/gui/main_tabs/header_strip_surface.py, in segment_needs`). Row 27 is
+  built: a bot's first judgement after launch writes one MISSED CYCLES line
+  naming the count, each later missed cycle writes its own line, and
+  diagnostics.log keeps every MISSED CYCLE line
+  (`src/trading/market_cycles.py, in CycleReader.read_bot`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

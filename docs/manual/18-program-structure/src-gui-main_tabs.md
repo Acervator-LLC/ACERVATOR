@@ -38,6 +38,7 @@ flowchart LR
     n_src_gui_live_settings_positions_held_tab_py["src/gui/live_settings/positions_held_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_gui_main_tabs___init___py
+    n_src_gui_live_settings_status_tab_py["src/gui/live_settings/status_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_alerts_tab_surface_py["src/gui/main_tabs/alerts_tab_surface.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_main_tabs_analytics_tab_surface_py["src/gui/main_tabs/analytics_tab_surface.py"] --> n_src_gui_main_tabs___init___py
@@ -1102,12 +1103,13 @@ flowchart LR
 
 ## src/gui/main_tabs/live_status_tab_surface.py
 
-Imported by 5. Imports 7.
+Imported by 6. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"]
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_live_status_tab_surface_py
+    n_src_gui_live_settings_status_tab_py["src/gui/live_settings/status_tab.py"] --> n_src_gui_main_tabs_live_status_tab_surface_py
     n_src_gui_paper_paper_bot_detail_py["src/gui/paper/paper_bot_detail.py"] --> n_src_gui_main_tabs_live_status_tab_surface_py
     n_src_gui_paper_paper_live_status_tab_surface_py["src/gui/paper/paper_live_status_tab_surface.py"] --> n_src_gui_main_tabs_live_status_tab_surface_py
     n_src_gui_simulator_sim_bot_detail_py["src/gui/simulator/sim_bot_detail.py"] --> n_src_gui_main_tabs_live_status_tab_surface_py
