@@ -236,14 +236,18 @@ async def _one_page(
     symbol: str,
     since_ts: float,
     per_page_limit: int,
+    until_ts: Optional[float] = None,
 ) -> tuple[list[Any], bool]:
-    """One ``get_my_trades`` call for ``symbol`` with ``paginate`` set, and whether it holds fewer than ``per_page_limit`` fills."""
+    """One ``get_my_trades`` call for ``symbol`` from ``since_ts`` to ``until_ts`` with ``paginate`` set, and whether it holds fewer than ``per_page_limit`` fills."""
+    params: dict = {"paginate": True}
+    if until_ts is not None:
+        params["until"] = int(until_ts * 1000)
     try:
         trades = await exch.get_my_trades(
             symbol=symbol,
             since=since_ts if since_ts > 0 else None,
             limit=per_page_limit,
-            params={"paginate": True},
+            params=params,
         )
     except TypeError:
         # A connector without a ``params`` kwarg returns at most
@@ -261,32 +265,50 @@ async def _span_read(
     exch: Any,
     symbol: str,
     since_ts: float,
+    until_ts: Optional[float],
     per_page_limit: int,
 ) -> tuple[list[Any], bool]:
-    """``symbol``'s fills from ``since_ts`` to now, and whether every one was read.
+    """``symbol``'s fills from ``since_ts`` to ``until_ts``, now where None, and whether every one was read.
 
-    Each ``_one_page`` call waits on ``_await_slot``. An answer holding ``per_page_limit``
-    fills is followed by one from its newest fill; an answer whose newest fill is no later
-    than its own start cannot be followed, and the read is short.
+    An answer holding ``per_page_limit`` fills leaves the span before its oldest fill and
+    after its newest, each read the same way, and an answer past ``until_ts`` or one whose
+    remainder is its own span reads short.
     """
     from .fill_history import fill_key
 
-    kept: dict = {}
-    start = since_ts
-    while True:
-        await _await_slot(exch, symbol)
-        held, short = await _one_page(exch, symbol, start, per_page_limit)
-        for one in held:
-            kept.setdefault(fill_key(one), one)
-        if short:
-            return list(kept.values()), True
-        newest = max(
-            (float(getattr(one, "timestamp", 0.0) or 0.0) for one in held),
-            default=start,
+    await _await_slot(exch, symbol)
+    held, short = await _one_page(exch, symbol, since_ts, per_page_limit, until_ts)
+    if short:
+        return held, True
+    times = [float(getattr(one, "timestamp", 0.0) or 0.0) for one in held]
+    oldest, newest = min(times), max(times)
+    older_left = oldest > since_ts
+    newer_left = until_ts is None or newest < until_ts
+    if (
+        (until_ts is not None and newest > until_ts)
+        or (older_left and until_ts is not None and oldest >= until_ts)
+        or (newer_left and newest <= since_ts)
+    ):
+        return held, False
+    parts = [held]
+    whole = True
+    if older_left:
+        older, older_whole = await _span_read(
+            exch, symbol, since_ts, oldest, per_page_limit
         )
-        if newest <= start:
-            return list(kept.values()), False
-        start = newest
+        parts.append(older)
+        whole = whole and older_whole
+    if newer_left:
+        newer, newer_whole = await _span_read(
+            exch, symbol, newest, until_ts, per_page_limit
+        )
+        parts.append(newer)
+        whole = whole and newer_whole
+    kept: dict = {}
+    for part in parts:
+        for one in part:
+            kept.setdefault(fill_key(one), one)
+    return list(kept.values()), whole
 
 
 async def _fetch_paginated(
@@ -303,7 +325,7 @@ async def _fetch_paginated(
         return None
     for attempt in range(BULK_READ_ATTEMPTS):
         try:
-            return await _span_read(exch, symbol, since_ts, per_page_limit)
+            return await _span_read(exch, symbol, since_ts, None, per_page_limit)
         except Exception as exc:  # noqa: BLE001 - per-symbol best-effort
             if _is_queue_full(exc) and attempt + 1 < BULK_READ_ATTEMPTS:
                 logger.debug(

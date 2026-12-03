@@ -159,24 +159,34 @@ EVERY_MARKET_FILLS: dict[str, FillsPage] = {
 
 @dataclass(frozen=True)
 class FillsWindow:
-    """The widest span in hours, ``widest_h``, one fills request naming both its ends
-    answers, and the most fills, ``rows``, that request returns."""
+    """One venue's fills request: the widest span in hours, ``widest_h``, naming both its
+    ends, None for any span; the most fills it returns, ``rows``, None where unstated;
+    ``reach_h`` hours back it serves fills, None where unstated; ``end_param`` naming the end."""
 
-    widest_h: float
-    rows: int
+    widest_h: Optional[float]
+    rows: Optional[int]
+    reach_h: Optional[float] = None
+    end_param: str = "until"
 
     @property
-    def widest_ms(self) -> int:
+    def widest_ms(self) -> Optional[int]:
         """``widest_h`` in milliseconds."""
-        return int(self.widest_h * 3600 * 1000)
+        return None if self.widest_h is None else int(self.widest_h * 3600 * 1000)
 
 
-#: Venues whose ccxt fills pager sends each request its end time alone, which their
-#: documentation answers over a fixed span, so a span holding no fill ends that walk.
+#: Venues whose ccxt fills read misses fills of a span: a request naming its end alone
+#: answers a fixed span, or one request answers a capped page with no pager behind it.
 WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "bitfinex": FillsWindow(widest_h=None, rows=1000, end_param="end"),
+    "bybit": FillsWindow(widest_h=7 * 24, rows=100),
     "cryptocom": FillsWindow(widest_h=24, rows=100),
     "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
-    "huobi": FillsWindow(widest_h=48, rows=500),
+    "huobi": FillsWindow(widest_h=48, rows=500, reach_h=120 * 24),
+    "kraken": FillsWindow(widest_h=None, rows=50),
+    "kucoin": FillsWindow(widest_h=7 * 24, rows=None),
+    "mexc": FillsWindow(widest_h=None, rows=100, reach_h=30 * 24),
+    "okx": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
     "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
 }
 
@@ -3948,15 +3958,26 @@ class CCXTConnector(ExchangeInterface):
         )
         return self._trades_of(raw_list, symbol)
 
+    def fills_span_start(self, since_s: float, now_s: float) -> Optional[float]:
+        """``since_s``, or the earliest moment a ``WINDOWED_FILLS`` venue serves at ``now_s``
+        where later; None on any other venue."""
+        window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
+        if window is None:
+            return None
+        if window.reach_h is None:
+            return since_s
+        return max(since_s, now_s - window.reach_h * 3600)
+
     async def _windowed_rows(
         self, window: FillsWindow, symbol: str, since_ms: int, end_ms: int
     ) -> list:
         """``symbol``'s fill rows from ``since_ms`` to ``end_ms``, newest span first, in
         ``_window_span_rows`` spans no wider than ``FillsWindow.widest_ms``."""
+        width_ms = window.widest_ms
         rows: list = []
         high = end_ms
         while high > since_ms:
-            low = max(since_ms, high - window.widest_ms)
+            low = since_ms if width_ms is None else max(since_ms, high - width_ms)
             rows.extend(await self._window_span_rows(window, symbol, low, high))
             high = low
         return rows
@@ -3969,8 +3990,8 @@ class CCXTConnector(ExchangeInterface):
         ``FILL_PAGE_OVERLAP_S``."""
         from .fill_history import FILL_PAGE_OVERLAP_S
 
-        rows = await self._fills_span(symbol, low, high, window.rows)
-        if len(rows) < window.rows:
+        rows = await self._fills_span(symbol, low, high, window)
+        if window.rows is None or len(rows) < window.rows:
             return rows
         reach_ms = int(FILL_PAGE_OVERLAP_S * 1000)
         if high - low <= 2 * reach_ms:
@@ -3984,14 +4005,20 @@ class CCXTConnector(ExchangeInterface):
         return older + newer
 
     @_with_retry()
-    async def _fills_span(self, symbol: str, low: int, high: int, rows: int) -> list:
-        """One ccxt ``fetch_my_trades`` request for ``rows`` of ``symbol``'s fill rows from
-        ``low`` to ``high`` ms."""
+    async def _fills_span(
+        self, symbol: str, low: int, high: int, window: FillsWindow
+    ) -> list:
+        """One ccxt ``fetch_my_trades`` request for ``window.rows`` of ``symbol``'s fill rows
+        from ``low`` to ``high`` ms, the end sent as ``window.end_param``."""
         self._ensure_connected()
         await self._rate_limit()
         return list(
             await self._call_sync(
-                self._ex.fetch_my_trades, symbol, low, rows, {"until": high}
+                self._ex.fetch_my_trades,
+                symbol,
+                low,
+                window.rows,
+                {window.end_param: high},
             )
             or []
         )

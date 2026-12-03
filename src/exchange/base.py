@@ -586,6 +586,11 @@ class ExchangeInterface(ABC):
         """True where ``get_fills`` can serve several markets from one venue call; this body answers False."""
         return False
 
+    def fills_span_start(self, since_s: float, now_s: float) -> Optional[float]:
+        """Where a paged fills read from ``since_s`` at ``now_s`` starts on a venue read in spans; this body answers None."""
+        del since_s, now_s
+        return None
+
     async def get_fills(
         self,
         symbols: list[str],

@@ -2,16 +2,20 @@
 
 ``FillHistory.refresh`` pages ``get_my_trades`` newest to oldest with ``until``
 until a page is short or reaches a fill already held, so a second call fetches
-one page. ``ReconciliationEngineMixin.refresh_exchange_position_health`` feeds
-``FillHistory.trades`` to ``compute_position_health``.
+one page. Where the exchange's ``fills_span_start`` names a start, it makes one
+paged ``get_my_trades`` read from the end of its last whole read, else from
+``DEFAULT_START_DATE``. ``ReconciliationEngineMixin.refresh_exchange_position_health``
+feeds ``FillHistory.trades`` to ``compute_position_health``.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Optional
 
 from .base import Trade
+from .history_helpers import DEFAULT_START_DATE
 
 logger = logging.getLogger("acervator.exchange.fill_history")
 
@@ -44,6 +48,7 @@ class FillHistory:
         self.trades: list[Trade] = []
         self.complete = False
         self.pages_last_refresh = 0
+        self.read_to_s: Optional[float] = None
         self._keys: set = set()
 
     async def _page(self, exchange: Any, until_s: Optional[float]) -> Optional[list]:
@@ -65,8 +70,49 @@ class FillHistory:
             )
             return None
 
+    def _span_since(self) -> float:
+        """``read_to_s`` less ``FILL_PAGE_OVERLAP_S`` after a whole read, else ``DEFAULT_START_DATE``."""
+        if self.complete and self.read_to_s is not None:
+            return self.read_to_s - FILL_PAGE_OVERLAP_S
+        return DEFAULT_START_DATE.timestamp()
+
+    def _merge(self, fills: list) -> int:
+        """Add each ``Trade`` of ``fills`` that ``fill_key`` has not seen; answers how many were added."""
+        added = 0
+        for t in fills:
+            if not isinstance(t, Trade):
+                continue
+            key = fill_key(t)
+            if key in self._keys:
+                continue
+            self._keys.add(key)
+            self.trades.append(t)
+            added += 1
+        return added
+
+    async def _span_refresh(
+        self, exchange: Any, start_s: float, now_s: float
+    ) -> Optional[list[Trade]]:
+        """Merge ``symbol``'s fills from ``start_s`` in one paged ``get_my_trades`` read, setting ``read_to_s`` to ``now_s``; None when it answers None."""
+        fills = await exchange.get_my_trades(
+            self.symbol, since=start_s, params={"paginate": True}
+        )
+        if fills is None:
+            return None
+        self.pages_last_refresh = 1
+        self._merge(list(fills))
+        self.complete = True
+        self.read_to_s = now_s
+        self.trades.sort(key=lambda t: (t.timestamp, t.id))
+        return self.trades
+
     async def refresh(self, exchange: Any) -> Optional[list[Trade]]:
         """Merge every fill the exchange holds beyond ``trades``; None when the first page is None."""
+        now_s = time.time()
+        span_start = getattr(exchange, "fills_span_start", None)
+        start_s = None if span_start is None else span_start(self._span_since(), now_s)
+        if start_s is not None:
+            return await self._span_refresh(exchange, start_s, now_s)
         known = set(self._keys)
         until_s: Optional[float] = None
         pages = 0
@@ -80,16 +126,8 @@ class FillHistory:
                 break
             pages += 1
             fills = [t for t in page if isinstance(t, Trade)]
-            added = 0
-            for t in fills:
-                key = fill_key(t)
-                if key in known:
-                    joined = True
-                if key in self._keys:
-                    continue
-                self._keys.add(key)
-                self.trades.append(t)
-                added += 1
+            joined = joined or any(fill_key(t) in known for t in fills)
+            added = self._merge(fills)
             if len(fills) < FILL_PAGE_LIMIT:
                 ended_short = True
                 break
