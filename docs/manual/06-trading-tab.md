@@ -810,6 +810,19 @@ return isinstance(
 )
 ```
 
+**The rows A balance read at a buy, Open orders before a buy and The order book at an order in the first table above are overtaken.** They are not edited and not removed.
+
+Now: a buy reads the open orders, the balance and the order book only after it passes every check on the figures in hand: its budget, the Position Ceiling and the free cash. A buy short of free cash asks the exchange nothing at its next checks. Its line, written once for each free-cash figure, says it waits for the exchange's free cash to move, and the first check after that figure moves tries the buy again (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`).
+
+```python
+if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
+    return None
+if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(
+    price
+):
+    return None
+```
+
 Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
 
 Now: open-order reads that wait at the same moment on one exchange share one call to it. Reads for one market share that market's call on every exchange. Reads for different markets share one call that names no market, on each exchange whose own documentation says that call answers every market: Coinbase, Kraken, OKX, Gate, Bitfinex, Gemini, Poloniex and Crypto.com. Each read takes its own market's orders from the answer. On Coinbase and OKX that call reads up to 10 pages of 100 orders, and where an answer fills its pages, or holds 100 orders of one market, each read takes a call of its own. A read joins only a call that has not yet gone to the exchange, so each answer comes after the read asked.
