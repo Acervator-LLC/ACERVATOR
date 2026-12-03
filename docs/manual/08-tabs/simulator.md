@@ -152,6 +152,16 @@ Now: the panel draws its header, its Timing row, its bars, its pillars and its f
 stands = gradient.fill_px(one.get("fraction"), base - top)
 ```
 
+**The line of code above, `stands = gradient.fill_px(one.get("fraction"), base - top)`, is overtaken.** It is not edited and not removed.
+
+Now: the panel draws each voter's bar and the Net and Comp pillars from a centre line across the middle of their space, as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. The Conf pillar still fills up from its base (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+
+```python
+fill_top, fill_bottom = ivp.fill_edges_px(
+    one.get("signed_share"), one.get("line_share"), top, base
+)
+```
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.

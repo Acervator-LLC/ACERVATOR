@@ -1619,6 +1619,23 @@ rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
 ```
 
+**The words "every bar on the panel fills its value's share of its own range", "A voter's bar fills its confidence", "The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero" and "The Comp pillar does the same against the largest weight of the rows it blends" above are overtaken.** They are not edited and not removed.
+
+Now: each voter's bar and the Net and Comp pillars start from a centre line across the middle of their space, in both builds, on Live, Paper and Sim. A bullish reading fills up from the line and a bearish one fills down. The fill is the reading's share of half the space, to the nearest whole pixel, so a full reading reaches the top or the bottom edge. A reading of 0 draws no fill, and a neutral vote reads 0. A reading under half a pixel draws no fill. The arrow inside a voter's bar keeps its direction. The Timing bar, the Conf pillar and the Conf cell's bar still fill from their base (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`).
+
+```python
+line = base_px - gradient.fill_px(line_share, base_px - top_px)
+read = as_finite_float(signed)
+lean = (
+    REFUSED_READING if read is None else _clamped(read, SPAN_LOWEST, SPAN_HIGHEST)
+)
+if lean > 0.0:
+    return line - gradient.fill_px(lean, line - top_px), line
+if lean < 0.0:
+    return line, line + gradient.fill_px(-lean, base_px - line)
+return line, line
+```
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard
