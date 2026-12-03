@@ -422,6 +422,16 @@ class SharedReads:
         return age_s > max(self.serves_s(kind), answers_s + self.min_rest_s)
 
 
+@dataclass(frozen=True)
+class CandleWindow:
+    """One fetch's ``since`` and ``rows``, its ``first_ms`` open time, and whether its answer ``sets_cap``."""
+
+    since: Optional[int]
+    rows: int
+    first_ms: float
+    sets_cap: bool
+
+
 @dataclass
 class CacheEntry:
     """Candles for one exchange, symbol and timeframe.
@@ -442,6 +452,9 @@ class CacheEntry:
     reach_back_since: Optional[int] = None
     failure: str = ""
     cool_off: Optional[ThrottledFault] = None
+    asked_at: float = 0.0
+    bad_owed_ms: set[float] = field(default_factory=set)
+    bad_settled_ms: set[float] = field(default_factory=set)
 
     def refused_ask(self) -> str:
         """``failure`` while ``cool_off`` runs its window, so no ask goes out; else empty."""
@@ -476,10 +489,20 @@ class CacheEntry:
     def is_stale(self) -> bool:
         return self.age_seconds > self.ttl_seconds
 
+    def candle_open_s(self, at_s: float) -> float:
+        """Epoch seconds of the candle open at or before ``at_s``, on the grid of the newest of ``candles``."""
+        newest = _row_timestamp(self.candles[-1]) if self.candles else None
+        grid_s = 0.0 if newest is None else newest / 1000
+        return at_s - (at_s - grid_s) % self.ttl_seconds
+
+    def is_old(self, at_s: float) -> bool:
+        """True where ``asked_at`` lies before the ``candle_open_s`` of ``at_s``."""
+        return self.asked_at < self.candle_open_s(at_s)
+
     def can_serve(self, limit: int) -> bool:
-        """True when this slot is fresh and holds ``limit`` rows, or holds every row
-        ``venue_row_cap`` says the venue has."""
-        if self.is_stale or not self.candles:
+        """True when this slot is fresh, asked since the last candle open, and holds
+        ``limit`` rows or the ``venue_row_cap`` rows the venue has."""
+        if self.is_stale or self.is_old(time.time()):
             return False
         if len(self.candles) >= limit:
             return True
@@ -487,18 +510,40 @@ class CacheEntry:
             self.venue_row_cap is not None and len(self.candles) >= self.venue_row_cap
         )
 
-    def merge_fetch(self, fetched: list, requested: int) -> None:
-        """Merge ``fetched`` into ``candles`` on timestamp, keep the newest
-        ``requested`` rows, and set ``venue_row_cap`` from the distinct rows fetched."""
+    def merge_fetch(
+        self, fetched: list, requested: int, window: Optional[CandleWindow] = None
+    ) -> None:
+        """Merge ``fetched`` into ``candles``, keep the newest ``requested`` rows, and
+        let ``window`` note bad candles and set ``venue_row_cap``."""
         rows = list(fetched or [])
+        if window is not None:
+            self.note_bad_candles(rows, window.first_ms)
         if not rows:
+            if window is not None and window.since is None:
+                self.venue_row_cap = 0
             return
         keep = max(1, int(requested))
         merged = _merge_candle_rows(self.candles, rows)
         distinct_rows = _merge_candle_rows([], rows)
         supplied_rows = len(rows) if distinct_rows is None else len(distinct_rows)
         self.candles = rows[-keep:] if merged is None else merged[-keep:]
-        self.venue_row_cap = supplied_rows if supplied_rows < keep else None
+        if window is None or window.sets_cap:
+            self.venue_row_cap = supplied_rows if supplied_rows < keep else None
+
+    def note_bad_candles(self, rows: list, first_ms: float) -> None:
+        """Owe one refresh to each unreadable candle of ``rows``, and settle each owed
+        candle the window from ``first_ms`` covered."""
+        from ..trading.candle_feed import venue_candle
+
+        bad_now: set[float] = set()
+        for position, row in enumerate(rows):
+            at = _row_timestamp(row)
+            if at is not None and venue_candle(row, position)[0] is None:
+                bad_now.add(at)
+        covered = {at for at in self.bad_owed_ms if at >= first_ms}
+        self.bad_settled_ms |= covered & bad_now
+        named = bad_now - covered - self.bad_settled_ms
+        self.bad_owed_ms = (self.bad_owed_ms - covered) | named
 
     def next_reach_back_ms(self, requested: int) -> Optional[int]:
         """Epoch milliseconds of the window before the oldest row or last
@@ -520,6 +565,22 @@ class CacheEntry:
             return None
         self.reach_back_since = since
         return since
+
+    def next_window(self, requested: int, at_s: float) -> CandleWindow:
+        """The ``CandleWindow`` of a fetch at ``at_s``: after the newest settled bad candle,
+        else the whole one or ``next_reach_back_ms``'s."""
+        period_ms = self.ttl_seconds * 1000
+        now_ms = at_s * 1000
+        whole_first_ms = now_ms - requested * period_ms
+        self.bad_owed_ms = {at for at in self.bad_owed_ms if at >= whole_first_ms}
+        self.bad_settled_ms = {at for at in self.bad_settled_ms if at >= whole_first_ms}
+        if self.bad_settled_ms:
+            first_ms = max(self.bad_settled_ms) + period_ms
+            rows = int((now_ms - first_ms) // period_ms) + 1
+            return CandleWindow(int(first_ms), rows, first_ms, False)
+        since = None if self.bad_owed_ms else self.next_reach_back_ms(requested)
+        first_ms = whole_first_ms if since is None else float(since)
+        return CandleWindow(since, requested, first_ms, True)
 
 
 @dataclass
@@ -1086,12 +1147,10 @@ class MarketDataPool:
         timeframe: str,
         limit: int = 100,
     ) -> list:
-        """Return the last ``limit`` candles, fetching when the slot is stale.
+        """Return the last ``limit`` candles, asked at the first read after each ``CacheEntry.candle_open_s``.
 
-        The slot lives ``CacheEntry.ttl_seconds`` for ``timeframe``, concurrent
-        misses on one ``_candle_key`` queue on a single lock, and a connector
-        exception propagates. After a failed ask, ``CandleCoolOff`` answers
-        until ``CacheEntry.cool_off`` ends its window.
+        Misses on one ``_candle_key`` queue on one lock, a connector exception
+        propagates, and ``CandleCoolOff`` answers until ``CacheEntry.cool_off`` ends.
         """
         key = _candle_key(exchange_id, symbol, timeframe)
         entry = self._candles.get(key)
@@ -1129,12 +1188,14 @@ class MarketDataPool:
 
             requested = max(limit, 100)
             await self._await_place(connector, exchange_id, SPARE_PLACES)
+            asked_at = time.time()
+            window = entry.next_window(requested, asked_at)
             try:
                 candles = await connector.get_ohlcv(
                     symbol,
                     timeframe,
-                    limit=requested,
-                    since=entry.next_reach_back_ms(requested),
+                    limit=window.rows,
+                    since=window.since,
                 )
             except CCXTQueueFullError:
                 raise
@@ -1142,7 +1203,8 @@ class MarketDataPool:
                 entry.note_ask(exc)
                 raise
             entry.note_ask(None)
-            entry.merge_fetch(list(candles or []), requested)
+            entry.asked_at = asked_at
+            entry.merge_fetch(list(candles or []), requested, window)
             note_closed_candles(
                 exchange_id, symbol, timeframe, candles or [], time.time()
             )
