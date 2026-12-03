@@ -387,7 +387,10 @@ def fitted_text_px(report: str) -> Optional[int]:
 
 
 def header_spans(
-    width_px: float, anchors: Optional[dict] = None, lead_px: float = 0, title_px: float = 0
+    width_px: float,
+    anchors: Optional[dict] = None,
+    lead_px: float = 0,
+    title_px: float = 0,
 ) -> dict:
     """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each with no ``anchors``.
 

@@ -32,7 +32,12 @@ logger = logging.getLogger("acervator.gui")
 PRIVACY_SLOT_PLACE = "main tab row"
 
 #: The window attributes holding a TA-IVP panel, or a page that hands one ``header_anchors``.
-HEADER_HOSTS = ("_indicator_panel", "_trading_tab", "_paper_trader_tab", "_simulator_tab")
+HEADER_HOSTS = (
+    "_indicator_panel",
+    "_trading_tab",
+    "_paper_trader_tab",
+    "_simulator_tab",
+)
 
 #: The ``COUNTER_SEGMENTS`` keys either side of the strip's rule the Timing row starts at.
 DIVIDER_LEFT_KEY = "trades"

@@ -432,7 +432,10 @@ if _HAS_QT:
             hints = [item.sizeHint() for item in self._items]
             gaps = self.spacing() * max(0, len(hints) - 1)
             return QSize(
-                sum(one.width() for one in hints) + gaps + margins.left() + margins.right(),
+                sum(one.width() for one in hints)
+                + gaps
+                + margins.left()
+                + margins.right(),
                 max((one.height() for one in hints), default=0)
                 + margins.top()
                 + margins.bottom(),

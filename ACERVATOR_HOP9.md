@@ -564,18 +564,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   walk each store that state, and
   the panel draws it for the selected bot alone
   (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`). Row 15
-  is built: the header splits its width into three even parts, the title, the
-  Timing row and the Bot selector with its arrows, in every panel of both
-  builds; each Timing message has short words for the row and full words for
-  its tooltip, and text wider than its part wraps instead of being cut
+  is built: the header holds three parts, the title, the Timing row and the Bot
+  selector with its arrows, in every panel of both builds; each Timing message
+  has short words for the row and full words for its tooltip
   (`src/gui/widgets/header_parts.py, in HeaderParts`). Row 17 is built: each
   Bot selector entry is its bot's pair alone, and a pair's later bots read
   "#2", "#3" in the order the bot list holds them
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
-  Where a React panel is narrower than its three parts side by side, the
-  parts stack in one column, so after a fleet import in a 1024-pixel window
-  the Bot selector and its arrows stay in view
-  (`src/gui/web/indicator_panel.js, in headerColumns`).
+  A React page stacks the three parts in one column only before the window
+  hands it the header's anchors; with them, each part sits at its span
+  (`src/gui/web/indicator_panel.js, in HeaderRow`).
   Row 16 is built: an armed fold buys the whole Target Delta past the
   Scrumming Interval, whatever Fold Tranches are queued, and they stay queued
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`);
@@ -591,7 +589,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   last read past 4.58 times its normal pace holds the fire, every other hold
   stays, and BB Bullseye Check is retired
   (`src/trading/container/config.py, in _DEPRECATED_KWARGS`). Row 19 is built: the
-  title draws at 12 pixels, larger than the header's other text, and each Bot
+  title draws at 15 pixels, larger than the header's other text, and each Bot
   selector entry sits centred in its field, in the closed selector and in the
   open list, in both builds
   (`src/gui/main_tabs/indicator_panel_surface.py, in SELECTOR_TEXT_ALIGNMENT`).
@@ -614,12 +612,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/data_pool.py, in CacheEntry.refused_ask`). Row 68 is built:
   each voter, Net, Comp and Conf figure draws in its own bar's colour
   (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_colors`).
-  Row 69 is built: the header's title, Timing row and Bot selector each fill a
-  third, every header text draws in the selector arrows' colour at one size, 10
-  pixels or 9 where the widest entry needs it, and the title keeps 12. The
-  Timing row shows the phase's name, one bar across the width its third leaves,
+  Row 69 is built: every header text draws in the selector arrows' colour. The
+  Timing row shows the phase's name, one bar across the width its part leaves,
   and the percent the bar fills
-  (`src/gui/main_tabs/indicator_panel_surface.py, in header_text_px`).
+  (`src/gui/main_tabs/indicator_panel_surface.py, in timing_share`).
   Row 70 is built: the Conf cell draws a painted bar across its whole width
   over its figure, filling the percent the figure prints, in the figure's
   colour, in both builds, and a row with no vote draws no bar
@@ -628,6 +624,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   when its words, its size or its text size change, so a refresh that changes
   nothing leaves the main thread idle
   (`src/gui/widgets/header_parts.py, in WrappedComboBox.set_text_px`).
+  Row 72 is built: on Live, Paper and Sim, in both builds, the panel's right
+  edge meets the Market Sector square's right edge. The Bot selector and its
+  two 14-pixel arrows fill the square's width at the Privacy Mode button's 27
+  pixels tall, the privacy dot sits just left of the square, the Timing row
+  starts at the header strip's rule between TOTAL TRADES and BOTS, and the
+  title draws at 15 pixels, centred in its part
+  (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). The
+  selector's words draw on one line at 10 pixels, or 9 where the pair needs it
+  (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`), and
+  the Privacy Mode button sits centred in the tab row's height
+  (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

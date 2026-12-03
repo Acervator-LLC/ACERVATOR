@@ -50,7 +50,10 @@ PRIVACY_TOOLTIP = (
 #: The shorter words the main tab row's slot draws, which fit the sector square's width in the button's own type.
 PRIVACY_SLOT_LABEL_ON = "Privacy: On"
 PRIVACY_SLOT_LABEL_OFF = "Privacy: Off"
-PRIVACY_SLOT_TOOLTIP = f"Privacy Mode. {PRIVACY_TOOLTIP}"
+PRIVACY_SLOT_TOOLTIP = (
+    "Privacy Mode masks every registered field at once, for screen sharing. "
+    "Each field's own dot works while it is OFF."
+)
 #: The Privacy Mode button's height in pixels, in both builds; the TA-IVP Bot selector takes it too.
 PRIVACY_SLOT_HEIGHT_PX = 27
 

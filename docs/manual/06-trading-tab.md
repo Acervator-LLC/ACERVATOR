@@ -1712,15 +1712,25 @@ def selector_text_px(width_at: Any, room_px: float) -> int:
     return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
 ```
 
-Now: the header keeps one height in both builds: the selector's 27 pixels and 2 pixels above and below. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
+Now: the header is as tall as its tallest part, with 2 pixels above and below. On Live and Paper, and on every React page, that part is the 27-pixel selector. On the Qt Sim page it is the 35-pixel flip button. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
 
 ```python
 return QSize(
-    sum(one.width() for one in hints) + gaps + margins.left() + margins.right(),
+    sum(one.width() for one in hints)
+    + gaps
+    + margins.left()
+    + margins.right(),
     max((one.height() for one in hints), default=0)
     + margins.top()
     + margins.bottom(),
 )
+```
+
+Now: once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive (`src/gui/web/indicator_panel.js, in HeaderRow`).
+
+```javascript
+var local = localAnchors(spot);
+var spans = local ? headerSpans(head, spot, local) : null;
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
