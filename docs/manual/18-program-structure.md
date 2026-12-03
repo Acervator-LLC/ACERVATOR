@@ -10,6 +10,9 @@ This command, run from the repository root, draws every page below:
 python -m tools.butterfly_charts
 ```
 
+If pydeps reads no arrow from a file outside `src/` that imports `src`, the command stops.
+It names that file and writes no page.
+
 The Python charts come from pydeps v3.0.9, the call-graph tool in the `dev` extra of `pyproject.toml`.
 pydeps reads every import line, at the top of a file or inside a function.
 It does not read a module that another loads by a name built while the program runs.
