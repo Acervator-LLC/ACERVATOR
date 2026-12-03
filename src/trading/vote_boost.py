@@ -3,7 +3,8 @@
 Inside the BB Tolerance zone ``zone_timing`` reads the panel's vote to wait while price
 goes deeper, or to re-zero the Target Delta now as it slips out. ``zone_side_boost`` raises
 the bar for waiting by Max Cartridge Size, BB Proximity and the Landing Strip; ``ScrummingBot.tick``,
-``tape_context`` and ``paper_tape_context`` call both.
+``tape_context`` and ``paper_tape_context`` call both. ``VotingEngine.compute_all`` tallies
+``colour_turn_signals`` on every vote, so a ``COLOUR_TURNS`` reversal votes its way outside the zone too.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from .indicators import adx, macd, stochastic_rsi, vortex
-from .indicators.bb_proximity import PanelBand
+from .indicators.bb_proximity import PanelBand, panel_band
 from .indicators.types import Signal, SignalDirection
 
 SCRUM_SIDE: str = "scrum"
@@ -39,6 +40,11 @@ REVERSAL_READINGS: dict[str, Callable[[Mapping[str, Any], bool], bool]] = {
     "adx": adx.reversal_reading,
 }
 """Each indicator's own early reversal reading of its details, at the lower band when its flag is True."""
+
+COLOUR_TURNS: dict[str, Callable[[Mapping[str, Any]], Optional[SignalDirection]]] = {
+    "macd": macd.colour_turn,
+}
+"""Each indicator's own colour-change reversal of its details, read on every vote."""
 
 ZONE_DEEPER: str = "deeper"
 ZONE_SLIPPING: str = "slipping"
@@ -245,6 +251,35 @@ def radar_signals(signals: Sequence[Signal], side: str) -> list[Signal]:
     return read
 
 
+def turn_proximity(band: PanelBand, way: SignalDirection) -> float:
+    """``band.close`` as %B toward the band a ``way`` turn leaves: 1.0 at or past it, 0.0 at the far band."""
+    position = (band.close - band.lower) / (band.upper - band.lower)
+    near = 1.0 - position if way == SignalDirection.BULLISH else position
+    return min(1.0, max(0.0, near))
+
+
+def colour_turn_signals(signals: Sequence[Signal]) -> list[Signal]:
+    """``signals``, each ``COLOUR_TURNS`` reversal voting its way at ``turn_proximity`` or its own confidence, the larger."""
+    band = panel_band(signals)
+    if band is None:
+        return list(signals)
+    read: list[Signal] = []
+    for signal in signals:
+        reading = COLOUR_TURNS.get(signal.indicator)
+        way = None
+        if reading is not None and not signal.abstained:
+            way = reading(signal.details or {})
+        if way is None:
+            read.append(signal)
+            continue
+        own = signal.confidence if signal.direction == way else 0.0
+        if not math.isfinite(own):
+            own = 0.0
+        weighed = max(own, turn_proximity(band, way))
+        read.append(replace(signal, direction=way, confidence=weighed))
+    return read
+
+
 def zone_visit(
     open_side: str, upper: bool, lower: bool, delta: float, past_interval: bool
 ) -> tuple[str, str]:
@@ -302,7 +337,7 @@ def read_zone(
     cartridge: float = 0.0,
 ) -> ZoneRead:
     """The BB Tolerance zone off ``panel_band``, and each side's ``zone_timing`` of ``radar_signals``, at ``direction`` where none turns."""
-    from .indicators.bb_proximity import band_zone, panel_band
+    from .indicators.bb_proximity import band_zone
     from .indicators.landing_strip import tapering_run
     from .ta_engine import collate, three_indicator_floor
 

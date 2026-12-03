@@ -739,13 +739,14 @@ flowchart LR
 
 ## src/gui/main_tab_book.py
 
-Imported by 4. Imports 7.
+Imported by 5. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"]
     n_src_gui_main_tabs_privacy_slot_py["src/gui/main_tabs/privacy_slot.py"] --> n_src_gui_main_tab_book_py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_main_tab_book_py
+    n_src_gui_react_main_window_py["src/gui/react_main_window.py"] --> n_src_gui_main_tab_book_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_main_tab_book_py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_gui_main_tab_book_py
     n_src_gui_main_tab_book_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
@@ -1260,7 +1261,7 @@ flowchart LR
 
 ## src/gui/react_main_window.py
 
-Imported by 7. Imports 5.
+Imported by 7. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -1272,6 +1273,7 @@ flowchart LR
     n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"] --> n_src_gui_react_main_window_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_react_main_window_py
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_react_main_window_py
+    n_src_gui_react_main_window_py --> n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"]
     n_src_gui_react_main_window_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_react_main_window_py --> n_src_gui_main_tabs_design_system_surface_py["src/gui/main_tabs/design_system_surface.py"]
     n_src_gui_react_main_window_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
