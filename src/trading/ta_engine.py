@@ -440,7 +440,9 @@ class VotingEngine:
         except Exception:  # noqa: BLE001,S110 - instrumentation is advisory
             pass
 
-        return self._aggregate(signals, timeframe)
+        from .vote_boost import colour_turn_signals
+
+        return self._aggregate(colour_turn_signals(signals), timeframe)
 
     def aggregate_multi_timeframe(
         self,
