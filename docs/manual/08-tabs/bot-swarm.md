@@ -1094,6 +1094,17 @@ p.drawText(
 )
 ```
 
+Now: the line under the bot's state reads its trades, then its fills after a slash where an order filled in pieces, then the words trades / fills. Where the line is wider than the card, its text shrinks by half a point at a time, to 4 points at the least, so the whole line stays on the card, in both builds. The card's mouse-over leaves that line out, so it holds twenty words at most.
+
+`src/gui/main_tabs/bot_node_surface.py, in fitted_fact_pt`
+
+```python
+size = float(FACT_FONT_SIZE_PT)
+while size > FACT_FONT_MIN_PT and width_at(size) > room_px:
+    size -= FACT_FONT_STEP_PT
+return max(size, FACT_FONT_MIN_PT)
+```
+
 Theme names the palette the canvas paints in. The module declares four, and the
 figure sits on Quantum Circuit. The palette decides the locust body, the
 success and error colours the profit line takes, and the four corner brackets
