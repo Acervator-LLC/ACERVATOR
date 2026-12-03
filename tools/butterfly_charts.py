@@ -75,6 +75,10 @@ PLANTED_CALL = (
 )
 
 
+class UnreadImporterError(RuntimeError):
+    """Raised when pydeps reads no import edge into ``SRC_DIRNAME`` from an outside file that imports it."""
+
+
 def pydeps_version() -> str:
     """Return the version line ``pydeps --version`` prints."""
     done = subprocess.run(
@@ -87,7 +91,7 @@ def pydeps_version() -> str:
 
 
 def _run_pydeps(root: Path, target: str, only: list[str]) -> dict:
-    """Return the dependency json pydeps writes for ``target``, run from ``root``."""
+    """Return the pydeps json for ``target``; a relative node ``path`` joins the folder of a file ``target``, else becomes None."""
     with tempfile.TemporaryDirectory() as held:
         out = Path(held) / "deps.json"
         subprocess.run(
@@ -111,7 +115,14 @@ def _run_pydeps(root: Path, target: str, only: list[str]) -> dict:
             text=True,
             check=True,
         )
-        return json.loads(out.read_text(encoding="utf-8"))
+        deps = json.loads(out.read_text(encoding="utf-8"))
+    script = root / target
+    folder = script.resolve().parent if script.is_file() else None
+    for item in deps.values():
+        recorded = item.get("path")
+        if recorded and not Path(recorded).is_absolute():
+            item["path"] = str(folder / recorded) if folder else None
+    return deps
 
 
 def _outside_files(root: Path) -> Iterator[Path]:
@@ -168,7 +179,7 @@ def _file_edges(root: Path, deps: dict) -> set[tuple[str, str]]:
 def python_edges(root: Path) -> tuple[set[str], set[tuple[str, str]]]:
     """Return every module file under ``SRC_DIRNAME`` and each pydeps import edge into or out of one.
 
-    An outside file adds its own edges into ``SRC_DIRNAME`` and nothing else.
+    An outside file adds its own edges into ``SRC_DIRNAME`` and nothing else, and one that adds none raises ``UnreadImporterError``.
     """
     deps = _run_pydeps(root, SRC_DIRNAME, [SRC_DIRNAME])
     modules = {
@@ -189,11 +200,17 @@ def python_edges(root: Path) -> tuple[set[str], set[tuple[str, str]]]:
         for name in names:
             if name in found and not found[name].get("path"):
                 found[name]["path"] = str(outside)
-        edges |= {
+        kept = {
             (source, target)
             for source, target in _file_edges(root, found)
             if source == rel and target in modules
         }
+        if not kept:
+            raise UnreadImporterError(
+                f"{rel} imports {SRC_DIRNAME}, and pydeps read no arrow from it"
+                f" into {SRC_DIRNAME}/. No page was written."
+            )
+        edges |= kept
     return modules, edges
 
 
@@ -488,6 +505,9 @@ def contents_page(
         COMMAND,
         "```",
         "",
+        f"If pydeps reads no arrow from a file outside `{SRC_DIRNAME}/` that imports `{SRC_DIRNAME}`, the command stops.",
+        "It names that file and writes no page.",
+        "",
         f"The Python charts come from {version}, the call-graph tool in the `dev` extra of `pyproject.toml`.",
         "pydeps reads every import line, at the top of a file or inside a function.",
         "It does not read a module that another loads by a name built while the program runs.",
@@ -567,14 +587,19 @@ def write_pages(root: Path, out_dir: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Write the pages: ``--root`` names the tree to read, and ``--out`` the manual folder to write."""
+    """Write the pages: ``--root`` names the tree to read and ``--out`` the manual folder; return 1 on ``UnreadImporterError``."""
     parser = argparse.ArgumentParser(description="Write the butterfly chart pages.")
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     root = args.root.resolve()
     out_dir = args.out.resolve() if args.out else root.joinpath(*MANUAL_PARTS)
-    for path in write_pages(root, out_dir):
+    try:
+        written = write_pages(root, out_dir)
+    except UnreadImporterError as error:
+        print(error, file=sys.stderr)
+        return 1
+    for path in written:
         print(path.relative_to(out_dir).as_posix())
     return 0
 
