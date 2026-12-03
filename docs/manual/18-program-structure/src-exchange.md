@@ -438,25 +438,28 @@ flowchart LR
 
 ## src/exchange/fill_history.py
 
-Imported by 2. Imports 1.
+Imported by 3. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_fill_history_py
+    n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_fill_history_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_fill_history_py
     n_src_exchange_fill_history_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_exchange_fill_history_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
 ```
 
 ## src/exchange/history_helpers.py
 
-Imported by 8. Imports 5.
+Imported by 9. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_core_trade_historian_py["src/core/trade_historian.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_history_helpers_py
+    n_src_exchange_fill_history_py["src/exchange/fill_history.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_helpers_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_exchange_history_helpers_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_helpers_py
@@ -465,6 +468,7 @@ flowchart LR
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_exchange_history_helpers_py
     n_src_exchange_history_helpers_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_helpers_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
+    n_src_exchange_history_helpers_py --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
     n_src_exchange_history_helpers_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_exchange_history_helpers_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_exchange_history_helpers_py --> n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"]
