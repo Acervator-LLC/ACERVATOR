@@ -320,7 +320,9 @@ FOLD_FILTER_PLACEHOLDER = "Filter rows..."
 
 # The invariant: opened - closed - discarded == open tranches.
 FOLD_OPEN_COUNT_TOOLTIP = "Fold tranches this bot holds in its queue now."
-FOLD_PARKED_USD_TOOLTIP = "Total cash parked by every open fold tranche."
+FOLD_PARKED_USD_TOOLTIP = (
+    "Dollars of every open Fold Tranche, wire credits fed in included."
+)
 FOLD_OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 FOLD_UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 FOLD_WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."

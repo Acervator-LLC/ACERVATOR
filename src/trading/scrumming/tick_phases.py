@@ -2155,12 +2155,12 @@ class TickPhaseMixin:
                             "bot.log",
                             bot_id=self.bot_id,
                             message=(
-                                f"FOLD DIAG blocked: "
+                                f"FOLD DIAG blocked: the fold chain refused at "
+                                f"${ticker.last:.8f}, blocked by "
+                                f"{', '.join(_fold_blockers)}. "
                                 f"{_per_tranche_eligible} of "
-                                f"{len(self._fold_tranches)} tranche(s) "
-                                f"eligible at ${ticker.last:.8f}, and the "
-                                f"fold gate refused. "
-                                f"Blocked by {', '.join(_fold_blockers)}. "
+                                f"{len(self._fold_tranches)} queued Fold "
+                                f"Tranche(s) price their buy at or above it. "
                                 f"BB position {bb_pos:.1%}, TA bearish "
                                 f"{_yes_no(is_bearish)}, phantom lock clear "
                                 f"{_yes_no(fold_ok_midline)}, inside the "
@@ -2185,10 +2185,10 @@ class TickPhaseMixin:
                         message=(
                             f"FOLD DIAG state (tick "
                             f"{self._fold_diag_tick}): "
-                            f"{len(self._fold_tranches)} tranche(s) queued, "
-                            f"{_per_tranche_eligible} eligible, "
-                            f"{_patent_only_eligible} eligible on the "
-                            f"patent gate alone. "
+                            f"{len(self._fold_tranches)} Fold Tranche(s) queued, "
+                            f"{_per_tranche_eligible} pricing their buy at or "
+                            f"above this price, {_patent_only_eligible} with "
+                            f"this price at or under their lot's buy price. "
                             f"Price ${ticker.last:.8f}, BB position "
                             f"{bb_pos:.1%}, TA bearish "
                             f"{_yes_no(is_bearish)}. "
@@ -2215,21 +2215,22 @@ class TickPhaseMixin:
                         "bot.log",
                         bot_id=self.bot_id,
                         message=(
-                            f"FOLD DIAG waiting: "
-                            f"{len(self._fold_tranches)} tranche(s) queued "
-                            f"and none eligible at "
-                            f"${ticker.last:.8f}. "
-                            f"Lowest tranche reference ${_min_ref:.8f}. "
-                            f"The {_otd_diag:.2f}% opposing-trade-distance "
-                            f"gate opens the fold at or below "
-                            f"${_activation:.8f}, a further "
+                            f"FOLD DIAG levels: "
+                            f"{len(self._fold_tranches)} Fold Tranche(s) queued "
+                            f"and none prices its buy at or above "
+                            f"${ticker.last:.8f}. The lowest, sold at "
+                            f"${_min_ref:.8f}, prices its buy at "
+                            f"${_activation:.8f} at the {_otd_diag:.2f}% "
+                            f"opposing trade distance, a further "
                             f"{max(0.0, (ticker.last / _activation - 1.0) * 100.0):.2f}% "
-                            f"fall."
+                            f"fall. The fold follows the Target Delta and the "
+                            f"gates, not this level."
                             if _activation > 0
-                            else f"FOLD DIAG waiting: "
-                            f"{len(self._fold_tranches)} tranche(s) queued "
-                            f"and none eligible at ${ticker.last:.8f}. "
-                            f"Lowest tranche reference ${_min_ref:.8f}."
+                            else f"FOLD DIAG levels: "
+                            f"{len(self._fold_tranches)} Fold Tranche(s) queued "
+                            f"and none prices its buy at or above "
+                            f"${ticker.last:.8f}. The lowest was sold at "
+                            f"${_min_ref:.8f}."
                         ),
                     )
         except Exception as _diag_exc:

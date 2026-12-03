@@ -2338,6 +2338,18 @@ NOT_APPLICABLE_REASONS = {
 }
 ```
 
+**The counts "Eighteen decide", "Six need a position" and "Four of the six", and the `tranches_queued` entries in the two blocks above, are overtaken.** They are not edited and not removed.
+
+Now: nineteen gates decide from price and settings alone, and five need a position. Three of the five stand down by name, delta_positive, interval and smart_ceiling, and two publish a distance (`src/trading/ata_gate_scan.py, in NOT_APPLICABLE_GATES`).
+
+```python
+NOT_APPLICABLE_GATES = (
+    "delta_positive",
+    "interval",
+    "smart_ceiling",
+)
+```
+
 The two hysteresis gates run against a hypothetical entry at the scanned price and
 publish the price a reversal would have to reach, with no verdict attached. At the
 instant of the scan the pivot equals the price, so both sides would refuse; the
@@ -4176,6 +4188,10 @@ names them under the grid. The bot's own row holds those six.
 1d position: Scrum TGT, INT, OTD and Fold TRNQ, CEIL, OTD did not run. They read
 the bot's position, at 1h.
 ```
+
+**The light TRNQ in the two examples above, the count "nineteen gate lights" and the count "six gates" are overtaken.** They are not edited and not removed.
+
+Now: the grid holds eighteen lights, and five gates read the position: TGT, INT and OTD on the scrum side, CEIL and OTD on the fold side (`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`).
 
 | Piece | Module | Symbol |
 | ----- | ------ | ------ |

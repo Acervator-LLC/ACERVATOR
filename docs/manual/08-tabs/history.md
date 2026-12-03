@@ -1163,6 +1163,10 @@ def gate_light_row(
     """
 ```
 
+**The count "Nineteen" in the paragraph before the block above, and "The nineteen lights" in the block, are overtaken.** They are not edited and not removed.
+
+Now: the vocabulary holds eighteen lights, the ten of the scrum bank then the eight of the fold bank (`src/trading/gate_vocabulary.py, in gate_light_row`).
+
 Five states, five colours.
 
 `src/trading/gate_vocabulary.py` — `LIGHT_COLORS`
@@ -1371,6 +1375,10 @@ the ten scrum gates TGT, INT, BB, FIRE, TA, LS, TRND, HTF, CB and OTD, then the
 nine fold gates BB, MID, TA, LS, TRNQ, CEIL, HTF, CB and OTD. Each light draws
 under its own label, and each bank ends with an `S` or an `F` marker. Five
 states, five colours.
+
+**The count "Nineteen", the words "nine fold gates" and the label TRNQ in the paragraph above are overtaken.** They are not edited and not removed.
+
+Now: eighteen lights: the same ten scrum gates, then eight fold gates BB, MID, TA, LS, CEIL, HTF, CB and OTD (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`).
 
 `src/trading/gate_vocabulary.py` — `LIGHT_COLORS`
 

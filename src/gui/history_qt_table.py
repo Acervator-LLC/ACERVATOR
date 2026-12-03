@@ -190,7 +190,7 @@ if _HAS_QT:
     def lights_zone_width(parent: "QWidget") -> int:
         """Pixels every ``GateLightsCell`` reserves for its indicator zone.
 
-        Measured once off a zone holding ``gate_light_row``'s full nineteen
+        Measured once off a zone holding ``gate_light_row``'s full eighteen
         lights, built under ``parent`` to carry the table's own font.
         """
         global _ZONE_WIDTH

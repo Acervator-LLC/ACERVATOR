@@ -222,6 +222,11 @@ class StateSerializerMixin:
                 for _e in (getattr(self, "_pending_wire_ledger", []) or [])
                 if isinstance(_e, dict)
             ],
+            "sale_settlements": [
+                dict(_e)
+                for _e in (getattr(self, "_sale_settlements", []) or [])
+                if isinstance(_e, dict)
+            ],
             "fold_accumulator": float(getattr(self, "_fold_accumulator", 0.0) or 0.0),
             "tranches_malformed_dropped": admitted_counter(
                 getattr(self, "_tranches_malformed_dropped", 0),
@@ -564,6 +569,13 @@ class StateSerializerMixin:
             for _e in (data.get("pending_wire_ledger", []) or [])
             if isinstance(_e, dict)
         ]
+        import time as _clock
+
+        from .sizing import kept_sale_settlements
+
+        self._sale_settlements = kept_sale_settlements(
+            data.get("sale_settlements", []) or [], _clock.time()
+        )
         self._fold_accumulator = float(data.get("fold_accumulator", 0.0) or 0.0)
         self._tranches_malformed_dropped = admitted_counter(
             data.get("tranches_malformed_dropped", 0),

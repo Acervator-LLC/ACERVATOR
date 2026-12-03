@@ -793,15 +793,7 @@ class WireRoutingMixin(_Host):
         return pending
 
     def clear_pending_wire_credits(self, reason: str = "operator") -> dict:
-        """Discard this bot's parked wire credits. Trades nothing.
-
-        `_pending_wire_credits` is bookkeeping, not custody: no code path
-        places an order, withdraws, or transfers exchange funds on the
-        strength of it. All bots share one exchange wallet, so a Smart
-        Wire route is an accounting reallocation of a claim on shared
-        cash — the source bot already gave the claim up at the scrum
-        site. Clearing the credit releases the earmark; the cash stays in
-        the wallet as ordinary spendable balance.
+        """Discard this bot's parked wire credits, so none is fed into a Fold Tranche. Trades nothing.
 
         Returns a report of what was discarded. Never raises.
         """
@@ -839,10 +831,9 @@ class WireRoutingMixin(_Host):
                 message=(
                     f"WIRE CREDITS CLEARED ({reason}): discarded "
                     f"${amount:.4f} of parked credit across "
-                    f"{len(ledger)} ledger entrie(s). This releases "
-                    f"an earmark only — no order was placed and no "
-                    f"funds moved; the cash remains in the wallet "
-                    f"as spendable balance."
+                    f"{len(ledger)} ledger entrie(s). No order was "
+                    f"placed and no funds moved; the credit is no "
+                    f"longer fed into a Fold Tranche."
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - diagnostic best-effort
