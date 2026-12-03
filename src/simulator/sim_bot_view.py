@@ -53,7 +53,6 @@ SEND_NAMES = (
     "update_phantom_config",
     "set_target_balance_live",
     "set_visibility_live",
-    "set_aggressive_live",
     "set_hedge_balance_live",
     "set_hedge_rebalance_active_live",
     "set_chunk_size_usd",

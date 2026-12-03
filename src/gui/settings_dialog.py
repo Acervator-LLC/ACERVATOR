@@ -1353,8 +1353,6 @@ if _HAS_QT:
             self._visibility = QComboBox()
             self._visibility.addItems(["orderbook", "internal"])
             form.addRow("Bot Visibility:", self._visibility)
-            self._aggressive = QCheckBox("Enable aggressive trading mode")
-            form.addRow(self._aggressive)
             spec = sds.spec_for("price_age_limit")
             fleet = QGroupBox(spec["group"])
             fleet_form = QFormLayout(fleet)
@@ -1944,12 +1942,6 @@ if _HAS_QT:
                     self._visibility.currentText,
                     _ItemWriter(self._visibility, self._show_text),
                     "orderbook",
-                ),
-                (
-                    "aggressive_trading",
-                    self._aggressive.isChecked,
-                    lambda value: self._aggressive.setChecked(bool(value)),
-                    False,
                 ),
                 (
                     PRICE_AGE_SETTING,

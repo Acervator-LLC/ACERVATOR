@@ -554,14 +554,6 @@ class SettingsTabMixin:
         set_description(self._vis, SETTINGS_TAB_DESCRIPTIONS["vis"])
         mf.addRow("Order Visibility:", self._vis)
 
-        self._aggressive = QCheckBox("Aggressive Trading (force IOC-limit takers)")
-        self._aggressive.setChecked(cfg.aggressive_trading)
-        set_description(self._aggressive, SETTINGS_TAB_DESCRIPTIONS["aggressive"])
-        self._aggressive.toggled.connect(
-            lambda v: self._mark_changed("aggressive_trading", v)
-        )
-        mf.addRow(self._aggressive)
-
         self._stack_mode = QCheckBox("Stack Mode (split SCRUM across upward tranches)")
         self._stack_mode.setChecked(getattr(cfg, "stack_mode", False))
         set_description(self._stack_mode, SETTINGS_TAB_DESCRIPTIONS["stack_mode"])
