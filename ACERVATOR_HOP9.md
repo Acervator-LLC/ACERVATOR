@@ -433,9 +433,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   markets, on each venue whose documentation says one fills call answers every
   market (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`). The
   step-zero answers are comment 7358609192. A History read whose answer holds
-  500 fills reads its span again in halves
-  (`src/exchange/history_helpers.py, in _span_read`). On Crypto.com, Gate, HTX
-  and Poloniex each paged fills request names its start and its end
+  500 fills reads the spans before and after that answer
+  (`src/exchange/history_helpers.py, in _span_read`). On eleven venues a paged
+  fills read and a bot's fill history walk each venue's documented spans
   (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
   Every row of the body is built.
   His rule for every row is in comment 7141240463. How the fleet behaves on his

@@ -757,15 +757,22 @@ answered = await exchange.get_fills(
 )
 ```
 
-Now: on Crypto.com, Gate, HTX and Poloniex, a fills request that names only its end time gets the fills of a fixed span before that time: 1 day, 7 days, 48 hours and 7 days. So the walk reads each window on those exchanges in spans that name both their start and their end: 24 hours, 30 days, 48 hours and 180 days. A span whose answer fills a whole request is read again in two halves (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+Now: on eleven exchanges, ccxt's fills read misses fills. There, a request that names only its end time gets a fixed span before that time, or one request returns a capped page with nothing behind it. On those exchanges the walk reads each window in spans that name both their start and their end, no wider than the exchange allows, and asks for each exchange's documented page. A span whose answer fills a whole page is read again in two halves. Each bot's fill history there makes one such read from where its last whole read ended (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
 
 `src/exchange/ccxt_connector.py, in WINDOWED_FILLS`
 
 ```python
 WINDOWED_FILLS: dict[str, FillsWindow] = {
+    "bitfinex": FillsWindow(widest_h=None, rows=1000, end_param="end"),
+    "bybit": FillsWindow(widest_h=7 * 24, rows=100),
     "cryptocom": FillsWindow(widest_h=24, rows=100),
     "gateio": FillsWindow(widest_h=30 * 24, rows=1000),
-    "huobi": FillsWindow(widest_h=48, rows=500),
+    "huobi": FillsWindow(widest_h=48, rows=500, reach_h=120 * 24),
+    "kraken": FillsWindow(widest_h=None, rows=50),
+    "kucoin": FillsWindow(widest_h=7 * 24, rows=None),
+    "mexc": FillsWindow(widest_h=None, rows=100, reach_h=30 * 24),
+    "okx": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
+    "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
     "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
 }
 ```

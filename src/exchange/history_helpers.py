@@ -270,44 +270,35 @@ async def _span_read(
 ) -> tuple[list[Any], bool]:
     """``symbol``'s fills from ``since_ts`` to ``until_ts``, now where None, and whether every one was read.
 
-    An answer holding ``per_page_limit`` fills leaves the span before its oldest fill and
-    after its newest, each read the same way, and an answer past ``until_ts`` or one whose
-    remainder is its own span reads short.
+    An answer holding ``per_page_limit`` fills leaves the spans before its oldest fill and
+    after its newest to read, and an answer past its span's end, or one that leaves no
+    smaller span, reads short.
     """
     from .fill_history import fill_key
 
-    await _await_slot(exch, symbol)
-    held, short = await _one_page(exch, symbol, since_ts, per_page_limit, until_ts)
-    if short:
-        return held, True
-    times = [float(getattr(one, "timestamp", 0.0) or 0.0) for one in held]
-    oldest, newest = min(times), max(times)
-    older_left = oldest > since_ts
-    newer_left = until_ts is None or newest < until_ts
-    if (
-        (until_ts is not None and newest > until_ts)
-        or (older_left and until_ts is not None and oldest >= until_ts)
-        or (newer_left and newest <= since_ts)
-    ):
-        return held, False
-    parts = [held]
-    whole = True
-    if older_left:
-        older, older_whole = await _span_read(
-            exch, symbol, since_ts, oldest, per_page_limit
-        )
-        parts.append(older)
-        whole = whole and older_whole
-    if newer_left:
-        newer, newer_whole = await _span_read(
-            exch, symbol, newest, until_ts, per_page_limit
-        )
-        parts.append(newer)
-        whole = whole and newer_whole
     kept: dict = {}
-    for part in parts:
-        for one in part:
+    whole = True
+    spans: list = [(since_ts, until_ts)]
+    while spans:
+        start, end = spans.pop()
+        await _await_slot(exch, symbol)
+        held, short = await _one_page(exch, symbol, start, per_page_limit, end)
+        for one in held:
             kept.setdefault(fill_key(one), one)
+        if short:
+            continue
+        times = [float(getattr(one, "timestamp", 0.0) or 0.0) for one in held]
+        oldest, newest = min(times), max(times)
+        if end is not None and newest > end:
+            whole = False
+            continue
+        left = []
+        if start < oldest and (end is None or oldest < end):
+            left.append((start, oldest))
+        if start < newest and (end is None or newest < end):
+            left.append((newest, end))
+        whole = whole and bool(left)
+        spans.extend(left)
     return list(kept.values()), whole
 
 

@@ -161,7 +161,8 @@ EVERY_MARKET_FILLS: dict[str, FillsPage] = {
 class FillsWindow:
     """One venue's fills request: the widest span in hours, ``widest_h``, naming both its
     ends, None for any span; the most fills it returns, ``rows``, None where unstated;
-    ``reach_h`` hours back it serves fills, None where unstated; ``end_param`` naming the end."""
+    ``reach_h`` hours back it serves fills, None where unstated; ``end_param`` names
+    the end."""
 
     widest_h: Optional[float]
     rows: Optional[int]
@@ -189,6 +190,10 @@ WINDOWED_FILLS: dict[str, FillsWindow] = {
     "okxus": FillsWindow(widest_h=None, rows=100, reach_h=90 * 24),
     "poloniex": FillsWindow(widest_h=180 * 24, rows=1000),
 }
+
+#: Seconds a fill history's first span starts inside its venue's reach: a span walk of
+#: 60 requests at 60 s each still asks its oldest span before it leaves that reach.
+FILLS_REACH_MARGIN_S: float = 3600.0
 
 
 # Counted calls past this depth are refused; SyncCall.counted is False for an order's.
@@ -302,7 +307,7 @@ class CCXTQueueFullError(RuntimeError):
 
 
 class CCXTFillsCutError(RuntimeError):
-    """Raised by ``_window_span_rows`` when a span two overlaps wide still answers ``FillsWindow.rows`` fills."""
+    """Raised by ``_window_span_rows`` when an answer of ``FillsWindow.rows`` fills leaves no smaller span to read."""
 
 
 class ConnectorClosed(RuntimeError):
@@ -3959,14 +3964,15 @@ class CCXTConnector(ExchangeInterface):
         return self._trades_of(raw_list, symbol)
 
     def fills_span_start(self, since_s: float, now_s: float) -> Optional[float]:
-        """``since_s``, or the earliest moment a ``WINDOWED_FILLS`` venue serves at ``now_s``
-        where later; None on any other venue."""
+        """``since_s``, or ``FILLS_REACH_MARGIN_S`` past the earliest moment a
+        ``WINDOWED_FILLS`` venue serves at ``now_s`` where later; None on any other
+        venue."""
         window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
         if window is None:
             return None
         if window.reach_h is None:
             return since_s
-        return max(since_s, now_s - window.reach_h * 3600)
+        return max(since_s, now_s - window.reach_h * 3600 + FILLS_REACH_MARGIN_S)
 
     async def _windowed_rows(
         self, window: FillsWindow, symbol: str, since_ms: int, end_ms: int
@@ -3985,24 +3991,28 @@ class CCXTConnector(ExchangeInterface):
     async def _window_span_rows(
         self, window: FillsWindow, symbol: str, low: int, high: int
     ) -> list:
-        """``symbol``'s fill rows from ``low`` to ``high`` in one ``_fills_span`` request,
-        or in two halves where it answers ``window.rows``, the newer reaching back
-        ``FILL_PAGE_OVERLAP_S``."""
-        from .fill_history import FILL_PAGE_OVERLAP_S
-
-        rows = await self._fills_span(symbol, low, high, window)
-        if window.rows is None or len(rows) < window.rows:
-            return rows
-        reach_ms = int(FILL_PAGE_OVERLAP_S * 1000)
-        if high - low <= 2 * reach_ms:
-            raise CCXTFillsCutError(
-                f"{self._exchange_id}: {len(rows)} fills of {symbol} from {low} to "
-                f"{high} ms answer a full request, so the span cannot be split"
-            )
-        middle = (low + high) // 2
-        older = await self._window_span_rows(window, symbol, low, middle)
-        newer = await self._window_span_rows(window, symbol, middle - reach_ms, high)
-        return older + newer
+        """``symbol``'s fill rows from ``low`` to ``high`` by ``_fills_span``; an answer
+        holding ``window.rows`` leaves the spans before its oldest fill and after its
+        newest to read."""
+        rows: list = []
+        spans = [(low, high)]
+        while spans:
+            start, end = spans.pop()
+            page = await self._fills_span(symbol, start, end, window)
+            rows.extend(page)
+            if window.rows is None or len(page) < window.rows:
+                continue
+            times = [row.get("timestamp") or 0 for row in page]
+            oldest, newest = min(times), max(times)
+            left = [(start, oldest)] if start < oldest < end else []
+            left += [(newest, end)] if start < newest < end else []
+            if not left:
+                raise CCXTFillsCutError(
+                    f"{self._exchange_id}: {len(page)} fills of {symbol} from {start} "
+                    f"to {end} ms answer a full request with no smaller span left"
+                )
+            spans.extend(left)
+        return rows
 
     @_with_retry()
     async def _fills_span(
