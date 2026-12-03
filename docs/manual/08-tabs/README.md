@@ -103,6 +103,15 @@ notification manager. The risk engine still runs every 2 seconds, and its
 drawdown alerts still reach the Console and SMS. The audio suite's chime still
 plays from the Market Inspector.
 
+**The words "The risk engine still runs every 2 seconds" above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
+
 `src/gui/main_window.py` — `MainWindow.__init__`, the two engines the window builds
 
 ```python

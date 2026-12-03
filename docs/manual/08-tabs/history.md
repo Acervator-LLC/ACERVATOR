@@ -223,6 +223,10 @@ describes.
 return await reader(asked)
 ```
 
+**The words "It starts each 2.5 seconds for each exchange the fleet uses while that exchange answers quickly" above are overtaken.** They are not edited and not removed.
+
+Now: the read starts at each 5-second block on the UTC clock for each exchange the fleet uses, and every bot on that exchange checks on its answer (`src/trading/bot_container.py, in BotManager._refresh_exchange`).
+
 Coinbase takes the markets by name, in one request. A market goes by the id in
 the market list the connector loaded, and a market that list does not hold goes
 by its two codes. Coinbase answers the ids it lists and leaves out the rest, so a
@@ -336,6 +340,18 @@ held = int(self.serves_s(ACCOUNT_CALL) // period) if period > 0.0 else 1
 return self.turns - answered >= max(1, held)
 ```
 
+**The two paragraphs and the two blocks above are overtaken.** They are not edited and not removed.
+
+Now: each exchange's loop starts its read at the next 5-second block on the UTC clock. Behind slow answers the rest stays at least half the time the read held the worker, so the loop skips to the next block after that rest. The account read rides inside the price read only for a cause, as [The calls behind the API load pill](../06-trading-tab.md#the-calls-behind-the-api-load-pill) names.
+
+`src/trading/bot_container.py, in BotManager._refresh_exchange`
+
+```python
+blocks = max(1, math.ceil(reads.period_s() / BLOCK_S - 1e-9))
+rest = reads.rest_s()
+wake = block_s + blocks * BLOCK_S
+```
+
 That time is counted on the worker. A pause of the program does not add to it, and
 the wait in the queue does not. At 6.3 seconds an answer the two reads start each
 18.9 seconds. A stored price then stays under 20 seconds, as long as no other call
@@ -378,6 +394,10 @@ running_s = time.monotonic() - self.turn_began if self.turn_reads else 0.0
 return max(self.last_period_s, running_s)
 ```
 
+**The words "to 5, 10 and 20 seconds", "back at 2.5 seconds" and "longer than 2.5 seconds" above are overtaken.** They are not edited and not removed.
+
+Now: a throttled answer doubles the time between two reads from 5 seconds to 10 and 20. After the first good answers the loop is back at one read each 5 seconds. The pill reads "waits: reads every" while the time from one read to the next is longer than 5 seconds (`src/exchange/data_pool.py, in SharedReads.period_s`).
+
 ### What a bot does while a shared read is late
 
 A bot whose stored price or balance has passed its lifetime asks the venue nothing
@@ -405,6 +425,15 @@ newest answers together.
 ```python
 answers_s = sum(self.answer_s.values())
 return age_s > max(self.serves_s(kind), answers_s + self.min_rest_s)
+```
+
+**The sentence "A figure inside its lifetime waits for the next shared read too" and the block above are overtaken.** They are not edited and not removed.
+
+Now: a stored price waits for the next shared read, outside an order's step, once it is older than 5 seconds and older than the two newest answers together. A stored balance never waits this way: its answer stands until an order of ours ends it (`src/exchange/data_pool.py, in SharedReads.replaces`).
+
+```python
+if kind != PRICES_CALL or self.attendant is None or self.left_alone(kind):
+    return False
 ```
 
 A bot asks the venue alone where no shared read serves it:
@@ -479,6 +508,8 @@ self.steps = max(0, self.steps - 1)
 self.answered_at = time.monotonic()
 ```
 
+**The words "Two turns of the loop bring it back to 2.5 seconds" in the list above are overtaken.** They are not edited and not removed. Each good answer takes back one doubling, so the loop is back at one read each 5 seconds, on the 5-second blocks of the UTC clock (`src/exchange/data_pool.py, in SharedReads.period_s`).
+
 Two figures keep what the spell left and hold no call back. The count of refused calls
 on the status bar is a total since the start, so it stops rising and does not fall. The
 deepest the queue has been is a peak since the start.
@@ -540,6 +571,15 @@ minutes. The Market Inspector's proposals read every book whole.
 ```python
 venue = ANY_EXCHANGE if exchange_id is None else exchange_id
 self.asked[(venue, base, quote)] = time.monotonic()
+```
+
+**The words "The window calls the pairs scout each 2 seconds" above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
 ```
 
 On Coinbase a reading asks by name. It names each base a row asked for in four

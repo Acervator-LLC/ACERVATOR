@@ -1440,6 +1440,15 @@ if self._serving:
     return
 ```
 
+**The words "The window ticks each 2 seconds" above are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
+
 A read ends with its answer, with an error or at its limit. One venue call takes 128.4
 seconds at most: 102.4 for its turn, 25 for its run and 1 for the hand-off of its
 answer. A read has that time for each call it makes.

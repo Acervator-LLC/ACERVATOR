@@ -471,6 +471,16 @@ below = tuple(tf for tf in served if ALL_TIMEFRAMES.index(tf) < cut)
 return below or (ta_timeframe,)
 ```
 
+**The Read Rate Now line and the block above are overtaken.** They are not edited and not removed.
+
+Now: Read Rate offers one size, the size a bot's TA-IVP refreshes on outside the band zone: 1m for 5m, 5m for 30m, 30m for 1h and 1h for 1d. For another TA Timeframe it is the longest size the exchange serves below it, such as 5m for 15m, 1h for 2h and 2h for 6h. Outside the zone the bot runs its full check once per candle of that size, at the candle's start on the UTC clock. Inside the zone it runs it at each 5-second block. The ten-times rate of TRACK, FIRE and Max Cartridge Size is gone (`src/exchange/timeframes.py, in refresh_timeframe`).
+
+`src/exchange/timeframes.py, in REFRESH_BELOW`
+
+```python
+REFRESH_BELOW: dict[str, str] = {"5m": "1m", "30m": "5m", "1h": "30m", "1d": "1h"}
+```
+
 Band Travel - Previously described. To be re-evaluated.
 
 BB Bullseye Check - If current price and Bollinger Band thresholds are equal, the user can opt to perform a double-sized trade.
@@ -537,6 +547,8 @@ Now: no buy counts another bot's sales, Fold Tranches or wire credits against th
 **The first Max Cartridge Size Now line above is overtaken.** It is not edited and not removed.
 
 Now: at this share of Target Balance the bot reads ten times as often and Cartridge Boost is full; the gate chain decides every trade, and no order goes out on a cartridge path (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._note_cartridge_reach`).
+
+**The words "the bot reads ten times as often and" in the Now line above are overtaken.** They are not edited and not removed. At this share the bot reads at its Read Rate outside the band zone and each 5 seconds inside it, as at any other share (`src/exchange/fleet_clock.py, in block_runs_full`).
 
 Now: inside BB Tolerance of the lower band with no tranche queued, the fold chain passes its tranche gate, and a slipping read buys the whole Target Delta as one FOLD under every hold the zone keeps (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_calibrating_fold`). Inside the upper zone a scrum sells the whole Target Delta, as every scrum does.
 
@@ -734,6 +746,15 @@ else:
     rgb = gradient_rgb(color_position(bar, share, direction))
 ```
 
+**The words "While the shared reads come less often than each 2.5 seconds" in the API load pill row above are overtaken.** They are not edited and not removed.
+
+Now: the pill adds "waits" and the seconds from one shared read to the next while the shared reads come less often than each 5 seconds, one fleet-clock block (`src/gui/main_tabs/main_window_surface.py, in api_pill`).
+
+```python
+if 0.0 < interval_s < pace_s:
+    text += API_PILL_WAITS_FORMAT.format(pace_s=pill_figure(pace_s, 1))
+```
+
 ### The calls behind the API load pill
 
 Each call the pill counts feeds one figure or one decision. A call runs only as often
@@ -761,6 +782,34 @@ often it runs and what sets that rate.
 | The market list | The market rules | Once for each start | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
 | The trade history scan | The history analysis of each bot | Once for each bot after a connect. It runs off the worker, so the pill does not count it | `src/core/trade_historian.py, in TradeHistorian._fetch_sync` |
 
+**The rows The shared price read, The shared account read, A bot's fill walk, Held orders and Stack rungs, The market list and The trade history scan in the table above are overtaken.** They are not edited and not removed.
+
+Now: each call runs only when something it feeds can have changed. The table names that change for each call.
+
+| Call | What it feeds | What makes it due | How often | Code |
+| --- | --- | --- | --- | --- |
+| The shared price read | Each bot's stored price, Current Position Value, Target Delta and the place against the bands | The fleet clock's 5-second block began | Each 5 seconds, on the UTC clock | `src/trading/bot_container.py, in BotManager._refresh_exchange` |
+| The shared account read | Each bot's stored balance, the holdings check and the cash check at a buy | A balance with no answer yet, an order of ours that ended a balance, or the block that opens the fastest TA-IVP rate on the exchange | Inside the price read, only for one of those causes | `src/exchange/data_pool.py, in MarketDataPool.account_due_at` |
+| A bot's check | Its decisions on the shared price and the bands it holds | Its exchange's block landed | Each 5 seconds. It asks the exchange nothing | `src/trading/bot_container.py, in BotContainer._run_with_guard` |
+| A bot's full check | The TA-IVP vote and the gates. It asks the exchange only through the other rows | Its first check, a Manual Fire, price in the band zone, or a new candle of its Read Rate | Each 5 seconds in the zone; outside it once per candle of the Read Rate | `src/exchange/fleet_clock.py, in block_runs_full` |
+| Held orders and Stack Tranche orders | The booking of their fills | An order of ours held unfilled units at the last answer | At each full check while one is held | `src/trading/bot_container.py, in BotContainer._read_resting_orders` |
+| A bot's YTD windows | The YTD trade count and the YTD dollars | The hourly walk is due | Each hour. Only fills inside the 7-day settle lag are asked for; settled windows replay from what this run holds | `src/trading/scrumming/reconciliation.py, in ytd_walk_cause` |
+| The market list | The market rules | A connect: Start, Restart, or a key check in Settings | Once for each connect | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
+| The trade history scan | The History tab and the stored fills | A connect, or a bot that names a market after the connect | Once for each market at those moments. Each request writes one API log line | `src/exchange/ccxt_connector.py, in CCXTConnector._scan_trade_history` |
+| A call asked again | What the first attempt fed | The last attempt ended in a refusal a later attempt can clear | Up to 3 attempts for a read, 1 and 2 seconds apart. A refusal the exchange gives the same request each time is not asked again | `src/exchange/ccxt_connector.py, in answer_can_change` |
+
+Now: a read is asked again only after a refusal the ccxt library files as temporary, its OperationFailed family, or a call the exchange did not answer in time. An exchange error, such as a rejected key or a bad request, ends the read at once. The market list at a connect follows the same rule.
+
+`src/exchange/ccxt_connector.py, in answer_can_change`
+
+```python
+if isinstance(exc, TurnMissed):
+    return False
+return isinstance(
+    exc, _ccxt_error_types(("OperationFailed", "NetworkError")) + (TimeoutError,)
+)
+```
+
 Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
 
 Now: open-order reads that wait at the same moment on one exchange share one call to it. Reads for one market share that market's call on every exchange. Reads for different markets share one call that names no market, on each exchange whose own documentation says that call answers every market: Coinbase, Kraken, OKX, Gate, Bitfinex, Gemini, Poloniex and Crypto.com. Each read takes its own market's orders from the answer. On Coinbase and OKX that call reads up to 10 pages of 100 orders, and where an answer fills its pages, or holds 100 orders of one market, each read takes a call of its own. A read joins only a call that has not yet gone to the exchange, so each answer comes after the read asked.
@@ -785,6 +834,20 @@ if not reads.account_due() and not self._balance_unread(exchange_id):
     return 0
 ```
 
+**The paragraph and the block above are overtaken.** They are not edited and not removed.
+
+Now: the shared account read rides inside a block's price read, and only for a cause. A balance with no answer yet, an order of ours that ended a balance since the last account read, and the block that opens the fastest TA-IVP rate of any bot on that exchange each make it due. That last cause takes the changes made on the exchange's own site. A balance answer stands until an order of ours ends it. A fill still ends its balance, and the bot reads it alone.
+
+`src/exchange/data_pool.py, in MarketDataPool.account_due_at`
+
+```python
+if self._balance_unread(exchange_id):
+    return "a balance this venue holds has no answer yet"
+if self._venue_ended(exchange_id) > reads.account_ended:
+    return "an order of ours ended a balance since the last account read"
+if opens_interval(block_s, self.fastest_refresh_s(exchange_id)):
+```
+
 A bot's fill walk runs once an hour. Each fill the platform books moves the Trades
 count, the YTD dollars, realised P/L, fees and average entry at the fill, so the walk
 reads the venue only for what the platform did not book. A fill made outside the
@@ -798,6 +861,8 @@ _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 ```
 
 Now: on an exchange whose own documentation says one fills call answers every market, the YTD windows of every running bot on that exchange are read together, once an hour. One call reads each 30-day window for all their markets, and each bot counts its own market's fills from that answer. Coinbase, Kraken, Bitfinex and Alpaca answer that way. A window whose answer holds as many fills as one call returns is read again in two halves on Coinbase and Kraken, which take an end time. Where the halves would cost as many calls as the window has markets, and for a market with 500 fills in one window, each market reads its own as before. Each bot's fill history keeps its own call (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`).
+
+Now: after the first walk of a run, each hourly walk asks only for fills from 7 days back, the settle lag, to now. Older windows cannot change on the exchange, so they replay from the fills this run already holds. A walk that starts inside a 30-day window splits it at the settle lag. A fill the exchange adds more than 7 days late is counted at the next start of the program (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._ytd_resume_point`).
 
 `src/trading/scrumming/reconciliation.py, in walk_ytd_together`
 
@@ -876,6 +941,15 @@ Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py,
 | BOTS | Running bots. `src/trading/container/aggregation.py, in FleetAggregationMixin._read_one_bot` |
 | ERRORS | Bot errors since the last reset. A press opens the Error Log, with Recent events, Per-bot snapshot and Reset all errors. `src/gui/main_window.py, in MainWindow._build_error_log_dialog` |
 | Round cell dots | Hide that cell behind asterisks. Filled shows and hollow hides. `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
+
+**The words "repaints each 2 seconds" at the head of this section are overtaken.** They are not edited and not removed.
+
+Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+
+```python
+if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
+    self._refresh_dashboard()
+```
 
 The row holds two panels of equal width. The money strip fills the left half, so the gap between the two panels sits at the window's centre. The right half holds the grey counters panel, then the class group square. The money strip's columns keep the places they held beside six separate cards, so QUINT sits in the room right of AMMO.
 
@@ -1712,6 +1786,14 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
+Now: each exchange call writes one API Interaction Log entry whose reason names what the call feeds and why it is asked now, as `fetch_open_orders <market> for <what it feeds>; asked now because <the cause>`. A call no caller named reads "no caller named what this read feeds or why it is asked now" (`src/exchange/api_logger.py, in why_now`).
+
+```python
+if cause is None:
+    return f"{what}; {UNNAMED_CAUSE}"
+return f"{what} for {cause.feeds}; asked now because {cause.because}"
+```
+
 Now: a bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
@@ -2026,6 +2108,8 @@ Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, 
 
 **The BB Bullseye Check row above is overtaken.** It is not edited and not removed. No screen offers the row now, a saved bot that holds the key loads without it, and the touch it named always counts (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
+**The Read Rate row above is overtaken.** It is not edited and not removed. Read Rate offers the one size `src/exchange/timeframes.py, in refresh_timeframe` names, and it spaces the full checks outside the band zone in every ramp mode.
+
 ### Hedge Rebalance rows
 
 | Row | What it does and what it reads |
@@ -2046,6 +2130,8 @@ Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, 
 | Smart Ceiling (1 to 100%, 30%) | Caps the Smart Cartridge figure. Reads `max_cartridge_smart_ceiling_pct`. `src/trading/container/config.py, in smart_cartridge_ceiling_pct` |
 
 **The words "until the band and its own vote clear" in the Max Cartridge Size row above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band buys whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+
+**The words "the bot reads ten times as often and" in the Max Cartridge Size row above are overtaken.** They are not edited and not removed. The bot reads at its Read Rate outside the band zone and each 5 seconds inside it (`src/exchange/fleet_clock.py, in block_runs_full`).
 
 ### Risk Controls rows
 
