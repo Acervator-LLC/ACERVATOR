@@ -1461,6 +1461,29 @@ UNRESOLVED_LIBRARY_MARKS = (                   # tools/build_launcher.py
 def pack(spec: str) -> int: ...
 ```
 
+Before PyInstaller runs, the packing step removes the program files and package
+files that earlier builds left in the work folder, `build/Acervator_win`. A file
+goes only when two things are true. Its name has the form a Windows build gives
+its program and package files. The version in that name is not the version of
+this build. Files that carry the version of this build stay. All other files,
+folders and links stay. Nothing under `dist` changes.
+
+```python
+WORK_DIRNAME = "build"                          # tools/build_launcher.py
+PROGRAM_SUFFIX = ".exe"
+PACKAGE_SUFFIX = ".pkg"
+BUILT_FILE_NAME = _built_name_pattern()
+def work_folder(spec: str) -> str: ...
+def earlier_build_files(work: str, version: str) -> list[tuple[str, int]]: ...
+def remove_earlier_builds(work: str, version: str) -> list[str]: ...
+```
+
+The build log names each removed file and their total size on one line.
+
+```
+Removed <count> earlier build files, <bytes> bytes, from <work folder>: <file>, <file>
+```
+
 ### The macOS build runs on a runner, not on the operator's machine
 
 The operator's machine runs Windows, so no macOS build can be produced there. A
