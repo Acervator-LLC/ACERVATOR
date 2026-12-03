@@ -603,7 +603,12 @@ class BandPaceGate(Gate):
 
     def __init__(self, side: Literal["scrum", "fold"]):
         self.side = side
-        self.name = f"band_pace_{side}"
+        self.name = self.name_for(side)
+
+    @staticmethod
+    def name_for(side: str) -> str:
+        """The ``name`` a ``BandPaceGate`` on ``side`` carries."""
+        return f"band_pace_{side}"
 
     def evaluate(self, ctx: GateContext) -> GateResult:
         if not (ctx.band_touch and ctx.band_racing):
@@ -637,7 +642,7 @@ ZONE_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 """The gates ``BAND_ZONE_RELEASE`` passes on each side; ``ZoneTimingGate`` sets the timing there."""
 
 BAND_TOUCH_RELEASE = "band_touch"
-"""The rule ``GateChain.releases`` names at a ``ctx.band_touch`` that ``ctx.band_racing`` does not hold."""
+"""The rule ``GateChain.releases`` names at a ``ctx.band_touch``, withheld while ``ctx.band_racing`` on a chain holding ``BandPaceGate``."""
 
 TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
     side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
@@ -657,6 +662,7 @@ class GateChain:
         self._side = side
         self._gates = [g for g in gates if g.side in (side, "both")]
         self._gates_by_name = {g.name: g for g in self._gates}
+        self._has_band_pace = any(isinstance(g, BandPaceGate) for g in self._gates)
         self._override_gates = [g for g in self._gates if g.overrides]
         self._regular_gates = [g for g in self._gates if not g.overrides]
         covered: dict[str, list[str]] = {}
@@ -675,7 +681,7 @@ class GateChain:
         rules: list[tuple[str, tuple[str, ...]]] = []
         if in_zone:
             rules.append((BAND_ZONE_RELEASE, ZONE_RELEASED_GATES[self._side]))
-        if ctx.band_touch and not ctx.band_racing:
+        if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
             rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
         return tuple(rules)
 
@@ -766,14 +772,13 @@ def build_scrumming_scrum_chain() -> GateChain:
             EfficiencyRatioRegimeGate(),
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
-            BandPaceGate(side="scrum"),
         ],
         side="scrum",
     )
 
 
 def build_scrumming_fold_chain() -> GateChain:
-    """Build the chain ScrummingBot.tick holds as ``self._fold_chain``."""
+    """Build the chain ScrummingBot.tick holds as ``self._fold_chain``, the one chain holding ``BandPaceGate``."""
     return GateChain(
         gates=[
             TranchesQueuedGate(),

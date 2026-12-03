@@ -2461,6 +2461,7 @@ class ScrummingBot(
             logger.debug(
                 "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
             )
+        await self._exit_spread_note(ref_price, "SELF-DESTRUCT")
 
         try:
             order = await self.guarded_place_order(

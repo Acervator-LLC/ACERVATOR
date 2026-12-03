@@ -163,6 +163,7 @@ class TickPhaseMixin:
     _execute_detonation: Callable[..., Any]
     _execute_manual_rebalance: Callable[..., Any]
     _execute_sell: Callable[..., Any]
+    _exit_spread_note: Callable[..., Any]
     _expiry_close_sent_units: float
     _expiry_start_s: float
     _first_buy_held_exit: str
@@ -885,6 +886,7 @@ class TickPhaseMixin:
                 f"the whole position, not a ladder rung. Nothing rebuys it."
             ),
         )
+        await self._exit_spread_note(mark, "EXPIRY CLOSE")
 
         self._expiry_close_sent_units = held
         _watch = self.exit_watch()
@@ -1683,13 +1685,15 @@ class TickPhaseMixin:
     def _tick_bullseye_notices(
         self, touch: Any, side: str, result: Any, delta: float
     ) -> None:
-        """One line per new state of a ``touch`` on ``side``: the chain armed, a racing band, or the gate holding it."""
+        """One line per new state of a ``touch`` on ``side``: the chain armed, its ``BandPaceGate`` holding, or another gate holding it."""
         from ..band_touch import BAND_PACE_MULTIPLE
+        from ..gate_chain import BandPaceGate
         from ..vote_boost import FOLD_SIDE
 
         if touch.side != side:
             return
         band = "lower" if side == FOLD_SIDE else "upper"
+        held_by = dict(result.blocked)
         if result.should_fire:
             state = "fires"
             line = (
@@ -1697,7 +1701,7 @@ class TickPhaseMixin:
                 f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
                 f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
             )
-        elif touch.racing:
+        elif BandPaceGate.name_for(side) in held_by:
             state = "racing"
             line = (
                 f"BULLSEYE {side.upper()} HELD (large candle): the {band} band moved "

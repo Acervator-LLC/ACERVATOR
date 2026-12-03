@@ -109,6 +109,32 @@ BOOK_COMPARED_PATHS = ("zero_balance_initial_entry", "calibrating_fold")
 #: The booker of an order a repeated decision got back that no plan sized.
 EARLIER_ORDER_BOOKER = "_book_earlier_order"
 
+#: Why a checked sale whose venue answered no book spread sends nothing.
+SPREAD_UNREAD_REFUSAL = (
+    "the venue answered no book, so the slippage check read no spread"
+)
+
+#: Why a checked sale whose venue book spread is past its asset class's tolerance sends nothing.
+SPREAD_PAST_TOLERANCE_FORMAT = (
+    "the venue book spread {spread_pct:.4f}% is past the {asset} class tolerance "
+    "of {tolerance_pct:.2f}%"
+)
+
+#: The line a sale the slippage check read no spread for writes.
+SELL_HELD_UNREAD_FORMAT = (
+    "SELL HELD (no book spread): {refusal} for {symbol} @ ${price:.8f}. Nothing is "
+    "sold until a read returns a spread."
+)
+
+#: The line an exit writes for its venue book spread before it sells.
+EXIT_SPREAD_FORMAT = "{exit} SPREAD: {reading}. The exit sells all the same."
+
+#: An exit's reading of the spread its venue book answered.
+EXIT_SPREAD_READ_FORMAT = (
+    "venue book spread {spread_pct:.4f}% against the {asset} class tolerance of "
+    "{tolerance_pct:.2f}%"
+)
+
 
 def queues_buy_back(record: dict) -> bool:
     """True for a resting sell ``record`` whose ``booker`` or ``path_booker`` is in
@@ -147,6 +173,15 @@ class QueuePayment:
 
 NO_QUEUE_PAYMENT = QueuePayment((), 0.0, None)
 """The ``QueuePayment`` ``_report_fold_by_units`` reads where no ``_pay_queue_by_units`` call preceded it."""
+
+
+@dataclass(frozen=True)
+class SaleCheck:
+    """``_checked_sale``'s answer: the check's ``status``, the ``spread`` it read, and its ``refusal``, empty when it passes."""
+
+    status: str
+    spread: Optional[float]
+    refusal: str
 
 
 def venue_fee_record(order: Any, units: Any, price: Any) -> Optional[SettledFillFee]:
@@ -720,6 +755,98 @@ class ExecutionEngineMixin:
                 _book_exc,
             )
             return None
+
+    async def _judged_book_spread(
+        self, price: float
+    ) -> tuple[Optional[float], str, Optional[float]]:
+        """``verify_book_spread`` of ``_book_spread_pct`` at ``price``, kept on ``_last_book_spread_pct`` and ``_last_slippage_status``."""
+        from ...core.execution_discipline import verify_book_spread
+
+        judged = verify_book_spread(
+            price,
+            await self._book_spread_pct(self.config.symbol),
+            symbol=self.config.target_asset,
+        )
+        self._last_book_spread_pct = judged[2]
+        self._last_slippage_status = judged[1]
+        return judged
+
+    async def _checked_sale(self, price: float) -> SaleCheck:
+        """A sale's slippage check at ``price``, counted on ``stats``, refusing a spread past tolerance or none read."""
+        from ...core.execution_discipline import verify_min_profit
+
+        kept_price, status, spread = await self._judged_book_spread(price)
+        if spread is None:
+            return SaleCheck(status, spread, SPREAD_UNREAD_REFUSAL)
+        self.stats.verify_samples += 1
+        if kept_price is None:
+            self.stats.verify_canceled += 1
+            refusal = SPREAD_PAST_TOLERANCE_FORMAT.format(
+                spread_pct=spread * 100.0,
+                asset=self.config.target_asset,
+                tolerance_pct=verify_min_profit(self.config.target_asset) * 100.0,
+            )
+            return SaleCheck(status, spread, refusal)
+        if status == "clean":
+            self.stats.verify_clean += 1
+        elif status == "adjusted":
+            self.stats.verify_adjusted += 1
+        return SaleCheck(status, spread, "")
+
+    def _refuse_checked_sale(
+        self, check: SaleCheck, price: float, amount: float
+    ) -> None:
+        """Write ``check``'s refusal of ``amount`` at ``price`` once per ``_refusal_is_new`` stretch."""
+        if check.spread is None:
+            if self._refusal_is_new("sell_spread_unread", price):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=SELL_HELD_UNREAD_FORMAT.format(
+                        refusal=check.refusal, symbol=self.config.symbol, price=price
+                    ),
+                )
+            return
+        if self._refusal_is_new("sell_slippage", price):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=f"SELL CANCELED (VH): venue book spread "
+                f"{check.spread * 100.0:.4f}% would exceed "
+                f"{self.config.target_asset} class tolerance @ ${price:.8f}",
+            )
+            logger.info(
+                "Bot %s VH-canceled sell of %.6f at %.4f",
+                self.bot_id,
+                amount,
+                price,
+            )
+
+    async def _exit_spread_note(self, price: float, exit_name: str) -> None:
+        """Write ``exit_name``'s venue book spread at ``price`` to the bot log; the exit is never held."""
+        from ...core.execution_discipline import verify_min_profit
+
+        spread = (await self._judged_book_spread(price))[2]
+        reading = SPREAD_UNREAD_REFUSAL
+        if spread is not None:
+            reading = EXIT_SPREAD_READ_FORMAT.format(
+                spread_pct=spread * 100.0,
+                asset=self.config.target_asset,
+                tolerance_pct=verify_min_profit(self.config.target_asset) * 100.0,
+            )
+        try:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=EXIT_SPREAD_FORMAT.format(exit=exit_name, reading=reading),
+            )
+        except Exception as _sup:
+            logger.debug(
+                "suppressed in %s: %s: %s",
+                "_exit_spread_note",
+                type(_sup).__name__,
+                _sup,
+            )
 
     def _venue_quote_currency(self) -> str:
         """The currency a sale is credited in, read off the symbol through
@@ -1432,6 +1559,13 @@ class ExecutionEngineMixin:
             if self.held_by_age(_watch, "SELL"):
                 self._refused_rebalance(
                     "SCRUM", _scrum_label, _watch, price, _announce_every_refusal
+                )
+                return REBALANCE_REFUSED
+
+            _spread_check = await self._checked_sale(price)
+            if _spread_check.refusal:
+                self._refuse_manual_sale(
+                    _scrum_label, _spread_check.refusal, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -2634,6 +2768,7 @@ class ExecutionEngineMixin:
         share of ``sell_amount``.
         """
         _repeats = decision in self._unanswered_decisions(SIDE_SELL)
+        await self._exit_spread_note(price, "DETONATION")
         order = await self.guarded_place_order(
             symbol=self.config.symbol,
             side=OrderSide.SELL,
@@ -3023,38 +3158,10 @@ class ExecutionEngineMixin:
             return None
 
         try:
-            from ...core.execution_discipline import verify_book_spread as _vbs
-
-            _book_spread = await self._book_spread_pct(self.config.symbol)
-            vh_fp, vh_status, vh_spread = _vbs(
-                price, _book_spread, symbol=self.config.target_asset
-            )
-            self._last_book_spread_pct = vh_spread
-            self._last_slippage_status = vh_status
-            if vh_spread is not None:
-                self.stats.verify_samples += 1
-            if vh_fp is None:
-                self.stats.verify_canceled += 1
-                if self._refusal_is_new("sell_slippage", price):
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=f"SELL CANCELED (VH): venue book spread "
-                        f"{(vh_spread or 0.0) * 100.0:.4f}% would "
-                        f"exceed {self.config.target_asset} class "
-                        f"tolerance @ ${price:.8f}",
-                    )
-                    logger.info(
-                        "Bot %s VH-canceled sell of %.6f at %.4f",
-                        self.bot_id,
-                        amount,
-                        price,
-                    )
-                return
-            if vh_status == "clean":
-                self.stats.verify_clean += 1
-            elif vh_status == "adjusted":
-                self.stats.verify_adjusted += 1
+            check = await self._checked_sale(price)
+            if check.refusal:
+                self._refuse_checked_sale(check, price, amount)
+                return None
             if self.held_by_age(_watch, "SELL"):
                 return None
 
@@ -3071,7 +3178,7 @@ class ExecutionEngineMixin:
                 "bot.log",
                 bot_id=self.bot_id,
                 message=f"SELL signal: {amount:.6f} @ ${price:.8f} "
-                f"(VH:{vh_status}, confidence="
+                f"(VH:{check.status}, confidence="
                 f"{summary.consensus_confidence:.2f}, "
                 f"{'MARKET' if self._invisible else 'LIMIT'})",
             )
