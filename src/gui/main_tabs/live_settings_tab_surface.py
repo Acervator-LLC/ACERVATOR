@@ -625,17 +625,6 @@ CONTROL_SPECS = (
         "items": VISIBILITY_ITEMS,
     },
     {
-        "name": "aggressive",
-        "kind": CHECK,
-        "group": MODE_GROUP,
-        "row_label": NO_ROW_LABEL,
-        "text": "Aggressive Trading (force IOC-limit takers)",
-        "field": "aggressive_trading",
-        "reading": BARE_READING,
-        "default": None,
-        "no_default": True,
-    },
-    {
         "name": "stack_mode",
         "kind": CHECK,
         "group": MODE_GROUP,

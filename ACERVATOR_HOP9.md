@@ -503,13 +503,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
   (`src/trading/scrumming_bot.py, in ScrummingBot._take_filled_units_off_lots`).
-  Each rung records the size the venue rests, and each piece of its fill is
-  booked once, by the held-order read that the tick, the drift check, the
-  start-up read and the boot handshake all run first
-  (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
+  A Stack Tranche keeps no open order of its own in either visibility: the sale is
+  the scrum the gates and the Target Delta call for, a limit order on the venue's
+  book in Order Book visibility. The held-order read that the tick, the drift
+  check, the start-up read and the boot handshake all run first cancels each
+  Stack Tranche order sent before that, and the Stack Tranche keeps its unfilled
+  units (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`).
   Row 16 is done as well. A fold from the tick pays the unmarked Fold Tranches its
   price reaches, a Manual Fire buy pays those and the marked ones, a scrum spends
-  the Internal-mode Stack Tranches at or under its price, and only Surplus grows
+  the pending Stack Tranches at or under its price, and only Surplus grows
   the Target, under Max Target Growth %
   (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
   adds to the Target Delta the growth its Surplus books.
@@ -517,10 +519,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   part filled persists, and the next sale or buy that would open one on its side
   opens none and grows it by that cycle's profit instead
   (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
-  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). An
-  Order Book Stack Tranche grows by one more open order at its price, joined to
-  it under `joined_orders`, and every reader of its order reads that one too
-  (`src/trading/stack_math.py, in order_records`).
+  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
+  standing Stack Tranche grows in its own size in either visibility.
   Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
   Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,
   and the shown figures check by hand

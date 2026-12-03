@@ -349,6 +349,8 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 
 **The BB Bullseye Check named in the Read Rate row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
+**The Aggressive Trading named in the Order Visibility row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
 A Portfolio Battery walk reads the same rows of a held bot. A bot it generates walks on built-in values, and a non-crypto bot walks 1d, 1w and 1M whatever its TA Timeframe (`src/simulator/portfolio_battery.py, in generated_bot`, `src/simulator/portfolio_battery.py, in bot_timeframes`).
 
 ## How to use the Bot Settings window on this tab

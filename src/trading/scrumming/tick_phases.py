@@ -131,7 +131,6 @@ class TickPhaseMixin:
     # Bare annotations: ScrummingBot supplies these at runtime, and
     # no attribute is created here.
     _absorb_pending_wire_credits_into: Callable[..., None]
-    _aggressive: bool
     _anchor_target_balance: float
     _announce_fill: Callable[..., None]
     _apply_fold_target_growth: Callable[..., Any]
@@ -586,11 +585,7 @@ class TickPhaseMixin:
             ),
         )
         vis = "INVISIBLE" if self._invisible else "ORDER BOOK"
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=f"  Mode: {vis}" f"{' + AGGRESSIVE' if self._aggressive else ''}",
-        )
+        self._bus.emit("bot.log", bot_id=self.bot_id, message=f"  Mode: {vis}")
 
         if not getattr(self, "_phantom_gate_logged", False):
             logger.info(
