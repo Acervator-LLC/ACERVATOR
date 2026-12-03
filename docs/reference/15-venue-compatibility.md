@@ -11140,8 +11140,8 @@ holds as many fills as one call returns, Coinbase and Kraken, which take an end
 time, read the span again in two halves, the newer reaching 60 seconds back past
 the older. Where the halves would cost as many calls as the markets asked, or one
 market's part holds 500, each market takes its own call as before. The fill
-history and the scan after a connect ask for a market's newest fills with no time
-floor, so they keep one call a market.
+history and the scan after a connect read one market at a time, so they keep one
+call a market.
 
 `src/exchange/ccxt_connector.py, in EVERY_MARKET_FILLS`
 

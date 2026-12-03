@@ -20,13 +20,13 @@ from .history_helpers import DEFAULT_START_DATE
 logger = logging.getLogger("acervator.exchange.fill_history")
 
 FILL_PAGE_LIMIT = 500
-"""``limit`` of every ``get_my_trades`` call ``FillHistory.refresh`` makes."""
+"""``limit`` of every ``get_my_trades`` page ``FillHistory._page`` asks for."""
 
 FILL_PAGE_OVERLAP_S = 60.0
-"""Seconds an older page's ``until`` sits above the previous page's oldest fill."""
+"""Seconds an older page's ``until`` sits above the previous page's oldest fill, and a span read starts before ``read_to_s``."""
 
 FILL_PAGE_MAX = 200
-"""Pages one ``FillHistory.refresh`` walks before it stops with ``complete`` False."""
+"""Pages one ``FillHistory.refresh`` page walk reads before it stops with ``complete`` False."""
 
 
 def fill_key(trade: Trade) -> Any:
@@ -39,8 +39,8 @@ def fill_key(trade: Trade) -> Any:
 class FillHistory:
     """Every ``Trade`` for ``symbol`` in ``trades``, oldest first.
 
-    ``complete`` is False until a ``refresh`` walk ends on a short page, and
-    False again when a walk stops on ``FILL_PAGE_MAX`` or adds nothing.
+    ``complete`` is False until a ``refresh`` walk ends on a short page or a span read
+    answers, and False again when a page walk stops on ``FILL_PAGE_MAX`` or adds nothing.
     """
 
     def __init__(self, symbol: str) -> None:
@@ -107,7 +107,7 @@ class FillHistory:
         return self.trades
 
     async def refresh(self, exchange: Any) -> Optional[list[Trade]]:
-        """Merge every fill the exchange holds beyond ``trades``; None when the first page is None."""
+        """Merge the fills the exchange serves beyond ``trades``, by pages or from ``fills_span_start``; None when the first answer is None."""
         now_s = time.time()
         span_start = getattr(exchange, "fills_span_start", None)
         start_s = None if span_start is None else span_start(self._span_since(), now_s)

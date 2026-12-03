@@ -4205,7 +4205,7 @@ class CCXTConnector(ExchangeInterface):
                 )
             except (TypeError, ValueError, KeyError) as _exc:
                 logger.warning(
-                    "get_my_trades: skipping malformed trade %s: %s",
+                    "_trades_of: skipping malformed trade %s: %s",
                     r.get("id", "?"),
                     _exc,
                 )
