@@ -312,6 +312,9 @@ wrong far more often than right.
   in catch_up` runs after each boot, and `note_closed_candles` appends each
   closed pool candle. `python -m src.trading.stone_tablets.fetcher catch-up`
   brings the tracked `stone_tablets` folder to the newest closed candle.
+  `python -m tools.build_product_manual --fetch-candles` brings only the tracked
+  tablets of the bases the manual's charts read, through
+  `tools/build_product_manual.py, in catch_up_charted`.
 
 - **#1622, the wire rows, on his rulings of 2026-11-19** (comments 7028680362 to
   7029270222). #1787, #1788, #1791 and #1798 are built. The body's spine still
