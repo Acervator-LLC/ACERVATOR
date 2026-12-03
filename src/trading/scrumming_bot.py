@@ -436,6 +436,9 @@ class ScrummingBot(
         self._reading_key: tuple = ()
         self._vote_candles: list = []
         self.ta_feed: Optional[Any] = None
+        from .candle_feed import CandleRepairs
+
+        self._candle_repairs = CandleRepairs()
         self._tick_candles: list = []
         self._last_bb: Optional[BBProximityResult] = None
         self._last_gate_state: dict = {
@@ -2121,6 +2124,13 @@ class ScrummingBot(
         self._phantom_locked = bool(timeframe)
         self._phantom_lock_timeframe = timeframe
 
+    def _read_pool_candles(self, raw: Any, timeframe: str) -> list:
+        """``CandleRepairs.read`` of the pool rows ``raw``, writing one ``BadCandle.line`` per candle it finds bad."""
+        candles, found = self._candle_repairs.read(list(raw or []))
+        for bad in found:
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=bad.line(timeframe))
+        return candles
+
     async def _refresh_market_reading(self, symbol: str, price: float = 0.0) -> bool:
         """Write ``ta_feed``, ``_vote_candles``, ``_last_summary`` and ``_last_bb`` from
         the pooled candles for ``symbol`` at ``price``, and answer whether this read votes.
@@ -2141,7 +2151,7 @@ class ScrummingBot(
         self._vote_candles = []
         try:
             raw = await self._get_ohlcv(symbol, timeframe=ta_tf, limit=VOTE_CANDLES)
-            candles = candles_from_raw(raw)
+            candles = self._read_pool_candles(raw, ta_tf)
         except Exception as exc:
             self.ta_feed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
             self._last_summary = None
@@ -4213,7 +4223,8 @@ class ScrummingBot(
         self._emit_gate_light_line(
             _scrum_chain_result, _fold_chain_result, summary, float(ticker.last)
         )
-        if not _scrum_chain_result.should_fire and not _fold_chain_result.should_fire:
+        _scrum_sent = bool(self._last_gate_state.get("scrum_armed"))
+        if not _scrum_sent and not _fold_chain_result.should_fire:
             self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
         if _fold_chain_result.should_fire:
             if await self._first_buy_clears(

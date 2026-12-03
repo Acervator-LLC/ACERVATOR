@@ -115,6 +115,12 @@ Now: a fold from the tick spends the dollars of each queued Fold Tranche its pri
 
 Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
 
+Now: a scrum that the gate chain arms and that sends no order writes one entry in the gate record too. Its scrum blocker names why: scrum-sales-resting, below-minimum(scrum), scrum-cancel-refused or scrum-sale-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
+
+```python
+self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
+```
+
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
 When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode”
@@ -654,6 +660,17 @@ Now: the pill's colour moves along the one gradient every bar takes, from green 
 
 ```python
 colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+```
+
+**The words "from green with no load, through yellow and orange," above are overtaken.** They are not edited and not removed.
+
+Now: the pill's colour reads the one colour scale every bar takes. With no load it is white. With any load it starts at blue, then runs through green, yellow and orange to red at the share where new phantom sets are refused (`src/gui/bar_gradient.py, in bar_reading`).
+
+```python
+if is_zero(bar, number, direction):
+    rgb = rgb_of(ZERO_COLOR)
+else:
+    rgb = gradient_rgb(color_position(bar, share, direction))
 ```
 
 ### The calls behind the API load pill
@@ -1521,6 +1538,19 @@ if self.error:
     )
 ```
 
+Now: a venue candle that a read cannot use no longer stops the read. The read names that candle once, by its open time, and goes on. A candle with no volume keeps its prices for the vote and the band, and a candle whose prices do not read counts as an interval with no trade. No later read tries the same copy again, and a new copy from the venue takes its place. This adds no call to the venue (`src/trading/candle_feed.py, in CandleRepairs.read`).
+
+`src/trading/candle_feed.py, in BAD_CANDLE_KEPT_FORMAT`
+
+```python
+BAD_CANDLE_KEPT_FORMAT: str = (
+    "TA CANDLE WITHOUT VOLUME: the venue's {frame} candle at {at} UTC came back "
+    "with {reason}. The vote reads its prices, and the volume indicators read the "
+    "candles after it. No read tries this copy again, and a new copy from the "
+    "venue takes its place."
+)
+```
+
 ### The Indicator Voting Panel on this tab
 
 ![The Indicator Voting Panel, at the right of the Trading tab.](p27-i1.png)
@@ -1618,6 +1648,15 @@ def timing_share(bar: dict) -> Optional[float]:
     return percent / PERCENT_SCALE
 ```
 
+**The words "red at 0% and green at 100%" above are overtaken.** They are not edited and not removed.
+
+Now: the Timing bar's colour reads the one colour scale at its percent. It is white at 0%, red from 1%, orange at 25%, yellow at 50%, green at 75% and blue at 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
+
+```python
+def timing_bar_reading(bar: dict) -> gradient.BarReading:
+    return gradient.bar_reading(gradient.TIMING_BAR, timing_share(bar))
+```
+
 Now: every bar on the panel fills its value's share of its own range, with no least height. Every bar takes its colour from one gradient: red at 0, orange at a quarter, yellow at a half and green at 1. A voter's bar fills its confidence. Its colour reads the signed vote, so a strong bearish vote is red, no vote is yellow and a strong bullish vote is green. The Net pillar fills Net's share of minus to plus the weight that voted, and it stands half full at zero. The Comp pillar does the same against the largest weight of the rows it blends. Each of the two takes the gradient's colour at its share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour. A reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 ```python
@@ -1633,7 +1672,21 @@ rgb = gradient_rgb(color_position(bar, share, direction))
 return BarReading(share, rgb, color_of(rgb), True)
 ```
 
-**The words "Reads TA-IVP at 12 pixels" and "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit", "The title keeps 12 pixels" and "A selector entry still too wide at 9 pixels wraps onto a second line" above, are overtaken.** They are not edited and not removed.
+**The words "red at 0, orange at a quarter, yellow at a half and green at 1" and "no vote is yellow and a strong bullish vote is green" above are overtaken.** They are not edited and not removed.
+
+Now: every bar takes its colour from the one colour scale. Red sits at 0, orange at a quarter, yellow at a half, green at three quarters and blue at 1, and a bar whose value is exactly 0 is white. A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`).
+
+```python
+GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
+    (EMPTY_SHARE, ds.ERROR),
+    (0.25, ds.WARNING_STRONG),
+    (HALF_SHARE, ds.ACCENT_GOLD),
+    (0.75, ds.SUCCESS),
+    (FULL_SHARE, ds.SCALE_BLUE),
+)
+```
+
+**The words "Reads TA-IVP at 12 pixels", "The header splits its width into three even parts: the title at the left, the Timing row in the middle, and the Bot selector with its arrows and privacy dot at the right", "and the header grows to hold it" and "In the React build, where the panel is narrower than the three parts side by side, the parts stack in one column, each the full width, so the selector and its arrows stay in view" in the Title row, and the words "the header's three parts each fill a third of its width", "All of it draws at one size: 10 pixels, or 9 where the selector's widest entry needs 9 to fit" and "The title keeps 12 pixels" above, are overtaken.** They are not edited and not removed.
 
 Now: the TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX` and `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
 
@@ -1650,14 +1703,24 @@ Now: the window reads the square's left and right edges and the x of the header 
     }
 ```
 
-Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, and steps down a size only where that pair needs it to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). The Timing row keeps 10 pixels.
+Now: the selector is as tall as the Privacy Mode button, 27 pixels, and sits centred in the header's height. Each arrow is 14 pixels wide: its 10-pixel glyph, a 1-pixel border and 1 pixel clear on each side. The selector shows the chosen pair on one line at 10 pixels, or at 9 pixels where the pair needs 9 to fit. Each build measures the words in its own font, and one function decides the size (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`). A pair still too wide at 9 pixels wraps onto a second line inside the selector. The Timing row keeps 10 pixels.
 
 ```python
 def selector_text_px(width_at: Any, room_px: float) -> int:
-    for size in range(HEADER_TEXT_FONT_PX, 1, -1):
-        if width_at(size) <= room_px:
-            return size
-    return 1
+    from .bot_status_table_surface import fitted_font_px
+
+    return fitted_font_px(width_at, room_px, HEADER_TEXT_FONT_PX)
+```
+
+Now: the header keeps one height in both builds: the selector's 27 pixels and 2 pixels above and below. Text wider than its part does not make the header taller (`src/gui/widgets/header_parts.py, in AnchoredParts.sizeHint`).
+
+```python
+return QSize(
+    sum(one.width() for one in hints) + gaps + margins.left() + margins.right(),
+    max((one.height() for one in hints), default=0)
+    + margins.top()
+    + margins.bottom(),
+)
 ```
 
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)

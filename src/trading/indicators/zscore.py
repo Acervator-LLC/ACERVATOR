@@ -55,11 +55,13 @@ def _window_zscore(closes: list, close: float) -> Optional[tuple]:
 def _vwma(values: list, volumes: list, period: int) -> Optional[float]:
     """Mean of the last ``period`` ``values``, each weighted by its volume.
 
-    ``None`` when those bars carry no volume to weight by.
+    ``None`` when those bars carry no volume to weight by, or one carries a volume of None.
     """
     weighted = 0.0
     volume = 0.0
     for value, size in zip(values[-period:], volumes[-period:]):
+        if size is None:
+            return None
         weighted += value * size
         volume += size
     if volume <= 0.0:
@@ -171,7 +173,11 @@ class ZScoreIndicator:
                 continue
             sma, std, z_raw = found
             z_series.append(z_raw)
-            z_volumes.append(candles[i].volume)
+            z_volumes.append(
+                candles[i].volume
+                if getattr(candles[i], "volume_reported", True)
+                else None
+            )
             reversals.push(z_raw)
 
             # A venue sending no volume leaves `_vwma` None, so `z` is

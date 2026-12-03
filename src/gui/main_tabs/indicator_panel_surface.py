@@ -925,7 +925,7 @@ RATE_STRIP_TOOLTIP = INDICATOR_PANEL_DESCRIPTIONS["rate_strip"]
 BARS_TOOLTIP = (
     "Animated bar graph: per-indicator vote confidence for "
     "the parent bot's timeframe, colour-coded by direction "
-    "(green=bullish, red=bearish, grey=neutral)."
+    "(red=bearish, white=neutral, blue=bullish)."
 )
 
 LOCKS_IDLE_TEXT = "No active timeframe locks"
@@ -1393,8 +1393,8 @@ HEADER_TOOLTIPS = {
         "phantom watches. A dash means none."
     ),
     "Conf": (
-        "Conf — how far the voters agree. Red is strong bearish, green "
-        "strong bullish, yellow weak."
+        "Conf — how far the voters agree. Red is strong bearish, blue "
+        "strong bullish, yellow weak, white no direction."
     ),
 }
 
