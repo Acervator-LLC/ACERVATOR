@@ -181,6 +181,7 @@ from ..main_tabs import class_filter_surface
 from ..main_tabs import simulator_tab_surface as surface
 from ..main_tabs.trading_tab_surface import (
     ACTIVITY_LABEL_TEXT,
+    API_LOG_VIEW,
     BOTTOM_SPLITTER_SIZES_PX,
     LOG_SPLITTER_SIZES_PX,
     MAIN_SPLITTER_SIZES_PX,
@@ -1630,7 +1631,11 @@ class SimTradingTab(QWidget):
             "API calls, responses, timing, data usage..."
         )
         set_description(self._api_log_view, TRADING_TAB_DESCRIPTIONS["api_log_view"])
-        self._api_log_view.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self._api_log_view.setLineWrapMode(
+            QPlainTextEdit.WidgetWidth
+            if API_LOG_VIEW["wrap"]
+            else QPlainTextEdit.NoWrap
+        )
         self._api_log_view.setMaximumBlockCount(2000)
         api_layout.addWidget(self._api_log_view)
         log_splitter.addWidget(api_widget)
