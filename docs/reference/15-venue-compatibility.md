@@ -11202,8 +11202,9 @@ or a bot's fill history read short on Bybit, Crypto.com, Gate, HTX, Kraken,
 KuCoin, OKX, OKX US and Poloniex. On the eleven venues below, a paged fills read
 now walks spans that name their start and their end, no wider than the venue
 allows, and asks for the venue's page. A span whose answer fills a whole page is
-read again in two halves. A bot's fill history there makes one such read from the
-end of its last whole read, else from the History tab's start date, and never
+read again as two spans: the span before the oldest fill of that answer and the
+span after its newest fill. A bot's fill history there makes one such read from
+the end of its last whole read, else from the History tab's start date, and never
 from earlier than the venue serves.
 
 `src/exchange/ccxt_connector.py, in CCXTConnector._windowed_rows`
@@ -11236,5 +11237,5 @@ while high > since_ms:
 | --- | --- | --- |
 | binance | its page names no fixed span for a request naming endTime alone, so ccxt's pager reads every fill | https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints |
 | coinbase | ccxt sends each paged request its start, so its pager reads every fill of a span | https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/orders/list-fills |
-| gemini | "Repeat, using the highest timestamp from each response, until an empty list is returned." Its request names a start and no end, so the YTD walk reads on from each answer's newest fill, and a History read or a bot's fill history past 500 fills says it is not whole | https://developer.gemini.com/trading/rest-api/orders/list-past-trades |
+| gemini | "Repeat, using the highest timestamp from each response, until an empty list is returned." Its request names a start and no end, so the YTD walk and the History read go on from each answer's newest fill, and a bot's fill history past 500 fills says it is not whole | https://developer.gemini.com/trading/rest-api/orders/list-past-trades |
 | bitget, bitstamp | their fills sections were not reached by the reader | https://www.bitget.com/api-doc/spot/trade/Get-Fills , https://www.bitstamp.net/api/ |

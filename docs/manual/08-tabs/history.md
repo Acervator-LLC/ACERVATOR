@@ -72,8 +72,10 @@ Now: a market read alone whose answer holds 500 fills reads two more spans: the 
 `src/exchange/history_helpers.py, in _span_read`
 
 ```python
-older_left = oldest > since_ts
-newer_left = until_ts is None or newest < until_ts
+if start < oldest and (end is None or oldest < end):
+    left.append((start, oldest))
+if start < newest and (end is None or newest < end):
+    left.append((newest, end))
 ```
 
 ### The venue call queue a refresh shares

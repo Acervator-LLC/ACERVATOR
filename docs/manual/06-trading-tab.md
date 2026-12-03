@@ -793,7 +793,7 @@ answered = await exchange.get_fills(
 )
 ```
 
-Now: on eleven exchanges, ccxt's fills read misses fills. There, a request that names only its end time gets a fixed span before that time, or one request returns a capped page with nothing behind it. On those exchanges the walk reads each window in spans that name both their start and their end, no wider than the exchange allows, and asks for each exchange's documented page. A span whose answer fills a whole page is read again in two halves. Each bot's fill history there makes one such read from where its last whole read ended (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
+Now: on eleven exchanges, ccxt's fills read misses fills. There, a request that names only its end time gets a fixed span before that time, or one request returns a capped page with nothing behind it. On those exchanges the walk reads each window in spans that name both their start and their end, no wider than the exchange allows, and asks for each exchange's documented page. A span whose answer fills a whole page is read again as two spans: the span before the oldest fill of that answer and the span after its newest fill. Each bot's fill history there makes one such read from where its last whole read ended (`src/exchange/ccxt_connector.py, in WINDOWED_FILLS`).
 
 `src/exchange/ccxt_connector.py, in WINDOWED_FILLS`
 

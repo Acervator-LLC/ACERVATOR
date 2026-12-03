@@ -3935,8 +3935,9 @@ class CCXTConnector(ExchangeInterface):
     ) -> list:
         """Fetch executed trades; ``params`` forwards per-exchange overrides to ccxt.
 
-        A paged read from ``since`` on a ``WINDOWED_FILLS`` venue is ``_windowed_rows``,
-        cut to its oldest ``limit`` fills as ccxt cuts a paged read.
+        A paged read from ``since`` on a ``WINDOWED_FILLS`` venue is ``_windowed_rows``
+        to the ``until`` of ``params``, else now, cut to its oldest ``limit`` fills as
+        ccxt cuts a paged read; it sends no other ``params``.
         """
         window = WINDOWED_FILLS.get(venue_record_key(self._exchange_id))
         _params = params if params is not None else {}
