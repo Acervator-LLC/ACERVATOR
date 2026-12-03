@@ -11,7 +11,7 @@ from ...core.privacy_mask_registry import (
     get_privacy_mask_registry,
     mask_or,
 )
-from ...exchange.history_store import YEAR_START_LOCAL
+from ...exchange.history_store import TRADES_FILLS_WORDS, YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
     CYCLE_LENGTHS_KEY,
@@ -136,7 +136,7 @@ def trades_text(figure: Any) -> str:
 
 
 def trades_listing(card: dict, figure: Any) -> str:
-    """A trade line's mouse-over within ``DESCRIPTION_WORD_LIMIT`` words: ``figure``'s orders, fills, orders no bot made and markets still counting.
+    """A trade line's mouse-over within ``DESCRIPTION_WORD_LIMIT`` words: ``figure``'s trades, fills, trades no bot made and markets still counting.
 
     A masked line, or a ``figure`` ``published_counts`` refuses, keeps ``card["tooltip"]``.
     """
@@ -147,9 +147,9 @@ def trades_listing(card: dict, figure: Any) -> str:
     if held is None or is_masked(card["field_id"]):
         return card["tooltip"]
     window = TRADE_WINDOW_WORDS[card["source_key"]]
-    text = f"{counted(held.orders, 'order')} in {counted(held.fills, 'fill')} {window}."
+    text = f"{counted(held.orders, 'trade')} in {counted(held.fills, 'fill')} {window}."
     if held.orders_no_bot:
-        text += f" {counted(held.orders_no_bot, 'order')} no bot made."
+        text += f" {counted(held.orders_no_bot, 'trade')} no bot made."
     counting = [str(one) for one in figure.get(COUNTING_KEY) or ()]
     if not counting:
         return text
@@ -722,11 +722,11 @@ FOLDED_TOOLTIP = (
     "history. It survives a restart."
 )
 TRADES_TOOLTIP = (
-    f"Orders filled since {YEAR_START_WORDS} on the fleet's markets, then fills "
+    f"Trades filled since {YEAR_START_WORDS} on the fleet's markets, then fills "
     "where they differ; + while still counting."
 )
 TRADES_TODAY_TOOLTIP = (
-    "Orders filled since 00:00 on this computer's clock, then fills where they "
+    "Trades filled since 00:00 on this computer's clock, then fills where they "
     "differ; + while still counting."
 )
 TIMER_TOOLTIP = (
@@ -883,7 +883,7 @@ COUNTER_CARDS = (
     },
     {
         "key": "trades_today",
-        "label": "TRADES PER DAY",
+        "label": f"{TRADES_FILLS_WORDS.upper()} PER DAY",
         "initial_text": "0",
         "tooltip": TRADES_TODAY_TOOLTIP,
         "field_id": "counter.trades",
@@ -894,7 +894,7 @@ COUNTER_CARDS = (
     },
     {
         "key": "trades",
-        "label": "TOTAL TRADES",
+        "label": f"TOTAL {TRADES_FILLS_WORDS.upper()}",
         "initial_text": "0",
         "tooltip": TRADES_TOOLTIP,
         "field_id": "counter.trades",
@@ -1050,18 +1050,46 @@ def segment_floor_w(segment: dict) -> int:
     return KPI_COLUMN_W if segment_holds_money(segment) else MONEY_CELL_MIN_W
 
 
-#: The grey panel's least text room: each segment's widest caption at ``LABEL_FONT_PX``, measured in DejaVu Serif Bold.
-COUNTER_TEXT_FLOOR_W = 434
+#: The grey panel's least text room with no window or no installed font: each segment's widest caption at ``LABEL_FONT_PX``, measured in DejaVu Serif Bold.
+COUNTER_TEXT_FLOOR_W = 478
+
+
+def counter_text_floor_w() -> int:
+    """Each ``COUNTER_SEGMENTS`` widest caption as a ``LABEL_FONT`` label asks for it, summed.
+
+    ``COUNTER_TEXT_FLOOR_W`` while no ``QApplication`` runs or ``QFontDatabase`` holds no family.
+    """
+    from PySide6.QtGui import QFontDatabase
+    from PySide6.QtWidgets import QApplication, QLabel
+
+    if (
+        not isinstance(QApplication.instance(), QApplication)
+        or not QFontDatabase.families()
+    ):
+        return COUNTER_TEXT_FLOOR_W
+    labels = {card["key"]: card["label"] for card in COUNTER_CARDS}
+    probe = QLabel()
+    probe.setStyleSheet(LABEL_FONT)
+    probe.ensurePolished()
+    widest = []
+    for segment in COUNTER_SEGMENTS:
+        widths = []
+        for key in segment["lines"]:
+            probe.setText(labels[key])
+            widths.append(probe.sizeHint().width())
+        widest.append(max(widths))
+    probe.deleteLater()
+    return sum(widest)
 
 
 def counters_floor_w() -> int:
     """The narrowest the grey panel draws: its text floor, the rules between and its inset.
 
-    The text floor is each ``segment_floor_w`` summed, and never under ``COUNTER_TEXT_FLOOR_W``.
+    The text floor is each ``segment_floor_w`` summed, and never under ``counter_text_floor_w``.
     """
     floors = max(
         sum(segment_floor_w(segment) for segment in COUNTER_SEGMENTS),
-        COUNTER_TEXT_FLOOR_W,
+        counter_text_floor_w(),
     )
     rules = max(len(COUNTER_SEGMENTS) - 1, 0) * SEGMENT_RULE_PX
     return floors + rules + 2 * PANEL_TEXT_INSET_PX
@@ -1308,18 +1336,19 @@ def counter_places(panel_w: Any, needs: Optional[list] = None) -> dict:
 def segment_needs(panel_w: Any, floors: list, boxes: list) -> list:
     """Each segment's text room in a grey panel ``panel_w`` wide: its floor, and never under its box.
 
-    Where the panel is short of every floor, each segment's floor above its
-    box gives the shortfall back, in proportion, so every box keeps its width.
+    Where the panel is short of every floor, the rightmost segment's floor above its box gives the shortfall back first, so every box keeps its width.
     """
     wanted = [max(float(floor), float(box)) for floor, box in zip(floors, boxes)]
     rules = max(len(wanted) - 1, 0) * SEGMENT_RULE_PX
     short = sum(wanted) + rules + 2 * PANEL_TEXT_INSET_PX - float(panel_w)
-    spare = [one - float(box) for one, box in zip(wanted, boxes)]
-    held = sum(spare)
-    if short <= 0 or held <= 0:
-        return wanted
-    share = min(short, held) / held
-    return [one - room * share for one, room in zip(wanted, spare)]
+    held = list(wanted)
+    for at in range(len(held) - 1, -1, -1):
+        if short <= 0:
+            break
+        given = min(short, held[at] - float(boxes[at]))
+        held[at] -= given
+        short -= given
+    return held
 
 
 def pixel_rooms(rooms: list) -> list:
