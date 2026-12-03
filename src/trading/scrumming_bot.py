@@ -1717,14 +1717,13 @@ class ScrummingBot(
 
         _rule_one = self._rule_one_refusal(FOLD_SIDE, price)
         if _rule_one:
+            _held = f"{_rule_one}. {RULE_ONE_PRESS_AGAIN}"
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=(
-                    f"MANUAL TRANCHE FIRE HELD: {_rule_one}. {RULE_ONE_PRESS_AGAIN}."
-                ),
+                message=f"MANUAL TRANCHE FIRE HELD: {_held}.",
             )
-            return {"applied": False, "reason": _rule_one}
+            return {"applied": False, "reason": _held}
 
         if not (0 <= tranche_index < len(self._fold_tranches)):
             return {
@@ -2952,8 +2951,9 @@ class ScrummingBot(
 
         Returns:
             'scrum' — above target, Manual Fire sells to rebalance unless
-                      ``manual_sale_refusal`` names why it sells nothing
-            'fold'  — below target, Manual Fire buys to rebalance
+                      ``manual_press_refusal`` names why it sends nothing
+            'fold'  — below target, Manual Fire buys to rebalance unless
+                      ``manual_press_refusal`` names why it sends nothing
             None    — within the dust band (|delta| < 1% of target), or
                       price/holdings unavailable; Manual Fire is a no-op.
 
@@ -2993,12 +2993,22 @@ class ScrummingBot(
         rules = self._market_rules_cache.get(self.config.symbol)
         return self._manual_sale_plan(price, rules)[1]
 
+    def manual_press_refusal(self) -> str:
+        """Why a Fire press at ``stats.current_price`` sends nothing: ``_rule_one_refusal`` on the ``armed_action`` side, else ``manual_sale_refusal``."""
+        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+
+        side = {"scrum": SCRUM_SIDE, "fold": FOLD_SIDE}.get(self.armed_action or "")
+        if not side:
+            return ""
+        price = as_finite_float(self.stats.current_price) or 0.0
+        return self._rule_one_refusal(side, price) or self.manual_sale_refusal()
+
     def get_status(self) -> dict:
-        """``BotContainer.get_status`` with ``manual_sale_refusal`` under ``MANUAL_SALE_REFUSAL_FIELD``."""
-        from .container.config import MANUAL_SALE_REFUSAL_FIELD
+        """``BotContainer.get_status`` with ``manual_press_refusal`` under ``MANUAL_PRESS_REFUSAL_FIELD``."""
+        from .container.config import MANUAL_PRESS_REFUSAL_FIELD
 
         status = super().get_status()
-        status[MANUAL_SALE_REFUSAL_FIELD] = self.manual_sale_refusal()
+        status[MANUAL_PRESS_REFUSAL_FIELD] = self.manual_press_refusal()
         return status
 
     @property
@@ -3060,6 +3070,8 @@ class ScrummingBot(
 
     def force_fire(self, aggressive: bool = False) -> None:
         """Manual Fire from the dashboard."""
+        from .gate_chain import RULE_ONE
+
         if aggressive:
             self._manual_fire_pending = True
             self._tick_counter = max(self._tick_counter, self._tick_skip - 1)
@@ -3071,7 +3083,7 @@ class ScrummingBot(
                     "immediate rebalance-to-target. Next tick sends one "
                     "MARKET order: a sale of the units above the Target "
                     "past the sales this bot already sent, or a buy of the "
-                    "Target Delta. Bypasses TA/BB/fold gates."
+                    f"Target Delta. Bypasses TA/BB/fold gates, not {RULE_ONE}."
                 ),
             )
         else:

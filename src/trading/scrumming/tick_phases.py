@@ -1141,22 +1141,30 @@ class TickPhaseMixin:
         from dataclasses import replace
 
         from ..band_touch import BAND_PACE_MULTIPLE
-        from ..gate_chain import BandPaceGate
+        from ..gate_chain import (
+            CANDLE_UNREAD,
+            BandPaceGate,
+            CandleColourGate,
+            candle_colour,
+            candle_colour_refusal,
+        )
         from ..vote_boost import FOLD_SIDE, zone_state
 
         touched = touch.side == FOLD_SIDE
         racing = touched and touch.racing
         lower = zone.lower or touched
         waits = zone.fold_deeper and not touched
+        candle_open = self._forming_candle_open()
+        held = candle_colour_refusal(FOLD_SIDE, float(ticker.last), candle_open)
+        holds = (BandPaceGate("fold").name,) if racing else ()
+        if held:
+            holds += (CandleColourGate("fold").name,)
         self._zone_state = zone_state(
             replace(zone, upper=False, lower=lower),
             past_interval=True,
             late_side="",
             scrum=(False, ()),
-            fold=(
-                lower and not waits and not racing,
-                (BandPaceGate("fold").name,) if racing else (),
-            ),
+            fold=(lower and not waits and not racing and not held, holds),
         )
         band = zone.band
         if band is None or band.lower <= 0:
@@ -1205,11 +1213,8 @@ class TickPhaseMixin:
                 summary=summary,
             )
 
-        from ..gate_chain import CANDLE_UNREAD, candle_colour, candle_colour_refusal
         from ..gate_vocabulary import FIRST_BUY_CANDLE_GREEN, FIRST_BUY_CANDLE_UNREAD
 
-        candle_open = self._forming_candle_open()
-        held = candle_colour_refusal(FOLD_SIDE, float(price), candle_open)
         if held:
             unread = candle_colour(float(price), candle_open) == CANDLE_UNREAD
             return FirstBuyRead(

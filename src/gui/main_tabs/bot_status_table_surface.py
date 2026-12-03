@@ -1111,16 +1111,16 @@ def manual_fire_dispute(
     }
 
 
-#: The Fire tooltip for a press that sells and would send nothing, naming the bot's own refusal.
-FIRE_TIP_MANUAL_SALE_FORMAT = MANUAL_FIRE_HEADLINE + ": {refusal}."
+#: The Fire tooltip for a press that would send nothing, naming the bot's own refusal.
+FIRE_TIP_MANUAL_PRESS_FORMAT = MANUAL_FIRE_HEADLINE + ": {refusal}."
 
 
-def manual_sale_refusal_of(status: Any) -> str:
-    """The ``MANUAL_SALE_REFUSAL_FIELD`` text a bot's ``status`` carries, empty where it carries none."""
-    from ...trading.container.config import MANUAL_SALE_REFUSAL_FIELD
+def manual_press_refusal_of(status: Any) -> str:
+    """The ``MANUAL_PRESS_REFUSAL_FIELD`` text a bot's ``status`` carries, empty where it carries none."""
+    from ...trading.container.config import MANUAL_PRESS_REFUSAL_FIELD
 
     reading = status if isinstance(status, dict) else {}
-    return str(reading.get(MANUAL_SALE_REFUSAL_FIELD, "") or "")
+    return str(reading.get(MANUAL_PRESS_REFUSAL_FIELD, "") or "")
 
 
 def manual_fire_verdict(
@@ -1128,16 +1128,16 @@ def manual_fire_verdict(
     target_balance: float,
     hold: str,
     dispute: Optional[Dict[str, float]] = None,
-    sale_refusal: str = "",
+    press_refusal: str = "",
 ) -> str:
-    """What a Fire press would do, read from ``hold``, ``dispute``, ``sale_refusal`` and the Ammo cell.
+    """What a Fire press would do, read from ``hold``, ``dispute``, ``press_refusal`` and the Ammo cell.
 
     ``MANUAL_FIRE_REFUSES`` while ``hold`` names a hold, on a ``dispute`` or a
-    ``sale_refusal``, or on ``manual_fire_noop`` outside ``at_target_dust_band``,
+    ``press_refusal``, or on ``manual_fire_noop`` outside ``at_target_dust_band``,
     ``MANUAL_FIRE_PARKED`` inside both bands, ``MANUAL_FIRE_ACTS`` otherwise,
     and the Qt table and this model read this one answer.
     """
-    if hold or dispute is not None or sale_refusal:
+    if hold or dispute is not None or press_refusal:
         return MANUAL_FIRE_REFUSES
     reading = ammo if isinstance(ammo, dict) else {}
     if not reading.get("manual_fire_noop", False):
@@ -1152,19 +1152,19 @@ def manual_fire_noop_tooltip(
     ammo: Any,
     target_balance: float,
     dispute: Optional[Dict[str, float]] = None,
-    sale_refusal: str = "",
+    press_refusal: str = "",
 ) -> str:
     """The Fire tooltip for a press ``manual_fire_verdict`` calls refused.
 
     A ``dispute`` names both counts, both dollar figures and the gap, a
-    ``sale_refusal`` takes ``FIRE_TIP_MANUAL_SALE_FORMAT``, and
+    ``press_refusal`` takes ``FIRE_TIP_MANUAL_PRESS_FORMAT``, and
     ``FIRE_TIP_MANUAL_NOOP_FORMAT`` names the distance,
     ``manual_fire_dust_band`` and ``at_target_dust_band``.
     """
     if dispute is not None:
         return FIRE_TIP_MANUAL_DISPUTED_FORMAT.format(**dispute)
-    if sale_refusal:
-        return FIRE_TIP_MANUAL_SALE_FORMAT.format(refusal=sale_refusal)
+    if press_refusal:
+        return FIRE_TIP_MANUAL_PRESS_FORMAT.format(refusal=press_refusal)
     reading = ammo if isinstance(ammo, dict) else {}
     return FIRE_TIP_MANUAL_NOOP_FORMAT.format(
         magnitude=abs(float(reading.get("delta", NO_DELTA) or NO_DELTA)),
@@ -1179,13 +1179,13 @@ def refused_fire(
     hold: str,
     dispute: Optional[Dict[str, float]],
     risk: list,
-    sale_refusal: str = "",
+    press_refusal: str = "",
 ) -> tuple:
     """``FIRE_PATH_HELD`` and no line while ``hold`` names a hold, else
     ``FIRE_PATH_MANUAL_NOOP`` and its tooltip."""
     if hold:
         return FIRE_PATH_HELD, EMPTY_TEXT
-    tip = manual_fire_noop_tooltip(ammo, target_balance, dispute, sale_refusal)
+    tip = manual_fire_noop_tooltip(ammo, target_balance, dispute, press_refusal)
     return FIRE_PATH_MANUAL_NOOP, fitted(tip, *risk)
 
 
@@ -1251,20 +1251,20 @@ def armed_fire(
         status.get("detonation_confidence_min", DEFAULT_DETONATION_CONFIDENCE),
     )
     hold = hold_of(status)
-    sale_refusal = manual_sale_refusal_of(status)
-    verdict = manual_fire_verdict(ammo, target_val, hold, dispute, sale_refusal)
+    press_refusal = manual_press_refusal_of(status)
+    verdict = manual_fire_verdict(ammo, target_val, hold, dispute, press_refusal)
     scrum_phase = status.get("scrum_target_mode")
     solid = trade_now_path(status)
     if solid:
         said, press = TRADE_NOW_TIPS[solid]
         if verdict == MANUAL_FIRE_REFUSES:
-            press = refused_fire(ammo, target_val, hold, dispute, [], sale_refusal)[1]
+            press = refused_fire(ammo, target_val, hold, dispute, [], press_refusal)[1]
         elif verdict != MANUAL_FIRE_ACTS:
             press = phase_fire(scrum_phase, [])[1]
         details = [" " + press] if press else []
         return solid, fitted(said, *details, *risk)
     if verdict == MANUAL_FIRE_REFUSES:
-        return refused_fire(ammo, target_val, hold, dispute, risk, sale_refusal)
+        return refused_fire(ammo, target_val, hold, dispute, risk, press_refusal)
     acts = verdict == MANUAL_FIRE_ACTS
     auto_fire = status.get("auto_fire", {}) or {}
     armed_action = status.get("armed_action")
