@@ -112,7 +112,7 @@ flowchart LR
 
 ## src/trading/scrumming/execution.py
 
-Imported by 5. Imports 21.
+Imported by 5. Imports 23.
 
 ```mermaid
 flowchart LR
@@ -136,12 +136,14 @@ flowchart LR
     n_src_trading_scrumming_execution_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
+    n_src_trading_scrumming_execution_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_trading_scrumming_execution_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_execution_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
@@ -187,7 +189,7 @@ flowchart LR
 
 ## src/trading/scrumming/shadow.py
 
-Imported by 4. Imports 10.
+Imported by 4. Imports 11.
 
 ```mermaid
 flowchart LR
@@ -206,6 +208,7 @@ flowchart LR
     n_src_trading_scrumming_shadow_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_shadow_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_trading_scrumming_shadow_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_scrumming_shadow_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
 ## src/trading/scrumming/sizing.py

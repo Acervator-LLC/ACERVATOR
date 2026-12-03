@@ -245,6 +245,7 @@ class TickPhaseMixin:
     _take_opened_stack_events: Callable[..., tuple]
     _target_balance: Any
     _target_grow_last_side: Optional[str]
+    _tick_candles: list
     _mark_shadow_rows: Callable[..., int]
     _note_fold_left: Callable[..., None]
     _note_sale_left: Callable[..., None]
@@ -824,20 +825,26 @@ class TickPhaseMixin:
         so an executor that refused — most often because the venue balance it
         sizes the sale from could not be read — re-arms
         ``_detonation_last_signal_bullish``, leaving the next check free to
-        fire the same bull run. One an old price held gives back its check as
-        well, so the next tick reads it again. An executor that raised does not
-        re-arm, because an order may already be at the venue.
+        fire the same bull run. One an old price or ``_rule_one_holds`` held
+        gives back its check as well, so the next tick reads it again. An
+        executor that raised does not re-arm, because an order may already be
+        at the venue.
         """
+        from ..vote_boost import SCRUM_SIDE
+
         if getattr(self.config, "detonation_enabled", False):
             watch = self.order_watch(ticker)
             checked_ts = self._detonation_last_check_ts
             try:
                 fired = await self._check_detonation_trigger(ticker)
                 if fired:
-                    if await self._execute_detonation(ticker, watch=watch):
+                    held = self._rule_one_holds(
+                        "DETONATION", SCRUM_SIDE, float(ticker.last or 0.0)
+                    )
+                    if not held and await self._execute_detonation(ticker, watch=watch):
                         return True
                     self._detonation_last_signal_bullish = False
-                    if watch.held_by_age:
+                    if held or watch.held_by_age:
                         self._detonation_last_check_ts = checked_ts
             except Exception as exc:
                 self._bus.emit(
@@ -1175,22 +1182,30 @@ class TickPhaseMixin:
         from dataclasses import replace
 
         from ..band_touch import BAND_PACE_MULTIPLE
-        from ..gate_chain import BandPaceGate
+        from ..gate_chain import (
+            CANDLE_UNREAD,
+            BandPaceGate,
+            CandleColourGate,
+            candle_colour,
+            candle_colour_refusal,
+        )
         from ..vote_boost import FOLD_SIDE, zone_state
 
         touched = touch.side == FOLD_SIDE
         racing = touched and touch.racing
         lower = zone.lower or touched
         waits = zone.fold_deeper and not touched
+        candle_open = self._forming_candle_open()
+        held = candle_colour_refusal(FOLD_SIDE, float(ticker.last), candle_open)
+        holds = (BandPaceGate("fold").name,) if racing else ()
+        if held:
+            holds += (CandleColourGate("fold").name,)
         self._zone_state = zone_state(
             replace(zone, upper=False, lower=lower),
             past_interval=True,
             late_side="",
             scrum=(False, ()),
-            fold=(
-                lower and not waits and not racing,
-                (BandPaceGate("fold").name,) if racing else (),
-            ),
+            fold=(lower and not waits and not racing and not held, holds),
         )
         band = zone.band
         if band is None or band.lower <= 0:
@@ -1236,6 +1251,17 @@ class TickPhaseMixin:
                 f"{self._entry_buy_word()} waits for the turn. "
                 f"BB OK (pos={bb_pos:.2f}, dist={dist_down:.0%}).",
                 FIRST_BUY_ZONE_TIMING,
+                summary=summary,
+            )
+
+        from ..gate_vocabulary import FIRST_BUY_CANDLE_GREEN, FIRST_BUY_CANDLE_UNREAD
+
+        if held:
+            unread = candle_colour(float(price), candle_open) == CANDLE_UNREAD
+            return FirstBuyRead(
+                f"INITIAL ENTRY BLOCKED: {held}. The {self._entry_buy_word()} "
+                f"waits for a read that clears it.",
+                FIRST_BUY_CANDLE_UNREAD if unread else FIRST_BUY_CANDLE_GREEN,
                 summary=summary,
             )
 
@@ -1787,6 +1813,59 @@ class TickPhaseMixin:
             )
         if self._refusal_is_new(f"state_bullseye_{side}_{state}", touch.price):
             self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
+
+    def _forming_candle_open(self) -> float:
+        """``forming_candle_open`` of ``_tick_candles`` now, on this bot's ``ta_timeframe``."""
+        from ..band_touch import MS_PER_S
+        from ..gate_chain import forming_candle_open
+        from ..phantom_balance import TIMEFRAME_SECONDS
+
+        timeframe = self.config.ta_timeframe or "1h"
+        timeframe_ms = (
+            TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
+        )
+        return forming_candle_open(
+            self._tick_candles, time.time() * MS_PER_S, timeframe_ms
+        )
+
+    def _rule_one_refusal(self, side: str, price: float) -> str:
+        """``candle_colour_refusal`` of ``side`` at ``price`` against ``_forming_candle_open``."""
+        from ..gate_chain import candle_colour_refusal
+
+        return candle_colour_refusal(side, float(price), self._forming_candle_open())
+
+    def _rule_one_holds(self, trade: str, side: str, price: float) -> bool:
+        """True where ``_rule_one_refusal`` holds ``side``, writing ``RULE_ONE_HELD_FORMAT`` once per new hold of ``trade``."""
+        from ..gate_vocabulary import RULE_ONE_HELD_FORMAT
+
+        refusal = self._rule_one_refusal(side, price)
+        if not refusal:
+            return False
+        if self._refusal_is_new(f"rule_one_{trade}", price):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=RULE_ONE_HELD_FORMAT.format(trade=trade, refusal=refusal),
+            )
+        return True
+
+    def _tick_candle_colour_notice(
+        self, touch: Any, side: str, result: Any, price: float
+    ) -> str:
+        """``rule_one_hold`` of ``side``'s chain ``result``, writing one ``RULE_ONE_HELD_FORMAT`` line per new hold away from a band touch."""
+        from ..gate_chain import rule_one_hold
+        from ..gate_vocabulary import RULE_ONE_HELD_FORMAT
+
+        held = rule_one_hold(result)
+        if not held or touch.side == side:
+            return held
+        if self._refusal_is_new(f"rule_one_{side}", price):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=RULE_ONE_HELD_FORMAT.format(trade=side.upper(), refusal=held),
+            )
+        return held
 
     async def _tick_execute_scrum(
         self,
@@ -2837,6 +2916,10 @@ class TickPhaseMixin:
         clearing = dist_sets_clearing(self._dist_sets, price, otd_pct)
         if not clearing:
             self._hold_dist_sets(price, otd_pct)
+            return
+        from ..vote_boost import SCRUM_SIDE
+
+        if self._rule_one_holds("DIST", SCRUM_SIDE, price):
             return
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
         dist_asset = min(dist_asset, self._trade_room_units(price))
