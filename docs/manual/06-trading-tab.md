@@ -721,7 +721,7 @@ Now: the pane's title reads Trading Gate Activity on the Live, Sim and Paper tab
 
 This spool displays API handshake information and data transfer speeds for these messages.
 
-Now: this spool lists each API entry with its reason, endpoint, result, the venue's answer time in milliseconds, any wait for a worker and a data usage note (`src/gui/main_tabs/main_window_surface.py, in api_event_block`).
+Now: this spool lists each API entry with its reason, endpoint, result, the venue's answer time in milliseconds, any wait for a worker and a data usage note (`src/gui/main_tabs/main_window_surface.py, in api_event_block`). Every line wraps inside the pane on the Live, Paper and Sim tabs in both builds, so no line runs past its right edge (`src/gui/main_tabs/trading_tab_surface.py, in API_LOG_VIEW`).
 
 ![The API Interaction Log pane.](p26-i2.png)
 
@@ -1877,7 +1877,7 @@ The window opens maximized (`main.py, in main`). Three bars divide the Live tab,
 | --- | --- |
 | Trading Gate Activity | Timestamped bot lines, gate lights and system messages. It keeps 5,000 lines. `src/gui/widgets/status_log.py, in StatusLog` |
 | Pause Console | Holds new lines until Resume Console. The buffer holds 2,000, and a full buffer drops the newest. `src/gui/widgets/status_log.py, in StatusLog.log` |
-| API Interaction Log | One block per API entry. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| API Interaction Log | One block per API entry, each line wrapped inside the pane. It keeps 2,000 lines. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
 | Pause API Log | Holds new entries until Resume API Log. The buffer holds 2,000, and a full buffer drops the oldest. `src/gui/main_window.py, in MainWindow._on_api_event` |
 
 Now: each exchange call writes one API Interaction Log entry whose reason names what the call feeds and why it is asked now, as `fetch_open_orders <market> for <what it feeds>; asked now because <the cause>`. A call no caller named reads "no caller named what this read feeds or why it is asked now" (`src/exchange/api_logger.py, in why_now`).

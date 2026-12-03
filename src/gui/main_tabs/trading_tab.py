@@ -30,6 +30,7 @@ from .trading_tab_surface import (
     ACTIVITY_LABEL_TEXT,
     ACTIVITY_PAUSED_PARAM,
     ADD_EXCHANGE_PARAM,
+    API_LOG_VIEW,
     API_PAUSED_PARAM,
     BOTTOM_SPLITTER_SIZES_PX,
     EXCHANGE_PARAM,
@@ -595,7 +596,11 @@ class TradingTabMixin:
             "API calls, responses, timing, data usage..."
         )
         set_description(self._api_log_view, TRADING_TAB_DESCRIPTIONS["api_log_view"])
-        self._api_log_view.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self._api_log_view.setLineWrapMode(
+            QPlainTextEdit.WidgetWidth
+            if API_LOG_VIEW["wrap"]
+            else QPlainTextEdit.NoWrap
+        )
         self._api_log_view.setMaximumBlockCount(2000)
         api_layout.addWidget(self._api_log_view)
         log_splitter.addWidget(api_widget)
