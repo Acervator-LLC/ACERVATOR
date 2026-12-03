@@ -574,8 +574,6 @@ class ScrummingBot(
         self._quote_to_usd: float = 1.0
         self._quote_to_usd_warned: bool = False
 
-        # The fleet-clock block this pass checks, 0.0 where no clock set one.
-        self._fleet_block_s: float = 0.0
         # The block of the last full check.
         self._full_block_s: float = 0.0
         self._cartridge_reached: bool = False
@@ -2064,13 +2062,6 @@ class ScrummingBot(
                 applied["lock_candle_count"] = new_lc
 
         return {"applied": applied, "caveats": caveats}
-
-    @property
-    def tick_interval(self) -> float:
-        """Seconds between two passes: one fleet-clock block."""
-        from ..exchange.fleet_clock import BLOCK_S
-
-        return BLOCK_S
 
     @property
     def coordinator(self) -> TimeframeCoordinator:

@@ -1084,7 +1084,7 @@ if _HAS_QT:
                 self._api_load_label.setStyleSheet(pill["style"])
                 set_description(self._api_load_label, api_pill_tooltip(mon.safety_pct))
             except Exception as _pill_exc:
-                # Logged at debug: the 2 s dashboard tick would flood a warning stream.
+                # Logged at debug: each dashboard refresh would flood a warning stream.
                 logger.debug(
                     "API-load pill refresh skipped: %s: %s",
                     type(_pill_exc).__name__,

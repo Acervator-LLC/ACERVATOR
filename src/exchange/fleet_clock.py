@@ -41,6 +41,11 @@ def next_boundary(wall_s: float, period_s: float) -> float:
     return boundary_before(wall_s, period_s) + period_s
 
 
+def boundary_at_or_after(wall_s: float, period_s: float) -> float:
+    """The first start of a ``period_s`` interval on the UTC grid at or after ``wall_s``."""
+    return math.ceil(wall_s / period_s) * period_s
+
+
 def opens_interval(block_s: float, period_s: float) -> bool:
     """True where the block starting at ``block_s`` also starts a ``period_s`` interval on the UTC grid."""
     return period_s > 0.0 and boundary_before(block_s, period_s) == block_s
@@ -118,3 +123,11 @@ class FleetClock:
             return await asyncio.wait_for(waiter, BLOCK_WAIT_S)
         except asyncio.TimeoutError:
             return block_start(time.time())
+
+
+_CLOCKS: dict[str, FleetClock] = {}
+
+
+def venue_clock(exchange_id: str) -> FleetClock:
+    """The one ``FleetClock`` of ``exchange_id``, made at its first ask: its refresher lands each block on it."""
+    return _CLOCKS.setdefault(str(exchange_id), FleetClock())

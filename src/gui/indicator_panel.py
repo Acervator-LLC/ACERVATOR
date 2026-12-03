@@ -1451,7 +1451,7 @@ if _HAS_QT:
 
             Reads the disk at most once per bot per directory; after
             that the answer — including "there is not one" — comes from
-            memory, so the 2 s dashboard tick never touches the disk on
+            memory, so the dashboard refresh never touches the disk on
             the empty-state path.
             """
             key = str(bot_id or "")

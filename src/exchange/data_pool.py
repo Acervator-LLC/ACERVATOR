@@ -34,9 +34,6 @@ REACH_BACK_PERIODS = MIN_CANDLES_FOR_TA * MIN_CANDLES_FOR_TA
 
 #: Lifetime of a ticker slot, seconds: one fleet-clock block. `TickerEntry.is_stale` is the contract.
 TICKER_TTL_SECONDS = BLOCK_S
-#: Seconds the shared reads' interval in src/trading/bot_container.py and the stall span in
-#: src/exchange/fetch_stall.py read; a balance slot stands until an event of ours ends it.
-BALANCE_TTL_SECONDS = 10.0
 
 #: How long a fetch waits on a slot's lock before it asks whether the pool has
 #: taken any reading at all. ``APILoadMonitor``'s rate window, which is the span
@@ -53,8 +50,9 @@ LOCK_WAIT_BUDGETS_BEFORE_CLEAR = 4
 # for two thirds of the time at most.
 TURN_PER_HELD_SECOND = 1.5
 
-# Reads in one turn of an exchange: its prices, then its account.
-READS_PER_TURN = 2
+# Reads in one turn of an exchange: one fleet-clock block's shared price read, the
+# account read the block asks for riding inside it.
+READS_PER_TURN = 1
 
 # Longest a caller waits for a shared read, for its turn to ask alone or for a place.
 SHARED_WAIT_SECONDS = LOCK_WAIT_BUDGET_SECONDS

@@ -107,7 +107,7 @@ STOPPED = "stopped"
 IDLE = "idle"
 RUN_STATES = (IDLE, STARTED, STOPPED)
 
-#: The seconds between two passes of the runner: one fleet-clock block, ``ScrummingBot.tick_interval``.
+#: The seconds between two passes of the runner: one fleet-clock block, as each Live bot checks.
 TICK_INTERVAL_S = BLOCK_S
 
 #: The venue's taker fee at the default tier, the rate a record with no
@@ -317,7 +317,7 @@ def paper_tape_context(
 
     The Simulator's ``tape_context`` prices the position at the newest bar's
     close, the only price a tape carries. Live's tick prices it at the
-    ticker's last each ``tick_interval`` and reads the candle window for the
+    ticker's last each fleet-clock block and reads the candle window for the
     indicators alone, so this fork takes ``ticker_last`` for ``ticker_last``,
     for the ``delta`` against the position's grown ``target_usd`` and for
     ``mem253_current_pos``, and leaves ``reading``, ``summary`` and ``window``

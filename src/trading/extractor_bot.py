@@ -554,7 +554,7 @@ class ExtractorBot(BotContainer):
         """Seconds in ``extractor_scan_refresh_candles`` candles of ``_timeframe``.
 
         A candle is a candle of this bot's timeframe, not a tick: the loop
-        ticks every ``tick_interval`` seconds whatever the timeframe is.
+        ticks once per fleet-clock block whatever the timeframe is.
         """
         candles = int(self.config.extractor_scan_refresh_candles)
         return float(candles) * self._candle_seconds()
