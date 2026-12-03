@@ -11172,6 +11172,9 @@ EVERY_MARKET_FILLS: dict[str, FillsPage] = {
 | binance, kucoin, huobi, mexc, gemini, bitget | the market is required, or ccxt refuses a call naming none | https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints |
 | etrade, webull | each fill's fee is read one order at a time, bounded for each call | https://apisb.etrade.com/docs/api/account/api-transaction-v1.html |
 | tastytrade | the market is a filter on the request, so its pages differ by market | https://developer.tastytrade.com/reference/transactions/getAccountsAccountNumberTransactions/ |
+| ibkr | every page of its documentation answered 403, so it was not read | https://www.interactivebrokers.com/campus/ibkr-api-page/cpapi-v1/ |
+| schwab, fidelity, robinhood | the connector publishes no fill history, so no fills are read | https://developer.schwab.com/products/trader-api--individual |
+| robinhood, crypto | the connector reads no fills, and the published page builds in the browser | https://docs.robinhood.com/crypto/trading/ |
 
 `src/stocks/broker_exchange.py, in BrokerExchange.get_fills`
 
