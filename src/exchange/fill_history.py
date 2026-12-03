@@ -40,14 +40,13 @@ class FillHistory:
     """Every ``Trade`` for ``symbol`` in ``trades``, oldest first.
 
     ``complete`` is False until a ``refresh`` walk ends on a short page or a span read
-    answers, and False again when a page walk stops on ``FILL_PAGE_MAX`` or adds nothing.
+    answers, and False again when a page walk ends before a short page or a held fill.
     """
 
     def __init__(self, symbol: str) -> None:
         self.symbol = symbol
         self.trades: list[Trade] = []
         self.complete = False
-        self.pages_last_refresh = 0
         self.read_to_s: Optional[float] = None
         self._keys: set = set()
 
@@ -99,7 +98,6 @@ class FillHistory:
         )
         if fills is None:
             return None
-        self.pages_last_refresh = 1
         self._merge(list(fills))
         self.complete = True
         self.read_to_s = now_s
@@ -142,7 +140,6 @@ class FillHistory:
                 )
                 break
             until_s = min(t.timestamp for t in fills) + FILL_PAGE_OVERLAP_S
-        self.pages_last_refresh = pages
         if ended_short:
             self.complete = True
         elif not joined:
