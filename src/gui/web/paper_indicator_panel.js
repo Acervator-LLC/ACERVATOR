@@ -423,8 +423,8 @@
       style: {
         fontWeight: NORMAL,
         fontSize: length(head.title_font_px),
-        lineHeight: length(head.title_line_px),
         whiteSpace: NO_WRAP,
+        textAlign: CENTER,
         color: text(head.text_color),
         flex: GROW
       }
@@ -469,9 +469,7 @@
     return element(DIV_TAG, trackProps, element(DIV_TAG, fillProps, null));
   }
 
-  // The Timing row: timing_payload's phase words, then its bar across the
-  // width the part leaves beside them, then the phase figure, under one
-  // tooltip, at the header's one text size.
+  // The Timing row: timing_payload's phase words, its bar and the phase figure, under one tooltip, at props.textPx.
   function TimingRow(props) {
     var row = objectField(props.model, TIMING);
     var size = length(props.textPx || row.font_px);
@@ -572,9 +570,6 @@
   var INLINE_SIZE = "inline-size";
   var NO_POINTER = "none";
   var FACE_BACKGROUND = "var(--SURFACE_INPUT, var(--bg))";
-  var FACE_INSET_PX = 1;
-  var FACE_ARROW_ROOM_PX = 18;
-  var FACE_TEXT_SIDE_PX = 2;
   var LIST_ENTRY_SIDE_PX = 2;
   var NO_APPEARANCE = "none";
   var ONE_LETTER = "2em";
@@ -592,9 +587,7 @@
     return shown;
   }
 
-  // The select and the chosen bot's words share one grid cell: the select
-  // keeps its own height and arrow, and the words, at the header's text size,
-  // cover its own text and wrap where the cell is narrower than them.
+  // The select and the chosen bot's words share one grid cell; the words draw at props.textPx and wrap.
   function BotSelector(props) {
     var model = props.model;
     var head = objectField(model, HEADER);
@@ -617,7 +610,7 @@
         contain: INLINE_SIZE,
         appearance: NO_APPEARANCE,
         paddingLeft: length(LIST_ENTRY_SIDE_PX),
-        minHeight: length(head.selector_min_height_px)
+        height: length(head.selector_height_px)
       }
     };
     selectProps[PART_ATTR] = SELECTOR_PART;
@@ -627,6 +620,7 @@
       style: { display: GRID, flex: GROW, minWidth: ZERO }
     };
     boxProps[PART_ATTR] = SELECT_BOX_PART;
+    var line = number(head.selector_border_px, 0);
     var textProps = {
       key: SELECT_TEXT_PART,
       style: {
@@ -635,9 +629,8 @@
         zIndex: FULL,
         pointerEvents: NO_POINTER,
         minWidth: ONE_LETTER,
-        margin: [FACE_INSET_PX, FACE_ARROW_ROOM_PX, FACE_INSET_PX, FACE_INSET_PX].map(length).join(SPACE),
-        paddingLeft: length(FACE_TEXT_SIDE_PX),
-        paddingRight: length(FACE_TEXT_SIDE_PX),
+        margin: [line, line + number(head.selector_drop_width_px, 0), line, line].map(length).join(SPACE),
+        padding: ZERO,
         textAlign: placed,
         background: FACE_BACKGROUND,
         fontSize: length(props.textPx || head.text_font_px),
@@ -653,46 +646,60 @@
     ]);
   }
 
-  var FIT_SIDES_PX = FACE_INSET_PX + FACE_ARROW_ROOM_PX + 2 * FACE_TEXT_SIDE_PX;
   var CANVAS_TAG = "canvas";
   var PIXEL_FONT = "px ";
+  // The console line the host reads, from indicator_panel_surface.FIT_PREFIX.
+  var FIT_PREFIX = "acervator-fit:";
   var fitContext = null;
+  var fitReported = EMPTY;
+  // The header's anchors in page pixels and the selector's size, both from the host.
+  var anchors = null;
+  var selectorPx = null;
 
-  // The width every selector entry needs at the context's font, rounded up
-  // with one pixel more, as header_parts.text_width measures it in Qt.
-  function widestEntry(context, entries) {
-    return entries.reduce(function (most, one) {
-      return Math.max(most, Math.ceil(context.measureText(one).width) + FULL);
-    }, ALPHA_FLOOR);
-  }
-
-  // The size every header text but the title draws at: from text_font_px down
-  // to text_floor_px, the largest at which the widest entry fits the room the
-  // selector's words have, as header_text_px decides it in Python.
-  function fittedTextPx(model, node) {
-    var head = objectField(model, HEADER);
-    var start = number(head.text_font_px, FULL);
-    var floor = number(head.text_floor_px, start);
+  // Reports the shown words' width at each size from text_font_px to text_floor_px,
+  // as header_parts.text_width measures it, and the room the selector's frame leaves.
+  function reportFit(model, node) {
     var box = node
       ? node.querySelector("[" + PART_ATTR + "=\"" + SELECT_BOX_PART + "\"]")
       : null;
-    var room = box ? box.clientWidth - FIT_SIDES_PX : ALPHA_FLOOR;
-    if (!(room > ALPHA_FLOOR)) {
-      return start;
+    var face = box ? box.querySelector("[" + PART_ATTR + "=\"" + SELECT_TEXT_PART + "\"]") : null;
+    if (!face) {
+      return;
     }
-    var face = box.querySelector("[" + PART_ATTR + "=\"" + SELECT_TEXT_PART + "\"]");
-    var family = face ? global.getComputedStyle(face).fontFamily : EMPTY;
+    var head = objectField(model, HEADER);
+    var line = number(head.selector_border_px, 0);
+    var words = shownText(model);
+    var family = global.getComputedStyle(face).fontFamily;
     fitContext = fitContext || global.document.createElement(CANVAS_TAG).getContext("2d");
-    var entries = listField(model, SELECTOR).map(function (one) {
-      return text(one[TEXT]);
-    });
-    for (var size = start; size > floor; size -= FULL) {
+    var widths = {};
+    for (var size = number(head.text_font_px, FULL); size >= number(head.text_floor_px, FULL); size -= FULL) {
       fitContext.font = String(size) + PIXEL_FONT + family;
-      if (widestEntry(fitContext, entries) <= room) {
-        return size;
-      }
+      widths[String(size)] = Math.ceil(fitContext.measureText(words).width) + FULL;
     }
-    return floor;
+    var report = JSON.stringify({
+      room: box.clientWidth - 2 * line - number(head.selector_drop_width_px, 0),
+      widths: widths
+    });
+    if (report !== fitReported) {
+      fitReported = report;
+      global.console.log(FIT_PREFIX + report);
+    }
+  }
+
+  // Holds the header's anchors, header_anchors in page pixels, and draws again.
+  function setAnchors(given) {
+    anchors = isPlainObject(given) ? given : null;
+    redraw();
+    return anchors;
+  }
+
+  // Holds the size selector_text_px answered for the shown words, and draws again.
+  function setSelectorPx(size) {
+    var held = Number(size);
+    selectorPx = held > 0 ? held : null;
+    fitReported = EMPTY;
+    redraw();
+    return selectorPx;
   }
 
   var UNMEASURED = { floor: 0, single: 0, spread: 0, gaps: 0 };
@@ -737,27 +744,93 @@
     return "repeat(auto-fit, minmax(max(" + share + ", " + whole + "), 1fr))";
   }
 
+  var UNPLACED = { left: 0, width: 0, lead: 0, title: 0 };
+  var ANCHOR_KEYS = ["left_x", "right_x"];
+  var TITLE_SLOT = "title";
+
+  // The header row's left edge and width on the page, the lead dot's width
+  // and the title part's least width, read off the drawn row.
+  function headerSpot(node) {
+    if (!node) {
+      return UNPLACED;
+    }
+    var box = node.getBoundingClientRect();
+    var dot = node.querySelector("[" + PART_ATTR + "=\"" + DOT_PART + "\"]");
+    var title = node.querySelector("[" + SLOT_ATTR + "=\"" + TITLE_SLOT + "\"]");
+    var least = 0;
+    if (title) {
+      var held = title.style.width;
+      title.style.width = MIN_CONTENT;
+      least = title.getBoundingClientRect().width;
+      title.style.width = held;
+    }
+    return {
+      left: box.left,
+      width: box.width,
+      lead: dot ? dot.getBoundingClientRect().width : 0,
+      title: least
+    };
+  }
+
+  // The held anchors in the header's own pixels, or null with none held.
+  function localAnchors(spot) {
+    if (!anchors || !(spot.width > 0)) {
+      return null;
+    }
+    var local = {};
+    ANCHOR_KEYS.forEach(function (key) {
+      local[key] = number(anchors[key], 0) - spot.left;
+    });
+    return local;
+  }
+
+  // Each part's left and right edge in the header's own pixels, as
+  // indicator_panel_surface.header_spans decides them in Python.
+  function headerSpans(head, spot, local) {
+    var margins = listField(head, MARGINS_PX);
+    var left = number(margins[0], 0);
+    var right = number(margins[2], 0);
+    var gap = number(head[SPACING_PX], 0);
+    var count = listField(head, "parts").length;
+    var share = (spot.width - left - right - gap * (count - 1)) / count;
+    var selectorLeft = Math.max(left, local.left_x - gap - spot.lead);
+    var timingRight = Math.max(left, selectorLeft - gap);
+    var timingLeft = Math.min(timingRight, Math.max(left + spot.title + gap, timingRight - share));
+    return {
+      title: [left, Math.max(left, timingLeft - gap)],
+      timing: [timingLeft, timingRight],
+      selector: [selectorLeft, Math.min(spot.width, local.right_x)]
+    };
+  }
+
   // One part of the header: its widgets in a row, placed as HEADER's
-  // part_alignments names, never wider than the part's even share.
+  // part_alignments names, at its span where the header holds anchors.
   function HeaderPart(props) {
     var head = objectField(props.model, HEADER);
     var placed = objectField(head, "part_alignments")[props.name];
-    var partProps = {
-      style: {
-        display: FLEX,
-        alignItems: CENTER,
-        justifyContent: JUSTIFY[placed] || CENTER,
-        gap: length(head.part_spacing_px),
-        minWidth: ZERO
-      }
+    var style = {
+      display: FLEX,
+      alignItems: CENTER,
+      justifyContent: JUSTIFY[placed] || CENTER,
+      gap: length(head.part_spacing_px),
+      minWidth: ZERO
     };
+    if (props.span) {
+      var margins = listField(head, MARGINS_PX);
+      style.position = ABSOLUTE;
+      style.left = length(props.span[0]);
+      style.width = length(Math.max(0, props.span[1] - props.span[0]));
+      style.top = length(margins[1]);
+      style.bottom = length(margins[3]);
+    }
+    var partProps = { style: style };
     partProps[PART_ATTR] = HEADER_SECTION_PART;
     partProps[SLOT_ATTR] = props.name;
     return element(DIV_TAG, partProps, props.children);
   }
 
-  // The title, the Timing row and the Bot: label with its selector and dot,
-  // each in an even share of the width HEADER's parts list names.
+  // The title, the Timing row and the dot, Bot: label and selector: an even
+  // share each, or headerSpans of the anchors the host hands the page.
   function HeaderRow(props) {
     var model = props.model;
     var head = objectField(model, HEADER);
@@ -765,28 +838,40 @@
     var measuredState = global.React.useState(UNMEASURED);
     var measured = measuredState[0];
     var setMeasured = measuredState[1];
-    var fitState = global.React.useState(number(head.text_font_px, FULL));
-    var textPx = fitState[0];
-    var setTextPx = fitState[1];
+    var spotState = global.React.useState(UNPLACED);
+    var spot = spotState[0];
+    var setSpot = spotState[1];
     global.React.useLayoutEffect(function () {
       var now = headerFloors(holder.current);
       if (now.floor !== measured.floor || now.single !== measured.single || now.spread !== measured.spread) {
         setMeasured(now);
       }
-      var fitted = fittedTextPx(model, holder.current);
-      if (fitted !== textPx) {
-        setTextPx(fitted);
+      var seen = headerSpot(holder.current);
+      if (seen.left !== spot.left || seen.width !== spot.width || seen.lead !== spot.lead || seen.title !== spot.title) {
+        setSpot(seen);
       }
+      reportFit(model, holder.current);
     });
     var names = listField(head, "parts");
     var style = boxStyle(head[MARGINS_PX], head[SPACING_PX], ROW);
-    style.display = GRID;
-    style.gridTemplateColumns = headerColumns(measured, names);
-    style.alignItems = CENTER;
+    var local = localAnchors(spot);
+    var spans = local ? headerSpans(head, spot, local) : null;
+    if (spans) {
+      var margins = listField(head, MARGINS_PX);
+      style.display = BLOCK;
+      style.position = RELATIVE;
+      style.boxSizing = BORDER_BOX;
+      style.height = length(number(head.selector_height_px, 0) + number(margins[1], 0) + number(margins[3], 0));
+    } else {
+      style.display = GRID;
+      style.gridTemplateColumns = headerColumns(measured, names);
+      style.alignItems = CENTER;
+    }
     style.minWidth = length(measured.single);
     var headProps = { style: style, ref: holder };
     headProps[PART_ATTR] = HEADER_PART;
     headProps[FLOOR_ATTR] = String(measured.floor);
+    var textPx = number(head.text_font_px, FULL);
     var botLabel = {
       key: HEADER_PART,
       style: {
@@ -801,22 +886,26 @@
         element(TimingRow, { key: TIMING_PART, model: model, textPx: textPx })
       ],
       selector: [
+        element(PrivacyDot, {
+          key: DOT_PART,
+          model: model,
+          onToggle: props.onToggle
+        }),
         element(SPAN_TAG, botLabel, text(head.bot_label_text)),
         element(BotSelector, {
           key: SELECTOR_PART,
           model: model,
           onSelect: props.onSelect,
-          textPx: textPx
-        }),
-        element(PrivacyDot, {
-          key: DOT_PART,
-          model: model,
-          onToggle: props.onToggle
+          textPx: selectorPx || textPx
         })
       ]
     };
     return element(DIV_TAG, headProps, names.map(function (name) {
-      return element(HeaderPart, { key: name, name: name, model: model }, seated[name] || []);
+      return element(
+        HeaderPart,
+        { key: name, name: name, model: model, span: spans ? spans[name] : null },
+        seated[name] || []
+      );
     }));
   }
 
@@ -1816,6 +1905,13 @@
     return target;
   }
 
+  // Every target already drawn into, drawn again from the payload held.
+  function redraw() {
+    roots.forEach(function (pair) {
+      renderPanel(pair.node, null);
+    });
+  }
+
   function forget() {
     held = null;
     panelFaults = [];
@@ -1877,6 +1973,8 @@
     loadError: loadError,
     isLoaded: isLoaded,
     renderPanel: renderPanel,
+    setAnchors: setAnchors,
+    setSelectorPx: setSelectorPx,
     forget: forget
   };
 })(window);

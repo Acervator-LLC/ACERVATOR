@@ -1960,6 +1960,8 @@ Now: a Fold or Stack Tranche that a cycle leaves unfilled or part filled persist
     )
 ```
 
+Now: no open Stack Tranche order shrinks or holds a scrum, a distribution sale or a Manual Fire sale. The sale takes the units above the Target past only the sales the bot already sent, and each open Stack Tranche order whose fill after the sale would take the held units below the Target is cancelled before the sale goes out (`src/trading/scrumming/sizing.py, in past_target_after_sale`).
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
@@ -2810,6 +2812,11 @@ Now: the vote that read is the TA-IVP as an early reversal radar. A Vortex
 downward line at its ceiling, a MACD histogram rising below zero, a Stochastic
 RSI %K under 15 and a falling ADX with -DI on top each count as a vote for the
 turn, not as a bearish vote (`src/trading/vote_boost.py, in radar_signals`).
+
+Now: the first bar of a new MACD histogram colour counts as well. A rising bar is
+a vote for the turn and a falling bar a vote for price going deeper, at the
+larger of the MACD's own reading that way and how near price stands to the band
+on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
 
 ## 13 - Initial-Purchase-Price Floor on Folds
 

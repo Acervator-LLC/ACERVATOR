@@ -225,7 +225,7 @@ PAGE_STYLE = (
     "*{margin:0;padding:0;box-sizing:border-box}"
     "html,body{height:100%;overflow:hidden}"
     "body{background:var(--SURFACE_0, var(--bg));color:var(--text)}"
-    "#tabs{gap:0;padding-left:0;padding-right:0;flex-wrap:nowrap}"
+    "#tabs{gap:0;padding-left:0;padding-right:0;flex-wrap:nowrap;position:relative}"
     "#tabs button{flex:none;white-space:nowrap;"
     f"padding-left:{MAIN_TAB_PADDING_X_PX}px;padding-right:{MAIN_TAB_PADDING_X_PX}px}}"
 )
@@ -303,11 +303,12 @@ def css_style(sheet: str) -> dict:
 def privacy_slot_view(
     masked: bool, shown: bool, span: Optional[tuple], bar_right_x: Optional[int]
 ) -> dict:
-    """The Privacy Mode button the bar page draws: its words, colours, width and right margin.
+    """The Privacy Mode button the bar page draws: its words, colours, width, height and right margin.
 
     ``span`` is the window x range the button covers, and ``bar_right_x`` the bar's own right edge.
     """
     from .main_tabs.exchange_tab_surface import (
+        PRIVACY_SLOT_HEIGHT_PX,
         PRIVACY_SLOT_TOOLTIP,
         privacy_slot_label,
         privacy_style,
@@ -322,6 +323,7 @@ def privacy_slot_view(
         "masked": bool(masked),
         "style": css_style(privacy_style(masked)),
         "width_px": max(0, int(right) - int(left)),
+        "height_px": PRIVACY_SLOT_HEIGHT_PX,
         "margin_right_px": max(0, int(bar_right_x or 0) - int(right)) if placed else 0,
     }
 
@@ -367,9 +369,13 @@ if _HAS_WEBENGINE:
 
         def __init__(self, parent=None) -> None:
             """Build the hidden-bar page stack; the React bar waits for a show."""
+            from .main_tab_book import MAIN_BOOK_OBJECT_NAME, MAIN_PANE_STYLE
+
             super().__init__(parent)
             self.setAccessibleName(ACCESSIBLE_NAME)
             self._book = QTabWidget(self)
+            self._book.setObjectName(MAIN_BOOK_OBJECT_NAME)
+            self._book.setStyleSheet(MAIN_PANE_STYLE)
             self._book.tabBar().hide()
             self._web: Any = None
             self._page_ready = False

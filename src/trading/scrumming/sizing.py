@@ -2530,7 +2530,7 @@ BELOW_TARGET_SALE = "the sale would take the held units below the Target"
 
 #: Why a Manual Fire sale sends nothing; its log line, REFUSED line and Fire tooltip name it.
 NO_UNITS_ABOVE_TARGET = (
-    "no units stand above the Target past this bot's open sale orders"
+    "no units stand above the Target past the sales this bot already sent"
 )
 UNDER_VENUE_MINIMUM = "the units above the Target sit under the venue's minimum order"
 CROSSING_SALE_UNCANCELLED = (
@@ -2594,6 +2594,24 @@ def sales_past_target(
     """Each of ``sales`` whose whole ``units`` ``sales_within_target`` does not admit."""
     admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
     return [sale for sale, units in zip(sales, admitted) if units < sale.units]
+
+
+def past_target_after_sale(
+    sale: RestingSale,
+    sent: Sequence[RestingSale],
+    tranches: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> list[RestingSale]:
+    """Each of ``sent`` ``sales_past_target`` names beside ``sale``, then each of ``tranches`` past the Target once ``sale`` and the admitted ``sent`` are sold."""
+    ahead = [*sent, sale]
+    admitted = sales_within_target(ahead, held_units, target_usd, quote_to_usd)
+    past = [one for one, units in zip(sent, admitted) if units < one.units]
+    sold = math.fsum(admitted[: len(sent)]) + sale.units
+    return past + sales_past_target(
+        tranches, held_units - sold, target_usd, quote_to_usd
+    )
 
 
 def growth_within_target(

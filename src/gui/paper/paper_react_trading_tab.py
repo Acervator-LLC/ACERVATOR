@@ -783,6 +783,10 @@ if _HAS_WEBENGINE:
             del level, line, source
             if message.startswith(ACTION_PREFIX):
                 self._owner.run_action(message[len(ACTION_PREFIX) :])
+            elif message.startswith(indicator_panel_surface.FIT_PREFIX):
+                self._owner.fit_selector(
+                    message[len(indicator_panel_surface.FIT_PREFIX) :]
+                )
 
     class PaperTradingTabReact(QWidget):
         """The Paper tab, drawn by ``paper_trading_tab.js`` and its child
@@ -847,6 +851,7 @@ if _HAS_WEBENGINE:
             self._state.asset_class = self._asset_class
             self._venue_models: dict = {}
             self._waiting: dict = {}
+            self._header_anchors: dict = {}
             self._page_ready = False
             self._web: Any = None
             self._layout = QVBoxLayout(self)
@@ -1757,12 +1762,44 @@ if _HAS_WEBENGINE:
             if self._page_ready and self._web is not None:
                 self._web.page().runJavaScript(push_script(self._venue_models))
 
+        def show_header_anchors(self, anchors: dict) -> bool:
+            """Hold ``anchors``, the TA-IVP header's anchors in window pixels, and run ``_run_header_anchors``."""
+            self._header_anchors = dict(anchors or {})
+            return self._run_header_anchors()
+
+        def _run_panel(self, setter: str, value: Any) -> bool:
+            """Hand ``value`` to the page's voting panel ``setter``, or answer False before the page loads."""
+            if not (self._page_ready and self._web is not None):
+                return False
+            self._web.page().runJavaScript(
+                indicator_panel_surface.panel_script(
+                    MODULE_GLOBALS["paper_indicator_panel.js"], setter, value
+                )
+            )
+            return True
+
+        def _run_header_anchors(self) -> bool:
+            """Hand the page's voting panel ``page_anchors`` of the held anchors."""
+            if self._web is None or not self._header_anchors:
+                return False
+            left = self._web.mapTo(self._web.window(), self._web.rect().topLeft()).x()
+            held = indicator_panel_surface.page_anchors(
+                self._header_anchors, left, self._web.zoomFactor()
+            )
+            return self._run_panel("setAnchors", held)
+
+        def fit_selector(self, report: str) -> bool:
+            """Draw the page's Bot selector at ``fitted_text_px`` of one ``FIT_PREFIX`` report."""
+            size = indicator_panel_surface.fitted_text_px(report)
+            return size is not None and self._run_panel("setSelectorPx", size)
+
         def _on_load_finished(self, ok: bool) -> None:
             self._page_ready = bool(ok)
             if not ok:
                 logger.warning("The React Paper tab page failed to load")
                 return
             self._venue_published()
+            self._run_header_anchors()
             waited = dict(self._waiting)
             self._waiting = {}
             if waited:

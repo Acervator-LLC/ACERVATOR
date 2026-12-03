@@ -30,6 +30,38 @@ _INTERIOR_GAP = (
     "leading run of None and nothing else"
 )
 
+RISING_ABOVE: str = "rising above zero"
+FALLING_ABOVE: str = "falling above zero"
+RISING_BELOW: str = "rising below zero"
+FALLING_BELOW: str = "falling below zero"
+
+COLOURS: tuple[str, ...] = (RISING_ABOVE, FALLING_ABOVE, RISING_BELOW, FALLING_BELOW)
+"""The four histogram colours ``histogram_colour`` names, by sign and by slope."""
+
+RISING_COLOURS: tuple[str, ...] = (RISING_ABOVE, RISING_BELOW)
+
+
+def histogram_colour(hist: float | None, prev: float | None) -> str:
+    """``hist``'s colour after ``prev``: zero reads above, a bar not over ``prev`` reads falling, a missing one empty."""
+    if hist is None or prev is None:
+        return ""
+    if not (math.isfinite(hist) and math.isfinite(prev)):
+        return ""
+    if hist >= 0.0:
+        return RISING_ABOVE if hist > prev else FALLING_ABOVE
+    return RISING_BELOW if hist > prev else FALLING_BELOW
+
+
+def colour_turn(details: Mapping[str, Any]) -> SignalDirection | None:
+    """BULLISH or BEARISH by slope where ``details`` holds a ``colour`` other than its ``prev_colour``, else None."""
+    colour = details.get("colour")
+    prev = details.get("prev_colour")
+    if colour not in COLOURS or prev not in COLOURS or colour == prev:
+        return None
+    if colour in RISING_COLOURS:
+        return SignalDirection.BULLISH
+    return SignalDirection.BEARISH
+
 
 def reversal_reading(details: Mapping[str, Any], at_low: bool) -> bool:
     """True where ``details`` holds a histogram turning toward zero: rising below it for ``at_low``, else falling above it."""
@@ -218,6 +250,7 @@ class MACD:
                     direction = SignalDirection.BEARISH
                     confidence = min(1.0, max(confidence, 0.7))
 
+        earlier_hist = histogram[-3] if len(histogram) >= 3 else None
         return Signal(
             indicator="macd",
             timeframe=timeframe,
@@ -231,6 +264,8 @@ class MACD:
                 "prev_histogram": prev_hist,
                 "crossover": crossover,
                 "divergence": divergence,
+                "colour": histogram_colour(curr_hist, prev_hist),
+                "prev_colour": histogram_colour(prev_hist, earlier_hist),
             },
         )
 

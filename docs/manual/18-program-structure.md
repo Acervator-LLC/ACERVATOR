@@ -304,6 +304,7 @@ flowchart LR
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
+    n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]

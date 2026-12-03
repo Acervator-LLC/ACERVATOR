@@ -43,7 +43,8 @@ STOCK_LABEL = "Stock"
 #: ``EQUITY_VENUES`` sorted, the order ``view_model`` publishes.
 EQUITY_EXCHANGE_IDS = tuple(sorted(EQUITY_VENUES))
 
-CONTAINER_MARGINS_PX = [2, 2, 2, 2]
+#: Each Live, Paper and Sim page's margins; none on the right, so its TA-IVP panel meets the square's right edge.
+CONTAINER_MARGINS_PX = [2, 2, 0, 2]
 CONTAINER_SPACING_PX = 2
 
 CONTAINER = {
