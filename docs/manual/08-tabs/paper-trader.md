@@ -825,6 +825,14 @@ Now: the Bot: label draws at 10 pixels, the Timing row's size. The privacy dot s
             self.set_text_px(self._fit(width_at, self.text_area().width()))
 ```
 
+**The words "The privacy dot sits left of the Market Sector square, and the Bot: label and the selector fill the square's width" above are overtaken.** They are not edited and not removed.
+
+Now: the dot, the Bot: label and the selector sit under the square only while it lies wholly over the header, as on [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). Elsewhere Paper lays the header out as it does with no anchors (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+```python
+    if not anchors or not square_over_header(width_px, anchors, lead_px):
+```
+
 Three positions differ from Live by ruling, the ruling unit 7 of issue #117
 made for the Simulator. The corner Live gives `＋ Add Crypto Exchange` holds
 Import Live Fleet and Start Paper Run, each at Live's corner-button width. The

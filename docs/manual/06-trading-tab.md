@@ -2095,6 +2095,17 @@ var local = localAnchors(spot);
 var spans = local ? headerSpans(head, spot, local) : null;
 ```
 
+**The words "The Bot selector and its two arrows fill the square's width" and "once the window hands a React page the anchors, each part sits at its span and the parts never stack. A page stacks them in one column only before the anchors arrive" above, and the code line `selector_left = max(left, anchors["left_x"] - gap - lead_px)`, are overtaken.** They are not edited and not removed.
+
+Now: the selector part sits under the Market Sector square only while the square, the privacy dot and a 2-pixel gap lie wholly over the header. Where they do not, as when a 1024-pixel screen holds the window and the square sits past the window's right edge, each build lays the header out as it does with no anchors. The React page stacks the parts in one column where the panel is narrower than the three side by side, so the selector and its arrows stay in view. Qt gives each part an even share (`src/gui/main_tabs/indicator_panel_surface.py, in square_over_header`).
+
+```python
+return (
+    anchors["left_x"] - CONTAINER_SPACING_PX - lead_px >= HEADER_MARGINS_PX[0]
+    and anchors["right_x"] <= width_px + HEADER_ANCHOR_SLACK_PX
+)
+```
+
 ![The Trading tab in the Electron shell](../audits/2026-09-07_units/trading_tab_electron.png)
 
 ## How to use the Bot Wizard
