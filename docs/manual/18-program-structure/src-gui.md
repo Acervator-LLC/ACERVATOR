@@ -759,7 +759,7 @@ flowchart LR
 
 ## src/gui/main_window.py
 
-Imported by 3. Imports 99.
+Imported by 3. Imports 100.
 
 ```mermaid
 flowchart LR
@@ -857,6 +857,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_main_window_py --> n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"]
     n_src_gui_main_window_py --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
+    n_src_gui_main_window_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_gui_main_window_py --> n_src_trading_market_inspector_py["src/trading/market_inspector.py"]
     n_src_gui_main_window_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_gui_main_window_py --> n_src_trading_reconciliation_py["src/trading/reconciliation.py"]
