@@ -2785,6 +2785,11 @@ downward line at its ceiling, a MACD histogram rising below zero, a Stochastic
 RSI %K under 15 and a falling ADX with -DI on top each count as a vote for the
 turn, not as a bearish vote (`src/trading/vote_boost.py, in radar_signals`).
 
+Now: the first bar of a new MACD histogram colour counts as well. A rising bar is
+a vote for the turn and a falling bar a vote for price going deeper, at the
+larger of the MACD's own reading that way and how near price stands to the band
+on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
+
 ## 13 - Initial-Purchase-Price Floor on Folds
 
 This rule asserts that a subsequent Fold occurring after a Scrum MUST be less than sell. This, of course, is asserted by Bollinger Band Travel, Minimum Opposing Trade Distance, Target Balance Not Zero, etc.
