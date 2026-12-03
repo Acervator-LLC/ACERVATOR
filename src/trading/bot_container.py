@@ -271,6 +271,8 @@ class BotContainer:
         self._held_orders_named: set[tuple[str, str]] = set()
         # The newest Manual Fire press's PressOutcome, which get_status carries.
         self._press_outcome: Any = None
+        # Each sale's dollars and moment, which unsettled_usd reads.
+        self._sale_settlements: list[dict] = []
 
     def force_fire(
         self, aggressive: bool = False, cancel_resting: bool = False
@@ -511,6 +513,8 @@ class BotContainer:
             target_growth=growth,
             **fee,
         )
+        if side != FILL_BUY:
+            self._note_sale_settlement(fill.usd)
         try:
             self._write_fill_figures(fill)
         except Exception:
@@ -525,6 +529,17 @@ class BotContainer:
             self._held_fills.append(fill)
             return
         self._bus.emit(FILL_TOPIC, **fill.payload())
+
+    def _note_sale_settlement(self, usd: float) -> None:
+        """Add a sale of ``usd`` at this moment to ``_sale_settlements``, keeping only what ``kept_sale_settlements`` keeps."""
+        from .scrumming.sizing import kept_sale_settlements, sale_settlement
+
+        now = time.time()
+        settled = sale_settlement(usd, now)
+        if settled is not None:
+            self._sale_settlements = kept_sale_settlements(
+                [*self._sale_settlements, settled], now
+            )
 
     def _hold_fill_sends(self) -> Optional[list[SettledFill]]:
         """Start holding ``_announce_fill`` sends on ``_held_fills``, and return the holder ``_send_held_fills`` restores."""
@@ -2068,31 +2083,6 @@ class BotContainer:
         fold_taper = getattr(self, "fold_size_taper", 1.0)
         lot_book_total = getattr(self, "_lot_book_total", None)
 
-        # Queued tranches larger than one cycle's cycle_growth_cap_usd;
-        # each is PART-CONSUMED, not skipped, so the count is advisory.
-        _over_cap_summary = {
-            "tranches_over_cycle_cap": 0,
-            "tranches_over_cycle_cap_usd": 0.0,
-        }
-        try:
-            _budget = float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0)
-            if _budget > 0:
-                _over = [
-                    float(_t.get("usd", 0) or 0)
-                    for _t in (getattr(self, "_fold_tranches", []) or [])
-                    if isinstance(_t, dict) and float(_t.get("usd", 0) or 0) > _budget
-                ]
-                _over_cap_summary = {
-                    "tranches_over_cycle_cap": len(_over),
-                    "tranches_over_cycle_cap_usd": round(sum(_over), 8),
-                }
-        except Exception as _oc_exc:  # noqa: BLE001
-            logger.debug(
-                "over-cap tranche summary unavailable for %s: %s",
-                getattr(self, "bot_id", "?"),
-                _oc_exc,
-            )
-
         return {
             ZONE_COUNT_KEY: count_fields(getattr(self, "zone_count", None)),
             "bot_id": self.bot_id,
@@ -2136,7 +2126,6 @@ class BotContainer:
             "cycle_growth_budget_usd": round(
                 float(getattr(self, "cycle_growth_cap_usd", 0.0) or 0.0), 8
             ),
-            **_over_cap_summary,
             "ta_timeframe": getattr(self.config, "ta_timeframe", "1h") or "1h",
             "current_holdings": float(getattr(self, "_current_holdings", 0.0)),
             # The last venue reading an audit recorded, net of the personal
@@ -2593,10 +2582,55 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         finally:
             reads.leave(token)
 
+    def _round_bots(self, connector: Any) -> list:
+        """The bots on ``connector`` whose tick loop runs and that carry ``ytd_walk_due``."""
+        return [
+            bot
+            for bot in self._bots.values()
+            if getattr(bot, "exchange", None) is connector
+            and callable(getattr(bot, "ytd_walk_due", None))
+            and bot.tick_loop_alive()
+        ]
+
+    async def _walk_round(self, connector: Any) -> None:
+        """Name each of ``_round_bots`` to ``connector``'s round, and run
+        ``walk_ytd_together`` once one bot's YTD walk is due."""
+        from .scrumming.reconciliation import walk_ytd_together
+
+        shares = getattr(connector, "shares_fill_calls", None)
+        if shares is None or not shares():
+            return
+        now = time.time()
+        bots = self._round_bots(connector)
+        for bot in bots:
+            bot.note_ytd_round(now)
+        if any(bot.ytd_walk_due(now) for bot in bots):
+            await walk_ytd_together(connector, bots, now)
+
+    async def _walk_exchange_fills(self, exch_id: str) -> None:
+        """Run ``_walk_round`` for ``exch_id``'s connector once each
+        ``EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC``."""
+        from .scrumming.reconciliation import ReconciliationEngineMixin
+
+        look_s = ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC
+        while not self._ticker_refresh_stop:
+            connector = self._connectors_by_exchange().get(exch_id)
+            if connector is None:
+                return
+            try:
+                await self._walk_round(connector)
+            except Exception as exc:
+                logger.warning(
+                    "Fill round of %s failed: %s: %s", exch_id, type(exc).__name__, exc
+                )
+            await asyncio.sleep(look_s)
+
     async def _ticker_refresh_loop(self, interval: float) -> None:
-        """Keep one ``_refresh_exchange`` task for each exchange of the fleet."""
+        """Keep one ``_refresh_exchange`` task and one ``_walk_exchange_fills`` task for
+        each exchange of the fleet."""
         logger.info("Bulk market refresher started (every %.1fs)", interval)
         lanes: dict[str, asyncio.Task] = {}
+        rounds: dict[str, asyncio.Task] = {}
         async with asyncio.TaskGroup() as group:
             while not self._ticker_refresh_stop:
                 try:
@@ -2606,6 +2640,11 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                         if lane is None or lane.done():
                             lanes[exch_id] = group.create_task(
                                 self._refresh_exchange(exch_id, interval)
+                            )
+                        walk = rounds.get(exch_id)
+                        if walk is None or walk.done():
+                            rounds[exch_id] = group.create_task(
+                                self._walk_exchange_fills(exch_id)
                             )
                 except Exception as exc:
                     logger.warning("Market refresher scan failed: %s", exc)

@@ -82,7 +82,7 @@ flowchart LR
 
 ## src/trading/container/aggregation.py
 
-Imported by 2. Imports 10.
+Imported by 2. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,6 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
-    n_src_trading_container_aggregation_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
 ## src/trading/container/config.py

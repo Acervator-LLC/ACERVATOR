@@ -1982,6 +1982,10 @@ draw their lights from that one function, so both surfaces name the same gates
 in the same order. The labels themselves, and the indicator readings behind
 them, are in [the indicator reference](07-indicators.md).
 
+**The count "nineteen lights" in the paragraph above is overtaken.** It is not edited and not removed.
+
+Now: the function returns eighteen lights, ten scrum then eight fold (`src/trading/gate_vocabulary.py, in gate_light_row`).
+
 `lookup_gate_entry` in `src/exchange/history_helpers.py` pairs each fill with
 the nearest gate entry for the same bot. The tolerance is 60 seconds either
 side of the fill, and a fill that finds an entry inside that window carries its

@@ -5,11 +5,12 @@ rights reserved.
 
 The core cycle:
   1. delta = (holdings × price) - target
-  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess,
-     deposit USD into the fold queue)
-  3. fold_queue > 0 and price < fold_ref → FOLD (buy back lower,
-     accumulate extra asset)
-  4. after a fold: target += profit (compound growth)
+  2. delta > 0 and delta_pct >= interval → SCRUM (sell the excess;
+     Fold Tranches spawn at the sale's price)
+  3. delta < 0 past the trade trigger, released by the fold chain →
+     FOLD (buy the Target Delta, accumulating extra asset)
+  4. after a fold: target += the Surplus of the Fold Tranches it paid
+     (compound growth)
 
 """
 
@@ -3374,7 +3375,7 @@ class ScrummingBot(
 
         below_interval = delta_below_interval(delta, self._trade_trigger_usd(_distance))
 
-        if below_interval and self._fold_queue_usd == 0 and self._dist_accumulator == 0:
+        if below_interval and self._dist_accumulator == 0:
             if self._refusal_is_new("state_read", ticker.last):
                 ta_dir = summary.consensus_direction.name if summary else "N/A"
                 ta_conf = f"{summary.consensus_confidence:.0%}" if summary else "—"
@@ -3907,8 +3908,6 @@ class ScrummingBot(
             mem253_at_ceiling=False,
             mem253_smart_ceiling_usd=0.0,
             mem253_current_pos=0.0,
-            has_fold_tranches=bool(self._fold_tranches),
-            n_fold_tranches=len(self._fold_tranches or []),
             htf_bias_name=(
                 str(_htf_bias_dir.name) if _htf_bias_dir is not None else None
             ),
@@ -4160,8 +4159,6 @@ class ScrummingBot(
             mem253_current_pos=float(
                 _mem253_current_pos if _mem253_current_pos else 0.0
             ),
-            has_fold_tranches=bool(self._fold_tranches),
-            n_fold_tranches=len(self._fold_tranches or []),
             htf_bias_name=(
                 str(_htf_bias_dir.name) if _htf_bias_dir is not None else None
             ),
@@ -4203,8 +4200,6 @@ class ScrummingBot(
             self._last_gate_state["fold_blockers"] = list(_fold_blockers)
             self._last_gate_state["fold_fixture"] = {
                 OVERRIDES_APPLIED_KEY: list(_fold_replaced),
-                "has_fold_tranches": bool(self._fold_tranches),
-                "n_fold_tranches": len(self._fold_tranches or []),
                 "landing_strip": bool(bb_result.landing_strip if bb_result else False),
                 "landing_strip_side": str(
                     bb_result.landing_strip_side if bb_result else ""
@@ -4262,6 +4257,7 @@ class ScrummingBot(
         _scrum_sent = bool(self._last_gate_state.get("scrum_armed"))
         if not _scrum_sent and not _fold_chain_result.should_fire:
             self._emit_gate_decision_at_quiet_tick(GATE_CHAIN_EXIT)
+        _fold_wanted = delta < 0.0 and not below_interval
         if _fold_chain_result.should_fire:
             if await self._first_buy_clears(
                 ticker, symbol, current_value, _cartridge_pct
@@ -4270,7 +4266,7 @@ class ScrummingBot(
             ):
                 return
 
-        elif self._fold_tranches and not is_bearish:
+        elif _fold_wanted and not is_bearish:
             if self._refusal_is_new("fold_ta_hold", ticker.last):
                 _dir_ok = eff_direction in (
                     SignalDirection.BEARISH,
@@ -4293,28 +4289,22 @@ class ScrummingBot(
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
-                    message=f"HOLD FOLD: {len(self._fold_tranches)} tranche(s) "
-                    f"(${self._fold_queue_usd:.4f}) queued — {_why}",
+                    message=f"HOLD FOLD: Target Delta ${delta:+.4f} — {_why}",
                 )
 
-        elif (
-            self._fold_tranches
-            and is_bearish
-            and not fold_ok_midline
-            and not _bb_lower_zone
-        ):
+        elif _fold_wanted and is_bearish and not fold_ok_midline and not _bb_lower_zone:
             if self._refusal_is_new("fold_bb_midline", ticker.last):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
-                    message=f"HOLD FOLD: BEARISH and {len(self._fold_tranches)} "
-                    f"tranche(s) queued, but the "
+                    message=f"HOLD FOLD: BEARISH with Target Delta ${delta:+.4f}, "
+                    f"but the "
                     f"{self._phantom_lock_timeframe or 'higher-timeframe'} "
                     f"phantom lock holds the fold outside the BB Tolerance zone.",
                 )
 
         elif (
-            self._fold_tranches
+            _fold_wanted
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling
@@ -4339,7 +4329,7 @@ class ScrummingBot(
                 )
 
         elif (
-            self._fold_tranches
+            _fold_wanted
             and is_bearish
             and fold_ok_midline
             and not _mem253_at_ceiling

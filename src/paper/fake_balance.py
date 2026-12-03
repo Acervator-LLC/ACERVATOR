@@ -61,6 +61,7 @@ class FakeBalance:
     units: float = 0.0
     cash_usd: float = 0.0
     fold_tranches: list = field(default_factory=list)
+    sale_settlements: list = field(default_factory=list)
     opening_price: float = 0.0
     last_trade_price: float = 0.0
     cycle_cap_consumed_usd: float = 0.0
@@ -117,8 +118,8 @@ class FakeBalance:
 class PaperLedger:
     """The fleet's four paper figures and the fleet total both openings took.
 
-    ``realized_profit_usd`` accumulates the ``fold_surplus_usd`` of every fold
-    that closes tranches scrums opened.
+    ``realized_profit_usd`` accumulates each fold's ``tranche_surplus_usd`` over
+    the Fold Tranches it paid.
     """
 
     fleet_target_usd: float = 0.0

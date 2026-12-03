@@ -12,6 +12,11 @@ from .press_outcome import count_text
 #: What every line and box that refuses a press over the age of a price says last.
 PRESS_AGAIN_FRESH = "Nothing is kept, so press it again once a fresh price is in"
 
+#: What every line and box that refuses a press over the venue's free cash says last.
+PRESS_AGAIN_CASH = (
+    "Nothing is kept, so press it again once the venue reports the cash free"
+)
+
 #: The words ``sent_phrase`` gives each ``OrderType`` value.
 ORDER_TYPE_WORDS = {
     "market": "market",
@@ -49,8 +54,8 @@ class OrderWatch:
     ``trips`` as it began, ``reads`` the prices it stands on, empty where no price
     decides it, ``press`` true for an operator's press, ``refusal`` why
     ``guarded_place_order`` stopped its newest send, ``aged`` that text where the
-    age of a price stopped it, and ``sent`` the ``sent_phrase`` of the order its newest
-    send handed the venue.
+    age of a price stopped it, ``cash`` that text where the venue's free cash did, and
+    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue.
     """
 
     trips: int
@@ -58,6 +63,7 @@ class OrderWatch:
     press: bool = False
     refusal: str = ""
     aged: str = ""
+    cash: str = ""
     sent: str = ""
 
     def price_wait(self) -> str:
@@ -71,4 +77,8 @@ class OrderWatch:
 
     def press_again(self) -> str:
         """What the line that refuses this press says last."""
-        return PRESS_AGAIN_FRESH if self.held_by_age else PRESS_AGAIN
+        if self.held_by_age:
+            return PRESS_AGAIN_FRESH
+        if self.cash and self.cash == self.refusal:
+            return PRESS_AGAIN_CASH
+        return PRESS_AGAIN
