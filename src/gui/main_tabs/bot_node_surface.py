@@ -33,6 +33,7 @@ import math
 from typing import Any, Callable, Optional
 
 from ...core.fmt import fmt_pnl, fmt_price
+from ...exchange.history_store import TRADES_FILLS_WORDS
 from .bot_status_table_surface import STATE_HELD, shown_state
 from ..visualizer.growth_stage import (
     BODY_SCALE_RATIO,
@@ -388,6 +389,10 @@ BOT_ID_RECT_HEIGHT_PX = 9
 RECT_LEFT_PX = 0
 
 FACT_FONT_SIZE_PT = 5
+#: The least size ``fitted_fact_pt`` shrinks the trades line to, in points.
+FACT_FONT_MIN_PT = 4.0
+#: The step ``fitted_fact_pt`` shrinks the trades line by, in points.
+FACT_FONT_STEP_PT = 0.5
 FACT_RECT_HEIGHT_PX = 10
 STATUS_RECT_TOP_PX = BODY_BOX_HEIGHT_PX
 TRADES_RECT_TOP_PX = STATUS_RECT_TOP_PX + FACT_RECT_HEIGHT_PX
@@ -395,7 +400,7 @@ PRICE_RECT_TOP_PX = TRADES_RECT_TOP_PX + FACT_RECT_HEIGHT_PX
 
 MIN_HEIGHT_PX = PRICE_RECT_TOP_PX + FACT_RECT_HEIGHT_PX
 
-TRADES_TEXT_FORMAT = "{trades} trades"
+TRADES_TEXT_FORMAT = "{trades} " + TRADES_FILLS_WORDS.lower()
 
 MASK_FIELD_ID = "bot_swarm.identifiers"
 BOT_ID_LABEL_CHARS = 8
@@ -413,7 +418,6 @@ TOOLTIP_FORMAT = (
     "{symbol}\n"
     "State: {state}\n"
     "Mode: {mode}\n"
-    "Trades: {trades}\n"
     "Price: {price}\n"
     "Volume: {volume}\n"
     "P/L: {pnl}\n"
@@ -872,6 +876,14 @@ def status_text(state: Any) -> str:
 def trades_text(trades: Any) -> str:
     """One bot's trade count as the card writes it under the icon."""
     return TRADES_TEXT_FORMAT.format(trades=trades)
+
+
+def fitted_fact_pt(width_at: Any, room_px: float) -> float:
+    """The largest size from ``FACT_FONT_SIZE_PT`` down to ``FACT_FONT_MIN_PT``, ``FACT_FONT_STEP_PT`` apart, whose ``width_at`` fits ``room_px``."""
+    size = float(FACT_FONT_SIZE_PT)
+    while size > FACT_FONT_MIN_PT and width_at(size) > room_px:
+        size -= FACT_FONT_STEP_PT
+    return max(size, FACT_FONT_MIN_PT)
 
 
 def body_parts(
@@ -1558,7 +1570,6 @@ class BotNodeModel:
             symbol=hide(symbol, MASK_FIELD_ID),
             state=state.upper(),
             mode=mode.upper(),
-            trades=trades,
             price=price_text,
             volume=written,
             pnl=fmt_pnl(pnl),
@@ -1855,6 +1866,8 @@ def build_view_model(
             "price_top_px": PRICE_RECT_TOP_PX,
             "fact_height_px": FACT_RECT_HEIGHT_PX,
             "fact_size_pt": FACT_FONT_SIZE_PT,
+            "fact_min_pt": FACT_FONT_MIN_PT,
+            "fact_step_pt": FACT_FONT_STEP_PT,
             "trades_format": TRADES_TEXT_FORMAT,
         },
         "privacy": {
