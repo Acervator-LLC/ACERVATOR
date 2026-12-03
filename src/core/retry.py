@@ -25,6 +25,7 @@ FailureHook = Callable[[BaseException, int, bool, float], None]
 """Called on every failed attempt as ``(exc, attempt, will_retry, delay)``.
 ``attempt`` counts from 0. ``delay`` is 0.0 when ``will_retry`` is False."""
 
+
 def retry_any(exc: BaseException) -> bool:
     """Retryable predicate that accepts every exception."""
     del exc

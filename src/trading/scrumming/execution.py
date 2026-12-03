@@ -1093,7 +1093,8 @@ class ExecutionEngineMixin:
         self, cost_usd: float, price: float, watch: OrderWatch
     ) -> bool:
         """True where ``cost_usd`` and its fee do not fit ``_free_cash``, kept on ``watch``; the line
-        ``free_cash_shortfall`` words is written once for each ``_cash_waited`` figure, and on a press."""
+        ``free_cash_shortfall`` words is written once for each ``_cash_waited`` figure, and on a press.
+        """
         from .sizing import FREE_CASH_UNREAD, free_cash_shortfall
 
         cash = await self._free_cash()

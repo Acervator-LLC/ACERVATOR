@@ -992,9 +992,7 @@ class ReconciliationEngineMixin:
                     "its connector attached, and its saved figures predate this "
                     "connection",
                 ):
-                    _refreshed = await self.refresh_exchange_position_health(
-                        force=True
-                    )
+                    _refreshed = await self.refresh_exchange_position_health(force=True)
                 if _refreshed:
                     logger.info(
                         "Bot %s bootstrap_exchange_state: position health "

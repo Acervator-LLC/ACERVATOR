@@ -684,7 +684,8 @@ def classify_venue_refusal(exc: BaseException) -> str:
 def answer_can_change(exc: BaseException) -> bool:
     """True where a later attempt can change the answer ``exc`` gave: ccxt's ``OperationFailed``
     family, which its Manual files as temporary, or a call past its limit; a ``TurnMissed``
-    read never started, and an ``ExchangeError`` answers the same request the same way."""
+    read never started, and an ``ExchangeError`` answers the same request the same way.
+    """
     if isinstance(exc, TurnMissed):
         return False
     return isinstance(
@@ -2655,7 +2656,9 @@ class CCXTConnector(ExchangeInterface):
         ) -> None:
             failed = type(exc).__name__
             if will_retry:
-                next_step = f"asked again in {delay:.0f}s: a later attempt can clear {failed}"
+                next_step = (
+                    f"asked again in {delay:.0f}s: a later attempt can clear {failed}"
+                )
             elif answer_can_change(exc):
                 next_step = "all attempts exhausted"
             else:
@@ -2959,7 +2962,8 @@ class CCXTConnector(ExchangeInterface):
         self, call: SyncCall, args: tuple, failure: Optional[BaseException]
     ) -> None:
         """One API log line for ``call`` made with ``args``, its reason ``why_now`` writes
-        and its error ``failure`` where one is held; a ``SEND_CALL_PREFIX`` call writes none."""
+        and its error ``failure`` where one is held; a ``SEND_CALL_PREFIX`` call writes none.
+        """
         from .api_logger import why_now
 
         if call.name.startswith(SEND_CALL_PREFIX):
@@ -3539,7 +3543,8 @@ class CCXTConnector(ExchangeInterface):
         since: Optional[int] = None,
     ) -> list[list[float]]:
         """Fetch ``limit`` OHLCV candles ending at the newest bar, or starting
-        at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds."""
+        at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds.
+        """
         from .api_logger import why_now
 
         self._ensure_connected()
