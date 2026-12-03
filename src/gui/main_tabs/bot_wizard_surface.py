@@ -441,7 +441,6 @@ NUMBER_FIELDS: dict[str, dict] = {
 STACK_MODE_DEFAULT = True
 
 CHECK_FIELDS: dict[str, bool] = {
-    "aggressive": False,
     "stack_mode": STACK_MODE_DEFAULT,
     "hedge_rebalance": True,
     "cartridge_smart_chk": False,
@@ -578,7 +577,6 @@ GROUP_TITLES = {
 GROUP_ROWS = {
     "mode_group": (
         "visibility",
-        "aggressive",
         "stack_mode",
         "split_distance",
         "stack_count",
@@ -721,7 +719,6 @@ ROW_LABELS = {
 }
 
 CHECK_TEXTS = {
-    "aggressive": "Aggressive Trading (force IOC-limit takers)",
     "stack_mode": "Stack Mode (split SCRUM across upward tranches)",
     "hedge_rebalance": "Hedge Rebalance Active",
     "cartridge_smart_chk": "Calibrate to BB range",
@@ -918,7 +915,6 @@ DEFAULT_ENABLE_PHANTOMS_KEY = "default_enable_phantoms"
 DEFAULT_PHANTOM_TIMEFRAME_KEY = "default_phantom_timeframe"
 DEFAULT_LOCK_CANDLE_COUNT_KEY = "default_lock_candle_count"
 BOT_VISIBILITY_KEY = "bot_visibility"
-AGGRESSIVE_TRADING_KEY = "aggressive_trading"
 EXCHANGE_DISPLAY_KEY = "display_name"
 EXCHANGE_ID_KEY = "exchange_id"
 MARKET_SYMBOL_KEY = "symbol"
@@ -2032,7 +2028,6 @@ class BotWizardModel:
             self.calls.append([TEXT_SET_TEXT, name, text])
         self._apply_stored_target_balance()
         self._apply_stored_visibility()
-        self._apply_stored_aggressive()
         self._apply_stored_phantom_enable()
         self._apply_stored_lock_candles()
         for found in PHANTOM_TIMEFRAMES:
@@ -2085,17 +2080,6 @@ class BotWizardModel:
         self.calls.append(
             [COMBO_SET_CURRENT_INDEX, "visibility", self.combo_indexes["visibility"]]
         )
-
-    def _apply_stored_aggressive(self) -> None:
-        """Open the aggressive box on the stored default, as the wizard does.
-
-        The Settings dialog writes ``aggressive_trading``, and this is the
-        only place it reaches a new bot. A bot already on disk keeps its own
-        stored flag.
-        """
-        stored = self.defaults.get(AGGRESSIVE_TRADING_KEY, CHECK_FIELDS["aggressive"])
-        self.checks["aggressive"] = bool(stored)
-        self.calls.append([CHECK_SET_CHECKED, "aggressive", self.checks["aggressive"]])
 
     def _apply_stored_lock_candles(self) -> None:
         """Open the lock spin box on the stored default, as the wizard does.
@@ -2756,7 +2740,6 @@ class BotWizardModel:
         """The settings the parameter page collected, per mode."""
         config = {
             "visibility": self.combo_data("visibility"),
-            "aggressive_trading": self.checks["aggressive"],
         }
         if self.params_is_extractor:
             config.update(
@@ -3027,7 +3010,6 @@ CONFIG_FIELDS = (
     "asset_class",
     "sizing_mode",
     "visibility",
-    "aggressive_trading",
 )
 
 

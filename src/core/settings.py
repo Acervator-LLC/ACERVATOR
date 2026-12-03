@@ -125,7 +125,6 @@ class AppSettings:
     default_target_balance: float = 200.0
 
     bot_visibility: str = BotVisibility.ORDERBOOK.value
-    aggressive_trading: bool = False
 
     # Seconds old a price may be when an order starts on it or a cell draws it;
     # price_age.price_age_limit_s reads this.

@@ -476,13 +476,6 @@ if _HAS_QT:
             self._visibility.currentIndexChanged.connect(self._on_visibility_changed)
             mf.addRow("Order Visibility:", self._visibility)
 
-            self._aggressive = QCheckBox("Aggressive Trading (force IOC-limit takers)")
-            # defaults carries the stored aggressive_trading, admitted the way
-            # the Settings dialog's own load row admits it.
-            self._aggressive.setChecked(bool(defaults.get("aggressive_trading", False)))
-            set_description(self._aggressive, BOT_WIZARD_DESCRIPTIONS["aggressive"])
-            mf.addRow(self._aggressive)
-
             from ...trading.container.config import STACK_MODE_DEFAULT
 
             self._stack_mode = QCheckBox(
@@ -998,7 +991,6 @@ if _HAS_QT:
             """Return one key per widget this page draws, and no other key."""
             cfg = {
                 "visibility": self._visibility.currentData(),
-                "aggressive_trading": self._aggressive.isChecked(),
             }
             if getattr(self, "_is_extractor", False):
                 cfg.update(

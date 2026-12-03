@@ -152,6 +152,16 @@ Now: the panel draws its header, its Timing row, its bars, its pillars and its f
 stands = gradient.fill_px(one.get("fraction"), base - top)
 ```
 
+**The line of code above, `stands = gradient.fill_px(one.get("fraction"), base - top)`, is overtaken.** It is not edited and not removed.
+
+Now: the panel draws each voter's bar and the Net and Comp pillars from a centre line across the middle of their space, as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. The Conf pillar still fills up from its base (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+
+```python
+fill_top, fill_bottom = ivp.fill_edges_px(
+    one.get("signed_share"), one.get("line_share"), top, base
+)
+```
+
 ### The replay layer
 
 The flip button's Replay face swaps the panel for this layer.
@@ -338,6 +348,8 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 **The Scrum Fold Ratio named in the Max Entry Price row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a walk's sale still queues all its proceeds for buy-back (`src/simulator/back_test.py, in apply_scrum`).
 
 **The BB Bullseye Check named in the Read Rate row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+
+**The Aggressive Trading named in the Order Visibility row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 A Portfolio Battery walk reads the same rows of a held bot. A bot it generates walks on built-in values, and a non-crypto bot walks 1d, 1w and 1M whatever its TA Timeframe (`src/simulator/portfolio_battery.py, in generated_bot`, `src/simulator/portfolio_battery.py, in bot_timeframes`).
 
