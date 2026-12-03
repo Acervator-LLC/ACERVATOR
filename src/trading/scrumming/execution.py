@@ -303,6 +303,7 @@ class ExecutionEngineMixin:
     _resting_units_under: Callable[..., float]
     _return_wire_credits_to_pool: Callable[..., float]
     _route_scrum_proceeds_via_wires: Callable[..., Any]
+    _rule_one_refusal: Callable[..., str]
     _run_booker: Callable[..., Any]
     _sale_room_units: Callable[..., float]
     _send_held_fills: Callable[..., None]
@@ -1416,6 +1417,23 @@ class ExecutionEngineMixin:
                         f"(|delta|=${abs(delta_usd):.4f} <= "
                         f"${dust:.2f}). No-op."
                     ),
+                )
+            return REBALANCE_REFUSED
+
+        from ..gate_vocabulary import RULE_ONE_PRESS_AGAIN
+        from ..vote_boost import FOLD_SIDE, SCRUM_SIDE
+
+        _rule_one = self._rule_one_refusal(
+            SCRUM_SIDE if delta_usd > 0 else FOLD_SIDE, price
+        )
+        if _rule_one:
+            if _announce_every_refusal or self._refusal_is_new(
+                "manual_rule_one", price
+            ):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=f"{_refusal_prefix}: {_rule_one}. {RULE_ONE_PRESS_AGAIN}.",
                 )
             return REBALANCE_REFUSED
 

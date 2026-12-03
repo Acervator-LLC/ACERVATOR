@@ -1735,6 +1735,20 @@ class ScrummingBot(
         if _hold:
             return self._refuse_tranche_fire(_watch, _hold)
 
+        from .gate_vocabulary import RULE_ONE_PRESS_AGAIN
+        from .vote_boost import FOLD_SIDE
+
+        _rule_one = self._rule_one_refusal(FOLD_SIDE, price)
+        if _rule_one:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"MANUAL TRANCHE FIRE HELD: {_rule_one}. {RULE_ONE_PRESS_AGAIN}."
+                ),
+            )
+            return {"applied": False, "reason": _rule_one}
+
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
@@ -3830,6 +3844,7 @@ class ScrummingBot(
         _eff_htf_blocks = _effective.eff_htf_blocks_scrum
         _eff_is_bearish = _effective.eff_is_bearish
         _eff_htf_blocks_fold = _effective.eff_htf_blocks_fold
+        _candle_open = self._forming_candle_open()
 
         _scrum_ctx = GateContext(
             symbol=str(self.config.symbol),
@@ -3893,9 +3908,13 @@ class ScrummingBot(
             band_touch=bool(_touch_scrum),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            candle_open=_candle_open,
         )
         _scrum_chain_result = self._scrum_chain.evaluate(_scrum_ctx)
         self._tick_bullseye_notices(_touch, SCRUM_SIDE, _scrum_chain_result, delta)
+        self._tick_candle_colour_notice(
+            _touch, SCRUM_SIDE, _scrum_chain_result, float(ticker.last)
+        )
         _scrum_blockers = [message for _name, message in _scrum_chain_result.blocked]
         _scrum_replaced = list(_scrum_chain_result.overrides_applied)
         if _trend_hold_cleared_by and _flag_hold_in_uptrend:
@@ -4144,9 +4163,13 @@ class ScrummingBot(
             band_touch=bool(_touch_fold),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            candle_open=_candle_open,
         )
         _fold_chain_result = self._fold_chain.evaluate(_fold_ctx)
         self._tick_bullseye_notices(_touch, FOLD_SIDE, _fold_chain_result, delta)
+        self._tick_candle_colour_notice(
+            _touch, FOLD_SIDE, _fold_chain_result, float(ticker.last)
+        )
         self._zone_state = _zone_rule.zone_state(
             _zone,
             past_interval=not below_interval,
@@ -4338,8 +4361,12 @@ class ScrummingBot(
             _gap = _hedge_gap_usd
             if _gap / max(self._target_balance, 1e-9) >= 0.01:
                 _use = min(self._hedge_bal * 0.5, _gap)
-                if _use > 0.01 and await self._first_buy_clears(
-                    ticker, symbol, current_value, _cartridge_pct
+                if (
+                    _use > 0.01
+                    and await self._first_buy_clears(
+                        ticker, symbol, current_value, _cartridge_pct
+                    )
+                    and not self._rule_one_holds("HEDGE BUY", FOLD_SIDE, ticker.last)
                 ):
                     hedge_fill = await self._execute_buy(
                         _use,

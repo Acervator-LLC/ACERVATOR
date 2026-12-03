@@ -12,7 +12,9 @@ tick's trade executes.
 
 from __future__ import annotations
 
+import math
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Optional
 
@@ -30,6 +32,78 @@ OVERRIDES_APPLIED_KEY = "overrides_applied"
 TREND_HOLD_OVERRIDE = "trend_hold_override"
 """The override ScrummingBot.tick applies when the delta reaches twice the
 scrumming interval or band travel fires."""
+
+RULE_ONE = "New Trading Rule 1"
+"""The operator's name for the rule ``CandleColourGate`` and ``candle_colour_refusal`` hold."""
+
+# The four answers candle_colour gives.
+CANDLE_GREEN = "green"
+CANDLE_RED = "red"
+CANDLE_AT_OPEN = "at its open"
+CANDLE_UNREAD = "unread"
+
+CANDLE_OPEN_UNREAD = 0.0
+"""What ``forming_candle_open`` answers where no candle covers the moment; ``candle_colour`` reads it as ``CANDLE_UNREAD``."""
+
+RULE_ONE_HELD_COLOUR: dict[str, str] = {"scrum": CANDLE_RED, "fold": CANDLE_GREEN}
+"""The ``candle_colour`` on which ``RULE_ONE`` holds each side."""
+
+RULE_ONE_HOLD_FORMATS: dict[str, str] = {
+    "scrum": (
+        "candle-colour(red: px ${price:.8f} < open ${candle_open:.8f}; "
+        + RULE_ONE
+        + ", no sale on a red candle)"
+    ),
+    "fold": (
+        "candle-colour(green: px ${price:.8f} > open ${candle_open:.8f}; "
+        + RULE_ONE
+        + ", no buy on a green candle)"
+    ),
+}
+"""The blocker ``candle_colour_refusal`` writes for each side on its ``RULE_ONE_HELD_COLOUR``."""
+
+CANDLE_UNREAD_HOLD = (
+    "candle-colour(open unread: no candle the bot holds covers this moment; "
+    + RULE_ONE
+    + " holds both sides until one does)"
+)
+"""The blocker ``candle_colour_refusal`` writes for either side while ``candle_colour`` reads ``CANDLE_UNREAD``."""
+
+
+def forming_candle_open(
+    candles: Sequence[Any], now_ms: float, timeframe_ms: float
+) -> float:
+    """The open of the newest of ``candles`` while its ``timeframe_ms`` period covers ``now_ms``, else ``CANDLE_OPEN_UNREAD``."""
+    if not candles:
+        return CANDLE_OPEN_UNREAD
+    newest = candles[-1]
+    start_ms = float(newest.timestamp)
+    if start_ms <= now_ms < start_ms + timeframe_ms:
+        return float(newest.open)
+    return CANDLE_OPEN_UNREAD
+
+
+def candle_colour(price: float, candle_open: float) -> str:
+    """The colour ``price`` gives the candle opened at ``candle_open``; ``CANDLE_UNREAD`` unless both are finite and above 0.0."""
+    if not (math.isfinite(price) and math.isfinite(candle_open)):
+        return CANDLE_UNREAD
+    if price <= 0.0 or candle_open <= 0.0:
+        return CANDLE_UNREAD
+    if price > candle_open:
+        return CANDLE_GREEN
+    if price < candle_open:
+        return CANDLE_RED
+    return CANDLE_AT_OPEN
+
+
+def candle_colour_refusal(side: str, price: float, candle_open: float) -> str:
+    """The blocker ``RULE_ONE`` writes for ``side`` at ``price`` against ``candle_open``, empty where that side trades."""
+    colour = candle_colour(price, candle_open)
+    if colour == CANDLE_UNREAD:
+        return CANDLE_UNREAD_HOLD
+    if colour != RULE_ONE_HELD_COLOUR[side]:
+        return ""
+    return RULE_ONE_HOLD_FORMATS[side].format(price=price, candle_open=candle_open)
 
 
 @dataclass
@@ -124,6 +198,10 @@ class GateContext:
     band_touch: bool = False
     band_racing: bool = False
     band_pace: float = 0.0
+
+    # The forming candle's open as forming_candle_open reads it; None is the
+    # not-populated sentinel, and CandleColourGate passes on it.
+    candle_open: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -617,6 +695,37 @@ class BandPaceGate(Gate):
         )
 
 
+class CandleColourGate(Gate):
+    """Holds on ``candle_colour_refusal`` of ``ctx.ticker_last`` against ``ctx.candle_open``, and passes a None ``ctx.candle_open``."""
+
+    def __init__(self, side: Literal["scrum", "fold"]):
+        self.side = side
+        self.name = f"candle_colour_{side}"
+
+    def evaluate(self, ctx: GateContext) -> GateResult:
+        if ctx.candle_open is None:
+            return GateResult(passed=True)
+        refusal = candle_colour_refusal(self.side, ctx.ticker_last, ctx.candle_open)
+        if not refusal:
+            return GateResult(passed=True)
+        return GateResult(passed=False, blocker_message=refusal)
+
+
+CANDLE_COLOUR_GATE_NAMES: tuple[str, ...] = (
+    CandleColourGate("scrum").name,
+    CandleColourGate("fold").name,
+)
+"""The ``Gate.name`` of each side's ``CandleColourGate``."""
+
+
+def rule_one_hold(result: ChainResult) -> str:
+    """The blocker of ``result`` where a ``CandleColourGate`` alone holds it, else empty."""
+    if len(result.blocked) != 1:
+        return ""
+    name, message = result.blocked[0]
+    return message if name in CANDLE_COLOUR_GATE_NAMES else ""
+
+
 BAND_ZONE_RELEASE = "band_zone"
 """The rule ``GateChain.releases`` names while price sits inside BB Tolerance on the Target Delta's side."""
 
@@ -767,6 +876,7 @@ def build_scrumming_scrum_chain() -> GateChain:
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
             BandPaceGate(side="scrum"),
+            CandleColourGate(side="scrum"),
         ],
         side="scrum",
     )
@@ -787,6 +897,7 @@ def build_scrumming_fold_chain() -> GateChain:
             ZScoreExtremityGate(side="fold"),
             ZoneTimingGate(side="fold"),
             BandPaceGate(side="fold"),
+            CandleColourGate(side="fold"),
         ],
         side="fold",
     )
