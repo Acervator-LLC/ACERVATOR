@@ -719,6 +719,19 @@ the hour. A walk the venue refuses is tried again at the next position read.
 _walks = force or _now - self._fill_walk_ts >= self.FILL_WALK_REFRESH_SEC
 ```
 
+Now: on an exchange whose own documentation says one fills call answers every market, the YTD windows of every running bot on that exchange are read together, once an hour. One call reads each 30-day window for all their markets, and each bot counts its own market's fills from that answer. Coinbase, Kraken, Bitfinex and Alpaca answer that way. A window whose answer holds as many fills as one call returns is read again in two halves on Coinbase and Kraken, which take an end time. Where the halves would cost as many calls as the window has markets, and for a market with 500 fills in one window, each market reads its own as before. Each bot's fill history keeps its own call (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`).
+
+`src/trading/scrumming/reconciliation.py, in walk_ytd_together`
+
+```python
+answered = await exchange.get_fills(
+    markets,
+    cursor,
+    walk.YTD_TRADE_PAGE_LIMIT,
+    {"paginate": True, "until": end_ms},
+)
+```
+
 ### The header strip
 
 Every figure but TRADING TIMER repaints each 2 seconds (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). With Sim or Paper in front, the strip reads that tab's own fleet. Otherwise figures cover the whole fleet, except AMMO TOTAL, BUYERS and SELLERS, which read the active class, EXCH, which reads the active layer, and CYCLE TIME, which reads the selected bot, or the active class's bots with no bot selected.

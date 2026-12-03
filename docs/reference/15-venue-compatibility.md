@@ -11129,3 +11129,60 @@ read with no change to the request.
 placed = await self._open_orders_call.ask(None, start)
 held = [exchange_order(one) for one in placed or []]
 ```
+
+## 2026-12-02 - fill reads share one call, where the venue answers every market
+
+The hourly walk reads each YTD window once for every running bot on one venue,
+and the History read asks once for all the markets of one venue. That call names
+no market, on each venue whose own documentation says one fills call answers every
+market. Each reader takes its own market's fills from the answer. Where an answer
+holds as many fills as one call returns, Coinbase and Kraken, which take an end
+time, read the span again in two halves, the newer reaching 60 seconds back past
+the older. Where the halves would cost as many calls as the markets asked, or one
+market's part holds 500, each market takes its own call as before. The fill
+history and the scan after a connect ask for a market's newest fills with no time
+floor, so they keep one call a market.
+
+`src/exchange/ccxt_connector.py, in EVERY_MARKET_FILLS`
+
+```python
+EVERY_MARKET_FILLS: dict[str, FillsPage] = {
+    "coinbase": FillsPage(rows=100, paginate=True, splits=True),
+    "kraken": FillsPage(rows=50, splits=True),
+    "bitfinex": FillsPage(rows=1000, asks_rows=True),
+}
+```
+
+### Each venue's fills call
+
+| Venue | One call answers every market | The rows one call returns | Source |
+| --- | --- | --- | --- |
+| coinbase | "Get a list of fills filtered by optional query parameters" | "default is 100", 10 pages | https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/orders/list-fills |
+| kraken | `pair`: "Filter results to a single trading pair." | 50, its default, since ccxt sends no limit | https://docs.kraken.com/api-reference/account-data/get-trades-history |
+| bitfinex | the route `/auth/r/trades/hist` takes no symbol | 1,000 asked, "max. 10000" | https://docs.bitfinex.com/reference/rest-auth-trades |
+| alpaca | the activities route lists no symbol parameter | the 500 a read asks for | https://docs.alpaca.markets/reference/getaccountactivitiesbyactivitytype-1 |
+
+### The venues whose fills keep one call a market
+
+| Venue | Why each market keeps its own call | Source |
+| --- | --- | --- |
+| gateio, poloniex, cryptocom | ccxt pages them backward from the oldest row of each page, so a shared answer's pages end on other rows than one market's own | https://www.gate.com/docs/developers/apiv4/en/spot/ |
+| bitstamp | its page counts transactions of every kind, so a page short of trades can still be cut | https://www.bitstamp.net/api/ |
+| okx, okxus, bybit | the documentation does not say what a call naming no market answers | https://www.okx.com/docs-v5/en/ |
+| binance, kucoin, huobi, mexc, gemini, bitget | the market is required, or ccxt refuses a call naming none | https://developers.binance.com/docs/binance-spot-api-docs/rest-api/account-endpoints |
+| etrade, webull | each fill's fee is read one order at a time, bounded for each call | https://apisb.etrade.com/docs/api/account/api-transaction-v1.html |
+| tastytrade | the market is a filter on the request, so its pages differ by market | https://developer.tastytrade.com/reference/transactions/getAccountsAccountNumberTransactions/ |
+
+`src/stocks/broker_exchange.py, in BrokerExchange.get_fills`
+
+```python
+fills = list(
+    await self._broker.list_fills(
+        symbol="",
+        since_ms=finite_number(since) * 1000.0,
+        until_ms=held.get("until"),
+        limit=limit,
+    )
+    or []
+)
+```

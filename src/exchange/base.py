@@ -582,6 +582,21 @@ class ExchangeInterface(ABC):
             f"{type(self).__name__} does not implement get_my_trades"
         )
 
+    def shares_fill_calls(self) -> bool:
+        """True where ``get_fills`` can serve several markets from one venue call; this body answers False."""
+        return False
+
+    async def get_fills(
+        self,
+        symbols: list[str],
+        since: float,
+        limit: Optional[int] = None,
+        params: Optional[dict] = None,
+    ) -> dict[str, list]:
+        """Each of ``symbols``'s ``get_my_trades`` answer that one venue call serves, by symbol; this body serves none."""
+        del symbols, since, limit, params
+        return {}
+
     async def await_bulk_read_slot(self, budget_sec: float = 0.0) -> float:
         """Yield until this venue's call queue has room for a bulk read.
 

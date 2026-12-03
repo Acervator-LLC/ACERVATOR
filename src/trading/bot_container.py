@@ -2521,10 +2521,55 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         finally:
             reads.leave(token)
 
+    def _round_bots(self, connector: Any) -> list:
+        """The bots on ``connector`` whose tick loop runs and that carry ``ytd_walk_due``."""
+        return [
+            bot
+            for bot in self._bots.values()
+            if getattr(bot, "exchange", None) is connector
+            and callable(getattr(bot, "ytd_walk_due", None))
+            and bot.tick_loop_alive()
+        ]
+
+    async def _walk_round(self, connector: Any) -> None:
+        """Name each of ``_round_bots`` to ``connector``'s round, and run
+        ``walk_ytd_together`` once one bot's YTD walk is due."""
+        from .scrumming.reconciliation import walk_ytd_together
+
+        shares = getattr(connector, "shares_fill_calls", None)
+        if shares is None or not shares():
+            return
+        now = time.time()
+        bots = self._round_bots(connector)
+        for bot in bots:
+            bot.note_ytd_round(now)
+        if any(bot.ytd_walk_due(now) for bot in bots):
+            await walk_ytd_together(connector, bots, now)
+
+    async def _walk_exchange_fills(self, exch_id: str) -> None:
+        """Run ``_walk_round`` for ``exch_id``'s connector once each
+        ``EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC``."""
+        from .scrumming.reconciliation import ReconciliationEngineMixin
+
+        look_s = ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC
+        while not self._ticker_refresh_stop:
+            connector = self._connectors_by_exchange().get(exch_id)
+            if connector is None:
+                return
+            try:
+                await self._walk_round(connector)
+            except Exception as exc:
+                logger.warning(
+                    "Fill round of %s failed: %s: %s", exch_id, type(exc).__name__, exc
+                )
+            await asyncio.sleep(look_s)
+
     async def _ticker_refresh_loop(self, interval: float) -> None:
-        """Keep one ``_refresh_exchange`` task for each exchange of the fleet."""
+        """Keep one ``_refresh_exchange`` task and one ``_walk_exchange_fills`` task for
+        each exchange of the fleet."""
         logger.info("Bulk market refresher started (every %.1fs)", interval)
         lanes: dict[str, asyncio.Task] = {}
+        rounds: dict[str, asyncio.Task] = {}
         async with asyncio.TaskGroup() as group:
             while not self._ticker_refresh_stop:
                 try:
@@ -2534,6 +2579,11 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                         if lane is None or lane.done():
                             lanes[exch_id] = group.create_task(
                                 self._refresh_exchange(exch_id, interval)
+                            )
+                        walk = rounds.get(exch_id)
+                        if walk is None or walk.done():
+                            rounds[exch_id] = group.create_task(
+                                self._walk_exchange_fills(exch_id)
                             )
                 except Exception as exc:
                     logger.warning("Market refresher scan failed: %s", exc)

@@ -425,6 +425,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   documentation says it answers every market, and one a market elsewhere
   (`src/exchange/base.py, in SharedCall.ask`). The step-zero answers are comment
   7293005554. Rows 80 and 81 carry fills and orders by id.
+  Row 80 is built for fills: the YTD windows of every running bot on one venue
+  are read in one round an hour, and the History read asks once for a venue's
+  markets, on each venue whose documentation says one fills call answers every
+  market (`src/trading/scrumming/reconciliation.py, in walk_ytd_together`). The
+  step-zero answers are comment 7358609192.
   Every row of the body is built.
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.

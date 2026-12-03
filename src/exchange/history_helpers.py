@@ -293,6 +293,28 @@ async def _fetch_paginated(
     return None
 
 
+async def _shared_reads(
+    exch: Any, starts: dict[str, float]
+) -> dict[str, tuple[list[Any], float]]:
+    """Each symbol of ``starts`` one ``exch.get_fills`` call from the earliest start
+    serves, to its trades from its own start and the moment that call was asked."""
+    shares = getattr(exch, "shares_fill_calls", None)
+    earliest = min(starts.values(), default=0.0)
+    if shares is None or not shares() or len(starts) < 2 or earliest <= 0:
+        return {}
+    await _await_slot(exch, "every market")
+    asked_s = datetime.now(timezone.utc).timestamp()
+    answered = await exch.get_fills(
+        sorted(starts), earliest, CHUNK_PER_CALL_LIMIT, {"paginate": True}
+    )
+    served: dict[str, tuple[list[Any], float]] = {}
+    for symbol, trades in answered.items():
+        floor_ms = int(starts[symbol] * 1000)
+        held = [one for one in trades if round(one.timestamp * 1000) >= floor_ms]
+        served[symbol] = (held, asked_s)
+    return served
+
+
 async def fetch_all_history_chunked(
     bot_manager: Any,
     since_ts: float,
@@ -301,7 +323,9 @@ async def fetch_all_history_chunked(
 ) -> list[dict]:
     """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first.
 
-    ``chunk_days`` and ``max_chunks`` are accepted and discarded.
+    ``_shared_reads`` serves an exchange's symbols from one call where it can, and
+    ``_fetch_paginated`` reads each symbol it leaves out. ``chunk_days`` and
+    ``max_chunks`` are accepted and discarded.
     """
     from .history_store import get_store
 
@@ -317,13 +341,22 @@ async def fetch_all_history_chunked(
                 "history_helpers: exchange %s has no get_my_trades; skipping", exch_id
             )
             continue
+        starts = {
+            symbol: store.read_from(exch_id, symbol, since_ts)
+            for symbol in sorted(symbols)
+        }
+        shared = await _shared_reads(exch, starts)
         for symbol in sorted(symbols):
-            start = store.read_from(exch_id, symbol, since_ts)
-            asked_s = datetime.now(timezone.utc).timestamp()
-            read = await _fetch_paginated(exch, symbol, start)
-            if read is None:
-                continue
-            trades, whole = read
+            start = starts[symbol]
+            if symbol in shared:
+                trades, asked_s = shared[symbol]
+                whole = True
+            else:
+                asked_s = datetime.now(timezone.utc).timestamp()
+                read = await _fetch_paginated(exch, symbol, start)
+                if read is None:
+                    continue
+                trades, whole = read
             stored = store_reads(
                 exch_id, symbol, trades, (start, asked_s) if whole else None
             )
