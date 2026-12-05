@@ -16,9 +16,12 @@ import math
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional
+from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from .otd_math import minimum_opposing_trade_distance_pct
+
+if TYPE_CHECKING:
+    from .band_touch import FormingOpen
 
 OVERRIDE_APPLIED_FORMAT = "{gate} overridden by {override}: {refusal}"
 """One ``ChainResult.overrides_applied`` entry, naming the override."""
@@ -40,10 +43,7 @@ RULE_ONE = "New Trading Rule 1"
 CANDLE_GREEN = "green"
 CANDLE_RED = "red"
 CANDLE_AT_OPEN = "at its open"
-CANDLE_UNREAD = "unread"
-
-CANDLE_OPEN_UNREAD = 0.0
-"""What ``forming_candle_open`` answers where no candle covers the moment; ``candle_colour`` reads it as ``CANDLE_UNREAD``."""
+CANDLE_NO_PRICE = "no price"
 
 RULE_ONE_HELD_COLOUR: dict[str, str] = {"scrum": CANDLE_RED, "fold": CANDLE_GREEN}
 """The ``candle_colour`` on which ``RULE_ONE`` holds each side."""
@@ -62,33 +62,36 @@ RULE_ONE_HOLD_FORMATS: dict[str, str] = {
 }
 """The blocker ``candle_colour_refusal`` writes for each side on its ``RULE_ONE_HELD_COLOUR``."""
 
-CANDLE_UNREAD_HOLD = (
-    "candle-colour(open unread: no candle the bot holds covers this moment; "
-    + RULE_ONE
-    + " holds both sides until one does)"
+CANDLE_NO_PRICE_HOLD = (
+    "candle-colour(no price: px ${price:.8f}; " + RULE_ONE + " reads no colour)"
 )
-"""The blocker ``candle_colour_refusal`` writes for either side while ``candle_colour`` reads ``CANDLE_UNREAD``."""
+"""The blocker ``candle_colour_refusal`` writes for either side while ``candle_colour`` reads ``CANDLE_NO_PRICE``."""
 
 
 def forming_candle_open(
-    candles: Sequence[Any], now_ms: float, timeframe_ms: float
+    candles: Sequence[Any],
+    price: float,
+    now_ms: float,
+    timeframe_ms: float,
+    opened_at: Optional[FormingOpen],
 ) -> float:
-    """The open of the newest of ``candles`` while its ``timeframe_ms`` period covers ``now_ms``, else ``CANDLE_OPEN_UNREAD``."""
-    if not candles:
-        return CANDLE_OPEN_UNREAD
-    newest = candles[-1]
-    start_ms = float(newest.timestamp)
-    if start_ms <= now_ms < start_ms + timeframe_ms:
-        return float(newest.open)
-    return CANDLE_OPEN_UNREAD
+    """The open of the forming candle ``live_candles`` builds at ``now_ms``; ``opened_at`` or ``price`` with no ``candles``."""
+    from .band_touch import live_candles
+
+    rows = live_candles(candles, price, now_ms, timeframe_ms, opened_at)
+    if rows:
+        return float(rows[-1].open)
+    if opened_at is not None and 0.0 <= now_ms - opened_at.start_ms < timeframe_ms:
+        return opened_at.price
+    return float(price)
 
 
 def candle_colour(price: float, candle_open: float) -> str:
-    """The colour ``price`` gives the candle opened at ``candle_open``; ``CANDLE_UNREAD`` unless both are finite and above 0.0."""
+    """The colour ``price`` gives the candle opened at ``candle_open``; ``CANDLE_NO_PRICE`` unless both are finite and above 0.0."""
     if not (math.isfinite(price) and math.isfinite(candle_open)):
-        return CANDLE_UNREAD
+        return CANDLE_NO_PRICE
     if price <= 0.0 or candle_open <= 0.0:
-        return CANDLE_UNREAD
+        return CANDLE_NO_PRICE
     if price > candle_open:
         return CANDLE_GREEN
     if price < candle_open:
@@ -99,8 +102,8 @@ def candle_colour(price: float, candle_open: float) -> str:
 def candle_colour_refusal(side: str, price: float, candle_open: float) -> str:
     """The blocker ``RULE_ONE`` writes for ``side`` at ``price`` against ``candle_open``, empty where that side trades."""
     colour = candle_colour(price, candle_open)
-    if colour == CANDLE_UNREAD:
-        return CANDLE_UNREAD_HOLD
+    if colour == CANDLE_NO_PRICE:
+        return CANDLE_NO_PRICE_HOLD.format(price=price)
     if colour != RULE_ONE_HELD_COLOUR[side]:
         return ""
     return RULE_ONE_HOLD_FORMATS[side].format(price=price, candle_open=candle_open)

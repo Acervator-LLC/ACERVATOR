@@ -17,11 +17,6 @@ from .gate_chain import RULE_ONE
 #: The words ``FIRST_BUY_HOLD_WORDS`` gives a first buy ``RULE_ONE`` holds on a green candle.
 RULE_ONE_GREEN_WORDS = f"{RULE_ONE} holds a buy while the candle is green"
 
-#: The words ``FIRST_BUY_HOLD_WORDS`` gives a first buy ``RULE_ONE`` holds on an unread open.
-RULE_ONE_UNREAD_WORDS = (
-    f"{RULE_ONE} holds a buy until the forming candle's open is read"
-)
-
 #: The line ``TickPhaseMixin._rule_one_holds`` writes once per new hold of a trade no chain decides.
 RULE_ONE_HELD_FORMAT = (
     "{trade} HELD: {refusal}. Nothing is sent, and the next read decides again."
@@ -291,7 +286,6 @@ FIRST_BUY_CLAIMS_UNREAD = "initial-entry(claims-unread)"
 FIRST_BUY_OVER_ALLOCATION = "initial-entry(over-allocation)"
 FIRST_BUY_WALLET_SHORT = "initial-entry(wallet-short)"
 FIRST_BUY_CANDLE_GREEN = "initial-entry(candle-green)"
-FIRST_BUY_CANDLE_UNREAD = "initial-entry(candle-unread)"
 
 #: The fold blockers ``TickPhaseMixin._tick_fold_target_delta`` records when the armed fold chain sends no order.
 FOLD_UNDER_INTERVAL = "below_interval(fold)"
@@ -328,7 +322,6 @@ FIRST_BUY_HOLD_WORDS: dict[str, str] = {
     ),
     FIRST_BUY_WALLET_SHORT: "the wallet cannot pay the Target Delta and its fee",
     FIRST_BUY_CANDLE_GREEN: RULE_ONE_GREEN_WORDS,
-    FIRST_BUY_CANDLE_UNREAD: RULE_ONE_UNREAD_WORDS,
 }
 
 
@@ -407,7 +400,6 @@ __all__ = [
     "FIRST_BUY_BAND_UNREAD",
     "FIRST_BUY_CANDLES_UNREAD",
     "FIRST_BUY_CANDLE_GREEN",
-    "FIRST_BUY_CANDLE_UNREAD",
     "FIRST_BUY_CLAIMS_UNREAD",
     "FIRST_BUY_CONTRACT_CLOSING",
     "FIRST_BUY_DISTANCE",
@@ -428,7 +420,6 @@ __all__ = [
     "RULE_ONE_GREEN_WORDS",
     "RULE_ONE_HELD_FORMAT",
     "RULE_ONE_PRESS_AGAIN",
-    "RULE_ONE_UNREAD_WORDS",
     "SCRUM_BANK",
     "LightReading",
     "bare_gate_name",
