@@ -175,7 +175,7 @@ Now: a scrum sells the units above the Target as one sale, which re-zeroes the T
 
 Now: a Detonation sells down to the anchor Target and lowers the Target to it, and a Smart Ceiling sells nothing. Self Destruct and a dated contract's expiry close sell as they did before (`src/trading/scrumming_bot.py, in ScrummingBot.guarded_place_order`).
 
-Now: New Trading Rule 1 holds a Detonation while the candle is red, or while its open is not read. Self Destruct and the expiry close still sell on any candle, because each exit sells everything (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_detonation`).
+Now: New Trading Rule 1 holds a Detonation while the candle is red. Self Destruct and the expiry close still sell on any candle, because each exit sells everything (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_detonation`).
 
 Now: a Manual Fire press that sells takes only the units above the Target at its read, past the bot's open sale orders at or under the price, as every automatic sale does. It first cancels each open Stack Tranche order whose fill after the sale would take the held units below the Target. With no such units, or fewer than the venue's minimum order, it sends nothing, and the bot log and its REFUSED line name why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
 
@@ -307,9 +307,9 @@ if ctx.band_touch and not (ctx.band_racing and self._has_band_pace):
     rules.append((BAND_TOUCH_RELEASE, TOUCH_RELEASED_GATES[self._side]))
 ```
 
-Now: New Trading Rule 1 holds the band touch while the candle is the wrong colour: no scrum at the upper band while the forming candle is red, and no fold at the lower band while it is green. While no candle the bot holds covers the moment, it holds both ([07-indicators.md](07-indicators.md#new-trading-rule-1), `src/trading/gate_chain.py, in CandleColourGate`).
+Now: New Trading Rule 1 holds the band touch while the candle is the wrong colour: no scrum at the upper band while the forming candle is red, and no fold at the lower band while it is green. From the first read of a new candle the bot knows its open, so a touch at a candle's start goes out ([07-indicators.md](07-indicators.md#new-trading-rule-1), `src/trading/gate_chain.py, in CandleColourGate`).
 
-Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read (`src/trading/band_touch.py, in vote_candles`).
+Now: the vote reads the same candles as the live band. The bot asks its venue for 100 candles of its TA timeframe, once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0. This is the previous-tick practice for an interval with no trade. The read price then closes the forming candle, so the vote follows the price inside the candle with no new venue read. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the same open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
 
 `src/trading/band_touch.py, in vote_candles`
 
@@ -317,7 +317,7 @@ Now: the vote reads the same candles as the live band. The bot asks its venue fo
 filled = fill_empty_intervals(candles, timeframe_ms, count)
 if not (math.isfinite(price) and price > 0.0):
     return filled
-return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
+return live_candles(filled, price, now_ms, timeframe_ms, opened_at)[-count:]
 ```
 
 Now: inside the zone, the zone timing reads the TA-IVP as an early reversal radar. Four readings count as a vote for the turn, not as a vote for price going deeper: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top. The panel, Net, Comp and every gate outside the zone keep each indicator's own vote (`src/trading/vote_boost.py, in radar_signals`).
@@ -381,7 +381,7 @@ TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
 
 Now: the band-pace gate holds a fold's touch only, and a scrum's touch passes at once. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
 
-Now: New Trading Rule 1 also still holds a trade inside the zone and at the band, on both sides: a scrum while the forming candle is red, a fold while it is green, and either while its open is not read (`src/trading/gate_chain.py, in CandleColourGate`).
+Now: New Trading Rule 1 also still holds a trade inside the zone and at the band, on both sides: a scrum while the forming candle is red, and a fold while it is green (`src/trading/gate_chain.py, in CandleColourGate`).
 
 Now: a visit opens when price enters the zone on the Target Delta's side with the Target Delta past the interval, and a fill on that side closes it. A visit with no fill stays open for the first read after price leaves the zone. On that read, with the Target Delta still past the interval, the bot takes the re-zeroing trade unless a safety hold stops it, and the log reads LATE TURN (`src/trading/vote_boost.py, in zone_visit`).
 
@@ -543,7 +543,7 @@ Hedge Balance - Sets a limit on the amount of additional liquidity a given bot i
 
 Now: Hedge Balance caps a dollar reserve separate from Target Balance; each hedge buy spends up to half of it, and 8% of compound growth refills it (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). A hedge or an entry holds its dollars on the in-flight ledger until its send ends, so a second buyer cannot pass on them (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`). Every venue call of a hedge buy, from its open-orders read to its send, waits its turn in the venue's call queue, and a full queue does not refuse it (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
 
-Now: New Trading Rule 1 holds a hedge buy while the candle is green, or while its open is not read (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
+Now: New Trading Rule 1 holds a hedge buy while the candle is green (`src/trading/scrumming_bot.py, in ScrummingBot.tick`).
 
 ![The Circuit Breakers group.](p21-i0.png)
 
@@ -1700,7 +1700,7 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 | Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Grey, off | The bot is neither running nor paused. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
 
-Now: a press also will not act while New Trading Rule 1 holds its side: a press that sells while the forming candle is red, a press that buys while it is green, and either while the open is not read. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule holds reads REFUSED with those words (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
+Now: a press also will not act while New Trading Rule 1 holds its side: a press that sells while the forming candle is red, and a press that buys while it is green. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule holds reads REFUSED with those words (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
 
 ### An order and the age of its price
 
@@ -2439,7 +2439,7 @@ These sit on the Settings tab beside the wizard's rows.
 
 Now: Fire on the Fold Tranches tab buys the tranche's own sale dollars, and its confirmation shows that figure as Buy (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). The tab's total reads Fold queue USD, the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit is no longer fed into a Fold Tranche.
 
-Now: New Trading Rule 1 refuses that Fire while the forming candle is green, or while its open is not read. The Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`).
+Now: New Trading Rule 1 refuses that Fire while the forming candle is green. The Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`).
 
 Now: on both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 

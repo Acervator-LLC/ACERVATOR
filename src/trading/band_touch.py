@@ -50,10 +50,50 @@ class BandTouch:
     racing: bool = False
 
 
+@dataclass(frozen=True)
+class FormingOpen:
+    """The ``price`` that opens the candle starting at epoch millisecond ``start_ms``."""
+
+    start_ms: float
+    price: float
+
+
+def held_open(
+    candles: Sequence[Candle],
+    price: float,
+    read_ms: float,
+    timeframe_ms: float,
+    held: Optional[FormingOpen],
+) -> Optional[FormingOpen]:
+    """The ``FormingOpen`` of ``read_ms``'s period on the grid of ``candles``, ``held`` or the epoch: the venue's, else ``held``, else ``price``."""
+    if not (
+        math.isfinite(read_ms) and math.isfinite(timeframe_ms) and timeframe_ms > 0
+    ):
+        return held
+    grid_ms = 0.0
+    if candles:
+        grid_ms = float(candles[-1].timestamp)
+    elif held is not None:
+        grid_ms = held.start_ms
+    periods = math.floor((read_ms - grid_ms) / timeframe_ms)
+    start_ms = grid_ms + timeframe_ms * periods
+    if candles and float(candles[-1].timestamp) >= start_ms:
+        return FormingOpen(float(candles[-1].timestamp), float(candles[-1].open))
+    if held is not None and held.start_ms == start_ms:
+        return held
+    if math.isfinite(price) and price > 0.0:
+        return FormingOpen(start_ms, float(price))
+    return None
+
+
 def live_candles(
-    candles: Sequence[Candle], price: float, now_ms: float, timeframe_ms: float
+    candles: Sequence[Candle],
+    price: float,
+    now_ms: float,
+    timeframe_ms: float,
+    opened_at: Optional[FormingOpen] = None,
 ) -> list[Candle]:
-    """``candles`` with ``price`` closing the forming candle, or opening one past ``no_trade_candle`` in each skipped interval."""
+    """``candles`` with ``price`` closing the forming candle, or opening one at ``opened_at`` past each skipped interval."""
     held = list(candles)
     if not held:
         return held
@@ -68,11 +108,15 @@ def live_candles(
         no_trade_candle(last, last.timestamp + timeframe_ms * step)
         for step in range(1, periods)
     ]
+    start_ms = last.timestamp + timeframe_ms * periods
+    open_px = price
+    if opened_at is not None and opened_at.start_ms == start_ms:
+        open_px = opened_at.price
     opened = Candle(
-        timestamp=last.timestamp + timeframe_ms * periods,
-        open=price,
-        high=price,
-        low=price,
+        timestamp=start_ms,
+        open=open_px,
+        high=max(open_px, price),
+        low=min(open_px, price),
         close=price,
         volume=0.0,
     )
@@ -85,12 +129,13 @@ def vote_candles(
     now_ms: float,
     timeframe_ms: float,
     count: int,
+    opened_at: Optional[FormingOpen] = None,
 ) -> list[Candle]:
-    """The newest ``count`` of ``live_candles`` at ``price`` over ``fill_empty_intervals`` of ``candles``."""
+    """The newest ``count`` of ``live_candles`` at ``price`` and ``opened_at`` over ``fill_empty_intervals`` of ``candles``."""
     filled = fill_empty_intervals(candles, timeframe_ms, count)
     if not (math.isfinite(price) and price > 0.0):
         return filled
-    return live_candles(filled, price, now_ms, timeframe_ms)[-count:]
+    return live_candles(filled, price, now_ms, timeframe_ms, opened_at)[-count:]
 
 
 def closed_candles(

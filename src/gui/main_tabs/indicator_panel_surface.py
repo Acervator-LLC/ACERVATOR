@@ -68,11 +68,11 @@ TIMING_PHASE_WORDS = {
 ZONE_GATE_WORDS = {
     CandleColourGate("scrum").name: (
         "Rule 1",
-        f"{RULE_ONE}, no sale while the candle is red or its open is unread",
+        f"{RULE_ONE}, no sale while the candle is red",
     ),
     CandleColourGate("fold").name: (
         "Rule 1",
-        f"{RULE_ONE}, no buy while the candle is green or its open is unread",
+        f"{RULE_ONE}, no buy while the candle is green",
     ),
     TADirectionGate("scrum").name: ("TA gate", "the TA gate"),
     TADirectionGate("fold").name: ("TA gate", "the TA gate"),

@@ -182,6 +182,7 @@ class TickPhaseMixin:
     _fill_fee_fields: Callable[..., dict]
     _fold_queue_usd: float
     _fold_tranches: list[dict]
+    _forming_open: Any
     _get_balance: Callable[..., Any]
     _get_market_rules: Callable[..., Any]
     _get_ohlcv: Callable[..., Any]
@@ -1159,6 +1160,7 @@ class TickPhaseMixin:
                 time.time() * MS_PER_S,
                 timeframe_ms,
                 VOTE_CANDLES,
+                self._forming_open,
             )
             summary = self._voting_engine.compute_all(
                 parsed, timeframe, symbol=self.config.symbol
@@ -1178,7 +1180,7 @@ class TickPhaseMixin:
 
         from ..band_touch import BAND_PACE_MULTIPLE
         from ..gate_chain import (
-            CANDLE_UNREAD,
+            CANDLE_NO_PRICE,
             BandPaceGate,
             CandleColourGate,
             candle_colour,
@@ -1190,7 +1192,7 @@ class TickPhaseMixin:
         racing = touched and touch.racing
         lower = zone.lower or touched
         waits = zone.fold_deeper and not touched
-        candle_open = self._forming_candle_open()
+        candle_open = self._forming_candle_open(float(ticker.last))
         held = candle_colour_refusal(FOLD_SIDE, float(ticker.last), candle_open)
         holds = (BandPaceGate("fold").name,) if racing else ()
         if held:
@@ -1249,14 +1251,14 @@ class TickPhaseMixin:
                 summary=summary,
             )
 
-        from ..gate_vocabulary import FIRST_BUY_CANDLE_GREEN, FIRST_BUY_CANDLE_UNREAD
+        from ..gate_vocabulary import FIRST_BUY_CANDLE_GREEN, FIRST_BUY_NO_PRICE
 
         if held:
-            unread = candle_colour(float(price), candle_open) == CANDLE_UNREAD
+            no_price = candle_colour(float(price), candle_open) == CANDLE_NO_PRICE
             return FirstBuyRead(
                 f"INITIAL ENTRY BLOCKED: {held}. The {self._entry_buy_word()} "
                 f"waits for a read that clears it.",
-                FIRST_BUY_CANDLE_UNREAD if unread else FIRST_BUY_CANDLE_GREEN,
+                FIRST_BUY_NO_PRICE if no_price else FIRST_BUY_CANDLE_GREEN,
                 summary=summary,
             )
 
@@ -1809,8 +1811,8 @@ class TickPhaseMixin:
         if self._refusal_is_new(f"state_bullseye_{side}_{state}", touch.price):
             self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
 
-    def _forming_candle_open(self) -> float:
-        """``forming_candle_open`` of ``_tick_candles`` now, on this bot's ``ta_timeframe``."""
+    def _forming_candle_open(self, price: float) -> float:
+        """``forming_candle_open`` of ``_tick_candles`` and ``_forming_open`` at ``price`` now, on this bot's ``ta_timeframe``."""
         from ..band_touch import MS_PER_S
         from ..gate_chain import forming_candle_open
         from ..phantom_balance import TIMEFRAME_SECONDS
@@ -1820,14 +1822,20 @@ class TickPhaseMixin:
             TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
         )
         return forming_candle_open(
-            self._tick_candles, time.time() * MS_PER_S, timeframe_ms
+            self._tick_candles,
+            float(price),
+            time.time() * MS_PER_S,
+            timeframe_ms,
+            self._forming_open,
         )
 
     def _rule_one_refusal(self, side: str, price: float) -> str:
         """``candle_colour_refusal`` of ``side`` at ``price`` against ``_forming_candle_open``."""
         from ..gate_chain import candle_colour_refusal
 
-        return candle_colour_refusal(side, float(price), self._forming_candle_open())
+        return candle_colour_refusal(
+            side, float(price), self._forming_candle_open(price)
+        )
 
     def _rule_one_holds(self, trade: str, side: str, price: float) -> bool:
         """True where ``_rule_one_refusal`` holds ``side``, writing ``RULE_ONE_HELD_FORMAT`` once per new hold of ``trade``."""
