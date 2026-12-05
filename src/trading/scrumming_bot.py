@@ -435,10 +435,12 @@ class ScrummingBot(
         self._reading_key: tuple = ()
         self._vote_candles: list = []
         self.ta_feed: Optional[Any] = None
+        from .band_touch import FormingOpen
         from .candle_feed import CandleRepairs
 
         self._candle_repairs = CandleRepairs()
         self._tick_candles: list = []
+        self._forming_open: Optional[FormingOpen] = None
         self._last_bb: Optional[BBProximityResult] = None
         self._last_gate_state: dict = {
             "scrum_armed": False,
@@ -2115,40 +2117,60 @@ class ScrummingBot(
             self._bus.emit("bot.log", bot_id=self.bot_id, message=bad.line(timeframe))
         return candles
 
-    async def _refresh_market_reading(self, symbol: str, price: float = 0.0) -> bool:
-        """Write ``ta_feed``, ``_vote_candles``, ``_last_summary`` and ``_last_bb`` from
-        the pooled candles for ``symbol`` at ``price``, and answer whether this read votes.
+    async def _refresh_market_reading(
+        self,
+        symbol: str,
+        price: float = 0.0,
+        read_at: Optional[ReadMoment] = None,
+    ) -> bool:
+        """Write ``ta_feed``, ``_forming_open``, ``_vote_candles``, ``_last_summary`` and
+        ``_last_bb`` from the pooled candles for ``symbol`` at ``price``, and answer
+        whether this read votes.
 
         ``tick`` calls this above every early return, so the TA-IVP draws this
-        read's vote, or the cause ``ta_feed`` names. ``vote_candles`` fills the
-        intervals with no trade and closes the forming candle at ``price``, so
-        the vote, the zone and the band touch read one copy, which the shared
-        ``MarketDataPool`` slot still fetches once per candle.
+        read's vote, or the cause ``ta_feed`` names. ``held_open`` keeps the first
+        ``price`` read at ``read_at`` inside a candle the pool does not hold yet,
+        and the venue's open once it does. ``vote_candles`` fills the intervals
+        with no trade and builds the forming candle from that open and ``price``,
+        so the vote, the zone, the band touch and New Trading Rule 1 read one candle.
         ``_reading_key`` skips the compute while the copy and the price stand,
         and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
         """
-        from .band_touch import MS_PER_S, vote_candles
+        from .band_touch import MS_PER_S, held_open, vote_candles
         from .candle_feed import VOTE_CANDLES, FeedRead, fill_empty_intervals
 
         ta_tf = self.config.ta_timeframe or "1h"
+        timeframe_ms = TIMEFRAME_SECONDS.get(ta_tf, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
+        read_ms = (time.time() if read_at is None else read_at.wall_s) * MS_PER_S
         self._tick_candles = []
         self._vote_candles = []
+        failed: Optional[FeedRead] = None
+        candles: list = []
         try:
             raw = await self._get_ohlcv(symbol, timeframe=ta_tf, limit=VOTE_CANDLES)
             candles = self._read_pool_candles(raw, ta_tf)
         except Exception as exc:
-            self.ta_feed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
+            failed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
+        self._forming_open = held_open(
+            candles, float(price), read_ms, timeframe_ms, self._forming_open
+        )
+        if failed is not None:
+            self.ta_feed = failed
             self._last_summary = None
             return False
         self._tick_candles = candles
-        timeframe_ms = TIMEFRAME_SECONDS.get(ta_tf, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
         intervals = len(fill_empty_intervals(candles, timeframe_ms, VOTE_CANDLES))
         self.ta_feed = FeedRead(ta_tf, VOTE_CANDLES, len(candles), intervals)
         if not self.ta_feed.votes:
             self._last_summary = None
             return False
         read = vote_candles(
-            candles, float(price), time.time() * MS_PER_S, timeframe_ms, VOTE_CANDLES
+            candles,
+            float(price),
+            time.time() * MS_PER_S,
+            timeframe_ms,
+            VOTE_CANDLES,
+            self._forming_open,
         )
         self._vote_candles = read
         self._last_bb = bb_tolerance_reading(
@@ -2159,6 +2181,7 @@ class ScrummingBot(
         key = (
             read[0].timestamp,
             read[-1].timestamp,
+            read[-1].open,
             read[-1].close,
             read[-1].high,
             read[-1].low,
@@ -3238,7 +3261,9 @@ class ScrummingBot(
                 logger.debug("Bot %s periodic reconcile raised: %s", self.bot_id, exc)
 
         ticker = await self._get_ticker(symbol)
-        await self._refresh_market_reading(symbol, float(ticker.last or 0.0))
+        await self._refresh_market_reading(
+            symbol, float(ticker.last or 0.0), getattr(ticker, "read_at", None)
+        )
         try:
             await self._refresh_quote_to_usd()
         except Exception as _sup:
@@ -3883,7 +3908,7 @@ class ScrummingBot(
         _eff_htf_blocks = _effective.eff_htf_blocks_scrum
         _eff_is_bearish = _effective.eff_is_bearish
         _eff_htf_blocks_fold = _effective.eff_htf_blocks_fold
-        _candle_open = self._forming_candle_open()
+        _candle_open = self._forming_candle_open(float(ticker.last))
 
         _scrum_ctx = GateContext(
             symbol=str(self.config.symbol),

@@ -2627,7 +2627,7 @@ flowchart TD
     FIRE --> ORDER[guarded_place_order]
 ```
 
-Now: the OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+Now: the OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
 
 `src/trading/candle_feed.py, in fill_empty_intervals`
 
@@ -2996,7 +2996,7 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |
 | `zone_timing_scrum` | inside the upper zone, the vote does not read price going deeper | the vote, its line and the boost | none |
 | `band_pace_scrum` | no touch of the upper band, or the band moves within 4.58 times its normal pace | the touch and its pace | none |
-| `candle_colour_scrum` | the forming candle is not red, and its open is read | the read price and the forming candle's open | none |
+| `candle_colour_scrum` | the forming candle is not red | the read price and the forming candle's open | none |
 
 **The "none" under Overridden by in the `zone_timing_scrum` row above is
 overtaken at the band itself.** It is not edited and not removed. A touch of
@@ -3004,7 +3004,7 @@ the live upper band passes that gate by band_touch (`src/trading/gate_chain.py, 
 
 **The `band_pace_scrum` row above is overtaken.** It is not edited and not removed. The scrum chain holds no band-pace gate, so a touch of the live upper band fires at once, however fast the band moves (`src/trading/gate_chain.py, in build_scrumming_scrum_chain`).
 
-Now: the `candle_colour_scrum` row still holds that touch while the forming candle is red, or while its open is not read (`src/trading/gate_chain.py, in CandleColourGate`).
+Now: the `candle_colour_scrum` row still holds that touch while the forming candle is red (`src/trading/gate_chain.py, in CandleColourGate`).
 
 **On a market that trades only whole units, the words "the delta clears the
 scrumming interval" in the `interval` row above are overtaken.** They are not
@@ -3152,7 +3152,7 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
 | `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
-| `candle_colour_fold` | the forming candle is not green, and its open is read | none |
+| `candle_colour_fold` | the forming candle is not green | none |
 
 **The `tranches_queued` row in the table above is overtaken.** It is not edited and not removed. The fold chain holds no such gate (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
@@ -3186,18 +3186,28 @@ neither colour, and it holds neither side (`src/trading/gate_chain.py, in Candle
 
 ```python
 colour = candle_colour(price, candle_open)
-if colour == CANDLE_UNREAD:
-    return CANDLE_UNREAD_HOLD
+if colour == CANDLE_NO_PRICE:
+    return CANDLE_NO_PRICE_HOLD.format(price=price)
 if colour != RULE_ONE_HELD_COLOUR[side]:
     return ""
 return RULE_ONE_HOLD_FORMATS[side].format(price=price, candle_open=candle_open)
 ```
 
-Now: the open is the open of the newest candle the bot read, while that candle's
-period covers the moment. The first read after each candle opens asks the venue
-for the new candle (`src/exchange/data_pool.py, in CacheEntry.is_old`). Until a
-read holds the new candle, the open is unread, and the gate holds both sides
-(`src/trading/gate_chain.py, in forming_candle_open`).
+Now: the open is the first price the bot reads at or after the candle's start.
+The first read after each candle opens asks the venue for the new candle
+(`src/exchange/data_pool.py, in CacheEntry.is_old`), and once the venue's candle
+loads, its open takes the read one's place. The vote reads the same open, so a
+scrum or fold the gates fire at a candle's start goes out
+(`src/trading/band_touch.py, in held_open`).
+
+```python
+if candles and float(candles[-1].timestamp) >= start_ms:
+    return FormingOpen(float(candles[-1].timestamp), float(candles[-1].open))
+if held is not None and held.start_ms == start_ms:
+    return held
+if math.isfinite(price) and price > 0.0:
+    return FormingOpen(start_ms, float(price))
+```
 
 Now: no zone, band touch or override passes this gate. The same reading holds
 each trade the bot sends to fill at once outside the chains: the first buy,

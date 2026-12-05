@@ -215,8 +215,8 @@ first-entry row above are overtaken at the band itself.** They are not edited
 and not removed. At the first read where price sits at or past the live lower
 band, the first entry buys whatever the vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
-Now: New Trading Rule 1 holds that buy while the candle is green, or while its
-open is not read ([07-indicators.md](../07-indicators.md#new-trading-rule-1)).
+Now: New Trading Rule 1 holds that buy while the candle is green
+([07-indicators.md](../07-indicators.md#new-trading-rule-1)).
 
 [07-indicators.md](../07-indicators.md) holds the indicator formulae.
 
