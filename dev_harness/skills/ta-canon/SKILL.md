@@ -117,6 +117,30 @@ Heikin Ashi as a direction input does not license reading Heikin Ashi's output.
 If a corrected formula needs a quantity the indicator does not compute, **compute it
 inside that indicator**.
 
+## THE SELL SIDE AND THE BUY SIDE ARE MIRRORED
+
+Operator, 2026-12-05:
+
+> Also understand that any refinement in terms of TA interpetation for the sell side must be mirrored for the buy side.  I missed stating this as a rule before so it should be part of TA Canon.  TA signals just invert or oscillate in most cases so we have to reflect their function symetrically on both sides of the market.
+
+**A change to how a signal is read for a sale is made, in the same unit, to how it
+is read for a buy, and the reverse.** The upper band contact mirrors the lower one,
+an overbought extreme mirrors an oversold one, a bearish reversal mirrors a bullish
+one, and lost upward momentum mirrors lost downward momentum.
+
+- **Write both readings before the first edit.** The sell-side reading, its buy-side
+  twin, and the threshold or condition each uses.
+- **A threshold that is not the reflection of its twin is a defect.** RSI 70 mirrors
+  30, and a band position of 100% mirrors 0%. Where a published formula states an
+  asymmetry, cite it; the canon decides.
+- **The decision sweep reports both sides.** A change that moves decisions on one
+  side and none on the other is a defect until a reading shows the other side
+  already had the behaviour.
+- **A brief that names one side names both.**
+
+This covers how a signal is read. A trading rule of his that names one side stays
+as he wrote it.
+
 ## THE CONTROL, WHEN A FORMULA CORRECTION SHIPS
 
 **The numeric-equality control does not apply.** The output SHOULD move; proving it
@@ -162,5 +186,7 @@ This skill is wrong if:
   would mean the indicator does not reach a gate and the audit effort is misplaced.
 - Auditing a family finds every other member canon-clean, which would make the
   population inference wrong and single-indicator fixes sufficient.
+- A published formula reads one side of the market in a way its mirror does not.
+  Then the canon decides that indicator, and the asymmetry is cited, not mirrored.
 
 Related: `harness-law`, `two-sided-control`, `unit-decomposition`.
