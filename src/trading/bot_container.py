@@ -168,6 +168,19 @@ def held_order_side(record: dict) -> str:
     return side.upper() if side in RESTING_SIDES else "ORDER"
 
 
+def farthest_from_market(orders: list[dict], side: str) -> Optional[dict]:
+    """The order of ``orders`` farthest from the market on ``side``: the highest-priced
+    sale or the lowest-priced buy, None for none.
+    """
+    if not orders:
+        return None
+
+    def priced(one: dict) -> float:
+        return as_finite_float(one.get("price")) or 0.0
+
+    return max(orders, key=priced) if side == "sell" else min(orders, key=priced)
+
+
 __all__ = [
     "DESPAWN_MAX_DAYS",
     "DESPAWN_PREVIEW_WINDOWS",
@@ -304,14 +317,21 @@ class BotContainer:
 
     def order_holding_press(self, buys: bool) -> Optional[dict]:
         """The ``_resting_orders`` record a Manual Fire press waits on: an earlier
-        press's order a ``PRESS_BOOKERS`` booker books, else, for a press that
-        ``buys``, the bot's own buy a ``PRESS_BUY_HOLDERS`` booker books."""
-        from .container.press_outcome import PRESS_BOOKERS, PRESS_BUY_HOLDERS
+        press's order a ``PRESS_BOOKERS`` booker books, else ``press_covering_order``
+        on the side a press that ``buys`` trades."""
+        from .container.press_outcome import PRESS_BOOKERS
 
         held = self._resting_order_for(*PRESS_BOOKERS)
-        if held is None and buys:
-            held = self._resting_order_for(*PRESS_BUY_HOLDERS)
-        return held
+        return held if held is not None else self.press_covering_order(buys)
+
+    def press_covering_order(
+        self, buys: bool, price: Optional[float] = None
+    ) -> Optional[dict]:
+        """The open order of this bot that covers all a press that ``buys`` would
+        trade at ``price``, None for a container that sizes no press against its open
+        orders."""
+        del buys, price
+        return None
 
     def hold_press(self, record: dict) -> str:
         """Write the ``PRESS_HELD`` outcome naming ``record``, the earlier order that
@@ -848,6 +868,35 @@ class BotContainer:
             if record.get("booker") in bookers:
                 return record
         return None
+
+    def _sent_orders(self, side: str) -> list[dict]:
+        """Each ``_resting_orders`` record on ``side`` with ``unfilled_units`` left and
+        no ``CANCEL_SENT_KEY``.
+        """
+        from .container.press_outcome import unfilled_units
+        from .scrumming.sizing import CANCEL_SENT_KEY
+
+        return [
+            held
+            for held in self._resting_orders
+            if str(held.get("side", "")).lower() == side
+            and unfilled_units(held) > 0.0
+            and not held.get(CANCEL_SENT_KEY)
+        ]
+
+    def _open_orders_of(self, side: str) -> list[dict]:
+        """Each ``_sent_orders`` order on ``side`` that holds an ``order_id``."""
+        return [one for one in self._sent_orders(side) if one.get("order_id")]
+
+    def _open_order_units(self, side: str) -> float:
+        """The units ``_open_orders_of`` ``side`` still holds, whatever their prices."""
+        from .container.press_outcome import unfilled_units
+
+        return math.fsum(unfilled_units(one) for one in self._open_orders_of(side))
+
+    def _farthest_open_order(self, side: str) -> Optional[dict]:
+        """``farthest_from_market`` of ``_open_orders_of`` ``side``."""
+        return farthest_from_market(self._open_orders_of(side), side)
 
     @order_turn
     async def cancel_resting_press(self) -> str:
@@ -1458,11 +1507,23 @@ class BotContainer:
                 if type(_mark_usd) in (int, float) and type(_quote_usd) in (int, float):
                     _mark_usd = float(_mark_usd) * (float(_quote_usd) or 1.0)
                 _whole = whole_position_units(_position_usd, _mark_usd)
+            from .gate_vocabulary import open_order_hold
+            from .scrumming.sizing import SIDE_SELL
+
+            _open_sale_units = self._open_order_units(SIDE_SELL)
+            _open_sale_words = ""
+            if _whole is not None and _open_sale_units > 0.0:
+                _whole = max(0.0, _whole - _open_sale_units)
+                _open_sale_words = (
+                    f", past the {_open_sale_units:.10f} units in open sales this "
+                    f"bot sent, the farthest "
+                    f"{open_order_hold(self._farthest_open_order(SIDE_SELL))}"
+                )
             if _whole is not None and _whole > _amt:
                 self._warn_order(
                     f"EXPIRY CLOSE, SELL ALL: SELL {symbol} raised from "
                     f"{_amt:.10f} to {_whole:.10f}, counted from "
-                    f"{_units_source}, the whole position worth "
+                    f"{_units_source}{_open_sale_words}, the whole position worth "
                     f"${_position_usd:.4f}, {_expiry['days_left']:.2f} days "
                     f"before expiry. One order, not a ladder rung."
                 )

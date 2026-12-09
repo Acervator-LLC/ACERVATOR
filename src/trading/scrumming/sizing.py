@@ -2623,25 +2623,14 @@ SALE_ROOM_TOLERANCE_UNITS = 1e-9
 #: The ``origin`` of a Stack Tranche a buy opened: a fold's ladder or its distribution set.
 FOLD_STACK_ORIGINS = ("fold", "dist")
 
-#: The bookers of a held sale ``units_above_target`` sizes.
-TARGET_HELD_SALE_BOOKERS = (
-    "_book_scrum_fill",
-    "_book_dist_fill",
-    "_book_stack_spend",
-    "_book_manual_sale",
-)
-
 #: ``OrderWatch.refusal`` for a sale the order door refuses past ``units_above_target``.
 BELOW_TARGET_SALE = "the sale would take the held units below the Target"
 
 #: Why a Manual Fire sale sends nothing; its log line, REFUSED line and Fire tooltip name it.
 NO_UNITS_ABOVE_TARGET = (
-    "no units stand above the Target past the sales this bot already sent"
+    "no units stand above the Target past the open sales this bot sent"
 )
 UNDER_VENUE_MINIMUM = "the units above the Target sit under the venue's minimum order"
-CROSSING_SALE_UNCANCELLED = (
-    "an open sale order that would cross the Target after this sale was not cancelled"
-)
 
 #: The reason a sale's venue cancel was sent with, kept on its record until the venue closes it.
 CANCEL_SENT_KEY = "cancel_sent"
@@ -2657,6 +2646,18 @@ def units_above_target(
     if not (math.isfinite(held_units) and math.isfinite(target_usd)):
         return 0.0
     return max(0.0, held_units - target_usd / unit_usd)
+
+
+def units_below_target(
+    held_units: float, target_usd: float, price: float, quote_to_usd: float = 1.0
+) -> float:
+    """``target_usd`` priced at ``price`` and ``quote_to_usd`` less ``held_units``, never below 0; the mirror of ``units_above_target``."""
+    unit_usd = price * quote_to_usd
+    if not (math.isfinite(unit_usd) and unit_usd > 0.0):
+        return 0.0
+    if not (math.isfinite(held_units) and math.isfinite(target_usd)):
+        return 0.0
+    return max(0.0, target_usd / unit_usd - held_units)
 
 
 @dataclass(frozen=True)
@@ -2689,35 +2690,6 @@ def sales_within_target(
             admitted[index] = room
         taken += admitted[index]
     return admitted
-
-
-def sales_past_target(
-    sales: Sequence[RestingSale],
-    held_units: float,
-    target_usd: float,
-    quote_to_usd: float = 1.0,
-) -> list[RestingSale]:
-    """Each of ``sales`` whose whole ``units`` ``sales_within_target`` does not admit."""
-    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
-    return [sale for sale, units in zip(sales, admitted) if units < sale.units]
-
-
-def past_target_after_sale(
-    sale: RestingSale,
-    sent: Sequence[RestingSale],
-    tranches: Sequence[RestingSale],
-    held_units: float,
-    target_usd: float,
-    quote_to_usd: float = 1.0,
-) -> list[RestingSale]:
-    """Each of ``sent`` ``sales_past_target`` names beside ``sale``, then each of ``tranches`` past the Target once ``sale`` and the admitted ``sent`` are sold."""
-    ahead = [*sent, sale]
-    admitted = sales_within_target(ahead, held_units, target_usd, quote_to_usd)
-    past = [one for one, units in zip(sent, admitted) if units < one.units]
-    sold = math.fsum(admitted[: len(sent)]) + sale.units
-    return past + sales_past_target(
-        tranches, held_units - sold, target_usd, quote_to_usd
-    )
 
 
 def growth_within_target(
