@@ -493,12 +493,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   one sale and opens none
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
   No automatic sale takes a bot below its Target. One rule sizes every automatic
-  sale, the order door refuses one past it, and each read cancels a resting
-  Stack Tranche whose fill would cross it, lowest price first
-  (`src/trading/scrumming/sizing.py, in units_above_target`). Detonation, Self
-  Destruct and the expiry close pass the door as before. A Manual Fire sale takes
-  only the units above the Target past the bot's open sale orders, and the door
-  refuses one that would cross it
+  sale: the units above the Target less the units in the open sales the bot
+  sent. The order door refuses a sale past it
+  (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). Detonation,
+  Self Destruct and the expiry close pass the door, and each leaves out the units
+  in those open sales. A Manual Fire sale takes the same units, and the door
+  refuses one that would cross the Target
   (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
   A filled rung takes its units off the lots in the booking that lowers the
   holdings, highest buy price first, so no buy is refused for a gap between them
@@ -670,10 +670,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Every press keeps what became of it, QUEUED, SENT, FILLED, HELD or REFUSED,
   with why. The Fire mouse-over opens with it and the Detail window shows the
   whole line, in both builds
-  (`src/trading/container/press_outcome.py, in PressOutcome`). A press while the
-  bot has an earlier open order, an earlier press's order or, for a buy, the
-  bot's own buy, asks to cancel that order first
-  (`src/trading/bot_container.py, in BotContainer.order_holding_press`).
+  (`src/trading/container/press_outcome.py, in PressOutcome`).
+  Row 84 is built: a sale counts the units of every open sale the bot sent, and a
+  buy those of every open buy it sent, at any price. Each goes out for the units
+  they leave (`src/trading/scrumming_bot.py, in ScrummingBot._buy_room_units`).
+  Where they leave none, the refusal names the farthest of them in the bot log,
+  in Trading Gate Activity and on the Fire mouse-over
+  (`src/trading/gate_vocabulary.py, in open_order_hold`). A press whose whole
+  Target Delta an open order of ours covers asks to cancel that order, and Yes
+  cancels it before the press goes out
+  (`src/trading/bot_container.py, in BotContainer.order_holding_press`). An open
+  order the bot did not send still refuses the trade, and the refusal names it
+  (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._open_order_refusal`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

@@ -2025,6 +2025,32 @@ Now: the first read cancels each Stack Tranche order sent before this change. Wh
         ]
 ```
 
+**The Now line above that opens "Now: no open Stack Tranche order shrinks or holds a scrum", the code block directly above, and the words "Each read, the first after a restart included, cancels a resting one whose fill would take the held units below the Target, lowest price first" in the Now line above that opens "Now: only a buy opens Stack Tranches" are overtaken.** They are not edited and not removed.
+
+Now: an open Stack Tranche order counts against a scrum, a distribution sale and a Manual Fire sale, at any price, as every other open sale this bot sent does. Each sale takes the units above the Target less the units in those open sales. No sale cancels a Stack Tranche or its order before it goes out, and a Stack Tranche that holds no venue order counts in no sale (`src/trading/scrumming_bot.py, in ScrummingBot._open_orders_of`).
+
+Now: each read, the first after a restart included, cancels a Stack Tranche only where it holds a venue order or where a sale opened it, lowest price first. No read cancels one because its fill would take the held units below the Target. Every other open sale this bot sent stays at the venue until it fills, the venue closes it, or a Yes to a Manual Fire press's question cancels it (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`
+
+```python
+        sales = self._open_stack_sales()
+        return [
+            (
+                sale,
+                "a Stack Tranche keeps no open order of its own: the gates and the "
+                "Target Delta decide its sale",
+            )
+            for sale in sales
+            if sale.record.get("order_id")
+        ] + [
+            (sale, "a sale opened it, and only a buy opens a Stack Tranche")
+            for sale in sales
+            if not sale.record.get("order_id")
+            and sale.record.get("origin") not in FOLD_STACK_ORIGINS
+        ]
+```
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a
