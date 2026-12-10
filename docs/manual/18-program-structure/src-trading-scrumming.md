@@ -146,11 +146,12 @@ flowchart LR
 
 ### src/trading/scrumming/fold_tranches.py
 
-Imported by 2. Imports 7.
+Imported by 3. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"]
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_scrumming_fold_tranches_py
     n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"] --> n_src_trading_scrumming_fold_tranches_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming_fold_tranches_py
     n_src_trading_scrumming_fold_tranches_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]

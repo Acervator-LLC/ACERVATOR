@@ -825,7 +825,7 @@ flowchart LR
 
 ### src/gui/main_tabs/fold_tranches_tab_surface.py
 
-Imported by 16. Imports 9.
+Imported by 16. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -852,6 +852,7 @@ flowchart LR
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]

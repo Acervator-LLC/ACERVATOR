@@ -24,7 +24,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
 
 from ...trading.scrumming.sizing import tranche_restore_price
-from ...trading.tranche_budget import bot_tranche_budget
 from .. import design_system as ds
 from ..main_tabs import fold_tranches_tab_surface as fold_surface
 from ..main_tabs.fold_tokens_surface import FOLD_COLUMN_TOOLTIPS
@@ -58,7 +57,6 @@ from .fold_tokens import (
     FOLD_TRANCHE_BG_HEX,
     FOLD_TRANCHE_FG_HEX,
     FOLD_UNITS_MARKED_TOOLTIP,
-    FOLD_UNREADABLE_FIGURE,
     FOLD_WIRE_CREDIT_FLOOR_USD,
     FOLD_WIRE_DISCARDED_TOOLTIP,
     TRANCHE_FIRE_BTN_INSET_PX,
@@ -78,7 +76,6 @@ from .fold_tokens import (
     fold_parked_credit,
     fold_parked_credit_stands,
     fold_parked_credit_text,
-    fold_queue_figure_total,
     fold_table_chrome_px,
     fold_table_max_height_px,
     fold_table_natural_width_px,
@@ -143,10 +140,10 @@ class FoldTranchesTabMixin:
     _wrap_scrollable: Callable[..., Any]
 
     def _on_clear_fold_tranches(self: BotLiveSettingsDialog) -> None:
-        """Discard this bot's queued fold tranches, after confirming.
+        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming.
 
-        Removes queued intent only: no order is placed, and
-        holdings, cost basis and target balance are unchanged.
+        No order is placed, and holdings, cost basis and target
+        balance are unchanged.
 
         Clearing to zero tranches opens the absorb window, so the
         next SCRUM parks its whole proceeds into one uncapped
@@ -156,10 +153,10 @@ class FoldTranchesTabMixin:
         QMessageBox = self._message_boxes()
 
         bot = self._bot
-        tranches = list(getattr(bot, "_fold_tranches", []) or [])
-        if not tranches:
+        count, usd, units = fold_surface.clear_fold_figures(bot)
+        if not count:
             QMessageBox.information(
-                self, "Clear fold tranches", "This bot has no queued fold tranches."
+                self, "Clear fold tranches", fold_surface.NO_FOLD_TRANCHES_TEXT
             )
             return
         if not hasattr(bot, "clear_fold_tranches"):
@@ -170,41 +167,18 @@ class FoldTranchesTabMixin:
             )
             return
 
-        n = len(tranches)
-        usd = bot_tranche_budget(bot).fold_usd
-        units = fold_queue_figure_total(tranches, "units")
-        usd_text = FOLD_UNREADABLE_FIGURE if usd is None else f"${usd:,.4f}"
-        units_text = FOLD_UNREADABLE_FIGURE if units is None else f"{units:.8f}"
-        parked = fold_parked_credit(bot)
-
-        body = [
-            f"Discard {n} queued fold tranche(s) for "
-            f"{getattr(bot.config, 'symbol', '')}?",
-            "",
-            f"    queued USD   {usd_text}",
-            f"    units        {units_text}",
-            "",
-            "This places NO order. Holdings, cost basis and target "
-            "balance are unchanged — only the queued intent to buy "
-            "back is discarded. The next SCRUM creates fresh "
-            "tranches.",
-            "",
-            "This cannot be undone.",
-        ]
-        if fold_parked_credit_stands(parked):
-            body += [
-                "",
-                f"WARNING — this bot also has "
-                f"{fold_parked_credit_text(parked)} in "
-                f"pending wire credits. Clearing opens the absorb "
-                f"window, and the next SCRUM will move that entire "
-                f"amount into a SINGLE tranche.",
-            ]
-
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle("Clear fold tranches")
-        box.setText("\n".join(body))
+        box.setText(
+            fold_surface.clear_fold_body(
+                count,
+                getattr(bot.config, "symbol", ""),
+                usd,
+                units,
+                fold_parked_credit(bot),
+            )
+        )
         box.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel)
         box.setDefaultButton(QMessageBox.Cancel)
         if box.exec() != QMessageBox.Yes:
@@ -233,13 +207,12 @@ class FoldTranchesTabMixin:
             "Clear fold tranches",
             "\n\n".join(
                 [
-                    f"Cleared {report.get('count', 0)} fold tranche(s) "
-                    f"of {_cleared_usd}.",
-                    f"This bot now holds {_now_open} open fold " f"tranche(s).",
+                    fold_surface.CLEAR_FOLD_RESULT_FORMAT.format(
+                        count=report.get("count", 0), usd=_cleared_usd
+                    ),
+                    fold_surface.CLEAR_FOLD_NOW_OPEN_FORMAT.format(count=_now_open),
                     "\n".join(_settled),
-                    "No order was placed. Holdings, cost basis and "
-                    "target balance are unchanged — only the queued "
-                    "intent to buy back is gone.",
+                    fold_surface.CLEAR_FOLD_NO_ORDER,
                 ]
             ),
         )

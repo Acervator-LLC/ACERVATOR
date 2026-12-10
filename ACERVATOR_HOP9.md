@@ -573,7 +573,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Row 28 is done as well. The Fold-Tranche Cycle Health box shows the Fold, Stack
   and Total Tranche Budgets, the Wire Credits and the Total against Spendable, in
   both builds of Live, Paper and the Simulator, and every screen and log reads
-  one function (`src/trading/tranche_budget.py, in bot_tranche_budget`).
+  one function (`src/trading/tranche_budget.py, in bot_tranche_budget`). The
+  Clear fold tranches confirmation counts only the Fold Tranches the Clear
+  removes (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

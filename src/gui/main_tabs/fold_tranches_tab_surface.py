@@ -40,6 +40,7 @@ from ...trading.otd_math import (
     fold_rebuy_price,
     minimum_opposing_trade_distance_pct_from_config,
 )
+from ...trading.scrumming.fold_tranches import clearable_fold_tranches
 from ...trading.scrumming.sizing import (
     fold_cap_remaining_usd,
     tranche_restore_price,
@@ -52,6 +53,7 @@ from ...trading.stack_math import is_shadow
 from ...trading.tranche_budget import (
     OVER_SPENDABLE,
     WITHIN_SPENDABLE,
+    bot_fold_budget,
     bot_tranche_budget,
     budget_text,
     spendable_check,
@@ -812,7 +814,7 @@ FIRE_COMPLETE_TITLE = "Manual Fire complete"
 FIRE_NOT_APPLIED_TITLE = "Manual Fire refused"
 FIRE_PLACED_TITLE = "Manual Fire placed"
 
-NO_FOLD_TRANCHES_TEXT = "This bot has no queued fold tranches."
+NO_FOLD_TRANCHES_TEXT = "This bot has no fold tranches to clear."
 NO_FOLD_CLEAR_SUPPORT_TEXT = "This bot type does not support clearing tranches."
 NO_WIRE_CREDITS_TEXT = "This bot has no parked wire credits."
 NO_WIRE_CLEAR_SUPPORT_TEXT = "This bot type does not support clearing wire credits."
@@ -830,9 +832,8 @@ CLEAR_FOLD_USD_FIGURE_FORMAT = "${figure:,.4f}"
 CLEAR_FOLD_UNITS_FIGURE_FORMAT = "{figure:.8f}"
 CLEAR_FOLD_BODY_NOTE = (
     "This places NO order. Holdings, cost basis and target "
-    "balance are unchanged — only the queued intent to buy "
-    "back is discarded. The next SCRUM creates fresh "
-    "tranches."
+    "balance are unchanged — only these fold tranches are "
+    "discarded. The next SCRUM creates fresh tranches."
 )
 CANNOT_BE_UNDONE = "This cannot be undone."
 CLEAR_FOLD_PARKED_WARNING_FORMAT = (
@@ -845,8 +846,8 @@ CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of {usd}."
 CLEAR_FOLD_NOW_OPEN_FORMAT = "This bot now holds {count} open fold tranche(s)."
 CLEAR_FOLD_NO_ORDER = (
     "No order was placed. Holdings, cost basis and "
-    "target balance are unchanged — only the queued "
-    "intent to buy back is gone."
+    "target balance are unchanged — only the cleared "
+    "fold tranches are gone."
 )
 
 CLEAR_WIRE_BODY_HEAD_FORMAT = (
@@ -1893,6 +1894,16 @@ def clear_fold_figure(value: Optional[float], figure_format: Any) -> str:
     return figure_format.format(figure=value)
 
 
+def clear_fold_figures(bot: Any) -> list:
+    """``[count, usd, units]`` of the ``clearable_fold_tranches`` in ``bot``'s queue, the fold tranches a Clear discards."""
+    cleared = clearable_fold_tranches(getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None))
+    return [
+        len(cleared),
+        bot_fold_budget(bot, cleared),
+        queue_figure_total(cleared, UNITS_KEY),
+    ]
+
+
 def parked_credit_stands(credit: Optional[float]) -> bool:
     """True where a parked credit stands, a credit `finite_number` refused
     included.
@@ -1910,7 +1921,7 @@ def clear_fold_body(
     units: Optional[float],
     parked: Optional[float],
 ) -> str:
-    """The question asked before a bot's whole fold queue is discarded."""
+    """The question asked before a Clear discards ``count`` fold tranches."""
     body = [
         CLEAR_FOLD_BODY_HEAD_FORMAT.format(count=count, symbol=symbol),
         BLANK_LINE,
@@ -2613,10 +2624,10 @@ class FoldTranchesTabModel:
         return lines
 
     def clear_fold(self, answer: Any) -> Optional[str]:
-        """Discard the whole fold queue, after the operator confirms."""
+        """Discard the ``clear_fold_figures`` fold tranches, after the operator confirms."""
         self.calls.append([CLEAR_START, CLEAR_FOLD_TITLE])
-        tranches = self.tranches()
-        if not tranches:
+        count, usd, units = clear_fold_figures(self.bot)
+        if not count:
             self.boxes.append(
                 note_box(INFORMATION_ICON, CLEAR_FOLD_TITLE, NO_FOLD_TRANCHES_TEXT)
             )
@@ -2631,14 +2642,12 @@ class FoldTranchesTabModel:
             self.calls.append([CLEAR_NOT_SUPPORTED, CLEAR_FOLD_TITLE])
             return self.outcome
 
-        usd = bot_tranche_budget(self.bot).fold_usd
-        units = queue_figure_total(tranches, UNITS_KEY)
         self.boxes.append(
             message_box(
                 WARNING_ICON,
                 CLEAR_FOLD_TITLE,
                 clear_fold_body(
-                    len(tranches),
+                    count,
                     getattr(self.bot.config, "symbol", BLANK_LINE),
                     usd,
                     units,

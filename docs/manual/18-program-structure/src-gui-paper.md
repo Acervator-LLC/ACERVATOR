@@ -256,7 +256,7 @@ flowchart LR
 
 ### src/gui/paper/paper_fold_tranches_tab.py
 
-Imported by 1. Imports 23.
+Imported by 1. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -284,7 +284,6 @@ flowchart LR
     n_src_gui_paper_paper_fold_tranches_tab_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_paper_paper_fold_tranches_tab_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_gui_paper_paper_fold_tranches_tab_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
-    n_src_gui_paper_paper_fold_tranches_tab_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/gui/paper/paper_fold_tranches_tab_surface.py

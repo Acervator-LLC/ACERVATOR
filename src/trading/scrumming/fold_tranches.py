@@ -55,6 +55,11 @@ _STRONG_TREND_MIN_BULL_CANDLES = 13
 """How many of them must close up before the reading is a strong trend."""
 
 
+def clearable_fold_tranches(tranches: Any) -> list:
+    """The ``tranches`` entries ``clear_fold_tranches`` discards: every one but an ``is_shadow`` one."""
+    return [one for one in (tranches or []) if not is_shadow(one)]
+
+
 class FoldTrancheAccountingMixin:
     """Open, bound, top up, discharge, remove and count fold tranches.
 
@@ -581,7 +586,7 @@ class FoldTrancheAccountingMixin:
         return _readable
 
     def clear_fold_tranches(self, reason: str = "operator") -> dict:
-        """Discard every queued fold tranche but an ``is_shadow`` one. Trades nothing.
+        """Discard each ``clearable_fold_tranches`` entry of the queue. Trades nothing.
 
         Leaves holdings, `_main_lots`, `_target_balance`,
         `_anchor_target_balance` and `_pending_wire_credits` alone.
@@ -591,17 +596,15 @@ class FoldTrancheAccountingMixin:
         Returns a report of what was discarded, with ``shadow_kept`` where a row
         stayed.
         """
-        from ..tranche_budget import budget_text, tranche_budget
+        from ..tranche_budget import bot_fold_budget, budget_text
 
-        tranches = [t for t in (self._fold_tranches or []) if not is_shadow(t)]
+        tranches = clearable_fold_tranches(self._fold_tranches)
         kept = [t for t in (self._fold_tranches or []) if is_shadow(t)]
         report = {
             "bot_id": self.bot_id,
             "symbol": getattr(self.config, "symbol", ""),
             "count": len(tranches),
-            "usd": tranche_budget(
-                tranches, [], getattr(self, "_quote_to_usd", 1.0)
-            ).fold_usd,
+            "usd": bot_fold_budget(self, tranches),
             "units": round(sum(float(t.get("units", 0) or 0) for t in tranches), 8),
             "pending_wire_credits": round(
                 float(getattr(self, "_pending_wire_credits", 0.0) or 0.0), 8
@@ -638,7 +641,7 @@ class FoldTrancheAccountingMixin:
                 bot_id=self.bot_id,
                 message=(
                     f"FOLD TRANCHES CLEARED ({reason}): discarded "
-                    f"{report['count']} tranche(s) holding "
+                    f"{report['count']} tranche(s) of "
                     f"{budget_text(report['usd'])} against "
                     f"{report['units']:.8f} units. No trade was "
                     f"placed; holdings and target balance are "

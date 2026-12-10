@@ -37,6 +37,9 @@ SPENDABLE_UNREAD = "unread"
 BUDGET_FORMAT = "${usd:,.2f}"
 UNREAD_TEXT = "—"
 
+#: The bot attribute ``bot_tranche_budget`` and ``bot_fold_budget`` read the quote rate from.
+QUOTE_RATE_ATTRIBUTE = "_quote_to_usd"
+
 
 def fold_tranche_dollars(tranches: Any) -> Optional[float]:
     """The ``FOLD_DOLLARS_KEY`` figure of each Fold Tranche dict in ``tranches`` added, a missing figure as zero.
@@ -110,12 +113,19 @@ def tranche_budget(
 
 
 def bot_tranche_budget(bot: Any) -> TrancheBudget:
-    """``tranche_budget`` of ``bot``'s ``_fold_tranches`` and ``_stack_tranches`` at its ``_quote_to_usd``."""
+    """``tranche_budget`` of ``bot``'s ``_fold_tranches`` and ``_stack_tranches`` at its ``QUOTE_RATE_ATTRIBUTE``."""
     return tranche_budget(
         getattr(bot, "_fold_tranches", None),
         getattr(bot, "_stack_tranches", None),
-        getattr(bot, "_quote_to_usd", 1.0),
+        getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0),
     )
+
+
+def bot_fold_budget(bot: Any, fold_tranches: Any) -> Optional[float]:
+    """The Fold side of ``tranche_budget`` for ``fold_tranches`` at ``bot``'s ``QUOTE_RATE_ATTRIBUTE``."""
+    return tranche_budget(
+        fold_tranches, (), getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0)
+    ).fold_usd
 
 
 def _added(figures: list) -> Optional[float]:
