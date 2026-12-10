@@ -1,13 +1,8 @@
 # Structure Map of src/gui/paper
 
-Reference. One chart for each of the 33 Python modules in `src/gui/paper/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 33 Python modules in `src/gui/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/gui/paper/__init__.py
+### src/gui/paper/__init__.py
 
 Imported by 11. Imports 0.
 
@@ -27,7 +22,7 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_paper___init___py
 ```
 
-## src/gui/paper/paper_bot_detail.py
+### src/gui/paper/paper_bot_detail.py
 
 Imported by 4. Imports 21.
 
@@ -61,7 +56,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_detail_py --> n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"]
 ```
 
-## src/gui/paper/paper_bot_live_settings_surface.py
+### src/gui/paper/paper_bot_live_settings_surface.py
 
 Imported by 2. Imports 2.
 
@@ -74,7 +69,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_live_settings_surface_py --> n_src_gui_main_tabs_bot_live_settings_surface_py["src/gui/main_tabs/bot_live_settings_surface.py"]
 ```
 
-## src/gui/paper/paper_bot_status_table.py
+### src/gui/paper/paper_bot_status_table.py
 
 Imported by 1. Imports 5.
 
@@ -89,7 +84,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_status_table_py --> n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"]
 ```
 
-## src/gui/paper/paper_bot_status_table_surface.py
+### src/gui/paper/paper_bot_status_table_surface.py
 
 Imported by 6. Imports 3.
 
@@ -107,7 +102,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_status_table_surface_py --> n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"]
 ```
 
-## src/gui/paper/paper_bot_swarm_tab.py
+### src/gui/paper/paper_bot_swarm_tab.py
 
 Imported by 1. Imports 10.
 
@@ -127,7 +122,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_swarm_tab_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/paper/paper_bot_swarm_tab_surface.py
+### src/gui/paper/paper_bot_swarm_tab_surface.py
 
 Imported by 0. Imports 2.
 
@@ -138,7 +133,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_swarm_tab_surface_py --> n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_bot_wizard.py
+### src/gui/paper/paper_bot_wizard.py
 
 Imported by 1. Imports 21.
 
@@ -169,7 +164,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_wizard_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
 ```
 
-## src/gui/paper/paper_bot_wizard_surface.py
+### src/gui/paper/paper_bot_wizard_surface.py
 
 Imported by 4. Imports 13.
 
@@ -195,7 +190,7 @@ flowchart LR
     n_src_gui_paper_paper_bot_wizard_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/paper/paper_exchange_choice.py
+### src/gui/paper/paper_exchange_choice.py
 
 Imported by 2. Imports 1.
 
@@ -207,7 +202,7 @@ flowchart LR
     n_src_gui_paper_paper_exchange_choice_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_exchange_tab.py
+### src/gui/paper/paper_exchange_tab.py
 
 Imported by 1. Imports 10.
 
@@ -227,7 +222,7 @@ flowchart LR
     n_src_gui_paper_paper_exchange_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/paper/paper_exchange_tab_surface.py
+### src/gui/paper/paper_exchange_tab_surface.py
 
 Imported by 1. Imports 2.
 
@@ -239,7 +234,7 @@ flowchart LR
     n_src_gui_paper_paper_exchange_tab_surface_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_extractor_bot_table.py
+### src/gui/paper/paper_extractor_bot_table.py
 
 Imported by 1. Imports 10.
 
@@ -259,7 +254,7 @@ flowchart LR
     n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
 ```
 
-## src/gui/paper/paper_fold_tranches_tab.py
+### src/gui/paper/paper_fold_tranches_tab.py
 
 Imported by 1. Imports 22.
 
@@ -291,7 +286,7 @@ flowchart LR
     n_src_gui_paper_paper_fold_tranches_tab_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/gui/paper/paper_fold_tranches_tab_surface.py
+### src/gui/paper/paper_fold_tranches_tab_surface.py
 
 Imported by 0. Imports 2.
 
@@ -302,7 +297,7 @@ flowchart LR
     n_src_gui_paper_paper_fold_tranches_tab_surface_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_indicator_panel.py
+### src/gui/paper/paper_indicator_panel.py
 
 Imported by 2. Imports 15.
 
@@ -328,7 +323,7 @@ flowchart LR
     n_src_gui_paper_paper_indicator_panel_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/gui/paper/paper_live_settings_tab_surface.py
+### src/gui/paper/paper_live_settings_tab_surface.py
 
 Imported by 0. Imports 3.
 
@@ -340,7 +335,7 @@ flowchart LR
     n_src_gui_paper_paper_live_settings_tab_surface_py --> n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"]
 ```
 
-## src/gui/paper/paper_live_status_tab_surface.py
+### src/gui/paper/paper_live_status_tab_surface.py
 
 Imported by 0. Imports 2.
 
@@ -351,7 +346,7 @@ flowchart LR
     n_src_gui_paper_paper_live_status_tab_surface_py --> n_src_gui_main_tabs_live_status_tab_surface_py["src/gui/main_tabs/live_status_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_market_inspector_tab.py
+### src/gui/paper/paper_market_inspector_tab.py
 
 Imported by 1. Imports 7.
 
@@ -368,7 +363,7 @@ flowchart LR
     n_src_gui_paper_paper_market_inspector_tab_py --> n_src_gui_paper_paper_market_inspector_tab_surface_py["src/gui/paper/paper_market_inspector_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_market_inspector_tab_surface.py
+### src/gui/paper/paper_market_inspector_tab_surface.py
 
 Imported by 1. Imports 2.
 
@@ -380,7 +375,7 @@ flowchart LR
     n_src_gui_paper_paper_market_inspector_tab_surface_py --> n_src_gui_main_tabs_market_inspector_tab_surface_py["src/gui/main_tabs/market_inspector_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_phantom_bots_tab.py
+### src/gui/paper/paper_phantom_bots_tab.py
 
 Imported by 1. Imports 9.
 
@@ -399,7 +394,7 @@ flowchart LR
     n_src_gui_paper_paper_phantom_bots_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/paper/paper_phantom_bots_tab_surface.py
+### src/gui/paper/paper_phantom_bots_tab_surface.py
 
 Imported by 0. Imports 2.
 
@@ -410,7 +405,7 @@ flowchart LR
     n_src_gui_paper_paper_phantom_bots_tab_surface_py --> n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_positions_held_surface.py
+### src/gui/paper/paper_positions_held_surface.py
 
 Imported by 1. Imports 2.
 
@@ -422,7 +417,7 @@ flowchart LR
     n_src_gui_paper_paper_positions_held_surface_py --> n_src_gui_main_tabs_positions_held_surface_py["src/gui/main_tabs/positions_held_surface.py"]
 ```
 
-## src/gui/paper/paper_positions_held_tab.py
+### src/gui/paper/paper_positions_held_tab.py
 
 Imported by 1. Imports 10.
 
@@ -442,7 +437,7 @@ flowchart LR
     n_src_gui_paper_paper_positions_held_tab_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
 ```
 
-## src/gui/paper/paper_react_bot_detail.py
+### src/gui/paper/paper_react_bot_detail.py
 
 Imported by 1. Imports 11.
 
@@ -463,7 +458,7 @@ flowchart LR
     n_src_gui_paper_paper_react_bot_detail_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
 ```
 
-## src/gui/paper/paper_react_bot_wizard.py
+### src/gui/paper/paper_react_bot_wizard.py
 
 Imported by 1. Imports 7.
 
@@ -480,7 +475,7 @@ flowchart LR
     n_src_gui_paper_paper_react_bot_wizard_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/paper/paper_react_trading_tab.py
+### src/gui/paper/paper_react_trading_tab.py
 
 Imported by 1. Imports 34.
 
@@ -524,7 +519,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
 ```
 
-## src/gui/paper/paper_settings_tab.py
+### src/gui/paper/paper_settings_tab.py
 
 Imported by 1. Imports 17.
 
@@ -551,7 +546,7 @@ flowchart LR
     n_src_gui_paper_paper_settings_tab_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/paper/paper_stack_tranches_tab.py
+### src/gui/paper/paper_stack_tranches_tab.py
 
 Imported by 1. Imports 11.
 
@@ -572,7 +567,7 @@ flowchart LR
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/paper/paper_stack_tranches_tab_surface.py
+### src/gui/paper/paper_stack_tranches_tab_surface.py
 
 Imported by 0. Imports 2.
 
@@ -583,7 +578,7 @@ flowchart LR
     n_src_gui_paper_paper_stack_tranches_tab_surface_py --> n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"]
 ```
 
-## src/gui/paper/paper_status_log.py
+### src/gui/paper/paper_status_log.py
 
 Imported by 2. Imports 2.
 
@@ -596,7 +591,7 @@ flowchart LR
     n_src_gui_paper_paper_status_log_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
 ```
 
-## src/gui/paper/paper_trading_tab.py
+### src/gui/paper/paper_trading_tab.py
 
 Imported by 1. Imports 34.
 
@@ -640,7 +635,7 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
 ```
 
-## src/gui/paper/paper_trading_tab_surface.py
+### src/gui/paper/paper_trading_tab_surface.py
 
 Imported by 7. Imports 23.
 

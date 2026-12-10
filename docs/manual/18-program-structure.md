@@ -3,6 +3,8 @@
 Reference. A butterfly chart for every module of the program, drawn from the code as it stands.
 Each chart puts one module in the middle.
 The modules that import it are on its left, and the modules it imports are on its right.
+An arrow from A to B means that A imports B.
+An arrow marked runs comes from a command the manual documents, or from a deploy script.
 
 This command, run from the repository root, draws every page below:
 

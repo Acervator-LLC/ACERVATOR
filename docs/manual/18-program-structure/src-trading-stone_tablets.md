@@ -1,13 +1,8 @@
 # Structure Map of src/trading/stone_tablets
 
-Reference. One chart for each of the 7 Python modules in `src/trading/stone_tablets/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 7 Python modules in `src/trading/stone_tablets/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/trading/stone_tablets/__init__.py
+### src/trading/stone_tablets/__init__.py
 
 Imported by 19. Imports 1.
 
@@ -36,7 +31,7 @@ flowchart LR
     n_src_trading_stone_tablets___init___py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
 
-## src/trading/stone_tablets/catch_up.py
+### src/trading/stone_tablets/catch_up.py
 
 Imported by 5. Imports 6.
 
@@ -56,7 +51,7 @@ flowchart LR
     n_src_trading_stone_tablets_catch_up_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/trading/stone_tablets/fetcher.py
+### src/trading/stone_tablets/fetcher.py
 
 Imported by 6. Imports 6. Run by 1.
 
@@ -78,7 +73,7 @@ flowchart LR
     n_src_trading_stone_tablets_fetcher_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
 
-## src/trading/stone_tablets/ra_fetcher.py
+### src/trading/stone_tablets/ra_fetcher.py
 
 Imported by 8. Imports 8.
 
@@ -103,7 +98,7 @@ flowchart LR
     n_src_trading_stone_tablets_ra_fetcher_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/trading/stone_tablets/ra_paths.py
+### src/trading/stone_tablets/ra_paths.py
 
 Imported by 3. Imports 0.
 
@@ -115,7 +110,7 @@ flowchart LR
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_ra_paths_py
 ```
 
-## src/trading/stone_tablets/registry.py
+### src/trading/stone_tablets/registry.py
 
 Imported by 11. Imports 3.
 
@@ -138,7 +133,7 @@ flowchart LR
     n_src_trading_stone_tablets_registry_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/trading/stone_tablets/storage.py
+### src/trading/stone_tablets/storage.py
 
 Imported by 12. Imports 3.
 
