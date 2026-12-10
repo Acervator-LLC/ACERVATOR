@@ -341,7 +341,7 @@ flowchart LR
 
 ## src/trading/band_touch.py
 
-Imported by 8. Imports 6.
+Imported by 9. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -354,8 +354,10 @@ flowchart LR
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_band_touch_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_band_touch_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_band_touch_py
+    n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_band_touch_py
     n_src_trading_band_touch_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_band_touch_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_band_touch_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_trading_band_touch_py --> n_src_trading_indicators_bollinger_py["src/trading/indicators/bollinger.py"]
     n_src_trading_band_touch_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_band_touch_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
@@ -1092,7 +1094,7 @@ flowchart LR
 
 ## src/trading/vote_boost.py
 
-Imported by 15. Imports 10.
+Imported by 15. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -1112,10 +1114,14 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_vote_boost_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_vote_boost_py
+    n_src_trading_vote_boost_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
+    n_src_trading_vote_boost_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_vote_boost_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_vote_boost_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators_adx_py["src/trading/indicators/adx.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
+    n_src_trading_vote_boost_py --> n_src_trading_indicators_bollinger_py["src/trading/indicators/bollinger.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators_landing_strip_py["src/trading/indicators/landing_strip.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators_macd_py["src/trading/indicators/macd.py"]
     n_src_trading_vote_boost_py --> n_src_trading_indicators_stochastic_rsi_py["src/trading/indicators/stochastic_rsi.py"]
