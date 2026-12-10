@@ -19,7 +19,7 @@ What the watchdog does
 1. Launches this application as a subprocess: the frozen executable
    re-entered with --child, or `python main.py --child` in a source tree.
 2. Tees stdout+stderr to console AND to a watchdog-owned log.
-3. Polls the heartbeat file (~/.acervator_logs/heartbeat.txt).
+3. Polls the heartbeat file, ``HEARTBEAT_PATH``.
    If the mtime stops advancing for > STALL_SECONDS, considers
    the app hung and triggers the post-mortem pipeline.
 4. When the child exits, captures:
@@ -29,14 +29,14 @@ What the watchdog does
      - Whatever faulthandler log was being written
      - Whatever thread-violation log was being written
 5. Writes a post-mortem bundle to
-   ~/.acervator_logs/postmortem_YYYYMMDD_HHMMSS/
+   ``LOG_DIR``/postmortem_YYYYMMDD_HHMMSS/
    with all the above correlated.
 
 Every error path records
 -----------------------
 Every ``except`` branch in this file calls ``_record``, which appends one
 line naming the handler and the failure it caught to
-``~/.acervator_logs/watchdog_errors.log``. The watchdog runs while the
+``ERROR_LOG_PATH``. The watchdog runs while the
 application is failing, so recording never raises and never changes the
 flow the handler already had. The per-handler counts are reported in
 every post-mortem bundle.
@@ -69,8 +69,10 @@ import time
 from pathlib import Path
 from typing import TextIO
 
+from src.core.log_paths import resolve_log_root
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-LOG_DIR = Path.home() / ".acervator_logs"
+LOG_DIR = resolve_log_root()
 HEARTBEAT_PATH = LOG_DIR / "heartbeat.txt"
 ERROR_LOG_PATH = LOG_DIR / "watchdog_errors.log"
 
@@ -635,8 +637,7 @@ def prune_postmortem_bundles(
         keep_latest: minimum number of recent bundles to preserve.
         max_age_days: bundles older than this are pruned even if within
             the keep_latest count.
-        log_dir: override the directory scanned. Defaults to ``LOG_DIR``
-            (``~/.acervator_logs``).
+        log_dir: override the directory scanned. Defaults to ``LOG_DIR``.
 
     Returns:
         (pruned_count, bytes_freed) — both are zero if nothing was

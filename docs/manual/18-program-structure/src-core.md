@@ -4,11 +4,12 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 144. Imports 0.
+Imported by 145. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_core___init___py["src/core/__init__.py"]
+    n_acervator_watchdog_py["acervator_watchdog.py"] --> n_src_core___init___py
     n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src_core___init___py
     n_main_py["main.py"] --> n_src_core___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_core___init___py
@@ -357,7 +358,7 @@ flowchart LR
 
 ### src/core/feature_telemetry.py
 
-Imported by 2. Imports 1.
+Imported by 2. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -365,6 +366,7 @@ flowchart LR
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_core_feature_telemetry_py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_core_feature_telemetry_py
     n_src_core_feature_telemetry_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
+    n_src_core_feature_telemetry_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
 ```
 
 ### src/core/fleet_import.py
@@ -445,15 +447,18 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 23. Imports 0.
+Imported by 27. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_core_log_paths_py["src/core/log_paths.py"]
+    n_acervator_watchdog_py["acervator_watchdog.py"] --> n_src_core_log_paths_py
     n_main_py["main.py"] --> n_src_core_log_paths_py
     n_src_core_encryption_py["src/core/encryption.py"] --> n_src_core_log_paths_py
+    n_src_core_feature_telemetry_py["src/core/feature_telemetry.py"] --> n_src_core_log_paths_py
     n_src_core_fleet_import_py["src/core/fleet_import.py"] --> n_src_core_log_paths_py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_core_log_paths_py
+    n_src_core_signal_contract_py["src/core/signal_contract.py"] --> n_src_core_log_paths_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_log_paths_py
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core_log_paths_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_log_paths_py
@@ -461,6 +466,7 @@ flowchart LR
     n_src_gui_fleet_import_dialog_py["src/gui/fleet_import_dialog.py"] --> n_src_core_log_paths_py
     n_src_gui_history_tab_py["src/gui/history_tab.py"] --> n_src_core_log_paths_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_core_log_paths_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_core_log_paths_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_core_log_paths_py
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_core_log_paths_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_core_log_paths_py
@@ -650,7 +656,7 @@ flowchart LR
 
 ### src/core/signal_contract.py
 
-Imported by 39. Imports 0.
+Imported by 39. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -694,6 +700,7 @@ flowchart LR
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_core_signal_contract_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_signal_contract_py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core_signal_contract_py
+    n_src_core_signal_contract_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
 ```
 
 ### src/core/sms_engine.py

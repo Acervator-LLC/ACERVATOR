@@ -355,7 +355,7 @@ CONSOLE_BUFFERED_DROPPED_FORMAT = (
 SIGNAL_GAP_MARKER_FORMAT = (
     "──── [SIGNALS GAP] {skipped} earlier records skipped "
     "to stay current · NOT LOST · on disk in "
-    "~/.acervator_logs/signals/session.jsonl ────"
+    "{path} ────"
 )
 
 # The API interaction log
@@ -1006,9 +1006,9 @@ def console_buffered_text(held: Any, cap: Any, dropped: Any) -> str:
     return CONSOLE_BUFFERED_FORMAT.format(held=held, cap=cap)
 
 
-def signal_gap_marker_text(skipped: Any) -> str:
-    """The line the signals pane draws over a skipped stretch."""
-    return SIGNAL_GAP_MARKER_FORMAT.format(skipped=skipped)
+def signal_gap_marker_text(skipped: Any, path: object) -> str:
+    """The line the signals pane draws over records skipped from the file ``path``."""
+    return SIGNAL_GAP_MARKER_FORMAT.format(skipped=skipped, path=path)
 
 
 def api_event_block(entry: Any, stamp: Any) -> str:

@@ -163,7 +163,7 @@ def set_paused(self, paused: bool) -> None:
 
 ## Lower pane: the Emitter Network
 
-The lower pane opens with the header `SIGNALS — name · expected · actual`. The drain runs twice a second and draws the newest 200 records. It counts the records the slice drops, and draws one gap marker above the slice that names them.
+The lower pane opens with the header `SIGNALS — name · expected · actual`. The drain runs twice a second and draws the newest 200 records. It counts the records the slice drops, and draws one gap marker above the slice that names how many it dropped and the file the sink keeps them in (`src/gui/main_tabs/main_window_surface.py, in signal_gap_marker_text`).
 
 Each record draws a pass marker, a fail marker or a neutral one. Then come the signal name, the site that emitted it, the actual value after `got=`, and the expected value after `exp=` where the record holds one. A met expectation is recorded the same as a missed one, so a call site that never ran reads differently from one that always passed.
 

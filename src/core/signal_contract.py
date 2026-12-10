@@ -1,8 +1,8 @@
 """signal_contract.py -- the emitter contract for the platform's signal network.
 
 Defines `Signal`, the frozen record `emit()` produces, and `SignalSink`,
-the buffered sink that stores and rotates them under
-`~/.acervator_logs/signals/`. A satisfied expectation is recorded the
+the buffered sink that stores and rotates them in its `path`, under
+`get_signals_dir` for the process sink. A satisfied expectation is recorded the
 same as a violated one, so a call site that never ran and one that
 always passed are both visible. `route_thread` sends the calling
 thread's emits to another `SignalSink` until `unroute_thread`; the
@@ -577,8 +577,8 @@ TAB_BY_SUBSYSTEM = MappingProxyType(
 """
 
 HEALTH_GREEN = "green"
-"""No retained record of this subsystem failed and every always-on emitter it declares
-fired.
+"""This subsystem emitted this run, no retained record of it failed, and every always-on
+emitter it declares fired.
 """
 
 HEALTH_YELLOW = "yellow"
@@ -587,8 +587,8 @@ fired.
 """
 
 HEALTH_RED = "red"
-"""Never returned, because no emitter declares an expected rhythm and silence cannot be
-told from idleness.
+"""Never returned: `subsystem_health` counts an always-on emitter's silence since
+launch and reads no `always_on_stale_after` budget.
 """
 
 HEALTH_STATES = (HEALTH_GREEN, HEALTH_YELLOW)
@@ -1749,14 +1749,14 @@ def install_process_sink(
 ) -> Optional["SignalSink"]:
     """Install the sink the whole process emits into; call once from `main()`.
 
-    Writes to `<log_dir or ~/.acervator_logs/signals>/session.jsonl`,
+    Writes `session.jsonl` in `log_dir`, else in `get_signals_dir`,
     bounded by rotation and by `RETAIN_ROWS`. Returns None, never
     raising, if the log directory cannot be opened.
     """
     try:
-        base = (
-            Path(log_dir) if log_dir else (Path.home() / ".acervator_logs" / "signals")
-        )
+        from .log_paths import get_signals_dir
+
+        base = Path(log_dir) if log_dir else get_signals_dir()
         base.mkdir(parents=True, exist_ok=True)
         # The filename is constant; every process appends to and rotates the same file.
         sink = SignalSink(flush_every=flush_every)

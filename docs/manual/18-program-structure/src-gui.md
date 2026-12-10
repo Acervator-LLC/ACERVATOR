@@ -756,7 +756,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 102.
+Imported by 3. Imports 103.
 
 ```mermaid
 flowchart LR
@@ -768,6 +768,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_main_window_py --> n_src_core_encryption_py["src/core/encryption.py"]
     n_src_gui_main_window_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
+    n_src_gui_main_window_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_gui_main_window_py --> n_src_core_notifications_py["src/core/notifications.py"]
     n_src_gui_main_window_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_main_window_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]

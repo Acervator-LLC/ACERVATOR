@@ -11,16 +11,19 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Optional
 
 from src.core.log_paths import (
     GATE_ARCHIVE_DIR_NAME,
     gate_log_buckets,
     gate_log_files,
+    resolve_log_root,
 )
 
-LIVE_LOG_ROOT: Path = Path.home() / ".acervator_logs"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+LIVE_LOG_ROOT: Path = resolve_log_root()
 LIVE_TRADE_DIR: Path = LIVE_LOG_ROOT / "trade"
 # The pre-split path. Readers reach every gate log through live_gate_log_files.
 LIVE_GATE_LOG: Path = LIVE_TRADE_DIR / "gate.log"
