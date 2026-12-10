@@ -495,11 +495,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5 and 9 to 13 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13 and 27 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
-  and a cartridge buy among them, and a buy that opens none writes one bot log
-  line naming why
-  (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). Row 3
+  and a cartridge buy among them, whether the venue reports the fill at once or at
+  a later read, and a buy that opens none writes one bot log line naming why,
+  FOLD STACK NOT OPENED
+  (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). A
+  hedge buy the venue holds open writes HEDGE PLACED, and while a buy of the bot
+  stands open the hedge sends none
+  (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). Row 3
   read his two bots against rows 1 and 2. Each Fold Tranche row shows Projected
   Accumulation where Original cost stood, and each Stack Tranche row shows it
   after Age, in both builds of the Live, Paper and Simulator windows
