@@ -191,6 +191,7 @@ class TickPhaseMixin:
     guarded_place_order: Callable[..., Any]
     market_read: Callable[..., Any]
     order_watch: Callable[..., Any]
+    refusal_step: Callable[..., None]
     _hedge_bal: float
     _hedge_trades: int
     _hold_resting_order: Callable[..., Any]
@@ -1993,6 +1994,7 @@ class TickPhaseMixin:
                     ),
                 )
             self._record_scrum_hold(hold)
+            self.refusal_step(SIDE_SELL, self.config.symbol, hold)
             return
 
         _scrum_skipped_below_min = False
@@ -2059,10 +2061,16 @@ class TickPhaseMixin:
 
         if _scrum_skipped_below_min:
             from ..gate_vocabulary import SCRUM_BELOW_MINIMUM
+            from .sizing import UNDER_VENUE_MINIMUM
 
             farthest = self._farthest_open_order(SIDE_SELL)
             self._record_scrum_hold(
                 SCRUM_BELOW_MINIMUM if farthest is None else open_order_hold(farthest)
+            )
+            self.refusal_step(
+                SIDE_SELL,
+                self.config.symbol,
+                UNDER_VENUE_MINIMUM if farthest is None else open_order_hold(farthest),
             )
             return
         watch = self.order_watch(ticker)
@@ -2090,18 +2098,11 @@ class TickPhaseMixin:
         if sell_fill is None or sell_fill <= 0:
             from ..gate_vocabulary import SCRUM_SALE_REFUSED
 
-            self._record_scrum_hold(watch.open_order_hold or SCRUM_SALE_REFUSED)
-            if self._refusal_is_new("scrum_sell_refused", ticker.last):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"SCRUM ABORTED: sell failed for "
-                        f"{unrested:.6f} units @ ${ticker.last:.8f}. "
-                        f"No tranches queued; main_lots unchanged; "
-                        f"no fold profit claimed. Retry next tick."
-                    ),
+            self._record_scrum_hold(
+                self._armed_trade_refusal(
+                    watch, SCRUM_SALE_REFUSED, SIDE_SELL, "SCRUM", float(ticker.last)
                 )
+            )
 
     async def _book_scrum_fill(
         self,
@@ -2462,6 +2463,35 @@ class TickPhaseMixin:
         """Write ``hold`` as the scrum bank's one blocker, for a scrum chain that armed and sent no order."""
         self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
 
+    def _armed_trade_refusal(
+        self, watch: Any, label: str, side: str, trade: str, price: float
+    ) -> str:
+        """The blocker an armed chain's send that ``watch`` saw end with no fill leaves.
+
+        The order it sent and the venue holds open is that order's ``open_order_hold``.
+        Any other end is ``refused_blocker`` of ``label`` and the cause, ``watch``'s open
+        order, refusal or ``NO_ORDER_BACK``, written on the bot log as ``trade``'s
+        REFUSED line once a ``_refusal_is_new`` stretch and through ``refusal_step``
+        on ``side``.
+        """
+        from ..container.order_path import cause_key
+        from ..gate_vocabulary import refused_blocker
+
+        if watch.sent and watch.open_order_hold:
+            return watch.open_order_hold
+        cause = watch.open_order_hold or watch.refusal or NO_ORDER_BACK
+        if self._refusal_is_new(f"{trade}_refused:{cause_key(cause)}", price):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"{trade} REFUSED: {cause}. Nothing was bought or sold at "
+                    f"${price:.8f}, nothing is booked, and the next tick decides again."
+                ),
+            )
+        self.refusal_step(side, self.config.symbol, cause, watch)
+        return watch.open_order_hold or refused_blocker(label, cause)
+
     def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
         """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
         try:
@@ -2559,6 +2589,7 @@ class TickPhaseMixin:
                     ),
                 )
             self._record_fold_hold(hold)
+            self.refusal_step(SIDE_BUY, self.config.symbol, hold)
             return True
         if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
             where = "price sits at or past the lower band, whatever the vote reads"
@@ -2599,17 +2630,11 @@ class TickPhaseMixin:
         )
         if buy_fill is not None and buy_fill > 0:
             return False
-        if self._refusal_is_new("calibrating_fold_refused", ticker.last):
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"CALIBRATING FOLD ABORTED: the buy of ${buy_cost:.2f} failed at "
-                    f"${ticker.last:.8f}. No lot is booked, and the next tick tries "
-                    f"again while the gates still pass."
-                ),
+        self._record_fold_hold(
+            self._armed_trade_refusal(
+                watch, FOLD_BUY_REFUSED, SIDE_BUY, "CALIBRATING FOLD", price
             )
-        self._record_fold_hold(watch.open_order_hold or FOLD_BUY_REFUSED)
+        )
         return True
 
     async def _book_calibrating_fill(
