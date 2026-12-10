@@ -495,9 +495,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   recorded on the issue.
 - **#665, the settings audit.** Row 461: a Save that leaves the theme and the
   accent alone restyles no widget, and the venue tabs watch their own tables and
-  window, not every event in the application
-  (`src/gui/theme_engine.py, in ThemeManager.apply_theme`). A Save that changes the
-  theme still restyles every widget, about 4 s on a 39-bot Qt window. The other
+  window, not every event in the application. A Save that changes the theme
+  paints each window, not the application, so Qt restyles each widget twice
+  instead of once per ancestor
+  (`src/gui/theme_engine.py, in ThemeManager.apply_to_windows`). The other
   open rows follow the body's Build order; verify each against the current tree
   before any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
