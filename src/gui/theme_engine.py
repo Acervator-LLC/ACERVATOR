@@ -973,13 +973,11 @@ class ThemeManager:
 
     def apply_theme(
         self, name: str, app: object, accent: object = THEME_ACCENT
-    ) -> bool:
-        """Paint theme ``name`` with ``accent`` on ``app``; False where ``app`` already holds that sheet."""
+    ) -> None:
+        """Paint theme ``name`` with ``accent`` as the sheet of ``app``, the application ``main`` builds."""
         sheet = self._take(name, accent)
-        if not hasattr(app, "styleSheet") or app.styleSheet() == sheet:
-            return False
-        app.setStyleSheet(sheet)
-        return True
+        if hasattr(app, "setStyleSheet"):
+            app.setStyleSheet(sheet)
 
     def apply_to_windows(
         self, name: str, windows: list, held: str, accent: object = THEME_ACCENT
