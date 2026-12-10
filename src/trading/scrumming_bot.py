@@ -4370,7 +4370,7 @@ class ScrummingBot(
             ),
             meter=meter_anchor(
                 delta,
-                self._opposing_pivot(self._last_trade_price),
+                self._opposing_pivot(0.0),
                 self._last_trade_side,
                 _distance,
                 (
