@@ -191,9 +191,12 @@ class GateContext:
     bb_upper_zone: bool = False
     bb_lower_zone: bool = False
 
-    # zone_timing read price going deeper into this side's zone, at zone_bar.
+    # zone_timing read price going deeper into this side's zone: its vote's
+    # direction and confidence against zone_bar, as timing_fields gives them.
     zone_deeper: bool = False
     zone_bar: float = 0.0
+    zone_direction_name: str = ""
+    zone_confidence: float = 0.0
 
     # The read price at or past this side's live band, as touch_read answers.
     band_touch: bool = False
@@ -672,8 +675,8 @@ class ZoneTimingGate(Gate):
         return GateResult(
             passed=False,
             blocker_message=(
-                f"zone-timing(deeper: dir={ctx.eff_direction_name},"
-                f"conf={ctx.eff_confidence:.4f}>={ctx.zone_bar:.4f}; the bot waits)"
+                f"zone-timing(deeper: dir={ctx.zone_direction_name},"
+                f"conf={ctx.zone_confidence:.4f}>={ctx.zone_bar:.4f}; the bot waits)"
             ),
         )
 
