@@ -52,12 +52,69 @@ class YtdTally:
     quote_to_usd: float
 
 
+# Seconds a booked fill waits for the balance to count it, about five times the 57.9 s longest lag measured.
+FILL_COUNT_WAIT_S = 300.0
+
+# Percent of the booked units inside which a balance reading matches them.
+AUDIT_TOLERANCE_PCT = 0.5
+
+
+@dataclass(frozen=True)
+class FillMoves:
+    """Each fill booked and not yet counted, as ``(booked_s, units)`` oldest first, and the open orders' unfilled units."""
+
+    fills: tuple = ()
+    open_sold: float = 0.0
+    open_bought: float = 0.0
+
+
+def kept_uncounted_fills(fills: Any, moment_s: float) -> list[dict]:
+    """The ``fills`` with finite non-zero ``units`` booked under ``FILL_COUNT_WAIT_S`` before ``moment_s``."""
+    kept: list[dict] = []
+    for one in fills or ():
+        if not isinstance(one, dict):
+            continue
+        units = one.get("units")
+        booked = one.get("booked_s")
+        if type(units) not in (int, float) or type(booked) not in (int, float):
+            continue
+        if not (math.isfinite(units) and math.isfinite(booked)) or units == 0:
+            continue
+        if moment_s - booked < FILL_COUNT_WAIT_S:
+            kept.append({"units": float(units), "booked_s": float(booked)})
+    return kept
+
+
+def fills_left_out(
+    reading: float, booked: float, moves: FillMoves, tolerance: float
+) -> Optional[int]:
+    """How many of the newest ``moves.fills`` the balance ``reading`` leaves out: the count landing nearest ``booked`` inside ``tolerance``, else None."""
+    units = [one[1] for one in moves.fills]
+    best: Optional[tuple[float, int]] = None
+    for left_out in range(len(units), -1, -1):
+        gap = abs(reading + math.fsum(units[len(units) - left_out :]) - booked)
+        if gap <= tolerance and (best is None or gap < best[0]):
+            best = (gap, left_out)
+    return None if best is None else best[1]
+
+
+def open_orders_explain(
+    reading: float, booked: float, moves: FillMoves, tolerance: float
+) -> bool:
+    """True where ``reading`` lies from ``booked`` less ``moves.open_sold`` to ``booked`` plus ``moves.open_bought``, ``tolerance`` wide."""
+    return (
+        booked - moves.open_sold - tolerance
+        <= reading
+        <= booked + moves.open_bought + tolerance
+    )
+
+
 class ReconciliationEngineMixin:
     """Reconcile ``_current_holdings`` and ``_main_lots`` against the exchange.
 
-    A disagreement is settled by adopting the exchange reading;
-    ``_book_reconciliation_lot`` writes the difference as a lot flagged
-    ``reconciled_to_exchange``.
+    A disagreement no fill of the fleet's own explains is settled by adopting the
+    exchange reading; ``_book_reconciliation_lot`` writes the difference as a lot
+    flagged ``reconciled_to_exchange``.
     """
 
     # Supplied by ScrummingBot at runtime; annotations only, no attribute
@@ -74,8 +131,10 @@ class ReconciliationEngineMixin:
     _get_balance: Callable[..., Any]
     _get_ticker: Callable[..., Any]
     _main_lots: list[dict]
+    _open_order_units: Callable[..., float]
     _order_asked_units: Callable[..., float]
     _quote_to_usd: float
+    _uncounted_fills: list[dict]
     _reconcile_resting_orders: Callable[..., Any]
     _record_venue_fee: Callable[..., None]
     _settle_venue_fee: Callable[..., Any]
@@ -101,6 +160,15 @@ class ReconciliationEngineMixin:
     # Why the last fill-fired venue read refused, empty while the stored
     # reading is the one that read landed. The bot tables draw the mark.
     _venue_units_refusal: str = ""
+
+    # Unix seconds the audit began holding a reading open orders explain, 0.0 while none is held.
+    _venue_hold_since: float = 0.0
+
+    # The venue's last gross reading of config.target_asset, None until one lands.
+    _venue_gross_units: Optional[float] = None
+
+    # The (reading, fills left out) pair the last VENUE BEHIND line named.
+    _venue_behind_named: tuple = ()
 
     # The last whole YTD walk's tally, None until one lands or after a short walk.
     _ytd_tally: Optional[YtdTally] = None
@@ -885,7 +953,8 @@ class ReconciliationEngineMixin:
         Sets ``_current_holdings``, ``stats.current_price`` and
         ``stats.position_value``, calls ``_bootstrap_adopt_from_exchange``,
         and logs every exception without raising. ``HeldOrderUnread`` leaves
-        ``_current_holdings`` and the lots as they were.
+        ``_current_holdings`` and the lots as they were, and ``_adoption_hold``
+        sets ``_current_holdings`` to the lot total.
         """
         from ..bot_container import HeldOrderUnread
 
@@ -942,7 +1011,18 @@ class ReconciliationEngineMixin:
                 float(lot.get("units", 0) or 0) for lot in self._main_lots
             )
             self._record_audited_venue_units(_units)
-            if _units >= 0 and not _unread:
+            _hold = (
+                self._adoption_hold(max(0.0, _units), _tracked_units_bootstrap)
+                if _units >= 0 and not _unread and _tracked_units_bootstrap > 0
+                else ""
+            )
+            if _hold:
+                self._current_holdings = _tracked_units_bootstrap
+                self._emit_adoption_held(
+                    "bootstrap", _hold, _tracked_units_bootstrap, max(0.0, _units)
+                )
+                self._audit_next_tick()
+            elif _units >= 0 and not _unread:
                 self._current_holdings = (
                     min(max(0.0, _units), _tracked_units_bootstrap)
                     if _tracked_units_bootstrap > 0
@@ -1104,13 +1184,16 @@ class ReconciliationEngineMixin:
         return self._audited_venue_units
 
     def _record_venue_units_after_fill(self, units_delta: float) -> float:
-        """Move ``_audited_venue_units`` by the units one settled fill moved,
-        positive for units in and negative for units out, and return it.
+        """Store ``_audited_venue_units`` after a settled fill or Shadow Tranche move of
+        ``units_delta``: ``_refresh_venue_units`` while ``_venue_gross_units`` holds a
+        reading, else ``units_delta`` added, and return it.
 
-        A delta that is not finite, or a positive delta while
-        ``_audited_venue_units`` holds no reading, leaves it as it was, and no
-        venue is read.
+        With no reading held, a delta that is not finite, or a positive delta while
+        ``_audited_venue_units`` holds no reading, leaves it as it was, and no venue is
+        read.
         """
+        if self._venue_gross_units is not None:
+            return self._refresh_venue_units()
         try:
             _delta = float(units_delta)
         except (TypeError, ValueError):
@@ -1138,6 +1221,158 @@ class ReconciliationEngineMixin:
             return self._audited_venue_units
         _claimable = self._claimable_exchange_units(_reading)[0]
         return self._store_audited_venue_units(min(_reading, _claimable))
+
+    def _note_uncounted_fill(self, units: float) -> None:
+        """Add ``units`` one fill moved at the venue, signed, to ``_uncounted_fills`` at this moment, then ``_refresh_venue_units``."""
+        if not math.isfinite(units) or units == 0.0:
+            return
+        now = time.time()
+        self._uncounted_fills = [
+            *kept_uncounted_fills(self._uncounted_fills, now),
+            {"units": float(units), "booked_s": now},
+        ]
+        self._refresh_venue_units()
+
+    def _fill_moves(self) -> FillMoves:
+        """``FillMoves`` of this bot and of every other bot on ``config.target_asset`` at ``config.exchange_id``."""
+        now = time.time()
+        self._uncounted_fills = kept_uncounted_fills(self._uncounted_fills, now)
+        fills = [(one["booked_s"], one["units"]) for one in self._uncounted_fills]
+        sold = self._open_order_units(SIDE_SELL)
+        bought = self._open_order_units(SIDE_BUY)
+        manager = getattr(self, "_bot_manager", None)
+        if manager is not None:
+            other_fills, other_sold, other_bought = manager.sibling_fill_moves(
+                self.bot_id, self.config.target_asset, self.config.exchange_id, now
+            )
+            fills += other_fills
+            sold += other_sold
+            bought += other_bought
+        return FillMoves(tuple(sorted(fills)), sold, bought)
+
+    def _booked_units(self) -> float:
+        """The larger of ``_current_holdings`` and ``_lot_book_total``, the units ``_audit_holdings`` compares."""
+        return max(self._lot_book_total() or 0.0, float(self._current_holdings or 0.0))
+
+    def _units_caught_up(self, units: float) -> float:
+        """``units`` of ``config.target_asset`` plus each fill ``fills_left_out`` finds the reading leaves out, dropping each fill it counts."""
+        moves = self._fill_moves()
+        if not moves.fills or not math.isfinite(units):
+            return units
+        own = self._booked_units()
+        _claimable, siblings = self._claimable_exchange_units(
+            units, self.config.exchange_id
+        )
+        left_out = fills_left_out(
+            units, own + siblings, moves, own * AUDIT_TOLERANCE_PCT / 100.0
+        )
+        if left_out is None:
+            return units
+        counted = moves.fills[: len(moves.fills) - left_out]
+        if counted:
+            self._uncounted_fills = [
+                one for one in self._uncounted_fills if one["booked_s"] > counted[-1][0]
+            ]
+        shift = math.fsum(one[1] for one in moves.fills[len(moves.fills) - left_out :])
+        if shift:
+            self._name_venue_behind(units, left_out, shift)
+        return units + shift
+
+    def _name_venue_behind(self, units: float, left_out: int, shift: float) -> None:
+        """Write one VENUE BEHIND line for a reading of ``units`` that leaves ``left_out`` fills out, once per pair."""
+        named = (round(units, 8), left_out)
+        if named == self._venue_behind_named:
+            return
+        self._venue_behind_named = named
+        asset = self.config.target_asset
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"VENUE BEHIND: the venue's balance reads {units:.8f} {asset} and "
+                f"does not count {left_out} fill(s) booked in the last "
+                f"{FILL_COUNT_WAIT_S:.0f}s yet, {shift:+.8f} {asset}. Every check "
+                f"reads {units + shift:.8f} {asset}, the units as booked."
+            ),
+        )
+
+    def _held_units(self, gross: float) -> float:
+        """``gross`` venue units of ``config.target_asset`` less ``_shadow_held_units`` and moved by ``_units_caught_up``, holding ``gross`` as ``_venue_gross_units``."""
+        self._venue_gross_units = gross
+        return self._units_caught_up(max(0.0, gross - self._shadow_held_units()))
+
+    def _held_balance(self, currency: str, balance: Any) -> Any:
+        """``balance`` as ``_held_units`` reads it for ``config.target_asset``; ``balance`` itself for another or an absent currency."""
+        from dataclasses import replace
+
+        from ..container.config import as_finite_float
+
+        if currency != self.config.target_asset or getattr(balance, "absent", False):
+            return balance
+        total = as_finite_float(getattr(balance, "total", None)) or 0.0
+        free = as_finite_float(getattr(balance, "free", None)) or 0.0
+        units = total or free
+        shift = self._held_units(units) - units
+        if not shift:
+            return balance
+        return replace(
+            balance,
+            free=max(0.0, free + shift),
+            total=max(0.0, total + shift) if total else total,
+        )
+
+    def _refresh_venue_units(self) -> float:
+        """Store ``_audited_venue_units`` from ``_venue_gross_units`` as ``_held_units`` reads it now; unchanged while no reading is held."""
+        if self._venue_gross_units is None:
+            return self._audited_venue_units
+        return self._record_audited_venue_units(
+            self._held_units(self._venue_gross_units)
+        )
+
+    def _adoption_hold(self, reading: float, internal: float) -> str:
+        """Why the audit keeps ``internal`` against the venue's ``reading`` instead of adopting it, or an empty string."""
+        tolerance = internal * AUDIT_TOLERANCE_PCT / 100.0
+        _claimable, siblings = self._claimable_exchange_units(
+            reading, self.config.exchange_id
+        )
+        if abs(reading - siblings - internal) <= tolerance:
+            self._venue_hold_since = 0.0
+            return ""
+        now = time.time()
+        moves = self._fill_moves()
+        if moves.fills:
+            return (
+                f"a fill of {moves.fills[-1][1]:+.8f} on this coin at this venue was "
+                f"booked {now - moves.fills[-1][0]:.0f}s ago, and the reading does "
+                f"not match the units as booked with or without it"
+            )
+        if not open_orders_explain(reading, internal + siblings, moves, tolerance):
+            self._venue_hold_since = 0.0
+            return ""
+        if not self._venue_hold_since:
+            self._venue_hold_since = now
+        if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
+            return ""
+        return (
+            f"an open order may have filled before its order read reports it: "
+            f"{moves.open_sold:.8f} units in open sales and {moves.open_bought:.8f} in "
+            f"open buys on this coin at this venue"
+        )
+
+    def _emit_adoption_held(
+        self, reason: str, hold: str, internal: float, reading: float
+    ) -> None:
+        """Write one ADOPTION HELD line naming ``hold`` to ``bot.log``."""
+        asset = self.config.target_asset
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"ADOPTION HELD ({reason}): {hold}. Holdings stay {internal:.8f} "
+                f"{asset} as booked against the venue's {reading:.8f}, and the next "
+                f"audit compares again."
+            ),
+        )
 
     async def _venue_claimable_units(self) -> tuple[float | None, str | None]:
         """This bot's sellable units of ``config.target_asset`` at the venue, or a reason.
@@ -1838,8 +2073,9 @@ class ReconciliationEngineMixin:
         and the return is True once the comparison completes, False when a send of
         this bot is in flight, when ``HeldOrderUnread`` leaves a held order unbooked,
         when the balance fetch raises, when ``Balance.absent``
-        marks the currency missing from the response, or when
-        ``_reconcilable_lot_book`` or ``_reconcilable_units`` refuses an input.
+        marks the currency missing from the response, when
+        ``_reconcilable_lot_book`` or ``_reconcilable_units`` refuses an input, or
+        when ``_adoption_hold`` keeps the booked units against the reading.
         """
         from ..bot_container import HeldOrderUnread
 
@@ -1933,8 +2169,7 @@ class ReconciliationEngineMixin:
         else:
             drift_pct = 0.0
 
-        _TOLERANCE_PCT = 0.5
-        _tolerance_units = abs(internal_units) * _TOLERANCE_PCT / 100.0
+        _tolerance_units = abs(internal_units) * AUDIT_TOLERANCE_PCT / 100.0
         _drift_down = exchange_units <= internal_units
         _widest_units = (
             max(abs(exchange_units - _lot_units), abs(exchange_units - _scalar_units))
@@ -1953,6 +2188,7 @@ class ReconciliationEngineMixin:
                 drift_units,
                 drift_pct,
             )
+            self._venue_hold_since = 0.0
             return True
 
         self._bus.emit(
@@ -1981,6 +2217,10 @@ class ReconciliationEngineMixin:
                 SIDE_SELL, internal_units - exchange_units, exchange_units
             ):
                 return True
+            _hold = self._adoption_hold(exchange_units, internal_units)
+            if _hold:
+                self._emit_adoption_held(reason, _hold, internal_units, exchange_units)
+                return False
             _lot_px = (0.0, "")
             if exchange_units - _lot_units > 1e-9:
                 _lot_px = await self._lot_price()
@@ -1990,6 +2230,7 @@ class ReconciliationEngineMixin:
                 exchange_units, _lot_each, _scalar_units, reason, _lot_px
             )
             self._note_audit_adoption(_lot_units)
+            self._venue_hold_since = 0.0
         else:
 
             _surplus = max(0.0, exchange_units - internal_units)
@@ -2003,6 +2244,12 @@ class ReconciliationEngineMixin:
                 if _gain > 1e-9:
                     if await self._settle_lost_order(SIDE_BUY, _gain, exchange_units):
                         return True
+                    _hold = self._adoption_hold(exchange_units, internal_units)
+                    if _hold:
+                        self._emit_adoption_held(
+                            reason, _hold, internal_units, exchange_units
+                        )
+                        return False
                     _basis, _no_basis = await self._lot_price()
                     if self._book_moved(_lot_each):
                         return False
@@ -2018,6 +2265,7 @@ class ReconciliationEngineMixin:
                     # Booked at this pass's price and flagged
                     # reconciled_to_exchange; no fill is invented.
                     self._note_audit_adoption(_lot_units)
+                    self._venue_hold_since = 0.0
                     _gain = _written
                     _adopt = self._current_holdings
                     _foreign = max(0.0, exchange_units - _adopt)

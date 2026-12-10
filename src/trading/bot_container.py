@@ -284,6 +284,8 @@ class BotContainer:
         self._press_outcome: Any = None
         # Each sale's dollars and moment, which unsettled_usd reads.
         self._sale_settlements: list[dict] = []
+        # Each fill's signed units and moment until a balance reading counts it.
+        self._uncounted_fills: list[dict] = []
         # The cause_key of the newest REFUSED step on each side, which refusal_step reads.
         self._refusal_keys: dict[str, str] = {}
         # The newest open-order read's ids on each symbol, which _note_listing reads.
