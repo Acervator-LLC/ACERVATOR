@@ -288,24 +288,22 @@ if _HAS_QT:
         """Set `window._console_paused`; `_drain_signals` reads it before rendering."""
         window._console_paused = bool(paused)
 
-    def _signal_gap_marker_text(skipped: int) -> str:
-        """Return the marker line naming how many signal records the pane skipped."""
-        return (
-            f"──── [SIGNALS GAP] {skipped} earlier records skipped "
-            f"to stay current · NOT LOST · on disk in "
-            f"~/.acervator_logs/signals/session.jsonl ────"
-        )
-
-    def _draw_signal_gap_marker(view: QPlainTextEdit, *, skipped: int) -> int:
-        """Append an escaped gap marker to `view`; returns 1, or 0 if `skipped <= 0`."""
+    def _draw_signal_gap_marker(
+        view: QPlainTextEdit,
+        *,
+        skipped: int,
+        path: object,
+    ) -> int:
+        """Draw a marker naming `path` in `view`; returns 1, or 0 if `skipped <= 0`."""
         if skipped <= 0:
             return 0
         from html import escape as _esc
 
+        text = window_surface.signal_gap_marker_text(skipped, path)
         view.appendHtml(
             "<span "
             f'style="color:{ds.MAIN_HIGHLIGHT_AMBER_TEXT};background-color:{ds.MAIN_HIGHLIGHT_AMBER}">'
-            f"{_esc(_signal_gap_marker_text(skipped))}</span>"
+            f"{_esc(text)}</span>"
         )
         return 1
 
@@ -679,7 +677,7 @@ if _HAS_QT:
                 # Drawn above the slice: skipped records are older than the 200 below.
                 self._signal_markers = getattr(
                     self, "_signal_markers", 0
-                ) + _draw_signal_gap_marker(view, skipped=_skipped)
+                ) + _draw_signal_gap_marker(view, skipped=_skipped, path=sink.path)
                 for r in _shown:
                     if r.ok is True:
                         mark, colour = "OK  ", ds.SUCCESS
@@ -1367,15 +1365,14 @@ if _HAS_QT:
             origin = entry.get("_thread_name", "unknown")
             if current != "MainThread":
                 try:
-                    from pathlib import Path as _P
                     from datetime import datetime as _dt
 
+                    from src.core.log_paths import get_log_root
+
                     log_path = (
-                        _P.home()
-                        / ".acervator_logs"
+                        get_log_root()
                         / f"thread_violation_{_dt.now().strftime('%Y%m%d')}.log"
                     )
-                    log_path.parent.mkdir(parents=True, exist_ok=True)
                     with open(log_path, "a", encoding="utf-8") as f:
                         f.write(
                             f"[{_dt.now().isoformat()}] _on_api_event "

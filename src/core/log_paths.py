@@ -1,50 +1,16 @@
 """src/core/log_paths.py — Single-source-of-truth for the two runtime roots.
 
-``resolve_state_root`` names the operational state tree and the bucket
-functions name the log tree, so no caller composes either directory name.
-
-Centralizes all log paths under ``~/.acervator_logs/`` per operator
-directive 2026-06-09:
-
-    "I would like a much cleaner, organized, centralized, and labeled
-    log set for the platform. Keep everything under the user/ directory
-    but rebuild the logs in a manner that all critical data is getting
-    recorded and stored."
-
-Three top-level buckets matching operator's stated concerns:
-
-  * ``activity/``   PLATFORM FAULTS (subsystem activity NDJSON, 14d rotation)
-  * ``console/``    CODE FAULTS    (stdout/stderr/tracebacks, existing autoprune)
-  * ``trade/``      TRADE + TRADE LOGIC (parity-critical, persistent retention)
-
-Status: SCAFFOLD-ONLY. Writers + handlers wired; runtime verification
-pending. Sim does NOT consume these paths until the boundary lockdown
-ships.
-
-Why centralize:
-  Four different log roots existed before this module:
-    1. ``~/.acervator_logs/`` (console, crash, faulthandler, postmortem)
-    2. ``~/.acervator/logs/``  (system.log + pnl/ — LogManager dev mode)
-    3. ``<exe_dir>/logs/real_market/`` (system.log + trade.log + pnl/
-       — LogManager frozen mode; where the live trade.log actually lived)
-    4. ``~/.acervator/`` (operational state — NOT logs)
-
-  The frozen-vs-source split hid the live trade.log in different places
-  on dev vs production builds, complicating forensics. This module
-  collapses (2) and (3) into a single canonical path under (1) so the
-  log location is the same regardless of build mode.
-
-The functions below each CREATE the bucket dir if missing
-(``mkdir(parents=True, exist_ok=True)``) so callers can use them
-unconditionally without separate "ensure exists" steps.
+``resolve_state_root`` names the operational state tree and ``resolve_log_root``
+names the log tree, so no caller composes either directory name. Each bucket
+function reads ``resolve_log_root`` on every call and creates its directory.
 """
 
 import os
 from pathlib import Path
 from typing import Optional
 
-# Set to a directory and the nine buckets below, plus main.py's four writers, follow it.
 LOG_ROOT_ENV = "ACERVATOR_CRASH_LOG_ROOT"
+"""The variable naming the directory ``resolve_log_root`` returns when set."""
 
 
 def resolve_log_root() -> Path:
@@ -411,6 +377,17 @@ def get_sim_dir() -> Path:
     return p
 
 
+SIGNALS_DIR_NAME = "signals"
+"""The log root's subdirectory ``get_signals_dir`` names."""
+
+
+def get_signals_dir() -> Path:
+    """``SIGNALS_DIR_NAME`` under ``resolve_log_root``, created."""
+    p = resolve_log_root() / SIGNALS_DIR_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def layout_map() -> dict[str, Path]:
     """Return a ``{bucket_name -> Path}`` dict for diagnostics + audit tools.
 
@@ -428,5 +405,6 @@ def layout_map() -> dict[str, Path]:
         "exchange_history": get_exchange_history_dir(),
         "reports": get_reports_dir(),
         "sim": get_sim_dir(),
+        "signals": get_signals_dir(),
         "_meta": get_meta_dir(),
     }

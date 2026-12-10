@@ -25,9 +25,10 @@ METHOD = "system_status_tab.state"
 HEADING = "Status"
 
 LEGEND = (
-    "Green and Yellow only. Green: every always-on emitter fired and nothing "
-    "failed. Yellow: something failed, or an always-on emitter never fired. "
-    "Red needs an expected rhythm per emitter and no emitter declares one."
+    "Green and Yellow only. Yellow: a failed record is kept in memory, or an "
+    "always-on emitter has not fired this run. Green: neither, and at least one "
+    "record this run. No light reads how long an emitter has been silent, so "
+    "none shows Red."
 )
 
 NO_FEED_TEXT = "No emitter sink is installed in this process."

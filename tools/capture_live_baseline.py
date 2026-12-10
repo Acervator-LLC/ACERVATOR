@@ -22,11 +22,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from src.core.log_paths import GATE_LOG_NAME, gate_log_files
+from src.core.log_paths import GATE_LOG_NAME, gate_log_files, resolve_log_root
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_DIR = Path.home() / ".acervator"
-LOG_DIR = Path.home() / ".acervator_logs"
+LOG_DIR = resolve_log_root()
 OUTPUT_DIR = REPO_ROOT / "_logs"
 
 SCHEMA_VERSION = 2
