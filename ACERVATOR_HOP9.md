@@ -495,7 +495,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   No automatic sale takes a bot below its Target. One rule sizes every automatic
   sale: the units above the Target less the units in the open sales the bot
   sent. The order door refuses a sale past it
-  (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). Detonation,
+  (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). Each read
+  cancels a Stack Tranche, or an open scrum, distribution or Manual Fire sale of
+  the bot, whose fill would cross the Target, lowest price first
+  (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). Detonation,
   Self Destruct and the expiry close pass the door, and each leaves out the units
   in those open sales. A Manual Fire sale takes the same units, and the door
   refuses one that would cross the Target
