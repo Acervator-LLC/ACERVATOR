@@ -199,6 +199,8 @@ class GateContext:
     band_touch: bool = False
     band_racing: bool = False
     band_pace: float = 0.0
+    # band_walk of the candles touching this side's band, as touch_read answers.
+    band_walk: bool = False
 
     # sizing.single_unit_tolerance_usd at the tick's price; 0.0 on a fractional market.
     single_unit_tolerance_usd: float = 0.0
@@ -700,6 +702,27 @@ class BandPaceGate(Gate):
         )
 
 
+class ContinuingTrendGate(Gate):
+    """Holds a ``ctx.band_touch`` while ``ctx.band_walk``: the two newest closed candles touched this side's band, the newer with a body larger than the older's."""
+
+    def __init__(self, side: Literal["scrum", "fold"]):
+        self.side = side
+        self.name = f"continuing_trend_{side}"
+
+    def evaluate(self, ctx: GateContext) -> GateResult:
+        if not (ctx.band_touch and ctx.band_walk):
+            return GateResult(passed=True)
+        band = "upper" if self.side == "scrum" else "lower"
+        return GateResult(
+            passed=False,
+            blocker_message=(
+                f"continuing-trend(the two newest closed candles touched the {band} "
+                f"band, the newer with a body larger than the older's; the re-zero "
+                f"waits for a touching candle that loses momentum)"
+            ),
+        )
+
+
 class CandleColourGate(Gate):
     """Holds on ``candle_colour_refusal`` of ``ctx.ticker_last`` against ``ctx.candle_open``, and passes a None ``ctx.candle_open``."""
 
@@ -753,10 +776,11 @@ BAND_TOUCH_RELEASE = "band_touch"
 """The rule ``GateChain.releases`` names at a ``ctx.band_touch``, withheld while ``ctx.band_racing`` on a chain holding ``BandPaceGate``."""
 
 TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
-    side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
+    side: ZONE_RELEASED_GATES[side]
+    + (ZoneTimingGate(side).name, HTFDeferGate(side).name)
     for side in ("scrum", "fold")
 }
-"""The gates ``BAND_TOUCH_RELEASE`` passes: the zone's, and ``ZoneTimingGate``, so the vote holds no touch."""
+"""The gates ``BAND_TOUCH_RELEASE`` passes: the zone's, ``ZoneTimingGate`` and ``HTFDeferGate``, so at a touch only ``ContinuingTrendGate`` reads the trend."""
 
 
 class GateChain:
@@ -880,6 +904,7 @@ def build_scrumming_scrum_chain() -> GateChain:
             EfficiencyRatioRegimeGate(),
             ZScoreExtremityGate(side="scrum"),
             ZoneTimingGate(side="scrum"),
+            ContinuingTrendGate(side="scrum"),
             CandleColourGate(side="scrum"),
         ],
         side="scrum",
@@ -900,6 +925,7 @@ def build_scrumming_fold_chain() -> GateChain:
             ZScoreExtremityGate(side="fold"),
             ZoneTimingGate(side="fold"),
             BandPaceGate(side="fold"),
+            ContinuingTrendGate(side="fold"),
             CandleColourGate(side="fold"),
         ],
         side="fold",

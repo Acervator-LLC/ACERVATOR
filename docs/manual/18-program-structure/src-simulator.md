@@ -36,7 +36,7 @@ flowchart LR
 
 ## src/simulator/back_test.py
 
-Imported by 11. Imports 25.
+Imported by 11. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -63,6 +63,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_simulator_back_test_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_simulator_back_test_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_simulator_back_test_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_simulator_back_test_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_simulator_back_test_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_simulator_back_test_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
@@ -77,6 +78,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
     n_src_simulator_back_test_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_simulator_back_test_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_simulator_back_test_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ## src/simulator/fleet_source.py

@@ -119,6 +119,14 @@ ASSET_CLASS_DEFAULT: str = "crypto"
 #: ``sizing.WHOLE_UNIT_POSITION_MINIMUM`` decides the opening size.
 WHOLE_UNIT_OPENING_ENGINE: int = 0
 
+#: ``BotConfig.max_cartridge_smart`` opening figure: a new bot starts with
+#: Smart Cartridge on, its "Calibrate to BB range" box ticked.
+MAX_CARTRIDGE_SMART_DEFAULT: bool = True
+
+#: ``restored_config``'s ``max_cartridge_smart`` for a saved bot naming none,
+#: the figure that bot was saved under.
+MAX_CARTRIDGE_SMART_UNSAVED: bool = False
+
 #: ``BotConfig.max_cartridge_smart_ceiling_pct`` opening figure, read by
 #: ``smart_cartridge_ceiling_pct``.
 MAX_CARTRIDGE_SMART_CEILING_PCT_DEFAULT: float = 30.0
@@ -218,7 +226,7 @@ class BotConfig:
 
     # Derives the threshold from the BB range, clamped by
     # max_cartridge_smart_ceiling_pct.
-    max_cartridge_smart: bool = False
+    max_cartridge_smart: bool = MAX_CARTRIDGE_SMART_DEFAULT
     max_cartridge_smart_ceiling_pct: float = MAX_CARTRIDGE_SMART_CEILING_PCT_DEFAULT
 
     # SCRUM-side (sell at top):
@@ -681,6 +689,12 @@ def smart_cartridge_ceiling_pct(config) -> float:
             MAX_CARTRIDGE_SMART_CEILING_PCT_DEFAULT,
         )
     )
+
+
+def smart_cartridge_on(config) -> bool:
+    """`config.max_cartridge_smart` as a bool, an absent field reading
+    `MAX_CARTRIDGE_SMART_DEFAULT`; `_tick_smart_cartridge_pct` calls it."""
+    return bool(getattr(config, "max_cartridge_smart", MAX_CARTRIDGE_SMART_DEFAULT))
 
 
 def hunger_switched_on(config) -> bool:

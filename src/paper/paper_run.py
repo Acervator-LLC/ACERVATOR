@@ -37,6 +37,8 @@ from ..simulator.back_test import (
     signal_detail,
     stats_snapshot,
     ta_direction,
+    tape_band_touch,
+    tape_meter,
     trend_reading,
 )
 from ..exchange.base import MarketRules
@@ -329,7 +331,9 @@ def paper_tape_context(
     delta = target_delta_usd(position_usd, target_usd)
     if zone is None:
         zone = paper_zone_read(bot, balance, window, summary, last)
-    upper_zone, lower_zone = zone.upper, zone.lower
+    touch = tape_band_touch(bot, window, last, delta)
+    upper_zone = zone.upper or touch.side == vote_boost.SCRUM_SIDE
+    lower_zone = zone.lower or touch.side == vote_boost.FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
     interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
@@ -398,6 +402,10 @@ def paper_tape_context(
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
         zone_bar=zone.scrum.bar if upper_zone else zone.fold.bar,
+        band_touch=bool(touch.side),
+        band_racing=bool(touch.racing),
+        band_pace=float(touch.pace),
+        band_walk=bool(touch.walk),
     )
 
 
@@ -814,6 +822,7 @@ def tick(
         late_side="",
         scrum=(bool(armed["scrum_armed"]), armed["scrum_held_by"]),
         fold=(bool(armed["fold_armed"]), armed["fold_held_by"]),
+        meter=tape_meter(bot, balance, context, zone),
     )
     filled = None
     refused: list[str] = []

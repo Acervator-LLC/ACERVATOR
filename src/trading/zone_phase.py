@@ -1,10 +1,10 @@
-"""``zone_phase`` names the Timing row's phase, MOTD + BBEx, Zone Approach or Zone Travel, and each phase's bar."""
+"""``zone_phase`` names the Timing row's phase, MOTD + BBEx, Zone Approach or Zone Travel, and each phase's bar, measured from the previous trade."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass, is_dataclass, replace
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from typing import Any, Optional
 
 from ..exchange.idempotency import decision_purpose
@@ -15,15 +15,14 @@ from .scrumming.sizing import (
     ENTRY_BUY,
     EXCESS_SALE,
     SHORTFALL_BUY,
-    units_at_scrum,
 )
-from .stack_math import is_shadow, rung_floor_ref, rung_is_pending
 from .vote_boost import (
     FOLD_SIDE,
     SCRUM_SIDE,
     ZONE_OUTSIDE,
     ZONE_TRADE_NOW,
     ZONE_WAITING,
+    MeterAnchor,
 )
 
 PHASE_MOTD: str = "MOTD + BBEx"
@@ -34,6 +33,9 @@ PHASES: tuple[str, ...] = (PHASE_MOTD, PHASE_APPROACH, PHASE_TRAVEL)
 PERCENT: float = 100.0
 FULL_SHARE: float = 1.0
 NO_SHARE: float = 0.0
+
+#: The trade side word a bot keeps for each side its Target Delta points to.
+TRADE_SIDE_WORDS: dict[str, str] = {SCRUM_SIDE: "SCRUM", FOLD_SIDE: "FOLD"}
 
 
 @dataclass(frozen=True)
@@ -109,6 +111,48 @@ def motd_mark(
     return plain, False
 
 
+def meter_anchor(
+    delta: float,
+    trade_price: float,
+    trade_side: Any,
+    distance: Any,
+    band: tuple[float, float],
+    *,
+    interval_usd: float,
+    distance_met: bool,
+    touched: bool,
+) -> MeterAnchor:
+    """The ``MeterAnchor`` of one read at Target Delta ``delta``, from the previous trade's ``trade_price`` and ``trade_side``.
+
+    ``distance`` is the bot's ``DistanceSettings``, read at ``band``, its upper and lower price; ``interval_usd`` is its Scrumming Interval in dollars.
+    """
+    side = side_of(delta)
+    opposes = bool(side) and str(trade_side or "").upper() not in (
+        "",
+        TRADE_SIDE_WORDS[side],
+    )
+    upper, lower = band
+    try:
+        motd_pct = float(distance.rezero_pct())
+        extended_pct = float(distance.distance_pct(upper, lower, (upper + lower) / 2.0))
+    except (AttributeError, DistanceSettingUnreadable, TypeError, ValueError):
+        motd_pct = extended_pct = 0.0
+    if interval_usd > 0.0 and math.isfinite(delta):
+        interval_share = min(FULL_SHARE, abs(delta) / interval_usd)
+    else:
+        interval_share = FULL_SHARE if delta else NO_SHARE
+    price = float(trade_price or 0.0)
+    return MeterAnchor(
+        price=price if math.isfinite(price) and price > 0.0 else 0.0,
+        opposes=opposes,
+        motd_pct=motd_pct,
+        extended_pct=extended_pct,
+        interval_share=interval_share,
+        distance_met=bool(distance_met),
+        touched=bool(touched),
+    )
+
+
 def zone_phase(
     side: str,
     price: float,
@@ -117,13 +161,14 @@ def zone_phase(
     tolerance_pct: float,
     *,
     in_zone: bool,
-    touched: Optional[bool] = None,
-    reference: float = 0.0,
-    motd_pct: float = 0.0,
-    extended_pct: float = 0.0,
+    meter: MeterAnchor = MeterAnchor(),
 ) -> ZonePhase:
-    """The phase ``price`` stands in on ``side``: MOTD + BBEx from a standing tranche's ``reference``, then Zone Approach and Zone Travel."""
-    read = (price, upper, lower, tolerance_pct, reference, motd_pct, extended_pct)
+    """The phase ``price`` stands in on ``side``, measured from ``meter.price``, the previous trade: MOTD + BBEx, then Zone Approach and Zone Travel.
+
+    MOTD + BBEx runs to ``motd_mark`` on a re-zero that opposes the previous trade and on ``meter.interval_share`` otherwise, closed by ``meter.distance_met``, and a band contact, ``meter.touched`` included, reads Zone Travel at its full share.
+    """
+    reference = meter.price
+    read = (price, upper, lower, tolerance_pct, reference, meter.motd_pct)
     if side not in (SCRUM_SIDE, FOLD_SIDE) or not all(map(math.isfinite, read)):
         return ZonePhase()
     if price <= 0.0 or lower <= 0.0 or upper <= lower:
@@ -131,19 +176,26 @@ def zone_phase(
     band = upper if side == SCRUM_SIDE else lower
     midline = (upper + lower) / 2.0
     edge = zone_edge(side, upper, lower, tolerance_pct)
-    at_band = at_or_past(side, price, band) if touched is None else bool(touched)
+    at_band = bool(meter.touched) or at_or_past(side, price, band)
     inside = bool(in_zone) or at_band
     bars: list[PhaseBar] = []
-    mark, extended, met = 0.0, False, True
+    start, mark, extended, met = midline, 0.0, False, True
     if reference > 0.0:
-        mark, extended = motd_mark(side, reference, band, motd_pct, extended_pct)
-        met = at_or_past(side, price, mark)
-        bars.append(PhaseBar(PHASE_MOTD, share_between(price, reference, mark), met))
-    if not (reference > 0.0 and at_or_past(side, mark, edge)):
-        approach = FULL_SHARE if inside else share_between(price, midline, edge)
+        met = bool(meter.distance_met)
+        start = mark = reference
+        held = min(FULL_SHARE, max(NO_SHARE, meter.interval_share))
+        if meter.opposes:
+            mark, extended = motd_mark(
+                side, reference, band, meter.motd_pct, meter.extended_pct
+            )
+            held = min(held, share_between(price, reference, mark))
+            start = mark
+        bars.append(PhaseBar(PHASE_MOTD, FULL_SHARE if met else held, met))
+    if not (reference > 0.0 and at_or_past(side, start, edge)):
+        approach = FULL_SHARE if inside else share_between(price, start, edge)
         bars.append(PhaseBar(PHASE_APPROACH, approach, inside))
-    travel = share_between(price, edge, band) if inside else NO_SHARE
-    bars.append(PhaseBar(PHASE_TRAVEL, travel, at_band))
+    travel = FULL_SHARE if at_band else share_between(price, edge, band)
+    bars.append(PhaseBar(PHASE_TRAVEL, travel if inside else NO_SHARE, at_band))
     if not met:
         phase = PHASE_MOTD
     elif inside:
@@ -179,15 +231,20 @@ def figure(read: dict, key: str) -> float:
     return 0.0 if value is None else value
 
 
-def state_zone_phase(
-    state: Any,
-    *,
-    touched: Optional[bool] = None,
-    reference: float = 0.0,
-    motd_pct: float = 0.0,
-    extended_pct: float = 0.0,
-) -> ZonePhase:
-    """``zone_phase`` of the Target Delta, price, band, BB Tolerance and zone test a stored ``ZoneState`` holds."""
+def stored_anchor(held: Any) -> MeterAnchor:
+    """The ``MeterAnchor`` a stored ``ZoneState`` holds as ``meter``, a dataclass or its fields; the empty anchor for anything else."""
+    if isinstance(held, MeterAnchor):
+        return held
+    read = state_figures(held)
+    names = {one.name for one in fields(MeterAnchor)}
+    try:
+        return MeterAnchor(**{key: read[key] for key in names if key in read})
+    except TypeError:
+        return MeterAnchor()
+
+
+def state_zone_phase(state: Any) -> ZonePhase:
+    """``zone_phase`` of the Target Delta, price, band, BB Tolerance, zone test and meter anchor a stored ``ZoneState`` holds, on Live, Paper and Sim alike."""
     read = state_figures(state)
     return zone_phase(
         side_of(figure(read, "delta")),
@@ -196,96 +253,13 @@ def state_zone_phase(
         figure(read, "lower"),
         figure(read, "tolerance_pct"),
         in_zone=read.get("in_zone") is True,
-        touched=touched,
-        reference=reference,
-        motd_pct=motd_pct,
-        extended_pct=extended_pct,
-    )
-
-
-def standing_reference(
-    side: str,
-    fold_tranches: Sequence[Any],
-    stack_tranches: Sequence[Any],
-    band: float,
-    motd_pct: float,
-    extended_pct: float,
-) -> float:
-    """The standing tranche price whose MOTD + BBEx price comes first on ``side``'s way to ``band``; 0.0 with none."""
-    if side == FOLD_SIDE:
-        prices = [
-            figure(one, "ref")
-            for one in fold_tranches
-            if isinstance(one, dict)
-            and not is_shadow(one)
-            and units_at_scrum(one) > 0.0
-        ]
-    elif side == SCRUM_SIDE:
-        prices = [
-            rung_floor_ref(one)
-            for one in stack_tranches
-            if isinstance(one, dict) and rung_is_pending(one) and not is_shadow(one)
-        ]
-    else:
-        return 0.0
-    marks = [
-        (motd_mark(side, price, band, motd_pct, extended_pct)[0], price)
-        for price in prices
-        if price > 0.0
-    ]
-    if not marks:
-        return 0.0
-    first = max(marks) if side == FOLD_SIDE else min(marks)
-    return first[1]
-
-
-def distance_figures(
-    bot: Any, upper: float, lower: float
-) -> Optional[tuple[float, float]]:
-    """``bot``'s MOTD percent and its MOTD + BBEx percent at ``upper`` and ``lower``; None where its settings are unreadable."""
-    try:
-        distance = bot.opposing_distance_settings()
-        return distance.distance_pct(), distance.distance_pct(
-            upper, lower, (upper + lower) / 2.0
-        )
-    except (AttributeError, DistanceSettingUnreadable, ValueError):
-        return None
-
-
-def bot_reference(
-    bot: Any, side: str, upper: float, lower: float, distance: tuple[float, float]
-) -> float:
-    """``standing_reference`` of ``bot``'s Fold and Stack Tranches on ``side``, at ``distance``, against its band."""
-    return standing_reference(
-        side,
-        getattr(bot, "_fold_tranches", None) or [],
-        getattr(bot, "_stack_tranches", None) or [],
-        upper if side == SCRUM_SIDE else lower,
-        *distance,
+        meter=stored_anchor(read.get("meter")),
     )
 
 
 def bot_zone_phase(bot: Any) -> ZonePhase:
-    """``state_zone_phase`` of a Live bot's last read, with its band touch, its standing tranches and its distance settings."""
-    state = getattr(bot, "zone_state", None)
-    read = state_figures(state)
-    side = side_of(figure(read, "delta"))
-    touch = getattr(bot, "_band_touch_now", None)
-    touched = (
-        None if touch is None else bool(side) and getattr(touch, "side", "") == side
-    )
-    upper, lower = figure(read, "upper"), figure(read, "lower")
-    distance = distance_figures(bot, upper, lower)
-    if distance is None:
-        return state_zone_phase(state, touched=touched)
-    motd_pct, extended_pct = distance
-    return state_zone_phase(
-        state,
-        touched=touched,
-        reference=bot_reference(bot, side, upper, lower, distance),
-        motd_pct=motd_pct,
-        extended_pct=extended_pct,
-    )
+    """``state_zone_phase`` of a Live bot's last read."""
+    return state_zone_phase(getattr(bot, "zone_state", None))
 
 
 #: The ``guarded_place_order`` purposes of the orders that re-zero a Target Delta.
