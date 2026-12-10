@@ -1804,6 +1804,8 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 
 Before a sale goes out, the bot reads the venue's best bid and ask. The slippage check judges their spread against the tolerance of the asset's class (`src/core/execution_discipline.py, in verify_book_spread`).
 
+Now: the asset's class is the bot's own class, the class its gate record names (`src/trading/bot_container.py, in BotContainer._asset_class`). It is the class the venue recorded for the market, else the class the bot was created with, else crypto. Crypto tolerates a spread of 4% of the mid price and stocks 2%, and a class with no figure of its own tolerates 2% (`src/trading/scrumming/sizing.py, in class_tolerance`). No asset's name decides its class.
+
 | Sale | Order | What the check does |
 | --- | --- | --- |
 | A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
@@ -1820,9 +1822,29 @@ Each venue's connector answers the book. A venue reached through ccxt answers it
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
 
 ```python
-kept_price, status, spread = await self._judged_book_spread(price)
-if spread is None:
-    return SaleCheck(status, spread, SPREAD_UNREAD_REFUSAL)
+judged = await self._judged_book_spread(price)
+if judged.spread_pct is None:
+    return SaleCheck(judged.status, None, SPREAD_UNREAD_REFUSAL)
+```
+
+### A buy and the venue's book spread
+
+Before a buy goes out, the bot reads the venue's best bid and ask, and the slippage check judges their spread against the same tolerance of the bot's own class (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`).
+
+| Buy | Order | What the check does |
+| --- | --- | --- |
+| A fold, an entry, a hedge buy, a Fire on a queued tranche | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the buy is not sent, and the log reads BUY CANCELED (VH). With no book read the buy goes out. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
+| A Fire press that buys | Market (an immediate-or-cancel limit where the venue takes no market order) | No check. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+
+A refusal on either side names the class and the tolerance the check used, as in "the venue book spread 5.0000% is past the crypto class tolerance of 4.00%". The bot log, Trading Gate Activity, the REFUSED trade line, the Detail window's LAST FIRE PRESS line and each exit's SPREAD line read the same words (`src/trading/scrumming/execution.py, in spread_refusal`).
+
+`src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
+
+```python
+symbol = self.config.symbol
+judged = verify_book_spread(
+    price, await self._book_spread_pct(symbol), self._asset_class(symbol)
+)
 ```
 
 ### A market's hours
