@@ -977,9 +977,38 @@ COLUMN_LABELS = (
 | Detail button | Opens the bot settings window and selects the row. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
 | Round header dots | Hides that column behind asterisks. Filled shows and hollow hides. Target's three columns share one field, as do Position Value and Ammo. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 
-When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
+When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands with every fill of the bot's own it does not count yet applied (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
 
-A balance reading moves the units the Ammo cell reads only through the holdings audit and the start-up read, so a reading that still holds the units from before a sale cannot put the old figure back in the cell. Stop and Start leave the figure as it is, and with no exchange price the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
+A balance reading moves the units the Ammo cell reads only through the holdings audit and the start-up read, and each reading first has the fills of the bot's own it does not count yet applied, so a reading that still holds the units from before a sale cannot put the old figure back in the cell (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`). Stop and Start leave the figure as it is, and with no exchange price the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
+
+The bot keeps each fill it books in a list until a balance reading counts it, for up to 300 seconds, and saves the list with its state (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._note_uncounted_fill`).
+
+Each read of the coin's balance applies the newest fills the reading does not count yet, of this bot and of the other bots on the coin at that venue (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._units_caught_up`). A reading that leaves fills out writes one VENUE BEHIND line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._name_venue_behind`).
+
+`src/trading/scrumming/reconciliation.py, in fills_left_out`
+
+```python
+for left_out in range(len(units), -1, -1):
+    gap = abs(reading + math.fsum(units[len(units) - left_out :]) - booked)
+    if gap <= tolerance and (best is None or gap < best[0]):
+        best = (gap, left_out)
+```
+
+The holdings audit and the start-up read hold a reading that the fill of an open order explains before the order read reports it, so the order read books that fill once (`src/trading/scrumming/reconciliation.py, in open_orders_explain`). They also hold a reading that differs from the booked units while a fill on the coin is less than 300 seconds old (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`).
+
+A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
+
+```python
+if not open_orders_explain(reading, internal + siblings, moves, tolerance):
+    self._venue_hold_since = 0.0
+    return ""
+if not self._venue_hold_since:
+    self._venue_hold_since = now
+if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
+    return ""
+```
 
 When the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before its Stack Tranches open, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and names the ones it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
