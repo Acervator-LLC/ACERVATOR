@@ -39,7 +39,7 @@ gh pr list --state open                               # what is still landing
   "Science must be allowed to win even if you do not like the results."
   The last measurement is comment 7094741655, and the closure is comment
   7110762631. Nothing under the restarted design was built, and no work on it
-  resumes. `docs/manual/16-sigil-project.md` states the closure. The 334
+  resumes. `docs/reference/16-sigil-project.md` states the closure. The 334
   comments purged on 2026-11-21 stay in the gitignored folder
   `artifacts/referee/1633_archive/`.
 - **#1813** declares `__all__` as a plain list in the Console and Status Qt tabs
@@ -100,7 +100,7 @@ gh pr list --state open                               # what is still landing
   waits on him (comment 6986794671).
 - **CODE.SECURE needs its two held packs** in the gitignored folder
   `dev_harness/sigils/semgrep_rule_packs/`; both trees hold them. A new clone
-  fetches them with the two commands on `docs/manual/16-sigil-project/code-secure.md`,
+  fetches them with the two commands on `docs/reference/16-sigil-project/code-secure.md`,
   and until then the sigil refuses and names the missing file.
 
 ### The releases and both trees
@@ -468,17 +468,22 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   window he ruled for; his ruling in Decision 2, a hard trip cancels the bot's
   resting orders; row 106, a cartridge obeys the Position Ceiling and Max Target
   Growth. Then the remaining unbuilt rows.
-- **#412, the manual.** Rows 12, 190, 191 and 194 are built: every page in the
-  part table keeps his sentences word for word, one cited "Now:" line under a
-  sentence the code moved past, and one current entry per subject, with no
-  overtaken note, dated heading, pasted chat quote or repeated passage.
+- **#412, the manual.** Rows 12, 13, 190, 191, 192 and 194 are built: every page
+  in the part table keeps his sentences word for word, one cited "Now:" line
+  under a sentence the code moved past, and one current entry per subject, with
+  no overtaken note, dated heading, pasted chat quote or repeated passage. The PDF
+  prints the front matter and six numbered parts from the Parts table of
+  `docs/manual/README.md`, which `tools/build_product_manual.py, in read_parts`
+  reads, and the Sigil Project pages sit under `docs/reference/`.
   `tools/build_product_manual.py, in contents_misses` reads every contents page
-  and reports a heading with no row. Next, in order: row 195, the structure; row
-  192, what the contents list; row 13, the Sigil Project part's move. Row 14, the
-  one PDF rebuild, waits on row 13. Row 16 carries his correction: one slide per asset, in
-  `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
-  `tools/build_product_manual.py`; pass the gitignored export folder with
-  `--evidence-dir`.
+  and reports a heading with no row, and
+  `tools/build_product_manual.py, in verify_contents_map` fails a contents row
+  that opens with a date or names a code file. Row 195 is partial: the refusal
+  text the tab pages hold stays on those pages. Next: row 193, the acervator
+  skill's manual table, then rows 183 to 189. Row 16 carries his correction: one
+  slide per asset, in `tools/build_product_manual.py, in write_evidence_deck`.
+  The PDF builder is `tools/build_product_manual.py`; pass the gitignored export
+  folder with `--evidence-dir`.
   - Row 19: the builder makes each evidence chart outside pyplot and clears it
     once written, in `tools/build_product_manual.py, in _save`, so a full build
     peaks at 1,158 MB against 3,968 MB before.
@@ -1118,5 +1123,5 @@ python -m tools.hop_check                         # exit 0 before any work
 
 ## CITED AS ABSENT
 
-- `dev_harness/sigils/semgrep_rule_packs/` is gitignored, because the two packs carry the registry's licence. A new clone holds no such folder until the two fetch commands on `docs/manual/16-sigil-project/code-secure.md` run.
+- `dev_harness/sigils/semgrep_rule_packs/` is gitignored, because the two packs carry the registry's licence. A new clone holds no such folder until the two fetch commands on `docs/reference/16-sigil-project/code-secure.md` run.
 - `artifacts/referee/1633_archive/` is gitignored and sits in the main tree only. It holds the 334 comments purged from #1633 on 2026-11-21 and the body's 68 earlier revisions. #1633 closed on 2026-11-23, and the folder stays as its record.

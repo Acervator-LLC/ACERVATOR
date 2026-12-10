@@ -1,13 +1,8 @@
 # Structure Map of src/trading/scrumming
 
-Reference. One chart for each of the 14 Python modules in `src/trading/scrumming/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 14 Python modules in `src/trading/scrumming/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/trading/scrumming/__init__.py
+### src/trading/scrumming/__init__.py
 
 Imported by 37. Imports 10.
 
@@ -63,7 +58,7 @@ flowchart LR
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"]
 ```
 
-## src/trading/scrumming/capital_reservation_mixin.py
+### src/trading/scrumming/capital_reservation_mixin.py
 
 Imported by 1. Imports 5.
 
@@ -78,7 +73,7 @@ flowchart LR
     n_src_trading_scrumming_capital_reservation_mixin_py --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
 ```
 
-## src/trading/scrumming/circuit_breakers.py
+### src/trading/scrumming/circuit_breakers.py
 
 Imported by 2. Imports 7.
 
@@ -96,7 +91,7 @@ flowchart LR
     n_src_trading_scrumming_circuit_breakers_py --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
 ```
 
-## src/trading/scrumming/distribution.py
+### src/trading/scrumming/distribution.py
 
 Imported by 2. Imports 4.
 
@@ -111,7 +106,7 @@ flowchart LR
     n_src_trading_scrumming_distribution_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/trading/scrumming/execution.py
+### src/trading/scrumming/execution.py
 
 Imported by 5. Imports 24.
 
@@ -149,7 +144,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
-## src/trading/scrumming/fold_tranches.py
+### src/trading/scrumming/fold_tranches.py
 
 Imported by 2. Imports 6.
 
@@ -166,7 +161,7 @@ flowchart LR
     n_src_trading_scrumming_fold_tranches_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
-## src/trading/scrumming/reconciliation.py
+### src/trading/scrumming/reconciliation.py
 
 Imported by 2. Imports 13.
 
@@ -190,7 +185,7 @@ flowchart LR
     n_src_trading_scrumming_reconciliation_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/trading/scrumming/shadow.py
+### src/trading/scrumming/shadow.py
 
 Imported by 4. Imports 11.
 
@@ -214,7 +209,7 @@ flowchart LR
     n_src_trading_scrumming_shadow_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/scrumming/sizing.py
+### src/trading/scrumming/sizing.py
 
 Imported by 44. Imports 9.
 
@@ -276,7 +271,7 @@ flowchart LR
     n_src_trading_scrumming_sizing_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
-## src/trading/scrumming/snapshots.py
+### src/trading/scrumming/snapshots.py
 
 Imported by 4. Imports 8.
 
@@ -297,7 +292,7 @@ flowchart LR
     n_src_trading_scrumming_snapshots_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/scrumming/state_io.py
+### src/trading/scrumming/state_io.py
 
 Imported by 1. Imports 8.
 
@@ -315,7 +310,7 @@ flowchart LR
     n_src_trading_scrumming_state_io_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
 ```
 
-## src/trading/scrumming/target_ramp.py
+### src/trading/scrumming/target_ramp.py
 
 Imported by 5. Imports 0.
 
@@ -329,7 +324,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_target_ramp_py
 ```
 
-## src/trading/scrumming/tick_phases.py
+### src/trading/scrumming/tick_phases.py
 
 Imported by 2. Imports 26.
 
@@ -366,7 +361,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/scrumming/wire_routing.py
+### src/trading/scrumming/wire_routing.py
 
 Imported by 1. Imports 9.
 

@@ -28,8 +28,11 @@ SHELL_MANIFEST = "desktop/renderer/module_manifest.js"
 MANUAL_PARTS = ("docs", "manual")
 PAGES_DIRNAME = "18-program-structure"
 CONTENTS_NAME = "18-program-structure.md"
+CONTENTS_TITLE = "Program Structure Maps"
 SCRIPTS_PAGE = "scripts.md"
 COMMAND = "python -m tools.butterfly_charts"
+# Below TOC_LEVELS in tools/build_product_manual.py, so no contents row names a module.
+CHART_HEADING = "###"
 SKIPPED_DIRS = frozenset(
     {
         ".git",
@@ -402,7 +405,7 @@ def _module_section(
         counts += f" Run by {len(runners)}."
     return "\n".join(
         [
-            f"## {path}",
+            f"{CHART_HEADING} {path}",
             "",
             counts,
             "",
@@ -424,12 +427,8 @@ def folder_pages(
         head = [
             f"# Structure Map of {folder}",
             "",
-            f"Reference. One chart for each of the {len(members)} Python modules in `{folder}/`.",
-            "An arrow from A to B means that A imports B.",
-            "The modules that import a module are on its left.",
-            "The modules it imports are on its right.",
-            "An arrow marked runs comes from a command the manual documents, or from a deploy script.",
-            f"[The contents page](../{CONTENTS_NAME}) names the command that draws this page.",
+            f"Reference. One chart for each of the {len(members)} Python modules in"
+            f" `{folder}/`, read as [{CONTENTS_TITLE}](../{CONTENTS_NAME}) explains.",
             "",
         ]
         body = [_module_section(path, edges, runs) for path in sorted(members)]
@@ -471,7 +470,7 @@ def scripts_page(
         loaders = {source for source, target in loads if target == rel}
         body.extend(
             [
-                f"## {rel}",
+                f"{CHART_HEADING} {rel}",
                 "",
                 f"Loaded by {len(loaders)}. Used by {len(callers)}. Uses {len(callees)}.",
                 "",
@@ -493,11 +492,13 @@ def contents_page(
     inner = {(s, t) for s, t in edges if s in modules and t in modules}
     groups = cycle_groups(modules, inner)
     lines = [
-        "# Program Structure Maps",
+        f"# {CONTENTS_TITLE}",
         "",
         "Reference. A butterfly chart for every module of the program, drawn from the code as it stands.",
         "Each chart puts one module in the middle.",
         "The modules that import it are on its left, and the modules it imports are on its right.",
+        "An arrow from A to B means that A imports B.",
+        "An arrow marked runs comes from a command the manual documents, or from a deploy script.",
         "",
         "This command, run from the repository root, draws every page below:",
         "",
@@ -517,7 +518,7 @@ def contents_page(
     ]
     for name in sorted(pages):
         if name != SCRIPTS_PAGE:
-            count = pages[name].count("\n## ")
+            count = pages[name].count(f"\n{CHART_HEADING} ")
             lines.append(f"| [{name}]({PAGES_DIRNAME}/{name}) | {count} modules |")
     lines.append(
         f"| [{SCRIPTS_PAGE}]({PAGES_DIRNAME}/{SCRIPTS_PAGE}) | {len(web)} scripts |"

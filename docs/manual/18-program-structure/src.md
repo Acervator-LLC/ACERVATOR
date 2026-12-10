@@ -1,13 +1,8 @@
 # Structure Map of src
 
-Reference. One chart for each of the 3 Python modules in `src/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 3 Python modules in `src/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/__init__.py
+### src/__init__.py
 
 Imported by 205. Imports 1.
 
@@ -222,7 +217,7 @@ flowchart LR
     n_src___init___py --> n_src__version_py["src/_version.py"]
 ```
 
-## src/_variant.py
+### src/_variant.py
 
 Imported by 10. Imports 1.
 
@@ -242,7 +237,7 @@ flowchart LR
     n_src__variant_py --> n_src__version_py["src/_version.py"]
 ```
 
-## src/_version.py
+### src/_version.py
 
 Imported by 11. Imports 0.
 

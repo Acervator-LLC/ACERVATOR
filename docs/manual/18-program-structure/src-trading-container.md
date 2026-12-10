@@ -1,13 +1,8 @@
 # Structure Map of src/trading/container
 
-Reference. One chart for each of the 8 Python modules in `src/trading/container/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 8 Python modules in `src/trading/container/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/trading/container/__init__.py
+### src/trading/container/__init__.py
 
 Imported by 63. Imports 3.
 
@@ -82,7 +77,7 @@ flowchart LR
     n_src_trading_container___init___py --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
 ```
 
-## src/trading/container/aggregation.py
+### src/trading/container/aggregation.py
 
 Imported by 2. Imports 9.
 
@@ -102,7 +97,7 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/container/config.py
+### src/trading/container/config.py
 
 Imported by 66. Imports 5.
 
@@ -182,7 +177,7 @@ flowchart LR
     n_src_trading_container_config_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
-## src/trading/container/order_path.py
+### src/trading/container/order_path.py
 
 Imported by 5. Imports 1.
 
@@ -197,7 +192,7 @@ flowchart LR
     n_src_trading_container_order_path_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
 ```
 
-## src/trading/container/order_watch.py
+### src/trading/container/order_watch.py
 
 Imported by 5. Imports 4.
 
@@ -215,7 +210,7 @@ flowchart LR
     n_src_trading_container_order_watch_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
 ```
 
-## src/trading/container/press_outcome.py
+### src/trading/container/press_outcome.py
 
 Imported by 9. Imports 0.
 
@@ -233,7 +228,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_press_outcome_py
 ```
 
-## src/trading/container/registry.py
+### src/trading/container/registry.py
 
 Imported by 1. Imports 8.
 
@@ -251,7 +246,7 @@ flowchart LR
     n_src_trading_container_registry_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
-## src/trading/container/restore.py
+### src/trading/container/restore.py
 
 Imported by 2. Imports 9.
 

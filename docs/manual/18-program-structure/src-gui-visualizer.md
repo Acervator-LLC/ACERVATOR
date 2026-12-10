@@ -1,13 +1,8 @@
 # Structure Map of src/gui/visualizer
 
-Reference. One chart for each of the 8 Python modules in `src/gui/visualizer/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 8 Python modules in `src/gui/visualizer/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/gui/visualizer/__init__.py
+### src/gui/visualizer/__init__.py
 
 Imported by 3. Imports 0.
 
@@ -19,7 +14,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_gui_visualizer___init___py
 ```
 
-## src/gui/visualizer/bot_node.py
+### src/gui/visualizer/bot_node.py
 
 Imported by 1. Imports 12.
 
@@ -41,7 +36,7 @@ flowchart LR
     n_src_gui_visualizer_bot_node_py --> n_src_gui_visualizer_themes_py["src/gui/visualizer/themes.py"]
 ```
 
-## src/gui/visualizer/growth_stage.py
+### src/gui/visualizer/growth_stage.py
 
 Imported by 4. Imports 3.
 
@@ -57,7 +52,7 @@ flowchart LR
     n_src_gui_visualizer_growth_stage_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
 ```
 
-## src/gui/visualizer/particle.py
+### src/gui/visualizer/particle.py
 
 Imported by 1. Imports 0.
 
@@ -67,7 +62,7 @@ flowchart LR
     n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_gui_visualizer_particle_py
 ```
 
-## src/gui/visualizer/privacy.py
+### src/gui/visualizer/privacy.py
 
 Imported by 2. Imports 2.
 
@@ -80,7 +75,7 @@ flowchart LR
     n_src_gui_visualizer_privacy_py --> n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"]
 ```
 
-## src/gui/visualizer/quick_routing.py
+### src/gui/visualizer/quick_routing.py
 
 Imported by 1. Imports 15.
 
@@ -105,7 +100,7 @@ flowchart LR
     n_src_gui_visualizer_quick_routing_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
 ```
 
-## src/gui/visualizer/themes.py
+### src/gui/visualizer/themes.py
 
 Imported by 3. Imports 0.
 
@@ -117,7 +112,7 @@ flowchart LR
     n_src_gui_visualizer_wire_canvas_py["src/gui/visualizer/wire_canvas.py"] --> n_src_gui_visualizer_themes_py
 ```
 
-## src/gui/visualizer/wire_canvas.py
+### src/gui/visualizer/wire_canvas.py
 
 Imported by 1. Imports 5.
 

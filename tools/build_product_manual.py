@@ -1,12 +1,12 @@
 """Render ``docs/manual`` into the Acervator product manual PDF.
 
-``read_manifest`` orders the part files from ``docs/manual/README.md`` and
-``parse_part_list`` renumbers the parts of ``04-manual-parts.md``. ``paginate``
-re-renders until every ``TocEntry`` names the page its heading reached.
-``parse_markdown`` reads a pipe table, a fenced block and a ``parse_mermaid``
-diagram as their own ``Block``. ``verify_toc_pages``, ``verify_sections_present``,
-``verify_part_numbers``, ``verify_count_word`` and ``verify_no_raw_markup``
-measure the written PDF.
+``read_manifest`` orders the part files from ``docs/manual/README.md``, and
+``read_parts`` reads the parts they print under from its ``PARTS_HEADING`` table.
+``paginate`` re-renders until every ``TocEntry`` names the page its heading
+reached, and ``parse_markdown`` reads a pipe table, a fenced block and a
+``parse_mermaid`` diagram as their own ``Block``. ``verify_toc_pages``,
+``verify_contents_map``, ``verify_sections_present``, ``verify_part_numbers``,
+``verify_count_word`` and ``verify_no_raw_markup`` measure the written PDF.
 """
 
 from __future__ import annotations
@@ -130,6 +130,8 @@ def motd_percent(text: str) -> float:
 MANIFEST_FILE = "README.md"
 PAGES_FOLDER = "manual"
 PART_LIST_FILE = "04-manual-parts.md"
+PARTS_HEADING = "Parts"
+FRONT_MATTER_PART = 0
 TOC_LEVELS = (1, 2)
 PART_LEVEL = 0
 MAX_PASSES = 6
@@ -155,7 +157,10 @@ NUMBER_WORDS = (
 )
 
 COUNT_PHRASE = re.compile(r"(there are )([A-Za-z]+)( such sections)")
-PART_LINE = re.compile(r"^(\d+)\s+(\S.*)$")
+DATED_LABEL = re.compile(r"^\d{4}-\d{2}-\d{2}\b")
+CODE_FILE_LABEL = re.compile(
+    r"[\w./-]+\.(?:py|pyw|js|mjs|cjs|jsx|ts|tsx|html|css|sh|ps1|spec)\b"
+)
 HEADING_LINE = re.compile(r"^(#{1,6})\s+(.*)$")
 IMAGE_LINE = re.compile(r"^!\[(?P<alt>[^\]]*)\]\((?P<src>[^)]+)\)$")
 LINK_CELL = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
@@ -327,30 +332,20 @@ class Diagram:
 
 @dataclass(frozen=True)
 class Part:
-    """One numbered part of the manual, with the sub-entries listed beneath it."""
+    """One row of the ``PARTS_HEADING`` table: a part's number and its title."""
 
     number: int
     title: str
-    bullets: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class PartList:
-    """The parsed ``04-manual-parts.md``: its heading, intro and renumbered parts."""
-
-    heading: str
-    intro: str
-    column_header: str
-    parts: tuple[Part, ...]
 
 
 @dataclass(frozen=True)
 class TableRow:
-    """One pipe-table row of ``README.md``, its table, and the part its heading names."""
+    """One ``README.md`` table row: its table, its heading and that heading's part."""
 
     table: int
     part: int | None
     cells: list[str]
+    heading: str = ""
 
 
 @dataclass(frozen=True)
@@ -389,12 +384,12 @@ def heading_entry(level: int, text: str) -> TocEntry:
 
 @dataclass(frozen=True)
 class Manual:
-    """The part list, the cover row and the body rows ``paginate`` renders."""
+    """The parts, the cover row and the body rows ``paginate`` renders."""
 
-    part_list: PartList
     cover: ManifestRow
     rows: tuple[ManifestRow, ...]
     figures_dir: Path
+    parts: tuple[Part, ...]
 
 
 @dataclass(frozen=True)
@@ -544,48 +539,6 @@ def count_word(total: int) -> str:
     return NUMBER_WORDS[total] if 0 <= total < len(NUMBER_WORDS) else str(total)
 
 
-def repair_count_word(intro: str, total: int) -> str:
-    """Return ``intro`` with the count in its ``COUNT_PHRASE`` set to ``total``."""
-    return COUNT_PHRASE.sub(
-        lambda match: f"{match.group(1)}{count_word(total)}{match.group(3)}", intro
-    )
-
-
-def parse_part_list(text: str) -> PartList:
-    """Return the ``PartList`` of ``text``, renumbered from one with no gap.
-
-    Titles and bullets stay as written; the numbers and the count word move.
-    """
-    heading = ""
-    prose: list[str] = []
-    parts: list[tuple[str, list[str]]] = []
-    for block in parse_markdown(text):
-        if block.kind == "heading":
-            heading = heading or block.text
-            continue
-        opener = PART_LINE.match(block.text) if block.kind == "para" else None
-        if opener:
-            segments = [piece.strip() for piece in opener.group(2).split(BULLET)]
-            parts.append((segments[0], [piece for piece in segments[1:] if piece]))
-            continue
-        if parts:
-            parts[-1][1].extend(
-                piece.strip() for piece in block.text.split(BULLET) if piece.strip()
-            )
-            continue
-        prose.append(block.text)
-    numbered = tuple(
-        Part(number=index, title=title, bullets=tuple(bullets))
-        for index, (title, bullets) in enumerate(parts, start=1)
-    )
-    return PartList(
-        heading=heading,
-        intro=repair_count_word(prose[0] if prose else "", len(numbered)),
-        column_header=prose[1] if len(prose) > 1 else "",
-        parts=numbered,
-    )
-
-
 def _row_cells(row: str) -> list[str]:
     """Return the cells of one pipe table ``row``, splitting on unescaped pipes.
 
@@ -693,11 +646,12 @@ def parse_mermaid(text: str) -> Diagram:
 def sectioned_rows(text: str) -> list[TableRow]:
     """Return each table row outside a fence, numbered by its table.
 
-    ``TableRow.part`` carries the part the row's nearest heading names, and a
-    heading naming no part clears it.
+    ``TableRow.heading`` carries the row's nearest heading, and ``TableRow.part``
+    the part that heading names, or None where it names none.
     """
     out: list[TableRow] = []
     section: int | None = None
+    title = ""
     table = 0
     for kind, _info, body in split_fences(text):
         if kind != "prose":
@@ -705,13 +659,17 @@ def sectioned_rows(text: str) -> list[TableRow]:
         for line in body.split("\n"):
             heading = HEADING_LINE.match(line.strip())
             if heading:
-                named = SECTION_PART.search(heading.group(2))
+                title = heading.group(2).strip()
+                named = SECTION_PART.search(title)
                 section = int(named.group(1)) if named else None
             cells = _table_rows(line)
             if not cells:
                 table += 1
                 continue
-            out.extend(TableRow(table=table, part=section, cells=row) for row in cells)
+            out.extend(
+                TableRow(table=table, part=section, cells=row, heading=title)
+                for row in cells
+            )
     return out
 
 
@@ -772,18 +730,34 @@ def read_manifest(readme: Path, docs_dir: Path) -> list[ManifestRow]:
     return sorted(rows, key=lambda row: row.part)
 
 
+def read_parts(readme: Path) -> tuple[Part, ...]:
+    """Return each ``Part`` the ``PARTS_HEADING`` table of ``readme`` names, by number.
+
+    ``FRONT_MATTER_PART`` numbers the front matter, and a ``readme`` without that
+    table names no ``Part``.
+    """
+    parts = [
+        Part(number=int(row.cells[0]), title=row.cells[1])
+        for row in sectioned_rows(readme.read_text(encoding="utf-8"))
+        if row.heading == PARTS_HEADING
+        and len(row.cells) >= MANIFEST_CELLS
+        and row.cells[0].isdigit()
+    ]
+    return tuple(sorted(parts, key=lambda part: part.number))
+
+
 def load_manual(docs_dir: Path, figures_dir: Path) -> Manual:
     """Return the ``Manual`` that ``docs_dir`` describes, its first row the cover."""
-    rows = read_manifest(docs_dir / MANIFEST_FILE, docs_dir)
+    readme = docs_dir / MANIFEST_FILE
+    rows = read_manifest(readme, docs_dir)
     if not rows:
-        message = f"{docs_dir / MANIFEST_FILE} lists no part file"
+        message = f"{readme} lists no part file"
         raise ValueError(message)
-    part_text = (docs_dir / PART_LIST_FILE).read_text(encoding="utf-8")
     return Manual(
-        part_list=parse_part_list(part_text),
         cover=rows[0],
         rows=tuple(rows[1:]),
         figures_dir=figures_dir,
+        parts=read_parts(readme),
     )
 
 
@@ -1117,31 +1091,6 @@ def _toc_flowables(
     return out
 
 
-def _part_list_flowables(
-    part_list: PartList, styles: dict[str, ParagraphStyle]
-) -> list[object]:
-    entry = heading_entry(1, part_list.heading)
-    out: list[object] = [
-        Marked(
-            inline(part_list.heading),
-            styles["section"],
-            level=entry.level,
-            label=entry.label,
-            target=entry.text,
-        ),
-        Paragraph(inline(part_list.intro), styles["body"]),
-    ]
-    if part_list.column_header:
-        out.append(Paragraph(inline(part_list.column_header), styles["eyebrow"]))
-    for part in part_list.parts:
-        out.append(Paragraph(inline(f"{part.number}  {part.title}"), styles["sub2"]))
-        out.extend(
-            Paragraph(inline(bullet), styles["bullet"], bulletText=BULLET)
-            for bullet in part.bullets
-        )
-    return out
-
-
 def _span_width(text: str, points: float, face: str) -> float:
     mono = font_name("mono")
     total = 0.0
@@ -1373,8 +1322,6 @@ def _block_flowables(
 def _file_flowables(
     row: ManifestRow, manual: Manual, styles: dict[str, ParagraphStyle]
 ) -> list[object]:
-    if row.path.name == PART_LIST_FILE:
-        return _part_list_flowables(manual.part_list, styles)
     out: list[object] = []
     for block in parse_markdown(row.path.read_text(encoding="utf-8")):
         out.extend(_block_flowables(block, row, manual, styles))
@@ -1382,27 +1329,27 @@ def _file_flowables(
 
 
 def body_flowables(manual: Manual, styles: dict[str, ParagraphStyle]) -> list[object]:
-    """Return the flowables for every part of ``manual``, each starting a new page."""
+    """Return the flowables for every part of ``manual``, each starting a new page.
+
+    Every part but ``FRONT_MATTER_PART`` opens on its number, its title and a ``Rule``.
+    """
     palette = accessible_series()
     out: list[object] = []
-    for part in manual.part_list.parts:
+    for part in manual.parts:
         out.append(PageBreak())
-        out.append(Paragraph(escape(f"Part {part.number}"), styles["eyebrow"]))
-        entry = part_entry(part)
-        out.append(
-            Marked(
-                inline(part.title),
-                styles["part"],
-                level=entry.level,
-                label=entry.label,
-                target=entry.text,
+        if part.number != FRONT_MATTER_PART:
+            out.append(Paragraph(escape(f"Part {part.number}"), styles["eyebrow"]))
+            entry = part_entry(part)
+            out.append(
+                Marked(
+                    inline(part.title),
+                    styles["part"],
+                    level=entry.level,
+                    label=entry.label,
+                    target=entry.text,
+                )
             )
-        )
-        out.append(Rule(palette[(part.number - 1) % len(palette)]))
-        out.extend(
-            Paragraph(inline(bullet), styles["bullet"], bulletText=BULLET)
-            for bullet in part.bullets
-        )
+            out.append(Rule(palette[(part.number - 1) % len(palette)]))
         for row in manual.rows:
             if row.part == part.number:
                 out.extend(_file_flowables(row, manual, styles))
@@ -1412,17 +1359,15 @@ def body_flowables(manual: Manual, styles: dict[str, ParagraphStyle]) -> list[ob
 def planned_entries(manual: Manual) -> list[TocEntry]:
     """Return one ``TocEntry`` per heading ``body_flowables`` marks, all on page one.
 
-    ``part_entry`` and ``heading_entry`` build the rows of both, from each part
-    and each ``TOC_LEVELS`` heading ``parse_markdown`` reads.
+    ``part_entry`` builds a row for each part but ``FRONT_MATTER_PART``, and
+    ``heading_entry`` one for each ``TOC_LEVELS`` heading ``parse_markdown`` reads.
     """
     entries: list[TocEntry] = []
-    for part in manual.part_list.parts:
-        entries.append(part_entry(part))
+    for part in manual.parts:
+        if part.number != FRONT_MATTER_PART:
+            entries.append(part_entry(part))
         for row in manual.rows:
             if row.part != part.number:
-                continue
-            if row.path.name == PART_LIST_FILE:
-                entries.append(heading_entry(1, manual.part_list.heading))
                 continue
             entries.extend(
                 heading_entry(block.level, block.text)
@@ -1764,6 +1709,26 @@ def verify_toc_pages(pdf_path: Path, entries: Sequence[TocEntry]) -> tuple[bool,
     return True, f"{rows} contents rows land on the page they name, one per heading"
 
 
+def verify_contents_map(entries: Sequence[TocEntry]) -> tuple[bool, str]:
+    """Return whether no ``TocEntry`` label opens with a ``DATED_LABEL`` date.
+
+    A label that names a ``CODE_FILE_LABEL`` file fails it too.
+    """
+    dated = [entry.label for entry in entries if DATED_LABEL.match(entry.label)]
+    coded = [entry.label for entry in entries if CODE_FILE_LABEL.search(entry.label)]
+    if dated or coded:
+        shown = "; ".join((dated + coded)[:LEAKS_REPORTED])
+        return (
+            False,
+            f"{len(dated)} rows open with a date and {len(coded)} name a code file; "
+            f"first {LEAKS_REPORTED} - {shown}",
+        )
+    return (
+        True,
+        f"{len(entries)} contents rows, none opens with a date or names a code file",
+    )
+
+
 def verify_sections_present(
     pdf_path: Path, rows: Iterable[ManifestRow]
 ) -> tuple[bool, str]:
@@ -1811,21 +1776,24 @@ def verify_no_raw_markup(pdf_path: Path) -> tuple[bool, str]:
 
 
 def verify_part_numbers(parts: Iterable[Part]) -> tuple[bool, str]:
-    """Return whether the part numbers run one to their count with no repeat."""
+    """Return whether the part numbers run up from ``FRONT_MATTER_PART`` with no gap."""
     numbers = [part.number for part in parts]
-    if numbers == list(range(1, len(numbers) + 1)):
-        return True, f"parts 1 to {len(numbers)}, contiguous"
+    if not numbers:
+        return False, f"no {PARTS_HEADING} table names a part"
+    last = FRONT_MATTER_PART + len(numbers) - 1
+    if numbers == list(range(FRONT_MATTER_PART, last + 1)):
+        return True, f"front matter, then parts 1 to {last}, contiguous"
     repeated = sorted({n for n in numbers if numbers.count(n) > 1})
     if repeated:
         return False, f"part number repeated: {repeated}"
-    return False, f"part numbers {numbers} are not 1 to {len(numbers)}"
+    return False, f"part numbers {numbers} are not {FRONT_MATTER_PART} to {last}"
 
 
-def verify_count_word(intro: str, total: int) -> tuple[bool, str]:
-    """Return whether ``intro``'s ``COUNT_PHRASE`` count word names ``total`` parts."""
-    found = COUNT_PHRASE.search(intro)
+def verify_count_word(text: str, total: int) -> tuple[bool, str]:
+    """Return whether the ``COUNT_PHRASE`` count word of ``text`` names ``total`` parts."""
+    found = COUNT_PHRASE.search(text)
     if not found:
-        return False, "the intro carries no 'there are ... such sections' count"
+        return False, f"{PART_LIST_FILE} carries no 'there are ... such sections' count"
     if found.group(2) == count_word(total):
         return True, f"count word '{found.group(2)}' matches {total} parts"
     return False, f"count word '{found.group(2)}' against {total} parts"
@@ -4027,15 +3995,16 @@ def build(docs_dir: Path, figures_dir: Path, output: Path) -> BuildResult:
     """Render the manual under ``docs_dir`` to ``output`` and measure the written PDF."""
     manual = load_manual(docs_dir, figures_dir)
     entries = paginate(manual, output)
-    parts = manual.part_list.parts
+    part_list = (docs_dir / PART_LIST_FILE).read_text(encoding="utf-8")
     checks = (
-        ("part numbers", *verify_part_numbers(parts)),
-        ("count word", *verify_count_word(manual.part_list.intro, len(parts))),
+        ("part numbers", *verify_part_numbers(manual.parts)),
+        ("count word", *verify_count_word(part_list, len(manual.parts))),
         (
             "sections present",
             *verify_sections_present(output, (manual.cover, *manual.rows)),
         ),
         ("contents pages", *verify_toc_pages(output, entries)),
+        ("contents map", *verify_contents_map(entries)),
         ("no raw markup", *verify_no_raw_markup(output)),
     )
     return BuildResult(output=output, entries=tuple(entries), checks=checks)

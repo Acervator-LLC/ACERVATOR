@@ -1,13 +1,8 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 44 Python modules in `src/trading/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 44 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/trading/__init__.py
+### src/trading/__init__.py
 
 Imported by 120. Imports 0.
 
@@ -136,7 +131,7 @@ flowchart LR
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_trading___init___py
 ```
 
-## src/trading/ata_asset_maps.py
+### src/trading/ata_asset_maps.py
 
 Imported by 4. Imports 16.
 
@@ -165,7 +160,7 @@ flowchart LR
     n_src_trading_ata_asset_maps_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
 ```
 
-## src/trading/ata_gate_scan.py
+### src/trading/ata_gate_scan.py
 
 Imported by 5. Imports 15.
 
@@ -194,7 +189,7 @@ flowchart LR
     n_src_trading_ata_gate_scan_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/ata_post_paths.py
+### src/trading/ata_post_paths.py
 
 Imported by 5. Imports 0.
 
@@ -208,7 +203,7 @@ flowchart LR
     n_tests_conftest_py["tests/conftest.py"] --> n_src_trading_ata_post_paths_py
 ```
 
-## src/trading/ata_spm.py
+### src/trading/ata_spm.py
 
 Imported by 16. Imports 17.
 
@@ -250,7 +245,7 @@ flowchart LR
     n_src_trading_ata_spm_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/ata_spm_push.py
+### src/trading/ata_spm_push.py
 
 Imported by 6. Imports 6.
 
@@ -271,7 +266,7 @@ flowchart LR
     n_src_trading_ata_spm_push_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
 ```
 
-## src/trading/ata_spm_send.py
+### src/trading/ata_spm_send.py
 
 Imported by 3. Imports 10.
 
@@ -293,7 +288,7 @@ flowchart LR
     n_src_trading_ata_spm_send_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
 ```
 
-## src/trading/ata_spm_signin.py
+### src/trading/ata_spm_signin.py
 
 Imported by 10. Imports 8.
 
@@ -320,7 +315,7 @@ flowchart LR
     n_src_trading_ata_spm_signin_py --> n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"]
 ```
 
-## src/trading/ata_venue_folders.py
+### src/trading/ata_venue_folders.py
 
 Imported by 1. Imports 9.
 
@@ -339,7 +334,7 @@ flowchart LR
     n_src_trading_ata_venue_folders_py --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
 ```
 
-## src/trading/band_touch.py
+### src/trading/band_touch.py
 
 Imported by 9. Imports 7.
 
@@ -364,7 +359,7 @@ flowchart LR
     n_src_trading_band_touch_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/bot_container.py
+### src/trading/bot_container.py
 
 Imported by 24. Imports 31.
 
@@ -428,7 +423,7 @@ flowchart LR
     n_src_trading_bot_container_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
-## src/trading/bot_presets.py
+### src/trading/bot_presets.py
 
 Imported by 2. Imports 16.
 
@@ -455,7 +450,7 @@ flowchart LR
     n_src_trading_bot_presets_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/buy_safety.py
+### src/trading/buy_safety.py
 
 Imported by 2. Imports 2.
 
@@ -468,7 +463,7 @@ flowchart LR
     n_src_trading_buy_safety_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
 ```
 
-## src/trading/candle_feed.py
+### src/trading/candle_feed.py
 
 Imported by 8. Imports 4.
 
@@ -489,7 +484,7 @@ flowchart LR
     n_src_trading_candle_feed_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/capital_reservation.py
+### src/trading/capital_reservation.py
 
 Imported by 4. Imports 2.
 
@@ -504,7 +499,7 @@ flowchart LR
     n_src_trading_capital_reservation_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
 ```
 
-## src/trading/dynamic_rewire.py
+### src/trading/dynamic_rewire.py
 
 Imported by 3. Imports 2.
 
@@ -518,7 +513,7 @@ flowchart LR
     n_src_trading_dynamic_rewire_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
 ```
 
-## src/trading/extractor_bot.py
+### src/trading/extractor_bot.py
 
 Imported by 4. Imports 17.
 
@@ -548,7 +543,7 @@ flowchart LR
     n_src_trading_extractor_bot_py --> n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"]
 ```
 
-## src/trading/gate_chain.py
+### src/trading/gate_chain.py
 
 Imported by 12. Imports 2.
 
@@ -571,7 +566,7 @@ flowchart LR
     n_src_trading_gate_chain_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
 ```
 
-## src/trading/gate_vocabulary.py
+### src/trading/gate_vocabulary.py
 
 Imported by 13. Imports 4.
 
@@ -597,7 +592,7 @@ flowchart LR
     n_src_trading_gate_vocabulary_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
 ```
 
-## src/trading/live_log_reader.py
+### src/trading/live_log_reader.py
 
 Imported by 3. Imports 3.
 
@@ -612,7 +607,7 @@ flowchart LR
     n_src_trading_live_log_reader_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
 ```
 
-## src/trading/live_monitor.py
+### src/trading/live_monitor.py
 
 Imported by 2. Imports 3.
 
@@ -626,7 +621,7 @@ flowchart LR
     n_src_trading_live_monitor_py --> n_src_core_settings_py["src/core/settings.py"]
 ```
 
-## src/trading/logo_library.py
+### src/trading/logo_library.py
 
 Imported by 0. Imports 11. Run by 1.
 
@@ -647,7 +642,7 @@ flowchart LR
     n_src_trading_logo_library_py --> n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"]
 ```
 
-## src/trading/market_cycles.py
+### src/trading/market_cycles.py
 
 Imported by 5. Imports 13.
 
@@ -674,7 +669,7 @@ flowchart LR
     n_src_trading_market_cycles_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/trading/market_inspector.py
+### src/trading/market_inspector.py
 
 Imported by 4. Imports 2.
 
@@ -689,7 +684,7 @@ flowchart LR
     n_src_trading_market_inspector_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/order_pairing.py
+### src/trading/order_pairing.py
 
 Imported by 2. Imports 6.
 
@@ -706,7 +701,7 @@ flowchart LR
     n_src_trading_order_pairing_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/trading/otd_math.py
+### src/trading/otd_math.py
 
 Imported by 23. Imports 0.
 
@@ -738,7 +733,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_otd_math_py
 ```
 
-## src/trading/pair_selection.py
+### src/trading/pair_selection.py
 
 Imported by 2. Imports 0.
 
@@ -749,7 +744,7 @@ flowchart LR
     n_src_trading_topology_proposals_py["src/trading/topology_proposals.py"] --> n_src_trading_pair_selection_py
 ```
 
-## src/trading/phantom_balance.py
+### src/trading/phantom_balance.py
 
 Imported by 15. Imports 13.
 
@@ -786,7 +781,7 @@ flowchart LR
     n_src_trading_phantom_balance_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/reconciliation.py
+### src/trading/reconciliation.py
 
 Imported by 1. Imports 0.
 
@@ -796,7 +791,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_reconciliation_py
 ```
 
-## src/trading/risk_manager.py
+### src/trading/risk_manager.py
 
 Imported by 1. Imports 0.
 
@@ -806,7 +801,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_risk_manager_py
 ```
 
-## src/trading/scrumming_bot.py
+### src/trading/scrumming_bot.py
 
 Imported by 9. Imports 43.
 
@@ -867,7 +862,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
-## src/trading/smart_wire.py
+### src/trading/smart_wire.py
 
 Imported by 13. Imports 6.
 
@@ -895,7 +890,7 @@ flowchart LR
     n_src_trading_smart_wire_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
 ```
 
-## src/trading/stack_math.py
+### src/trading/stack_math.py
 
 Imported by 11. Imports 0.
 
@@ -915,7 +910,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_stack_math_py
 ```
 
-## src/trading/start_balance_check.py
+### src/trading/start_balance_check.py
 
 Imported by 1. Imports 0.
 
@@ -925,7 +920,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_start_balance_check_py
 ```
 
-## src/trading/ta_engine.py
+### src/trading/ta_engine.py
 
 Imported by 33. Imports 31.
 
@@ -998,7 +993,7 @@ flowchart LR
     n_src_trading_ta_engine_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/trading/ta_invariants.py
+### src/trading/ta_invariants.py
 
 Imported by 1. Imports 0.
 
@@ -1008,7 +1003,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_ta_invariants_py
 ```
 
-## src/trading/ta_signal_provider.py
+### src/trading/ta_signal_provider.py
 
 Imported by 2. Imports 2.
 
@@ -1021,7 +1016,7 @@ flowchart LR
     n_src_trading_ta_signal_provider_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/target_bands.py
+### src/trading/target_bands.py
 
 Imported by 12. Imports 0.
 
@@ -1042,7 +1037,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_target_bands_py
 ```
 
-## src/trading/topology_proposals.py
+### src/trading/topology_proposals.py
 
 Imported by 5. Imports 1.
 
@@ -1057,7 +1052,7 @@ flowchart LR
     n_src_trading_topology_proposals_py --> n_src_trading_pair_selection_py["src/trading/pair_selection.py"]
 ```
 
-## src/trading/trade_calculator.py
+### src/trading/trade_calculator.py
 
 Imported by 2. Imports 13.
 
@@ -1081,7 +1076,7 @@ flowchart LR
     n_src_trading_trade_calculator_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/trading/trade_grader.py
+### src/trading/trade_grader.py
 
 Imported by 2. Imports 0.
 
@@ -1092,7 +1087,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_trade_grader_py
 ```
 
-## src/trading/vote_boost.py
+### src/trading/vote_boost.py
 
 Imported by 15. Imports 14.
 
@@ -1130,7 +1125,7 @@ flowchart LR
     n_src_trading_vote_boost_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/trading/wallet_reservations.py
+### src/trading/wallet_reservations.py
 
 Imported by 6. Imports 2.
 
@@ -1147,7 +1142,7 @@ flowchart LR
     n_src_trading_wallet_reservations_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
 ```
 
-## src/trading/zone_phase.py
+### src/trading/zone_phase.py
 
 Imported by 7. Imports 8.
 
