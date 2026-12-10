@@ -31,7 +31,7 @@ It does not read a module that another loads by a name built while the program r
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
-| [src-trading-container.md](18-program-structure/src-trading-container.md) | 7 modules |
+| [src-trading-container.md](18-program-structure/src-trading-container.md) | 8 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
@@ -39,7 +39,7 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 454 Python modules and 94 scripts.
+The pages draw 455 Python modules and 94 scripts.
 
 ## Cycle Groups
 
