@@ -46,6 +46,4 @@ Part Title and Area of Focus
 
 - VWAP Charts - YTD Data Analysis and Trade Grading - Deep Indicator Function Investigations Via Trade Logic Gate Logs
 
-10 The Sigil Project
-
-• Closed on 2026-11-23 With Nothing Built - Complex Function Sets That Hold the Canon of One Domain as Code - The Spine - What a Hosted Model Allows - Measures - Build Order With the Status of Each Row - The Nine Coding Sigils Outside This Design, Which the Write Hook Does Not Run
+Now: the PDF prints the front matter and six numbered parts, Overview, Concepts, Operating Acervator, Reference, Troubleshooting and Messages, and Appendix, from the Parts table that `tools/build_product_manual.py, in read_parts` reads.

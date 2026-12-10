@@ -11,28 +11,67 @@ beginning Now:, which states what the code does today and cites it. Every other
 passage is written from the code. The `NN-` prefix of a file is its own name and
 carries no meaning; the Part column places a file in the manual.
 
+## Parts
+
+The PDF prints seven parts in the order of this table, and each part holds one
+kind of information. The order and the kinds follow
+[Diátaxis](https://diataxis.fr/) and clause 8 of
+[ISO/IEC/IEEE 26514:2022](https://www.iso.org/standard/77451.html). Part 0 is
+the front matter, which prints after the cover and the contents with no part
+number.
+
+| Part | Title | Kind |
+| ---- | ----- | ---- |
+| 0 | Front Matter | none |
+| 1 | Overview | explanation |
+| 2 | Concepts | explanation |
+| 3 | Operating Acervator | how-to |
+| 4 | Reference | reference |
+| 5 | Troubleshooting and Messages | reference |
+| 6 | Appendix | evidence |
+
+`tools/build_product_manual.py, in read_parts` reads the Part and Title cells.
+His list of parts in [04-manual-parts.md](04-manual-parts.md) prints as he wrote
+it. Its count, seven, must equal the number of rows here, and
+`tools/build_product_manual.py, in verify_count_word` stops the build when it
+does not.
+
+```python
+parts = [
+    Part(number=int(row.cells[0]), title=row.cells[1])
+    for row in sectioned_rows(readme.read_text(encoding="utf-8"))
+    if row.heading == PARTS_HEADING
+    and len(row.cells) >= MANIFEST_CELLS
+    and row.cells[0].isdigit()
+]
+```
+
 ## Contents
 
 | File | Part | Manual pages | Covers |
 | ---- | ---- | ------------ | ------ |
-| [01-title.md](01-title.md) | 1 | 1 | Title and the epigraph |
-| [02-legal.md](02-legal.md) | 1 | 2 to 4 | Copyright, contact, legal disclaimers, algorithmic-trading risk |
+| [01-title.md](01-title.md) | 0 | 1 | Title and the epigraph |
+| [02-legal.md](02-legal.md) | 0 | 2 to 4 | Copyright, contact, legal disclaimers, algorithmic-trading risk |
+| [04-manual-parts.md](04-manual-parts.md) | 0 | 8 to 9 | The manual's own part list and tab list |
 | [03-executive-summary.md](03-executive-summary.md) | 1 | 5 to 7 | Executive summary, origin of the method, support addresses |
-| [04-manual-parts.md](04-manual-parts.md) | 1 | 8 to 9 | The manual's own part list and tab list |
 | [05-novel-concepts.md](05-novel-concepts.md) | 2 | 10 to 14 | Novel concepts and patent candidate catalogue, entries 1 to 17 |
 | [06-trading-tab.md](06-trading-tab.md) | 3 | 14 to 27 | System architecture, then the Trading Tab walkthrough |
-| [07-indicators.md](07-indicators.md) | 3 | 27 to 29 | Indicator Voting Panel and the twelve indicators |
 | [08-tabs.md](08-tabs.md) | 3 | 29 to 44 | Main Window, Market Inspector and Asset Charts, and the pointers to every other screen's own section under [08-tabs/](08-tabs/README.md) |
-| [12-adr-index-and-glossary.md](12-adr-index-and-glossary.md) | 6 | — | Where a decision is recorded, and the glossary anchored to the modules behind it |
-| [10-live-trade-history.md](10-live-trade-history.md) | 9 | — | The evidence the build draws from the venue export: the charts per base, the pairs and the market cycles |
-| [16-sigil-project.md](16-sigil-project.md) | 10 | — | The sigil project, closed with nothing built: the concept, the spine, what a hosted model allows, the measures, the build order with each row's status, and the nine coding sigils outside the design, which the write hook does not run |
-| [FIGURES.md](FIGURES.md) | — | 15 to 44 | The figure inventory |
+| [07-indicators.md](07-indicators.md) | 4 | 27 to 29 | Indicator Voting Panel and the twelve indicators |
+| [12-adr-index-and-glossary.md](12-adr-index-and-glossary.md) | 4 | — | Where a decision is recorded, and the glossary anchored to the modules behind it |
+| [FIGURES.md](FIGURES.md) | 4 | 15 to 44 | The figure inventory |
+| [08-tabs/alerts.md](08-tabs/alerts.md) | 5 | — | Notifications and Alerts: the Event Routing table, which events reach the message channels, and the engine that runs without the screen |
+| [10-live-trade-history.md](10-live-trade-history.md) | 6 | — | The evidence the build draws from the venue export: the charts per base, the pairs and the market cycles |
 
-The Part column tells the build tool which manual part a file belongs to. A row
-whose Part cell is an em dash is not manual text and is not rendered. An em dash
-in the Manual pages column means that the operator's PDF is not that file's
-source. The rows run in the order the PDF prints them, the first row is the title
-page, and a new row here folds a further file into its part.
+The Part column tells the build which part a file belongs to. A row with no
+number there takes the part its table's heading names, and a row left with
+neither is listed and not rendered. An em dash in the Manual pages column means
+that the operator's PDF is not that file's source. Each part prints its rows in
+the order the tables list them, the first row is the title page, and a new row
+here folds a further file into its part.
+
+The troubleshooting part holds the alerts page. The refusal text each screen
+shows stays on the page of that screen.
 
 The reference pages live in [../reference/](../reference/README.md). They hold
 research, history, process and evidence. This table has no row for them, and
@@ -78,13 +117,15 @@ inside it, and the screen's state.
 | [08-tabs/system-status.md](08-tabs/system-status.md) | The Status tab's Emitter Network read-out, and the Watchdog that runs beside the application |
 | [08-tabs/settings.md](08-tabs/settings.md) | Every control on the nine Settings pages, and what each page stores |
 | [08-tabs/promotion-pipeline.md](08-tabs/promotion-pipeline.md) | How a strategy earns its way to real money |
-| [08-tabs/alerts.md](08-tabs/alerts.md) | Notifications and Alerts: the Event Routing table, which events reach the message channels, and the engine that runs without the screen |
 
-## Part 3 structure maps
+## Part 4 structure maps
 
 Drawn by `python -m tools.butterfly_charts` from the code as it stands, one
 chart for each module and each script.
-[18-program-structure.md](18-program-structure.md) is the contents page.
+[18-program-structure.md](18-program-structure.md) is the contents page. Each
+chart sits under a level 3 heading, below the levels the contents list, so the
+manual's contents name each page and no module:
+`tools/butterfly_charts.py, in CHART_HEADING`.
 
 | File | Covers |
 | ---- | ------ |
@@ -108,30 +149,6 @@ chart for each module and each script.
 | [18-program-structure/src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | The modules in `src/trading/scrumming/` |
 | [18-program-structure/src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | The modules in `src/trading/stone_tablets/` |
 | [18-program-structure/scripts.md](18-program-structure/scripts.md) | The scripts in `src/gui/web/` |
-
-## Part 10 sigil pages
-
-Written from each sigil's module and the card its command prints. Each file is
-one built sigil: what it reads, its outputs and flags, its command, and its
-rules. [16-sigil-project.md](16-sigil-project.md) links every one.
-
-| File | Covers |
-| ---- | ------ |
-| [16-sigil-project/cite-symbol.md](16-sigil-project/cite-symbol.md) | CITE.SYMBOL@3: whether a cited file defines the cited name |
-| [16-sigil-project/code-optimize.md](16-sigil-project/code-optimize.md) | CODE.OPTIMIZE@1: seven ruff rule families that name a faster or simpler form |
-| [16-sigil-project/code-type.md](16-sigil-project/code-type.md) | CODE.TYPE@1: mypy and pyright errors |
-| [16-sigil-project/code-secure.md](16-sigil-project/code-secure.md) | CODE.SECURE@1: bandit and semgrep findings and 1 rule of its own, each with its CWE id |
-| [16-sigil-project/code-reach.md](16-sigil-project/code-reach.md) | CODE.REACH@1: code that nothing reaches, found by vulture |
-| [16-sigil-project/code-loop.md](16-sigil-project/code-loop.md) | CODE.LOOP@1: 29 ruff rules and 4 of its own for loops and builders |
-| [16-sigil-project/code-import.md](16-sigil-project/code-import.md) | CODE.IMPORT@1: 25 ruff rules for import statements |
-| [16-sigil-project/code-collection.md](16-sigil-project/code-collection.md) | CODE.COLLECTION@1: 23 ruff rules for tuples, lists, sets and dictionaries |
-| [16-sigil-project/code-flow.md](16-sigil-project/code-flow.md) | CODE.FLOW@1: 33 ruff rules for if, try, with, return, raise, assert, pass and del |
-| [16-sigil-project/code-variable.md](16-sigil-project/code-variable.md) | CODE.VARIABLE@1: 38 ruff rules for names, assignments and function arguments |
-| [16-sigil-project/code-debug-python.md](16-sigil-project/code-debug-python.md) | CODE.DEBUG.PYTHON@1: the Coding Archetype's canonized testing on one Python file, each finding bound to the Python discipline |
-| [16-sigil-project/ta-audit.md](16-sigil-project/ta-audit.md) | TA.AUDIT@1: whether an indicator module defines the name an audit line ranks |
-| [16-sigil-project/rule-partition.md](16-sigil-project/rule-partition.md) | Rule run partitioning: which of the Coding Archetype's rules run on one input, and the proof on src/ |
-| [16-sigil-project/ocir-cases.md](16-sigil-project/ocir-cases.md) | The OCIR cases: the defects this tree had, restored from git and read by the nine coding sigils |
-| [16-sigil-project/ocir-qualify.md](16-sigil-project/ocir-qualify.md) | Which OCIR rows are cases: every catalogue entry with yes or no and its reason |
 
 ## Figures
 
@@ -203,15 +220,16 @@ the Minimum Opposing Trade Distance every base's pairs clear. `--measure` prints
 the export's reading and `--fetch-candles` fills the candle cache, and neither
 builds a PDF.
 
-The build renumbers the parts of [04-manual-parts.md](04-manual-parts.md) from
-one and sets its count word to match. It prints a table of contents down to the
-second heading level, and it re-renders until each row names the page its
+The build prints the parts of the Parts table, and every part but the front
+matter opens on its number and its title. It prints a table of contents down to
+the second heading level, and it re-renders until each row names the page its
 heading reached. It exits non-zero when a part number repeats or skips, when the
-count word disagrees with the number of parts, when a listed section is absent
-from the PDF, when the printed contents miss a level 1 or 2 heading, print a row
-for no heading, or name a wrong page, or when markdown reaches a page as raw
-text. A figure a page references and the figures folder does not hold stops the
-build by name.
+count in his list of parts differs from the rows of the Parts table, when a
+listed section is absent from the PDF, when a contents row opens with a date or
+names a code file, when the printed contents miss a level 1 or 2 heading, print
+a row for no heading, or name a wrong page, or when markdown reaches a page as
+raw text. A figure a page references and the figures folder does not hold stops
+the build by name.
 
 `tools/build_product_manual.py, in contents_misses`, which pairs each printed
 row with its heading
@@ -222,6 +240,14 @@ for entry in entries:
     if stray and row_shows(rows[at + 1][0], entry.label):
         misses.append(f"contents row {rows[at][0]!r} names no heading")
         at += 1
+```
+
+`tools/build_product_manual.py, in verify_contents_map`, which fails a contents
+row that opens with a date or names a code file
+
+```python
+dated = [entry.label for entry in entries if DATED_LABEL.match(entry.label)]
+coded = [entry.label for entry in entries if CODE_FILE_LABEL.search(entry.label)]
 ```
 
 The shipped PDF names no traded asset. Every chart and every page carries a
