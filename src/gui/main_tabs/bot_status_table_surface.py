@@ -406,9 +406,13 @@ FIRE_TIP_SCRUM_SOLID = (
     "Trade Now: the venue answered this bot's order to sell back to target on "
     "its newest read."
 )
-FIRE_TIP_SCRUM_OUTLINE = (
-    "Auto-scrum is held. Pressing sells back to target at once anyway."
-)
+#: What a press on an armed sale does, after the line naming why automatic fire is held.
+FIRE_PRESS_SELLS = " Pressing sells back to target at once anyway."
+#: What a press on an armed buy does, after the line naming why automatic fire is held.
+FIRE_PRESS_BUYS = " Pressing buys back to target at once anyway."
+FIRE_TIP_SCRUM_OUTLINE = "Auto-scrum is held." + FIRE_PRESS_SELLS
+#: The Fire mouse-over of an armed sale whose send was refused, over its cause.
+FIRE_TIP_SCRUM_REFUSED_FORMAT = "Auto-scrum refused: {cause}."
 FIRE_TIP_FOLD_CEILING = (
     "Fold stopped at the position ceiling. Pressing still rebalances past it."
 )
@@ -416,9 +420,9 @@ FIRE_TIP_FOLD_SOLID = (
     "Trade Now: the venue answered this bot's order to buy back to target on "
     "its newest read."
 )
-FIRE_TIP_FOLD_OUTLINE = (
-    "Auto-fold is held. Pressing buys back to target at once anyway."
-)
+FIRE_TIP_FOLD_OUTLINE = "Auto-fold is held." + FIRE_PRESS_BUYS
+#: The Fire mouse-over of an armed buy whose send was refused, over its cause.
+FIRE_TIP_FOLD_REFUSED_FORMAT = "Auto-fold refused: {cause}."
 FIRE_TIP_PHASE_FIRE = (
     "At the band, but within the dust band of target. Pressing does nothing."
 )
@@ -733,6 +737,8 @@ def symbol_tooltip(tooltip: Any, status: Any) -> str:
 PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
 #: The Fire mouse-over's first line after a press, within ``DESCRIPTION_WORD_LIMIT``.
 PRESS_BRIEF_FORMAT = "Last press {at}: {kind}."
+#: The Fire mouse-over's first line after a refused press, over its cause.
+PRESS_REFUSED_BRIEF_FORMAT = "Last press {at} refused: {cause}."
 #: How ``press_parts`` writes the moment a press ended.
 PRESS_TIME_FORMAT = "%H:%M:%S"
 #: What ``press_parts`` writes where the moment is not a number.
@@ -767,15 +773,21 @@ def press_line(reading: Any) -> str:
 
 
 def press_tooltip(tooltip: Any, status: Any) -> str:
-    """``PRESS_BRIEF_FORMAT`` of ``status``'s ``PRESS_OUTCOME_FIELD`` first, and
-    ``tooltip`` on its own line while ``fitted`` keeps both within
+    """``PRESS_BRIEF_FORMAT`` of ``status``'s ``PRESS_OUTCOME_FIELD`` first, or for a
+    refused press ``PRESS_REFUSED_BRIEF_FORMAT`` over its words' ``first_sentence``,
+    and ``tooltip`` on its own line while ``fitted`` keeps both within
     ``DESCRIPTION_WORD_LIMIT``; ``tooltip`` unchanged before the bot's first press."""
-    from ...trading.container.press_outcome import PRESS_OUTCOME_FIELD
+    from ...trading.container.order_path import first_sentence
+    from ...trading.container.press_outcome import PRESS_OUTCOME_FIELD, PRESS_REFUSED
 
     parts = press_parts(status.get(PRESS_OUTCOME_FIELD))
     if parts is None:
         return str(tooltip)
-    brief = PRESS_BRIEF_FORMAT.format(at=parts[0], kind=parts[1])
+    at, kind, words = parts
+    if kind == PRESS_REFUSED:
+        brief = cause_fitted(PRESS_REFUSED_BRIEF_FORMAT, first_sentence(words), at=at)
+    else:
+        brief = PRESS_BRIEF_FORMAT.format(at=at, kind=kind)
     return fitted(brief, TOOLTIP_LINE_GAP + str(tooltip)) if tooltip else brief
 
 
@@ -1042,6 +1054,40 @@ def blockers_text(blockers: list) -> str:
     if len(labels) > BLOCKERS_SHOWN:
         shown += BLOCKERS_MORE_FORMAT.format(count=len(labels) - BLOCKERS_SHOWN)
     return BLOCKERS_TIP_FORMAT.format(blockers=shown)
+
+
+#: What ``cause_fitted`` ends a cause with where it cuts it short.
+CAUSE_CUT_MARK = "…"
+
+
+def cause_fitted(head_format: str, cause: Any, **fields: Any) -> str:
+    """``head_format`` over ``fields`` and ``cause``, the cause cut to the words
+    ``DESCRIPTION_WORD_LIMIT`` leaves it and ended with ``CAUSE_CUT_MARK`` where cut."""
+    from ..descriptions import DESCRIPTION_WORD_LIMIT
+
+    room = DESCRIPTION_WORD_LIMIT - len(head_format.format(cause="", **fields).split())
+    words = str(cause).split()
+    if len(words) <= room:
+        return head_format.format(cause=" ".join(words), **fields)
+    cut = " ".join(words[: max(room, 1)]) + CAUSE_CUT_MARK
+    return head_format.format(cause=cut, **fields).replace(
+        CAUSE_CUT_MARK + ".", CAUSE_CUT_MARK
+    )
+
+
+def held_fire_tip(
+    head: str, refused_format: str, press: str, blockers: list, risk: list
+) -> str:
+    """The Fire mouse-over of an armed side ``blockers`` hold: ``refused_format`` over
+    the first ``blocker_refusal`` cause, then ``press``, where a blocker names one,
+    else ``head`` and ``blockers_text``; ``risk`` follows while ``fitted`` has room."""
+    from ...trading.gate_vocabulary import blocker_refusal
+
+    for one in blockers or []:
+        cause = blocker_refusal(one)
+        if cause:
+            return fitted(cause_fitted(refused_format, cause), press, *risk)
+    return fitted(head, blockers_text(blockers), *risk)
 
 
 def risk_lines(
@@ -1359,7 +1405,13 @@ def armed_path_and_tip(
         blockers = list(auto_fire.get("scrum_blockers", []) or [])
         return (
             FIRE_PATH_SCRUM_OUTLINE,
-            fitted(FIRE_TIP_SCRUM_OUTLINE, blockers_text(blockers), *risk),
+            held_fire_tip(
+                FIRE_TIP_SCRUM_OUTLINE,
+                FIRE_TIP_SCRUM_REFUSED_FORMAT,
+                FIRE_PRESS_SELLS,
+                blockers,
+                risk,
+            ),
         )
     if armed_action == "fold" and acts:
         if fold_blocked:
@@ -1367,7 +1419,13 @@ def armed_path_and_tip(
         blockers = list(auto_fire.get("fold_blockers", []) or [])
         return (
             FIRE_PATH_FOLD_OUTLINE,
-            fitted(FIRE_TIP_FOLD_OUTLINE, blockers_text(blockers), *risk),
+            held_fire_tip(
+                FIRE_TIP_FOLD_OUTLINE,
+                FIRE_TIP_FOLD_REFUSED_FORMAT,
+                FIRE_PRESS_BUYS,
+                blockers,
+                risk,
+            ),
         )
     return phase_fire(scrum_phase, risk)
 

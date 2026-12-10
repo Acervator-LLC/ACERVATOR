@@ -693,6 +693,16 @@ def answer_can_change(exc: BaseException) -> bool:
     )
 
 
+def send_unanswered(exc: BaseException) -> bool:
+    """True where ``exc`` carries no answer from the venue: a cancelled or timed-out
+    call, a dropped connection, or ccxt's ``NetworkError`` family."""
+    return isinstance(
+        exc,
+        (asyncio.CancelledError, TimeoutError, ConnectionError)
+        + _ccxt_error_types(("NetworkError",)),
+    )
+
+
 def order_stayed_home(exc: BaseException) -> bool:
     """True where ``exc`` proves no order reached the venue's book: ``OrderRefused``,
     a full queue, an open breaker, ``ConnectorClosed``, or a ccxt error raised before

@@ -1,7 +1,7 @@
 """Structured trade, gate-decision and P/L logging in NDJSON.
 
 ``LogManager`` routes each ``LogEntry`` to an ``NDJSONWriter``: ``trade.log``,
-``voting.log`` and ``diagnostics.log`` under ``get_trade_dir()``, and one
+``orders.log``, ``voting.log`` and ``diagnostics.log`` under ``get_trade_dir()``, and one
 ``gate/<exchange>/<sector>/gate.log`` per venue and sector, with the
 ``acervator`` logger going to ``system.log`` under ``get_console_dir()``.
 ``PnLCascade`` writes one file per day under ``get_pnl_dir()``.
@@ -56,6 +56,7 @@ class LogCategory(str, Enum):
     """The values the ``LogEntry.category`` field takes."""
 
     TRADE = "trade"
+    ORDER = "order"
     PNL = "pnl"
     SYSTEM = "system"
     GATE = "gate"
@@ -378,7 +379,10 @@ class LogManager:
             self._pnl_root = get_pnl_dir()
             self._dir = self._trade_dir
 
+        from src.core.log_paths import ORDER_LOG_NAME
+
         self._trade_writer = NDJSONWriter(self._trade_dir / "trade.log")
+        self._order_writer = NDJSONWriter(self._trade_dir / ORDER_LOG_NAME)
         # Runs before the first gate writer opens, so no handle is held on it.
         self._gate_carry = migrate_legacy_gate_logs(self._trade_dir)
         self._gate_writers: dict[tuple[str, str], NDJSONWriter] = {}
@@ -528,6 +532,17 @@ class LogManager:
         )
         self._trade_writer.write(entry)
 
+    def log_order_step(self, exchange: str, bot_id: str, data: dict) -> None:
+        """Write one ``LogCategory.ORDER`` entry, one step of one order, through
+        ``_order_writer``."""
+        entry = LogEntry(
+            category=LogCategory.ORDER.value,
+            exchange=exchange,
+            bot_id=bot_id,
+            data=data,
+        )
+        self._order_writer.write(entry)
+
     def log_gate_decision(
         self,
         exchange: str,
@@ -665,12 +680,15 @@ class LogManager:
         self._pnl_cascade.record_daily(entry)
 
     def attach_to_bus(self, bus) -> None:
-        """Subscribe ``trade.filled``, ``pnl.event``, ``bot.gate_decision``,
-        ``bot.voting_panel_snapshot`` and ``bot.log`` to their handlers.
+        """Subscribe ``trade.filled``, ``order.step``, ``pnl.event``,
+        ``bot.gate_decision``, ``bot.voting_panel_snapshot`` and ``bot.log`` to their
+        handlers.
 
         A second call unsubscribes the previous handlers first, and each
         handler catches its own exceptions.
         """
+        from src.core.emit_contracts import ORDER_STEP_TOPIC
+
         if getattr(self, "_bus_attached", False):
             # A failed unsubscribe leaves the old handler on the bus, logging twice.
             try:
@@ -679,6 +697,10 @@ class LogManager:
                 self._note_internal_failure(
                     "attach_to_bus/unsubscribe trade.filled", exc
                 )
+            try:
+                bus.unsubscribe(ORDER_STEP_TOPIC, self._on_order_step_bus)
+            except Exception as exc:
+                self._note_internal_failure("attach_to_bus/unsubscribe order.step", exc)
             try:
                 bus.unsubscribe("pnl.event", self._on_pnl_event_bus)
             except Exception as exc:
@@ -703,6 +725,7 @@ class LogManager:
                 self._note_internal_failure("attach_to_bus/unsubscribe bot.log", exc)
         try:
             bus.subscribe(FILL_TOPIC, self._on_trade_filled_bus)
+            bus.subscribe(ORDER_STEP_TOPIC, self._on_order_step_bus)
             # ScrummingBot emits pnl.event at the SCRUM and FOLD success sites.
             bus.subscribe("pnl.event", self._on_pnl_event_bus)
             # ScrummingBot emits bot.gate_decision at fire time, once per trade.
@@ -715,6 +738,7 @@ class LogManager:
             self._bus_attached = True
             self.info(
                 "LogManager attached to bus: trade.filled → trade.log, "
+                "order.step → orders.log, "
                 "pnl.event → pnl/daily/<day>.ndjson, "
                 "bot.gate_decision → gate/<exchange>/<sector>/gate.log, "
                 "bot.voting_panel_snapshot → voting.log, "
@@ -982,6 +1006,24 @@ class LogManager:
             )
         except Exception as exc:
             self._note_internal_failure("_on_trade_filled_bus", exc)
+
+    def _on_order_step_bus(self, event_obj) -> None:
+        """Route one ``order.step`` event into ``log_order_step``: its ``exchange`` and
+        ``bot_id`` on the entry and every other field in its data.
+
+        Any exception reaches ``_note_internal_failure``.
+        """
+        try:
+            data = getattr(event_obj, "data", None)
+            if not isinstance(data, dict) or not data:
+                return
+            self.log_order_step(
+                exchange=str(data.get("exchange", "") or ""),
+                bot_id=str(data.get("bot_id", "") or ""),
+                data={k: v for k, v in data.items() if k not in ("exchange", "bot_id")},
+            )
+        except Exception as exc:
+            self._note_internal_failure("_on_order_step_bus", exc)
 
     # args reach logging's deferred formatting: info("count=%d", n).
     def info(self, msg: str, *args, **kwargs) -> None:

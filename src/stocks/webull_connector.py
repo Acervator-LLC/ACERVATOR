@@ -63,6 +63,11 @@ SANDBOX_BASE = "https://api.sandbox.webull.com"
 #: order items under ``new_orders``.
 ORDER_ROUTE = "/trading/orders/place"
 
+#: The order route status the venue's own reference names a refusal: 401,
+#: "Unauthorized: Authentication required". Its 417 carries no description and
+#: its 500 is a server error, so neither is read as a refusal.
+ORDER_REFUSALS = frozenset({401})
+
 #: The route each read this connector makes takes, each one named in the same
 #: index. ``ORDERS_HISTORY_ROUTE`` is the fill ledger and ``ORDER_ITEM_ROUTE``
 #: the only route carrying a fee.
@@ -1321,22 +1326,26 @@ class WebullConnector(BrokerBase):
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
         count its own schema names.
 
-        ``order_body`` composes the ticket and raises on an instrument type
-        outside ``ORDER_INSTRUMENT_TYPES``, so an option and an event contract
-        are refused here and reach no venue.
+        ``order_body`` composes the ticket, and its refusal of an instrument type
+        outside ``ORDER_INSTRUMENT_TYPES``, an option or an event contract among
+        them, raises ``OrderRefused`` before any request; an answer in
+        ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
+        from ..exchange.base import RefusedBeforeSend
+
         asset = self._asset(symbol)
-        body = order_body(
-            asset,
-            str(symbol),
-            side,
-            quantity,
-            order_type=order_type,
-            limit_price=limit_price,
-            stop_price=stop_price,
-            time_in_force=time_in_force,
-            account_id=self._account,
-        )
+        with RefusedBeforeSend():
+            body = order_body(
+                asset,
+                str(symbol),
+                side,
+                quantity,
+                order_type=order_type,
+                limit_price=limit_price,
+                stop_price=stop_price,
+                time_in_force=time_in_force,
+                account_id=self._account,
+            )
         held_tif = published_time_in_force(asset, order_type, time_in_force)
         if held_tif is not time_in_force:
             logger.info(
@@ -1346,7 +1355,9 @@ class WebullConnector(BrokerBase):
                 held_tif.value,
                 symbol,
             )
-        answered = await self._request("POST", ORDER_ROUTE, body=body)
+        answered = await self._request(
+            "POST", ORDER_ROUTE, body=body, refusals=ORDER_REFUSALS
+        )
         return self._parse_order(answered, symbol=str(symbol), body=body)
 
     async def cancel_order(self, order_id: str) -> bool:
@@ -1826,18 +1837,22 @@ class WebullConnector(BrokerBase):
         path: str,
         query: Iterable[tuple[str, str]] = (),
         body: Optional[dict] = None,
+        refusals: frozenset = frozenset(),
     ) -> Any:
         """One signed request to ``_base_url``.
 
         The body is serialised once and that one text both signs and sends: the
         venue's own FAQ names the alternative as the cause of a misleading
         error, "The JSON body used for MD5 computation differs from what's
-        actually sent in the request". A status of 204 answers {}, a status
-        outside 200 and 201 raises with the body the venue answered, and a body
-        that is no JSON raises as well. ``record_venue_call`` writes the
-        request's reason line, answered or not.
+        actually sent in the request". A status of 204 answers {}, a status in
+        ``refusals`` raises ``OrderRefused``, any other status outside 200 and 201
+        raises with the body the venue answered, and a body that is no JSON
+        raises as well. ``record_venue_call`` writes the request's reason line,
+        answered or not.
         """
         import aiohttp
+
+        from ..exchange.base import answer_error
 
         held_query = [(str(name), str(value)) for name, value in query]
         body_text = json.dumps(body, separators=(",", ":")) if body is not None else ""
@@ -1877,7 +1892,12 @@ class WebullConnector(BrokerBase):
                     return {}
                 text = await resp.text()
                 if resp.status not in (200, 201):
-                    raise ValueError(f"Webull API {resp.status}: {text}")
+                    raise answer_error(
+                        f"Webull API {resp.status}: {text}",
+                        resp.status,
+                        refusals,
+                        ValueError,
+                    )
                 try:
                     return json.loads(text) if text else {}
                 except ValueError as exc:

@@ -340,7 +340,7 @@ flowchart LR
 
 ## src/gui/main_tabs/bot_status_table_surface.py
 
-Imported by 27. Imports 23.
+Imported by 27. Imports 24.
 
 ```mermaid
 flowchart LR
@@ -390,6 +390,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_order_path_py["src/trading/container/order_path.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_gui_main_tabs_bot_status_table_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]

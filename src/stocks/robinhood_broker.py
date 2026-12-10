@@ -178,11 +178,26 @@ TOOLS_KEY = "tools"
 RESULT_KEY = "result"
 ERROR_KEY = "error"
 MESSAGE_KEY = "message"
+CODE_KEY = "code"
 STRUCTURED_CONTENT_KEY = "structuredContent"
+CONTENT_KEY = "content"
+TEXT_KEY = "text"
+IS_ERROR_KEY = "isError"
+TOOL_ERROR_FORMAT = "the route's {tool} call failed: {said}"
+
+#: The route's answers its protocol documents as a call refused before it ran: HTTP
+#: 400, 401 and 403 from the MCP authorization spec, and the JSON-RPC 2.0 errors
+#: -32700, -32600, -32601 and -32602 for a request the server could not take.
+ORDER_REFUSALS = frozenset({400, 401, 403, -32700, -32600, -32601, -32602})
 
 
 class RouteRefused(Exception):
-    """The route, its reply or one order body stopped a call short of the venue."""
+    """The route, its reply or one order body stopped a call short of the venue;
+    ``answer`` holds the HTTP status or JSON-RPC error code the route answered."""
+
+    def __init__(self, said: Any, answer: Any = None) -> None:
+        super().__init__(said)
+        self.answer = answer
 
 
 def mcp_request(method: Any, params: Any = None, request_id: Any = 1) -> dict:
@@ -212,13 +227,14 @@ def bearer_headers(bearer: Any) -> dict:
 
 
 def read_result(answered: Any) -> dict:
-    """The ``RESULT_KEY`` of one route reply, raising ``RouteRefused`` for an
-    ``ERROR_KEY`` reply or a reply carrying neither."""
+    """The ``RESULT_KEY`` of one route reply, raising ``RouteRefused`` carrying the
+    ``CODE_KEY`` of an ``ERROR_KEY`` reply, or for a reply carrying neither."""
     held = answered if isinstance(answered, dict) else {}
     failed = held.get(ERROR_KEY)
     if isinstance(failed, dict):
         raise RouteRefused(
-            ROUTE_ERROR_FORMAT.format(said=failed.get(MESSAGE_KEY) or failed)
+            ROUTE_ERROR_FORMAT.format(said=failed.get(MESSAGE_KEY) or failed),
+            answer=failed.get(CODE_KEY),
         )
     found = held.get(RESULT_KEY)
     if not isinstance(found, dict):
@@ -232,6 +248,17 @@ def tool_content(result: Any) -> dict:
     held = result if isinstance(result, dict) else {}
     found = held.get(STRUCTURED_CONTENT_KEY)
     return dict(found) if isinstance(found, dict) else dict(held)
+
+
+def tool_error_text(result: Any) -> str:
+    """The ``TEXT_KEY`` of each ``CONTENT_KEY`` item of one ``IS_ERROR_KEY`` result,
+    joined, or "" where it carries none."""
+    held = result if isinstance(result, dict) else {}
+    items = held.get(CONTENT_KEY)
+    listed = items if isinstance(items, list) else []
+    return " ".join(
+        str(item.get(TEXT_KEY) or "") for item in listed if isinstance(item, dict)
+    ).strip()
 
 
 def published_tools(result: Any) -> list:
@@ -401,7 +428,8 @@ def urlopen_route(body: Any, bearer: Any) -> dict:
         raise RouteRefused(
             HTTP_REFUSAL_FORMAT.format(
                 status=getattr(exc, "code", ""), reason=getattr(exc, "reason", "")
-            )
+            ),
+            answer=status,
         ) from exc
     finally:
         elapsed_ms = (time.monotonic() - started) * 1000
@@ -647,11 +675,15 @@ class RobinhoodMcpBroker(BrokerBase):
         """Build one ``TOOL_PLACE_ORDER`` body against the route's own schema and
         send it.
 
-        An ``APPROVAL_UNREAD`` state raises ``RouteRefused`` before any body is
-        built, so no order is sized on a venue whose setting is unread.
+        An ``APPROVAL_UNREAD`` state, no bearer, and a body the schema refuses each
+        raise ``OrderRefused`` before the order call, so no order is sized on a
+        venue whose setting is unread. A call the route answers with one of
+        ``ORDER_REFUSALS``, or with ``IS_ERROR_KEY`` set, raises ``OrderRefused``.
         """
+        from ..exchange.base import OrderRefused
+
         if self._approval not in (APPROVAL_ON, APPROVAL_OFF):
-            raise RouteRefused(APPROVAL_NOT_READ)
+            raise OrderRefused(APPROVAL_NOT_READ)
         held = StockOrder(
             symbol=str(symbol),
             side=side,
@@ -661,8 +693,26 @@ class RobinhoodMcpBroker(BrokerBase):
             stop_price=float(stop_price),
             time_in_force=time_in_force,
         )
-        body = order_body(tool_schema(self.listing(), TOOL_PLACE_ORDER), held)
-        return self._read_order(self.call_tool(TOOL_PLACE_ORDER, body))
+        try:
+            bearer_headers(self._bearer)
+            body = order_body(tool_schema(self.listing(), TOOL_PLACE_ORDER), held)
+        except RouteRefused as exc:
+            raise OrderRefused(str(exc)) from exc
+        try:
+            answered = self.call(
+                METHOD_CALL_TOOL, {TOOL_NAME: TOOL_PLACE_ORDER, "arguments": body}
+            )
+        except RouteRefused as exc:
+            if exc.answer in ORDER_REFUSALS:
+                raise OrderRefused(str(exc)) from exc
+            raise
+        if answered.get(IS_ERROR_KEY) is True:
+            raise OrderRefused(
+                TOOL_ERROR_FORMAT.format(
+                    tool=TOOL_PLACE_ORDER, said=tool_error_text(answered)
+                )
+            )
+        return self._read_order(tool_content(answered))
 
     def order_body_for(self, order: Any) -> dict:
         """The ``order_body`` one order builds against the held listing, sending

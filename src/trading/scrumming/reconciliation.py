@@ -83,6 +83,8 @@ class ReconciliationEngineMixin:
     _return_shadows_to_lots: Callable[..., float]
     _shadow_held_units: Callable[..., float]
     _warn_order: Callable[..., None]
+    _note_listing: Callable[..., None]
+    _note_unread_listing: Callable[..., None]
     bot_id: Any
     config: Any
     exchange: Any
@@ -112,7 +114,7 @@ class ReconciliationEngineMixin:
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
 
-    # The walk's open orders on config.symbol, order id to "buy" or "sell".
+    # The newest open-order read's orders on config.symbol, order id to "buy" or "sell".
     _open_order_sides: Optional[dict] = None
 
     # Unix seconds of the last position read whose fill page and YTD walk both answered.
@@ -357,32 +359,19 @@ class ReconciliationEngineMixin:
                     _cash_exc,
                 )
 
+            _reader = "the position health read"
             try:
                 if hasattr(self.exchange, "get_open_orders"):
-                    from ...exchange.base import OrderSide as _OS
-
                     _open = await self.exchange.get_open_orders(self.config.symbol)
                     if _open is not None:
-                        _buys = sum(
-                            1 for o in _open if getattr(o, "side", None) == _OS.BUY
-                        )
-                        _sells = sum(
-                            1 for o in _open if getattr(o, "side", None) == _OS.SELL
-                        )
-                        self.stats.active_buy_orders = int(_buys)
-                        self.stats.active_sell_orders = int(_sells)
-                        self._open_order_sides = {
-                            str(o.id): ("buy" if o.side == _OS.BUY else "sell")
-                            for o in _open
-                            if getattr(o, "id", None)
-                            and getattr(o, "side", None) in (_OS.BUY, _OS.SELL)
-                        }
+                        self._note_listing(self.config.symbol, _open, _reader)
             except Exception as _oo_exc:
                 logger.debug(
                     "Bot %s open-orders refresh failed (non-fatal): %s",
                     self.bot_id,
                     _oo_exc,
                 )
+                self._note_unread_listing(self.config.symbol, _reader, _oo_exc)
 
             return True
         except Exception as _exc:
@@ -1496,6 +1485,24 @@ class ReconciliationEngineMixin:
         if self._basis_from_history:
             self.stats.avg_entry_exchange = float(health.avg_entry)
             self.stats.cost_basis_total_exchange = float(health.cost_basis_total_usd)
+
+    def _take_listing(self, symbol: str, listed: list) -> None:
+        """Set ``stats.active_buy_orders``, ``active_sell_orders`` and ``_open_order_sides``
+        from ``listed``, the venue's open orders on ``symbol``, where it is
+        ``config.symbol``."""
+        from ...exchange.base import OrderSide
+
+        if symbol != self.config.symbol:
+            return
+        sides = [getattr(one, "side", None) for one in listed]
+        self.stats.active_buy_orders = sides.count(OrderSide.BUY)
+        self.stats.active_sell_orders = sides.count(OrderSide.SELL)
+        self._open_order_sides = {
+            str(one.id): ("buy" if one.side == OrderSide.BUY else "sell")
+            for one in listed
+            if getattr(one, "id", None)
+            and getattr(one, "side", None) in (OrderSide.BUY, OrderSide.SELL)
+        }
 
     def _join_open_order(
         self, order_id: str, side: str, symbol: str, rests: bool

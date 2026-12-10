@@ -364,7 +364,7 @@ flowchart LR
 
 ## src/trading/bot_container.py
 
-Imported by 24. Imports 30.
+Imported by 24. Imports 31.
 
 ```mermaid
 flowchart LR
@@ -410,6 +410,7 @@ flowchart LR
     n_src_trading_bot_container_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_trading_bot_container_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_bot_container_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_bot_container_py --> n_src_trading_container_order_path_py["src/trading/container/order_path.py"]
     n_src_trading_bot_container_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_bot_container_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_trading_bot_container_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
@@ -570,7 +571,7 @@ flowchart LR
 
 ## src/trading/gate_vocabulary.py
 
-Imported by 13. Imports 3.
+Imported by 13. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -589,6 +590,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_gate_vocabulary_py
     n_src_trading_gate_vocabulary_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_gate_vocabulary_py --> n_src_trading_container_order_path_py["src/trading/container/order_path.py"]
     n_src_trading_gate_vocabulary_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_trading_gate_vocabulary_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
 ```
@@ -804,7 +806,7 @@ flowchart LR
 
 ## src/trading/scrumming_bot.py
 
-Imported by 9. Imports 42.
+Imported by 9. Imports 43.
 
 ```mermaid
 flowchart LR
@@ -840,6 +842,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_scrumming_bot_py --> n_src_trading_container_order_path_py["src/trading/container/order_path.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
