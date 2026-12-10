@@ -85,10 +85,11 @@ class _ReversalLevels:
     a window holding a None reading is not judged.
     """
 
-    def __init__(self, bars: int, threshold: float, depth: int):
+    def __init__(self, bars: int, threshold: float, depth: int, reach: int):
         self.bars = bars
         self.threshold = threshold
         self.depth = depth
+        self.reach = reach
         self.series: list = []
         self.peaks: list = []
         self.troughs: list = []
@@ -104,14 +105,15 @@ class _ReversalLevels:
         judged = series[i]
         neighbours = series[i - bars : i] + series[i + 1 : i + 1 + bars]
         if judged >= self.threshold and all(judged > other for other in neighbours):
-            self.peaks.append(judged)
+            self.peaks.append((i, judged))
         elif judged <= -self.threshold and all(judged < other for other in neighbours):
-            self.troughs.append(judged)
+            self.troughs.append((i, judged))
 
     def levels(self) -> tuple:
-        """Mean of the last ``depth`` peaks and troughs, and how many each held."""
-        held_peaks = self.peaks[-self.depth :]
-        held_troughs = self.troughs[-self.depth :]
+        """Mean of the last ``depth`` peaks and troughs within ``reach`` readings of the newest, and how many each held."""
+        oldest = len(self.series) - 1 - self.reach
+        held_peaks = [z for at, z in self.peaks if at >= oldest][-self.depth :]
+        held_troughs = [z for at, z in self.troughs if at >= oldest][-self.depth :]
         return (
             sum(held_peaks) / len(held_peaks) if held_peaks else None,
             sum(held_troughs) / len(held_troughs) if held_troughs else None,
@@ -163,8 +165,11 @@ class ZScoreIndicator:
         Each bar's ``z_raw`` is ``_window_zscore`` over the ``period`` closes
         ending there, ``z`` is ``_vwma`` over the last ``smoothing_period``
         readings, and ``resistance_price`` and ``support_price`` project
-        ``_ReversalLevels`` of ``z`` back through that bar's ``sma`` and ``std``.
+        ``_ReversalLevels`` of ``z`` back through that bar's ``sma`` and ``std``,
+        each from the turns a ``VOTE_CANDLES`` read ending at that bar holds.
         """
+        from ..candle_feed import VOTE_CANDLES
+
         closes = [c.close for c in candles]
         end = len(candles)
         out: _Line = [None] * end
@@ -173,8 +178,9 @@ class ZScoreIndicator:
         # window answers None instead of rounding `deviation` to ULPs.
         z_series: list = []
         z_volumes: list = []
+        reach = VOTE_CANDLES - self.period + 1 - self.smoothing_period - self.pivot_bars
         reversals = _ReversalLevels(
-            self.pivot_bars, self.reversal_threshold, self.lookback_depth
+            self.pivot_bars, self.reversal_threshold, self.lookback_depth, reach
         )
         for i in range(self.period - 1, end):
             found = _window_zscore(closes[i - self.period + 1 : i + 1], closes[i])
