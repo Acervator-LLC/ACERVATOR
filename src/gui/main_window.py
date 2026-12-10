@@ -289,9 +289,12 @@ if _HAS_QT:
         window._console_paused = bool(paused)
 
     def _draw_signal_gap_marker(
-        view: QPlainTextEdit, *, skipped: int, path: object
+        view: QPlainTextEdit,
+        *,
+        skipped: int,
+        path: object,
     ) -> int:
-        """Append an escaped gap marker naming `path` to `view`; returns 1, or 0 if `skipped <= 0`."""
+        """Draw a marker naming `path` in `view`; returns 1, or 0 if `skipped <= 0`."""
         if skipped <= 0:
             return 0
         from html import escape as _esc
@@ -1364,7 +1367,7 @@ if _HAS_QT:
                 try:
                     from datetime import datetime as _dt
 
-                    from ..core.log_paths import get_log_root
+                    from src.core.log_paths import get_log_root
 
                     log_path = (
                         get_log_root()

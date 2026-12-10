@@ -960,9 +960,9 @@ if _HAS_QT:
             self._repaint()
 
         def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
-            """Take the candles `admit_candles` keeps; when any is kept, recompute
-            the series and write ``DRAWN_PIN``.
+            """Take the candles `admit_candles` keeps and recompute their series.
 
+            The recompute writes ``DRAWN_PIN``; a set that keeps no candle writes none.
             ``refused`` is what a caller already dropped before calling, which
             `candle_count_text` adds to the candles `admit_candles` refuses here.
             """
