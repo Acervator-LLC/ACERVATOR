@@ -825,13 +825,14 @@ flowchart LR
 
 ### src/gui/main_tabs/fold_tranches_tab_surface.py
 
-Imported by 15. Imports 8.
+Imported by 16. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_live_settings_bot_swarm_tab_py["src/gui/live_settings/bot_swarm_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
+    n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
@@ -853,6 +854,7 @@ flowchart LR
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/gui/main_tabs/header_strip.py
@@ -879,7 +881,7 @@ flowchart LR
 
 ### src/gui/main_tabs/header_strip_surface.py
 
-Imported by 10. Imports 26.
+Imported by 10. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -918,6 +920,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```

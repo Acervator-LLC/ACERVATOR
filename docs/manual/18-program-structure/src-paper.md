@@ -42,7 +42,7 @@ flowchart LR
 
 ### src/paper/fleet_source.py
 
-Imported by 12. Imports 19.
+Imported by 12. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -77,6 +77,7 @@ flowchart LR
     n_src_paper_fleet_source_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
     n_src_paper_fleet_source_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_paper_fleet_source_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_paper_fleet_source_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_paper_fleet_source_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 

@@ -146,7 +146,7 @@ flowchart LR
 
 ### src/trading/scrumming/fold_tranches.py
 
-Imported by 2. Imports 6.
+Imported by 2. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -159,6 +159,7 @@ flowchart LR
     n_src_trading_scrumming_fold_tranches_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_trading_scrumming_fold_tranches_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_fold_tranches_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
+    n_src_trading_scrumming_fold_tranches_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/trading/scrumming/reconciliation.py
@@ -273,7 +274,7 @@ flowchart LR
 
 ### src/trading/scrumming/snapshots.py
 
-Imported by 4. Imports 8.
+Imported by 4. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -290,11 +291,12 @@ flowchart LR
     n_src_trading_scrumming_snapshots_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
     n_src_trading_scrumming_snapshots_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_scrumming_snapshots_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/trading/scrumming/state_io.py
 
-Imported by 1. Imports 8.
+Imported by 1. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -308,6 +310,7 @@ flowchart LR
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_trading_scrumming_state_io_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/trading/scrumming/target_ramp.py
@@ -363,7 +366,7 @@ flowchart LR
 
 ### src/trading/scrumming/wire_routing.py
 
-Imported by 1. Imports 9.
+Imported by 1. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -377,5 +380,6 @@ flowchart LR
     n_src_trading_scrumming_wire_routing_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_wire_routing_py --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
     n_src_trading_scrumming_wire_routing_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
+    n_src_trading_scrumming_wire_routing_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_trading_scrumming_wire_routing_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```

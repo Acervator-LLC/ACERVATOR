@@ -1,6 +1,6 @@
 # Structure Map of src/trading
 
-Reference. One chart for each of the 44 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 45 Python modules in `src/trading/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/__init__.py
 
@@ -803,7 +803,7 @@ flowchart LR
 
 ### src/trading/scrumming_bot.py
 
-Imported by 9. Imports 43.
+Imported by 9. Imports 44.
 
 ```mermaid
 flowchart LR
@@ -858,6 +858,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_trading_scrumming_bot_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
@@ -892,7 +893,7 @@ flowchart LR
 
 ### src/trading/stack_math.py
 
-Imported by 11. Imports 0.
+Imported by 12. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -908,6 +909,7 @@ flowchart LR
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_stack_math_py
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_stack_math_py
 ```
 
 ### src/trading/start_balance_check.py
@@ -1085,6 +1087,33 @@ flowchart LR
     n_src_trading_trade_grader_py["src/trading/trade_grader.py"]
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_trading_trade_grader_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_trade_grader_py
+```
+
+### src/trading/tranche_budget.py
+
+Imported by 15. Imports 3.
+
+```mermaid
+flowchart LR
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
+    n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_trading_tranche_budget_py
+    n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_tranche_budget_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_tranche_budget_py
+    n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_trading_tranche_budget_py
+    n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_trading_tranche_budget_py
+    n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_tranche_budget_py
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_tranche_budget_py
+    n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_tranche_budget_py
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_tranche_budget_py
+    n_src_trading_tranche_budget_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_tranche_budget_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_tranche_budget_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 
 ### src/trading/vote_boost.py

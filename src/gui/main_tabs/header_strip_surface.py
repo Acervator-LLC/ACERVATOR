@@ -1312,7 +1312,8 @@ def kpi_widths(room: Any, needs: list) -> list:
     left = float(room)
     shared = list(range(len(needs)))
     while shared:
-        share = left / len(shared)
+        count = len(shared)
+        share = left / count
         wider = [at for at in shared if float(needs[at]) > share]
         if not wider:
             for at in shared:
