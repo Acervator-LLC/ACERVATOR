@@ -139,11 +139,11 @@ def named_fill(saved: dict, side: str) -> float:
     else:
         timed = [
             (
-                as_finite_float(rung.get("opened_ts")),
-                as_finite_float(rung.get("opened_at_scrum_price")),
+                as_finite_float(tranche.get("opened_ts")),
+                as_finite_float(tranche.get("opened_at_scrum_price")),
             )
-            for rung in saved_records(saved, "stack_tranches")
-            if rung.get("origin") == "fold"
+            for tranche in saved_records(saved, "stack_tranches")
+            if tranche.get("origin") == "fold"
         ]
     priced = [
         (moment, price)
