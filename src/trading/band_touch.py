@@ -1,4 +1,4 @@
-"""``touch_read`` reads the price at or past the live band on the Target Delta's side, a wick included, the band's pace against ``BAND_PACE_MULTIPLE``, and ``band_walk`` of the candles that touch it."""
+"""``touch_read`` reads the price at or past the live band on the Target Delta's side, a wick included, the band's pace against ``BAND_PACE_MULTIPLE``, and ``band_walk`` of the candles that touch it; ``successive_closes`` counts closes that lose momentum in the zone."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from .candle_feed import fill_empty_intervals, no_trade_candle
+from .indicators.bb_proximity import band_reach
 from .indicators.bollinger import BollingerBands
 from .indicators.types import Candle
 from .vote_boost import SCRUM_SIDE, FOLD_SIDE
@@ -204,8 +205,14 @@ def band_reached(candle: Candle, band: Any, side: str) -> bool:
     return candle.low <= band[LOWER_INDEX]
 
 
+def move_body(candle: Candle, side: str) -> float:
+    """``candle``'s close less its open, read the move's way: upward on ``SCRUM_SIDE``, downward on ``FOLD_SIDE``."""
+    way = 1.0 if side == SCRUM_SIDE else -1.0
+    return (candle.close - candle.open) * way
+
+
 def band_walk(closed: Sequence[Candle], bands: Sequence[Any], side: str) -> bool:
-    """True where the two newest of ``closed`` both reached ``side``'s band in ``bands`` and the newer closed the move's way with a body larger than the older's, read the move's way."""
+    """True where the two newest of ``closed`` both reached ``side``'s band in ``bands`` and the newer has a positive ``move_body`` larger than the older's."""
     if len(closed) < 2 or len(bands) < 2:
         return False
     older, newer = closed[-2], closed[-1]
@@ -213,9 +220,37 @@ def band_walk(closed: Sequence[Candle], bands: Sequence[Any], side: str) -> bool
         band_reached(older, bands[-2], side) and band_reached(newer, bands[-1], side)
     ):
         return False
-    way = 1.0 if side == SCRUM_SIDE else -1.0
-    body = (newer.close - newer.open) * way
-    return body > 0.0 and body > (older.close - older.open) * way
+    body = move_body(newer, side)
+    return body > 0.0 and body > move_body(older, side)
+
+
+def zone_close(candle: Candle, band: Any, side: str, tolerance_pct: float) -> bool:
+    """True where ``candle`` closed within ``tolerance_pct`` of price of ``side``'s edge of ``band`` or past it, or ``band_reached`` holds."""
+    if band is None:
+        return False
+    reach = band_reach(candle.close, tolerance_pct)
+    if side == SCRUM_SIDE:
+        inside = candle.close >= band[UPPER_INDEX] - reach
+    else:
+        inside = candle.close <= band[LOWER_INDEX] + reach
+    return inside or band_reached(candle, band, side)
+
+
+def successive_closes(
+    closed: Sequence[Candle], bands: Sequence[Any], side: str, tolerance_pct: float
+) -> int:
+    """The newest run of ``closed`` that each ``zone_close`` on ``side``, each with a smaller ``move_body`` than the one before it."""
+    run = 0
+    later: Optional[float] = None
+    for candle, band in zip(reversed(closed), reversed(bands)):
+        body = move_body(candle, side)
+        if not zone_close(candle, band, side, tolerance_pct):
+            break
+        if later is not None and not later < body:
+            break
+        run += 1
+        later = body
+    return run
 
 
 def pace_multiple(

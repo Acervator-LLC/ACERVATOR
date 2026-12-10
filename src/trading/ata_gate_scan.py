@@ -29,7 +29,7 @@ from .otd_math import distance_settings, minimum_opposing_trade_distance_pct
 from .scrumming.circuit_breakers import breaker_figures, breaker_move
 from .scrumming.target_ramp import RAMP_FIRE, zone_ramp_mode
 from .ta_engine import MIN_CANDLES_FOR_TA, vote_sides
-from .vote_boost import ZoneRead, boost_figures, read_zone
+from .vote_boost import ZoneRead, boost_figures, read_zone, timing_fields
 
 #: The keys ``BollingerBands.compute`` publishes in ``Signal.details``.
 BAND_POSITION_KEY = "bb_position"
@@ -652,7 +652,7 @@ def build_context(
         bb_upper_zone=zone.upper,
         bb_lower_zone=zone.lower,
         zone_deeper=zone.scrum_deeper if scrum_side else zone.fold_deeper,
-        zone_bar=timing.bar,
+        **timing_fields(timing),
     )
 
 

@@ -401,7 +401,7 @@ def paper_tape_context(
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
-        zone_bar=zone.scrum.bar if upper_zone else zone.fold.bar,
+        **vote_boost.timing_fields(zone.scrum if upper_zone else zone.fold),
         band_touch=bool(touch.side),
         band_racing=bool(touch.racing),
         band_pace=float(touch.pace),

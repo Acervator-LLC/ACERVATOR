@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/container/__init__.py
 
-Imported by 62. Imports 3.
+Imported by 63. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -75,6 +75,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container___init___py
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_container___init___py
+    n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py
     n_src_trading_container___init___py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
@@ -103,7 +104,7 @@ flowchart LR
 
 ## src/trading/container/config.py
 
-Imported by 65. Imports 5.
+Imported by 66. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -172,6 +173,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_config_py
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_container_config_py
+    n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container_config_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py
     n_src_trading_container_config_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_trading_container_config_py --> n_src_core_settings_py["src/core/settings.py"]

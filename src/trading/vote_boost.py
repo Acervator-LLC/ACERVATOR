@@ -1,9 +1,9 @@
-"""The zone's trading logic: one boost from three signals, and ``zone_timing``.
+"""The zone's trading logic: one boost from four readings, and ``zone_timing``.
 
 Inside the BB Tolerance zone ``zone_timing`` reads the panel's vote to wait while price
 goes deeper, or to re-zero the Target Delta now as it slips out. ``zone_side_boost`` raises
-the bar for waiting by Max Cartridge Size, BB Proximity and the Landing Strip; ``ScrummingBot.tick``,
-``tape_context`` and ``paper_tape_context`` call both. ``VotingEngine.compute_all`` tallies
+the bar for waiting by Max Cartridge Size, BB Proximity, the Landing Strip and successive closes;
+``ScrummingBot.tick``, ``tape_context`` and ``paper_tape_context`` call both. ``VotingEngine.compute_all`` tallies
 ``colour_turn_signals`` on every vote, so a ``COLOUR_TURNS`` reversal votes its way outside the zone too.
 """
 
@@ -58,6 +58,9 @@ BULLSEYE_WICK_SHARE: float = 0.002
 TOUCH_CLOSE: str = "close"
 TOUCH_WICK: str = "wick"
 
+CLOSES_TO_GO: int = 2
+"""The successive closes at which ``close_steps`` counts its first step."""
+
 
 @dataclass(frozen=True)
 class BoostFigures:
@@ -70,11 +73,12 @@ class BoostFigures:
 
 @dataclass(frozen=True)
 class BoostScales:
-    """One side's scales: the Target Delta's share of Max Cartridge Size up to 1, band closeness 0 to 1, tapering candles."""
+    """One side's scales: the Target Delta's share of Max Cartridge Size, band closeness, tapering candles and close steps."""
 
     cartridge: float = 0.0
     proximity: float = 0.0
     taper_steps: int = 0
+    close_steps: int = 0
 
 
 @dataclass(frozen=True)
@@ -127,12 +131,12 @@ def voters_the_deeper_way(signals: Sequence[Signal], side: str) -> int:
 
 
 def cartridge_scale(delta: float, threshold_usd: float) -> float:
-    """The Target Delta ``delta`` as a share of ``threshold_usd``, held at 1.0 from there; 0.0 with no threshold."""
+    """The Target Delta ``delta`` as a share of ``threshold_usd``, 1.0 there and more past it; 0.0 with no threshold."""
     if not (math.isfinite(delta) and math.isfinite(threshold_usd)):
         return 0.0
     if threshold_usd <= 0.0:
         return 0.0
-    return min(1.0, abs(delta) / threshold_usd)
+    return abs(delta) / threshold_usd
 
 
 def band_touch(band: PanelBand | None, side: str, high: float, low: float) -> str:
@@ -154,17 +158,16 @@ def band_touch(band: PanelBand | None, side: str, high: float, low: float) -> st
 def proximity_scale(
     band: PanelBand | None, side: str, tolerance_pct: float, touching: bool
 ) -> float:
-    """How close ``band.close`` sits to the ``side`` band within ``tolerance_pct`` of price: 1.0 at the edge or ``touching``."""
+    """How close ``band.close`` sits to the ``side`` band in ``tolerance_pct`` of price: 1.0 at the edge or ``touching``, more past it."""
     if band is None or not math.isfinite(tolerance_pct) or tolerance_pct <= 0.0:
         return 0.0
-    if touching:
-        return 1.0
     if side == SCRUM_SIDE:
         gap = band.upper - band.close
     else:
         gap = band.close - band.lower
     gap_pct = gap / band.close * 100.0
-    return min(1.0, max(0.0, 1.0 - gap_pct / tolerance_pct))
+    closeness = max(0.0, 1.0 - gap_pct / tolerance_pct)
+    return max(closeness, 1.0) if touching else closeness
 
 
 def landing_strip_steps(run: int, minimum: int) -> int:
@@ -172,12 +175,25 @@ def landing_strip_steps(run: int, minimum: int) -> int:
     return int(run) if int(run) >= max(1, int(minimum)) else 0
 
 
+def close_steps(run: int) -> int:
+    """``run`` successive closes as steps: one at ``CLOSES_TO_GO``, one more for each close past it, else 0."""
+    return max(0, int(run) - CLOSES_TO_GO + 1)
+
+
+def close_step_share() -> float:
+    """The share one ``close_steps`` step adds: ``BOOST_PCT_MAX``, past which the bar tops confidence 1.0 at the lowest line."""
+    from .container.config import BOOST_PCT_MAX
+
+    return _share_of(BOOST_PCT_MAX)
+
+
 def boost_share(scales: BoostScales, figures: BoostFigures) -> float:
-    """Each figure times its scale, summed, as a share."""
+    """Each figure times its scale, and ``close_step_share`` per close step, summed, as a share."""
     return (
         _share_of(figures.cartridge_pct) * scales.cartridge
         + _share_of(figures.proximity_pct) * scales.proximity
         + _share_of(figures.landing_strip_pct) * scales.taper_steps
+        + close_step_share() * scales.close_steps
     )
 
 
@@ -203,14 +219,16 @@ def zone_side_boost(
     cartridge: float,
     taper_run: int,
     taper_minimum: int,
+    close_run: int,
     figures: BoostFigures,
 ) -> SideBoost:
-    """``side_boost`` over the scales ``side`` reads off ``band``, the newest ``high`` and ``low``, ``cartridge`` and ``taper_run``."""
+    """``side_boost`` over the scales ``side`` reads off ``band``, the newest ``high`` and ``low``, ``cartridge``, ``taper_run`` and ``close_run``."""
     touching = bool(band_touch(band, side, high, low))
     scales = BoostScales(
         cartridge=cartridge,
         proximity=proximity_scale(band, side, tolerance_pct, touching),
         taper_steps=landing_strip_steps(taper_run, taper_minimum),
+        close_steps=close_steps(close_run),
     )
     return side_boost(side, signals, scales, figures)
 
@@ -233,6 +251,17 @@ def zone_timing(
         direction=direction,
         confidence=confidence,
     )
+
+
+def timing_fields(timing: ZoneTiming) -> dict[str, Any]:
+    """The ``GateContext`` fields ``ZoneTimingGate`` reads off ``timing``: its bar, and its vote's direction and confidence."""
+    return {
+        "zone_bar": float(timing.bar),
+        "zone_direction_name": (
+            timing.direction.name if timing.direction is not None else ""
+        ),
+        "zone_confidence": float(timing.confidence),
+    }
 
 
 def radar_signals(signals: Sequence[Signal], side: str) -> list[Signal]:
@@ -336,8 +365,10 @@ def read_zone(
     figures: BoostFigures,
     cartridge: float = 0.0,
 ) -> ZoneRead:
-    """The BB Tolerance zone off ``panel_band``, and each side's ``zone_timing`` of ``radar_signals``, at ``direction`` where none turns."""
+    """The BB Tolerance zone off ``panel_band``, and each side's ``zone_timing`` of ``radar_signals`` at ``direction`` where none turns, with ``successive_closes`` over the candles before the newest, the forming one."""
+    from .band_touch import successive_closes
     from .indicators.bb_proximity import band_zone
+    from .indicators.bollinger import BollingerBands
     from .indicators.landing_strip import tapering_run
     from .ta_engine import collate, three_indicator_floor
 
@@ -345,6 +376,8 @@ def read_zone(
     upper, lower = band_zone(band, delta, tolerance_pct)
     line = three_indicator_floor(0.0, signals)
     held = list(candles)
+    closed = held[:-1]
+    bands = BollingerBands().bands(closed)
     run = tapering_run(held) if held else 0
     high = float(held[-1].high) if held else 0.0
     low = float(held[-1].low) if held else 0.0
@@ -361,6 +394,7 @@ def read_zone(
             cartridge=cartridge,
             taper_run=run,
             taper_minimum=taper_minimum,
+            close_run=successive_closes(closed, bands, side, tolerance_pct),
             figures=figures,
         )
         if all(read is one for read, one in zip(radar, signals)):
