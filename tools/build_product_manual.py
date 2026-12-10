@@ -373,7 +373,7 @@ class TocEntry:
 
 
 def part_entry(part: Part) -> TocEntry:
-    """Return the ``TocEntry`` on page one that ``body_flowables`` marks for ``part``."""
+    """Return the page-one ``TocEntry`` that ``body_flowables`` marks for ``part``."""
     return TocEntry(
         level=PART_LEVEL,
         label=plain(f"Part {part.number}  {part.title}"),
@@ -383,7 +383,7 @@ def part_entry(part: Part) -> TocEntry:
 
 
 def heading_entry(level: int, text: str) -> TocEntry:
-    """Return the ``TocEntry`` on page one that a ``level`` heading reading ``text`` marks."""
+    """Return the page-one ``TocEntry`` a ``level`` heading reading ``text`` marks."""
     return TocEntry(level=level, label=plain(text), text=plain(text), page=1)
 
 
@@ -1412,7 +1412,8 @@ def body_flowables(manual: Manual, styles: dict[str, ParagraphStyle]) -> list[ob
 def planned_entries(manual: Manual) -> list[TocEntry]:
     """Return one ``TocEntry`` per heading ``body_flowables`` marks, all on page one.
 
-    ``part_entry`` and ``heading_entry`` build the rows of both, from each part and each ``TOC_LEVELS`` heading ``parse_markdown`` reads.
+    ``part_entry`` and ``heading_entry`` build the rows of both, from each part
+    and each ``TOC_LEVELS`` heading ``parse_markdown`` reads.
     """
     entries: list[TocEntry] = []
     for part in manual.part_list.parts:
@@ -1586,7 +1587,7 @@ def read_toc_rows(pages: Sequence[str]) -> list[tuple[str, int]]:
 
 
 def row_shows(printed: str, label: str) -> bool:
-    """Return whether the ``printed`` contents label shows ``label`` whole, or cut by ``fit``."""
+    """Return whether ``printed`` shows ``label`` whole, or cut by ``fit``."""
     shown = _normalise(printed)
     whole = _normalise(label)
     if shown.endswith(ELLIPSIS):
@@ -1597,9 +1598,10 @@ def row_shows(printed: str, label: str) -> bool:
 def contents_misses(
     pages: Sequence[str], entries: Sequence[TocEntry]
 ) -> tuple[int, list[str]]:
-    """Return how many rows ``read_toc_rows`` finds in ``pages`` and why a row or an entry misses.
+    """Return how many rows ``read_toc_rows`` finds in ``pages``, and each miss.
 
-    Each entry takes the next row ``row_shows`` matches, and ``toc_row_miss`` judges the page that row names.
+    Each entry takes the next row ``row_shows`` matches, and ``toc_row_miss``
+    judges the page that row names.
     """
     rows = read_toc_rows(pages)
     misses: list[str] = []
@@ -1621,7 +1623,7 @@ def contents_misses(
 
 
 def pages_beside(pdf_path: Path) -> Path | None:
-    """Return the ``PAGES_FOLDER`` beside ``pdf_path`` when it holds ``MANIFEST_FILE``."""
+    """Return the ``PAGES_FOLDER`` beside ``pdf_path`` if it holds ``MANIFEST_FILE``."""
     folder = pdf_path.parent / PAGES_FOLDER
     return folder if (folder / MANIFEST_FILE).is_file() else None
 
@@ -1629,9 +1631,10 @@ def pages_beside(pdf_path: Path) -> Path | None:
 def written_toc_misses(
     pdf_path: Path, docs_dir: Path | None = None
 ) -> tuple[int, list[str]]:
-    """Return how many contents rows a written PDF prints and why a row or a heading misses.
+    """Return how many contents rows ``pdf_path`` prints, and each row or heading miss.
 
-    ``contents_misses`` reads the headings of ``docs_dir`` or ``pages_beside``; with neither, ``toc_row_miss`` judges each row alone.
+    ``contents_misses`` reads the headings of ``docs_dir`` or ``pages_beside``;
+    with neither, ``toc_row_miss`` judges each row alone.
     """
     pages = _pdf_page_texts(pdf_path)
     source = docs_dir or pages_beside(pdf_path)
@@ -1751,10 +1754,13 @@ def backward_update_rows(path: Path) -> list[str]:
 
 
 def verify_toc_pages(pdf_path: Path, entries: Sequence[TocEntry]) -> tuple[bool, str]:
-    """Return whether ``contents_misses`` finds one printed row per entry, each on its page."""
+    """Return whether ``contents_misses`` finds one row per entry, each on its page."""
     rows, misses = contents_misses(_pdf_page_texts(pdf_path), entries)
     if misses:
-        return False, f"{len(misses)} misses over {rows} contents rows; first - {misses[0]}"
+        return (
+            False,
+            f"{len(misses)} misses over {rows} contents rows; first - {misses[0]}",
+        )
     return True, f"{rows} contents rows land on the page they name, one per heading"
 
 
