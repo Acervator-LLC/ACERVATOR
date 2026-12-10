@@ -58,6 +58,11 @@ API_PREFIX = "/v1/api"
 #: order tickets under ``orders``.
 ORDER_ROUTE = "/iserver/account/{account}/orders"
 
+#: The ``ORDER_ROUTE`` status the venue's own order error table names a refusal:
+#: 400 Bad Request, for a malformed body, a parameter of the wrong type, an
+#: invalid side or order type, or a missing contract id.
+ORDER_REFUSALS = frozenset({400})
+
 #: The route each read this connector makes takes, each one named in the same
 #: document. ``TRADES_ROUTE`` is the only fill ledger the venue publishes.
 ACCOUNTS_ROUTE = "/iserver/accounts"
@@ -789,8 +794,12 @@ class IbkrConnector(BrokerBase):
         count its own schema names.
 
         ``order_body`` composes the ticket and ``published_time_in_force`` names
-        the time in force the venue publishes for ``symbol``.
+        the time in force the venue publishes for ``symbol``. A ticket
+        ``order_body`` refuses raises ``OrderRefused`` before any request, and an
+        answer in ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
+        from ..exchange.base import RefusedBeforeSend
+
         asset = self._asset(symbol)
         held_tif = published_time_in_force(asset, order_type, time_in_force)
         if held_tif is not time_in_force:
@@ -802,19 +811,21 @@ class IbkrConnector(BrokerBase):
                 getattr(order_type, "value", order_type),
                 held_tif.value,
             )
-        ticket = order_body(
-            asset,
-            side,
-            quantity,
-            order_type=order_type,
-            limit_price=limit_price,
-            stop_price=stop_price,
-            time_in_force=time_in_force,
-        )
+        with RefusedBeforeSend():
+            ticket = order_body(
+                asset,
+                side,
+                quantity,
+                order_type=order_type,
+                limit_price=limit_price,
+                stop_price=stop_price,
+                time_in_force=time_in_force,
+            )
         answered = await self._request(
             "POST",
             ORDER_ROUTE.format(account=self._account),
             {"orders": [ticket]},
+            refusals=ORDER_REFUSALS,
         )
         return self._parse_order(answered, symbol=symbol, ticket=ticket)
 
@@ -1095,17 +1106,23 @@ class IbkrConnector(BrokerBase):
         )
 
     async def _request(
-        self, method: str, path: str, body: Optional[dict] = None
+        self,
+        method: str,
+        path: str,
+        body: Optional[dict] = None,
+        refusals: frozenset = frozenset(),
     ) -> Any:
         """One request to ``API_BASE`` carrying the held bearer token.
 
-        A status of 204 answers {}, a status outside 200 raises with the body the
+        A status of 204 answers {}, a status in ``refusals`` raises
+        ``OrderRefused``, any other status outside 200 raises with the body the
         venue answered, and a body that is no JSON raises as well.
         ``record_venue_call`` writes the request's reason line, answered or not.
         """
         import aiohttp
 
         from ..exchange.api_logger import record_venue_call
+        from ..exchange.base import answer_error
 
         url = self._base_url + path
         if self._session is None:
@@ -1121,7 +1138,12 @@ class IbkrConnector(BrokerBase):
                     return {}
                 text = await resp.text()
                 if resp.status != 200:
-                    raise Exception(f"Interactive Brokers API {resp.status}: {text}")
+                    raise answer_error(
+                        f"Interactive Brokers API {resp.status}: {text}",
+                        resp.status,
+                        refusals,
+                        Exception,
+                    )
                 try:
                     return json.loads(text) if text else {}
                 except ValueError as exc:

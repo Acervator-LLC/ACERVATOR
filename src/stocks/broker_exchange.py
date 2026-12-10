@@ -103,6 +103,7 @@ NO_LIMIT_PRICE = (
     "{venue} {side} {symbol} is a limit order and no finite positive price was "
     "named, so no order is sent"
 )
+PREPARE_REFUSED = "{venue} stopped the order before its order request: {said}"
 
 #: Why a reading an exchange takes has no broker answer at all. Each is raised
 #: and never answered, so nothing reads a figure the venue never published.
@@ -536,24 +537,29 @@ class BrokerExchange(ExchangeInterface):
         ``BROKER_ORDER_TYPES``, and answer the resulting ``Order``.
 
         A side or order type no table row holds, a size that is not a finite
-        positive number, and a limit order naming no finite positive price each
-        raise ``ValueError`` before the broker is reached; ``client_order_id``
-        is accepted and not sent. ``hold_reason`` is read after
+        positive number, a limit order naming no finite positive price, and any
+        error ``BrokerBase.prepare_order`` raises each raise ``OrderRefused``
+        before the broker's order request goes out; ``client_order_id`` is
+        accepted and not sent. ``hold_reason`` is read after
         ``BrokerBase.prepare_order`` and raises ``OrderHeld`` with nothing sent.
         """
+        from ..exchange.base import OrderRefused
+
         del client_order_id
         shape = BROKER_ORDER_TYPES.get(order_type)
         if shape is None:
-            raise ValueError(
+            raise OrderRefused(
                 NO_ORDER_TYPE.format(venue=self.display_name, order_type=order_type)
             )
         broker_side = BROKER_SIDES.get(side)
         if broker_side is None:
-            raise ValueError(NO_ORDER_SIDE.format(venue=self.display_name, side=side))
+            raise OrderRefused(
+                NO_ORDER_SIDE.format(venue=self.display_name, side=side)
+            )
         broker_type, time_in_force = shape
         size = order_size(amount)
         if size is None:
-            raise ValueError(
+            raise OrderRefused(
                 NO_ORDER_SIZE.format(
                     venue=self.display_name,
                     side=broker_side.value,
@@ -565,21 +571,28 @@ class BrokerExchange(ExchangeInterface):
         if broker_type is BrokerOrderType.LIMIT:
             limit_price = finite_number(price)
             if limit_price <= 0.0:
-                raise ValueError(
+                raise OrderRefused(
                     NO_LIMIT_PRICE.format(
                         venue=self.display_name,
                         side=broker_side.value,
                         symbol=symbol,
                     )
                 )
-        prepared = await self._broker.prepare_order(
-            str(symbol),
-            broker_side,
-            size,
-            broker_type,
-            limit_price=limit_price,
-            time_in_force=time_in_force,
-        )
+        try:
+            prepared = await self._broker.prepare_order(
+                str(symbol),
+                broker_side,
+                size,
+                broker_type,
+                limit_price=limit_price,
+                time_in_force=time_in_force,
+            )
+        except Exception as exc:
+            raise OrderRefused(
+                PREPARE_REFUSED.format(
+                    venue=self.display_name, said=f"{type(exc).__name__}: {exc}"
+                )
+            ) from exc
         refuse_held_order(hold_reason)
         placed = await self._broker.place_order(
             str(symbol),
