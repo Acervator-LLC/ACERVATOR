@@ -1896,6 +1896,19 @@ A refused Fire press writes a gate row of its own, and its mouse-over opens with
 
 A sale or a buy that the venue holds open with nothing filled is not refused. Its trade line reads PLACED and names that open order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._note_unfilled_send`).
 
+A broker's refusal reads as a crypto venue's does. An answer the broker's own documentation names a refusal, and an order its connector stops before the order request goes out, read REFUSED with the cause in all four places, and no ORDER LOST line follows (`src/exchange/base.py, in answer_error`). Any other answer keeps the send held, as a send with no answer does.
+
+| Broker | What reads as a refusal | Code |
+| --- | --- | --- |
+| Alpaca | Create Order answering 403 or 422 | `src/stocks/alpaca_connector.py, in ORDER_REFUSALS` |
+| tastytrade | Submit Order answering 422 | `src/stocks/tastytrade_connector.py, in ORDER_REFUSALS` |
+| E*TRADE | Place Order answering 400 | `src/stocks/etrade_connector.py, in ORDER_REFUSALS` |
+| Interactive Brokers | The order route answering 400 | `src/stocks/ibkr_connector.py, in ORDER_REFUSALS` |
+| Webull | The order route answering 401 | `src/stocks/webull_connector.py, in ORDER_REFUSALS` |
+| Robinhood | HTTP 400, 401 or 403, a JSON-RPC request error, or a tool call that reports it failed | `src/stocks/robinhood_broker.py, in ORDER_REFUSALS` |
+| Schwab, Fidelity | Every order, before any request. Schwab serves its order fields only to a signed-in developer, and Fidelity publishes no order route | `src/stocks/schwab_connector.py, in SchwabConnector.place_order` |
+| Every broker | Anything that stops the order while it is prepared, an E*TRADE preview with no preview id among them | `src/stocks/broker_exchange.py, in BrokerExchange.place_order` |
+
 Each read of the venue's open orders on the bot's market sets the Status tab's Active Buys and Active Sells from the venue's list. Where a read finds an order the bot's record lacks, or misses one the record holds, its READ line names each one on the bot log too (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`).
 
 The order log rotates at 50 MB and keeps five backups, as the trade log does. An order the venue fills at once writes about 1.1 KB, and a limit sale left open and then filled about 3 KB. A refusal writes one line of at most about 0.5 KB, once for each cause on each side, until another step on that side follows (`src/core/logging_engine.py, in LogManager.log_order_step`).

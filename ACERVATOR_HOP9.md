@@ -455,6 +455,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/bot_container.py, in BotContainer.order_step`). Each read of the
   venue's open orders sets the bot's open-order counts from the venue's list
   (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`).
+  A broker's own documented refusal, and an order a broker connector stops before
+  its order request, read REFUSED with the cause the same way, and the send is not
+  held as lost (`src/exchange/base.py, in answer_error`).
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
