@@ -5803,7 +5803,7 @@ if _HAS_QT:
             self._settings.set("theme", name)
 
         def _switch_theme(self, name: str, accent: object = None) -> None:
-            from PySide6.QtWidgets import QApplication, QCompleter
+            from PySide6.QtWidgets import QApplication
 
             from .react_history_panel import repaint_pages
             from .theme_engine import (
@@ -5813,6 +5813,7 @@ if _HAS_QT:
                 stored_accent,
                 stored_theme,
             )
+            from .theme_watch import watch_windows
 
             tm = ThemeManager()
             taken = stored_accent(accent)
@@ -5826,14 +5827,14 @@ if _HAS_QT:
             if refusal:
                 self._status_log.log(refusal, "warning")
             app = QApplication.instance()
-            if app:
+            if isinstance(app, QApplication):
                 windows = [
                     one
                     for one in QApplication.topLevelWidgets()
                     if one.parentWidget() is None
                 ]
-                windows += [found.popup() for found in self.findChildren(QCompleter)]
                 if tm.apply_to_windows(name, windows, app.styleSheet(), taken):
+                    watch_windows(app)
                     swarm = getattr(self, "_bot_viz", None)
                     if hasattr(swarm, "set_app_theme"):
                         swarm.set_app_theme(name)

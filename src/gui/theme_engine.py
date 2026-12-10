@@ -391,9 +391,15 @@ def applied_tokens() -> ThemeTokens:
     return _applied_tokens
 
 
-def theme_sheet() -> str:
-    """Return the ``generate_qss`` sheet of ``applied_tokens``, which a window built with no parent sets on itself."""
-    return generate_qss(_applied_tokens)
+_painted_sheet = ""
+
+
+def window_sheet(own: str, held: str) -> str:
+    """Return the ``applied_tokens`` sheet for a window holding ``own``, or ``own`` when it is not ``held`` or ``_painted_sheet``."""
+    sheet = generate_qss(_applied_tokens)
+    if (own or held) == sheet or own not in ("", held, _painted_sheet):
+        return own
+    return sheet
 
 
 #: ``AppSettings.accent_color``, the value that leaves a theme's own
@@ -978,17 +984,17 @@ class ThemeManager:
     def apply_to_windows(
         self, name: str, windows: list, held: str, accent: object = THEME_ACCENT
     ) -> int:
-        """Paint theme ``name`` with ``accent`` on each of ``windows`` whose own sheet, else ``held``, differs.
-
-        ``held`` is the application's sheet, which keeps its text; returns how many of ``windows`` took the sheet.
-        """
+        """Paint theme ``name`` with ``accent`` on each of ``windows`` as ``window_sheet`` answers under ``held``; return how many changed."""
+        global _painted_sheet
         sheet = self._take(name, accent)
         changed = 0
         for window in windows:
-            if (window.styleSheet() or held) == sheet:
-                continue
-            window.setStyleSheet(sheet)
-            changed += 1
+            own = window.styleSheet()
+            wanted = window_sheet(own, held)
+            if wanted != own:
+                window.setStyleSheet(wanted)
+                changed += 1
+        _painted_sheet = sheet
         return changed
 
     @property

@@ -1,6 +1,6 @@
 # Structure Map of src/gui
 
-Reference. One chart for each of the 64 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 65 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/gui/__init__.py
 
@@ -335,7 +335,7 @@ flowchart LR
 
 ### src/gui/buy_confirmation_dialog.py
 
-Imported by 3. Imports 5.
+Imported by 3. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -345,7 +345,6 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_buy_confirmation_dialog_py
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_main_tabs_buy_confirmation_surface_py["src/gui/main_tabs/buy_confirmation_surface.py"]
-    n_src_gui_buy_confirmation_dialog_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
 ```
@@ -757,7 +756,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 103.
+Imported by 3. Imports 104.
 
 ```mermaid
 flowchart LR
@@ -828,6 +827,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_table_cells_py["src/gui/table_cells.py"]
     n_src_gui_main_window_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
+    n_src_gui_main_window_py --> n_src_gui_theme_watch_py["src/gui/theme_watch.py"]
     n_src_gui_main_window_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_main_window_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_venue_wait_py["src/gui/venue_wait.py"]
@@ -1542,7 +1542,6 @@ Imported by 19. Imports 4.
 flowchart LR
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_main_py["main.py"] --> n_src_gui_theme_engine_py
-    n_src_gui_buy_confirmation_dialog_py["src/gui/buy_confirmation_dialog.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_audio_suite_surface_py["src/gui/main_tabs/audio_suite_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_charts_tab_py["src/gui/main_tabs/charts_tab.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_theme_engine_py
@@ -1556,6 +1555,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_bot_wizard_py["src/gui/simulator/sim_react_bot_wizard.py"] --> n_src_gui_theme_engine_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_theme_engine_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_theme_engine_py
+    n_src_gui_theme_watch_py["src/gui/theme_watch.py"] --> n_src_gui_theme_engine_py
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_theme_engine_py
     n_src_gui_tradingview_chart_py["src/gui/tradingview_chart.py"] --> n_src_gui_theme_engine_py
     n_src_gui_visualizer_growth_stage_py["src/gui/visualizer/growth_stage.py"] --> n_src_gui_theme_engine_py
@@ -1564,6 +1564,17 @@ flowchart LR
     n_src_gui_theme_engine_py --> n_src_core_contrast_py["src/core/contrast.py"]
     n_src_gui_theme_engine_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_theme_engine_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
+```
+
+### src/gui/theme_watch.py
+
+Imported by 1. Imports 1.
+
+```mermaid
+flowchart LR
+    n_src_gui_theme_watch_py["src/gui/theme_watch.py"]
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_theme_watch_py
+    n_src_gui_theme_watch_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
 ```
 
 ### src/gui/tooltips.py
