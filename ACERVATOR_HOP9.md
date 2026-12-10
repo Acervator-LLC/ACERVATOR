@@ -686,13 +686,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   order the bot did not send still refuses the trade, and the refusal names it
   (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._open_order_refusal`).
   Row 85 is built: before each automatic sale and buy, each Fire press that
-  sells and each Fire on a queued tranche, the slippage check judges the book
-  spread against the tolerance of the bot's own class, the class its gate
-  record names
+  sells or buys and each Fire on a queued tranche, the slippage check judges
+  the book spread against the tolerance of the bot's own class, the class its
+  gate record names
   (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`).
   Crypto tolerates 4%, stocks 2% and any other class 2%, and no list of names
   decides a class (`src/trading/scrumming/sizing.py, in class_tolerance`).
-  Each refusal names the class and the tolerance the check used.
+  Each refusal names the class and the tolerance the check used. A saved bot
+  whose config names no class takes its venue's class when the app restores
+  it: stocks where the venue's broker route serves stocks and none of its
+  routes serves crypto, else crypto
+  (`src/exchange/api_access.py, in venue_class`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

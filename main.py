@@ -1193,6 +1193,7 @@ def main() -> int:
     )
     from src.core.event_bus import get_event_bus
     from src.core.price_age import read_limit_from
+    from src.exchange.api_access import venue_class
     from src.trading.bot_container import BotManager
 
     settings = SettingsManager()
@@ -1201,6 +1202,7 @@ def main() -> int:
     KeyringManager()  # constructed for its side effect
     bus = get_event_bus()
     bot_manager = BotManager()
+    bot_manager.set_venue_class_reader(venue_class)
 
     # Trade fills reach trade.log only through this wiring.
     log_manager.attach_to_bus(bus)

@@ -426,7 +426,7 @@ flowchart LR
 
 ## src/trading/bot_presets.py
 
-Imported by 2. Imports 15.
+Imported by 2. Imports 16.
 
 ```mermaid
 flowchart LR
@@ -438,6 +438,7 @@ flowchart LR
     n_src_trading_bot_presets_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_trading_bot_presets_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_bot_presets_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_trading_bot_presets_py --> n_src_exchange_api_access_py["src/exchange/api_access.py"]
     n_src_trading_bot_presets_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_trading_bot_presets_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_trading_bot_presets_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]

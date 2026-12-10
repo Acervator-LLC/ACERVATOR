@@ -352,6 +352,8 @@ def held_settings(record: Any) -> Optional[dict[str, Any]]:
     """The ``PRESET_FIELDS`` values and ``SECTOR_FIELD`` a saved-shape ``record``'s
     bot holds once ``restored_config`` loads it, phantom values for a Scrumming
     bot alone; None for a record the restore skips."""
+    from ..exchange.api_access import venue_class
+
     config_record = record.get("config") if isinstance(record, Mapping) else None
     if not isinstance(config_record, dict):
         return None
@@ -359,7 +361,7 @@ def held_settings(record: Any) -> Optional[dict[str, Any]]:
     if mode is None:
         return None
     try:
-        config = restored_config(mode, config_record)
+        config = restored_config(mode, config_record, venue_class)
     except (ValueError, TypeError):
         return None
     held: dict[str, Any] = {name: getattr(config, name) for name in CONFIG_FIELDS}

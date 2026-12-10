@@ -118,6 +118,20 @@ SELL_HELD_UNREAD_FORMAT = (
     "sold until a read returns a spread."
 )
 
+#: The line a refused Manual Fire press writes, keyed by the side it would trade.
+MANUAL_REFUSAL_FORMATS: dict[str, str] = {
+    SIDE_SELL: (
+        "MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand above the Target "
+        "at ${price:.8f} past the {open_units:.8f} units in open sales this bot sent. "
+        "Nothing is sold."
+    ),
+    SIDE_BUY: (
+        "MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand under the Target "
+        "at ${price:.8f} past the {open_units:.8f} units in open buys this bot sent. "
+        "Nothing is bought."
+    ),
+}
+
 #: The line an exit writes for its venue book spread before it sells.
 EXIT_SPREAD_FORMAT = "{exit} SPREAD: {reading}. The exit sells all the same."
 
@@ -783,19 +797,27 @@ class ExecutionEngineMixin:
         self._last_slippage_status = status
         return SpreadVerdict(kept, status, spread, asset_class, tolerance)
 
-    async def _checked_sale(self, price: float) -> SaleCheck:
-        """A sale's slippage check at ``price``, counted on ``stats``, refusing a spread past tolerance or none read."""
+    async def _counted_book_spread(self, price: float) -> SpreadVerdict:
+        """``_judged_book_spread`` at ``price``, counted on ``stats`` once a spread is read."""
         judged = await self._judged_book_spread(price)
         if judged.spread_pct is None:
-            return SaleCheck(judged.status, None, SPREAD_UNREAD_REFUSAL)
+            return judged
         self.stats.verify_samples += 1
         if judged.price is None:
             self.stats.verify_canceled += 1
-            return SaleCheck(judged.status, judged.spread_pct, spread_refusal(judged))
-        if judged.status == "clean":
+        elif judged.status == "clean":
             self.stats.verify_clean += 1
         elif judged.status == "adjusted":
             self.stats.verify_adjusted += 1
+        return judged
+
+    async def _checked_sale(self, price: float) -> SaleCheck:
+        """A sale's ``_counted_book_spread`` at ``price``, refusing a spread past tolerance or none read."""
+        judged = await self._counted_book_spread(price)
+        if judged.spread_pct is None:
+            return SaleCheck(judged.status, None, SPREAD_UNREAD_REFUSAL)
+        if judged.price is None:
+            return SaleCheck(judged.status, judged.spread_pct, spread_refusal(judged))
         return SaleCheck(judged.status, judged.spread_pct, "")
 
     def _refuse_checked_sale(
@@ -1328,23 +1350,23 @@ class ExecutionEngineMixin:
             return units, UNDER_VENUE_MINIMUM
         return units, ""
 
-    def _refuse_manual_sale(
-        self, role: str, reason: str, units: float, price: float
+    def _refuse_manual_fire(
+        self, side: str, role: str, reason: str, units: float, price: float
     ) -> None:
-        """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and
-        the ``_open_order_units`` of this bot's open sales, ``role``'s REFUSED line,
-        and ``reason`` as the press's ``PRESS_REFUSED`` outcome."""
+        """Write ``MANUAL_REFUSAL_FORMATS[side]`` naming ``reason``, ``units`` and this
+        bot's open ``side`` orders, ``role``'s REFUSED line, and ``reason`` as the
+        press's ``PRESS_REFUSED`` outcome."""
         from ..container.press_outcome import PRESS_REFUSED
 
         self.note_press(PRESS_REFUSED, reason)
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
-            message=(
-                f"MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand "
-                f"above the Target at ${price:.8f} past the "
-                f"{self._open_order_units(SIDE_SELL):.8f} units in open sales this "
-                f"bot sent. Nothing is sold."
+            message=MANUAL_REFUSAL_FORMATS[side].format(
+                reason=reason,
+                units=units,
+                price=price,
+                open_units=self._open_order_units(side),
             ),
         )
         self._emit_trade_notification(role, "REFUSED", reason)
@@ -1606,8 +1628,8 @@ class ExecutionEngineMixin:
                 return REBALANCE_REFUSED
             sell_amount, _sale_refusal = self._manual_sale_plan(price, _rules)
             if _sale_refusal:
-                self._refuse_manual_sale(
-                    _scrum_label, _sale_refusal, sell_amount, price
+                self._refuse_manual_fire(
+                    SIDE_SELL, _scrum_label, _sale_refusal, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -1619,8 +1641,8 @@ class ExecutionEngineMixin:
 
             _spread_check = await self._checked_sale(price)
             if _spread_check.refusal:
-                self._refuse_manual_sale(
-                    _scrum_label, _spread_check.refusal, sell_amount, price
+                self._refuse_manual_fire(
+                    SIDE_SELL, _scrum_label, _spread_check.refusal, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -1741,10 +1763,11 @@ class ExecutionEngineMixin:
             _denom_pre = price * _qrate
             _open_buy_units = self._open_order_units(SIDE_BUY)
             _room_usd = max(0.0, -delta_usd - _open_buy_units * _denom_pre)
+            _room_units = _room_usd / _denom_pre if _denom_pre > 0 else 0.0
             _plan = self._reached_fold_plan(ticker, with_marked=True)
             _growth_preview = self._preview_fold_growth(
                 _plan,
-                _room_usd / _denom_pre if _denom_pre > 0 else 0.0,
+                _room_units,
                 price,
                 _fee,
             )
@@ -1831,6 +1854,12 @@ class ExecutionEngineMixin:
             if self.held_by_age(_watch, "BUY"):
                 self._refused_rebalance(
                     "FOLD", _fold_label, _watch, price, _announce_every_refusal
+                )
+                return REBALANCE_REFUSED
+            _judged = await self._counted_book_spread(price)
+            if _judged.price is None:
+                self._refuse_manual_fire(
+                    SIDE_BUY, _fold_label, spread_refusal(_judged), _room_units, price
                 )
                 return REBALANCE_REFUSED
             if _growth_preview > 1e-9:
@@ -3576,11 +3605,8 @@ class ExecutionEngineMixin:
             if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
                 return None
 
-            judged = await self._judged_book_spread(price)
-            if judged.spread_pct is not None:
-                self.stats.verify_samples += 1
+            judged = await self._counted_book_spread(price)
             if judged.price is None:
-                self.stats.verify_canceled += 1
                 if self._refusal_is_new("buy_slippage", price):
                     self._bus.emit(
                         "bot.log",
@@ -3595,10 +3621,6 @@ class ExecutionEngineMixin:
                         price,
                     )
                 return
-            if judged.status == "clean":
-                self.stats.verify_clean += 1
-            elif judged.status == "adjusted":
-                self.stats.verify_adjusted += 1
 
             if self.held_by_age(_watch, "BUY"):
                 return None
