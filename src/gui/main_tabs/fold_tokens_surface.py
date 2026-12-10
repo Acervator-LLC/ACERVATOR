@@ -132,9 +132,6 @@ FOLD_FILTER_TOOLTIP = "Show only rows that contain this text."
 FOLD_FILTER_PLACEHOLDER = "Filter rows..."
 
 FOLD_OPEN_COUNT_TOOLTIP = "Fold tranches this bot holds in its queue now."
-FOLD_PARKED_USD_TOOLTIP = (
-    "Dollars of every open Fold Tranche, wire credits fed in included."
-)
 FOLD_OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 FOLD_UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 FOLD_WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."
@@ -752,7 +749,6 @@ def tokens() -> dict:
         "FOLD_FILTER_TOOLTIP": FOLD_FILTER_TOOLTIP,
         "FOLD_FILTER_PLACEHOLDER": FOLD_FILTER_PLACEHOLDER,
         "FOLD_OPEN_COUNT_TOOLTIP": FOLD_OPEN_COUNT_TOOLTIP,
-        "FOLD_PARKED_USD_TOOLTIP": FOLD_PARKED_USD_TOOLTIP,
         "FOLD_OLDEST_AGE_TOOLTIP": FOLD_OLDEST_AGE_TOOLTIP,
         "FOLD_UNITS_MARKED_TOOLTIP": FOLD_UNITS_MARKED_TOOLTIP,
         "FOLD_WIRE_DISCARDED_TOOLTIP": FOLD_WIRE_DISCARDED_TOOLTIP,

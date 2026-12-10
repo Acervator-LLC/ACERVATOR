@@ -1654,6 +1654,7 @@ if _HAS_WEBENGINE:
                     tab_surface.config_writer(
                         self._fleet_source, bot.bot_id, self.fleet_changed.emit
                     ),
+                    lambda: self.aggregate().get("wallet_cash_usd"),
                 )
                 dlg = window_class(view, siblings, self, rates)
                 if saved_geometry is not None:

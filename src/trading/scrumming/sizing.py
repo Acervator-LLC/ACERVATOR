@@ -3826,6 +3826,56 @@ DETONATION_SALE = "detonation_sale"
 DIST_SALE = "dist_sale"
 SELF_DESTRUCT_SALE = "self_destruct_sale"
 
+#: The hedge budget in dollars at or under which a bot's own fold and hedge buy wait.
+HEDGE_SPENT_USD = 0.01
+
+
+def average_entry_price(lots: Sequence[dict]) -> float:
+    """The unit-weighted ``initial_buy_price`` of ``lots``, 0.0 where no lot holds a priced unit."""
+    units: list[float] = []
+    costs: list[float] = []
+    for lot in lots:
+        held = as_finite_float(lot.get("units"))
+        paid = as_finite_float(lot.get("initial_buy_price"))
+        if held is None or paid is None or held <= 0.0 or paid <= 0.0:
+            continue
+        units.append(held)
+        costs.append(held * paid)
+    total = math.fsum(units)
+    return math.fsum(costs) / total if total > 0.0 else 0.0
+
+
+def hedge_fold_room_usd(
+    active: bool, budget_usd: float, price: float, entry_price: float
+) -> float:
+    """Dollars one own fold may spend: ``math.inf`` hedging off or at ``entry_price`` and over, 0.0 spent, else ``budget_usd``."""
+    if not active:
+        return math.inf
+    if budget_usd <= HEDGE_SPENT_USD:
+        return 0.0
+    if 0.0 < price < entry_price:
+        return budget_usd
+    return math.inf
+
+
+def hedge_budget_after(
+    budget_usd: float,
+    hedge_balance_usd: float,
+    sold: bool,
+    value_usd: float,
+    price: float,
+    entry_price: float,
+) -> float:
+    """``budget_usd`` after a fill worth ``value_usd``: a sale adds it up to ``hedge_balance_usd``, a buy under ``entry_price`` subtracts it."""
+    if not (math.isfinite(value_usd) and value_usd > 0.0):
+        return budget_usd
+    if sold:
+        return min(hedge_balance_usd, budget_usd + value_usd)
+    if 0.0 < price < entry_price:
+        return max(0.0, budget_usd - value_usd)
+    return budget_usd
+
+
 #: What ``_execute_manual_rebalance`` answers: an order went out or may have, a gate
 #: refused it, or the wallet left it nothing it may spend.
 REBALANCE_SENT = "sent"

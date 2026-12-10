@@ -52,7 +52,7 @@ flowchart LR
 
 ### src/gui/live_settings/fold_chrome.py
 
-Imported by 5. Imports 12.
+Imported by 5. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -71,6 +71,7 @@ flowchart LR
     n_src_gui_live_settings_fold_chrome_py --> n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_gui_main_tabs_fold_chrome_surface_py["src/gui/main_tabs/fold_chrome_surface.py"]
+    n_src_gui_live_settings_fold_chrome_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]

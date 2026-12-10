@@ -547,22 +547,60 @@
     return Math.max(gridNumber(grid, GRID_SPENDABLE_FLOOR), half);
   }
 
+  // kpiWidths answers each money strip column's width in `room`: an equal
+  // share, and a column whose `needs` entry passes the share left takes it.
+  function kpiWidths(room, needs) {
+    var widths = needs.map(function () {
+      return 0;
+    });
+    var left = room;
+    var shared = needs.map(function (_need, at) {
+      return at;
+    });
+    while (shared.length) {
+      var share = left / shared.length;
+      var wider = shared.filter(function (at) {
+        return (Number(needs[at]) || 0) > share;
+      });
+      if (!wider.length) {
+        shared.forEach(function (at) {
+          widths[at] = share;
+        });
+        break;
+      }
+      wider.forEach(function (at) {
+        widths[at] = Number(needs[at]) || 0;
+        left -= widths[at];
+      });
+      shared = shared.filter(function (at) {
+        return wider.indexOf(at) < 0;
+      });
+    }
+    return widths;
+  }
+
   // kpiPlaces answers each money strip column's (left, right) and each rule's
-  // centre, in the strip's own pixels: the columns share its text room equally.
-  function kpiPlaces(panelWidth, grid) {
+  // centre, in the strip's own pixels, at `kpiWidths` of its text room; with
+  // no `needs` the columns share it equally.
+  function kpiPlaces(panelWidth, grid, needs) {
     var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
     var inset = gridNumber(grid, GRID_INSET);
     var rule = gridNumber(grid, GRID_RULE);
-    var width = (panelWidth - 2 * inset - (count - 1) * rule) / count;
+    var held = [];
+    for (var at = 0; at < count; at++) {
+      held.push(needs ? Number(needs[at]) || 0 : 0);
+    }
+    var widths = kpiWidths(panelWidth - 2 * inset - (count - 1) * rule, held);
     var columns = [];
     var rules = [];
-    for (var at = 0; at < count; at++) {
-      var left = inset + at * (width + rule);
+    var left = inset;
+    widths.forEach(function (width, column) {
       columns.push([left, left + width]);
-      if (at > 0) {
+      if (column > 0) {
         rules.push(left - rule / 2);
       }
-    }
+      left += width + rule;
+    });
     return { columns: columns, rules: rules };
   }
 
@@ -775,10 +813,14 @@
     return segments.length;
   }
 
-  // kpiPlacer answers `placeSegments` the money strip's columns.
+  // kpiPlacer answers `placeSegments` the money strip's columns, each column's
+  // least `segmentBox` its need, so every caption keeps its one line.
   function kpiPlacer(grid) {
-    return function (width) {
-      var placed = kpiPlaces(width, grid);
+    return function (width, segments) {
+      var needs = (segments || []).map(function (segment) {
+        return segmentBox(segment, grid).least;
+      });
+      var placed = kpiPlaces(width, grid, needs);
       return {
         rooms: placed.columns,
         centres: placed.columns.map(function (one) {

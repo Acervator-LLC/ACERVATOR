@@ -199,10 +199,10 @@ class StateSerializerMixin:
     _dist_sets: list[dict]
     _export_resting_orders: Callable[..., list]
     _first_buy_made: bool
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _shadow_tranches: list[dict]
     _hedge_bal: float
+    _entry_price: float
     _hedge_trades: int
     _hyst_armed_fold_side: bool
     _hyst_armed_scrum_side: bool
@@ -237,6 +237,8 @@ class StateSerializerMixin:
         ``BotContainer.get_full_state`` stores the result under the
         ``scrumming_state`` key.
         """
+        from ..tranche_budget import fold_tranche_dollars
+
         return {
             "target_balance": float(self._target_balance),
             "anchor_target_balance": float(self._anchor_target_balance),
@@ -275,10 +277,11 @@ class StateSerializerMixin:
                 self.bot_id,
             ),
             "cb_soft_trip_pct": float(getattr(self, "_cb_soft_trip_pct", 0.0) or 0.0),
-            "fold_queue_usd": float(self._fold_queue_usd),
+            "fold_queue_usd": fold_tranche_dollars(self._fold_tranches),
             "dist_accumulator": dist_units(self._dist_sets),
             "dist_sets": [dict(one) for one in self._dist_sets],
             "hedge_bal": float(self._hedge_bal),
+            "entry_price": float(self._entry_price),
             "hedge_trades": admitted_counter(
                 self._hedge_trades, "_hedge_trades", self.bot_id
             ),
@@ -647,7 +650,10 @@ class StateSerializerMixin:
                 )
         self._dist_sets = dist_sets_from_saved(data.get("dist_sets"))
         self._release_unpriced_dist(data)
-        self._hedge_bal = float(data.get("hedge_bal", self._hedge_bal))
+        self._hedge_bal = min(
+            float(data.get("hedge_bal", self._hedge_bal)),
+            float(self.config.hedge_balance),
+        )
         self._hedge_trades = admitted_counter(
             data.get("hedge_trades", self._hedge_trades), "hedge_trades", self.bot_id
         )
@@ -667,6 +673,14 @@ class StateSerializerMixin:
         lots_raw = data.get("main_lots", [])
         if isinstance(lots_raw, list):
             self._main_lots = [dict(lot) for lot in lots_raw if isinstance(lot, dict)]
+        from .sizing import average_entry_price
+
+        _entry_saved = as_finite_float(data.get("entry_price"))
+        self._entry_price = (
+            float(_entry_saved)
+            if _entry_saved is not None and _entry_saved > 0.0
+            else average_entry_price(self._main_lots)
+        )
         tranches_raw = data.get("fold_tranches", [])
         # Counted here, applied below once _tranches_malformed_dropped has
         # been read out of data.
@@ -827,16 +841,9 @@ class StateSerializerMixin:
         self.retire_unaligned_tranches("load")
 
         # Ordered after the alignment sweep so the held ceiling judges only what
-        # that sweep left standing, and before the re-derive below so the sum
-        # reads the queue this one leaves. _main_lots above is the held total;
+        # that sweep left standing. _main_lots above is the held total;
         # _current_holdings is still zero here.
         self.retire_tranches_above_held("load")
-
-        # _fold_queue_usd is re-derived from the tranche sums, not read out
-        # of data.
-        self._fold_queue_usd = sum(
-            float(t.get("usd", 0.0)) for t in self._fold_tranches
-        )
 
         # Drift between _main_lots and _current_holdings warns only; the
         # exchange settles it on the next tick.

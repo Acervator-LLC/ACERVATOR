@@ -287,7 +287,10 @@ def fold_fixture(
 def tranche_snapshot(position: Optional[SimPosition]) -> dict:
     """The ``_tranche_snapshot`` keys over ``position.fold_tranches``; a walk
     holds no stack, so the stack figures read zero."""
+    from ..trading.tranche_budget import tranche_budget
+
     fold = list(position.fold_tranches) if position is not None else []
+    budget = tranche_budget(fold, [], 1.0)
     refs = [
         float(one.get("ref", 0) or 0)
         for one in fold
@@ -295,14 +298,16 @@ def tranche_snapshot(position: Optional[SimPosition]) -> dict:
     ]
     return {
         "fold_count": len(fold),
-        "fold_total_usd": round(sum(float(one.get("usd", 0) or 0) for one in fold), 6),
+        "fold_total_usd": (
+            None if budget.fold_usd is None else round(budget.fold_usd, 6)
+        ),
         "fold_total_units": round(
             sum(float(one.get("units", 0) or 0) for one in fold), 8
         ),
         "fold_ref_min": round(min(refs), 8) if refs else 0.0,
         "fold_ref_max": round(max(refs), 8) if refs else 0.0,
         "stack_count": 0,
-        "stack_total_usd": 0.0,
+        "stack_total_usd": budget.stack_usd,
         "stack_price_min": 0.0,
         "stack_price_max": 0.0,
     }

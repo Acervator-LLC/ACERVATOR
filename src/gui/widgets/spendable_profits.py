@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import logging
 
-from ..main_tabs.header_strip_surface import kpi_cells, kpi_places, strip_lines
+from ..main_tabs.header_strip_surface import (
+    kpi_cells,
+    kpi_places,
+    pixel_rooms,
+    strip_lines,
+)
 from ..main_tabs.spendable_profits_surface import (
     ACCESSIBLE_NAME,
     COLUMNS,
@@ -28,8 +33,8 @@ if _HAS_QT:
     class SpendableProfitsWidget(SegmentedPanel):
         """One ``StatSegment`` per ``COLUMNS`` entry: its lines, each a caption over its figure, and at most one dot.
 
-        ``kpi_places`` shares the strip's width between them equally, so every
-        column keeps an equal share as the strip grows to the row's centre.
+        ``kpi_places`` shares the strip's width between them equally, and a
+        column whose ``least_w`` passes its share takes that width from the others.
         """
 
         def __init__(self, parent=None):
@@ -68,8 +73,9 @@ if _HAS_QT:
                     )
 
         def _places(self, width: int) -> tuple:
-            """``kpi_places`` at ``width``: each column, its centre, and the last column's right edge."""
-            rooms = kpi_places(width)["columns"]
+            """``kpi_places`` at ``width`` for each column's ``least_w``, on ``pixel_rooms``: each column, its centre, and the last column's right edge."""
+            needs = [segment.least_w() for segment in self.segments()]
+            rooms = pixel_rooms(kpi_places(width, needs)["columns"])
             centres = [(left + right) / 2 for left, right in rooms]
             return rooms, centres, rooms[-1][1]
 
