@@ -283,6 +283,24 @@ def landing_strip_steps(run: int, minimum: int) -> int:
     return int(run) if int(run) >= max(1, int(minimum)) else 0
 ```
 
+Two or more successive candles that close inside the zone or reach the band, each with a smaller open-close body in the move's direction than the one before it, raise the bar the vote must top to wait by 500% at the second close and by 500% more at each close after it (`src/trading/band_touch.py, in successive_closes`). At 500% the bar sits above any confidence the vote can read, because the vote's line never falls under what two of the twelve voters reach, so from the second such close the re-zero goes unless a safety hold holds it (`src/trading/vote_boost.py, in close_step_share`).
+
+A newer body as large as the one before it ends the run, so a continuing trend adds no step, and the lower band reads the same way for a buy (`src/trading/band_touch.py, in move_body`).
+
+`src/trading/band_touch.py, in successive_closes`
+
+```python
+for candle, band in zip(reversed(closed), reversed(bands)):
+    body = move_body(candle, side)
+    if not zone_close(candle, band, side, tolerance_pct):
+        break
+    if later is not None and not later < body:
+        break
+    run += 1
+    later = body
+return run
+```
+
 ## 4 - Bollinger Band Travel Detection
 
 Allowing a strategy to “see” where it is in relation to local width of the Bollinger Band is another aspect of treating the immediate market as a region on a map through which a stack of tokens is traveling. Along the route, we are able to offload surplus at the peaks and pick up additional supplies in the next valley. This is used in combination with Minimum Opposing Trade Distance. The complete question then becomes “Has the market traveled 70% (default), is current price X% distant from the most recent trade event, and is Target Delta not zero? When combining these gates with the (Technical Analysis) Indicator Voting Panel and Landing Strip Detection, you have a full market structure detection suite that is able to incrementally adjust a position’s size and generate recurring profits or growth with each market cycle.

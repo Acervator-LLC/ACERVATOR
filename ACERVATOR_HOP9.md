@@ -712,6 +712,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   it: stocks where the venue's broker route serves stocks and none of its
   routes serves crypto, else crypto
   (`src/exchange/api_access.py, in venue_class`).
+  Row 87 is built: inside the zone, two or more successive candles that close
+  inside it or reach the band, each with a smaller open-close body the move's
+  way than the one before it, raise the bar for waiting by 500% at the second
+  close and 500% more at each close after it, on both bands
+  (`src/trading/band_touch.py, in successive_closes`). Max Cartridge, BB
+  Proximity and the Landing Strip keep raising the bar past their go levels,
+  and the gate log's zone-timing line prints the vote the zone timing compared
+  (`src/trading/vote_boost.py, in timing_fields`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
