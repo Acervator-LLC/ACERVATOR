@@ -16,6 +16,12 @@ from .helpers import (
     _window_has_no_range,
 )
 
+ZSCORE_LENGTH = 50
+VWMA_LENGTH = 20
+LOOKBACK_DEPTH = 25
+REVERSAL_THRESHOLD = 1.5
+PIVOT_BARS = 1
+
 
 class ZScoreBar(NamedTuple):
     """One candle's Z-Score reading: the smoothed score, the two projected
@@ -55,8 +61,10 @@ def _window_zscore(closes: list, close: float) -> Optional[tuple]:
 def _vwma(values: list, volumes: list, period: int) -> Optional[float]:
     """Mean of the last ``period`` ``values``, each weighted by its volume.
 
-    ``None`` when those bars carry no volume to weight by, or one carries a volume of None.
+    ``None`` under ``period`` values, with no volume to weight by, or with a volume of None.
     """
+    if len(values) < period:
+        return None
     weighted = 0.0
     volume = 0.0
     for value, size in zip(values[-period:], volumes[-period:]):
@@ -73,7 +81,8 @@ class _ReversalLevels:
     """The ``peaks`` and ``troughs`` of a z ``series``, judged as ``push`` grows it.
 
     A peak is above the ``bars`` readings each side and at or past
-    ``threshold``; a trough is below them and at or past ``-threshold``.
+    ``threshold``; a trough is below them and at or past ``-threshold``;
+    a window holding a None reading is not judged.
     """
 
     def __init__(self, bars: int, threshold: float, depth: int):
@@ -84,13 +93,13 @@ class _ReversalLevels:
         self.peaks: list = []
         self.troughs: list = []
 
-    def push(self, value: float) -> None:
+    def push(self, value: Optional[float]) -> None:
         """Append ``value``, then judge the reading ``bars`` behind it."""
         series = self.series
         series.append(value)
         bars = self.bars
         i = len(series) - 1 - bars
-        if i < bars:
+        if i < bars or None in series[i - bars : i + 1 + bars]:
             return
         judged = series[i]
         neighbours = series[i - bars : i] + series[i + 1 : i + 1 + bars]
@@ -111,24 +120,24 @@ class _ReversalLevels:
         )
 
 
-# 10. Z-Score — Absolute statistical price deviation from mean
 class ZScoreIndicator:
     """Z-Score Predictive Zones of the close against its own ``period`` mean.
 
-    ``compute`` smooths ``z`` with ``_vwma``, averages the last
-    ``lookback_depth`` reversals past ``reversal_threshold`` into
-    ``target_z_high`` and ``target_z_low``, and projects each back to
-    ``resistance_price`` and ``support_price``.
+    ``lines`` smooths ``z`` with ``_vwma``, averages the last
+    ``lookback_depth`` turns of the smoothed ``z`` past ``reversal_threshold``
+    into ``target_z_high`` and ``target_z_low``, and projects each back to
+    ``resistance_price`` and ``support_price``; ``compute`` votes on the
+    close against those two prices.
     """
 
     def __init__(
         self,
-        period: int = 50,
+        period: int = ZSCORE_LENGTH,
         weight: float = 1.0,
-        smoothing_period: int = 3,
-        lookback_depth: int = 5,
-        reversal_threshold: float = 2.0,
-        pivot_bars: int = 1,
+        smoothing_period: int = VWMA_LENGTH,
+        lookback_depth: int = LOOKBACK_DEPTH,
+        reversal_threshold: float = REVERSAL_THRESHOLD,
+        pivot_bars: int = PIVOT_BARS,
     ):
         self.period = period
         self.weight = weight
@@ -154,7 +163,7 @@ class ZScoreIndicator:
         Each bar's ``z_raw`` is ``_window_zscore`` over the ``period`` closes
         ending there, ``z`` is ``_vwma`` over the last ``smoothing_period``
         readings, and ``resistance_price`` and ``support_price`` project
-        ``_ReversalLevels`` back through that bar's ``sma`` and ``std``.
+        ``_ReversalLevels`` of ``z`` back through that bar's ``sma`` and ``std``.
         """
         closes = [c.close for c in candles]
         end = len(candles)
@@ -178,12 +187,12 @@ class ZScoreIndicator:
                 if getattr(candles[i], "volume_reported", True)
                 else None
             )
-            reversals.push(z_raw)
 
-            # A venue sending no volume leaves `_vwma` None, so `z` is
-            # `z_raw` and `z_volume_weighted` publishes which `z` holds.
+            # With `_vwma` None, `z` is `z_raw`, `z_volume_weighted` says so,
+            # and `reversals` judges no turn on that reading.
             smoothed = _vwma(z_series, z_volumes, self.smoothing_period)
             z = z_raw if smoothed is None else smoothed
+            reversals.push(smoothed)
 
             peak_z, trough_z, peaks_held, troughs_held = reversals.levels()
             target_z_high = self.reversal_threshold if peak_z is None else peak_z
@@ -217,13 +226,13 @@ class ZScoreIndicator:
         z = last.z
         z_volume_weighted = last.z_volume_weighted
 
-        # A previous window with no range leaves `z_prev` at `z_raw`, which
+        # A previous window with no range leaves `z_prev` at `z`, which
         # holds `z_reverting` False.
-        z_prev = z_raw
+        z_prev = z
         if end >= self.period + 2 and bars[-2] is not None:
-            z_prev = bars[-2].z_raw
+            z_prev = bars[-2].z
 
-        z_reverting = (z_raw > 0 and z_raw < z_prev) or (z_raw < 0 and z_raw > z_prev)
+        z_reverting = (z > 0 and z < z_prev) or (z < 0 and z > z_prev)
 
         peaks_held = last.peaks_held
         troughs_held = last.troughs_held
@@ -233,10 +242,13 @@ class ZScoreIndicator:
         resistance_price = last.resistance_price
         support_price = last.support_price
 
-        in_resistance = z > target_z_high
-        in_support = z < target_z_low
+        # `z_raw` is the close's own score, so `z_raw > target_z_high` is the
+        # close past `resistance_price`.
+        in_resistance = z_raw > target_z_high
+        in_support = z_raw < target_z_low
+        past_threshold_high = z_raw > self.reversal_threshold
+        past_threshold_low = z_raw < -self.reversal_threshold
 
-        # Extreme signals
         extreme_high = z > 3.0
         strong_high = z > 2.0
         mild_high = z > 1.5
@@ -246,14 +258,14 @@ class ZScoreIndicator:
 
         if in_resistance:
             direction = SignalDirection.BEARISH
-            confidence = max(0.0, min(1.0, (z - target_z_high) / 2.0 + 0.5))
+            confidence = max(0.0, min(1.0, (z_raw - target_z_high) / 2.0 + 0.5))
         elif in_support:
             direction = SignalDirection.BULLISH
-            confidence = max(0.0, min(1.0, (target_z_low - z) / 2.0 + 0.5))
-        elif mild_high:
+            confidence = max(0.0, min(1.0, (target_z_low - z_raw) / 2.0 + 0.5))
+        elif past_threshold_high:
             direction = SignalDirection.BEARISH
             confidence = 0.25
-        elif mild_low:
+        elif past_threshold_low:
             direction = SignalDirection.BULLISH
             confidence = 0.25
         else:

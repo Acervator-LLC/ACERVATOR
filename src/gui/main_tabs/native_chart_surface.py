@@ -32,8 +32,14 @@ import time
 from typing import Any, Optional, Protocol, Sequence
 
 from .. import design_system as ds
+from ...trading.indicators.zscore import VWMA_LENGTH, ZSCORE_LENGTH
 
 Color = tuple[int, int, int, int]
+
+ZSCORE_TOOLTIP = (
+    f"Z-Score ({ZSCORE_LENGTH}) of the close against its mean, "
+    f"VWMA-smoothed over {VWMA_LENGTH}, ±2 ruled, sub-pane"
+)
 
 
 class CandleLike(Protocol):
@@ -480,7 +486,7 @@ INDICATOR_TOOLTIPS = {
     "slingshot": "Slingshot marks — a diamond at a squeeze release, a circle at a snapback. It starts off.",
     "adx": "ADX (14) with +DI and -DI, 0..100, 20 and 25 ruled, sub-pane",
     "supertrend": "Supertrend (10, 3.0): the ATR stop under price while bullish, over it while bearish",
-    "zscore": "Z-Score (50) of the close against its mean, VWMA-smoothed over 3, ±2 ruled, sub-pane",
+    "zscore": ZSCORE_TOOLTIP,
     "ker": "Kaufman Efficiency Ratio (10), 0..1, sub-pane",
     "rsi": "Wilder RSI (14), 0..100, 30 and 70 ruled, sub-pane",
     "zscore_point": "Z-Score algo point — the resistance and support prices the reversals project. It starts off.",
