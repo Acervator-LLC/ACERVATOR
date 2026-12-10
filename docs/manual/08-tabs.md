@@ -123,7 +123,14 @@ already wears repaints nothing (`src/gui/theme_engine.py, in ThemeManager.apply_
 
 The press paints each window with no parent, and the Inspector's ticker list,
 and leaves the application's sheet as launch set it. Dialogs, menus and
-mouse-over boxes opened from the window take its theme.
+mouse-over boxes opened from the window take its theme. The buy confirmation,
+built with no parent, sets the theme's sheet on itself
+(`src/gui/theme_engine.py, in theme_sheet`).
+
+Four dialogs paint fixed colours from the design system in every theme: Start
+All progress (`src/gui/main_tabs/start_all_progress_surface.py, in STYLE_SHEET`),
+Fleet import, Fleet unlock and Instance consent
+(`src/gui/design_system.py, in SURFACE_3`).
 
 `src/gui/main_window.py, in MainWindow._switch_theme`
 
@@ -611,7 +618,9 @@ The broker the window builds raises the class the variant table names, so the
 React build opens the page and the Qt build opens the Qt widgets
 (`src/gui/buy_confirmation_dialog.py, in dialog_class`). Nothing calls the
 broker's request method, the only sender of the signal that opens the dialog, so
-the running window has no path to this screen.
+the running window has no path to this screen. Built with no parent, the dialog
+sets the theme's sheet on itself
+(`src/gui/buy_confirmation_dialog.py, in BuyConfirmationDialog`).
 
 Python writes every figure the page shows. The page draws the seven detail rows
 the Qt label shows, and no arithmetic runs in the page

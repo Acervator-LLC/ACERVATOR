@@ -391,6 +391,11 @@ def applied_tokens() -> ThemeTokens:
     return _applied_tokens
 
 
+def theme_sheet() -> str:
+    """Return the ``generate_qss`` sheet of ``applied_tokens``, which a window built with no parent sets on itself."""
+    return generate_qss(_applied_tokens)
+
+
 #: ``AppSettings.accent_color``, the value that leaves a theme's own
 #: ``accent_primary`` painting. The store declares it, so this reads it.
 THEME_ACCENT = AppSettings().accent_color

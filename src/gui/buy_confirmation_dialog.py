@@ -193,6 +193,10 @@ if _QT_AVAILABLE:
             parent=None,
         ):
             super().__init__(parent)
+            if parent is None:
+                from .theme_engine import theme_sheet
+
+                self.setStyleSheet(theme_sheet())
             self._symbol = symbol
             self._reason = reason
             self._cost_usd = cost_usd
