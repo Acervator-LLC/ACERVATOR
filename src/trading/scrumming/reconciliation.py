@@ -52,7 +52,7 @@ class YtdTally:
     quote_to_usd: float
 
 
-# Seconds a fill a bot booked waits for the venue's balance to count it.
+# Seconds a booked fill waits for the balance to count it, about five times the 57.9 s longest lag measured.
 FILL_COUNT_WAIT_S = 300.0
 
 # Percent of the booked units inside which a balance reading matches them.
