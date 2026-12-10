@@ -360,70 +360,7 @@ The registry runs that check at most once every 30 seconds. Two methods ask for 
 
 ## Trade notifications and refusals
 
-These lines go to the bot log and the Trading Gate Activity pane, as [the gate and fire lines](#the-gate-and-fire-lines) describes.
-
-### The stage word
-
-A trade notification carries a stage after the pair (`src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._emit_trade_notification`). The Trading Gate Activity pane paints the line by the stage it names.
-
-| Stage | What the bot did |
-|---|---|
-| `SENT` | an order is about to reach the venue |
-| `FILLED` | the venue reported the fill |
-| `REFUSED` | a gate stopped the trade, and no order went out |
-
-The colour table names each of the three stages, and also `PLACED`, which no caller passes. A stage the table does not name paints in the error colour.
-
-`src/gui/main_tabs/status_log_surface.py, in STAGE_COLORS`
-
-```python
-STAGE_COLORS = (
-    ("FILLED", ds.SUCCESS),
-    ("PLACED", ds.WARNING),
-    ("SENT", ds.PRIMARY),
-    ("REFUSED", ds.ERROR),
-)
-STAGE_DEFAULT_COLOR = ds.ERROR
-```
-
-### One line per reason per candle
-
-The tick evaluates every gate on every pass, many times inside one candle. Each refusal and each state line therefore asks one guard before it writes (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refusal_is_new`). The guard answers yes on the first call for a reason, on a candle other than the one the last call saw, and when no candle is known. It also answers yes once the price moves a tenth of a percent from the price the last call carried.
-
-The guard holds only the line. The gate refuses on the same inputs at the same threshold, so a bot that sits in a refusal stays visible: each new candle writes the line once more, and a price move inside a candle writes it on the next pass.
-
-`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refusal_is_new`
-
-```python
-if held is None or bar <= 0.0:
-    return True
-held_bar, held_px = held
-if held_bar != bar or held_px <= 0.0 or px <= 0.0:
-    return True
-return abs(px - held_px) / held_px >= REFUSAL_HOLD_MOVE_FRACTION
-```
-
-Two lines take a different bound. `FOLD HOLD (Position Ceiling)` keeps a counter of its own and writes once every sixty passes. `HEDGE REBALANCE` follows an action that happens once.
-
-Each settled piece of an armed scrum spends the Internal-mode Stack Tranches at or under its price, as [Stack Tranches](../05-novel-concepts.md#stack-tranches) states. The bot log writes one `STACK TRANCHE <index> SPENT BY THE SCRUM` line for each Stack Tranche it spends (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
-
-### The state lines
-
-Seven lines report the tick's state rather than a verdict, and each asks the same guard. A key that carried a moving reading would be new on every pass, so no key carries a price, a confidence, a delta or a band position. Each key is a fixed prefix plus the state the line names, so a change of that state writes the line at once.
-
-| Line | Key | Values it can take |
-|---|---|---|
-| `DELTA` | `state_delta_<pos\|neg>` | 2 |
-| `READ` | `state_read` | 1 |
-| `TA VOTE` | `state_ta_vote_<direction>` | 3 |
-| `ZONE TIMING` | `state_zone_timing_<SCRUM\|FOLD>_<deeper\|slipping>` | 4 |
-| `LATE TURN` | `state_late_turn_<scrum\|fold>` | 2 |
-| `BULLSEYE FOLD` | `state_bullseye_fold_<fires\|racing\|gate>` | 2, plus one per fold gate |
-| `BULLSEYE SCRUM` | `state_bullseye_scrum_<fires\|gate>` | 1, plus one per scrum gate |
-
-The tick writes the first five (`src/trading/scrumming_bot.py, in ScrummingBot.tick`). The two BULLSEYE lines report a read at or past the live band: the chain armed to fire, the band racing past its normal pace, or the gate that holds it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_bullseye_notices`).
-
-A scrum writes no racing line, because no band-pace gate holds a scrum. A touched side writes no ZONE TIMING line.
+The stage word a trade notification carries, the guard that writes one line per reason per candle, and the seven state lines are on [the two log panes](../06-trading-tab.md#the-two-log-panes) of the Trading tab, which draw them.
 
 A parked bot writes its state once, then nothing until something moves. The `ta.voting` event the Indicator Voting Panel reads is not held. It comes on every pass and carries a silence budget (`src/core/emit_contracts.py, in CONTRACTS`). The bot log has no entry there and so no silence budget, so a quiet pass raises no fault.
 
