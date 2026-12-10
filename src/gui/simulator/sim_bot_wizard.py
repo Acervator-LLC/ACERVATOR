@@ -478,9 +478,7 @@ if _HAS_QT:
 
             from ...trading.container.config import STACK_MODE_DEFAULT
 
-            self._stack_mode = QCheckBox(
-                "Stack Mode (split SCRUM across upward tranches)"
-            )
+            self._stack_mode = QCheckBox(BOT_WIZARD_DESCRIPTIONS["stack_mode"])
             # One declaration, so the box and the config cannot disagree.
             self._stack_mode.setChecked(STACK_MODE_DEFAULT)
             set_description(self._stack_mode, BOT_WIZARD_DESCRIPTIONS["stack_mode"])

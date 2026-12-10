@@ -229,6 +229,7 @@ class PaperBot:
     scrum_defer_to_htf: bool = True
     fold_require_ta_bearish: bool = True
     fold_defer_to_htf: bool = True
+    stack_mode: bool = False
     mode: str = SCRUMMING_MODE
     state: str = ""
     current_price: float = 0.0
@@ -422,6 +423,8 @@ def paper_bot_from_record(
             scrum_mode = None
     proximity_pct = as_finite_float(config.get("proximity_boost_pct"))
     strip_pct = as_finite_float(config.get("landing_strip_boost_pct"))
+    from ..trading.container.config import STACK_MODE_DEFAULT
+
     return PaperBot(
         bot_id=str(bot_id),
         symbol=symbol,
@@ -448,6 +451,7 @@ def paper_bot_from_record(
         scrum_defer_to_htf=bool(config.get("scrum_defer_to_htf", True)),
         fold_require_ta_bearish=bool(config.get("fold_require_ta_bearish", True)),
         fold_defer_to_htf=bool(config.get("fold_defer_to_htf", True)),
+        stack_mode=bool(config.get("stack_mode", STACK_MODE_DEFAULT)),
         mode=str(config.get("mode") or SCRUMMING_MODE),
         state=str(record.get("state_when_saved") or ""),
         current_price=REFUSED_FIGURE if price is None else price,
