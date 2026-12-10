@@ -626,6 +626,10 @@ guard needs a real slippage reading, which is the gap between the bot's price
 and the venue's own book. Where that spread comes from is not settled, so the
 guard stays as it is and this page records what it does.
 
+**The guard this section records, the random draw and the sampler that read it, is overtaken.** It is not edited and not removed.
+
+Now: neither is in `src/core/execution_discipline.py`. Nothing called them, and the next section records the guard that reads the venue's book.
+
 ## The guard now reads the venue's own book
 
 The section above records a guard judging a random number. That number no
@@ -717,6 +721,17 @@ VERIFY_MIN_PROFIT_BY_CLASS = {
 
 The random draw and the guard that sampled it are both still in the module, for
 the Simulator, where modelling a fill is the point.
+
+**The paragraph that opens "The six tolerances", the table under it, and the paragraph after the table are overtaken.** They are not edited and not removed.
+
+Now: the check judges the spread against the tolerance of the bot's own class, the class `src/trading/bot_container.py, in BotContainer._asset_class` reads. No list of names decides a class, so the meme, etf and bond figures are gone, and the tightest figure is 2%. The table sits beside the bot's other tables by class, and the random draw is gone from `src/core/execution_discipline.py`.
+
+`src/trading/scrumming/sizing.py, in SPREAD_TOLERANCE_BY_CLASS`
+
+```python
+SPREAD_TOLERANCE_BY_CLASS: dict[str, float] = {CLASS_CRYPTO: 0.04, CLASS_STOCKS: 0.02}
+SPREAD_TOLERANCE_DEFAULT: float = 0.02
+```
 
 ## The simulation battery
 

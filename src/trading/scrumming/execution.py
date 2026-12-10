@@ -106,10 +106,10 @@ SPREAD_UNREAD_REFUSAL = (
     "the venue answered no book, so the slippage check read no spread"
 )
 
-#: Why a checked sale whose venue book spread is past its asset class's tolerance sends nothing.
+#: Why an order whose venue book spread is past its asset class's tolerance sends nothing.
 SPREAD_PAST_TOLERANCE_FORMAT = (
-    "the venue book spread {spread_pct:.4f}% is past the {asset} class tolerance "
-    "of {tolerance_pct:.2f}%"
+    "the venue book spread {spread_pct:.4f}% is past the {asset_class} class "
+    "tolerance of {tolerance_pct:.2f}%"
 )
 
 #: The line a sale the slippage check read no spread for writes.
@@ -123,9 +123,29 @@ EXIT_SPREAD_FORMAT = "{exit} SPREAD: {reading}. The exit sells all the same."
 
 #: An exit's reading of the spread its venue book answered.
 EXIT_SPREAD_READ_FORMAT = (
-    "venue book spread {spread_pct:.4f}% against the {asset} class tolerance of "
-    "{tolerance_pct:.2f}%"
+    "venue book spread {spread_pct:.4f}% against the {asset_class} class "
+    "tolerance of {tolerance_pct:.2f}%"
 )
+
+
+@dataclass(frozen=True)
+class SpreadVerdict:
+    """``_judged_book_spread``'s kept ``price``, ``status`` and ``spread_pct``, with the ``asset_class`` and ``tolerance`` judging it."""
+
+    price: Optional[float]
+    status: str
+    spread_pct: Optional[float]
+    asset_class: str
+    tolerance: float
+
+
+def spread_refusal(judged: SpreadVerdict) -> str:
+    """``SPREAD_PAST_TOLERANCE_FORMAT`` of the spread, asset class and tolerance ``judged`` holds."""
+    return SPREAD_PAST_TOLERANCE_FORMAT.format(
+        spread_pct=100.0 * (judged.spread_pct or 0.0),
+        asset_class=judged.asset_class,
+        tolerance_pct=100.0 * judged.tolerance,
+    )
 
 
 @dataclass(frozen=True)
@@ -748,42 +768,35 @@ class ExecutionEngineMixin:
             )
             return None
 
-    async def _judged_book_spread(
-        self, price: float
-    ) -> tuple[Optional[float], str, Optional[float]]:
-        """``verify_book_spread`` of ``_book_spread_pct`` at ``price``, kept on ``_last_book_spread_pct`` and ``_last_slippage_status``."""
+    async def _judged_book_spread(self, price: float) -> SpreadVerdict:
+        """``verify_book_spread`` of ``_book_spread_pct`` at ``price`` against ``class_tolerance`` of ``_asset_class``, kept on ``_last_book_spread_pct`` and ``_last_slippage_status``."""
         from ...core.execution_discipline import verify_book_spread
+        from .sizing import class_tolerance
 
-        judged = verify_book_spread(
-            price,
-            await self._book_spread_pct(self.config.symbol),
-            symbol=self.config.target_asset,
+        symbol = self.config.symbol
+        asset_class = self._asset_class(symbol)
+        tolerance = class_tolerance(asset_class)
+        kept, status, spread = verify_book_spread(
+            price, await self._book_spread_pct(symbol), tolerance
         )
-        self._last_book_spread_pct = judged[2]
-        self._last_slippage_status = judged[1]
-        return judged
+        self._last_book_spread_pct = spread
+        self._last_slippage_status = status
+        return SpreadVerdict(kept, status, spread, asset_class, tolerance)
 
     async def _checked_sale(self, price: float) -> SaleCheck:
         """A sale's slippage check at ``price``, counted on ``stats``, refusing a spread past tolerance or none read."""
-        from ...core.execution_discipline import verify_min_profit
-
-        kept_price, status, spread = await self._judged_book_spread(price)
-        if spread is None:
-            return SaleCheck(status, spread, SPREAD_UNREAD_REFUSAL)
+        judged = await self._judged_book_spread(price)
+        if judged.spread_pct is None:
+            return SaleCheck(judged.status, None, SPREAD_UNREAD_REFUSAL)
         self.stats.verify_samples += 1
-        if kept_price is None:
+        if judged.price is None:
             self.stats.verify_canceled += 1
-            refusal = SPREAD_PAST_TOLERANCE_FORMAT.format(
-                spread_pct=spread * 100.0,
-                asset=self.config.target_asset,
-                tolerance_pct=verify_min_profit(self.config.target_asset) * 100.0,
-            )
-            return SaleCheck(status, spread, refusal)
-        if status == "clean":
+            return SaleCheck(judged.status, judged.spread_pct, spread_refusal(judged))
+        if judged.status == "clean":
             self.stats.verify_clean += 1
-        elif status == "adjusted":
+        elif judged.status == "adjusted":
             self.stats.verify_adjusted += 1
-        return SaleCheck(status, spread, "")
+        return SaleCheck(judged.status, judged.spread_pct, "")
 
     def _refuse_checked_sale(
         self, check: SaleCheck, price: float, amount: float
@@ -803,9 +816,7 @@ class ExecutionEngineMixin:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=f"SELL CANCELED (VH): venue book spread "
-                f"{check.spread * 100.0:.4f}% would exceed "
-                f"{self.config.target_asset} class tolerance @ ${price:.8f}",
+                message=f"SELL CANCELED (VH): {check.refusal} @ ${price:.8f}",
             )
             logger.info(
                 "Bot %s VH-canceled sell of %.6f at %.4f",
@@ -816,15 +827,13 @@ class ExecutionEngineMixin:
 
     async def _exit_spread_note(self, price: float, exit_name: str) -> None:
         """Write ``exit_name``'s venue book spread at ``price`` to the bot log; the exit is never held."""
-        from ...core.execution_discipline import verify_min_profit
-
-        spread = (await self._judged_book_spread(price))[2]
+        judged = await self._judged_book_spread(price)
         reading = SPREAD_UNREAD_REFUSAL
-        if spread is not None:
+        if judged.spread_pct is not None:
             reading = EXIT_SPREAD_READ_FORMAT.format(
-                spread_pct=spread * 100.0,
-                asset=self.config.target_asset,
-                tolerance_pct=verify_min_profit(self.config.target_asset) * 100.0,
+                spread_pct=judged.spread_pct * 100.0,
+                asset_class=judged.asset_class,
+                tolerance_pct=judged.tolerance * 100.0,
             )
         try:
             self._bus.emit(
@@ -3032,8 +3041,7 @@ class ExecutionEngineMixin:
                 exec_price = None
             else:
                 ot = OrderType.LIMIT
-                # The limit price is the figure this bot decided. verify_hit's
-                # draw models a fill and never prices a live order.
+                # The limit price is the figure this bot decided.
                 exec_price = float(price)
 
             self._bus.emit(
@@ -3568,26 +3576,17 @@ class ExecutionEngineMixin:
             if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
                 return None
 
-            from ...core.execution_discipline import verify_book_spread as _vbs
-
-            _book_spread = await self._book_spread_pct(self.config.symbol)
-            vh_fp, vh_status, vh_spread = _vbs(
-                price, _book_spread, symbol=self.config.target_asset
-            )
-            self._last_book_spread_pct = vh_spread
-            self._last_slippage_status = vh_status
-            if vh_spread is not None:
+            judged = await self._judged_book_spread(price)
+            if judged.spread_pct is not None:
                 self.stats.verify_samples += 1
-            if vh_fp is None:
+            if judged.price is None:
                 self.stats.verify_canceled += 1
                 if self._refusal_is_new("buy_slippage", price):
                     self._bus.emit(
                         "bot.log",
                         bot_id=self.bot_id,
-                        message=f"BUY CANCELED (VH): venue book spread "
-                        f"{(vh_spread or 0.0) * 100.0:.4f}% would "
-                        f"exceed {self.config.target_asset} class "
-                        f"tolerance @ ${price:.8f}",
+                        message=f"BUY CANCELED (VH): {spread_refusal(judged)} "
+                        f"@ ${price:.8f}",
                     )
                     logger.info(
                         "Bot %s VH-canceled buy of %.6f at %.4f",
@@ -3596,9 +3595,9 @@ class ExecutionEngineMixin:
                         price,
                     )
                 return
-            if vh_status == "clean":
+            if judged.status == "clean":
                 self.stats.verify_clean += 1
-            elif vh_status == "adjusted":
+            elif judged.status == "adjusted":
                 self.stats.verify_adjusted += 1
 
             if self.held_by_age(_watch, "BUY"):
@@ -3612,15 +3611,14 @@ class ExecutionEngineMixin:
                     exec_price = None
                 else:
                     ot = OrderType.LIMIT
-                    # The limit price is the figure this bot decided. verify_hit's
-                    # draw models a fill and never prices or sizes a live order.
+                    # The limit price is the figure this bot decided.
                     exec_price = float(price)
 
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=f"BUY signal: {amount:.6f} @ ${price:.8f} "
-                    f"(VH:{vh_status}, confidence="
+                    f"(VH:{judged.status}, confidence="
                     f"{summary.consensus_confidence:.2f}, "
                     f"{'MARKET' if self._invisible else 'LIMIT'})",
                 )
