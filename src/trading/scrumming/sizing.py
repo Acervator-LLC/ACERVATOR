@@ -2623,6 +2623,14 @@ SALE_ROOM_TOLERANCE_UNITS = 1e-9
 #: The ``origin`` of a Stack Tranche a buy opened: a fold's ladder or its distribution set.
 FOLD_STACK_ORIGINS = ("fold", "dist")
 
+#: The bookers of an open sale ``sales_past_target`` walks at each read.
+TARGET_HELD_SALE_BOOKERS = (
+    "_book_scrum_fill",
+    "_book_dist_fill",
+    "_book_stack_spend",
+    "_book_manual_sale",
+)
+
 #: ``OrderWatch.refusal`` for a sale the order door refuses past ``units_above_target``.
 BELOW_TARGET_SALE = "the sale would take the held units below the Target"
 
@@ -2690,6 +2698,17 @@ def sales_within_target(
             admitted[index] = room
         taken += admitted[index]
     return admitted
+
+
+def sales_past_target(
+    sales: Sequence[RestingSale],
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float = 1.0,
+) -> list[RestingSale]:
+    """Each of ``sales`` whose whole ``units`` ``sales_within_target`` does not admit."""
+    admitted = sales_within_target(sales, held_units, target_usd, quote_to_usd)
+    return [sale for sale, units in zip(sales, admitted) if units < sale.units]
 
 
 def growth_within_target(

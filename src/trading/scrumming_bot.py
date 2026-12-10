@@ -5207,6 +5207,18 @@ class ScrummingBot(
                 sales.append(RestingSale(price, units, one))
         return sales
 
+    def _held_sales(self) -> list:
+        """Each ``_resting_sales`` sale this bot sent whose ``path_booker``, else ``booker``, ``TARGET_HELD_SALE_BOOKERS`` names."""
+        from .scrumming.sizing import TARGET_HELD_SALE_BOOKERS
+
+        held = []
+        for sale in self._resting_sales():
+            context = sale.record.get("context")
+            path = context.get("path_booker") if isinstance(context, dict) else None
+            if (path or sale.record.get("booker")) in TARGET_HELD_SALE_BOOKERS:
+                held.append(sale)
+        return held
+
     def _fresh_tranches_sized_to_target(
         self, fresh: list[dict], origin: str, rules: Any
     ) -> list[dict]:
@@ -5319,24 +5331,46 @@ class ScrummingBot(
         )
 
     def _sales_to_cancel(self) -> list:
-        """Each Stack Tranche venue order, and each Stack Tranche a sale opened, paired with why it is cancelled."""
-        from .scrumming.sizing import FOLD_STACK_ORIGINS
+        """Each Stack Tranche venue order, each Stack Tranche a sale opened, and each ``sales_past_target`` names, paired with why it is cancelled."""
+        from .scrumming.sizing import FOLD_STACK_ORIGINS, sales_past_target
 
-        sales = self._open_stack_sales()
-        return [
-            (
-                sale,
-                "a Stack Tranche keeps no open order of its own: the gates and the "
-                "Target Delta decide its sale",
-            )
-            for sale in sales
-            if sale.record.get("order_id")
-        ] + [
-            (sale, "a sale opened it, and only a buy opens a Stack Tranche")
-            for sale in sales
+        tranches = self._open_stack_sales()
+        ordered = [sale for sale in tranches if sale.record.get("order_id")]
+        unanswered = [
+            sale
+            for sale in tranches
             if not sale.record.get("order_id")
             and sale.record.get("origin") not in FOLD_STACK_ORIGINS
         ]
+        skipped = {id(sale) for sale in [*ordered, *unanswered]}
+        past = sales_past_target(
+            [sale for sale in tranches if id(sale) not in skipped] + self._held_sales(),
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+        return (
+            [
+                (
+                    sale,
+                    "a Stack Tranche keeps no open order of its own: the gates and the "
+                    "Target Delta decide its sale",
+                )
+                for sale in ordered
+            ]
+            + [
+                (sale, "a sale opened it, and only a buy opens a Stack Tranche")
+                for sale in unanswered
+            ]
+            + [
+                (
+                    sale,
+                    f"its fill at ${sale.price:.8f} would take the held units below the "
+                    f"Target",
+                )
+                for sale in past
+            ]
+        )
 
     @order_turn
     async def _cancel_sales(self, cancels: list) -> int:
@@ -5346,7 +5380,11 @@ class ScrummingBot(
         refused = 0
         for sale, reason in sorted(cancels, key=lambda pair: pair[0].price):
             record = sale.record
-            name = f"STACK TRANCHE {record.get('index')}"
+            name = (
+                "HELD SALE"
+                if "booker" in record
+                else f"STACK TRANCHE {record.get('index')}"
+            )
             oid = str(record.get("order_id") or "")
             if not oid:
                 record["status"] = "cancelled"
