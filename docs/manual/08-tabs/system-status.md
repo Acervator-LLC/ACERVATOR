@@ -167,7 +167,7 @@ The budget uses the widest `every` window the sink has seen for that name at tha
 
 ### The sink's bounds
 
-The process sink writes `signals/session.jsonl` in the log folder under the home folder (`src/core/signal_contract.py, in install_process_sink`). It keeps its newest 350,000 records in memory, and an older record leaves memory and stays in the file. It buffers 500 records, then writes them in one batch. The live file rotates to a numbered backup at 50 MB, and five backups stay.
+The process sink writes `signals/session.jsonl` in the log folder (`src/core/signal_contract.py, in install_process_sink`). It keeps its newest 350,000 records in memory, and an older record leaves memory and stays in the file. It buffers 500 records, then writes them in one batch. The live file rotates to a numbered backup at 50 MB, and five backups stay.
 
 Two more bounds hold the file and its backups. Each time the sink writes, it unlinks a backup older than fourteen days, so old backups go even while the live file stays under the size bound. The live file is never unlinked, and a backup that cannot be unlinked stays.
 
@@ -454,8 +454,13 @@ The entry point writes four files there: the crash log, the fault-handler log, t
 | `_meta/` | `get_meta_dir` |
 | `reports/` | `get_reports_dir` |
 | `sim/` | `get_sim_dir` |
+| `signals/` | `get_signals_dir` |
 
-The Watchdog and the process signal sink read no variable. Each builds its folder from the home folder (`acervator_watchdog.py, in LOG_DIR`). With the variable set, the Watchdog never finds the run's heartbeat, so it reads no hang.
+The Watchdog reads the variable once, when it starts, and hands its child the same environment. So its console logs, post-mortem bundles and error log land in that folder, and it polls the heartbeat the run writes there (`acervator_watchdog.py, in LOG_DIR`).
+
+A call that reaches the window off its own thread is refused, and the refusal goes to a dated thread violation log in that folder (`src/gui/main_window.py, in MainWindow._on_api_event`).
+
+The Paper tab writes its refusals to the same log (`src/gui/paper/paper_trading_tab_surface.py, in api_event_off_thread`), and so does the Sim tab (`src/gui/simulator/sim_trading_tab_surface.py, in api_event_off_thread`).
 
 `src/core/log_paths.py, in resolve_log_root`
 
