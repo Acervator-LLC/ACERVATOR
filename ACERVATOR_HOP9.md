@@ -729,6 +729,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Proximity and the Landing Strip keep raising the bar past their go levels,
   and the gate log's zone-timing line prints the vote the zone timing compared
   (`src/trading/vote_boost.py, in timing_fields`).
+  Row 88 is built: the Z-Score remembers the turns of its smoothed score past
+  the published threshold of 1.5, up to the published depth of 25, over the
+  published smoothing of 20 scores (`src/trading/indicators/zscore.py, in _ReversalLevels`),
+  and votes on the close against the zone prices those turns project
+  (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). A turn stays
+  remembered while it sits inside one read's 100 candles, so the chart and the
+  vote hold one set of turns (`src/trading/candle_feed.py, in VOTE_CANDLES`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

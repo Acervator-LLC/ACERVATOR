@@ -178,7 +178,9 @@ class ZScoreIndicator:
         z_volumes: list = []
         reach = None
         if read_candles is not None:
-            reach = read_candles - self.period + 1 - self.smoothing_period - self.pivot_bars
+            reach = (
+                read_candles - self.period + 1 - self.smoothing_period - self.pivot_bars
+            )
         reversals = _ReversalLevels(
             self.pivot_bars, self.reversal_threshold, self.lookback_depth, reach
         )
