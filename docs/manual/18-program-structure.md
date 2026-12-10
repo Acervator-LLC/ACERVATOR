@@ -46,7 +46,7 @@ The pages draw 454 Python modules and 94 scripts.
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 63 Modules
+### Group 1, 65 Modules
 
 ```mermaid
 flowchart LR
@@ -114,6 +114,8 @@ flowchart LR
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
+    n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"]
@@ -143,6 +145,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
@@ -190,6 +193,9 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"]
+    n_src_trading_gate_chain_py["src/trading/gate_chain.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
+    n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_trading_live_monitor_py["src/trading/live_monitor.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
@@ -229,6 +235,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
@@ -257,6 +264,7 @@ flowchart LR
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"]
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
@@ -272,6 +280,8 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
@@ -297,6 +307,8 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]
@@ -320,6 +332,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]

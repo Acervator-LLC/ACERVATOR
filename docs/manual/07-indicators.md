@@ -3216,6 +3216,19 @@ and the shadow detonation. Self Destruct and the expiry close still sell
 everything. An open order that waits at its own price, such as a Stack Tranche,
 is not held (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._rule_one_refusal`).
 
+**The sentence "Self Destruct and the expiry close still sell everything." in the
+Now line above on the trades this gate holds is overtaken.** It is not edited and
+not removed.
+
+Now: this gate holds neither Self Destruct nor the expiry close. Self Destruct
+sells the asset's whole venue balance less the units in the open sales this bot
+sent, and those open sales stay at the venue
+(`src/trading/scrumming_bot.py, in ScrummingBot.self_destruct`).
+
+Now: the expiry close sells the position less the units in the open sales this
+bot sent, and those open sales stay at the venue
+(`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`).
+
 Now: a held trade writes one bot log line that names New Trading Rule 1 and no
 other hold, and the line reads no Fold Tranche's dollars. The History tab's Gates
 cell shows the same words, and the TA-IVP's Timing row names the hold Rule 1
