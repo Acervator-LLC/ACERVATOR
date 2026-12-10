@@ -101,6 +101,18 @@ CLASS_FOREX = "forex"
 CLASS_INDICES = "indices"
 CLASS_FUTURES_PERPS = "futures_perps"
 
+#: The book spread an order of each asset class tolerates, a fraction of the mid price.
+SPREAD_TOLERANCE_BY_CLASS: dict[str, float] = {CLASS_CRYPTO: 0.04, CLASS_STOCKS: 0.02}
+
+#: The book spread a class ``SPREAD_TOLERANCE_BY_CLASS`` holds no figure for tolerates.
+SPREAD_TOLERANCE_DEFAULT: float = 0.02
+
+
+def class_tolerance(asset_class: str) -> float:
+    """The ``SPREAD_TOLERANCE_BY_CLASS`` figure of ``asset_class``, else ``SPREAD_TOLERANCE_DEFAULT``."""
+    return SPREAD_TOLERANCE_BY_CLASS.get(asset_class, SPREAD_TOLERANCE_DEFAULT)
+
+
 #: The unit rule each ``(asset class, venue)`` trades under, one row per rule
 #: the manual's determination table cites from the venue's published page. A
 #: pair absent here has no cited rule and is not simulated.
