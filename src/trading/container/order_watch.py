@@ -54,8 +54,9 @@ class OrderWatch:
     ``trips`` as it began, ``reads`` the prices it stands on, empty where no price
     decides it, ``press`` true for an operator's press, ``refusal`` why
     ``guarded_place_order`` stopped its newest send, ``aged`` that text where the
-    age of a price stopped it, ``cash`` that text where the venue's free cash did, and
-    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue.
+    age of a price stopped it, ``cash`` that text where the venue's free cash did,
+    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue, and
+    ``open_order_hold`` the ``open_order_hold`` words of an open order that stopped it.
     """
 
     trips: int
@@ -65,6 +66,7 @@ class OrderWatch:
     aged: str = ""
     cash: str = ""
     sent: str = ""
+    open_order_hold: str = ""
 
     def price_wait(self) -> str:
         """Why no order starts on ``reads`` now, empty while one may."""

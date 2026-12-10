@@ -125,6 +125,16 @@ Now: a scrum that the gate chain arms and that sends no order writes one entry i
 self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
 ```
 
+**The words "scrum-sales-resting" and "scrum-cancel-refused" in the Now line above on a scrum that sends no order are overtaken.** They are not edited and not removed.
+
+Now: an open order this bot sent holds a scrum or a fold when the units it leaves the trade are none, or fewer than the venue's minimum order. The blocker in the gate record then names that order: its id, its side, its unfilled units and its price. A scrum or a fold that an open order the bot did not send refuses names that order in the same words (`src/trading/gate_vocabulary.py, in open_order_hold`).
+
+`src/trading/gate_vocabulary.py, in OPEN_ORDER_HOLD_FORMAT`
+
+```python
+OPEN_ORDER_HOLD_FORMAT = "open order {order_id}: {side} {units} at ${price}"
+```
+
 ![The wizard's first page: Trading Mode, with Scrumming selected.](p16-i0.png)
 
 When the +New Bot button is pressed, the above window appears. Currently there are two “trading mode”
@@ -237,6 +247,29 @@ Now: a Stack Tranche keeps no open order of its own in either visibility. Before
         elif units > 0.0:
             grown["size"] = (as_finite_float(grown.get("size")) or 0.0) + units
 ```
+
+**The Now line above on open Stack Tranche orders and the code block under it are overtaken, and so are these words in the Now lines above: "Self Destruct and a dated contract's expiry close sell as they did before" on a Detonation, "because each exit sells everything" on New Trading Rule 1, "It first cancels each open Stack Tranche order whose fill after the sale would take the held units below the Target." on a Manual Fire sale, and "Before a scrum's sale goes out, each Stack Tranche whose fill after the sale would take the held units below the Target is cancelled with no venue call, and" on a Stack Tranche that keeps no open order.** They are not edited and not removed.
+
+Now: a scrum, a distribution sale and a Manual Fire sale each count every open sale this bot sent, at any price, its Stack Tranche orders among them. Each takes the units above the Target less the units in those open sales. A Stack Tranche that holds no venue order counts in no sale. No sale cancels an open order or a Stack Tranche before it goes out, except the one order a Yes to a Manual Fire press's question names. Where those open sales leave a scrum or a distribution sale no units, or fewer than the venue's minimum order, nothing is sent, and its SCRUM HELD or DIST HELD line names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`
+
+```python
+        return units_above_target(
+            self._current_holdings - self._open_order_units("sell"),
+            self._target_balance,
+            price,
+            float(self._quote_to_usd or 1.0),
+        )
+```
+
+Now: each read cancels a Stack Tranche that holds a venue order and a Stack Tranche a sale opened. It also cancels each other Stack Tranche, and each open scrum, distribution or Manual Fire sale this bot sent, whose fill would take the held units below the Target. It cancels them lowest price first, and no read cancels any other open sale this bot sent (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`).
+
+Now: a Detonation sells the units above the anchor Target less the units in the open sales this bot sent. Where those open sales leave it no units, or fewer than the venue's minimum order, nothing is sold, and the DETONATION HELD line names the open sale with the highest price (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_detonation`).
+
+Now: Self Destruct sells the asset's whole venue balance less the units in the open sales this bot sent, and those open sales stay at the venue. Where they hold every unit, nothing is sold, and the SELF-DESTRUCT HELD line names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot.self_destruct`).
+
+Now: a dated contract's expiry close sells the position less the units in the open sales this bot sent, and those open sales stay at the venue. Where they leave no units, or fewer than the venue's minimum order, nothing is sold, and the EXPIRY CLOSE HELD line names the open sale with the highest price (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`).
 
 Split Distance - This setting determines the spacing between tranches if Tranche Spread (not available yet) is being used.
 
@@ -850,6 +883,19 @@ if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
     return None
 if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(
     price
+):
+    return None
+```
+
+**The code block above is overtaken.** It is not edited and not removed.
+
+Now: the open-order read before a sale or a buy refuses it only while the venue lists an open order on its side that this bot did not send, or while that list cannot be read. The bot's own open orders on that side count in the trade's size instead. The P0b STACKED line names the order that refuses it, the one with the highest sale price or the lowest buy price. A Fold Tranche's Fire is refused while any open buy stands, the bot's own among them (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._open_order_refusal`).
+
+```python
+if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
+    return None
+if self.held_by_age(_watch, "BUY") or await self._open_order_refusal(
+    SIDE_BUY, price, _watch, own_orders_hold=_own_tranche
 ):
     return None
 ```
@@ -1702,6 +1748,32 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 
 Now: a press also will not act while New Trading Rule 1 holds its side: a press that sells while the forming candle is red, and a press that buys while it is green. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule holds reads REFUSED with those words (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
 
+**The second sentence of the first paragraph under The Fire button, the Now line above on a press that sells past only the sales the bot already sent, the words "That order is an earlier press's order, or, for a press that buys, the bot's own buy." in the Now line above on a press that asks first, and the code block under that line are overtaken.** They are not edited and not removed.
+
+Now: a press that buys counts every open buy this bot sent, at any price, and buys the units below the Target less those. It sends nothing while the venue lists an open buy on the market that the bot did not send, or while that list cannot be read, and the press reads REFUSED with why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+
+Now: a press that sells takes the units above the Target less every open sale this bot sent, at any price, its Stack Tranche orders among them. A part of a press the venue leaves open counts as an open sale until it fills, the venue closes it, a Yes to a later press's question cancels it, or a read cancels it because its fill would take the held units below the Target. Where open Stack Tranche orders alone leave the press no units, or fewer than the venue's minimum order, the button reads No Trade, dotted, and the mouse-over names the one with the highest price. With no open sale and no units above the Target, the mouse-over reads "no units stand above the Target past the open sales this bot sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+
+Now: the order a press asks about is an earlier press's order. Where none is open, and the open orders this bot sent on the press's side leave the press no units or fewer than the venue's minimum order, it is the one of them with the highest sale price or the lowest buy price. A press that sells and a press that buys ask the same way, and the box never names an open Stack Tranche order. Yes cancels that one order, and at the next tick the press goes out for what the other open orders leave (`src/trading/bot_container.py, in BotContainer.order_holding_press`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot.press_covering_order`
+
+```python
+side = SIDE_BUY if buys else SIDE_SELL
+at = as_finite_float(self.stats.current_price if price is None else price)
+if self._target_trade_holder(buys, at or 0.0) is None:
+    return None
+return farthest_from_market(super()._open_orders_of(side), side)
+```
+
+Now: where the open orders this bot sent leave an automatic scrum or fold no units, or fewer than the venue's minimum order, the Held by line of the Fire button's mouse-over names one of them alone: the one with the highest sale price or the lowest buy price, with its id, its side, its unfilled units and its price. The gate record and the bot log line name it in the same words, and both builds show the same words (`src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`).
+
+```python
+holds = open_order_holds(blockers)
+if holds:
+    return BLOCKERS_TIP_FORMAT.format(blockers=holds[0])
+```
+
 ### An order and the age of its price
 
 An order starts on a price at most 20 seconds old, the start figure of the Price Age Limit row. The age counts from the moment the venue answered, whichever read brought the price. The bot's own read, the shared read and a price kept after a refused read all keep that moment (`src/exchange/data_pool.py, in TickerEntry.take`). On Robinhood and on a broker it is the moment the program read the answer (`src/exchange/base.py, in Ticker`).
@@ -2352,6 +2424,10 @@ Each group shows only for a market that needs it.
 | Lead Days (0 to 36,500, 11) | Days before expiry, read in days mode only. 0 is off. Reads `expiry_lead_days`. `src/trading/container/config.py, in expiry_lead_resolved_days` |
 | Expiry Horizon (0 to 36,500 days, 365) | Treats a later contract as non-expiring. 0 turns the close off. Reads `expiry_horizon_days`. `src/trading/container/config.py, in expiry_close_decision` |
 
+**The words "sells the whole position inside the lead time" in the Expiry Close row above are overtaken.** They are not edited and not removed.
+
+Now: inside the lead time, the sale of the whole position leaves out the units in the open sales this bot sent, and those open sales stay at the venue. Where they leave no units, or fewer than the venue's minimum order, nothing is sold, and the EXPIRY CLOSE HELD line names the open sale with the highest price (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`).
+
 ### Presets
 
 A Preset is a named set of bot settings. It holds one value for every bot setting except the venue, the Base Currency, the target asset, Target Balance, Max Entry Price and Min Entry Price. It also names the market sector its bots trade in.
@@ -2415,6 +2491,10 @@ These sit on the Settings tab beside the wizard's rows.
 | Hunger (off) | Eases the vote floor after idle candles past the opposing distance. It never lets two indicators trade. Reads `hunger_enabled`. `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle` |
 | Hunger Pace (a dash means none) | Sets the idle candles to full hunger. A dash does nothing. Reads `hunger_pace_candles`. `src/trading/container/config.py, in BotConfig.hunger_gain_per_candle` |
 | Accumulation Shadow (off) | In a bearish regime, each fold's extra units go to a Shadow Tranche, held until a bullish regime. Reads `shadow_enabled`. `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._mark_shadow_rows` |
+
+**The words "it sells the asset's whole venue balance at market" in the Self-Destruct row above are overtaken.** They are not edited and not removed.
+
+Now: Self-Destruct sells at market the asset's whole venue balance less the units in the open sales this bot sent, and those open sales stay at the venue. Where they hold every unit, it sells nothing, and its refusal names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot.self_destruct`).
 
 ### The window's other tabs
 
