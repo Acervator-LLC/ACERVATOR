@@ -208,8 +208,10 @@ class TickPhaseMixin:
     _manual_fire_cancels_resting: bool
     cancel_resting_press: Callable[..., Any]
     note_press: Callable[..., None]
-    _clear_room_for_sale: Callable[..., Any]
+    _farthest_open_order: Callable[..., Any]
     _open_fold_stack: Callable[..., Any]
+    _open_order_holder: Callable[..., Any]
+    _open_order_units: Callable[..., float]
     _pending_wire_credits: float
     _phantom_gate_logged: bool
     _phantom_mgr: Any
@@ -227,11 +229,9 @@ class TickPhaseMixin:
     _refuse_unreadable_distance: Callable[..., None]
     _reset_opposing_hysteresis_after_fill: Callable[..., None]
     _resting_order_for: Callable[..., Any]
-    _resting_sales: Callable[..., list]
     _route_scrum_proceeds_via_wires: Callable[..., float]
     _scrum_target_mode: str
     _scrum_target_side: Optional[str]
-    _sent_sale_units_under: Callable[..., float]
     _settle_fold_plan: Callable[..., Any]
     _settled_fill: Callable[..., Any]
     _settled_sale_proceeds: Callable[..., float]
@@ -857,7 +857,8 @@ class TickPhaseMixin:
         """Return True when this bot's expiry close placed a sale and the tick stops.
 
         Reads ``expiry_close_decision`` against the market's recorded expiry each
-        tick and sells the held count under ``EXPIRY_CLOSE_SELL_ALL``.
+        tick and sells the held count past ``_open_order_units`` of open sales
+        under ``EXPIRY_CLOSE_SELL_ALL``.
         """
         symbol = self.config.symbol
         try:
@@ -898,14 +899,20 @@ class TickPhaseMixin:
             )
             return False
 
+        from ..gate_vocabulary import open_order_hold
+        from .sizing import SIDE_SELL
+
+        open_units = self._open_order_units(SIDE_SELL)
+        amount = held - open_units
+
         # A send whose fill the venue did not report leaves the count unchanged,
         # and selling it twice would sell units the bot no longer holds.
-        if float(getattr(self, "_expiry_close_sent_units", 0.0) or 0.0) == held:
+        if float(getattr(self, "_expiry_close_sent_units", 0.0) or 0.0) == amount:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"EXPIRY CLOSE HELD: SELL {symbol} {held:.10f} is not sent "
+                    f"EXPIRY CLOSE HELD: SELL {symbol} {amount:.10f} is not sent "
                     f"again, because the previous expiry close sent the same "
                     f"count and the venue reported no fill. "
                     f"{decision['days_left']:.2f} days to expiry. Check the "
@@ -919,31 +926,52 @@ class TickPhaseMixin:
             mark = float(price) if price is not None else 0.0
         except (TypeError, ValueError):
             mark = 0.0
-        value_usd = priced_usd(held, mark, float(self._quote_to_usd or 1.0))
+        holder = self._open_order_holder(SIDE_SELL, amount, mark)
+        if holder is not None:
+            if self._refusal_is_new("expiry_open_order", mark):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"EXPIRY CLOSE HELD: {open_order_hold(holder)} holds the "
+                        f"sale. The {open_units:.10f} units in open sales this bot "
+                        f"sent leave {amount:.10f} of the {held:.10f} held, none or "
+                        f"under the venue minimum, so nothing more is sold. "
+                        f"{decision['days_left']:.2f} days to expiry."
+                    ),
+                )
+            return False
+        value_usd = priced_usd(amount, mark, float(self._quote_to_usd or 1.0))
+        whole_text = (
+            f"the whole position past the {open_units:.10f} units in open sales "
+            f"this bot sent, which stay at the venue"
+            if open_units > 0.0
+            else "the whole position"
+        )
 
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"EXPIRY CLOSE FIRING: market-sell {held:.10f} "
+                f"EXPIRY CLOSE FIRING: market-sell {amount:.10f} "
                 f"{self.config.target_asset} (~${value_usd:.2f}) on {symbol}, "
                 f"{decision['days_left']:.2f} days before the venue expires "
                 f"this contract and inside this bot's lead time of "
                 f"{decision['lead_days']:.2f} days ({decision['mode']} mode, "
                 f"horizon {decision['horizon_days']:.2f} days). One order for "
-                f"the whole position, not a ladder rung. Nothing rebuys it."
+                f"{whole_text}, not a ladder rung. Nothing rebuys it."
             ),
         )
         await self._exit_spread_note(mark, "EXPIRY CLOSE")
 
-        self._expiry_close_sent_units = held
+        self._expiry_close_sent_units = amount
         _watch = self.exit_watch()
         try:
             order = await self.guarded_place_order(
                 symbol=symbol,
                 side=OrderSide.SELL,
                 order_type=OrderType.MARKET,
-                amount=held,
+                amount=amount,
                 price=None,
                 watch=_watch,
                 below_target="expiry close",
@@ -954,7 +982,7 @@ class TickPhaseMixin:
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"EXPIRY CLOSE REFUSED: SELL {symbol} {held:.10f} raised "
+                    f"EXPIRY CLOSE REFUSED: SELL {symbol} {amount:.10f} raised "
                     f"{type(exc).__name__}: {exc}. The position is still held "
                     f"and the next tick tries again."
                 ),
@@ -974,7 +1002,7 @@ class TickPhaseMixin:
             return True
 
         filled, fill_price, _ = await self._settled_fill(
-            order, symbol, held, mark, label="EXPIRY CLOSE"
+            order, symbol, amount, mark, label="EXPIRY CLOSE"
         )
         _close = {"held": held, "days_left": float(decision["days_left"])}
         self._hold_resting_order(
@@ -986,14 +1014,16 @@ class TickPhaseMixin:
                 bot_id=self.bot_id,
                 message=(
                     f"EXPIRY CLOSE SENT, NO FILL REPORTED: {symbol} "
-                    f"{held:.10f} was accepted and the venue reported no "
+                    f"{amount:.10f} was accepted and the venue reported no "
                     f"filled amount. The held count is unchanged and the next "
                     f"tick sends nothing. Check the venue."
                 ),
             )
             return True
 
-        await self._book_expiry_close(filled, fill_price or mark, held, True, **_close)
+        await self._book_expiry_close(
+            filled, fill_price or mark, amount, True, **_close
+        )
         return True
 
     async def _book_expiry_close(
@@ -1583,6 +1613,32 @@ class TickPhaseMixin:
             return FIRST_BUY_OVER_ALLOCATION
 
         buy_cost = max(0.0, -target_delta_usd(current_value, self._target_balance))
+        open_units = self._open_order_units(SIDE_BUY)
+        open_text = ""
+        if open_units > 0.0:
+            denom = float(ticker.last) * float(self._quote_to_usd or 1.0)
+            buy_cost = max(0.0, buy_cost - open_units * denom)
+            open_text = f" past the {open_units:.8f} units in open buys this bot sent"
+            await self._get_market_rules(symbol)
+            buy_units = buy_cost / denom if denom > 0.0 else 0.0
+            holder = self._open_order_holder(SIDE_BUY, buy_units, float(ticker.last))
+            if holder is not None:
+                from ..gate_vocabulary import open_order_hold
+
+                hold = open_order_hold(holder)
+                if self._first_buy_line_is_new(hold, ticker.last):
+                    self._bus.emit(
+                        "bot.log",
+                        bot_id=self.bot_id,
+                        message=(
+                            f"INITIAL ENTRY HELD: {hold} holds the buy. The "
+                            f"{open_units:.8f} units in open buys this bot sent "
+                            f"leave ${buy_cost:.2f} of the Target Delta, none or "
+                            f"under the venue minimum, so no buy is added until a "
+                            f"fill, or a cancel from a Manual Fire press, moves them."
+                        ),
+                    )
+                return hold
         fee_pct = self._fee_pct_read() or 0.0
         if free_cash_spend_usd(buy_cost, _quote_free, fee_pct) < buy_cost:
             self._underfunded_log_counter = (
@@ -1634,7 +1690,7 @@ class TickPhaseMixin:
             f"BB OK, bb_pos={read.bb_pos:.2f}, "
             f"dist_down={read.dist_down:.0%}, "
             f"{self._zone_vote_text(read.timing)}. "
-            f"{terms} Acquiring the Target Delta ${buy_cost:.2f} of "
+            f"{terms} Acquiring the Target Delta ${buy_cost:.2f}{open_text} of "
             f"{self.config.target_asset} @ ${price:.8f}",
         )
         entry_fill = await self._execute_buy(
@@ -1911,26 +1967,32 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        resting = self._sent_sale_units_under(price)
+        from ..gate_vocabulary import open_order_hold
+        from .sizing import SIDE_SELL
+
+        open_units = self._open_order_units(SIDE_SELL)
         unrested = self._trade_room_units(price)
         whole = tolerance_units(delta, self._single_unit_tolerance_usd)
         if whole is not None:
-            unrested = min(unrested, max(0.0, whole - resting))
-        if resting > 0.0 and unrested <= 0.0:
-            if self._refusal_is_new("scrum_rungs_resting", ticker.last):
+            unrested = min(unrested, max(0.0, whole - open_units))
+        if open_units > 0.0:
+            await self._get_market_rules(self.config.symbol)
+        holder = self._open_order_holder(SIDE_SELL, unrested, price)
+        if holder is not None:
+            hold = open_order_hold(holder)
+            if self._refusal_is_new("scrum_open_order", ticker.last):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"SCRUM RESTING: sales this bot already sent rest at or "
-                        f"under ${price:.8f} with {resting:.8f} units against the "
-                        f"{scrum_asset:.8f} units above the Target. No sale is "
-                        f"added; a fill or a cancel moves them."
+                        f"SCRUM HELD: {hold} holds the sale. The {open_units:.8f} "
+                        f"units in open sales this bot sent leave {unrested:.8f} of "
+                        f"the {scrum_asset:.8f} units above the Target, none or "
+                        f"under the venue minimum, so no sale is added until a "
+                        f"fill, or a cancel from a Manual Fire press, moves them."
                     ),
                 )
-            from ..gate_vocabulary import SCRUM_SALES_RESTING
-
-            self._record_scrum_hold(SCRUM_SALES_RESTING)
+            self._record_scrum_hold(hold)
             return
 
         _scrum_skipped_below_min = False
@@ -1966,10 +2028,9 @@ class TickPhaseMixin:
                             f"amount {unrested:.8f} < min_amount {_min_amt_sc:.8f}"
                         )
                     _rested_note = (
-                        f" {resting:.8f} of them already rest in sales this bot "
-                        f"sent at or under this price, so {unrested:.8f} remain "
-                        f"to sell."
-                        if resting > 0.0
+                        f" {open_units:.8f} of them already sit in open sales this "
+                        f"bot sent, so {unrested:.8f} remain to sell."
+                        if open_units > 0.0
                         else ""
                     )
                     self._bus.emit(
@@ -1997,55 +2058,40 @@ class TickPhaseMixin:
             )
 
         if _scrum_skipped_below_min:
-            sell_fill = None
-        elif not await self._clear_room_for_sale(price, unrested):
-            if self._refusal_is_new("scrum_cancel_refused", ticker.last):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"SCRUM HELD (cancel refused): a resting sale whose fill "
-                        f"after this sale of {unrested:.8f} units would take the "
-                        f"held units below the Target could not be cancelled. "
-                        f"Nothing is sold until the next read books what the "
-                        f"venue reports."
-                    ),
-                )
-            from ..gate_vocabulary import SCRUM_CANCEL_REFUSED
+            from ..gate_vocabulary import SCRUM_BELOW_MINIMUM
 
-            self._record_scrum_hold(SCRUM_CANCEL_REFUSED)
-            return
-        else:
-            sell_fill = await self._execute_sell(
-                unrested,
-                ticker.last,
-                summary,
-                label="SCRUM",
-                decision=EXCESS_SALE,
-                watch=self.order_watch(ticker),
-                booker="_book_scrum_fill",
-                booking={
-                    "scrum_asset": float(unrested),
-                    "current_value": float(current_value),
-                    "delta_pct": float(delta_pct),
-                    "direction": str(eff_direction.name),
-                    "confidence": float(eff_confidence),
-                    "conf_floor": float(_eff_conf_floor),
-                    "position_boost": float(position_boost),
-                    "bb_pos": float(bb_pos),
-                    "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
-                    "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
-                },
-            )
-        if sell_fill is None or sell_fill <= 0:
-            from ..gate_vocabulary import SCRUM_BELOW_MINIMUM, SCRUM_SALE_REFUSED
-
+            farthest = self._farthest_open_order(SIDE_SELL)
             self._record_scrum_hold(
-                SCRUM_BELOW_MINIMUM if _scrum_skipped_below_min else SCRUM_SALE_REFUSED
+                SCRUM_BELOW_MINIMUM if farthest is None else open_order_hold(farthest)
             )
-            if not _scrum_skipped_below_min and self._refusal_is_new(
-                "scrum_sell_refused", ticker.last
-            ):
+            return
+        watch = self.order_watch(ticker)
+        sell_fill = await self._execute_sell(
+            unrested,
+            ticker.last,
+            summary,
+            label="SCRUM",
+            decision=EXCESS_SALE,
+            watch=watch,
+            booker="_book_scrum_fill",
+            booking={
+                "scrum_asset": float(unrested),
+                "current_value": float(current_value),
+                "delta_pct": float(delta_pct),
+                "direction": str(eff_direction.name),
+                "confidence": float(eff_confidence),
+                "conf_floor": float(_eff_conf_floor),
+                "position_boost": float(position_boost),
+                "bb_pos": float(bb_pos),
+                "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
+                "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
+            },
+        )
+        if sell_fill is None or sell_fill <= 0:
+            from ..gate_vocabulary import SCRUM_SALE_REFUSED
+
+            self._record_scrum_hold(watch.open_order_hold or SCRUM_SALE_REFUSED)
+            if self._refusal_is_new("scrum_sell_refused", ticker.last):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
@@ -2472,12 +2518,20 @@ class TickPhaseMixin:
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
     ) -> bool:
-        """Buy Target Delta ``delta`` times the Position Ceiling ``taper``, in ``tolerance_units`` on a whole-unit market; True stops the tick."""
-        from ..gate_vocabulary import FOLD_BUY_REFUSED
+        """Buy Target Delta ``delta`` past ``_open_order_units`` of open buys, times Position Ceiling ``taper``, whole units by ``tolerance_units``; True stops the tick."""
+        from ..gate_vocabulary import FOLD_BUY_REFUSED, open_order_hold
         from ..vote_boost import FOLD_SIDE
         from .sizing import CALIBRATING_BUY, tolerance_units
 
-        buy_cost = abs(float(delta)) * float(taper)
+        price = float(ticker.last)
+        denom = price * float(self._quote_to_usd or 1.0)
+        open_units = self._open_order_units(SIDE_BUY)
+        buy_cost = abs(float(delta))
+        open_text = ""
+        if open_units > 0.0:
+            buy_cost = max(0.0, buy_cost - open_units * denom)
+            open_text = f" past the {open_units:.8f} units in open buys this bot sent"
+        buy_cost *= float(taper)
         whole = tolerance_units(buy_cost, self._single_unit_tolerance_usd)
         whole_text = ""
         if whole is not None:
@@ -2486,6 +2540,26 @@ class TickPhaseMixin:
                 f", {whole:g} whole units at the "
                 f"${self._single_unit_tolerance_usd:,.2f} Single Unit Tolerance"
             )
+        if open_units > 0.0:
+            await self._get_market_rules(self.config.symbol)
+        buy_units = buy_cost / denom if denom > 0.0 else 0.0
+        holder = self._open_order_holder(SIDE_BUY, buy_units, price)
+        if holder is not None:
+            hold = open_order_hold(holder)
+            if self._refusal_is_new("fold_open_order", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"FOLD HELD: {hold} holds the buy. The {open_units:.8f} "
+                        f"units in open buys this bot sent leave ${buy_cost:.2f} "
+                        f"of the Target Delta ${delta:+.2f}, none or under the "
+                        f"venue minimum, so no buy is added until a fill, or a "
+                        f"cancel from a Manual Fire press, moves them."
+                    ),
+                )
+            self._record_fold_hold(hold)
+            return True
         if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
             where = "price sits at or past the lower band, whatever the vote reads"
         else:
@@ -2506,11 +2580,13 @@ class TickPhaseMixin:
             message=(
                 f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, {where}. "
                 f"Buying ${buy_cost:.2f}, the "
-                f"Target Delta at a Position Ceiling taper of {float(taper):.0%}"
-                f"{whole_text}, under every gate the fold chain keeps. It pays the {len(plan)} "
+                f"Target Delta{open_text} at a Position Ceiling taper of "
+                f"{float(taper):.0%}{whole_text}, under every gate the fold chain "
+                f"keeps. It pays the {len(plan)} "
                 f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
         )
+        watch = self.order_watch(ticker)
         buy_fill = await self._execute_buy(
             buy_cost,
             ticker.last,
@@ -2519,7 +2595,7 @@ class TickPhaseMixin:
             booker="_book_calibrating_fill",
             booking=booking,
             decision=CALIBRATING_BUY,
-            watch=self.order_watch(ticker),
+            watch=watch,
         )
         if buy_fill is not None and buy_fill > 0:
             return False
@@ -2533,7 +2609,7 @@ class TickPhaseMixin:
                     f"again while the gates still pass."
                 ),
             )
-        self._record_fold_hold(FOLD_BUY_REFUSED)
+        self._record_fold_hold(watch.open_order_hold or FOLD_BUY_REFUSED)
         return True
 
     async def _book_calibrating_fill(
@@ -2924,10 +3000,32 @@ class TickPhaseMixin:
 
         if self._rule_one_holds("DIST", SCRUM_SIDE, price):
             return
+        from .sizing import SIDE_SELL
+
         dist_asset = await self._dist_balance_cap(dist_units(clearing))
-        dist_asset = min(dist_asset, self._trade_room_units(price))
-        if dist_asset > 0 and not await self._clear_room_for_sale(price, dist_asset):
-            return
+        room = self._trade_room_units(price)
+        open_units = self._open_order_units(SIDE_SELL)
+        if room < dist_asset and open_units > 0.0:
+            await self._get_market_rules(self.config.symbol)
+            holder = self._open_order_holder(SIDE_SELL, room, price)
+            if holder is not None:
+                from ..gate_vocabulary import open_order_hold
+
+                if self._refusal_is_new("dist_open_order", price):
+                    self._bus.emit(
+                        "bot.log",
+                        bot_id=self.bot_id,
+                        message=(
+                            f"DIST HELD: {open_order_hold(holder)} holds the sale. "
+                            f"The {open_units:.8f} units in open sales this bot sent "
+                            f"leave {room:.8f} of the {dist_asset:.8f} units the "
+                            f"distribution sells, none or under the venue minimum, "
+                            f"so no sale is added until a fill, or a cancel from a "
+                            f"Manual Fire press, moves them."
+                        ),
+                    )
+                return
+        dist_asset = min(dist_asset, room)
         if dist_asset > 0:
             dist_fill = await self._execute_sell(
                 dist_asset,

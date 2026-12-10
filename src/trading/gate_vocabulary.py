@@ -294,10 +294,32 @@ FOLD_AT_CEILING = "position-ceiling(fold-taper)"
 FOLD_BUY_REFUSED = "fold-buy-refused"
 
 #: The scrum blockers ``TickPhaseMixin._tick_execute_scrum`` records when the armed scrum chain sends no order.
-SCRUM_SALES_RESTING = "scrum-sales-resting"
 SCRUM_BELOW_MINIMUM = "below-minimum(scrum)"
-SCRUM_CANCEL_REFUSED = "scrum-cancel-refused"
 SCRUM_SALE_REFUSED = "scrum-sale-refused"
+
+#: The seven words a gate blocker, a bot log line and the Fire tooltip name a holding open order by.
+OPEN_ORDER_HOLD_FORMAT = "open order {order_id}: {side} {units} at ${price}"
+
+
+def open_order_hold(order: Any) -> str:
+    """``OPEN_ORDER_HOLD_FORMAT`` over an open-order record ``order``: its id, its side,
+    its ``unfilled_units`` and its limit price."""
+    from .container.press_outcome import count_text, unfilled_units
+
+    held = order if isinstance(order, dict) else {}
+    return OPEN_ORDER_HOLD_FORMAT.format(
+        order_id=held.get("order_id", "?"),
+        side=str(held.get("side") or "").upper() or "ORDER",
+        units=count_text(unfilled_units(held)),
+        price=count_text(held.get("price")),
+    )
+
+
+def open_order_holds(blockers: Any) -> list[str]:
+    """Each blocker of ``blockers`` that ``open_order_hold`` wrote, in order."""
+    opening = OPEN_ORDER_HOLD_FORMAT.split("{", 1)[0]
+    return [str(one) for one in blockers or [] if str(one).startswith(opening)]
+
 
 #: The words a bot's row and its Detail window name each first-buy hold by.
 FIRST_BUY_HOLD_WORDS: dict[str, str] = {

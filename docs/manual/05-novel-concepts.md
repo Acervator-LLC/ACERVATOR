@@ -2025,6 +2025,24 @@ Now: the first read cancels each Stack Tranche order sent before this change. Wh
         ]
 ```
 
+**The Now line above that opens "Now: no open Stack Tranche order shrinks or holds a scrum" and the code block directly above are overtaken.** They are not edited and not removed.
+
+Now: an open Stack Tranche order counts against a scrum, a distribution sale and a Manual Fire sale, at any price, as every other open sale this bot sent does. Each sale takes the units above the Target less the units in those open sales. No sale cancels a Stack Tranche or its order before it goes out, and a Stack Tranche that holds no venue order counts in no sale (`src/trading/scrumming_bot.py, in ScrummingBot._open_orders_of`).
+
+Now: each read, the first after a restart included, cancels a Stack Tranche that holds a venue order and a Stack Tranche a sale opened. It also cancels each other Stack Tranche, and each open scrum, distribution or Manual Fire sale this bot sent, whose fill would take the held units below the Target. It cancels them lowest price first, and no read cancels any other open sale this bot sent (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`).
+
+`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`
+
+```python
+        skipped = {id(sale) for sale in [*ordered, *unanswered]}
+        past = sales_past_target(
+            [sale for sale in tranches if id(sale) not in skipped] + self._held_sales(),
+            self._current_holdings,
+            self._target_balance,
+            float(self._quote_to_usd or 1.0),
+        )
+```
+
 **Functional.** All four tranche kinds run. Fold Tranches spawn on a
 scrum and hold the price of the sale that made them. Stack Tranches spawn on a
 fold and are priced as a ladder above the buy. A three-unit scrum at 100 with a

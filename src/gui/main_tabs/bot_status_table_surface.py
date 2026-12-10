@@ -1019,10 +1019,18 @@ def blockers_text(blockers: list) -> str:
 
     ``gate_for_blocker`` names each refusal phrase, and ``bare_gate_name`` one no gate
     names, such as ``PRICE_BLOCKER``; the first ``BLOCKERS_SHOWN`` labels print and
-    ``BLOCKERS_MORE_FORMAT`` counts the rest.
+    ``BLOCKERS_MORE_FORMAT`` counts the rest. The first ``open_order_holds`` hold
+    prints alone, so ``fitted`` keeps it within ``DESCRIPTION_WORD_LIMIT``.
     """
-    from ...trading.gate_vocabulary import bare_gate_name, gate_for_blocker
+    from ...trading.gate_vocabulary import (
+        bare_gate_name,
+        gate_for_blocker,
+        open_order_holds,
+    )
 
+    holds = open_order_holds(blockers)
+    if holds:
+        return BLOCKERS_TIP_FORMAT.format(blockers=holds[0])
     labels: list = []
     for one in blockers or []:
         named = gate_for_blocker(one) or bare_gate_name(one) or OTHER_BLOCKER_LABEL
