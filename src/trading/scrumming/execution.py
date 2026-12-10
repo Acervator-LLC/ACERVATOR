@@ -200,6 +200,30 @@ class SaleCheck:
     refusal: str
 
 
+@dataclass(frozen=True)
+class FillBooker:
+    """The words a fill line names its booker in: ``head`` opens it, ``booker`` follows its price, ``mark`` its queue and ``override`` its unfloored payment."""
+
+    head: str
+    booker: str
+    mark: str
+    override: str
+
+
+PRESS_BOOKER = FillBooker(
+    "MANUAL FIRE", "", " (operator_initiated)", " (operator override)"
+)
+"""The ``FillBooker`` of a fill a Manual Fire press books."""
+
+AUDIT_BOOKER = FillBooker("LOST ORDER", ", booked by the holdings audit", "", "")
+"""The ``FillBooker`` of a lost order ``_settle_lost_order`` books."""
+
+
+def fill_booker(operator_initiated: bool) -> FillBooker:
+    """``PRESS_BOOKER`` for a fill whose tranches are ``operator_initiated``, else ``AUDIT_BOOKER``."""
+    return PRESS_BOOKER if operator_initiated else AUDIT_BOOKER
+
+
 def venue_fee_record(order: Any, units: Any, price: Any) -> Optional[SettledFillFee]:
     """Build a ``SettledFillFee`` from ``order.fee`` and ``order.fee_currency``.
 
@@ -2032,8 +2056,9 @@ class ExecutionEngineMixin:
         price: float,
         venue_units: Optional[float] = None,
     ) -> None:
-        """Book one settled piece of a Manual Fire or cartridge sale as fold
-        tranches, and announce it.
+        """Book one settled piece of a Manual Fire sale, or of a lost order
+        ``_settle_lost_order`` books, as fold tranches, and announce it in the words
+        ``fill_booker`` gives ``operator_initiated``.
 
         ``venue_units`` is the venue reading taken before the order, None for a later
         piece, which moves ``_audited_venue_units`` by ``units``.
@@ -2115,14 +2140,14 @@ class ExecutionEngineMixin:
         self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._count_trade_volume(fill_amount, fill_price)
 
+        _book = fill_booker(operator_initiated)
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"MANUAL FIRE SCRUM FILLED: {fill_amount:.6f} "
-                f"@ ${fill_price:.8f} = ${fill_usd:.4f}. "
-                f"{new_tranches_count} tranche(s) queued "
-                f"(operator_initiated). Holdings now "
+                f"{_book.head} SCRUM FILLED: {fill_amount:.6f} "
+                f"@ ${fill_price:.8f} = ${fill_usd:.4f}{_book.booker}. "
+                f"{new_tranches_count} tranche(s) queued{_book.mark}. Holdings now "
                 f"{self._current_holdings:.6f} "
                 f"(~${priced_usd(self._current_holdings, price, float(self._quote_to_usd or 1.0)):.2f})."
             ),
@@ -2194,10 +2219,11 @@ class ExecutionEngineMixin:
         plan: Optional[list] = None,
         rezero_share: float = 1.0,
     ) -> None:
-        """Book one settled piece of a Manual Fire or cartridge buy against the
-        queued tranches and grow by ``tranche_surplus_usd``, then announce it and offer
-        its ``units`` to ``_spawn_stack_from_fold`` under ``label`` through
-        ``_book_then_ladder``.
+        """Book one settled piece of a Manual Fire buy, or of a lost order
+        ``_settle_lost_order`` books, against the queued tranches and grow by
+        ``tranche_surplus_usd``, then announce it in the words ``fill_booker`` gives
+        ``operator_initiated`` and offer its ``units`` to ``_spawn_stack_from_fold``
+        under ``label`` through ``_book_then_ladder``.
 
         ``venue_units`` is the venue reading taken before the order, None for a later
         piece, which moves ``_audited_venue_units`` by ``units``.
@@ -2249,25 +2275,23 @@ class ExecutionEngineMixin:
         )
         for _lot in self._main_lots[_lots_before:]:
             _lot["read_price"] = price
+        _book = fill_booker(operator_initiated)
+        _head = (
+            f"{_book.head} FOLD FILLED: {fill_amount:.6f} @ "
+            f"${fill_price:.8f}{_book.booker}."
+        )
         if not _had_queue:
-            msg = (
-                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
-                f"${fill_price:.8f}. No tranches queued; "
-                f"opened new lot (operator_initiated)."
-            )
+            msg = f"{_head} No tranches queued; opened new lot{_book.mark}."
         elif plan is not None:
             msg = (
-                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
-                f"${fill_price:.8f}. Paid ${_paid_usd:.4f} of {_discharged} queued "
+                f"{_head} Paid ${_paid_usd:.4f} of {_discharged} queued "
                 f"Fold Tranche(s) its price reaches; their dollars past re-zeroing "
                 f"the Target Delta are Surplus ${_gain_usd:.4f}."
             )
         elif _floor is None:
             msg = (
-                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
-                f"${fill_price:.8f}. Discharged "
-                f"{_discharged} tranche(s) bypassing price-floor "
-                f"gates (operator override)."
+                f"{_head} Discharged {_discharged} tranche(s) bypassing price-floor "
+                f"gates{_book.override}."
             )
         else:
             _held_above = sum(
@@ -2276,8 +2300,7 @@ class ExecutionEngineMixin:
                 if fill_price > tranche_rebuy_price(t, _floor)
             )
             msg = (
-                f"MANUAL FIRE FOLD FILLED: {fill_amount:.6f} @ "
-                f"${fill_price:.8f}. Discharged {_discharged} tranche(s), "
+                f"{_head} Discharged {_discharged} tranche(s), "
                 f"each at or under its own sale price less the distance; "
                 f"{_held_above} above that stay queued unpaid."
             )
