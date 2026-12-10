@@ -11,7 +11,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_BUY, FILL_SELL
 from ...exchange.base import OrderSide, OrderType, order_turn
@@ -75,9 +75,6 @@ from .sizing import (
     units_at_scrum,
 )
 
-if TYPE_CHECKING:
-    from ...core.execution_discipline import SpreadVerdict
-
 logger = logging.getLogger("acervator.scrumming")
 
 # A fraction of the price a refusal was taken at, not a percent.
@@ -129,6 +126,17 @@ EXIT_SPREAD_READ_FORMAT = (
     "venue book spread {spread_pct:.4f}% against the {asset_class} class "
     "tolerance of {tolerance_pct:.2f}%"
 )
+
+
+@dataclass(frozen=True)
+class SpreadVerdict:
+    """``_judged_book_spread``'s kept ``price``, ``status`` and ``spread_pct``, with the ``asset_class`` and ``tolerance`` judging it."""
+
+    price: Optional[float]
+    status: str
+    spread_pct: Optional[float]
+    asset_class: str
+    tolerance: float
 
 
 def spread_refusal(judged: SpreadVerdict) -> str:
@@ -761,16 +769,19 @@ class ExecutionEngineMixin:
             return None
 
     async def _judged_book_spread(self, price: float) -> SpreadVerdict:
-        """``verify_book_spread`` of ``_book_spread_pct`` at ``price`` for ``_asset_class``, kept on ``_last_book_spread_pct`` and ``_last_slippage_status``."""
+        """``verify_book_spread`` of ``_book_spread_pct`` at ``price`` against ``class_tolerance`` of ``_asset_class``, kept on ``_last_book_spread_pct`` and ``_last_slippage_status``."""
         from ...core.execution_discipline import verify_book_spread
+        from .sizing import class_tolerance
 
         symbol = self.config.symbol
-        judged = verify_book_spread(
-            price, await self._book_spread_pct(symbol), self._asset_class(symbol)
+        asset_class = self._asset_class(symbol)
+        tolerance = class_tolerance(asset_class)
+        kept, status, spread = verify_book_spread(
+            price, await self._book_spread_pct(symbol), tolerance
         )
-        self._last_book_spread_pct = judged.spread_pct
-        self._last_slippage_status = judged.status
-        return judged
+        self._last_book_spread_pct = spread
+        self._last_slippage_status = status
+        return SpreadVerdict(kept, status, spread, asset_class, tolerance)
 
     async def _checked_sale(self, price: float) -> SaleCheck:
         """A sale's slippage check at ``price``, counted on ``stats``, refusing a spread past tolerance or none read."""
