@@ -960,7 +960,8 @@ if _HAS_QT:
             self._repaint()
 
         def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
-            """Take the candles `admit_candles` keeps, and write ``DRAWN_PIN``.
+            """Take the candles `admit_candles` keeps; when any is kept, recompute
+            the series and write ``DRAWN_PIN``.
 
             ``refused`` is what a caller already dropped before calling, which
             `candle_count_text` adds to the candles `admit_candles` refuses here.
@@ -973,10 +974,6 @@ if _HAS_QT:
                     len(self._candles), self._refused_candles
                 )
                 self._compute_indicators()
-            elif self._refused_candles:
-                self._status_text = ALL_CANDLES_REFUSED_TEXT
-            else:
-                self._status_text = DEFAULT_STATUS_TEXT
                 shown = [one for one in self.legend_entries() if one["on"]]
                 _pin_emit(
                     DRAWN_PIN,
@@ -990,6 +987,10 @@ if _HAS_QT:
                         "values": {one["key"]: one["text"] for one in shown},
                     },
                 )
+            elif self._refused_candles:
+                self._status_text = ALL_CANDLES_REFUSED_TEXT
+            else:
+                self._status_text = DEFAULT_STATUS_TEXT
             self._repaint()
 
         def set_source_label(self, source: str) -> None:

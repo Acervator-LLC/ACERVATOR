@@ -18,9 +18,10 @@ from src.core.log_paths import (
     GATE_ARCHIVE_DIR_NAME,
     gate_log_buckets,
     gate_log_files,
+    resolve_log_root,
 )
 
-LIVE_LOG_ROOT: Path = Path.home() / ".acervator_logs"
+LIVE_LOG_ROOT: Path = resolve_log_root()
 LIVE_TRADE_DIR: Path = LIVE_LOG_ROOT / "trade"
 # The pre-split path. Readers reach every gate log through live_gate_log_files.
 LIVE_GATE_LOG: Path = LIVE_TRADE_DIR / "gate.log"
