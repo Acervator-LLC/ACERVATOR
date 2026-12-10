@@ -3,9 +3,11 @@
 Reference. What reads the venue's own trade record, and how far the tests
 around the exchange integration reach, measured rather than asserted.
 
-[Part 9](../manual/10-live-trade-history.md) holds the fill record itself: its row counts,
-its fills per asset, the VWAP charts, the trade grading and the gate logs. This
-part covers the readers of that record and the exchange code beneath them.
+[Part 9](../manual/10-live-trade-history.md) holds the evidence the build draws
+from the fill record: a chart for each base, its pairs and its market cycles.
+[The History tab page](../manual/08-tabs/history.md) holds the trade grading and
+the gate logs. This part covers the readers of that record and the exchange code
+beneath them.
 
 The record is the operator's own venue export, and this repository holds no copy
 of it. The tree tracks no spreadsheet file at all, and of every path any commit

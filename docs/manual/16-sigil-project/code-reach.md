@@ -12,9 +12,8 @@ discipline, Python, under one characteristic: maintainability.
 
 Its scope is the one vulture rule the house holds, dead-code, the rule id every
 vulture item carries. The Python discipline houses it under maintainability, on
-CWE-561, so the card can run 1 rule and leaves none off.
-[The tool scope](../16-sigil-project.md#the-tool-scope) states how a rule is
-held.
+CWE-561, so [the tool scope](../16-sigil-project.md#the-tool-scope) holds it on
+the card. The card can run 1 rule, and its left setting is empty.
 
 `dev_harness/sigils/code_reach.py, in VULTURE`:
 
@@ -26,14 +25,15 @@ VULTURE = hold("vulture", house_rules("vulture"), DISCIPLINES, CHARACTERISTICS)
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module, and this sigil
-adds no condition to tier 2. Tier 3 runs vulture over every Python file that git lists in the
-target tree, tracked or untracked and not ignored, from its root, and keeps only the items in the input file. A name
-that another file of the tree uses is therefore not called unused. For a
-function or class, only the items inside its lines count. A folder that git
-ignores, such as `node_modules`, stays out of the run unless the input file
-sits in it. Outside git, vulture reads every Python file under the root.
+CODE.REACH@1 adds no condition to the tiers 1 and 2 that
+[the coding input](../16-sigil-project.md#the-coding-input) states.
+
+Tier 3 runs vulture over every Python file that git lists in the target tree,
+tracked or untracked and not ignored, from its root, and keeps only the items in
+the input file. A name that another file of the tree uses is therefore not
+called unused. A folder that git ignores, such as `node_modules`, stays out of
+the run unless the input file sits in it. Outside git, vulture reads every
+Python file under the root.
 
 When git does not list the input file, because git ignores the file or its
 folder, vulture also reads that file and every Python file in its folder. The
@@ -59,7 +59,7 @@ replaces. CODE.REACH then takes that file out of the
 list that vulture reads. The list is the list above, less that one file.
 Outside git, the list is every Python file under the root, less that file. A
 name that only the old content of the file uses therefore reads as unused in
-the copy.
+the copy. Without the option, vulture reads the list above.
 
 `dev_harness/sigils/code_reach.py, in _scavenge_paths`:
 
@@ -81,9 +81,6 @@ def _scavenge_paths(root: Path, file: Path, replaced: str | None) -> list[str]:
         ]
     return [name for name in files if root / name != gone]
 ```
-
-The write hook runs no sigil, so it gives the option to none. A run by hand
-names no replaced file, so it reads the list above.
 
 The option takes a path in the form of an input line: relative to the root, in
 forward slashes, and with no symbol. Any other form stops the command before it
@@ -134,12 +131,9 @@ SETTINGS: dict[str, str] = {
 
 ## The selection
 
-For each input, CODE.REACH@1 runs its one rule only when the run rule selects it
-for the input's facts. Vulture reads the whole tree from its root, so the rule
-fits a file or a function. It fits every source file of `src/`, so each input
-there selects it and the count stays at 1.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
+[The selection](rule-partition.md#the-selection-each-sigil-runs) keeps the one
+rule for each input of `src/`, so the count stays at 1. When the selection keeps
+no rule, vulture does not run.
 
 `dev_harness/sigils/code_reach.py, in findings`:
 
@@ -150,57 +144,35 @@ states the run rule and the proof.
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| REACHED | PASS | PASS |
-| UNREACHED | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-REACHED means vulture reports no item in the file. UNREACHED carries, for each
-item, its kind, its name, vulture's confidence and the line. UNREACHED reads
-HOLD only when the file sits in application source and an item reaches the
-confidence floor on the card, 100. Any other item reads FIX.
+REACHED means vulture reports no item in the file, and it reads PASS. UNREACHED
+carries, for each item, its kind, its name, vulture's confidence and the line.
+UNREACHED reads HOLD only when the file sits in application source and an item
+reaches the confidence floor on the card, 100. Any other item reads FIX.
 
 The follow-on rule for FIX is quarantine first: the unreached code moves aside
 in one commit and is never deleted.
+[Outputs and flags](../16-sigil-project.md#outputs-and-flags) gives what follows
+each flag.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_reach/`. The sample tree holds the dead-code
-example from vulture's own README.
+CODE.REACH@1 runs as the module `dev_harness.sigils.code_reach`, in the forms
+that [the command](../16-sigil-project.md#the-command) lists, and in one more
+form that names a replaced file:
 
 ```
-python -m dev_harness.sigils.code_reach <file>
-python -m dev_harness.sigils.code_reach --root <folder> <file>
 python -m dev_harness.sigils.code_reach --root <folder> --replaces <path> <file>
-python -m dev_harness.sigils.code_reach --gate <file>
-python -m dev_harness.sigils.code_reach --card
 ```
+
+Its test pair and sample tree sit in `harness_fixtures/sigil_code_reach/`. The
+sample tree holds the dead-code example from vulture's own README.
 
 ## Tools and rules
 
-The card names one tool and the one rule it can run, and every item that tool
-reports in the input file is an output. One row, from the card's settings and
-tier 3. The command prints the version it ran.
-
-When vulture is missing or its installed version is not 2.16,
-`dev_harness/sigils/core.py, in version_fault` refuses the input at tier 3
-before vulture runs.
+The card names one tool and the one rule it can run, in one row from the card's
+settings and tier 3. [Tool versions](../16-sigil-project.md#tool-versions)
+states the refusal of vulture at a version other than 2.16.
 
 | Tool | Version on the card | How the card runs it | Floor that holds a merge |
 | ---- | ------------------- | -------------------- | ------------------------ |
 | vulture | 2.16 | `Vulture().scavenge()` over the files git lists, with the input file and the Python files in its folder when git does not list it, then `get_unused_code()`, as vulture's README shows it, from the root of the target tree | confidence 100 |
-
-With the option `--replaces`, vulture reads the same files less the one that
-the option names.
-
-## Rules
-
-| Rule | Tool | Housed by |
-| ---- | ---- | --------- |
-| dead-code | vulture | maintainability |
-
-## Rules left off
-
-The card leaves no scope rule off. Its left setting is empty.

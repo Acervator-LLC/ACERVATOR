@@ -7,9 +7,9 @@ the Python discipline. The Coding Archetype owns it. It is one sigil of
 
 ## Function and disciplines
 
-CODE.DEBUG.PYTHON@1 is the one debugging sigil for Python. The upgraded Coding
-Archetype runs it on each Python file that it writes. A person can also run it
-on one input line. It draws on one discipline, Python.
+CODE.DEBUG.PYTHON@1 is the one debugging sigil for Python. The separate
+archetype version runs it on each Python file that the Coding Archetype writes.
+A person can also run it on one input line. It draws on one discipline, Python.
 
 It holds no rule list of its own. Every rule that the Coding Archetype runs on
 the file is a rule that the sigil reports. The decision on its card is none,
@@ -29,9 +29,8 @@ SETTINGS: dict[str, str] = {
 
 ## What it reads
 
-One input line names a Python file, or one def or class in that file. Tiers 1
-and 2 come from the Coding Archetype's input module. This sigil adds no
-condition to tier 2.
+CODE.DEBUG.PYTHON@1 adds no condition to the tiers 1 and 2 that
+[the coding input](../16-sigil-project.md#the-coding-input) states.
 
 Tier 3 runs the Coding Archetype's own command on the file, as one subprocess.
 The command runs from the root of the repository that holds the sigil. Tier 3
@@ -40,9 +39,6 @@ then reads the JSON report that the archetype prints.
 ```
 python -m dev_harness.harness.coding_archetype <file>
 ```
-
-For a def or class, only the findings inside its lines count. Its lines start at
-its first decorator and end at its last line.
 
 The run stops with no verdict when the report is not a complete run. The
 command then prints the reason and exits 1. The reasons are these:
@@ -101,8 +97,7 @@ Every finding has the same ten fields, in this order.
 
 The tool and the rule find the binding. A rule that the Python discipline's
 rules.json houses binds to python. A rule that unplaced.json lists binds to
-unplaced. A rule in neither file binds to unhoused. The row also counts the
-unhoused findings.
+unplaced. A rule in neither file binds to unhoused.
 
 `dev_harness/sigils/code_debug_python.py, in bind`:
 
@@ -120,33 +115,22 @@ unhoused findings.
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| SOUND | PASS | PASS |
-| UNSOUND | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-SOUND means that no finding inside the input's lines is high or critical.
-UNSOUND means that one or more is. The two severities come from the harness, in
+SOUND means that no finding inside the input's lines is high or critical, and
+it reads PASS. UNSOUND means that one or more is. UNSOUND reads HOLD when the
+file the input line names sits in application source, and FIX anywhere else.
+The two severities come from the harness, in
 `dev_harness/harness/report.py, in BLOCKING_SEVERITIES`. For a whole file,
-SOUND is the same verdict as passed=True from the archetype. A tier 1 or tier 2
-refusal reads REJECTED, and its reason names the tier.
+SOUND is the same verdict as passed=True from the archetype.
+[Outputs and flags](../16-sigil-project.md#outputs-and-flags) gives what follows
+each flag.
 
 ## The command
 
-The input file holds one input per line. Its test pair sits in
-`harness_fixtures/sigil_code_debug_python/`. Each line there names a file of the
-Coding Archetype's own test pair.
-
-```
-python -m dev_harness.sigils.code_debug_python <file>
-python -m dev_harness.sigils.code_debug_python --root <folder> <file>
-python -m dev_harness.sigils.code_debug_python --gate <file>
-python -m dev_harness.sigils.code_debug_python --card
-```
-
-The command prints one row for each input. The row of a tier 3 verdict also
-holds the findings and the count of unhoused findings.
+CODE.DEBUG.PYTHON@1 runs as the module `dev_harness.sigils.code_debug_python`,
+in the forms that [the command](../16-sigil-project.md#the-command) lists. Its
+test pair sits in `harness_fixtures/sigil_code_debug_python/`. Each line there
+names a file of the Coding Archetype's own test pair. The row of a tier 3
+verdict also holds the findings and the count of unhoused findings.
 
 | Test vector | Inputs | Verdicts |
 | ----------- | ------ | -------- |

@@ -10,12 +10,9 @@ CODE.FLOW@1 reads each if, try, with, return, raise, assert, pass and del
 statement for a control path that fails, hides an error, opens a hole, wastes
 work, or reads harder than Python's own form. It draws on the Python discipline,
 under five characteristics: conventions, maintainability, performance efficiency,
-reliability and security.
-
-The card holds no rule list of its own. It takes each ruff rule that the
-construct scope places on the flow construct and that the Python discipline
-houses under one of its characteristics. [The construct scope](../16-sigil-project.md#the-construct-scope)
-states how a rule is placed.
+reliability and security. Its rules are the ruff rules that
+[the construct scope](../16-sigil-project.md#the-construct-scope) places on the
+flow construct, of those the discipline houses under these characteristics.
 
 `dev_harness/sigils/code_flow.py, in TAKEN`:
 
@@ -33,108 +30,54 @@ TAKEN = take("flow", DISCIPLINES, CHARACTERISTICS)
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module. Tier 3 runs ruff
-with the selected rules of the 33 the card can run. Three of them are preview rules, so ruff runs
-with preview rules on. The file goes to ruff on standard input, from the folder
-of the file. For a function or class, only the findings inside its lines count.
+CODE.FLOW@1's tier 2 accepts an input only when Python's ast module finds a flow
+statement in the input's lines: an if, try, try star, with, async with, return,
+raise, assert, pass or del statement.
+[The coding input](../16-sigil-project.md#the-coding-input) states the rest of
+tiers 1 and 2.
 
-For each rule that fires, ruff's own rule page gives the rule's name, its fix
-class, and its published faulty and corrected forms. The card records ruff
-0.16.0, and the command prints the ruff version it ran.
-
-When ruff is missing or its installed version is not 0.16.0,
-`dev_harness/sigils/core.py, in version_fault` refuses the input at tier 3
-before ruff runs.
-
-`dev_harness/sigils/code_flow.py, in _ruff_findings`:
+`dev_harness/sigils/code_flow.py, in FLOW_NODES`:
 
 ```python
-def _ruff_findings(
-    source: bytes, folder: Path, rules: tuple[str, ...]
-) -> list[tuple[str, int]]:
-    """Return each code and line of `rules` for `source` on stdin, run from `folder`; none when `rules` is empty."""
-    if not rules:
-        return []
-    rows = check(source, folder, rules, preview=bool(PREVIEW))
-    return [(row.code, row.line) for row in rows]
+FLOW_NODES = (
+    ast.If,
+    ast.Try,
+    ast.TryStar,
+    ast.With,
+    ast.AsyncWith,
+    ast.Return,
+    ast.Raise,
+    ast.Assert,
+    ast.Pass,
+    ast.Delete,
+)
 ```
 
-Tier 2 accepts an input only when Python's ast module finds a flow statement in
-the input's lines: an if, try, try star, with, async with, return, raise,
-assert, pass or del statement. An input that holds none is refused at tier 2.
-
-`dev_harness/sigils/code_flow.py, in _content_fault`:
-
-```python
-def _content_fault(text: str, root: Path) -> str | None:
-    """Return the tier 2 fault of `text`: `locate`'s, else `NO_FLOW`."""
-    located = locate(text, root)
-    if isinstance(located, str):
-        return located
-    _, source, (first, last) = located
-    has_flow = any(
-        isinstance(node, FLOW_NODES) and first <= node.lineno <= last
-        for node in ast.walk(ast.parse(source))
-    )
-    return None if has_flow else NO_FLOW
-```
-
-## The selection
-
-For each input, CODE.FLOW@1 runs only those of its 33 rules that the run rule
-selects for the input's facts. A rule whose subject the input lacks does not
-run, and an input that selects no rule runs no ruff.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
-
-`dev_harness/sigils/code_flow.py, in _functions_verdict`:
-
-```python
-    version, found = findings(text, root, selection(text, root, CAN_RUN))
-```
-
-`dev_harness/sigils/code_flow.py, in findings`, the rules ruff gets:
-
-```python
-    rules = tuple(code for code in RULES if f"{TOOL} {code}" in to_run)
-```
+Tier 3 runs ruff on the 33 rules the card can run, of those that
+[the selection](rule-partition.md#the-selection-each-sigil-runs) keeps for the
+input. Three of the 33 are preview rules, so CODE.FLOW@1 runs ruff with preview
+rules on.
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| CLEAN | PASS | PASS |
-| FINDINGS | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-CLEAN means no rule on the list fires. FINDINGS carries, for each finding, the
-rule id, the rule name, the line, the fix class, and both published forms.
-FINDINGS reads HOLD only when the file sits in application source and PLE0101
-or PLE0704 fires. These are the pylint error rules for a value returned from
-an init method, and for a bare raise outside an except clause. Every other
-finding reads FIX, and the merge proceeds.
+On CODE.FLOW@1, PLE0101 and PLE0704 hold a merge. They are the pylint error
+rules for a value returned from an init method, and for a bare raise outside an
+except clause. [The construct scope](../16-sigil-project.md#the-construct-scope)
+gives the flag of each output.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_flow/`.
-
-```
-python -m dev_harness.sigils.code_flow <file>
-python -m dev_harness.sigils.code_flow --root <folder> <file>
-python -m dev_harness.sigils.code_flow --gate <file>
-python -m dev_harness.sigils.code_flow --card
-```
+CODE.FLOW@1 runs as the module `dev_harness.sigils.code_flow`, in the forms that
+[the command](../16-sigil-project.md#the-command) lists. Its test pair and
+sample tree sit in `harness_fixtures/sigil_code_flow/`.
 
 ## Rules
 
-Each line comes from `python -m ruff rule <code>` for ruff 0.16.0. The fix
-column is the fix class ruff states. A preview rule fires only with preview
-rules on.
+[The ruff run](../16-sigil-project.md#the-ruff-run) states where each column
+comes from. CODE.FLOW@1 can run these 33 rules:
 
 | Rule | ruff name | What it catches | Fix | Preview |
-| ---- | --------- | --------------- | --- | ------- |
+| --- | --- | --- | --- | --- |
 | B012 | jump-statement-in-finally | Checks for `break`, `continue`, and `return` statements in `finally` blocks. | none | no |
 | B029 | except-with-empty-tuple | Checks for exception handlers that catch an empty tuple. | none | no |
 | B901 | return-in-generator | Checks for `return {value}` statements in functions that also contain `yield` or `yield from` statements. | none | yes |
@@ -171,29 +114,11 @@ rules on.
 
 ## Rules left off
 
-The card does not run the rules below, though its own rule list once named
-them. Each reason comes from the construct scope and the Python discipline. The
-card's left setting names every rule on the flow construct that no discipline
-houses, with its unplaced.json text.
+[Rules left off](../16-sigil-project.md#rules-left-off) states where each reason
+comes from. CODE.FLOW@1 does not run these 19 rules:
 
-| Rule | Reason |
-| ---- | ------ |
-| ASYNC100 | No discipline houses it. |
-| G202 | No discipline houses it. |
-| RET501 | No discipline houses it. |
-| SIM105 | No discipline houses it. |
-| SIM114 | No discipline houses it. |
-| TC005 | No discipline houses it. |
-| E701 | It reads text the AST does not hold, so it sits on no construct. |
-| PLE1205 | No discipline houses it. |
-| PLE1206 | No discipline houses it. |
-| PLR1711 | No discipline houses it. |
-| PLR5501 | It reads text the AST does not hold, so it sits on no construct. |
-| FURB131 | No discipline houses it, and no sigil runs this preview rule now, so it left the house too. |
-| FURB132 | No discipline houses it. |
-| RUF047 | No discipline houses it, and no sigil runs this preview rule now, so it left the house too. |
-| RUF050 | No discipline houses it, and no sigil runs this preview rule now, so it left the house too. |
-| RUF072 | No discipline houses it, and no sigil runs this preview rule now, so it left the house too. |
-| TRY203 | No discipline houses it. |
-| TRY301 | No discipline houses it. |
-| TRY400 | No discipline houses it. |
+| Reason | Rules |
+| --- | --- |
+| No discipline houses it. | ASYNC100, G202, RET501, SIM105, SIM114, TC005, PLE1205, PLE1206, PLR1711, FURB132, TRY203, TRY301, TRY400 |
+| It reads text the AST does not hold, so it sits on no construct. | E701, PLR5501 |
+| No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. | FURB131, RUF047, RUF050, RUF072 |
