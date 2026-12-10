@@ -31,7 +31,7 @@ flowchart LR
 
 ### src/simulator/back_test.py
 
-Imported by 11. Imports 28.
+Imported by 11. Imports 29.
 
 ```mermaid
 flowchart LR
@@ -73,13 +73,14 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
     n_src_simulator_back_test_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_simulator_back_test_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_simulator_back_test_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_simulator_back_test_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/simulator/fleet_source.py
 
-Imported by 12. Imports 19.
+Imported by 12. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -114,6 +115,7 @@ flowchart LR
     n_src_simulator_fleet_source_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
     n_src_simulator_fleet_source_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_simulator_fleet_source_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_simulator_fleet_source_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_simulator_fleet_source_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
@@ -283,7 +285,7 @@ flowchart LR
 
 ### src/simulator/sim_bus.py
 
-Imported by 7. Imports 14.
+Imported by 7. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -309,6 +311,7 @@ flowchart LR
     n_src_simulator_sim_bus_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_simulator_sim_bus_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_sim_bus_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_simulator_sim_bus_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/simulator/sim_wire.py

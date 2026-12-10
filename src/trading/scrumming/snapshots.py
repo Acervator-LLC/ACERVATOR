@@ -744,10 +744,12 @@ class SnapshotEmitterMixin(_Host):
         totals, price extremes) — aggregates rather than full contents to
         keep gate.log small.
         """
+        from ..tranche_budget import bot_tranche_budget
+
+        budget = bot_tranche_budget(self)
         snap: dict = {}
         try:
             fold = list(getattr(self, "_fold_tranches", []) or [])
-            f_usd = sum(float(t.get("usd", 0) or 0) for t in fold)
             f_units = sum(float(t.get("units", 0) or 0) for t in fold)
             f_refs = [
                 float(t.get("ref", 0) or 0)
@@ -755,7 +757,9 @@ class SnapshotEmitterMixin(_Host):
                 if float(t.get("ref", 0) or 0) > 0
             ]
             snap["fold_count"] = len(fold)
-            snap["fold_total_usd"] = round(f_usd, 6)
+            snap["fold_total_usd"] = (
+                None if budget.fold_usd is None else round(budget.fold_usd, 6)
+            )
             snap["fold_total_units"] = round(f_units, 8)
             snap["fold_ref_min"] = round(min(f_refs), 8) if f_refs else 0.0
             snap["fold_ref_max"] = round(max(f_refs), 8) if f_refs else 0.0
@@ -763,19 +767,15 @@ class SnapshotEmitterMixin(_Host):
             snap["fold_error"] = f"{type(_f_exc).__name__}"
         try:
             stack = list(getattr(self, "_stack_tranches", []) or [])
-            s_prices = []
-            s_usd = 0.0
-            for t in stack:
-                # Stack entries may be dicts or objects depending on
-                # the path that created them — handle both.
-                px = t.get("price") if isinstance(t, dict) else getattr(t, "price", 0)
-                uu = t.get("usd") if isinstance(t, dict) else getattr(t, "usd", 0)
-                if px:
-                    s_prices.append(float(px))
-                if uu:
-                    s_usd += float(uu)
+            s_prices = [
+                float(t["price"])
+                for t in stack
+                if isinstance(t, dict) and t.get("price")
+            ]
             snap["stack_count"] = len(stack)
-            snap["stack_total_usd"] = round(s_usd, 6)
+            snap["stack_total_usd"] = (
+                None if budget.stack_usd is None else round(budget.stack_usd, 6)
+            )
             snap["stack_price_min"] = round(min(s_prices), 8) if s_prices else 0.0
             snap["stack_price_max"] = round(max(s_prices), 8) if s_prices else 0.0
         except Exception as _s_exc:  # noqa: BLE001

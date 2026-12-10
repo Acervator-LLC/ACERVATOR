@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/trading/container/
 
 ### src/trading/container/__init__.py
 
-Imported by 64. Imports 3.
+Imported by 65. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -71,6 +71,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container___init___py
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_container___init___py
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container___init___py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container___init___py
     n_src_trading_container___init___py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
@@ -80,7 +81,7 @@ flowchart LR
 
 ### src/trading/container/aggregation.py
 
-Imported by 2. Imports 12.
+Imported by 2. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -98,12 +99,13 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
+    n_src_trading_container_aggregation_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
 ### src/trading/container/config.py
 
-Imported by 67. Imports 5.
+Imported by 68. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -173,6 +175,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_config_py
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_container_config_py
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container_config_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container_config_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_container_config_py
     n_src_trading_container_config_py --> n_src_core___init___py["src/core/__init__.py"]

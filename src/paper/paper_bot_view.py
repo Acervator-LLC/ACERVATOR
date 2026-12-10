@@ -75,6 +75,7 @@ SCRUMMING_FLOATS = (
     "wire_credits_discarded_lifetime",
     "tranches_counters_reset_ts",
     "stack_counters_reset_ts",
+    "quote_to_usd",
 )
 SCRUMMING_INTS = (
     "tranches_created_lifetime",
@@ -136,9 +137,11 @@ class PaperBotView:
         bot: PaperBot,
         record: Optional[dict] = None,
         writer: Optional[Callable[[str, Any], Any]] = None,
+        spendable: Optional[Callable[[], Any]] = None,
     ) -> None:
         stored = dict(record) if isinstance(record, dict) else {}
         self._writer = writer
+        self._spendable = spendable
         saved = stored.get("scrumming_state")
         saved = saved if isinstance(saved, dict) else {}
         pool = stored.get("extractor_state")
@@ -190,6 +193,10 @@ class PaperBotView:
             self._fold_cycle_cap_consumed,
             float(target_growth_pct(self.config) or 0.0),
         )
+
+    def fleet_spendable_usd(self) -> Optional[float]:
+        """Spendable as ``_spendable`` answers it through ``as_finite_float``, None where the window was given no reader."""
+        return as_finite_float(self._spendable()) if callable(self._spendable) else None
 
     def get_status(self) -> dict:
         """The status dict the tables and the Status tab read, ``row_status``."""
