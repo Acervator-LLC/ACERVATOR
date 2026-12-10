@@ -564,6 +564,7 @@ class ScrummingBot(
         # _hedge_balance_initial reads config.hedge_balance, so the seed cannot
         # drift from the ceiling a restart rebuilds.
         self._hedge_bal: float = self._hedge_balance_initial
+        self._entry_price: float = 0.0
         self._hedge_trades: int = 0
 
         self._last_trade_price: float = 0.0
@@ -1144,8 +1145,9 @@ class ScrummingBot(
             )
         elif cap <= 0.0:
             note = (
-                "Hedge Balance is $0.00, so the reserve stays empty and no "
-                "hedge buy can fire. Type a Hedge Balance above zero to arm it."
+                "Hedge Balance is $0.00, so the hedge budget stays empty and no "
+                "fold or hedge buy of this bot's own goes out. Type a Hedge "
+                "Balance above zero to arm it."
             )
         else:
             note = (
@@ -1177,18 +1179,7 @@ class ScrummingBot(
         }
 
     def set_hedge_balance_live(self, new_hedge_balance: float) -> dict:
-        """Apply a live hedge-balance cap change.
-
-        Semantics:
-          - _hedge_balance_initial is the operator-configured CAP on the
-            hedge reserve; the bot refills up to this cap.
-          - _hedge_bal is the CURRENT drainable reserve; it drains on
-            hedge spends and refills on scrum skims up to the cap.
-          - Raising or lowering the cap leaves _hedge_bal unchanged.
-          - The cap is stored once, on config.hedge_balance;
-            _hedge_balance_initial reads and writes that one field.
-
-        """
+        """Store ``new_hedge_balance`` through ``_hedge_balance_initial`` and lower ``_hedge_bal`` to it where the budget sits above it."""
         try:
             nv = float(new_hedge_balance)
         except (TypeError, ValueError):
@@ -1212,22 +1203,25 @@ class ScrummingBot(
                 ),
             }
         new_cap = float(self._hedge_balance_initial)
+        self._hedge_bal = min(old_reserve, nv)
+        new_reserve = float(self._hedge_bal)
         if not self.config.hedge_rebalance_active:
             note = (
                 f"${nv:.2f} is stored, and the ceiling stays $0.00 until "
-                f"Hedge Rebalance Active is ticked."
+                f"Hedge Rebalance Active is ticked. The hedge budget reads "
+                f"${new_reserve:.2f}."
             )
         elif nv == 0.0:
             note = (
-                f"A $0.00 Hedge Balance is an empty reserve that never "
-                f"refills, not an off switch. Untick Hedge Rebalance Active "
-                f"to turn the hedge off. Reserve ${old_reserve:.2f} stays "
-                f"spendable until it drains."
+                "A $0.00 Hedge Balance is an empty hedge budget, not an off "
+                "switch: no fold or hedge buy of this bot's own goes out. "
+                "Untick Hedge Rebalance Active to turn the hedge off."
             )
         else:
             note = (
-                f"Current reserve ${old_reserve:.2f} unchanged (refill will "
-                f"target the new cap)."
+                f"The hedge budget moves from ${old_reserve:.2f} to "
+                f"${new_reserve:.2f}, and each sale refills it up to the new "
+                f"Hedge Balance."
             )
         self._bus.emit(
             "bot.log",
@@ -1247,7 +1241,7 @@ class ScrummingBot(
             "applied": True,
             "old_cap": old_cap,
             "new_cap": new_cap,
-            "current_reserve": old_reserve,
+            "current_reserve": new_reserve,
         }
 
     _ARRIVAL_ATOMIC_TOL_USD: float = 1e-6
@@ -3012,13 +3006,52 @@ class ScrummingBot(
             self._opposing_fill_price = fill
 
     def _announce_fill(self, **fill: Any) -> None:
-        """Run ``_settle_opposing_anchor``, then the container's ``_announce_fill``.
+        """Run ``_settle_opposing_anchor``, then the container's ``_announce_fill``, then ``_book_hedge_budget``.
 
         A booking that sets ``_last_trade_price`` sets it before it calls
         ``_announce_fill``.
         """
         self._settle_opposing_anchor()
         super()._announce_fill(**fill)
+        self._book_hedge_budget(
+            str(fill["kind"]),
+            fill["side"] != FILL_BUY,
+            float(fill["units"]),
+            float(fill["price"]),
+        )
+
+    def _book_hedge_budget(
+        self, kind: str, sold: bool, units: float, price: float
+    ) -> None:
+        """Move ``_hedge_bal`` by ``hedge_budget_after`` while hedging is on, then read ``_entry_price`` again off ``_main_lots``."""
+        from .scrumming.sizing import average_entry_price, hedge_budget_after
+
+        entry_before = self._entry_price
+        entry_after = average_entry_price(self._main_lots)
+        if self.config.hedge_rebalance_active and kind != "ENTRY":
+            budget_before = self._hedge_bal
+            value_usd = priced_usd(units, price, float(self._quote_to_usd or 1.0))
+            self._hedge_bal = hedge_budget_after(
+                budget_before,
+                self._hedge_balance_initial,
+                sold,
+                value_usd,
+                price,
+                entry_before,
+            )
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"HEDGE BUDGET: the {kind} {'sale' if sold else 'buy'} of "
+                    f"${value_usd:.2f} at ${price:.8f} moves the hedge budget from "
+                    f"${budget_before:.2f} to ${self._hedge_bal:.2f} of the "
+                    f"${self._hedge_balance_initial:.2f} Hedge Balance. This bot's "
+                    f"average entry price moves from ${entry_before:.8f} to "
+                    f"${entry_after:.8f}."
+                ),
+            )
+        self._entry_price = entry_after
 
     def _reset_opposing_hysteresis_after_fill(self) -> None:
         """Disarm both opposing-direction hysteresis states and clear their pivots.
@@ -4602,9 +4635,10 @@ class ScrummingBot(
         bb_pos: float,
         bullish_no_hunger: bool,
     ) -> None:
-        """Buy into the gap under ``_target_balance`` from ``_hedge_bal`` through ``_execute_buy`` with ``_book_hedge_fill``, sending none while ``_farthest_open_order`` names an open buy of ours."""
+        """Buy into the gap under ``_target_balance`` below ``_entry_price`` from ``_hedge_bal`` through ``_execute_buy``, none while ``_farthest_open_order`` names an open buy."""
         from .container.config import NO_ORDER_BACK
         from .gate_vocabulary import open_order_hold
+        from .scrumming.sizing import HEDGE_SPENT_USD
         from .vote_boost import FOLD_SIDE
 
         _gap = self._target_balance - (
@@ -4614,7 +4648,8 @@ class ScrummingBot(
         )
         if not (
             self.config.hedge_rebalance_active
-            and self._hedge_bal > 0.01
+            and self._hedge_bal > HEDGE_SPENT_USD
+            and 0.0 < ticker.last < self._entry_price
             and _gap > 0
             and not bullish_no_hunger
             and bb_pos < 0.40
@@ -4704,9 +4739,7 @@ class ScrummingBot(
         bb_pos: float,
         intended: float,
     ) -> None:
-        """Book one settled piece of a hedge buy as a lot, take what it cost off
-        ``_hedge_bal``, and announce it as a ``HEDGE`` fill.
-        """
+        """Book one settled piece of a hedge buy as a lot and announce it as a ``HEDGE`` fill for ``_book_hedge_budget``."""
         hedge_fill = fill_price
         _hedge_asset = float(units)
         _use = float(use) * (min(1.0, _hedge_asset / asked) if asked > 0 else 1.0)
@@ -4716,10 +4749,7 @@ class ScrummingBot(
                 "initial_buy_price": hedge_fill,
             }
         )
-        # The reserve falls by what the fill cost, never by the
-        # ask, and never below zero.
         _hedge_spent = min(_use, _hedge_asset * hedge_fill)
-        self._hedge_bal -= _hedge_spent
         if first:
             self._hedge_trades += 1
         self._bus.emit(
@@ -4727,7 +4757,6 @@ class ScrummingBot(
             bot_id=self.bot_id,
             message=f"HEDGE REBALANCE: spent ${_hedge_spent:.4f} "
             f"of ${_use:.4f} asked "
-            f"(reserve ${self._hedge_bal:.2f} remaining) "
             f"→ bought {_hedge_asset:.6f} @ ${hedge_fill:.8f} "
             f"(intended ${intended:.8f}), "
             f"gap=${gap:.4f} ({gap/max(self._target_balance, 1e-9)*100:.1f}%), "
