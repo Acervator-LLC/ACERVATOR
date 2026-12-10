@@ -40,7 +40,7 @@ An opposing trade must travel far enough to clear both legs of the round trip. T
 
 A Fold Tranche's rebuy price adds the band extension at the tick's band, and the two-fee floor then reads the interval and the extension together. Entry 4 states the extension.
 
-Without this rule the bot can sell low and buy higher, the one outcome the method exists to prevent. The hysteresis gate refuses an opposing trade until price travels the distance from the fill price of the previous Scrum or Fold, and its refusal names the price it needs (`src/trading/gate_chain.py, in HysteresisGate.evaluate`).
+Without this rule the bot can sell low and buy higher, the one outcome the method exists to prevent. The hysteresis gate refuses an opposing trade until price travels the distance from the fill price of the previous Scrum or Fold, and its refusal names the price it needs (`src/trading/gate_chain.py, in HysteresisGate.evaluate`). A bot restored from a save that holds no such price takes the fill price of the last Scrum or Fold its save names. Where its save names none, the gate measures from the price at the read that arms it until the next Scrum or Fold, and the bot's log says so (`src/trading/scrumming/state_io.py, in restored_opposing_fill`).
 
 `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`
 
