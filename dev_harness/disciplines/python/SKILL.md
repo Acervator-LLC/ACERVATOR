@@ -98,7 +98,7 @@ CWE-532  Insertion of Sensitive Information into Log File
 
 The rule reports a collection of credential words that a name test reads when
 one of nine required words has no entry inside it.
-[CODE.SECURE@1](../../../docs/manual/16-sigil-project/code-secure.md#rules-of-its-own)
+[CODE.SECURE@1](../../../docs/reference/16-sigil-project/code-secure.md#rules-of-its-own)
 quotes its two sources and lists the nine words.
 
 ### Security archetypes
@@ -161,7 +161,7 @@ CWE-252  The product does not check the return value from a method or function.
 
 The rule reports a statement that throws away the value of a call to a listed
 builtin, so no code checks that return value.
-[CODE.TYPE@1](../../../docs/manual/16-sigil-project/code-type.md) lists the
+[CODE.TYPE@1](../../../docs/reference/16-sigil-project/code-type.md) lists the
 builtins and the reason each other builtin is left out.
 
 ### Reliability archetypes
@@ -229,7 +229,7 @@ LOOP004  open-method-readlines-in-for  The Python Tutorial, 7.2.1. Methods of Fi
 LOOP001 to LOOP003 report their form only on a list or str that a loop carries
 from one pass to the next. LOOP004 reports readlines() iterated by a loop on a
 file that a method named open returned, where ruff FURB129 does not read it.
-[CODE.LOOP@1](../../../docs/manual/16-sigil-project/code-loop.md#rules-of-its-own)
+[CODE.LOOP@1](../../../docs/reference/16-sigil-project/code-loop.md#rules-of-its-own)
 quotes each section and gives each rule's forms.
 
 ### Performance efficiency archetypes
