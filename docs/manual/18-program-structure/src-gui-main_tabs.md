@@ -1124,7 +1124,7 @@ flowchart LR
 
 ### src/gui/main_tabs/main_window_surface.py
 
-Imported by 20. Imports 26.
+Imported by 20. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -1172,7 +1172,6 @@ flowchart LR
     n_src_gui_main_tabs_main_window_surface_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_main_tabs_main_window_surface_py --> n_src_gui_paper___init___py["src/gui/paper/__init__.py"]
     n_src_gui_main_tabs_main_window_surface_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
-    n_src_gui_main_tabs_main_window_surface_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_main_tabs_main_window_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_main_window_surface_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
