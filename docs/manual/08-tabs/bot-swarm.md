@@ -2,6 +2,8 @@
 
 (List View)
 
+![](p30-i0.png)
+
 Now: the Swarm tab offers no list view; the grid of locust cards is the whole tab (`src/gui/bot_visualizer.py, in BotVisualizationTab`).
 
 (Grid View)

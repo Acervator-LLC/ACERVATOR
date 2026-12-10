@@ -329,8 +329,9 @@ __init_subclass__    This method is called whenever the containing class is
 
 Ruff's own page for B018 says the same of an attribute read: "if a seemingly
 useless expression (like an attribute access) is needed to trigger a side
-effect, consider assigning it to an anonymous variable". The project supports
-Python 3.11 and later, so the 3.12 text of locals binds.
+effect, consider assigning it to an anonymous variable". The project requires
+Python 3.14 (`requires-python` in `pyproject.toml`), so the 3.12 text of locals
+binds.
 
 ### A try body or a with suite
 
