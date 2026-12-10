@@ -1516,13 +1516,10 @@ class FoldTranchesTabMixin:
 
             QMessageBox.information(
                 self,
-                "Manual Fire dispatched",
-                f"Fold-back dispatched on tranche #{_row_no}.\n\n"
-                f"Watch the Trading Gate Activity for the outcome. The "
-                f"result dialog will appear here when the buy "
-                f"completes (no time limit — Coinbase market "
-                f"orders may take several seconds during busy "
-                f"windows; this is normal).",
+                fold_surface.FIRE_DISPATCHED_TITLE,
+                fold_surface.FIRE_DISPATCHED_TEXT_FORMAT.format(
+                    number=_row_no, give_up_s=fold_surface.FIRE_POLL_GIVE_UP_S
+                ),
             )
 
             # Polls every 500ms and stops after 120 seconds; the
@@ -1580,17 +1577,31 @@ class FoldTranchesTabMixin:
                                 if isinstance(result, dict)
                                 else "unknown"
                             )
+                            if isinstance(result, dict) and result.get(
+                                fold_surface.FIRE_PLACED_KEY
+                            ):
+                                QMessageBox.information(
+                                    self,
+                                    fold_surface.FIRE_PLACED_TITLE,
+                                    fold_surface.FIRE_PLACED_FORMAT.format(
+                                        number=_row_no, reason=_reason
+                                    ),
+                                )
+                                return
                             QMessageBox.warning(
                                 self,
-                                "Manual Fire refused",
-                                f"Tranche #{_row_no} fold-back "
-                                f"NOT applied.\n\n"
-                                f"Reason: {_reason}",
+                                fold_surface.FIRE_NOT_APPLIED_TITLE,
+                                fold_surface.FIRE_NOT_APPLIED_FORMAT.format(
+                                    number=_row_no, reason=_reason
+                                ),
                             )
                         return
                     # Gives up after 120s; the bus log still shows
                     # the eventual outcome once polling stops.
-                    if __import__("time").monotonic() - _start_ts > 120.0:
+                    if (
+                        __import__("time").monotonic() - _start_ts
+                        > fold_surface.FIRE_POLL_GIVE_UP_S
+                    ):
                         _poll_timer.stop()
                 except Exception:
                     _poll_timer.stop()

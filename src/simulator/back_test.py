@@ -1819,6 +1819,14 @@ def walk(
             if filled is not None:
                 emitter.trade_filled(filled, bot.exchange_id)
                 emitter.bot_line(bot.bot_id, fill_line(filled), stamp)
+                if filled.side == FOLD and bot.stack_mode:
+                    emitter.bot_line(
+                        bot.bot_id,
+                        f"FOLD STACK NOT OPENED: the Simulator opens no Stack Tranche. "
+                        f"The fold at ${filled.price:.8f} (size {filled.units:.6f}) "
+                        f"stands.",
+                        stamp,
+                    )
             emitter.voting_snapshot(bot, summary, stamp, action, fill_side(filled))
             emitter.gate_decision(
                 bot,
