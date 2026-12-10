@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/trading/container/
 
 ### src/trading/container/__init__.py
 
-Imported by 63. Imports 3.
+Imported by 64. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -61,6 +61,7 @@ flowchart LR
     n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container___init___py
+    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_container___init___py
@@ -79,7 +80,7 @@ flowchart LR
 
 ### src/trading/container/aggregation.py
 
-Imported by 2. Imports 9.
+Imported by 2. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -92,6 +93,9 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_src_trading_container_aggregation_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_trading_container_aggregation_py --> n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"]
+    n_src_trading_container_aggregation_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
@@ -99,7 +103,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 66. Imports 5.
+Imported by 67. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -159,6 +163,7 @@ flowchart LR
     n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container_config_py
+    n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_container_config_py
     n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"] --> n_src_trading_container_config_py
