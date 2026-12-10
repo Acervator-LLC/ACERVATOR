@@ -448,7 +448,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   ExecutionEngineMixin._buy_exceeds_free_cash`); and every bot on a venue checks on
   one 5-second fleet clock, its full check at its Read Rate outside the band zone and
   at each block inside it (`src/exchange/fleet_clock.py, in block_runs_full`).
-  Every row of the body is built.
+  Row 86 is built: every order a bot sends, on every venue, writes each step of
+  its path with the order's venue id to `orders.log` in the trade log folder, and
+  each refusal names its cause on the Fire mouse-over, in Trading Gate Activity,
+  the bot log and the gate log
+  (`src/trading/bot_container.py, in BotContainer.order_step`). Each read of the
+  venue's open orders sets the bot's open-order counts from the venue's list
+  (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`).
+  The body's Status column names each row still unbuilt or partial
+  (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.
 - **#1657, public text that breaks the writing rules.** Read the body before
