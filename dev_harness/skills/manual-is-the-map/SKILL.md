@@ -33,6 +33,25 @@ code block of real code, a block marked "Proposed, not present", or the sentence
 **No sentence of the operator's is ever deleted or reworded.** Prove it with the
 token multiset and both its controls before you land.
 
+## One current entry per subject
+
+Operator, 2026-12-09: *"Completed Units should have a recurring, current status
+entry after completion.  Entries must cite code built in relation to the Unit."*
+
+Each completed unit keeps one current status entry on the page that owns its
+subject, citing the code built for it as `path, in symbol`. A later change
+updates that entry in place. Under a sentence of his the code moved past sits
+one line beginning Now:, and an existing Now: line is updated, never joined by a
+second.
+
+A page never holds an OVERTAKEN note, a dated heading or note, or an issue, PR or
+row number. A unit-written line a change makes false is replaced or removed,
+never kept beside its correction; the git log keeps the history.
+
+Measured twice: 1,521 pages on 2026-10-30, and 1,230 pages with 266 OVERTAKEN
+notes on 2026-12-09. Both came from briefs that kept every sentence and added
+the current reading beside it.
+
 ## The check
 
 **No drift reader is committed, and none may be written** — a file that reports

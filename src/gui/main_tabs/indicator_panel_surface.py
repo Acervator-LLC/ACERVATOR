@@ -34,6 +34,7 @@ from ...trading.gate_chain import (
     BBProximityGate,
     CandleColourGate,
     CircuitBreakerGate,
+    ContinuingTrendGate,
     DeltaPositiveGate,
     EfficiencyRatioRegimeGate,
     HTFDeferGate,
@@ -89,6 +90,14 @@ ZONE_GATE_WORDS = {
     BandPaceGate("fold").name: (
         "band pace",
         "the band moving past its normal pace, a large candle",
+    ),
+    ContinuingTrendGate("scrum").name: (
+        "trend",
+        "a continuing trend: two touching candles in a row, the newer stronger",
+    ),
+    ContinuingTrendGate("fold").name: (
+        "trend",
+        "a continuing trend: two touching candles in a row, the newer stronger",
     ),
 }
 

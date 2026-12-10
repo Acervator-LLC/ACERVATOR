@@ -81,6 +81,7 @@ from ...trading.container.config import (
     DETONATION_BAR_MIN,
     DETONATION_CONFIDENCE_MIN_DEFAULT,
     LANDING_STRIP_BOOST_PCT_DEFAULT,
+    MAX_CARTRIDGE_SMART_DEFAULT,
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PROXIMITY_BOOST_PCT_DEFAULT,
     BotConfig,
@@ -443,7 +444,7 @@ STACK_MODE_DEFAULT = True
 CHECK_FIELDS: dict[str, bool] = {
     "stack_mode": STACK_MODE_DEFAULT,
     "hedge_rebalance": True,
-    "cartridge_smart_chk": False,
+    "cartridge_smart_chk": MAX_CARTRIDGE_SMART_DEFAULT,
     "position_ceiling_enabled": False,
     "detonation_enabled": False,
     "gate_scrum_ta_chk": True,

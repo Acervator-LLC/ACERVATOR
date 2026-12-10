@@ -40,7 +40,7 @@ An opposing trade must travel far enough to clear both legs of the round trip. T
 
 A Fold Tranche's rebuy price adds the band extension at the tick's band, and the two-fee floor then reads the interval and the extension together. Entry 4 states the extension.
 
-Without this rule the bot can sell low and buy higher, the one outcome the method exists to prevent. The hysteresis gate refuses an opposing trade until price travels the distance from the last trade, and its refusal names the price it needs (`src/trading/gate_chain.py, in HysteresisGate.evaluate`).
+Without this rule the bot can sell low and buy higher, the one outcome the method exists to prevent. The hysteresis gate refuses an opposing trade until price travels the distance from the fill price of the previous Scrum or Fold, and its refusal names the price it needs (`src/trading/gate_chain.py, in HysteresisGate.evaluate`).
 
 `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct`
 
@@ -118,7 +118,7 @@ A bot has made its first buy once a tick reads its own lots at target, each lot 
 
 The bot saves this fact, and no fill sets it, so it holds however the coins reached the book. A bot that made its first buy and lost the position does not owe another. A saved bot with no such field reads as made when it shows a fill of its own, a tranche, or, with a weight above zero, a holding of 1% of target or more. When the app starts, each restored bot writes FIRST BUY MADE or FIRST BUY OWED in its log and names what decided it (`src/trading/scrumming/state_io.py, in StateSerializerMixin.restore_first_buy_made`).
 
-While a bot owes a first buy, its fold and its hedge top-up wait for one read. Price must sit inside BB Tolerance of the lower band, and there the first buy waits only while zone timing reads price going deeper. At the first read where price sits at or past the live lower band, the first buy clears whatever the vote reads. A band that moved past 4.58 times its normal pace since the last read holds it, as it holds every fold (`src/trading/band_touch.py, in touch_read`). New Trading Rule 1 holds it while the forming candle is green ([07-indicators.md](07-indicators.md#new-trading-rule-1)).
+While a bot owes a first buy, its fold and its hedge top-up wait for one read. Price must sit inside BB Tolerance of the lower band, and there the first buy waits only while zone timing reads price going deeper. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the first buy clears whatever the vote reads, unless a continuing trend holds it. A band that moved past 4.58 times its normal pace since the last read holds it, as it holds every fold (`src/trading/band_touch.py, in touch_read`). New Trading Rule 1 holds it while the forming candle is green ([07-indicators.md](07-indicators.md#new-trading-rule-1)).
 
 A new bot holds twelve zero weights, so it has no vote. It makes no first buy until you press Save on the TA Indicators page, and its line in the log says so. Twelve zeros never read as made, whatever the bot holds. After Save, a bot that finds its whole target at the venue reads as made at its next worked tick. One that finds less waits, and then a fold buys the rest. A bot saved as made keeps that reading. Once the read clears, the fold goes out as entry 11 states under How a fold pays Fold Tranches.
 
@@ -482,7 +482,7 @@ Beside the Surplus a fold reads and the wire credits a Fold Tranche carries, the
 
 #### How a fold pays Fold Tranches
 
-Every fold from the tick buys the whole Target Delta past the trade trigger, whatever Fold Tranches are queued, sized by the Position Ceiling taper (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). It pays each unmarked queued Fold Tranche whose rebuy price its price reaches, highest sale price first, and leaves the others queued unchanged. A Fold Tranche whose dollars cannot restore its units at the fill is not paid. At the first read where price sits at or past the live lower band, the fold buys the same whole Target Delta whatever the vote reads, as [the BB Tolerance rows in Part 6](06-trading-tab.md#trading-parameters) state. New Trading Rule 1 holds every fold while the forming candle is green.
+Every fold from the tick buys the whole Target Delta past the trade trigger, whatever Fold Tranches are queued, sized by the Position Ceiling taper (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). It pays each unmarked queued Fold Tranche whose rebuy price its price reaches, highest sale price first, and leaves the others queued unchanged. A Fold Tranche whose dollars cannot restore its units at the fill is not paid. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the fold buys the same whole Target Delta whatever the vote reads, unless a continuing trend holds it (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`), as [the BB Tolerance rows in Part 6](06-trading-tab.md#trading-parameters) state. New Trading Rule 1 holds every fold while the forming candle is green.
 
 `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`
 

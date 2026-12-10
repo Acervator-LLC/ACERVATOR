@@ -6,6 +6,7 @@ import logging
 from typing import Any, Callable, Optional
 
 from .config import (
+    MAX_CARTRIDGE_SMART_UNSAVED,
     STACK_MODE_DEFAULT,
     BotConfig,
     BotMode,
@@ -38,7 +39,8 @@ def restored_config(
     venue_class_of: Optional[Callable[[Any], str]] = None,
 ) -> BotConfig:
     """The ``BotConfig`` ``restore_bots_from_state`` builds from a saved ``cfg``
-    in ``mode``, an absent ``stack_mode`` taking ``STACK_MODE_DEFAULT`` and an
+    in ``mode``, an absent ``stack_mode`` taking ``STACK_MODE_DEFAULT``, an
+    absent ``max_cartridge_smart`` taking ``MAX_CARTRIDGE_SMART_UNSAVED`` and an
     absent or empty ``asset_class`` taking ``venue_class_of`` of its venue.
 
     Raises ``ValueError`` for a ``cfg`` naming no ``exchange_id``, and
@@ -49,6 +51,8 @@ def restored_config(
     kwargs = bot_config_kwargs(mode, cfg, exchange_id=cfg["exchange_id"])
     if "stack_mode" not in cfg:
         kwargs["stack_mode"] = STACK_MODE_DEFAULT
+    if mode == BotMode.SCRUMMING and "max_cartridge_smart" not in cfg:
+        kwargs["max_cartridge_smart"] = MAX_CARTRIDGE_SMART_UNSAVED
     if venue_class_of is not None and not cfg.get("asset_class"):
         kwargs["asset_class"] = venue_class_of(cfg["exchange_id"])
     return make_bot_config(mode, **kwargs)
