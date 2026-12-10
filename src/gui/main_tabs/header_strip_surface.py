@@ -1830,9 +1830,6 @@ def cycle_time_text(stats: Optional[dict], bot_id: Any, statuses: Any = None) ->
 def exchange_amount(stats: Optional[dict], key: str) -> Any:
     """One exchange-sourced figure from ``stats``, or ``None`` when
     ``EXCHANGE_FRESHNESS_KEY`` counts no answered bot.
-
-    ``profits_payload`` reads it for ``total_realized_exchange`` and
-    ``total_mature_exchange``.
     """
     data = stats if isinstance(stats, dict) else {}
     answered = as_finite_float(aggregate_amount(data, EXCHANGE_FRESHNESS_KEY, 0))

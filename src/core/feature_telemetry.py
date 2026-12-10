@@ -321,28 +321,15 @@ class FeatureTelemetry:
     ) -> Optional[Path]:
         """Write a Feature Validation & Error report in markdown.
 
-        Operator directive 2026-08-02: "Module must produce a Feature
-        Validation and Error log in a mark down format you can read
-        and use immediately for improvement. Should show Python and
-        application specific errors."
-
-        Written to ``~/.acervator_logs/feature_validation.md`` by
-        default so it can be read directly next session without the
-        operator pasting anything.
-
-        Two error classes are separated because they need different
-        fixes:
-          * PYTHON errors  — exception type names captured via
-            ``record_exception`` (RecursionError, AttributeError…).
-            These are code defects.
-          * APPLICATION errors — skip reasons captured via
-            ``record_skip`` ("bot has no _last_gate_state",
-            "no candle at cursor"). These are wiring/data gaps —
-            the code ran but had nothing to work with.
+        ``path`` defaults to ``feature_validation.md`` under ``resolve_log_root``.
+        The report lists the exception types ``record_exception`` captured apart
+        from the skip reasons ``record_skip`` captured.
 
         Returns the written path, or None on failure.
         """
-        target = path or (_telemetry_root(".acervator_logs") / "feature_validation.md")
+        from .log_paths import resolve_log_root
+
+        target = path or (resolve_log_root() / "feature_validation.md")
         counters = self.snapshot(scope)
         dead = self.dead_features(scope)
         stalled = [

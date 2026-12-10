@@ -93,7 +93,7 @@ def cycle_growth_cap_usd(
 
 #### The gate lights
 
-The bot writes ten scrum labels and eight fold labels, eighteen lights per bot. The fold bank has no light for a tranche gate (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`). Which gates each band rule passes is on the gate table in [Part 7, Indicators](07-indicators.md#trading-gate-logic-chain).
+The bot writes ten scrum labels and eight fold labels, eighteen lights per bot. The fold bank has no light for a tranche gate (`src/trading/gate_vocabulary.py, in _GATE_ORDER_FOLD`). Which gates each band rule passes is on the gate table in [the Indicator Voting Panel page](07-indicators.md#trading-gate-logic-chain).
 
 `src/trading/gate_vocabulary.py, in _GATE_ORDER_SCRUM`
 
@@ -334,7 +334,7 @@ The boost eases or tightens the confidence floor the vote has to clear: the floo
 
 The floor sits just above the vote's two-indicator line at every boost, no boost included. The line is the confidence the two heaviest voters reach at full confidence, with every other voter at none, at the bot's weights on that tick (`src/trading/ta_engine.py, in two_indicator_ceiling`). At equal weights the line is 0.1667, and at the published weights it is 0.1966. Where two indicators reach 0.25 or more, through voters that abstain or weights that lean on two, the floor rises just above what they reach. At equal weights that starts when four of the twelve abstain, and at the published weights when the three lightest abstain. A bot with every weight at zero reads a line of 0.0, so its floor does not move.
 
-Each indicator computes from candles alone. The band position appears in six indicator modules only: Bollinger, band proximity, landing strip, M top, spring and W bottom. Neither the RSI module nor the Stochastic RSI module takes a band argument, so outside the BB Tolerance zone the band context re-weights the vote after the fact. Inside the zone the zone timing re-reads four oscillator readings at the band as votes for the turn, as [the BB Tolerance rows in Part 6](06-trading-tab.md#trading-parameters) state (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, every reading takes the MACD as a turn, at the larger of its own reading that way and how near price sits to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
+Each indicator computes from candles alone. The band position appears in six indicator modules only: Bollinger, band proximity, landing strip, M top, spring and W bottom. Neither the RSI module nor the Stochastic RSI module takes a band argument, so outside the BB Tolerance zone the band context re-weights the vote after the fact. Inside the zone the zone timing re-reads four oscillator readings at the band as votes for the turn, as [the BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) state (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, every reading takes the MACD as a turn, at the larger of its own reading that way and how near price sits to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`).
 
 `src/trading/scrumming_bot.py, in _skewed_confidence_floor`
 
@@ -500,7 +500,7 @@ Beside the Surplus a fold reads and the wire credits a Fold Tranche carries, the
 
 #### How a fold pays Fold Tranches
 
-Every fold from the tick buys the whole Target Delta past the trade trigger, whatever Fold Tranches are queued, sized by the Position Ceiling taper (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). It pays each unmarked queued Fold Tranche whose rebuy price its price reaches, highest sale price first, and leaves the others queued unchanged. A Fold Tranche whose dollars cannot restore its units at the fill is not paid. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the fold buys the same whole Target Delta whatever the vote reads, unless a continuing trend holds it (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`), as [the BB Tolerance rows in Part 6](06-trading-tab.md#trading-parameters) state. New Trading Rule 1 holds every fold while the forming candle is green.
+Every fold from the tick buys the whole Target Delta past the trade trigger, whatever Fold Tranches are queued, sized by the Position Ceiling taper (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). It pays each unmarked queued Fold Tranche whose rebuy price its price reaches, highest sale price first, and leaves the others queued unchanged. A Fold Tranche whose dollars cannot restore its units at the fill is not paid. At the first read where price, or a wick of the forming candle, sits at or past the live lower band, the fold buys the same whole Target Delta whatever the vote reads, unless a continuing trend holds it (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`), as [the BB Tolerance rows on the Trading Tab page](06-trading-tab.md#trading-parameters) state. New Trading Rule 1 holds every fold while the forming candle is green.
 
 `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`
 
