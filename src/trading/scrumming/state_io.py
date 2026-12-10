@@ -199,7 +199,6 @@ class StateSerializerMixin:
     _dist_sets: list[dict]
     _export_resting_orders: Callable[..., list]
     _first_buy_made: bool
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _shadow_tranches: list[dict]
     _hedge_bal: float
@@ -237,6 +236,8 @@ class StateSerializerMixin:
         ``BotContainer.get_full_state`` stores the result under the
         ``scrumming_state`` key.
         """
+        from ..tranche_budget import fold_tranche_dollars
+
         return {
             "target_balance": float(self._target_balance),
             "anchor_target_balance": float(self._anchor_target_balance),
@@ -275,7 +276,7 @@ class StateSerializerMixin:
                 self.bot_id,
             ),
             "cb_soft_trip_pct": float(getattr(self, "_cb_soft_trip_pct", 0.0) or 0.0),
-            "fold_queue_usd": float(self._fold_queue_usd),
+            "fold_queue_usd": fold_tranche_dollars(self._fold_tranches),
             "dist_accumulator": dist_units(self._dist_sets),
             "dist_sets": [dict(one) for one in self._dist_sets],
             "hedge_bal": float(self._hedge_bal),
@@ -827,16 +828,9 @@ class StateSerializerMixin:
         self.retire_unaligned_tranches("load")
 
         # Ordered after the alignment sweep so the held ceiling judges only what
-        # that sweep left standing, and before the re-derive below so the sum
-        # reads the queue this one leaves. _main_lots above is the held total;
+        # that sweep left standing. _main_lots above is the held total;
         # _current_holdings is still zero here.
         self.retire_tranches_above_held("load")
-
-        # _fold_queue_usd is re-derived from the tranche sums, not read out
-        # of data.
-        self._fold_queue_usd = sum(
-            float(t.get("usd", 0.0)) for t in self._fold_tranches
-        )
 
         # Drift between _main_lots and _current_holdings warns only; the
         # exchange settles it on the next tick.

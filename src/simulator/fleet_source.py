@@ -67,6 +67,12 @@ from ..trading.scrumming.sizing import DRAWDOWN_STATE, priced_usd
 from ..trading.scrumming.target_ramp import RAMP_MODES
 from ..trading.smart_wire import mature_profit_usd
 from ..trading.target_bands import fleet_ammo
+from ..trading.tranche_budget import (
+    TrancheBudget,
+    budget_figures,
+    fleet_tranche_budget,
+    tranche_budget,
+)
 from ..trading.wallet_reservations import wallet_currency, wallet_key
 from .sim_wire import SimWireManager
 from .tablet_source import SendRefused
@@ -239,6 +245,7 @@ class SimBot:
     ytd_scrummed_usd: float = 0.0
     ytd_folded_usd: float = 0.0
     profit_folding_active: bool = True
+    tranche_budget: TrancheBudget = TrancheBudget(0.0, 0.0)
 
     @property
     def asset(self) -> str:
@@ -357,6 +364,7 @@ def _sim_bot_from_record(
     price = as_finite_float(stats.get("current_price"))
     position_value = as_finite_float(stats.get("position_value"))
     quote_rate = as_finite_float(saved.get("quote_to_usd"))
+    quote = (1.0 if quote_rate is None else quote_rate) or 1.0
     grown_target = as_finite_float(saved.get("target_balance"))
     trades = as_finite_float(stats.get("total_trades"))
     buys = as_finite_float(stats.get("active_buy_orders"))
@@ -427,7 +435,7 @@ def _sim_bot_from_record(
         position_value_usd=(
             REFUSED_FIGURE if position_value is None else position_value
         ),
-        quote_to_usd=(1.0 if quote_rate is None else quote_rate) or 1.0,
+        quote_to_usd=quote,
         live_target_usd=(
             (config_target or REFUSED_FIGURE) if grown_target is None else grown_target
         ),
@@ -483,6 +491,9 @@ def _sim_bot_from_record(
         ytd_scrummed_usd=REFUSED_FIGURE if ytd_scrummed is None else ytd_scrummed,
         ytd_folded_usd=REFUSED_FIGURE if ytd_folded is None else ytd_folded,
         profit_folding_active=bool(config.get("profit_folding_active", True)),
+        tranche_budget=tranche_budget(
+            saved.get("fold_tranches"), saved.get("stack_tranches"), quote
+        ),
     )
 
 
@@ -819,6 +830,7 @@ def aggregate_stats(bots: Sequence[SimBot], budget_usd: Optional[float] = None) 
         "total_account_value_usd": round(
             wallet_cash_usd + crypto_position_value_usd, 4
         ),
+        **budget_figures(fleet_tranche_budget(bot.tranche_budget for bot in bots)),
         "total_realised_pnl": round(total_pnl, 4),
         # The header strip's AMMO column draws this: each bot's Ammo
         # WITHOUT its sign, as the bot list's Ammo column draws it, so a

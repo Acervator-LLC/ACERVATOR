@@ -93,7 +93,7 @@ Below the header row the locust grid and the Quick Routing column sit side by si
 
 ### The dot and the Privacy Mode button read one register
 
-One register holds 23 masks, and the Trading tab writes the same one (`src/core/privacy_mask_registry.py, in ALL_FIELD_IDS`). Both builds write it and read it back.
+One register holds 24 masks, and the Trading tab writes the same one (`src/core/privacy_mask_registry.py, in ALL_FIELD_IDS`). Both builds write it and read it back.
 
 The dot flips the mask `bot_swarm.identifiers`. Its glyph turns from ● to ○, and the routing row labels turn from the symbol and the short id to `**** [********]`. The dot also rewrites the Privacy Mode button, which reads ON while any mask is on.
 
