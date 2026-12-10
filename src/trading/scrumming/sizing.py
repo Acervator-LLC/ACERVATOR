@@ -4409,6 +4409,29 @@ def cartridge_threshold_usd(target_balance: float, cartridge_pct: float) -> floa
     return target_balance * cartridge_pct / 100.0
 
 
+def band_range_pct(upper: float, lower: float, middle: float) -> Optional[float]:
+    """The band range ``upper`` to ``lower`` as a percent of ``middle``; None with no band."""
+    if not all(map(math.isfinite, (upper, lower, middle))):
+        return None
+    if upper <= 0.0 or lower <= 0.0 or middle <= 0.0:
+        return None
+    return (upper - lower) / middle * 100.0
+
+
+def smart_cartridge_pct(
+    upper: float, lower: float, middle: float, interval_pct: float, ceiling_pct: float
+) -> Optional[float]:
+    """Smart Cartridge's Max Cartridge Size percent: ``band_range_pct``, floored at ``interval_pct`` and capped at ``ceiling_pct`` unless it reads ``SMART_CARTRIDGE_CEILING_OFF``; None with no band."""
+    from ..container.config import SMART_CARTRIDGE_CEILING_OFF
+
+    range_pct = band_range_pct(upper, lower, middle)
+    if range_pct is None or not all(map(math.isfinite, (interval_pct, ceiling_pct))):
+        return None
+    if ceiling_pct != SMART_CARTRIDGE_CEILING_OFF:
+        range_pct = min(ceiling_pct, range_pct)
+    return max(interval_pct, range_pct)
+
+
 def cartridge_reached(
     position_usd: float, target_balance: float, cartridge_pct: float
 ) -> bool:
@@ -4517,8 +4540,10 @@ __all__ = [
     "assumed_excess_note",
     "below_trigger_exit",
     "bot_scrum_excess_usd",
+    "band_range_pct",
     "cartridge_reached",
     "cartridge_threshold_usd",
+    "smart_cartridge_pct",
     "clearing_reach_named",
     "clearing_refusal",
     "clearing_venue_reached",

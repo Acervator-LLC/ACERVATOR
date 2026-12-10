@@ -394,8 +394,21 @@ ZONE_UNDER_INTERVAL: str = "under the interval"
 
 
 @dataclass(frozen=True)
+class MeterAnchor:
+    """The previous trade the Timing row measures from: its fill ``price``, whether the next re-zero ``opposes`` it, the two distances, the Target Delta's ``interval_share``, the distance holds' verdict and the band contact."""
+
+    price: float = 0.0
+    opposes: bool = False
+    motd_pct: float = 0.0
+    extended_pct: float = 0.0
+    interval_share: float = 0.0
+    distance_met: bool = True
+    touched: bool = False
+
+
+@dataclass(frozen=True)
 class ZoneState:
-    """``zone_state``'s answer: the state, its reason or side, the vote, the gap, the holding gate, and ``zone_figures`` of the read."""
+    """``zone_state``'s answer: the state, its reason or side, the vote, the gap, the holding gate, ``zone_figures`` of the read and its ``meter`` anchor."""
 
     state: str = ZONE_OUTSIDE
     reason: str = ZONE_NOT_READ
@@ -413,6 +426,7 @@ class ZoneState:
     lower: float = 0.0
     tolerance_pct: float = 0.0
     in_zone: bool = False
+    meter: MeterAnchor = MeterAnchor()
 
 
 def zone_figures(zone: ZoneRead) -> dict[str, Any]:
@@ -435,11 +449,12 @@ def zone_state(
     late_side: str,
     scrum: tuple[bool, Sequence[str]],
     fold: tuple[bool, Sequence[str]],
+    meter: MeterAnchor = MeterAnchor(),
 ) -> ZoneState:
-    """One read's ``ZoneState`` from ``zone``, its side's timing vote, ``late_side`` and each chain's ``(should_fire, blocked gate names)``."""
+    """One read's ``ZoneState`` from ``zone``, its side's timing vote, ``late_side``, each chain's ``(should_fire, blocked gate names)`` and the ``meter`` anchor."""
     from .gate_chain import ZoneTimingGate
 
-    figures = zone_figures(zone)
+    figures = {**zone_figures(zone), "meter": meter}
     if late_side in DEEPER_WAY:
         side = late_side
     elif zone.upper:

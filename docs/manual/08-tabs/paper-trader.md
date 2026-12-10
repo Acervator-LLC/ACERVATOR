@@ -804,9 +804,11 @@ tick arms no Minimum Opposing Trade Distance and takes no late turn, so neither
 state draws there.
 
 Now: the Timing row names the phase in the strategy's terms, as Live's does,
-each phase with its own bar. A Paper tick arms no Minimum Opposing Trade
-Distance, so the row starts at Zone Approach, and reads the band and the price
-its zone test read (`src/trading/zone_phase.py, in state_zone_phase`).
+each phase with its own bar, measured from the bot's previous Paper trade. A
+Paper tick arms no Minimum Opposing Trade Distance, so MOTD + BBEx turns green
+once the Scrumming Interval passes. A touch of the band, the forming candle's
+wick included, fires or holds as Live's touch does, and the row reads the band
+and the price its zone test read (`src/simulator/back_test.py, in tape_meter`).
 
 **The words "each phase with its own bar" above are overtaken.** They are not edited and not removed.
 

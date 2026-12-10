@@ -31,7 +31,9 @@ works, what matches the specification, and what is worth doing.
 
 | page | what it addresses |
 |---|---|
-| `docs/manual/README.md` | the manual's own map |
+| `docs/manual/README.md` | the manual's own map, and the part table the PDF build reads |
+| `docs/manual/01-title.md` | the cover |
+| `docs/manual/02-legal.md` | copyright, attribution and the legal notices |
 | `docs/manual/03-executive-summary.md` | what the platform is |
 | `docs/manual/04-manual-parts.md` | how the manual is organised |
 | `docs/manual/05-novel-concepts.md` | the concepts this product invented, PhantomBots among them |
@@ -44,12 +46,20 @@ works, what matches the specification, and what is worth doing.
 | `docs/manual/12-adr-index-and-glossary.md` | decisions and vocabulary |
 | `docs/reference/13-live-evidence.md` | evidence from live running |
 | `docs/reference/14-development-chronicle.md` | the history |
+| `docs/reference/15-venue-compatibility.md` | what each venue supports |
+| `docs/reference/16-sector-exchange-product-tree.md` | sectors, exchanges and products |
+| `docs/reference/17-what-the-build-includes.md` | what the built app holds |
+| `docs/reference/README.md` | the reference pages, which stay outside the PDF |
+| `docs/manual/16-sigil-project.md` and `docs/manual/16-sigil-project/` | the Sigil Project, a closed experiment |
+| `docs/manual/18-program-structure.md` and `docs/manual/18-program-structure/` | each module's callers and callees, drawn from current code |
 | `docs/manual/FIGURES.md` | the figures the manual embeds |
+| `docs/manual/figures/` | the figure files the pages embed |
 
 One page per tab:
 
 | tab | page |
 |---|---|
+| Alerts | `docs/manual/08-tabs/alerts.md` |
 | Charts | `docs/manual/08-tabs/asset-charts.md` |
 | Swarm | `docs/manual/08-tabs/bot-swarm.md` |
 | Console | `docs/manual/08-tabs/console.md` |

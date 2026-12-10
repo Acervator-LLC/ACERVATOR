@@ -1223,8 +1223,10 @@ if _HAS_QT:
             )
             cf.addRow(BOOST_FIELDS["cartridge_boost_pct"][0], self._cartridge_boost)
 
+            from ..trading.container.config import MAX_CARTRIDGE_SMART_DEFAULT
+
             self._cartridge_smart_chk = QCheckBox("Calibrate to BB range")
-            self._cartridge_smart_chk.setChecked(False)
+            self._cartridge_smart_chk.setChecked(MAX_CARTRIDGE_SMART_DEFAULT)
             set_description(
                 self._cartridge_smart_chk,
                 BOT_WIZARD_DESCRIPTIONS["cartridge_smart_chk"],

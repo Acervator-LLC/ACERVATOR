@@ -1,4 +1,4 @@
-"""``touch_read`` reads the price at or past the live band on the Target Delta's side, and the band's pace against ``BAND_PACE_MULTIPLE``."""
+"""``touch_read`` reads the price at or past the live band on the Target Delta's side, a wick included, the band's pace against ``BAND_PACE_MULTIPLE``, and ``band_walk`` of the candles that touch it."""
 
 from __future__ import annotations
 
@@ -41,13 +41,14 @@ class BandRead:
 
 @dataclass(frozen=True)
 class BandTouch:
-    """``touch_read``'s answer: the touched ``side``, the read ``price``, its band ``edge``, the ``pace`` multiple and ``racing``."""
+    """``touch_read``'s answer: the touched ``side``, the read ``price``, its band ``edge``, the ``pace`` multiple, ``racing`` and ``walk``."""
 
     side: str = ""
     price: float = 0.0
     edge: float = 0.0
     pace: float = 0.0
     racing: bool = False
+    walk: bool = False
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,15 @@ class FormingOpen:
 
     start_ms: float
     price: float
+
+
+@dataclass(frozen=True)
+class FormingReach:
+    """The ``high`` and ``low`` price read inside the candle starting at epoch millisecond ``start_ms``."""
+
+    start_ms: float
+    high: float
+    low: float
 
 
 def held_open(
@@ -84,6 +94,24 @@ def held_open(
     if math.isfinite(price) and price > 0.0:
         return FormingOpen(start_ms, float(price))
     return None
+
+
+def held_reach(
+    candles: Sequence[Candle],
+    price: float,
+    opened: Optional[FormingOpen],
+    held: Optional[FormingReach],
+) -> Optional[FormingReach]:
+    """``held`` stretched by ``price`` inside ``opened``'s candle, restarted from ``opened.price`` at a new candle, with the venue's own high and low once ``candles`` holds that candle."""
+    if opened is None or not (math.isfinite(price) and price > 0.0):
+        return held
+    high, low = max(opened.price, price), min(opened.price, price)
+    if held is not None and held.start_ms == opened.start_ms:
+        high, low = max(held.high, high), min(held.low, low)
+    if candles and float(candles[-1].timestamp) == opened.start_ms:
+        high = max(high, float(candles[-1].high))
+        low = min(low, float(candles[-1].low))
+    return FormingReach(opened.start_ms, high, low)
 
 
 def live_candles(
@@ -167,6 +195,29 @@ def touch_side(delta: float, price: float, band: BandRead) -> str:
     return ""
 
 
+def band_reached(candle: Candle, band: Any, side: str) -> bool:
+    """True where ``candle``'s wick reached ``side``'s edge of ``band``: its high the upper on ``SCRUM_SIDE``, its low the lower on ``FOLD_SIDE``."""
+    if band is None:
+        return False
+    if side == SCRUM_SIDE:
+        return candle.high >= band[UPPER_INDEX]
+    return candle.low <= band[LOWER_INDEX]
+
+
+def band_walk(closed: Sequence[Candle], bands: Sequence[Any], side: str) -> bool:
+    """True where the two newest of ``closed`` both reached ``side``'s band in ``bands`` and the newer closed the move's way with a body larger than the older's, read the move's way."""
+    if len(closed) < 2 or len(bands) < 2:
+        return False
+    older, newer = closed[-2], closed[-1]
+    if not (
+        band_reached(older, bands[-2], side) and band_reached(newer, bands[-1], side)
+    ):
+        return False
+    way = 1.0 if side == SCRUM_SIDE else -1.0
+    body = (newer.close - newer.open) * way
+    return body > 0.0 and body > (older.close - older.open) * way
+
+
 def pace_multiple(
     before: BandRead, now: BandRead, side: str, normal_pct: float, timeframe_ms: float
 ) -> float:
@@ -189,8 +240,9 @@ def touch_read(
     before: Optional[BandRead],
     now_s: float,
     timeframe_s: float,
+    reach: Optional[FormingReach] = None,
 ) -> tuple[BandTouch, Optional[BandRead]]:
-    """The read's ``BandTouch`` and its ``BandRead``; the last closed candle's band stands in for an older ``before``."""
+    """The read's ``BandTouch`` and its ``BandRead``; ``reach`` lets a wick of the forming candle count, and the last closed candle's band stands in for an older ``before``."""
     if not candles or not (math.isfinite(price) and price > 0.0):
         return BandTouch(), before
     now_ms = now_s * MS_PER_S
@@ -207,7 +259,10 @@ def touch_read(
     ):
         return BandTouch(), before
     read = BandRead(upper=live[UPPER_INDEX], lower=live[LOWER_INDEX], at_ms=now_ms)
-    side = touch_side(delta, price, read)
+    reached = price
+    if reach is not None:
+        reached = max(price, reach.high) if delta > 0 else min(price, reach.low)
+    side = touch_side(delta, reached, read)
     if not side:
         return BandTouch(), read
     closed = closed_candles(candles, now_ms, timeframe_ms)
@@ -229,5 +284,21 @@ def touch_read(
         edge=read.edge(side),
         pace=pace,
         racing=pace > BAND_PACE_MULTIPLE,
+        walk=band_walk(closed, history, side),
     )
     return touch, read
+
+
+def tape_touch(
+    window: Sequence[Candle], delta: float, timeframe_s: float, price: float
+) -> BandTouch:
+    """``touch_read`` of a tape's newest candle read at ``price`` just before it ends, its own high and low the reach, for Paper and Sim."""
+    if not window or not (math.isfinite(timeframe_s) and timeframe_s > 0.0):
+        return BandTouch()
+    newest = window[-1]
+    end_ms = float(newest.timestamp) + timeframe_s * MS_PER_S - 1.0
+    reach = FormingReach(float(newest.timestamp), float(newest.high), float(newest.low))
+    touch, _read = touch_read(
+        window, float(price), delta, None, end_ms / MS_PER_S, timeframe_s, reach
+    )
+    return touch
