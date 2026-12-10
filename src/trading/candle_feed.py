@@ -17,7 +17,10 @@ from .indicators.types import (
 from .ta_engine import MIN_CANDLES_FOR_TA
 
 VOTE_CANDLES: int = 100
-"""Intervals of its TA timeframe a vote asks the venue for and reads."""
+"""Intervals of its TA timeframe every voter but the Z-Score reads, the newest of a read."""
+
+READ_CANDLES: int = 300
+"""Intervals of its TA timeframe a read asks the venue for, the most one ccxt Coinbase candle request returns."""
 
 FEED_FAILED: str = "fetch_failed"
 """The ``FeedRead.cause`` of a fetch that raised."""
@@ -167,6 +170,11 @@ class CandleRepairs:
         for key in [one for one in self._known if one not in sent]:
             del self._known[key]
         return candles, tuple(found)
+
+
+def history_candles(raw: Sequence[Sequence[object]]) -> list[Candle]:
+    """Every usable candle of ``raw`` as a fresh ``CandleRepairs`` reads it, writing no line, for a ``reads_history`` voter."""
+    return CandleRepairs().read(list(raw or []))[0]
 
 
 @dataclass(frozen=True)

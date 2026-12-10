@@ -31,6 +31,7 @@ from ...simulator.fleet_source import (
 )
 from ...simulator.portfolios import PORTFOLIOS
 from ...simulator.tablet_source import TabletSource, tablet_key
+from ...trading.candle_feed import VOTE_CANDLES
 from ...trading.scrumming.sizing import opposing_trade_distances
 from ...trading.stone_tablets.ra_paths import RA_STONE_TABLETS_DIR
 from ...trading.stone_tablets.registry import NATIVE_TIMEFRAME
@@ -62,9 +63,8 @@ TABLET_ROOT = STONE_TABLETS_DIR
 #: The RA-StoneTablets Portfolio Battery reads: the 35 portfolios' own history.
 BATTERY_TABLET_ROOT = RA_STONE_TABLETS_DIR
 
-#: The candle window live reads. ``ScrummingBot`` asks ``get_ohlcv`` for 100,
-#: and the Simulator reads the same count off the tablet.
-WINDOW_CANDLES = 100
+#: The tablet rows every voter but the Z-Score reads, a live read's ``VOTE_CANDLES``.
+WINDOW_CANDLES = VOTE_CANDLES
 
 #: Below this the voting engine has too few candles for its own formulae.
 MIN_CANDLES = MIN_CANDLES_FOR_TA
@@ -665,21 +665,24 @@ def tablet_for(source: TabletSource, exchange_id: str, asset: str, timeframe: st
     return max(found, key=lambda entry: (entry.last_ts_ms, tablet_key(entry)))
 
 
-def multi_tf_summary(candles: Sequence[Sequence[float]], timeframe: str) -> dict:
-    """The voting engine's reading of ``candles``, keyed by ``timeframe``, each
-    signal carrying the ``details`` its indicator published.
+def multi_tf_summary(
+    candles: Sequence[Sequence[float]],
+    timeframe: str,
+    history: Sequence[Sequence[float]] = (),
+) -> dict:
+    """The ``weights_in_force`` vote on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history``, keyed by ``timeframe`` with each signal's ``details``.
 
-    The engine is built on ``weights_in_force``, the mapping a live bot votes
-    at, so this reading is not a different weighting from the bot's. An empty
-    dict comes back when ``candles_from_raw`` or ``compute_all`` raises.
+    An empty dict comes back when ``candles_from_raw`` or ``compute_all`` raises.
     """
     try:
+        from ...trading.candle_feed import READ_CANDLES, history_candles
         from ...trading.indicators.types import candles_from_raw
         from ...trading.ta_engine import VotingEngine, weights_in_force
 
         parsed = candles_from_raw([list(row) for row in candles])
+        held = history_candles(history[-READ_CANDLES:]) if history else None
         summary = VotingEngine(weights=weights_in_force()).compute_all(
-            parsed, timeframe
+            parsed, timeframe, history=held
         )
     except Exception as exc:  # noqa: BLE001 - a bad tablet draws the empty state
         logger.warning("Simulator: the voting engine refused the tablet: %s", exc)
@@ -707,7 +710,11 @@ def multi_tf_summary(candles: Sequence[Sequence[float]], timeframe: str) -> dict
 
 
 def indicator_payload(
-    candles: Sequence[Sequence[float]], timeframe: str, symbol: str, refusal: str
+    candles: Sequence[Sequence[float]],
+    timeframe: str,
+    symbol: str,
+    refusal: str,
+    history: Sequence[Sequence[float]] = (),
 ) -> dict:
     """The Indicator Voting Panel drawn from ``candles``, or the empty state.
 
@@ -719,7 +726,7 @@ def indicator_payload(
     if refusal:
         model.show_no_data(refusal)
         return ivp.build_payload(model)
-    summary = multi_tf_summary(candles, timeframe)
+    summary = multi_tf_summary(candles, timeframe, history)
     if not summary:
         model.show_no_data(NO_TABLET_TEXT)
         return ivp.build_payload(model)
@@ -1508,7 +1515,8 @@ def build_view_model(
     }.get(chosen_mode, held)
     entries = source.entries()
     entry = chosen_entry(source, key)
-    candles = window_of(source.candles(entry)) if entry is not None else []
+    rows = source.candles(entry) if entry is not None else []
+    candles = window_of(rows)
     refusal = ""
     if entry is None:
         refusal = NO_TABLET_TEXT
@@ -1529,6 +1537,7 @@ def build_view_model(
             entry.timeframe if entry is not None else "",
             entry.asset if entry is not None else "",
             refusal,
+            rows,
         ),
         "issue": ISSUE,
         "layer": chosen_layer,

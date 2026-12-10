@@ -2158,7 +2158,13 @@ class ScrummingBot(
         and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
         """
         from .band_touch import MS_PER_S, held_open, held_reach, vote_candles
-        from .candle_feed import VOTE_CANDLES, FeedRead, fill_empty_intervals
+        from .candle_feed import (
+            READ_CANDLES,
+            VOTE_CANDLES,
+            FeedRead,
+            fill_empty_intervals,
+            history_candles,
+        )
 
         ta_tf = self.config.ta_timeframe or "1h"
         timeframe_ms = TIMEFRAME_SECONDS.get(ta_tf, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
@@ -2166,10 +2172,13 @@ class ScrummingBot(
         self._tick_candles = []
         self._vote_candles = []
         failed: Optional[FeedRead] = None
+        raw: list = []
         candles: list = []
         try:
-            raw = await self._get_ohlcv(symbol, timeframe=ta_tf, limit=VOTE_CANDLES)
-            candles = self._read_pool_candles(raw, ta_tf)
+            raw = list(
+                await self._get_ohlcv(symbol, timeframe=ta_tf, limit=READ_CANDLES) or []
+            )
+            candles = self._read_pool_candles(raw[-VOTE_CANDLES:], ta_tf)
         except Exception as exc:
             failed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
         self._forming_open = held_open(
@@ -2188,12 +2197,21 @@ class ScrummingBot(
         if not self.ta_feed.votes:
             self._last_summary = None
             return False
+        now_ms = time.time() * MS_PER_S
         read = vote_candles(
             candles,
             float(price),
-            time.time() * MS_PER_S,
+            now_ms,
             timeframe_ms,
             VOTE_CANDLES,
+            self._forming_open,
+        )
+        history = vote_candles(
+            history_candles(raw),
+            float(price),
+            now_ms,
+            timeframe_ms,
+            READ_CANDLES,
             self._forming_open,
         )
         self._vote_candles = read
@@ -2216,7 +2234,7 @@ class ScrummingBot(
         self._reading_key = key
         try:
             self._last_summary = self._voting_engine.compute_all(
-                read, ta_tf, symbol=self.config.symbol
+                read, ta_tf, symbol=self.config.symbol, history=history
             )
         except Exception as exc:
             logger.warning(
@@ -4785,10 +4803,17 @@ class ScrummingBot(
             self._detonation_last_signal_bullish = False
 
         from .band_touch import MS_PER_S
-        from .candle_feed import VOTE_CANDLES, fill_empty_intervals
+        from .candle_feed import (
+            READ_CANDLES,
+            VOTE_CANDLES,
+            fill_empty_intervals,
+            history_candles,
+        )
 
         try:
-            candles = await self._get_ohlcv(self.config.symbol, tf, limit=VOTE_CANDLES)
+            rows = list(
+                await self._get_ohlcv(self.config.symbol, tf, limit=READ_CANDLES) or []
+            )
         except Exception as exc:
             self._bus.emit(
                 "bot.log",
@@ -4800,6 +4825,7 @@ class ScrummingBot(
             )
             return False
 
+        candles = rows[-VOTE_CANDLES:]
         if not candles:
             return False
 
@@ -4811,7 +4837,10 @@ class ScrummingBot(
             )
             if len(parsed) < MIN_CANDLES_FOR_TA:
                 return False
-            summary = engine.compute_all(parsed, tf)
+            history = fill_empty_intervals(
+                history_candles(rows), seconds * MS_PER_S, READ_CANDLES
+            )
+            summary = engine.compute_all(parsed, tf, history=history)
         except Exception as exc:
             self._bus.emit(
                 "bot.log",
@@ -4877,12 +4906,12 @@ class ScrummingBot(
         return fired
 
     async def _read_shadow_regime(self) -> str:
-        """The ``regime_of`` a vote on 100 candles of ``detonation_timeframe``, read at
-        most once in ``_DETONATION_CHECK_INTERVAL_S`` and ``REGIME_NONE`` on a failed
-        read.
+        """The ``regime_of`` a vote on ``READ_CANDLES`` candles of ``detonation_timeframe``,
+        its ``VOTE_CANDLES`` newest for every voter but the Z-Score, read at most once in
+        ``_DETONATION_CHECK_INTERVAL_S`` and ``REGIME_NONE`` on a failed read.
 
-        The detonation trigger's own clock and timeframe, so one vote names both ends
-        of a regime. Each change of reading writes one line to ``bot.log``.
+        The detonation trigger's own clock and timeframe name both ends of a regime,
+        and each change of reading writes one line to ``bot.log``.
         """
         now = time.time()
         if now - self._shadow_regime_ts < _DETONATION_CHECK_INTERVAL_S:
@@ -4892,16 +4921,27 @@ class ScrummingBot(
         regime = REGIME_NONE
         try:
             from .band_touch import MS_PER_S
-            from .candle_feed import VOTE_CANDLES, fill_empty_intervals
+            from .candle_feed import (
+                READ_CANDLES,
+                VOTE_CANDLES,
+                fill_empty_intervals,
+                history_candles,
+            )
 
-            candles = await self._get_ohlcv(self.config.symbol, tf, limit=VOTE_CANDLES)
+            rows = list(
+                await self._get_ohlcv(self.config.symbol, tf, limit=READ_CANDLES) or []
+            )
+            candles = rows[-VOTE_CANDLES:]
             seconds = TIMEFRAME_SECONDS.get(tf, TIMEFRAME_SECONDS["1d"])
             parsed = fill_empty_intervals(
-                candles_from_raw(candles or []), seconds * MS_PER_S, VOTE_CANDLES
+                candles_from_raw(candles), seconds * MS_PER_S, VOTE_CANDLES
             )
             if len(parsed) >= MIN_CANDLES_FOR_TA:
                 engine = VotingEngine(weights=self._ta_weights)
-                regime = regime_of(engine.compute_all(parsed, tf))
+                history = fill_empty_intervals(
+                    history_candles(rows), seconds * MS_PER_S, READ_CANDLES
+                )
+                regime = regime_of(engine.compute_all(parsed, tf, history=history))
             else:
                 self._bus.emit(
                     "bot.log",
