@@ -1074,6 +1074,41 @@ def tape_zone_read(
     )
 
 
+def tape_band_touch(bot: Any, window: Sequence[Any], price: float, delta: float) -> Any:
+    """``tape_touch`` of ``window`` at ``price`` and Target Delta ``delta`` on ``bot``'s timeframe, the band contact Live's ``touch_read`` gives."""
+    from ..trading.band_touch import tape_touch
+    from ..trading.phantom_balance import TIMEFRAME_SECONDS
+
+    timeframe = str(getattr(bot, "ta_timeframe", "") or DEFAULT_TIMEFRAME)
+    seconds = float(TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]))
+    return tape_touch(window, delta, seconds, price)
+
+
+def tape_meter(bot: Any, holder: Any, context: GateContext, zone: Any) -> Any:
+    """``meter_anchor`` of ``context`` from ``holder``'s previous trade, ``bot``'s distances and ``zone``'s band, as Live's tick builds it."""
+    from ..trading.otd_math import DistanceSettingUnreadable, distance_settings
+    from ..trading.zone_phase import meter_anchor
+
+    try:
+        distance: Any = distance_settings(bot)
+    except (DistanceSettingUnreadable, ValueError):
+        distance = None
+    band = zone.band
+    target_usd = float(getattr(holder, "target_usd", 0.0) or bot.target_usd or 0.0)
+    return meter_anchor(
+        context.delta,
+        float(getattr(holder, "last_trade_price", 0.0) or 0.0),
+        getattr(holder, "last_trade_side", ""),
+        distance,
+        (band.upper, band.lower) if band is not None else (0.0, 0.0),
+        interval_usd=scrumming_interval_usd(
+            target_usd, float(bot.scrumming_interval_pct)
+        ),
+        distance_met=not context.below_interval,
+        touched=context.band_touch,
+    )
+
+
 def tape_context(
     bot: SimBot,
     position: Any,
@@ -1084,17 +1119,18 @@ def tape_context(
     zone: Any = None,
 ) -> GateContext:
     """A ``GateContext`` for the last candle of ``window`` and the ``position``
-    holding it.
+    holding it, ``zone`` the ``tape_zone_read`` the caller holds or read here.
 
-    The tape drives ``ticker_last``, ``bb_pos`` and every indicator;
-    ``position`` drives ``delta`` (against its own grown ``target_usd``, the
-    bot's when it holds none); ``htf_bias_name`` sets
+    The tape drives ``ticker_last``, ``bb_pos``, ``tape_band_touch`` and every
+    indicator; ``position`` drives ``delta`` (against its own grown
+    ``target_usd``, the bot's when it holds none); ``htf_bias_name`` sets
     the higher-timeframe fields as ``ScrummingBot.tick`` sets them off the
     coordinator's bias, blocking a scrum on ``BULLISH`` and a fold on
     ``BEARISH`` under the two defer flags; the circuit breaker and hysteresis
-    fields read as not populated. ``zone`` is the ``tape_zone_read`` the
-    caller already holds, read here when None.
+    fields read as not populated.
     """
+    from ..trading.vote_boost import FOLD_SIDE, SCRUM_SIDE
+
     close = float(window[-1].close)
     bb_pos = float(reading.bb_position) if reading is not None else 0.0
     upper_dt = reading.upper_line if reading is not None else 1.0
@@ -1103,7 +1139,9 @@ def tape_context(
     delta = target_delta_usd(position.value_usd(close), target_usd)
     if zone is None:
         zone = tape_zone_read(bot, position, window, summary)
-    upper_zone, lower_zone = zone.upper, zone.lower
+    touch = tape_band_touch(bot, window, close, delta)
+    upper_zone = zone.upper or touch.side == SCRUM_SIDE
+    lower_zone = zone.lower or touch.side == FOLD_SIDE
     htf_blocks_scrum = htf_bias_name == BULLISH
     htf_blocks_fold = htf_bias_name == BEARISH
     interval_usd = scrumming_interval_usd(target_usd, float(bot.scrumming_interval_pct))
@@ -1172,6 +1210,10 @@ def tape_context(
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
         zone_bar=zone.scrum.bar if upper_zone else zone.fold.bar,
+        band_touch=bool(touch.side),
+        band_racing=bool(touch.racing),
+        band_pace=float(touch.pace),
+        band_walk=bool(touch.walk),
     )
 
 
@@ -1729,6 +1771,7 @@ def walk(
             late_side="",
             scrum=(bool(armed["scrum_armed"]), armed["scrum_held_by"]),
             fold=(bool(armed["fold_armed"]), armed["fold_held_by"]),
+            meter=tape_meter(bot, position, context, zone),
         )
         ticks += 1
         price = float(window[-1].close)

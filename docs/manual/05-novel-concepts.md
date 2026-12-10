@@ -80,7 +80,7 @@ return max(OTD_MIN_PCT, min(OTD_MAX_PCT, total))
 **Design intention.** Without this rule the bot can sell low and buy back
 higher, which is the one outcome the method exists to prevent. The gate that
 enforces it refuses the trade until price has travelled that distance from the
-pivot, and it rebuilds the required price in its own refusal message so the
+pivot, the previous trade's fill price, and it rebuilds the required price in its own refusal message so the
 operator can read why it held.
 
 `src/trading/gate_chain.py` — `HysteresisGate.evaluate`
@@ -381,8 +381,9 @@ overtaken.** It is not edited and not removed.
 Now: that FOLD pays each unmarked queued Fold Tranche whose rebuy price its price
 reaches, and the others stay queued unchanged (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
 
-Now: the fold buys the same whole Target Delta at the first read where price
-sits at or past the live lower band, whatever the vote reads (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
+Now: the fold buys the same whole Target Delta at the first read where price, or
+a wick of the forming candle, sits at or past the live lower band, whatever the
+vote reads, unless a continuing trend holds it (`src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`).
 
 Now: New Trading Rule 1 holds the first buy and each of these folds while the
 forming candle is green, as it holds every buy

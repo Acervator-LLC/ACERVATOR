@@ -435,12 +435,13 @@ class ScrummingBot(
         self._reading_key: tuple = ()
         self._vote_candles: list = []
         self.ta_feed: Optional[Any] = None
-        from .band_touch import FormingOpen
+        from .band_touch import FormingOpen, FormingReach
         from .candle_feed import CandleRepairs
 
         self._candle_repairs = CandleRepairs()
         self._tick_candles: list = []
         self._forming_open: Optional[FormingOpen] = None
+        self._forming_reach: Optional[FormingReach] = None
         self._last_bb: Optional[BBProximityResult] = None
         self._last_gate_state: dict = {
             "scrum_armed": False,
@@ -2141,7 +2142,7 @@ class ScrummingBot(
         ``_reading_key`` skips the compute while the copy and the price stand,
         and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
         """
-        from .band_touch import MS_PER_S, held_open, vote_candles
+        from .band_touch import MS_PER_S, held_open, held_reach, vote_candles
         from .candle_feed import VOTE_CANDLES, FeedRead, fill_empty_intervals
 
         ta_tf = self.config.ta_timeframe or "1h"
@@ -2158,6 +2159,9 @@ class ScrummingBot(
             failed = FeedRead.failed(ta_tf, VOTE_CANDLES, exc)
         self._forming_open = held_open(
             candles, float(price), read_ms, timeframe_ms, self._forming_open
+        )
+        self._forming_reach = held_reach(
+            candles, float(price), self._forming_open, self._forming_reach
         )
         if failed is not None:
             self.ta_feed = failed
@@ -2875,8 +2879,8 @@ class ScrummingBot(
           • After a FOLD: the SCRUM side arms when ``delta`` crosses
             positive and disarms when it returns non-positive.
 
-        ``_hyst_ref_*_side`` is captured at the moment of arming and becomes
-        the pivot the opposing price distance is measured from.
+        ``_hyst_ref_*_side`` is ``_opposing_pivot``, the previous trade's fill
+        price the opposing price distance is measured from.
 
         """
         try:
@@ -2890,17 +2894,21 @@ class ScrummingBot(
             if delta < 0:
                 if not self._hyst_armed_fold_side:
                     self._hyst_armed_fold_side = True
-                    self._hyst_ref_fold_side = _px
+                    self._hyst_ref_fold_side = self._opposing_pivot(_px)
                     self._bus.emit(
                         "bot.log",
                         bot_id=self.bot_id,
                         message=(
                             f"FOLD-side hysteresis ARMED: target delta "
                             f"crossed negative after recent SCRUM. "
-                            f"Pivot ref = ${_px:.8f}. FOLD now requires "
-                            f"a price drop of {self._pivot_distance_text()} "
-                            f"from this pivot."
+                            f"Pivot ref = ${self._hyst_ref_fold_side:.8f}. "
+                            f"FOLD now requires a price drop of "
+                            f"{self._pivot_distance_text()} from this pivot."
                         ),
+                    )
+                else:
+                    self._hyst_ref_fold_side = self._opposing_pivot(
+                        self._hyst_ref_fold_side
                     )
             else:
                 if self._hyst_armed_fold_side:
@@ -2922,17 +2930,21 @@ class ScrummingBot(
             if delta > 0:
                 if not self._hyst_armed_scrum_side:
                     self._hyst_armed_scrum_side = True
-                    self._hyst_ref_scrum_side = _px
+                    self._hyst_ref_scrum_side = self._opposing_pivot(_px)
                     self._bus.emit(
                         "bot.log",
                         bot_id=self.bot_id,
                         message=(
                             f"SCRUM-side hysteresis ARMED: target delta "
                             f"crossed positive after recent FOLD. "
-                            f"Pivot ref = ${_px:.8f}. SCRUM now requires "
-                            f"a price rise of {self._pivot_distance_text()} "
-                            f"from this pivot."
+                            f"Pivot ref = ${self._hyst_ref_scrum_side:.8f}. "
+                            f"SCRUM now requires a price rise of "
+                            f"{self._pivot_distance_text()} from this pivot."
                         ),
+                    )
+                else:
+                    self._hyst_ref_scrum_side = self._opposing_pivot(
+                        self._hyst_ref_scrum_side
                     )
             else:
                 if self._hyst_armed_scrum_side:
@@ -2955,6 +2967,11 @@ class ScrummingBot(
             self._hyst_armed_scrum_side = False
             self._hyst_ref_fold_side = 0.0
             self._hyst_ref_scrum_side = 0.0
+
+    def _opposing_pivot(self, price: float) -> float:
+        """The previous trade's fill price ``_last_trade_price``, or ``price`` while no fill price is held."""
+        held = float(getattr(self, "_last_trade_price", 0.0) or 0.0)
+        return held if math.isfinite(held) and held > 0.0 else float(price)
 
     def _reset_opposing_hysteresis_after_fill(self) -> None:
         """Disarm both opposing-direction hysteresis states and clear their pivots.
@@ -4040,6 +4057,7 @@ class ScrummingBot(
             band_touch=bool(_touch_scrum),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            band_walk=bool(_touch.walk),
             single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
             candle_open=_candle_open,
         )
@@ -4305,6 +4323,7 @@ class ScrummingBot(
             band_touch=bool(_touch_fold),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
+            band_walk=bool(_touch.walk),
             single_unit_tolerance_usd=float(self._single_unit_tolerance_usd),
             candle_open=_candle_open,
         )
@@ -4313,6 +4332,9 @@ class ScrummingBot(
         _fold_rule_one = self._tick_candle_colour_notice(
             _touch, FOLD_SIDE, _fold_chain_result, float(ticker.last)
         )
+        from .zone_phase import meter_anchor
+
+        _meter_band = _zone.band
         self._zone_state = _zone_rule.zone_state(
             _zone,
             past_interval=not below_interval,
@@ -4324,6 +4346,20 @@ class ScrummingBot(
             fold=(
                 bool(_fold_chain_result.should_fire),
                 [name for name, _message in _fold_chain_result.blocked],
+            ),
+            meter=meter_anchor(
+                delta,
+                self._last_trade_price,
+                self._last_trade_side,
+                _distance,
+                (
+                    (_meter_band.upper, _meter_band.lower)
+                    if _meter_band is not None
+                    else (0.0, 0.0)
+                ),
+                interval_usd=_interval_usd,
+                distance_met=_distance_clear,
+                touched=bool(_touch.side),
             ),
         )
         _fold_blockers = [message for _name, message in _fold_chain_result.blocked]
