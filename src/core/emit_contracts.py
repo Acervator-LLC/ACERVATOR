@@ -96,6 +96,9 @@ class Violation:
 FILL_TOPIC = "trade.filled"
 """The topic ``BotContainer._announce_fill`` sends each verified fill on, once."""
 
+ORDER_STEP_TOPIC = "order.step"
+"""The topic ``BotContainer.order_step`` sends each step of an order's life on."""
+
 FILL_BUY = "BUY"
 FILL_SELL = "SELL"
 FILL_SIDES: tuple[str, ...] = (FILL_BUY, FILL_SELL)

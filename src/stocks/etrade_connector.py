@@ -108,6 +108,10 @@ PLACE_ROUTE = "/v1/accounts/{account}/orders/place.json"
 CANCEL_ROUTE = "/v1/accounts/{account}/orders/cancel"
 QUOTE_ROUTE = "/v1/market/quote/{symbols}"
 
+#: The ``PLACE_ROUTE`` status the venue's own order reference names a refusal: each
+#: refusal in its error code table, insufficient funds among them, answers 400.
+ORDER_REFUSALS = frozenset({400})
+
 #: The two ways the venue publishes JSON: an ``Accept`` header its transactions
 #: routes name in their own enum, and a ``.json`` path suffix its order routes
 #: carry on their own worked examples, as in
@@ -1307,12 +1311,20 @@ class EtradeConnector(BrokerBase):
         previewed: tuple = (),
     ) -> StockOrder:
         """Place the body and ids ``prepare_order`` answered in ``previewed`` on
-        ``PLACE_ROUTE``, which ``BrokerExchange.place_order`` hands over."""
-        body, ids = previewed
+        ``PLACE_ROUTE``, which ``BrokerExchange.place_order`` hands over.
+
+        A ``previewed`` that does not unpack raises ``OrderRefused`` before any
+        request, and a place answer in ``ORDER_REFUSALS`` raises ``OrderRefused``.
+        """
+        from ..exchange.base import RefusedBeforeSend
+
+        with RefusedBeforeSend():
+            body, ids = previewed
         answered = await self._request(
             "POST",
             PLACE_ROUTE.format(account=self._account),
             body=place_body(body, ids),
+            refusals=ORDER_REFUSALS,
         )
         return self._parse_order(answered, symbol=str(symbol), body=body)
 
@@ -1749,20 +1761,24 @@ class EtradeConnector(BrokerBase):
         path: str,
         query: Iterable[tuple[str, str]] = (),
         body: Optional[dict] = None,
+        refusals: frozenset = frozenset(),
     ) -> Any:
         """One signed request to ``_base_url`` on ``path``, answered as JSON.
 
         Every ``query`` parameter joins ``signature_base`` beside the OAuth
-        parameters, a status of 204 answers {}, and a status outside 200 and 201
-        raises with the body the venue answered. ``record_venue_call`` writes
-        the request's reason line, answered or not.
+        parameters, a status of 204 answers {}, a status in ``refusals`` raises
+        ``OrderRefused``, and any other status outside 200 and 201 raises with the
+        body the venue answered. ``record_venue_call`` writes the request's reason
+        line, answered or not.
         """
         from ..exchange.api_logger import record_venue_call
 
         started = time.monotonic()
         answer = [0]
         try:
-            return await self._signed_request(method, path, query, body, answer)
+            return await self._signed_request(
+                method, path, query, body, answer, refusals
+            )
         finally:
             elapsed_ms = (time.monotonic() - started) * 1000
             record_venue_call(VENUE_ID, method, path, answer[0], elapsed_ms)
@@ -1774,9 +1790,13 @@ class EtradeConnector(BrokerBase):
         query: Iterable[tuple[str, str]],
         body: Optional[dict],
         answer: list,
+        refusals: frozenset = frozenset(),
     ) -> Any:
-        """``_request``'s call, its status written into ``answer[0]`` once the venue answers."""
+        """``_request``'s call, its status written into ``answer[0]`` once the venue
+        answers, a status in ``refusals`` raising ``OrderRefused``."""
         import aiohttp
+
+        from ..exchange.base import answer_error
 
         held_query = [(str(name), str(value)) for name, value in query]
         url = self._base_url + path
@@ -1815,7 +1835,12 @@ class EtradeConnector(BrokerBase):
                 return {}
             text = await resp.text()
             if resp.status not in (200, 201):
-                raise ValueError(f"E*TRADE API {resp.status}: {text}")
+                raise answer_error(
+                    f"E*TRADE API {resp.status}: {text}",
+                    resp.status,
+                    refusals,
+                    ValueError,
+                )
             try:
                 return json.loads(text) if text else {}
             except ValueError as exc:

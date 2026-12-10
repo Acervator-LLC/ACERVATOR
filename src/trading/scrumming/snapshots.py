@@ -70,6 +70,9 @@ OVERRIDDEN_WORD = "overridden"
 #: chain and neither side fired.
 GATE_CHAIN_EXIT = "gate-chain"
 
+#: The ``tick_exit`` of the gate row a refused Manual Fire press writes.
+PRESS_REFUSED_EXIT = "manual-fire-refused"
+
 #: Ticks a refusal already in the record may hold before it writes a further
 #: row, so a reader is never far from an anchor and a stopped bot reads as a
 #: gap. The retained record's own tick rate is 315 evaluated ticks per bot per
@@ -204,16 +207,19 @@ def _gate_row_key(
 ) -> tuple:
     """One tuple naming where a tick ended and which gates refused it.
 
-    Two ticks refused by the same gates at the same exit answer the same key.
+    Two ticks refused by the same gates, or by one trade refusal's ``blocker_key``,
+    at the same exit answer the same key.
     ``_emit_gate_decision_at_quiet_tick`` looks it up in the refusals this quiet
     stretch has already written, so an answer the record holds is not repeated.
     """
+    from ..gate_vocabulary import blocker_key
+
     return (
         str(tick_exit),
         bool(scrum_armed),
         bool(fold_armed),
-        tuple(sorted({bare_gate_name(one) for one in scrum_blockers or []})),
-        tuple(sorted({bare_gate_name(one) for one in fold_blockers or []})),
+        tuple(sorted({blocker_key(one) for one in scrum_blockers or []})),
+        tuple(sorted({blocker_key(one) for one in fold_blockers or []})),
     )
 
 
@@ -301,20 +307,18 @@ class SnapshotEmitterMixin(_Host):
     _gate_row_keys_seen: set
     _ticks_since_gate_row: int
 
-    # One sentence of the docstring below is overtaken. Quoted whole:
-    #   "The StatusLog widget detects the prefix and colors by stage (SENT /
-    #   PLACED / FILLED / CANCELLED)."
     # The emit names ``LINE_KIND_TRADE``, and ``stage_color`` reads the stage.
     # ``STAGE_COLORS`` names SENT, PLACED, FILLED and REFUSED; no caller in the
-    # tree passes CANCELLED or PLACED.
+    # tree passes CANCELLED.
     def _emit_trade_notification(self, role: str, stage: str, extra: str = "") -> None:
         """Emit a uniformly-formatted trade notification.
 
         Format: ``TRADE NOTIFICATION: <ROLE>: <SYMBOL>: <STAGE>[ — <extra>]``.
         ``role`` is the trade role (SCRUM/FOLD/INITIAL, MANUAL_*,
         WIRE_STACK_*, CARTRIDGE_*, HEDGE, DIST, …). ``stage`` is SENT before
-        ``guarded_place_order``, FILLED after the venue reports the fill, and
-        REFUSED when a gate stopped the trade with no order sent.
+        ``guarded_place_order``, PLACED for an order the venue holds open with
+        nothing filled, FILLED after the venue reports the fill, and REFUSED when
+        a check stopped the trade or the venue filled none of it.
 
         A sim bot holds a private bus, which is where sim isolation comes
         from, and the emit keeps the REFUSED reason a replay reads.
@@ -588,6 +592,48 @@ class SnapshotEmitterMixin(_Host):
                     _sup,
                 )
             logger.debug("Bot %s gate_decision emit failed: %s", self.bot_id, _gate_exc)
+
+    def _note_press_refusal_row(self, side: str, cause: str) -> None:
+        """Emit ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT`` for a refused Manual
+        Fire press on ``side``: the press side's bank reads ``refused_blocker`` of
+        ``cause``, the other bank as ``_last_gate_state`` holds it."""
+        from ..gate_vocabulary import (
+            FOLD_BUY_REFUSED,
+            SCRUM_SALE_REFUSED,
+            refused_blocker,
+        )
+
+        buys = str(side).upper() == "BUY"
+        state = self._last_gate_state
+        scrum_blockers = list(state.get("scrum_blockers") or [])
+        fold_blockers = list(state.get("fold_blockers") or [])
+        if buys:
+            fold_blockers = [refused_blocker(FOLD_BUY_REFUSED, cause)]
+        else:
+            scrum_blockers = [refused_blocker(SCRUM_SALE_REFUSED, cause)]
+        symbol = getattr(self.config, "symbol", "") or ""
+        try:
+            self._bus.emit(
+                "bot.gate_decision",
+                bot_id=self.bot_id,
+                exchange=getattr(self.config, "exchange_id", "") or "",
+                asset_class=self._asset_class(symbol),
+                symbol=symbol,
+                side=str(side).upper(),
+                trade_action="MANUAL_FOLD" if buys else "MANUAL_SCRUM",
+                tick_exit=PRESS_REFUSED_EXIT,
+                scrum_armed=False,
+                fold_armed=False,
+                scrum_blockers=scrum_blockers,
+                fold_blockers=fold_blockers,
+                indicators=self._indicator_values(),
+            )
+        except Exception as _press_exc:
+            logger.debug(
+                "Bot %s press refusal gate row emit failed: %s",
+                self.bot_id,
+                _press_exc,
+            )
 
     def _emit_gate_decision_at_quiet_tick(self, tick_exit: str) -> None:
         """Emit ``bot.gate_decision`` for a tick that fired nothing, so the

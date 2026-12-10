@@ -55,8 +55,9 @@ class OrderWatch:
     decides it, ``press`` true for an operator's press, ``refusal`` why
     ``guarded_place_order`` stopped its newest send, ``aged`` that text where the
     age of a price stopped it, ``cash`` that text where the venue's free cash did,
-    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue, and
-    ``open_order_hold`` the ``open_order_hold`` words of an open order that stopped it.
+    ``sent`` the ``sent_phrase`` of the order its newest send handed the venue,
+    ``open_order_hold`` the ``open_order_hold`` words of an open order that stopped it,
+    and ``logged`` the cause ``BotContainer.refusal_step`` wrote to the order log for it.
     """
 
     trips: int
@@ -67,6 +68,7 @@ class OrderWatch:
     cash: str = ""
     sent: str = ""
     open_order_hold: str = ""
+    logged: str = ""
 
     def price_wait(self) -> str:
         """Why no order starts on ``reads`` now, empty while one may."""

@@ -284,6 +284,82 @@ class BotContainer:
         self._press_outcome: Any = None
         # Each sale's dollars and moment, which unsettled_usd reads.
         self._sale_settlements: list[dict] = []
+        # The cause_key of the newest REFUSED step on each side, which refusal_step reads.
+        self._refusal_keys: dict[str, str] = {}
+        # The newest open-order read's ids on each symbol, which _note_listing reads.
+        self._listing_keys: dict[str, tuple] = {}
+
+    def order_step(
+        self,
+        step: str,
+        side: str,
+        symbol: str,
+        words: str,
+        order_id: Any = "",
+        client_id: Any = "",
+        screen: bool = False,
+    ) -> str:
+        """Write ``step_line`` of one order step to ``ORDER_STEP_TOPIC``, which
+        ``LogManager`` files in the order log, and to the console log; on the bot log
+        too where ``screen``. Answers the line.
+
+        Any step but ``STEP_REFUSED`` ends the refusal ``refusal_step`` holds for
+        ``side``.
+        """
+        from ..core.emit_contracts import ORDER_STEP_TOPIC
+        from .container.order_path import STEP_REFUSED, step_line
+
+        side_text = str(side or "").upper()
+        line = step_line(step, side_text, symbol, words, order_id, client_id)
+        if step != STEP_REFUSED:
+            self._refusal_keys.pop(side_text, None)
+        bot_id = getattr(self, "bot_id", "?")
+        logger.info("Bot %s %s", bot_id, line)
+        bus = getattr(self, "_bus", None)
+        if bus is None:
+            return line
+        try:
+            bus.emit(
+                ORDER_STEP_TOPIC,
+                bot_id=bot_id,
+                exchange=str(self.config.exchange_id),
+                symbol=symbol,
+                step=step,
+                side=side_text,
+                order_id=str(order_id or ""),
+                client_id=str(client_id or ""),
+                words=str(words),
+                line=line,
+            )
+            if screen:
+                bus.emit("bot.log", bot_id=bot_id, message=line)
+        except Exception as exc:
+            logger.debug("order step emit for %s raised: %s", step, exc)
+        return line
+
+    def refusal_step(
+        self,
+        side: str,
+        symbol: str,
+        cause: str,
+        watch: Optional[OrderWatch] = None,
+        client_id: Any = "",
+    ) -> None:
+        """Write ``cause`` as one ``STEP_REFUSED`` step on ``side``, unless ``watch``
+        already logged it or the newest step on ``side`` refused for the same
+        ``cause_key``; ``watch.logged`` keeps it."""
+        from .container.order_path import STEP_REFUSED, cause_key
+
+        key = cause_key(cause)
+        if watch is not None and cause_key(watch.logged) == key and watch.logged:
+            return
+        side_text = str(side or "").upper()
+        if watch is not None:
+            watch.logged = str(cause)
+        if self._refusal_keys.get(side_text) == key:
+            return
+        self.order_step(STEP_REFUSED, side_text, symbol, cause, client_id=client_id)
+        self._refusal_keys[side_text] = key
 
     def force_fire(
         self, aggressive: bool = False, cancel_resting: bool = False
@@ -291,14 +367,32 @@ class BotContainer:
         """Manual fire hook; the base implementation does nothing."""
         del aggressive, cancel_resting
 
-    def note_press(self, kind: str, words: str) -> None:
+    def note_press(
+        self, kind: str, words: str, watch: Optional[OrderWatch] = None
+    ) -> None:
         """Keep ``kind`` and ``words``, its closing period dropped, as the newest
-        Manual Fire press's ``PressOutcome``, stamped now."""
-        from .container.press_outcome import PressOutcome
+        Manual Fire press's ``PressOutcome``, stamped now.
+
+        A ``PRESS_REFUSED`` press also writes its ``first_sentence`` through
+        ``refusal_step`` on the side ``press_buys`` names, with ``watch``, and through
+        ``_note_press_refusal_row``.
+        """
+        from .container.order_path import first_sentence
+        from .container.press_outcome import PRESS_REFUSED, PressOutcome
 
         self._press_outcome = PressOutcome(
             kind=kind, words=str(words).rstrip(". "), at_s=time.time()
         )
+        if kind != PRESS_REFUSED:
+            return
+        side = "BUY" if self.press_buys() else "SELL"
+        cause = first_sentence(words)
+        self.refusal_step(side, self.config.symbol, cause, watch)
+        self._note_press_refusal_row(side, cause)
+
+    def _note_press_refusal_row(self, side: str, cause: str) -> None:
+        """Write a refused press's gate row; this base class writes no gate log."""
+        del side, cause
 
     def press_reading(self) -> dict:
         """``PressOutcome.reading`` of the newest press, empty before the first."""
@@ -500,14 +594,17 @@ class BotContainer:
         growth: Optional[TargetGrowth] = None,
         symbol: str = "",
     ) -> None:
-        """Write one booked piece's figures through ``_write_fill_figures``, then send it on
-        ``FILL_TOPIC`` as a ``SettledFill`` naming this bot, ``config.exchange_id`` and
-        ``_settled_order_id``.
+        """Write one booked piece's figures through ``_write_fill_figures`` and its
+        ``STEP_FILLED`` step, then send it on ``FILL_TOPIC`` as a ``SettledFill`` naming
+        this bot, ``config.exchange_id`` and ``_settled_order_id``.
 
         ``fee`` holds one of the two ``SettledFill`` fee fields, and a ``kind``
         outside ``TRADE_TYPES`` is logged and still sent. While ``_held_fills`` is a
         list the figures are written at once and the send waits for ``_send_held_fills``.
         """
+        from .container.order_path import STEP_FILLED
+        from .container.press_outcome import count_text
+
         if kind not in TRADE_TYPES:
             logger.error(
                 "Bot %s announces a %s fill, a kind TRADE_TYPES does not name",
@@ -533,6 +630,14 @@ class BotContainer:
         )
         if side != FILL_BUY:
             self._note_sale_settlement(fill.usd)
+        self.order_step(
+            STEP_FILLED,
+            fill.side,
+            fill.symbol,
+            f"{count_text(fill.amount)} units at ${count_text(fill.price)}, booked as "
+            f"{fill.type}",
+            order_id=fill.venue_order_id,
+        )
         try:
             self._write_fill_figures(fill)
         except Exception:
@@ -808,8 +913,12 @@ class BotContainer:
         it than ``booked_units``.
 
         ``_reconcile_resting_orders`` books each later piece through the method
-        ``booker`` names, called with ``context``.
+        ``booker`` names, called with ``context``. An order kept, or one the venue
+        named no id for, writes its ``STEP_OPEN`` step on the bot log too.
         """
+        from .container.order_path import STEP_OPEN
+        from .container.press_outcome import count_text
+
         last = self._last_settled_order or order
         asked = self._order_asked_units(last, self._order_asked_units(order, 0.0))
         booked = float(booked_units or 0.0)
@@ -820,18 +929,28 @@ class BotContainer:
         if not rests:
             return None
         unfilled = asked - booked
+        limit = float(getattr(order, "price", 0.0) or booked_price or 0.0)
         if not order_id:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"ORDER NOT HELD: the venue named no id for this {side.upper()} "
-                    f"of {asked:.8f} on {symbol}, so a later fill of its "
-                    f"{unfilled:.8f} unfilled units reaches the books through the "
-                    f"holdings audit alone."
-                ),
+            self.order_step(
+                STEP_OPEN,
+                side,
+                symbol,
+                f"{unfilled:.8f} of {asked:.8f} units stand unfilled, and with no "
+                f"venue id a later fill reaches the books through the holdings audit "
+                f"alone",
+                screen=True,
             )
             return None
+        self.order_step(
+            STEP_OPEN,
+            side,
+            symbol,
+            f"{unfilled:.8f} of {asked:.8f} units stand unfilled at "
+            f"${count_text(limit)}; each later fill books when the venue reports it, "
+            f"at the next worked tick or holdings audit",
+            order_id=order_id,
+            screen=True,
+        )
         record = {
             "order_id": order_id,
             "symbol": symbol,
@@ -841,23 +960,13 @@ class BotContainer:
             "booked": booked,
             "booked_cost": booked * float(booked_price or 0.0),
             "booked_fee": float(getattr(last, "fee", 0.0) or 0.0) if booked else 0.0,
-            "price": float(getattr(order, "price", 0.0) or booked_price or 0.0),
+            "price": limit,
             "placed_ts": time.time(),
             "context": dict(context or {}),
         }
         self._resting_orders.append(record)
         if sources is not None:
             self._resting_sources[order_id] = list(sources)
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(
-                f"ORDER RESTING: {side.upper()} {symbol} order {order_id} has "
-                f"{unfilled:.8f} of {asked:.8f} unfilled at the venue. Each later "
-                f"fill is booked when the venue reports it, at the next worked "
-                f"tick or holdings audit."
-            ),
-        )
         return record
 
     def _resting_order_for(self, *bookers: str) -> Optional[dict]:
@@ -898,6 +1007,80 @@ class BotContainer:
         """``farthest_from_market`` of ``_open_orders_of`` ``side``."""
         return farthest_from_market(self._open_orders_of(side), side)
 
+    def _recorded_open_ids(self, symbol: str) -> set:
+        """The venue ids of each ``_open_orders_of`` order on either side on ``symbol``."""
+        return {
+            str(one.get("order_id"))
+            for side in RESTING_SIDES
+            for one in self._open_orders_of(side)
+            if str(one.get("symbol") or self.config.symbol) == symbol
+        }
+
+    def _take_listing(self, symbol: str, listed: list) -> None:
+        """Count the venue's open orders ``listed`` on ``symbol`` where a subclass keeps
+        the count; this base class keeps none."""
+        del symbol, listed
+
+    def _note_listing(self, symbol: str, listed: Any, reader: str) -> None:
+        """Hand the orders ``listed`` on ``symbol`` to ``_take_listing``, and write one
+        ``STEP_READ`` step, named for ``reader``, where they or their match against
+        ``_recorded_open_ids`` differ from the last read of ``symbol``.
+
+        A read where the two differ writes its step on the bot log too.
+        """
+        from .container.order_path import STEP_READ, listed_words
+
+        on_symbol = [
+            one
+            for one in (listed or [])
+            if str(getattr(one, "symbol", "") or symbol) == symbol
+        ]
+        self._take_listing(symbol, on_symbol)
+        ids = {str(getattr(one, "id", "") or "") for one in on_symbol} - {""}
+        recorded = self._recorded_open_ids(symbol)
+        unrecorded = sorted(ids - recorded)
+        unlisted = sorted(recorded - ids)
+        key = (tuple(sorted(ids)), tuple(unrecorded), tuple(unlisted))
+        if self._listing_keys.get(symbol) == key:
+            return
+        self._listing_keys[symbol] = key
+        named = "; ".join(listed_words(one) for one in on_symbol) or "none"
+        words = f"{reader} lists {len(on_symbol)} open order(s): {named}"
+        if unrecorded:
+            words += (
+                f"; open at the venue and not in this bot's record: "
+                f"{', '.join(unrecorded)}"
+            )
+        if unlisted:
+            words += (
+                f"; in this bot's record and not listed: {', '.join(unlisted)}, "
+                f"each read next by its id"
+            )
+        if not unrecorded and not unlisted:
+            words += "; this bot's record holds the same open orders"
+        self.order_step(
+            STEP_READ, "", symbol, words, screen=bool(unrecorded or unlisted)
+        )
+
+    def _note_unread_listing(self, symbol: str, reader: str, exc: Exception) -> None:
+        """Write one ``STEP_READ`` step naming ``exc``, the error ``reader`` raised on
+        ``symbol``, unless the last read of ``symbol`` raised the same kind."""
+        from .container.order_path import STEP_READ
+
+        key = ("raised", type(exc).__name__)
+        if self._listing_keys.get(symbol) == key:
+            return
+        self._listing_keys[symbol] = key
+        self.order_step(
+            STEP_READ,
+            "",
+            symbol,
+            f"{reader} raised {type(exc).__name__}: {exc}; this bot's record keeps "
+            f"its {len(self._recorded_open_ids(symbol))} open order(s) until a read "
+            f"answers",
+            screen=True,
+        )
+
     @order_turn
     async def cancel_resting_press(self) -> str:
         """Cancel at the venue the order ``order_holding_press`` names over
@@ -905,8 +1088,10 @@ class BotContainer:
         it once the venue reads it closed.
 
         Answers why it may still be open, empty once it is not or no order holds the
-        press.
+        press. The cancel writes its ``STEP_CANCEL_SENT`` or ``STEP_CANCEL_REFUSED``
+        step on the bot log too.
         """
+        from .container.order_path import STEP_CANCEL_REFUSED, STEP_CANCEL_SENT
         from .container.press_outcome import resting_words
 
         record = self.order_holding_press(self.press_buys())
@@ -914,14 +1099,28 @@ class BotContainer:
             return ""
         order_id = str(record["order_id"])
         symbol = str(record.get("symbol") or self.config.symbol)
+        side = held_order_side(record)
         try:
             await self.exchange.cancel_order(order_id, symbol)
+            self.order_step(
+                STEP_CANCEL_SENT,
+                side,
+                symbol,
+                "the venue took the cancel his press asked for; the read of the order "
+                "books what it filled",
+                order_id=order_id,
+                screen=True,
+            )
             body = await self.exchange.get_order(order_id, symbol)
         except Exception as exc:
-            return (
+            refused = (
                 f"the cancel of {resting_words(record)} raised "
                 f"{type(exc).__name__}: {exc}, so it may still be open"
             )
+            self.order_step(
+                STEP_CANCEL_REFUSED, side, symbol, refused, order_id, screen=True
+            )
+            return refused
         await self._book_resting_progress(record, body)
         if order_status_text(body) not in CLOSED_ORDER_STATUSES:
             return f"the venue still reads {resting_words(record)} open"
@@ -935,11 +1134,12 @@ class BotContainer:
         """Each of ``records`` with the order body the venue answers for it now, None
         where no read answered.
 
-        Asks ``get_open_orders`` once per symbol and ``get_order`` for each record that
-        list no longer names.
+        Asks ``get_open_orders`` once per symbol, hands its answer to ``_note_listing``,
+        and asks ``get_order`` for each record that list no longer names.
         """
         from ..exchange.api_logger import asked_because
 
+        reader = "the read of the orders this bot holds"
         answers: list[tuple[dict, object]] = []
         for symbol in sorted({str(r.get("symbol", "")) for r in records}):
             held = [r for r in records if r.get("symbol") == symbol]
@@ -957,8 +1157,10 @@ class BotContainer:
                     type(exc).__name__,
                     exc,
                 )
+                self._note_unread_listing(symbol, reader, exc)
                 answers.extend((record, None) for record in held)
                 continue
+            self._note_listing(symbol, listed, reader)
             open_by_id = {str(getattr(o, "id", "") or ""): o for o in (listed or [])}
             for record in held:
                 body = open_by_id.get(record["order_id"])
@@ -1119,33 +1321,37 @@ class BotContainer:
         return result
 
     def _retire_resting_order(self, record: dict) -> None:
-        """Drop ``record`` from ``_resting_orders`` and write its outcome to
-        ``bot.log``.
+        """Drop ``record`` from ``_resting_orders`` and write its ``STEP_CLOSED`` step on
+        the bot log too.
         """
+        from .container.order_path import STEP_CLOSED
+
         self._resting_orders = [r for r in self._resting_orders if r is not record]
         self._resting_sources.pop(record["order_id"], None)
+        symbol = str(record.get("symbol") or self.config.symbol)
         self._note_open_order(
             str(record["order_id"]),
             str(record.get("side") or ""),
-            str(record.get("symbol") or self.config.symbol),
+            symbol,
             False,
         )
-        side = held_order_side(record)
         booked = float(record.get("booked", 0.0) or 0.0)
         if booked <= FILL_DUST_UNITS:
-            message = (
-                f"ORDER CLOSED UNFILLED: {side} {record.get('symbol')} order "
-                f"{record['order_id']} closed at the venue with nothing filled, "
-                f"and nothing was booked."
-            )
+            words = "closed at the venue with nothing filled, and nothing was booked"
         else:
-            message = (
-                f"ORDER SETTLED: {side} {record.get('symbol')} order "
-                f"{record['order_id']} closed with {booked:.8f} of "
-                f"{float(record.get('asked', 0.0) or 0.0):.8f} filled, every "
-                f"piece booked."
+            words = (
+                f"closed with {booked:.8f} of "
+                f"{float(record.get('asked', 0.0) or 0.0):.8f} filled, every piece "
+                f"booked"
             )
-        self._bus.emit("bot.log", bot_id=self.bot_id, message=message)
+        self.order_step(
+            STEP_CLOSED,
+            held_order_side(record),
+            symbol,
+            words,
+            order_id=record["order_id"],
+            screen=True,
+        )
 
     def _export_resting_orders(self) -> list[dict]:
         """``_resting_orders`` as plain records for a saved state."""
@@ -1155,8 +1361,12 @@ class BotContainer:
 
     def _import_resting_orders(self, stored: object) -> None:
         """Restore ``_resting_orders`` from a saved list, keeping each record that names
-        an ``order_id`` and a ``booker``.
+        an ``order_id`` and a ``booker``, and write each one's ``STEP_RESTORED`` step on
+        the bot log too.
         """
+        from .container.order_path import STEP_RESTORED
+        from .container.press_outcome import count_text, unfilled_units
+
         self._resting_orders = [
             dict(r)
             for r in (stored if isinstance(stored, list) else [])
@@ -1166,6 +1376,18 @@ class BotContainer:
             and r.get("side") in RESTING_SIDES
         ]
         self._resting_sources = {}
+        for record in self._resting_orders:
+            self.order_step(
+                STEP_RESTORED,
+                held_order_side(record),
+                str(record.get("symbol") or self.config.symbol),
+                f"the saved record holds {count_text(unfilled_units(record))} of "
+                f"{count_text(record.get('asked'))} units unfilled at "
+                f"${count_text(record.get('price'))}; the next read checks it at the "
+                f"venue",
+                order_id=record["order_id"],
+                screen=True,
+            )
 
     @property
     def sector(self) -> str:
@@ -1317,10 +1539,21 @@ class BotContainer:
         except Exception as exc:
             logger.debug("bot.log emit for an unchecked order raised: %s", exc)
 
-    def _refuse_order(self, message: str) -> None:
-        """Put ``message`` on the Console through ``bot.log``, log it, and raise
-        it, so a refused order is read where the operator watches."""
+    def _refuse_order(
+        self,
+        message: str,
+        *,
+        watch: OrderWatch,
+        side: str,
+        symbol: str,
+        cause: str,
+    ) -> None:
+        """Put ``message`` on the Console through ``bot.log``, log it, keep ``cause`` on
+        ``watch.refusal`` and write it through ``refusal_step``, then raise ``message``,
+        so a refused order is read where the operator watches."""
         logger.error("Bot %s %s", getattr(self, "bot_id", "?"), message)
+        watch.refusal = cause
+        self.refusal_step(side, symbol, cause, watch)
         bus = getattr(self, "_bus", None)
         if bus is not None:
             try:
@@ -1336,9 +1569,11 @@ class BotContainer:
     def _report_held_order(
         self, watch: OrderWatch, side: str, symbol: str, reason: str
     ) -> None:
-        """Keep ``reason`` on ``watch`` for the caller, and put one ``HELD`` line on the
-        Console per ``side`` and ``reason``, and one per order an old price held."""
+        """Keep ``reason`` on ``watch`` for the caller and write it through
+        ``refusal_step``, and put one ``HELD`` line on the Console per ``side`` and
+        ``reason``, and one per order an old price held."""
         watch.refusal = reason
+        self.refusal_step(side, symbol, reason, watch)
         if reason != watch.aged:
             key = (reason, side)
             if key in self._held_orders_named:
@@ -1419,6 +1654,8 @@ class BotContainer:
         Answers None for a second send under an id ``IdempotencyLayer.in_flight`` names,
         and an ``id_refused`` id reads ``get_order_by_client_id`` and sends nothing.
         A send ``order_stayed_home`` proves refused goes back through ``withdraw_send``.
+        ``order_step`` writes ``STEP_SENT`` before the send and ``STEP_ANSWERED`` or
+        ``STEP_UNANSWERED`` after it, and ``refusal_step`` writes each refusal's cause.
         """
         from ..exchange.base import OrderHeld, OrderSide, OrderType
 
@@ -1449,7 +1686,11 @@ class BotContainer:
                 f"(type {type(amount).__name__}). An amount that is not a "
                 f"number cannot be sized, compared or sent, and this one "
                 f"means an upstream value is already corrupt. "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause="the order size is not a finite positive number",
             )
 
         # The market's own published rules. A rule the venue did not publish is
@@ -1483,7 +1724,14 @@ class BotContainer:
                 f"({_expiry['mode']} mode, horizon "
                 f"{_expiry['horizon_days']:.2f} days). The expiry close is "
                 f"{_expiry['action']}, so nothing buys this contract again. "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=(
+                    f"the contract expires in {_expiry['days_left']:.2f} days, inside "
+                    f"the {_expiry['lead_days']:.2f}-day lead"
+                ),
             )
         if (
             _expiry["acts"]
@@ -1587,7 +1835,11 @@ class BotContainer:
                 f"PRE-FLIGHT REJECTED: {_side_str} {symbol} {_amt:.10f}: "
                 f"{_clearing_refusal}. The market is still read and still "
                 f"charted. "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=_clearing_refusal,
             )
 
         # The product's own permission set names which size shapes each side may
@@ -1598,7 +1850,11 @@ class BotContainer:
                 f"PRE-FLIGHT REJECTED: {_side_str} {symbol} {_amt:.10f}: "
                 f"{_shape_refusal}. The market is still read and still "
                 f"charted. "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=_shape_refusal,
             )
         _shape = permitted_order_shape(_rules, _side_name, _now)
         # The permission sized the amount where it answers, so the refusal and
@@ -1638,7 +1894,11 @@ class BotContainer:
                 f"on a size increment of {_rules.amount_increment}. "
                 f"{BELOW_MINIMUM_AMOUNT}.{_shape_note}{_session_note}"
                 f"{_contract_note} "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=f"{_amt:.10f} units is {BELOW_MINIMUM_AMOUNT}",
             )
 
         if _sized.refusal == BELOW_ONE_UNIT:
@@ -1647,7 +1907,11 @@ class BotContainer:
                 f"{_amt:.10f} floors to nothing on a size increment of "
                 f"{_rules.amount_increment}. {BELOW_ONE_UNIT}.{_shape_note}"
                 f"{_session_note}{_contract_note} "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=f"{_amt:.10f} units floors to nothing on the venue's step",
             )
 
         # Every refusal the sizer answers refuses the order. Naming only two of
@@ -1662,7 +1926,11 @@ class BotContainer:
                 f"{_class} on {self.config.exchange_id}. The market is still "
                 f"read and still charted.{_shape_note}{_session_note}"
                 f"{_contract_note} "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=f"the size cannot be sized to this market: {_sized.refusal}",
             )
 
         # A venue that published no step and a pair with no cited rule both
@@ -1711,13 +1979,21 @@ class BotContainer:
                         f"is below min_cost ${_rules.min_cost:.4f}. "
                         f"Priced at ${_booked_px:.8f} on a price tick of "
                         f"{_rules.price_increment}. "
-                        f"API not called."
+                        f"API not called.",
+                        watch=_watch,
+                        side=_side_str,
+                        symbol=symbol,
+                        cause=(
+                            f"the order's ${_notional:.4f} is below the venue's "
+                            f"${_rules.min_cost:.4f} minimum"
+                        ),
                     )
 
         # Last point before any venue contact, so a hold can only stop an order
         # that every check above already passed.
         if outside_session(_rules.session, time.time()):
             _watch.refusal = f"the market is {HELD_OUTSIDE_SESSION} ({_rules.session})"
+            self.refusal_step(_side_str, symbol, _watch.refusal, _watch)
             self._warn_order(
                 f"HELD: {_side_str} {symbol} {_amt:.10f} is "
                 f"{HELD_OUTSIDE_SESSION} ({_rules.session}). Nothing is "
@@ -1767,7 +2043,11 @@ class BotContainer:
                 f"variant the program does not hold. "
                 f"{untradeable_reason(_rules, _ref_px or None, _excess, asset_class=_class, venue=self.config.exchange_id)}. "
                 f"The market is still read and still charted. "
-                f"API not called."
+                f"API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause="the market needs a bot variant the program does not hold",
             )
 
         # A whole-unit market is traded only by a position that can give one
@@ -1782,7 +2062,13 @@ class BotContainer:
             whole_unit_opening_units(self.config),
         )
         if _opening and side == OrderSide.BUY:
-            self._refuse_order(f"PRE-FLIGHT REJECTED: BUY {_opening} API not called.")
+            self._refuse_order(
+                f"PRE-FLIGHT REJECTED: BUY {_opening} API not called.",
+                watch=_watch,
+                side=_side_str,
+                symbol=symbol,
+                cause=_opening,
+            )
 
         if _closing:
             _left = _rules.days_to_expiry(time.time())
@@ -1828,7 +2114,11 @@ class BotContainer:
                     f"PRE-FLIGHT REJECTED: {_side_str} {symbol} {_contracts:.10f} "
                     f"goes as an immediate-or-cancel limit order, because "
                     f"{_taker_reason}, and {_book_read}. "
-                    f"API not called."
+                    f"API not called.",
+                    watch=_watch,
+                    side=_side_str,
+                    symbol=symbol,
+                    cause=_book_read,
                 )
             order_type = OrderType.IOC_LIMIT
             price = _taker_px
@@ -1872,6 +2162,7 @@ class BotContainer:
             _watch.refusal = (
                 "an order under this decision still waits on the venue's answer"
             )
+            self.refusal_step(_side_str, symbol, _watch.refusal, _watch)
             self._warn_order(
                 f"SECOND SEND REFUSED: {_side_str} {symbol} {_amt:.10f} is held: an "
                 f"order under this decision still waits on the venue's answer. "
@@ -1884,6 +2175,12 @@ class BotContainer:
         _coid = _idem.derive_coid(_intent, _price_read, _amt)
 
         from ..exchange.api_logger import asked_because
+        from .container.order_path import (
+            STEP_ANSWERED,
+            STEP_SENT,
+            STEP_UNANSWERED,
+            answered_words,
+        )
         from .container.order_watch import sent_phrase
         from .scrumming.sizing import market_buy_names_cash
 
@@ -1897,6 +2194,8 @@ class BotContainer:
             and side == OrderSide.BUY
             and market_buy_names_cash(symbol, self.config.exchange_id),
         )
+        if not _read_only:
+            self.order_step(STEP_SENT, _side_str, symbol, _watch.sent, client_id=_coid)
 
         try:
             if _read_only:
@@ -1927,6 +2226,7 @@ class BotContainer:
             self._report_held_order(_watch, _side_str, symbol, str(_held))
             return None
         except (asyncio.CancelledError, Exception) as _refused:
+            _said = f"{type(_refused).__name__}: {_refused}"
             if refuses_used_id(_refused):
                 _idem.note_id_refused(_intent)
                 self._warn_order(
@@ -1935,12 +2235,40 @@ class BotContainer:
                     f"{_side_str} decision: each try reads that order, and the "
                     f"holdings audit can end the id."
                 )
+                _watch.refusal = (
+                    f"the venue holds client id {_coid} as used, and its order could "
+                    f"not be read"
+                )
+                self.refusal_step(_side_str, symbol, _watch.refusal, _watch, _coid)
             elif not _read_only and order_stayed_home(_refused):
                 _idem.withdraw_send(_intent, _price_read, _amt)
-            elif not _read_only:
-                _lost = _idem.held_send(_intent)
-                if _lost is not None:
-                    self._warn_order(_lost.lost_line(_refused))
+                _watch.refusal = (
+                    str(_refused)
+                    if isinstance(_refused, OrderRefused)
+                    else f"the venue refused it: {_said}"
+                )
+                self.refusal_step(_side_str, symbol, _watch.refusal, _watch, _coid)
+            else:
+                from ..exchange.ccxt_connector import send_unanswered
+
+                if not _read_only:
+                    _lost = _idem.held_send(_intent)
+                    if _lost is not None:
+                        self._warn_order(_lost.lost_line(_refused))
+                _silent = send_unanswered(_refused)
+                _watch.refusal = _watch.logged = (
+                    f"the venue gave no answer: {_said}"
+                    if _silent
+                    else f"the venue answered with an error: {_said}"
+                )
+                self.order_step(
+                    STEP_UNANSWERED if _silent else STEP_ANSWERED,
+                    _side_str,
+                    symbol,
+                    f"{_watch.refusal}; no order is known, so the client id stays held "
+                    f"and the next send of this decision reads the venue under it",
+                    client_id=_coid,
+                )
             raise
         finally:
             _idem.end_flight(_intent)
@@ -1961,6 +2289,15 @@ class BotContainer:
         # A create reply can name no amount, and _hold_resting_order reads this one.
         if finite_reading(order.amount) <= 0.0:
             order.amount = float(amount)
+        _answer = answered_words(order, finite_reading(order.amount))
+        self.order_step(
+            STEP_ANSWERED,
+            _side_str,
+            symbol,
+            f"the order read under its used id: {_answer}" if _read_only else _answer,
+            order_id=getattr(order, "id", ""),
+            client_id=_coid,
+        )
         self._note_open_order(
             str(getattr(order, "id", "") or ""),
             "buy" if side == OrderSide.BUY else "sell",

@@ -134,9 +134,9 @@ class UnansweredSend:
         )
 
     def lost_line(self, error: BaseException) -> str:
-        """The ``ORDER LOST`` line for the last of ``sizes``, which ``error`` left unanswered."""
+        """The ``ORDER LOST`` line for the last of ``sizes``, which ``error`` left with no order known."""
         return (
-            f"ORDER LOST: {self._named()} got no answer ({type(error).__name__}: "
+            f"ORDER LOST: {self._named()} got no order back ({type(error).__name__}: "
             f"{error}). The id stays held, send {len(self.sizes)}."
         )
 

@@ -448,7 +448,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   ExecutionEngineMixin._buy_exceeds_free_cash`); and every bot on a venue checks on
   one 5-second fleet clock, its full check at its Read Rate outside the band zone and
   at each block inside it (`src/exchange/fleet_clock.py, in block_runs_full`).
-  Every row of the body is built.
+  Row 86 is built: every order a bot sends, on every venue, writes each step of
+  its path with the order's venue id to `orders.log` in the trade log folder, and
+  each refusal names its cause on the Fire mouse-over, in Trading Gate Activity,
+  the bot log and the gate log
+  (`src/trading/bot_container.py, in BotContainer.order_step`). Each read of the
+  venue's open orders sets the bot's open-order counts from the venue's list
+  (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`).
+  A broker's own documented refusal, and an order a broker connector stops before
+  its order request, read REFUSED with the cause the same way, and the send is not
+  held as lost (`src/exchange/base.py, in answer_error`).
+  The body's Status column names each row still unbuilt or partial
+  (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
   link waits on his next run.
 - **#1657, public text that breaks the writing rules.** Read the body before
@@ -457,10 +468,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   window he ruled for; his ruling in Decision 2, a hard trip cancels the bot's
   resting orders; row 106, a cartridge obeys the Position Ceiling and Max Target
   Growth. Then the remaining unbuilt rows.
-- **#412, the manual.** Row 12 is in progress, one page at a time: his sentences
-  verbatim with one cited "Now:" line each, every dated reading gone. The issue
-  lists the pages done and the pages left. Row 14, the one PDF rebuild, waits on
-  rows 12 and 13. Row 16 carries his correction: one slide per asset, in
+- **#412, the manual.** Rows 12, 190, 191 and 194 are built: every page in the
+  part table keeps his sentences word for word, one cited "Now:" line under a
+  sentence the code moved past, and one current entry per subject, with no
+  overtaken note, dated heading, pasted chat quote or repeated passage.
+  `tools/build_product_manual.py, in contents_misses` reads every contents page
+  and reports a heading with no row. Next, in order: row 195, the structure; row
+  192, what the contents list; row 13, the Sigil Project part's move. Row 14, the
+  one PDF rebuild, waits on row 13. Row 16 carries his correction: one slide per asset, in
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.

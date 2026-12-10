@@ -1,8 +1,8 @@
 # Rule run partitioning
 
-Reference. The Coding Archetype can run 1,246 rules. The keys below were
-measured over 1,252: 1,241 of those rules, and 11 preview rules no sigil runs
-now. CODE.LOOP's 4 rules of its own and CODE.SECURE's 1 carry no keys.
+Reference. The Coding Archetype can run 1,246 rules. The keys file holds keys
+for 1,252 rules: 1,241 of those rules, and 11 preview rules no sigil runs.
+CODE.LOOP's 4 rules of its own and CODE.SECURE's 1 carry no keys.
 For one input it runs only
 the rules that input can hold, and that choice is made before any rule runs.
 This page states the inputs, the facts read from each one, the four keys every
@@ -25,7 +25,8 @@ flowchart LR
 | module | `<path>` | one Python file |
 | project | `<folder>` | every `.py` file under the folder |
 
-The scope and module forms are the sigils' own input line. The project form is
+The scope and module forms are the sigils' own input line, as
+[the coding input](../16-sigil-project.md#the-coding-input) states. The project form is
 the folder a tool reads when it reads the whole project.
 
 ## Facts
@@ -45,8 +46,8 @@ the whole file.
 ## Keys
 
 Every rule carries four keys in `dev_harness/disciplines/partition.json`. Each
-key holds a value and its ground, or the word open and the reason no ground was
-found. An open key binds nothing, so the rule runs on every input of its reach.
+key holds a value and its ground, or the word open and the reason it has no
+ground. An open key binds nothing, so the rule runs on every input of its reach.
 
 | Key | Value | Ground |
 | --- | ----- | ------ |
@@ -145,12 +146,11 @@ module it names, and the file kind is one it names.
     return out
 ```
 
-A reach whose ground is the tool's own scope fits every input. Mypy, pyright,
-vulture, the eight hallucination rules and four pylint messages read the whole
-project to give a finding, so their reach is project. The finding still sits
-on a line of one file, and a sigil that runs one of these tools runs it over
-the project from the root of the tree, whatever the input. Pylint F0011 has
-reach project on its own documentation, so it runs on the project input only.
+A reach whose ground is the tool's own scope fits every input. A finding of a
+tool that reads the whole project still sits on a line of one file, and a sigil
+that runs such a tool runs it over the project from the root of the tree,
+whatever the input. Pylint F0011 has reach project on its own documentation, so
+it runs on the project input only.
 
 `dev_harness/sigils/coding_partition.py, in reach_fits`:
 
@@ -181,7 +181,7 @@ Why each open key stays open:
 | the finding sits on the import itself | 0 | 0 | 36 | 0 |
 | pylint reads lines, options or a failed parse | 0 | 12 | 0 | 0 |
 | a semgrep rule names folders whose files of any kind it reads | 0 | 0 | 0 | 9 |
-| a finding in `src/` fell outside the measured value | 2 | 3 | 0 | 0 |
+| a finding in `src/` falls outside the measured value | 2 | 3 | 0 | 0 |
 | no single import removal explains the finding | 0 | 0 | 3 | 0 |
 | vulture's one rule id covers every kind of unused code | 0 | 1 | 0 | 0 |
 | the rule reads text the AST joins or the module's line count | 0 | 2 | 0 | 0 |
@@ -217,9 +217,22 @@ tests, and semgrep excludes each rule of the card that the selection leaves
 out. Mypy gets a disabled error code for each mypy rule of the card that the
 selection leaves out. Pyright and vulture count only the selected codes, and
 every one of their rules fits every source file. A tool with no selected rule
-does not run. CODE.TYPE runs its own rule only when the selection keeps it.
-CODE.LOOP runs its four rules of its own the same way. The keys file holds no
-keys for them, so the selection keeps them for every input.
+does not run. A rule that the keys file holds no keys for runs on every input,
+as `dev_harness/sigils/coding_partition.py, in select` gives it.
+
+`dev_harness/sigils/code_flow.py, in _functions_verdict` passes the selection
+to findings, and each coding sigil does the same:
+
+```python
+    version, found = findings(text, root, selection(text, root, CAN_RUN))
+```
+
+`dev_harness/sigils/code_flow.py, in findings` gives ruff only the rules the
+selection keeps:
+
+```python
+    rules = tuple(code for code in RULES if f"{TOOL} {code}" in to_run)
+```
 
 CODE.DEBUG.PYTHON@1 applies no run rule. It reports every finding of the Coding
 Archetype's own run, and the proof lists it among the sigils without CAN_RUN.
@@ -294,9 +307,8 @@ left, so an input that tier 1 or tier 2 refuses is not read.
 ```
 
 Without the selection, a sigil runs every rule it can run on every input. The
-selection never narrows CODE.IMPORT: each of its rules needs an import
-statement, and its tier 2 already refuses an input without one. CODE.REACH's
-one rule fits every source file.
+selection never narrows [CODE.IMPORT](code-import.md#what-it-reads) or
+[CODE.REACH](code-reach.md#the-selection), as their pages state.
 
 | Reading | What the proof does |
 | ------- | ------------------- |

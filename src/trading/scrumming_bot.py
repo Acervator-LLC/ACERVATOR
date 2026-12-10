@@ -341,6 +341,10 @@ def is_usd_stable_quote(currency: str) -> bool:
     return (currency or "").upper() in _USD_STABLE_QUOTES
 
 
+#: What ``ScrummingBot._reconcile_stack_tranches_visible`` names its open-order read.
+STACK_ORDER_READER = "the read of the Stack Tranche orders"
+
+
 def _extract_signal_detail(
     summary: Optional["VotingSummary"],
     indicator_name: str,
@@ -5331,7 +5335,7 @@ class ScrummingBot(
         watch: Optional[OrderWatch] = None,
         below_target: str = "",
     ) -> Any:
-        """``BotContainer.guarded_place_order``, answering None with ``BELOW_TARGET_SALE`` on ``watch`` for a sale ``_sale_target_refusal`` refuses at its ``booked_price``, unless ``below_target`` names its event."""
+        """``BotContainer.guarded_place_order``, answering None with ``BELOW_TARGET_SALE`` on ``watch``, and through ``refusal_step``, for a sale ``_sale_target_refusal`` refuses at its ``booked_price``, unless ``below_target`` names its event."""
         from .scrumming.sizing import BELOW_TARGET_SALE, booked_price
 
         if side == OrderSide.SELL and not below_target:
@@ -5343,6 +5347,7 @@ class ScrummingBot(
                 self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
                 if watch is not None:
                     watch.refusal = BELOW_TARGET_SALE
+                self.refusal_step("SELL", symbol, BELOW_TARGET_SALE, watch)
                 return None
         return await super().guarded_place_order(
             symbol,
@@ -5428,10 +5433,16 @@ class ScrummingBot(
 
     @order_turn
     async def _cancel_sales(self, cancels: list) -> int:
-        """Cancel each ``(RestingSale, reason)`` of ``cancels``, lowest price first, through ``exchange.cancel_order``; answer how many were refused."""
+        """Cancel each ``(RestingSale, reason)`` of ``cancels``, lowest price first, through ``exchange.cancel_order``; answer how many were refused.
+
+        Each venue order writes its ``STEP_CANCEL_SENT`` or ``STEP_CANCEL_REFUSED`` step
+        on the bot log too, and one the venue took leaves the open-order count.
+        """
+        from .container.order_path import STEP_CANCEL_REFUSED, STEP_CANCEL_SENT
         from .scrumming.sizing import CANCEL_SENT_KEY
 
         refused = 0
+        symbol = self.config.symbol
         for sale, reason in sorted(cancels, key=lambda pair: pair[0].price):
             record = sale.record
             name = (
@@ -5457,28 +5468,31 @@ class ScrummingBot(
 
             try:
                 with asked_because(f"the cancel of {name} order {oid}", reason):
-                    await self.exchange.cancel_order(oid, self.config.symbol)
+                    await self.exchange.cancel_order(oid, symbol)
             except Exception as exc:
                 refused += 1
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"{name} CANCEL REFUSED: order {oid} at ${sale.price:.8f} "
-                        f"({type(exc).__name__}: {exc}). The next read books what "
-                        f"the venue reports."
-                    ),
+                self.order_step(
+                    STEP_CANCEL_REFUSED,
+                    "SELL",
+                    symbol,
+                    f"the cancel of {name} at ${sale.price:.8f} raised "
+                    f"{type(exc).__name__}: {exc}; the next read books what the venue "
+                    f"reports",
+                    order_id=oid,
+                    screen=True,
                 )
                 continue
             record[CANCEL_SENT_KEY] = reason
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"{name} CANCEL SENT: order {oid}, {sale.units:.8f} units at "
-                    f"${sale.price:.8f}, because {reason}. The next read books "
-                    f"what it filled."
-                ),
+            self._note_open_order(oid, "sell", symbol, False)
+            self.order_step(
+                STEP_CANCEL_SENT,
+                "SELL",
+                symbol,
+                f"the venue took the cancel of {name}, {sale.units:.8f} units at "
+                f"${sale.price:.8f}, because {reason}; the next read books what it "
+                f"filled",
+                order_id=oid,
+                screen=True,
             )
         return refused
 
@@ -5535,11 +5549,13 @@ class ScrummingBot(
                 self.bot_id,
                 exc,
             )
+            self._note_unread_listing(symbol, STACK_ORDER_READER, exc)
             raise HeldOrderUnread(
                 f"the open {symbol} orders of {len(pending_visible)} Stack rung(s) "
                 f"could not be read ({type(exc).__name__}: {exc})"
             ) from exc
 
+        self._note_listing(symbol, open_orders, STACK_ORDER_READER)
         listed = {str(getattr(o, "id", "") or ""): o for o in (open_orders or [])}
         settled = 0
         unread = 0

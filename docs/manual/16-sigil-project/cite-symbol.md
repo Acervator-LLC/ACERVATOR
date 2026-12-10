@@ -13,7 +13,7 @@ uses forward slashes. No model takes part.
 
 Tier 1 accepts a relative path in forward slashes and name characters, and a
 dotted symbol of identifiers. Tier 2 accepts a path inside the target tree, of
-a file type that has a reader. Python is the only reader today. Tier 3 walks
+a file type that has a reader. Python is the only reader. Tier 3 walks
 the path in exact letter case, parses the file with Python's ast module, and
 searches it for the definition.
 
@@ -41,33 +41,24 @@ def _defines(tree: ast.Module, parts: list[str]) -> bool:
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| RESOLVED | PASS | PASS |
-| NOT_GROUNDED | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-RESOLVED means the file defines the name. NOT_GROUNDED reads HOLD when the file
-that holds the citation sits in application source, and FIX anywhere else. The
-follow-on rule for FIX is to find where the symbol lives now, rewrite the
-citation and read it again.
+RESOLVED means the file defines the name, and it reads PASS. NOT_GROUNDED reads
+HOLD when the file that holds the citation sits in application source, and FIX
+anywhere else. The follow-on rule for FIX is to find where the symbol lives now,
+rewrite the citation and read it again.
+[Outputs and flags](../16-sigil-project.md#outputs-and-flags) gives what follows
+each flag.
 
 ## The command
 
-The input file holds one citation per line. Its test pairs and sample tree sit
-in `harness_fixtures/sigil_cite_symbol/`.
-
-```
-python -m dev_harness.sigils.cite_symbol <file>
-python -m dev_harness.sigils.cite_symbol --root <folder> <file>
-python -m dev_harness.sigils.cite_symbol --gate <file>
-python -m dev_harness.sigils.cite_symbol --card
-```
+CITE.SYMBOL@3 runs as the module `dev_harness.sigils.cite_symbol`, in the forms
+that [the command](../16-sigil-project.md#the-command) lists. Its test pairs and
+sample tree sit in `harness_fixtures/sigil_cite_symbol/`.
 
 ## Reasons on the card
 
-The card holds no rule list. Its tiers decide every verdict, and each verdict
-carries one of the reasons below. One row per reason the card lists.
+The card holds no rule list, so it leaves no rule off. Its tiers decide every
+verdict, and each verdict carries one of the reasons below, one row per reason
+the card lists.
 
 | Tier | Verdict | Reason on the card |
 | ---- | ------- | ------------------ |
@@ -85,7 +76,3 @@ carries one of the reasons below. One row per reason the card lists.
 | tier 3 required processing functions | NOT_GROUNDED | file does not parse |
 | tier 3 required processing functions | NOT_GROUNDED | nothing in the file defines it |
 | tier 3 required processing functions | RESOLVED | the file defines it |
-
-## Rules left off
-
-The card holds no rule list, so it leaves no rule off.

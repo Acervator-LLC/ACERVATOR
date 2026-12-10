@@ -76,6 +76,10 @@ BEARER_MARGIN_SECONDS = 60.0
 #: "Submit Order".
 ORDER_ROUTE = "/accounts/{account}/orders"
 
+#: The ``ORDER_ROUTE`` status the venue's own error reference names a refusal:
+#: "For orders, a rejection returns 422."
+ORDER_REFUSALS = frozenset({422})
+
 #: The route each read this connector makes takes, each one named in the same
 #: document set. ``TRANSACTIONS_ROUTE`` is the fill ledger and
 #: ``TOTAL_FEES_ROUTE`` the venue's own fee total for one day.
@@ -1158,21 +1162,23 @@ class TastytradeConnector(BrokerBase):
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
         count its own leg schema names.
 
-        ``order_body`` composes the ticket and raises on an instrument type
-        ``ORDER_LEG_INSTRUMENT_TYPES`` does not hold, so an index or a currency
-        pair is refused here and reaches no venue.
+        ``order_body`` composes the ticket, and its refusal of an instrument type
+        ``ORDER_LEG_INSTRUMENT_TYPES`` does not hold raises ``OrderRefused`` before
+        any request; an answer in ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
-        asset = self._asset(symbol)
-        ticket = order_body(
-            asset,
-            str(symbol),
-            side,
-            quantity,
-            order_type=order_type,
-            limit_price=limit_price,
-            stop_price=stop_price,
-            time_in_force=time_in_force,
-        )
+        from ..exchange.base import RefusedBeforeSend
+
+        with RefusedBeforeSend():
+            ticket = order_body(
+                self._asset(symbol),
+                str(symbol),
+                side,
+                quantity,
+                order_type=order_type,
+                limit_price=limit_price,
+                stop_price=stop_price,
+                time_in_force=time_in_force,
+            )
         held_tif = published_time_in_force(time_in_force)
         if held_tif is not time_in_force:
             logger.info(
@@ -1182,7 +1188,10 @@ class TastytradeConnector(BrokerBase):
                 symbol,
             )
         answered = await self._request(
-            "POST", ORDER_ROUTE.format(account=self._account), ticket
+            "POST",
+            ORDER_ROUTE.format(account=self._account),
+            ticket,
+            refusals=ORDER_REFUSALS,
         )
         return self._parse_order(answered, symbol=str(symbol), ticket=ticket)
 
@@ -1609,21 +1618,31 @@ class TastytradeConnector(BrokerBase):
         return await self._send("POST", path, body, authorise=False)
 
     async def _request(
-        self, method: str, path: str, body: Optional[dict] = None
+        self,
+        method: str,
+        path: str,
+        body: Optional[dict] = None,
+        refusals: frozenset = frozenset(),
     ) -> Any:
         """One request to ``_base_url`` carrying the held bearer token and
         ``USER_AGENT``.
 
-        A status of 204 answers {}, a status outside 200 and 201 raises with the
-        body the venue answered, and a body that is no JSON raises as well.
+        A status of 204 answers {}, a status in ``refusals`` raises
+        ``OrderRefused``, any other status outside 200 and 201 raises with the body
+        the venue answered, and a body that is no JSON raises as well.
         """
-        return await self._send(method, path, body, authorise=True)
+        return await self._send(method, path, body, authorise=True, refusals=refusals)
 
     async def _send(
-        self, method: str, path: str, body: Optional[dict], authorise: bool
+        self,
+        method: str,
+        path: str,
+        body: Optional[dict],
+        authorise: bool,
+        refusals: frozenset = frozenset(),
     ) -> Any:
         """One request to ``_base_url``, with the bearer token where
-        ``authorise`` asks for it.
+        ``authorise`` asks for it, a status in ``refusals`` raising ``OrderRefused``.
 
         ``USER_AGENT`` rides on every request: the venue answers 401 with an HTML
         body and no error code when the header is missing or malformed, even on a
@@ -1633,6 +1652,7 @@ class TastytradeConnector(BrokerBase):
         import aiohttp
 
         from ..exchange.api_logger import record_venue_call
+        from ..exchange.base import answer_error
 
         headers = {
             "User-Agent": USER_AGENT,
@@ -1654,7 +1674,12 @@ class TastytradeConnector(BrokerBase):
                     return {}
                 text = await resp.text()
                 if resp.status not in (200, 201):
-                    raise ValueError(f"tastytrade API {resp.status}: {text}")
+                    raise answer_error(
+                        f"tastytrade API {resp.status}: {text}",
+                        resp.status,
+                        refusals,
+                        ValueError,
+                    )
                 try:
                     return json.loads(text) if text else {}
                 except ValueError as exc:

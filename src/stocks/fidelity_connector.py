@@ -521,13 +521,16 @@ class FidelityConnector(BrokerBase):
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
     ) -> StockOrder:
-        """Raise ``NotImplementedError`` naming ``ORDER_ROUTE_UNPUBLISHED``.
+        """Raise ``OrderRefused`` naming ``ORDER_ROUTE_UNPUBLISHED``, before any
+        request.
 
         A body composed from field names this module never read would send an
         order shaped by a belief, and ``symbol`` reaches no venue.
         """
+        from ..exchange.base import OrderRefused
+
         del side, quantity, order_type, limit_price, stop_price, time_in_force
-        raise NotImplementedError(f"{ORDER_ROUTE_UNPUBLISHED}, including {symbol}")
+        raise OrderRefused(f"{ORDER_ROUTE_UNPUBLISHED}, including {symbol}")
 
     async def cancel_order(self, order_id: str) -> bool:
         """False for every ``order_id``, since ``place_order`` sends none."""

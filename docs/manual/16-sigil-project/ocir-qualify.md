@@ -20,25 +20,25 @@ place    the entry, or a commit message in git log, names the file or the commit
 fix      one commit changed that code, so a before and an after exist in git
 ```
 
-For each entry that names a code shape and no file, the messages of all 3,865
-commits in the history of `788e1401` were searched for the entry's own words.
-"None found" means that search named no commit.
+"None found" marks an entry that names a code shape and no file, where no
+commit message in git log holds the entry's own words. A yes row is a case, and
+[the OCIR cases](ocir-cases.md#the-case-list) give its fix commit and its shape.
 
 ## The catalogue table
 
 | Row | Case | Reason |
 | --- | ---- | ------ |
-| C1 | yes | `416b614a`: `src/trading/scrumming_bot.py` passed one expression as both its actual and its expected value |
+| C1 | yes | shape, place and fix all hold |
 | C2 | no | a check that types a value in place of reading it; none found |
 | C3 | no | a check keyed on position; none found |
 | C4 | no | a check that compares types; none found |
-| C5 | no | the tests that read their own source were deleted in `05449360`, so no after code exists |
+| C5 | no | the fix deletes the tests that read their own source, so no after code exists |
 | C6 | no | a colour check; none found |
-| C7 | yes | `a17b274a`: a test read caplog, which this project's loggers never reach |
+| C7 | yes | shape, place and fix all hold |
 | C8 | no | a row count; none found |
 | C9 | no | a check a later step overwrites; none found |
 | C10 | no | a measuring script, not code in the tree |
-| C11 | yes | `3ec415d1`: a test asserted that the host has no fonts |
+| C11 | yes | shape, place and fix all hold |
 | C12 | no | a pixel check; none found |
 | C13 | no | a method that logs a removal it did not make; none found |
 | C14 | no | a picture comparison; none found |
@@ -47,7 +47,7 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C17 | no | a check driven with one input on both sides; none found |
 | C18 | no | a planted defect in a measurement |
 | C19 | no | a field order check; none found |
-| C20 | yes | `864f9ac5`: six fields were built on a group box the window then dropped |
+| C20 | yes | shape, place and fix all hold |
 | C21 | no | a check of a size read back from the toolkit; none found |
 | C22 | no | a control in a picture comparison |
 | C23 | no | a font guard; none found |
@@ -63,7 +63,7 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C33 | no | a count by text |
 | C34 | no | a style sheet that selects by class name; none found |
 | C35 | no | the packages a host installs, not code |
-| C36 | no | a value that depends on when it was asked for; none found |
+| C36 | no | a value that depends on when it is asked for; none found |
 | C37 | no | a picture of a browser window, a measurement |
 | C38 | no | a recorder around a helper that drives both sides; none found |
 | C39 | no | a reset of a name the module does not hold; none found |
@@ -74,21 +74,21 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C44 | no | a guarded call used outside its guard; none found |
 | C45 | no | a count by text |
 | C46 | no | an order set by which worker finished first; none found |
-| C47 | yes | `78dbb615`: a bare expression threw its value away in `src/trading/scrumming/execution.py` |
+| C47 | yes | shape, place and fix all hold |
 | C48 | no | a constant written from memory; none found |
 | C49 | no | a recorder that overrides a toolkit method; none found |
 | C50 | no | a colour read off a live widget; none found |
 | C51 | no | a stand-in argument a test never reads; none found |
 | C52 | no | an unreachable branch inside an assertion; none found |
 | C53 | no | a test window with no accessible name; none found |
-| C54 | yes | `0f951fe3`: `tools/exchange_diagnostic.py` set a name a scanner reads as a password to an empty string |
+| C54 | yes | shape, place and fix all hold |
 | C55 | no | a handler that names the wrong operation; none found |
 | C56 | no | a search filter, a habit of work |
 | C57 | no | a gate run, a measurement |
 | C58 | no | a sanitiser on the wrong field; none found |
 | C59 | no | a list of known findings keyed on a line number; none found |
-| C60 | yes | `ae9d147a`: a test asserted that one import sits next to another |
-| C61 | yes | `16162214`: a fallback for a missing toolkit bound some of its names and not others |
+| C60 | yes | shape, place and fix all hold |
+| C61 | yes | shape, place and fix all hold |
 | C62 | no | a merge tool run on a conflict, not code in the tree |
 | C63 | no | a shell command |
 | C64 | no | a shell command |
@@ -101,13 +101,13 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C71 | no | a shell report |
 | C72 | no | a table sized before it is filled; none found |
 | C73 | no | a scratch file name, a habit of work |
-| C74 | yes | `a5b664f6`: a suppression comment sat on the closing line of a wrapped except clause |
+| C74 | yes | shape, place and fix all hold |
 | C75 | no | a check by class name in a shared register; none found |
 | C76 | no | a shell count |
 | C77 | no | a value found by the name that carries it, in a conversion; none found |
 | C78 | no | brief words in a shipped comment; none found |
 | C79 | no | a Windows error a retry does not catch; none found |
-| C80 | yes | `9830d60f`: a test rewrote a shipped module in two steps while a page could read it |
+| C80 | yes | shape, place and fix all hold |
 | C81 | no | a page element with no name to read back; none found |
 | C82 | no | a brief, a habit of work |
 | C83 | no | a brief, a habit of work |
@@ -154,32 +154,32 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C124 | no | an archetype run on several files, a shell command |
 | C125 | no | a brief, a habit of work |
 | C126 | no | an environment variable, a shell setting |
-| C127 | no | the twelve constants left the tree with their package; no commit fixed the binding itself |
-| C128 | no | never in a commit: `8bcf34e6` wrote the whole-locator check first |
+| C127 | no | the twelve constants and their package are out of the tree, and no commit fixes the binding itself |
+| C128 | no | no commit holds the fault: the first commit of the whole-locator check holds its fixed form |
 | C129 | no | a sample size, a measurement |
-| C130 | yes | `d20f5039`: a transfer held a repeating share as a decimal and debited more than the sender held |
+| C130 | yes | shape, place and fix all hold |
 | C131 | no | a draft gated outside the repository, a measurement |
 | C132 | no | a verdict taken inside a worktree, a measurement |
 | C133 | no | a crash at shutdown, a measurement |
 | C134 | no | a first rendered page, a measurement |
 | C135 | no | a branch behind its base, a shell command |
 | C136 | no | a breakpoint, a habit of work |
-| C137 | no | never in a commit: only the catalogue commit `cbbf13c9` names it |
+| C137 | no | no commit holds the fault: only the catalogue's own commit names it |
 | C138 | no | a channel no session reads, a habit of work |
 | C139 | no | a search of a file that names no package, a shell command |
 | C140 | no | a runtime log, a measurement |
 | C141 | no | a merged capture of two streams, a shell command |
 | C142 | no | a claim given to a merge, a habit of work |
-| C143 | yes | `ca642b7d`: a tie-break took the first sector by name |
-| C144 | yes | `ca642b7d`: a docstring named a case the code answered wrongly |
-| C145 | no | how a filter was checked, a measurement |
+| C143 | yes | shape, place and fix all hold |
+| C144 | yes | shape, place and fix all hold |
+| C145 | no | how a filter is checked, a measurement |
 | C146 | no | a build number, a shell command |
 | C147 | no | a dispatch before a merge, a habit of work |
 | C148 | no | a retry loop, a habit of work |
-| C149 | yes | `4a32f604`: two buttons kept a fixed height after their row grew |
+| C149 | yes | shape, place and fix all hold |
 | C150 | no | a narrowed tool run, a shell command |
-| C151 | yes | `1bfab86f`: a bulk read waited on a queue depth that almost never held |
-| C152 | yes | `ccc8ea8f`: a venue dropdown stayed beside the venue buttons that replaced it |
+| C151 | yes | shape, place and fix all hold |
+| C152 | yes | shape, place and fix all hold |
 | C153 | no | a claim about what a gate runs, a habit of work |
 | C154 | no | a step after the gate, a habit of work |
 
@@ -197,7 +197,7 @@ commits in the history of `788e1401` were searched for the entry's own words.
 | C90 | no | a style rule kept as prose, a habit of work |
 | C91 | no | a control token in the thing it measures, a measurement |
 | C92 | no | a suppression read by two linters, a measurement |
-| C93 | no | `dev_harness/hooks/block_heavy_run.py` entered the tree in `05449360` already bound to one command segment, so no commit holds the earlier pattern |
+| C93 | no | every commit that holds `dev_harness/hooks/block_heavy_run.py` binds it to one command segment, so no commit holds the faulty pattern |
 | C94 | no | a file list read as a boundary, a habit of work |
 | C95 | no | a saved file read as the code, a measurement |
 | C96 | no | an issue body quoted as current, a habit of work |

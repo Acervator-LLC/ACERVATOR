@@ -125,9 +125,12 @@ def gate_for_blocker(blocker: str) -> str:
     """Map one blocker string to its gate label, or "" if unknown.
 
     An unknown blocker means the bot grew a condition the display does
-    not represent. Callers surface it rather than discarding it.
+    not represent. Callers surface it rather than discarding it. A
+    ``refused_blocker`` maps to no label, whatever words its cause holds.
     """
     text = str(blocker or "")
+    if blocker_refusal(text):
+        return ""
     for prefix, gate in _BLOCKER_PREFIXES:
         if text.startswith(prefix):
             return gate
@@ -296,6 +299,39 @@ FOLD_BUY_REFUSED = "fold-buy-refused"
 #: The scrum blockers ``TickPhaseMixin._tick_execute_scrum`` records when the armed scrum chain sends no order.
 SCRUM_BELOW_MINIMUM = "below-minimum(scrum)"
 SCRUM_SALE_REFUSED = "scrum-sale-refused"
+
+#: The labels ``refused_blocker`` puts in front of a refused trade's cause.
+REFUSED_LABELS = (SCRUM_SALE_REFUSED, FOLD_BUY_REFUSED)
+
+#: A refused trade's blocker: its bank's refusal label, then the cause in brackets.
+REFUSED_BLOCKER_FORMAT = "{label}({cause})"
+
+
+def refused_blocker(label: str, cause: Any) -> str:
+    """``REFUSED_BLOCKER_FORMAT`` over ``label``, one of ``REFUSED_LABELS``, and ``cause``."""
+    return REFUSED_BLOCKER_FORMAT.format(label=label, cause=cause)
+
+
+def blocker_refusal(blocker: Any) -> str:
+    """The cause a ``refused_blocker`` carries, empty for any other blocker."""
+    text = str(blocker or "")
+    for label in REFUSED_LABELS:
+        opening = f"{label}("
+        if text.startswith(opening) and text.endswith(")"):
+            return text[len(opening) : -1]
+    return ""
+
+
+def blocker_key(blocker: Any) -> str:
+    """``bare_gate_name`` of ``blocker``, or for a ``refused_blocker`` its label and the
+    ``cause_key`` of its cause, so one cause read at two prices answers one key."""
+    from .container.order_path import cause_key
+
+    cause = blocker_refusal(blocker)
+    if not cause:
+        return bare_gate_name(blocker)
+    return refused_blocker(str(blocker).split("(", 1)[0], cause_key(cause))
+
 
 #: The seven words a gate blocker, a bot log line and the Fire tooltip name a holding open order by.
 OPEN_ORDER_HOLD_FORMAT = "open order {order_id}: {side} {units} at ${price}"

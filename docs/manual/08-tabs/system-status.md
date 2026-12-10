@@ -1,40 +1,57 @@
-# System Status Tab
+# System Status Tab (To Be Built)
 
-Reference. The screen is not built. The tab row carries an empty tab labelled
-Status, and issue #34 carries the build-out. Both halves the operator's text
-describes run today, and this file is those two halves.
+Now: the bar labels this tab Status, and the tab is built. The window draws it in the Qt build and in the React build, from one read-out of the signal sink (`src/gui/main_tabs/system_status_tab.py, in SystemStatusTabMixin._build_system_status_tab`).
 
-## The skeleton
+This tab consists of two distinct but closely related parts. The Emitter Network is an embedded system of data activity detectors intended to allow for detailed subsystem performance monitoring. The Watchdog is the raw signal capture for the Emitter Network’s output.
 
-The tab exists and draws three lines: its name, one sentence saying it is not
-built, and the issue that owns it. It reads no emitter, no heartbeat and no
-post-mortem.
+Now: the tab draws the Emitter Network alone (`src/gui/main_tabs/system_status_tab_surface.py, in view_model`). The Watchdog reads no record of the signal sink, and nothing it writes reaches this tab (`acervator_watchdog.py, in _run_watchdog`).
 
-`src/gui/main_tabs/system_status_tab_surface.py` — the whole empty state
+## What the tab draws
+
+A strip at the top names the feed: the file the sink writes, the records it took this run, the records kept in memory, and the records evicted and dropped. With no sink in the process, the feed reads one sentence instead. Totals for the whole network follow, and a legend names the two lights (`src/gui/main_tabs/system_status_tab_surface.py, in FEED_LABELS`).
+
+By subsystem draws one panel per subsystem. A panel carries its light, the tab it serves, six counts and a table of its emitters. Each row of that table names an emitter, the cadence it declares, the times it fired this run, its failed records kept in memory and the newest value it reported (`src/gui/main_tabs/system_status_tab_surface.py, in EMITTER_COLUMNS`).
+
+By tab draws one row per tab on the bar, in bar order, then a row named Engine for the emitters that serve no single tab. A row names the subsystems it holds and adds their counts. Paper, PoA, Quint and Status hold no subsystem, and each reads `no emitters` (`src/core/signal_contract.py, in TAB_BY_SUBSYSTEM`).
+
+The tab draws once, when the window builds it. A Status tab opened later shows what the sink held at that moment (`src/gui/qt_system_status_tab.py, in SystemStatusQtTab`, `src/gui/react_system_status_tab.py, in SystemStatusReactPanel`).
+
+The variant table names the class each build draws.
+
+`src/gui/variant_surface.py, in _qt_system_status`
 
 ```python
-HEADING = "Status"
-ISSUE = 34
-BUILT = False
-STATE_TEXT = "This tab is not built."
-ISSUE_TEXT = f"Issue #{ISSUE} carries the build-out."
+def _qt_system_status() -> type:
+    """Import and return the Qt Status tab."""
+    from .qt_system_status_tab import SystemStatusQtTab
+
+    return SystemStatusQtTab
+
+
+def _react_system_status() -> type:
+    """Import and return the React Status tab."""
+    from .react_system_status_tab import SystemStatusReactPanel
+
+    return SystemStatusReactPanel
 ```
 
-Two frontends draw that one view model. `EmptyTabsMixin` in
-`src/gui/main_tabs/empty_tabs.py` builds the Qt tab, and
-`src/gui/web/system_status_tab.js` registers a panel with the Electron shell's
-panel host. `src.core.desktop_bridge` serves the model under
-`system_status_tab.state`.
+The React page carries the style sheet `system_status_tab.css` and the renderer module `src/gui/web/system_status_tab.js`. It reads the Electron shell's panel host from the renderer folder, which every build ships, as [What each variant ships](../../reference/09-updates-and-versioning.md#what-each-variant-ships) lists.
 
-## Half one: the Emitter Network
+In the Electron shell the module registers a panel, and the bridge answers its `system_status_tab.state` call with the same read-out (`src/core/desktop_bridge.py, in build_registry`).
 
-One plain function is the whole connection point. A call site says what it
-expected and what it actually saw, and the record goes to the sink. It is a
-function rather than a bus subscription, so a call site needs no reference to
-anything, and with no sink installed the call is a dictionary lookup and a
-return.
+The records themselves show in the Console tab's lower pane, not on this tab. See [console.md](console.md#lower-pane-the-emitter-network).
 
-`src/core/signal_contract.py` — `emit`
+## The Emitter Network
+
+### The emit call
+
+One plain function is the whole connection point. A call site passes what it expected and what it saw, and the record goes to the sink. The call site holds no reference to the sink. With no sink installed, the call is a lookup and a return.
+
+A satisfied expectation is recorded the same as a violated one. A call site that never ran therefore stays distinct from one that always passed.
+
+A call with an `every` window writes one record per window for each name at each call site, and that record counts the calls it stands for. `instance` keys the window per object. A failing check is never held back.
+
+`src/core/signal_contract.py, in emit`
 
 ```python
 def emit(
@@ -50,375 +67,80 @@ def emit(
 ) -> Optional[Signal]:
 ```
 
-A satisfied expectation records the same as a violated one. That is the design
-point. In a log that only records failures, a call site that never ran and a
-call site that always passed look identical. Here they do not.
+### One sink per thread
 
-Three constants bound what the sink holds: how many rows buffer before a write,
-how many stay in memory, and the size at which the file rotates.
+The function stays one, and a thread may send to a sink of its own. Each emit reaches the sink `get_sink` answers for the calling thread: its routed sink, else the process sink. The Simulator routes each run's worker thread to a sink under the sim bucket, so a run's records never rotate the process sink (`src/simulator/sim_bus.py, in routed_run`). See [simulator.md](simulator.md#what-a-run-writes).
 
-`src/core/signal_contract.py` — the sink's bounds
-
-```python
-DEFAULT_FLUSH_EVERY = 200
-"""Rows buffered in memory before `flush()` writes them to disk."""
-
-RETAIN_ROWS = 350_000
-"""Signal records kept in memory at once; older ones are evicted from memory but remain
-in the file on disk.
-"""
-
-MAX_FILE_BYTES = 50 * 1024 * 1024
-"""Byte size at which the sink's file rotates to `.1`."""
-```
-
-The function stays one; the sinks are two. A thread that calls `route_thread`
-sends its own emits to another sink of the same class until it calls
-`unroute_thread`, and `get_sink` answers per thread. The Simulator routes each
-run's worker thread to its own sink under the sim bucket, so a run's rows
-never rotate the process sink; every other thread's emits reach the process
-sink as before. See [simulator.md](simulator.md#what-a-run-writes).
-
-`src/core/signal_contract.py` — the routing
+`src/core/signal_contract.py, in route_thread`
 
 ```python
 def route_thread(sink: SignalSink) -> None:
     """Send every `emit` raised on the calling thread to `sink` until `unroute_thread`."""
 ```
 
-### Tracked emitters
+### The register
 
-A second module declares every emitter. A contract names a topic, the fields a
-payload must carry, the fields it may carry, and the vocabulary a field is
-allowed to draw from.
+The register declares each emitter once, by name, in one of two groups. A loop or a timer reaches an always-on pin on every pass. A toggle pin needs a trigger, so silence from it is normal. Each entry carries one line that names the call-site reason for its group.
 
-`src/core/emit_contracts.py` — the gate-decision contract
+`CADENCE_BY_NAME` joins the two groups, so each pin's cadence is declared and never inferred. A name the register does not hold draws on the tab too, as a row whose cadence reads undeclared, under its own subsystem (`src/core/signal_contract.py, in subsystem_health`).
+
+The window's dashboard refresh reaches each always-on pin of the charts and exchange subsystems. [The header strip](../06-trading-tab.md#the-header-strip) gives the refresh's cadence.
+
+`src/core/signal_contract.py, in _ALWAYS_ON_PINS`
 
 ```python
-EmitContract(
-    topic="bot.gate_decision",
-    required=("symbol",),
-    optional=(
-        "scrum_armed",
-        "fold_armed",
-        "scrum_blockers",
-        "fold_blockers",
-        "scrum_fixture",
-        "fold_fixture",
+_ALWAYS_ON_PINS: dict[str, str] = {
+    "bot.01.002.postcondition.capital_reservation": (
+        "the no-raise arm of a call every tick of every bot makes"
     ),
-    description="Gate evaluation snapshot at fire time.",
-),
 ```
 
-`EmitObserver` records what actually arrived and reports each violation in one
-of three classes: a topic that never fired, a required field that was missing,
-and a value outside its vocabulary.
+### The tab each subsystem serves
 
-| Topic | Required | Notes |
-| ----- | -------- | ----- |
-| `trade.filled` | side, amount, price | The trade kind is `type` here; the persisted log row calls it `action` |
-| `bot.gate_decision` | symbol | Scrum and fold arm state, blockers and fixture at fire time |
-| `pnl.event` | none | Realised, unrealised, symbol |
-| `ta.voting` | none | Voting-engine snapshot |
+A subsystem is the part of an emitter's name before its first dot. The register names the tab each subsystem serves, and `tab_of` answers Engine for a subsystem the map does not place. The Status tab's surface imports the map and the function and holds no copy.
 
-The note on the first row is the reason the module exists. A consumer read one
-key from a payload that carried another. Both sides succeeded, the consumer got
-nothing, and a coverage report read zero while hundreds of trades flowed past
-it. A key-name mismatch is invisible to the producer and to the consumer; only
-a declared contract makes it visible.
+`subsystem_of` is the one function that splits a name. The record on disk and `SignalSink.by_subsystem` both read it, so the row on disk and the panel on screen agree.
 
-**The current reading, 2026-10-29.** The fill row of the table above now
-requires every field of the one fill shape, with exactly one of the two fee
-fields, and it names the trade kinds a fill may carry. The payload is read flat,
-because every fill is now sent flat. A payload that carries neither fee field
-reads as a missing field, and one that carries both reads as a bad value.
-
-`src/core/emit_contracts.py, in CONTRACTS` — the fill contract
+`src/core/signal_contract.py, in tab_of`
 
 ```python
-    EmitContract(
-        topic=FILL_TOPIC,
-        required=SETTLED_FILL_FIELDS,
-        optional=FILL_FEE_FIELDS,
-        exclusive=FILL_FEE_FIELDS,
-        vocab={"side": FILL_SIDES, "type": TRADE_TYPES},
-        nested_key=None,
+def tab_of(subsystem: str) -> str:
+    """Return the tab `subsystem`'s emitters serve, or `ENGINE_GROUP` when none does."""
+    return TAB_BY_SUBSYSTEM.get(subsystem, ENGINE_GROUP)
 ```
 
-The observer already has a formatter that turns its counts into operator-facing
-lines. Its one caller was the Nuclear fleet controller writing a run report; the
-Simulator rebuild deleted that file, so nothing calls it and no screen reads it.
+### The two lights
 
-`src/core/emit_contracts.py` — `format_observer_lines`, what it returns
+Each subsystem panel and each tab row carries one light. Yellow means a failed record is kept in memory, or an always-on emitter has not fired this run. Green means neither, and the subsystem wrote at least one record this run. A subsystem that reads neither shows `no records this run` in place of a light.
 
-```python
-d = obs.to_dict()
-out = [
-    f"Emit contracts: {d['topics_seen']}/{d['topics_declared']} "
-    "topic(s) observed",
-]
-```
+No light shows Red. The register module declares Red, and the health report never returns it.
 
-## Half two: the Watchdog
+Each always-on pin carries a budget, the seconds it may stay silent. A pin with no `every` window has ten seconds. A pin with a window has the larger of ten seconds and 2.11 times that window. The factor is ten seconds over 4.736 seconds, the widest gap a healthy always-on pin showed. A toggle has no budget (`src/core/signal_contract.py, in always_on_stale_after`).
 
-The Watchdog runs outside the process that can crash. It launches the
-application as a subprocess, tees both output streams to the console and to its
-own log, and polls a heartbeat file. A heartbeat whose modification time stops
-advancing past the stall threshold counts as a hang. When the child dies the
-Watchdog writes a post-mortem, which is the record an in-process hook cannot
-produce for a hard abort or an operating-system kill.
+The lights read no budget. They count silence since launch, so a pin that fired once and then stopped counts as fired. Only `cadence_verdict` reads a pin as stale past its budget.
 
-`acervator_watchdog.py` — the stall threshold and the poll
-
-```python
-DEFAULT_STALL_SECONDS = 60  # must match or exceed Acervator's longest sync call (CCXT: ~15s typical, 30s timeout)
-HEARTBEAT_POLL_INTERVAL = 2.0
-```
-
-Every post-mortem is a bundle of logs, and bundles once grew without limit.
-Three constants bound them now. Two govern the rotation and the third only
-warns.
-
-`acervator_watchdog.py` — the rotation bounds
-
-```python
-POSTMORTEM_KEEP_LATEST: int = 20  # most-recent N bundles preserved
-POSTMORTEM_MAX_AGE_DAYS: int = 30  # anything older is dropped
-POSTMORTEM_SIZE_WARN_BYTES: int = 5 * 1024 * 1024 * 1024  # 5 GB warning threshold
-```
-
-The Watchdog writes to files under the log root, and nothing in the application
-reaches into it. Surviving the application dying is the whole point of it.
-
-## Until the tab lands
-
-The [Console](console.md) tab's lower pane is the Emitter Network readout. It
-renders the same sink records, capped at the newest 200 per drain.
-
-## 2026-09-08 08:17 - #34 - what the closed issues landed
-
-The manual marks this screen System Status Tab (To Be Built) and it is a
-skeleton today.
-
-This tab consists of two distinct but closely related parts. The Emitter Network is an embedded system of data activity detectors intended to allow for detailed subsystem performance monitoring. The Watchdog is the raw signal capture for the Emitter Network’s output.
-
-The tab is now called Status. It sits ninth on the bar, on the gold
-ground with red text.
-
-The screen is not built. The tab row now carries a System Status skeleton, which
-draws its name, one sentence saying it is not built, and the issue that owns it.
-Issue #34 carries the build-out. Both halves run today, and the Console tab
-shows the first of them.
-
-`src/gui/main_tabs/system_status_tab_surface.py` — the whole empty state
-
-```python
-HEADING = "Status"
-ISSUE = 34
-BUILT = False
-STATE_TEXT = "This tab is not built."
-ISSUE_TEXT = f"Issue #{ISSUE} carries the build-out."
-```
-
-The Emitter Network is one plain function and one sink. A call site says what
-it expected and what it actually saw, and a satisfied expectation is recorded
-the same as a violated one, which keeps a call site that never ran distinct
-from one that always passed.
-
-`src/core/signal_contract.py` — `emit`
-
-```python
-def emit(
-    name: str,
-    actual: Any,
-    expected: Any = None,
-    ok: Optional[bool] = None,
-    context: Optional[dict] = None,
-    every: float = 0.0,
-    instance: Optional[str] = None,
-    module: Optional[str] = None,
-    duration: Optional[float] = None,
-) -> Optional[Signal]:
-```
-
-A second module declares every emitter. A contract names a topic's required
-fields and its vocabulary, and the observer reports a topic that never fired, a
-missing field or a value outside that vocabulary.
-
-`src/core/emit_contracts.py` — the gate-decision contract
-
-```python
-EmitContract(
-    topic="bot.gate_decision",
-    required=("symbol",),
-    optional=(
-        "scrum_armed",
-        "fold_armed",
-        "scrum_blockers",
-        "fold_blockers",
-        "scrum_fixture",
-        "fold_fixture",
-    ),
-    description="Gate evaluation snapshot at fire time.",
-),
-```
-
-The Watchdog is `acervator_watchdog.py` at the repository root. It launches the
-application as a child process, tees both output streams to its own log, polls
-the heartbeat file, and writes a post-mortem after the child dies.
-
-`acervator_watchdog.py` — the stall threshold and the poll
-
-```python
-DEFAULT_STALL_SECONDS = 60  # must match or exceed Acervator's longest sync call (CCXT: ~15s typical, 30s timeout)
-HEARTBEAT_POLL_INTERVAL = 2.0
-```
-
-
-### Post-mortem bundle rotation
-
-The Watchdog writes a post-mortem bundle every time the application dies. Each
-bundle copies the runner's console log, the crash log, the fault-handler log
-and the thread-violation log. The console log runs to hundreds of megabytes.
-A hang writes two bundles: one while the child is still alive, and one after
-the Watchdog has stopped it. Per-run log rotation
-capped the size of one run's logs and capped nothing about the number of
-bundles, so weeks of restarts grew without limit until the log directory took
-the host down.
-
-`acervator_watchdog.py` — `prune_postmortem_bundles`
-
-```python
-def prune_postmortem_bundles(
-    keep_latest: int = POSTMORTEM_KEEP_LATEST,
-    max_age_days: int = POSTMORTEM_MAX_AGE_DAYS,
-    log_dir: Path | None = None,
-) -> tuple[int, int]:
-```
-
-It keeps the most recent bundles, drops anything past a maximum age whatever
-its position, and runs at two sites: once at Watchdog startup, which clears
-what earlier runs left behind, and once after each post-mortem is written,
-which holds the ceiling during a long session.
-
-`acervator_watchdog.py` — the three constants
-
-```python
-POSTMORTEM_KEEP_LATEST: int = 20  # most-recent N bundles preserved
-POSTMORTEM_MAX_AGE_DAYS: int = 30  # anything older is dropped
-POSTMORTEM_SIZE_WARN_BYTES: int = 5 * 1024 * 1024 * 1024  # 5 GB warning threshold
-```
-
-The third is a warning threshold read by `report_log_dir_footprint` and it
-deletes nothing, so two constants govern the rotation and one reports on it.
-The only other inputs are the log directory itself, derived from the home
-directory, and the literal bundle-name prefix inside the function. Neither is a
-rotation constant.
-
-No test in this repository references any of the three names. The cap runs and
-nothing holds it in place.
-
-### 2026-09-09 14:30 - #34 - the tab draws the emitter network by subsystem and by tab
-
-The screen is built. The Status tab no longer draws the empty state; it draws
-the emitter network, divided two ways.
-
-The top of the screen names the feed: the file the sink writes, how many records
-it has taken this run, how many are still in memory, how many were evicted and
-how many were dropped. Under it, one strip of totals across the whole network.
-With no sink in the process the feed line reads one sentence instead, and every
-count falls to zero.
-
-`src/gui/main_tabs/system_status_tab_surface.py` — the tab a subsystem's
-emitters serve
-
-```python
-TAB_BY_SUBSYSTEM = {
-    "apitest": ENGINE_GROUP,
-    "bot": ENGINE_GROUP,
-    "charts": "Charts",
-    "console": "Console",
-    "exchange": "Live",
-    "extractor": ENGINE_GROUP,
-    "fleet": "Sim",
-    "gui": ENGINE_GROUP,
-    "history": "History",
-    "instance": ENGINE_GROUP,
-    "sim": "Sim",
-    "swarm": "Swarm",
-    "ta": ENGINE_GROUP,
-    "tick": ENGINE_GROUP,
-    "topology": ENGINE_GROUP,
-    "trading": "Live",
-    "ytd": ENGINE_GROUP,
-}
-```
-
-**By subsystem** is one panel per prefix, seventeen of them. Each panel carries
-a light, the tab it serves, six counts, and a table of that subsystem's own
-emitters with the cadence each one declares, how many times it fired, how many
-of its retained records failed, and the last value it reported.
-
-**By tab** is one row per tab on the bar, ten of them, and an eleventh named
-Engine for the emitters that serve no single screen. A row names the subsystems
-it holds and adds their counts together. Paper, Inspector, Accumulation and
-Status hold no subsystem at all, and each says `no emitters` rather than
-drawing a light. That absence is the reading, not a gap.
-
-### Green, Yellow, and why Red cannot show
-
-Two lights, and the screen says so in its own legend.
-
-`src/core/signal_contract.py` — the two states the report returns
+`src/core/signal_contract.py, in HEALTH_STATES`
 
 ```python
 HEALTH_STATES = (HEALTH_GREEN, HEALTH_YELLOW)
 """The states `subsystem_health` returns; `HEALTH_RED` is not one of them."""
 ```
 
-Green means every always-on emitter the subsystem declares has fired and no
-retained record of it failed. Yellow means a record failed, or an always-on
-emitter never fired at all. A subsystem that has recorded nothing carries no
-light and reads `no records this run`, which keeps a quiet subsystem separate
-from a healthy one.
+### What a record carries
 
-Red waits on issue #14. A hung subsystem sends nothing, so silence is the only
-sign of it, and silence can only be read against a rhythm each emitter is
-expected to keep. No emitter declares one, so nothing returns Red and no light
-on this screen can show it.
+`Signal.to_json` writes each record as one line of eighteen fields. `SignalSink.emit` stamps three of them from the register, so a reader can judge a silence from the line alone.
 
-**The issue #14 clause above is overtaken.** It is not edited and not removed.
-It read:
+| field | what it holds | the function that gives it | what a restored value must be |
+| --- | --- | --- | --- |
+| `cadence` | `always_on` or `toggle`, empty for a name the register does not hold | `cadence_of` | one of the two words |
+| `budget_s` | the always-on budget in seconds, empty for every other pin | `always_on_stale_after` | a finite number above zero |
+| `tab` | the tab the emitter's subsystem serves | `tab_of` | text that is not empty |
 
-> Red waits on issue #14. No emitter declares one, so nothing returns Red and no
-> light on this screen can show it.
+The budget uses the widest `every` window the sink has seen for that name at that call site. The sink reads the register once per name and keeps the answer (`src/core/signal_contract.py, in SignalSink._declared_for`).
 
-Issue #14 closed on 2026-09-01, and the rhythm it asked for is declared. Every
-emitter carries a cadence category, and an always-on pin has an age above which
-it reads late.
+`read_records` restores each of the three through its own check. A value that fails its check restores empty, and the record is kept. A line without the three restores all three empty.
 
-```
-src/core/signal_contract.py
-
-CADENCE_ALWAYS_ON          "always_on"
-CADENCE_TOGGLE             "toggle"
-CADENCE_CATEGORIES         the two above
-ALWAYS_ON_STALE_AFTER      10.0 seconds
-ALWAYS_ON_WORST_HEALTHY_GAP   4.736 seconds
-in cadence_verdict         answers on_time, stale or late per pin
-```
-
-The second half of the clause still holds. `HEALTH_RED` is declared and is not
-one of the states `subsystem_health` returns, so no light on this screen shows
-Red. Whether a late always-on pin should turn a subsystem Red is a product
-choice, so nothing here proposes one.
-
-### What the log record carries
-
-The persisted row now names the subsystem it belongs to, so the report and the
-log divide the network the same way.
-
-`src/core/signal_contract.py` — `Signal.to_json`
+`src/core/signal_contract.py, in Signal.to_json`
 
 ```python
         payload = {
@@ -428,445 +150,260 @@ log divide the network the same way.
             "name": self.name,
             "subsystem": subsystem_of(self.name),
             "kind": self.kind,
+            "ok": self.ok,
+            "expected": self.expected,
+            "actual": self.actual,
+            "count": self.count,
+            "dt": self.dt,
+            "nth": self.nth,
+            "duration": self.duration,
+            "site": self.site,
+            "context": self.context or {},
+            "cadence": self.cadence,
+            "budget_s": self.budget_s,
+            "tab": self.tab,
+        }
 ```
 
-`subsystem_of` is the one function that splits a name, and `SignalSink.by_subsystem`
-calls it too, so the row on disk and the panel on screen cannot disagree.
+### The sink's bounds
 
-### Measured on this build
+The process sink writes `signals/session.jsonl` in the log folder under the home folder (`src/core/signal_contract.py, in install_process_sink`). It keeps its newest 350,000 records in memory, and an older record leaves memory and stays in the file. It buffers 500 records, then writes them in one batch. The live file rotates to a numbered backup at 50 MB, and five backups stay.
 
-The registry declares 78 emitters across 17 subsystems. The issue body's
-figure of 70 is older than the registry.
+Two more bounds hold the file and its backups. Each time the sink writes, it unlinks a backup older than fourteen days, so old backups go even while the live file stays under the size bound. The live file is never unlinked, and a backup that cannot be unlinked stays.
 
-```
-declared emitters          78
-  always-on                16
-  toggle                   62
-subsystems                 17
-no call site in src/       27    fleet 8, sim 14, ta 2, ytd 3
-```
+One name at one call site may fill a tenth of one live file with passing records, so ten of them are needed to fill a file. The charge clears when the file rotates. A record whose check failed is always written and never charged, and so is a record from a new name and call site past the sink's identity limit (`src/core/signal_contract.py, in SignalSink._admitted_lines`).
 
-The twenty-seven with no call site can never fire, so their subsystems read
-silent whatever the platform does. Two of them are always-on, which is why Sim
-cannot reach Green today. Those emitters belong to the Simulator rebuild and
-the emitter network item, not to this screen.
+The age bound caps how long a backup stays. The window throttle and the share bound make the same bytes cover a longer span.
 
-### What is still open
+Beside the main file, `session.digest.jsonl` takes at most one line per name and call site each ten seconds. Each line adds a folded count of the records it stands for since that name's last line. A passing record the share bound keeps off the main file is counted there the same way (`src/core/signal_contract.py, in SignalSink._digest_rows`).
 
-The Console tab keeps its Emitter Network pane; moving it here is not done. The
-Watchdog is not on this screen yet. Both are named in issue #34 and neither is
-built.
+The two loudest emitters, in `VotingEngine.compute_all`, take the digest's ten seconds as their window, keyed per market and timeframe. One market's reading therefore never holds back another's (`src/trading/ta_engine.py, in TA_EMIT_EVERY`).
 
-Back to [the subsystem index](README.md).
-
-### Where the Status tab draws
-
-The window builds this panel under both builds. `SystemStatusTabMixin` appends
-it with no variant seam, because no Qt widget ever drew this tab. The two builds
-draw the same picture at every width.
-
-```
-class            SystemStatusReactPanel
-accessible name  Status
-module loaded    system_status_tab
-style sheet      system_status_tab.css, 25 rules
-drawn            17 subsystems, 11 tab groups, 78 emitter rows
-```
-
-### 2026-09-20 06:18 - #34 - the register equals the code
-
-The register in `src/core/signal_contract.py` now names every emitter the code
-calls, and only those. Every name under `src/` that reaches `emit` has an entry
-with its kind, and every entry has a call site. The tab map lives in the same
-module.
-
-`src/core/signal_contract.py` - one entry per group, with its reason
+`src/core/signal_contract.py, in MAX_FILE_BYTES`
 
 ```python
-_ALWAYS_ON_PINS: dict[str, str] = {
-    "charts.indicators.drawn": (
-        "the same `fetch_chart_data` pass calls `set_candles` on every fetch that "
-        "returns candles for the chart on screen"
-    ),
+DEFAULT_FLUSH_EVERY = 200
+PROCESS_SINK_FLUSH_EVERY = 500
+RETAIN_ROWS = 350_000
+MAX_FILE_BYTES = 50 * 1024 * 1024
+FILE_BACKUP_COUNT = 5
+MAX_FILE_AGE_SECONDS = 14.0 * 24.0 * 3600.0
+MAX_IDENTITY_SHARE = 0.10
 ```
+
+`SignalSink.health` returns the sink's own counters, so a partial record set shows. The tab's feed draws five of them. The bounds above add six.
+
+| reading | what it carries |
+| --- | --- |
+| `age_retired` | backups the age bound unlinked beside the main file |
+| `digest_age_retired` | the same beside the digest file |
+| `max_file_age` | the age bound in force |
+| `share_refused` | passing records the share bound kept off the live file |
+| `share_budget` | bytes one name at one call site may fill between rotations |
+| `share_identities` | the names and call sites holding a charge since the last rotation |
+
+### Tracked bus topics
+
+A second module declares the bus topics a run watches. A contract names a topic, the fields its payload must carry, the fields it may carry and the words a field may hold. The observer counts what arrives and records each breach as one of three kinds: a topic that never fired, a missing required field, or a value outside its words (`src/core/emit_contracts.py, in EmitObserver`).
+
+| Topic | Required | What else it may carry | Silence budget |
+| --- | --- | --- | --- |
+| `trade.filled` | every field of the one fill shape, and exactly one of its two fee fields | the target growth of a fold that ran the growth step | none |
+| `bot.gate_decision` | `symbol` | the market's class, and the scrum and fold arm state, blockers and fixture at fire time | 660 seconds |
+| `pnl.event` | none | realised and unrealised profit and loss, and the symbol | none |
+| `ta.voting` | none | the voting panel and its timeframe | 660 seconds |
+| `market_inspector.scan_started` | `forced` | the connector count and the active symbols | none |
+| `market_inspector.scan_finished` | `market_count`, `duration_s` | the signal and pair counts, the source and an error | none |
+
+The fill contract reads its payload flat and names the sides and the trade kinds a fill may carry. Its trade kind is `type`, where a trade log line calls it `action`. A payload with neither fee field reads as a missing field, and one with both reads as a bad value.
+
+`src/core/emit_contracts.py, in CONTRACTS`
 
 ```python
-_TOGGLE_PINS: dict[str, str] = {
-    "inspector.ata.scan_pressed": "the operator presses Scan Now or Scan All",
+    EmitContract(
+        topic=FILL_TOPIC,
+        required=SETTLED_FILL_FIELDS,
+        optional=(*FILL_FEE_FIELDS, FILL_GROWTH_FIELD),
+        exclusive=FILL_FEE_FIELDS,
+        vocab={"side": FILL_SIDES, "type": TRADE_TYPES},
+        nested_key=None,
 ```
 
-An entry is a name and one line. The line is the reason the kind was read at
-the call site, in the form the retired roster used. The two groups keep their
-kinds: a loop or a timer reaches an always-on pin on every pass; a toggle pin
-needs a trigger, and silence from it is normal. `CADENCE_BY_NAME` is built from
-the two groups as before.
+### Silence on a bus topic
 
-#### The tab map in the register
+A file of written records cannot report silence, because a record is written only when something happened. The observer reads each declared topic against the budget its contract declares (`src/core/emit_contracts.py, in EmitObserver.silence`).
 
-The tab a subsystem serves is read from `TAB_BY_SUBSYSTEM` and `tab_of` in
-`src/core/signal_contract.py`, beside `subsystem_of`. The map names `inspector`
-to Inspector and `status` to Status. The surface imports the map and the
-function; it holds no copy.
+| reading | what it means |
+| --- | --- |
+| `unbounded` | the topic declares no budget, so silence from it is not evidence |
+| `never` | a budget is declared and the topic has not emitted at all; its producer is absent, which is not the same as stopped |
+| `within` | the last emission is inside the budget |
+| `overdue` | the topic emitted and then stopped past its budget |
 
-`src/core/signal_contract.py` - `tab_of`
+Two topics declare a budget, the two a bot's own evaluation loop drives. Their budget is the age at which the network reads a pin stale, imported rather than copied, so the two readings keep one age. A fill, a profit movement and a scan each need a trigger, so those topics read `unbounded`. A caller that replays compressed time passes its own clock.
+
+The Simulator holds one observer per run over the fill and gate-decision topics, and reads its report, the silence readings among them, when the run closes (`src/simulator/sim_bus.py, in RunEmitter.close`). `format_observer_lines` turns a report into lines, among them a tally of the silence readings and one line per topic that reads never or overdue. Nothing calls it, and no screen reads it.
+
+`src/core/emit_contracts.py, in LOOP_DRIVEN_SILENCE_BUDGET`
 
 ```python
-def tab_of(subsystem: str) -> str:
-    """Return the tab `subsystem`'s emitters serve, or `ENGINE_GROUP` when none does."""
-    return TAB_BY_SUBSYSTEM.get(subsystem, ENGINE_GROUP)
+LOOP_DRIVEN_SILENCE_BUDGET = STALE_AFTER
 ```
 
-`src/gui/main_tabs/system_status_tab_surface.py` - the import
+## The Watchdog
+
+### When the Watchdog runs
+
+The Watchdog runs outside the process that can crash. It launches the program as a child process, and tees the child's output to its own console and to a console log. A frozen build starts under the Watchdog, and so does a source run given `--watchdog` (`acervator_watchdog.py, in run_self_watchdog`).
+
+After a ten-second grace, the Watchdog polls the heartbeat file every two seconds. A heartbeat whose modification time stops changing for longer than the stall threshold counts as a hang. By default the Watchdog then writes a post-mortem and stops the child (`acervator_watchdog.py, in HeartbeatMonitor.check`).
+
+When the child dies with an error code, the Watchdog writes a post-mortem. That is the record an in-process hook cannot write for a hard abort or an operating-system kill. Nothing in the program reads the files the Watchdog writes.
+
+`acervator_watchdog.py, in DEFAULT_STALL_SECONDS`
 
 ```python
-from src.core.signal_contract import (
-    ENGINE_GROUP,
-    HEALTH_GREEN,
-    HEALTH_STATES,
-    HEALTH_YELLOW,
-    TAB_BY_SUBSYSTEM,
-    get_sink,
-    subsystem_health,
-    tab_of,
-)
+DEFAULT_STALL_SECONDS = 60  # must match or exceed Acervator's longest sync call (CCXT: ~15s typical, 30s timeout)
+HEARTBEAT_POLL_INTERVAL = 2.0
 ```
 
-#### What entered and what left
+### The heartbeat file
 
-Thirty-six names entered: 7 `charts.*`, 15 `inspector.*`, 14 `sim.*`. One of
-them, `charts.indicators.drawn`, is always-on: the 2000 ms dashboard timer
-schedules `fetch_chart_data`, and that pass calls `set_candles` on every fetch
-that returns candles for the chart on screen. The other thirty-five need a press, a
-pointer, a call, or a run the operator starts.
+The program rewrites `heartbeat.txt` in the log folder every two seconds for its whole life. The line holds a timestamp and the process id. The Watchdog reads only the file's modification time, and the contents name the run that wrote it.
 
-**The words "the 2000 ms dashboard timer schedules" above are overtaken.** They are not edited and not removed.
+A 2000 ms timer on the window's thread drives the write, so anything that holds that thread also holds the line (`main.py, in main`). A start, a restart and the start at launch call no venue there. Settings' Test, Add and browser sign-in, the new-bot wizard's market list and the pre-flight check each ask through `VenueWait`, on a thread of its own.
 
-Now: the window redraws once each exchange's 5-second fleet block lands and every bot's check of it is done, 4 seconds at most, so every figure moves at the same moment (`src/gui/main_window.py, in MainWindow._on_fleet_refreshed`). The 2-second timer redraws only while no block landed in the last 10 seconds, as with no live bot running (`src/gui/main_window.py, in MainWindow._refresh_unfed_dashboard`).
+The connect and the account read of a start run on the venue's worker, and the start goes on in the window when the answer lands (`src/gui/main_window.py, in MainWindow._begin_venue_start`). A slow venue therefore leaves the two-second beat in place.
+
+`main.py, in _write_heartbeat`
 
 ```python
-if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
-    self._refresh_dashboard()
+def _write_heartbeat():
+    """Write the current timestamp and pid to heartbeat.txt; never raises."""
+    try:
+        with open(_heartbeat_path(), "w", encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat()} pid={os.getpid()}\n")
 ```
 
-Twenty-seven entries left, each with no call site under `src/`: every
-`fleet.03.*` entry (8), every `sim.06.*` entry (14), `ta.07.001` and `ta.07.002`,
-and every `ytd.10.*` entry (3). Two of them were always-on,
-`sim.06.011.postcondition.price_chart.fed` and
-`sim.06.012.postcondition.gate_status.rendered`, and they held the Sim panel at
-Yellow with `always-on silent 2`.
+### Post-mortem bundles
 
-#### Overtaken sentences on this page
+Each post-mortem is a folder in the log folder, named for its time. It holds a summary and copies of the console log and of the newest crash log, fault-handler log and thread-violation log (`acervator_watchdog.py, in write_postmortem`). A hang writes two bundles: one while the child runs, and one after the Watchdog stops it.
 
-Each sentence below stands as written above. The sentence under it is the
-current reading.
+The console log rotates at 100 MB and keeps three backups (`acervator_watchdog.py, in ChildRunner.ROTATE_BYTES`).
 
-> `src/gui/main_tabs/system_status_tab_surface.py` — the tab a subsystem's
-> emitters serve
+Two constants bound the bundles. The newest twenty stay, and a bundle older than thirty days goes whatever its place. `prune_postmortem_bundles` runs when the Watchdog starts and after each post-mortem it writes. The third constant only warns: at start the Watchdog names the log folder's size, with a warning past 5 GB, and deletes nothing (`acervator_watchdog.py, in report_log_dir_footprint`).
 
-The map is in `src/core/signal_contract.py`, as `TAB_BY_SUBSYSTEM`, with
-`inspector` and `status` added.
+`acervator_watchdog.py, in POSTMORTEM_KEEP_LATEST`
 
-> **By subsystem** is one panel per prefix, seventeen of them.
-
-Sixteen. The `fleet` and `ytd` prefixes hold no entry after this change, and
-`inspector` holds fifteen.
-
-> Paper, Inspector, Accumulation and Status hold no subsystem at all, and each
-> says `no emitters` rather than drawing a light.
-
-Inspector holds `inspector`. Paper, Accumulation and Status still say `no emitters`.
-
-> The registry declares 78 emitters across 17 subsystems.
-
-The register declares 87 emitters across 16 subsystems.
-
-> The twenty-seven with no call site can never fire, so their subsystems read
-> silent whatever the platform does. Two of them are always-on, which is why Sim
-> cannot reach Green today.
-
-Those twenty-seven are gone. No entry lacks a call site, and the Sim panel's
-`always-on silent` reads 0.
-
-> drawn            17 subsystems, 11 tab groups, 78 emitter rows
-
-Drawn: 16 subsystems, 11 tab groups, 87 emitter rows.
-
-#### Measured on this change
-
-Read off the running program in both variants, on a scratch home with every
-socket but loopback refused, the tab shown, the page read at the widget.
-
-```
-declared emitters          87
-  always-on                15
-  toggle                   72
-subsystems                 16
-names in code not declared  0
-entries with no call site   0
-drawn                      16 subsystems, 11 tab groups, 87 emitter rows
-Inspector tab row          inspector
-Sim panel always-on silent 0
+```python
+POSTMORTEM_KEEP_LATEST: int = 20  # most-recent N bundles preserved
+POSTMORTEM_MAX_AGE_DAYS: int = 30  # anything older is dropped
+POSTMORTEM_SIZE_WARN_BYTES: int = 5 * 1024 * 1024 * 1024  # 5 GB warning threshold
 ```
 
-Before the change the same reading gave 17 subsystems, 80 rows on a page where
-two undeclared names had already fired at build, `always-on silent 2` on Sim,
-and `no emitters` on the Inspector row. One Scan Now on the loopback stand-in
-then raised an `inspector` panel with 11 undeclared rows under Engine. After
-the change the same press fills the Inspector panel: 15 declared, 11 fired, 0
-undeclared, and the panel sits under the Inspector row.
+### One encoding for the child, the pipe and the log
 
-The page still draws once, when the window builds. A Status tab opened after
-a scan shows what the sink held at build. The redraw is a later unit of #34.
+Three ends carry the child's text: what the child writes, what the pipe hands back and what the console log holds. A text stream that names no encoding falls back to the machine's locale. The Watchdog therefore names one encoding at every end.
 
-### 2026-09-23 - #34 - the record carries its kind, its budget and its tab
+`ChildRunner.child_env` sets the child's output encoding, and both launch branches build their environment there. The pipe the Watchdog reads, the console log it opens and each file a rotation reopens name the same encoding (`acervator_watchdog.py, in ChildRunner._rotate_if_needed`).
 
-`SignalSink.emit` in `src/core/signal_contract.py` stamps three more fields on
-every record it builds. `Signal.to_json` writes them to the line on disk.
-`read_records` restores them. A line on `session.jsonl` is eighteen fields. A
-reader can now judge a silence from the line alone. Before this change a reader
-had to import the register of the build that wrote the line.
+The Watchdog sets its own output streams to that encoding as well, because it relays each child line to them (`acervator_watchdog.py, in _set_relay_encoding`).
 
-| field | what it holds | the function that gives it |
+The error policy is replace at both ends. A character the encoding cannot carry becomes a stand-in, so the child does not die on it and the reader loses no line.
+
+The launch reads the machine identity in UTF-8 with replace as well, on macOS and on Linux. Neither reader's handler catches a decode error, so replace keeps one from ending the launch (`src/core/instance_guard.py, in _machine_id_linux`).
+
+`acervator_watchdog.py, in CHILD_IO_ENCODING`
+
+```python
+CHILD_IO_ENCODING = "utf-8"
+CHILD_IO_ERRORS = "replace"
+```
+
+## The crash log
+
+### The six writers
+
+`crash_<date>_<time>.log` in the log folder holds a fault, one file per run (`main.py, in _get_crash_log_path`). The Watchdog copies the newest into every post-mortem bundle. Six writers reach it.
+
+| writer | what reaches it | installed by |
 | --- | --- | --- |
-| `cadence` | `always_on` or `toggle`, empty for a name the register does not hold | `cadence_of` |
-| `budget_s` | the seconds an always-on emitter may stay silent, empty for every other emitter | `always_on_stale_after` |
-| `tab` | the tab the emitter's subsystem serves | `tab_of` |
+| `sys.excepthook` | an exception no `except` caught | `main.py, in _install_diagnostic_hooks` |
+| `threading.excepthook` | the same, on a worker thread | `main.py, in _install_diagnostic_hooks` |
+| `sys.unraisablehook` | a failure the interpreter cannot propagate | `main.py, in _install_unraisable_hook` |
+| `_CrashLogHandler` | every log record at ERROR and above | `main.py, in _install_crash_log_handler` |
+| the Qt message handler | every message Qt emits | `main.py, in _install_qt_message_handler` |
+| the work loop's exception handler | an error the background work loop reports | `main.py, in _install_asyncio_handler` |
 
-`src/core/signal_contract.py` - `SignalSink.emit`, the stamp
+The program installs the first four at import, before the window exists. It installs the Qt handler once the application object exists, and the work loop's handler before the loop's timer starts (`main.py, in main`).
 
-```python
-                _cadence, _tab = self._declared_for(_name)
-                sig = Signal(
-                    cadence=_cadence,
-                    budget_s=(
-                        always_on_stale_after(_window)
-                        if _cadence == CADENCE_ALWAYS_ON
-                        else None
-                    ),
-                    tab=_tab,
-                )
-```
+The log handler sees a fault the hooks cannot. A broad `except` that reports through `logger.error` and returns reaches no hook. The logging engine stops the acervator logger's records from reaching the root logger, so the handler attaches to both.
 
-`_window` is the widest `every=` window the sink holds for that emitter's
-identity. An emitter with no window keeps the flat budget, `ALWAYS_ON_STALE_AFTER`,
-ten seconds. An emitter with a window keeps `ALWAYS_ON_SLACK` times that window,
-which is 2.11 times. A toggle keeps no budget. `_declared_for` reads the register
-once per name and keeps the answer, so the register is not walked per record.
+A record that carries no exception of its own is written with the exception live at its call site, labelled `exception live at log time`. A record that carries one is labelled `exception declared on the record`.
 
-#### What a restored record answers
+The handler takes records at ERROR and above. A fault reported below ERROR, such as through `logger.debug`, reaches none of the six.
 
-`read_records` reads each of the three through its own check: `_as_cadence`
-admits only a member of `CADENCE_CATEGORIES`, `_as_budget` admits only a finite
-number above zero, and `_as_tab` admits only a string with text in it. A value
-outside a check restores empty and the record is kept, the way a bad `dt` or a
-bad `duration` is kept today. A line written before this change carries none of
-the three, so all three restore empty and every other field restores as before.
-
-`src/core/signal_contract.py` - `read_records`, the restore
+`main.py, in _install_crash_log_handler`
 
 ```python
-                        cadence=_as_cadence(d.get("cadence")),
-                        budget_s=_as_budget(d.get("budget_s")),
-                        tab=_as_tab(d.get("tab")),
+def _install_crash_log_handler() -> None:
+    """Attach one ``_CrashLogHandler`` at ERROR to every name in ``CRASH_LOG_HANDLER_LOGGERS``.
+
+    ``logging_engine`` clears ``acervator.propagate`` and the root logger alone
+    never sees a record from ``acervator.gui``.
+    """
+    handler = _CrashLogHandler(level=logging.ERROR)
+    for name in CRASH_LOG_HANDLER_LOGGERS:
+        logging.getLogger(name).addHandler(handler)
 ```
 
-#### Overtaken by the record's three new fields
+### A fault that cannot be printed
 
-The sentence below stands as written above. The sentence under it is the
-current reading.
+The crash record names the exception's type and its message first, then its frames. Each name is read through a guard, so a text conversion that raises cannot stop the write. The type and the message reach the file when no frame can be read.
 
-> The persisted row now names the subsystem it belongs to, so the report and the
-> log divide the network the same way.
+The standard traceback printer raises when the module it needs is gone, or when the exception's own text raises. The record then reads the frames itself and writes a frame it cannot read as `<frame unreadable>`.
 
-The row names the subsystem, the emitter's kind, the emitter's budget in seconds
-and the tab the subsystem serves. Four of the row's eighteen fields come from
-the register rather than from the call, and the `Signal.to_json` block above
-carries three more keys after `context`.
-
-#### Read on this change
-
-Read off the running program on a scratch home, with every socket but loopback
-refused, and on a read-only copy of a rotated file from the operator's own log
-root.
-
-```
-a line on session.jsonl          18 fields, 25 of 25 lines
-a line on session.digest.jsonl   19 fields, the three plus folded
-an always-on emitter, no window  ta.07.003.postcondition.computed  budget_s 10.0
-an always-on emitter, 30 s window console.14.001.invariant.records_rendered
-                                                          budget_s 63.34459459459459
-a toggle                         trading.12.001.postcondition.tab_assembled
-                                                          budget_s empty, tab Live
-the operator's rotated file      92,500 lines, 92,500 records restored,
-                                 all three empty on every record
-```
-
-Before the change the same reading gave fifteen fields on every line and no
-`cadence`, `budget_s` or `tab` on any of them.
-
-The panels do not read the three fields yet. `subsystem_health` still counts
-silence since launch, so the light is still Green or Yellow and never Red.
-Reading a budget off the record is a later unit of #34.
-
-### 2026-09-23 - #34 - the qt bundle ships the shell renderer
-
-This tab draws through a React page, and the page host sits in the renderer
-folder beside the application. A qt build shipped no copy of that folder. The
-tab then raised a missing shell asset and drew an empty pane. Every build now
-ships the folder.
-
-`tools/spec_common.py` - the pair every build copies
+`main.py, in _crash_record`
 
 ```python
-def renderer_candidate(project_root: str) -> tuple[str, str]:
-    """The (source, destination) pair of ``SHELL_RENDERER``, which every variant ships."""
+def _crash_record(category: str, exc_type, exc_value, tb, prefix: str = "") -> None:
+    """Write one exception through ``_crash_log``, naming it with ``_exc_headline`` before ``_render_traceback`` walks ``tb``.
+
+    ``exc_type`` and ``exc_value`` reach the file when no frame can be read.
+    """
+    headline = _exc_headline(exc_type, exc_value)
+    try:
+        body = _render_traceback(exc_type, exc_value, tb)
+    except BaseException:
+        body = "    traceback unreadable\n"
+    _crash_log(category, f"{prefix}{headline}\n{body}")
 ```
 
-`shell_candidates` now holds what the Electron shell alone needs: the three
-shell files and the Electron runtime. A React build ships those, and no other
-variant does.
+### A repeating entry
 
-#### The overtaken sentence about the bundle
+An entry equal to the one before it is counted, not written. The count lands as one `REPEAT` entry when a different entry arrives, at the hundredth repeat, or at exit. The first copy of an entry is always written. No category is silenced, and no distinct entry is dropped.
 
-The sentence below stands as written above. The sentence under it is the
-current reading.
+The count catches an entry that repeats with nothing between. Two entries that take turns are each written every time.
 
-> The window builds this panel under both builds.
-
-The window builds this panel under both builds. Before this change only a React
-bundle carried the page host, so only a React bundle could draw the panel. Both
-bundles carry it now.
-
-#### Read off the launched bundles
-
-Both variants were built from one commit and launched with no network: a
-scratch home, an application container with no capability, and the name
-resolver mapped away. The Status tab was pressed through its accessibility
-action. The page was read off the accessibility tree.
-
-```
-qt bundle before     no desktop folder in the bundle
-                     1 missing-asset line in system.log
-                     0 panels, 0 emitter rows, empty pane
-
-qt bundle after      desktop/renderer, 8 files, 38,592 bytes
-                     0 missing-asset lines in system.log
-                     16 panels, 87 emitter rows, 11 tab rows
-
-react bundle after   desktop, 11 files: 3 shell files and the renderer
-```
-
-A build that names a renderer folder which is not on disk ships no renderer,
-and its Status tab raises the missing asset again. That is how the reading is
-known to be able to fail.
-
-### The crash log and the five writers that fill it
-
-`~/.acervator_logs/crash_<date>_<time>.log` is the file that holds a fault. One
-file per run. The Watchdog copies it into every post-mortem bundle, beside the
-console log and the fault-handler log.
-
-Five writers reach it. `main.py` installs all five at import, before the window
-exists.
-
-| writer | what reaches it | installed at |
-|---|---|---|
-| `sys.excepthook` | an exception no `except` caught | `main.py` |
-| `threading.excepthook` | the same, on a worker thread | `main.py` |
-| `sys.unraisablehook` | a failure the interpreter cannot propagate | `main.py` |
-| the Qt message handler | every message Qt emits | `main.py` |
-| `_CrashLogHandler` | every log record at ERROR and above | `main.py` |
-
-The fifth is the one that sees a fault the other four cannot. A broad `except`
-that reports through `logger.error` and returns reaches no excepthook at all.
-`logging_engine` clears `acervator.propagate`, so the handler attaches to two
-logger names.
-
-`main.py` — the two attach points
+`main.py, in _crash_log`
 
 ```python
-# Two disjoint attach points: `logging_engine` clears `acervator.propagate`.
-CRASH_LOG_HANDLER_LOGGERS = ("", "acervator")
+            if (category, message) == _CRASH_REPEAT_KEY:
+                _CRASH_REPEAT_COUNT += 1
+                _CRASH_REPEAT_TS = ts
+                if _CRASH_REPEAT_COUNT < CRASH_REPEAT_RELEASE_AT:
+                    return
+                _write_crash_text(_release_crash_repeats())
+                return
 ```
 
-A record that carries no exception of its own is written with the exception
-live at the call site, labelled `exception live at log time`. A record that
-carries one is labelled `exception declared on the record`.
+### The exchange tab privacy sweep
 
-#### A fault that cannot be printed is still named
+The privacy-mode button runs a sweep that refreshes each exchange tab's privacy button and bot rows (`src/gui/main_window.py, in MainWindow.refresh_all_privacy_widgets`). A failure in the sweep reports through a throttled fault at ERROR, which names what the operator loses.
 
-`traceback.format_exception` reads each frame's source line. It raises when the
-module it needs is gone, and an exception whose own `__str__` raises defeats it
-as well. Both happened on the operator's build, and the handler died without
-writing.
+The throttle is the one the window's currency-rate and market-pairs pumps use. The first failure writes one line and opens a thirty-second window. Failures inside a window are counted and not written, and each later window doubles, up to five minutes (`src/exchange/lazy_singleton.py, in ThrottledFault`).
 
-`_crash_record` names the exception type and its message first, through
-`_safe_text`, and adds the frames second. The type and the message therefore
-reach the file when no frame can be read. A frame that cannot be read is
-written as `<frame unreadable>` and the walk continues past it.
-
-#### A repeating entry is counted, not repeated
-
-An entry equal to the one before it is counted. The count lands as a `REPEAT`
-entry when a different entry arrives, at `CRASH_REPEAT_RELEASE_AT`, or at exit.
-The first copy of the entry is always written immediately.
-
-```
-[..] [QT_WARNING] [thread=MainThread] DirectWrite: CreateFontFaceFromHDC() failed ...
-[..] [REPEAT]     [thread=MainThread] previous QT_WARNING entry repeated 58 more times
-```
-
-No category is silenced and no distinct entry is dropped. One font warning that
-repeats for the life of the process costs two lines instead of hundreds.
-
-#### Read off the crash log
-
-One crash log per run, read back off disk. A fault whose message cannot be
-rendered, raised through the installed `sys.excepthook`:
-
-```
-                       crash log lines    the exception named in it
-before                        2           no
-after                        16           yes
-```
-
-The same fault caught by a broad `except` and reported with `logger.error`:
-
-```
-before                        2           no
-after                        15           yes
-```
-
-Fifty-nine copies of the font warning, then the fault:
-
-```
-before                       63           no    (59 of the 63 are the warning)
-after                        19           yes   (1 warning, 1 REPEAT line)
-```
-
-The `before` column is the operator's own file: 63 lines, 59 of them the font
-warning, three boot lines, one `QFont::setPointSize` warning, and no crash.
-
-The hardest case, with the frame source cache broken and the message
-unrenderable at once, so nothing about the exception can be formatted:
-
-```
-before                        2           no
-after                         9           yes   (all three frames named)
-```
-
-#### A fault reported below ERROR reaches none of the five
-
-`_CrashLogHandler` is attached at ERROR, so it is the fifth writer only for a
-record at ERROR or above. A broad `except` that reports the same fault with
-`logger.debug` builds a record no writer reads, and the crash log gains nothing.
-
-The second place an exchange tab's bot rows are refreshed is the privacy-widget
-sweep, which the privacy-mode button on each exchange tab runs. Its own `except`
-reported at DEBUG. It now hands the failure to a throttled fault, which reports
-the first failure at ERROR and names what the operator loses.
-
-`src/gui/main_window.py` — the two faults the sweep reports through
+`src/gui/main_window.py, in MainWindow._tab_bots_fault`
 
 ```python
         _tab_bots_fault = ThrottledFault(
@@ -881,553 +418,78 @@ the first failure at ERROR and names what the operator loses.
         )
 ```
 
-The throttle is the same one the window already uses for its currency-rate and
-market-pairs pumps. The first failure reports and opens a thirty-second window;
-further failures inside that window are counted and not written, so a sweep that
-keeps failing costs one line rather than one per press.
+### A stopped work loop
 
-#### Read off the crash log, the privacy sweep
+A fifty-millisecond timer advances the background work loop that runs every bot's venue reads. When the call that advances the loop raises, the loop does not advance. Every bot then stops reading its venue, and nothing a running platform does recovers it.
 
-The shipped method driven five times with one exchange tab whose bot-row refresh
-raises, and a second tab beside it whose refresh succeeds:
+The pump's report writes one line at the first raising pump, naming what stopped and what is lost. While the pumps keep raising, it writes one more line per thirty-second window. Once the raising has lasted the sixty-second stall span, one line names the restart: close the platform and start it again. A pump that advances again writes a line that says so (`main.py, in PumpStallReport`).
 
-```
-                       crash log lines    the fault named in it
-before                        0           no
-after                         9           yes
-reports emitted                1          from five failures
-neighbour tab refreshed        5 times     in both readings
-```
+The span is the one the Exchange sub-tab's red line reads, so the Console and that line agree on when a stop begins. The window is the thirty seconds every other feature fault uses.
 
-The fault reaches the file as a `LOG_ERROR` entry naming the feature, what is
-lost, the retry window and the cause, followed by the frame inside
-`refresh_all_privacy_widgets`.
-
-#### A stopped work loop names the restart it needs
-
-The platform runs its venue reads on one background work loop. A fifty-
-millisecond timer advances that loop, and the slot that drives it is
-`main.py, in _make_async_pump_timer`. When the call that queues the loop's next
-step raises, the loop is not advanced, every bot stops reading its venue, and
-nothing a running platform does recovers it.
-
-`main.py, in PumpStallReport` is what the slot now reports through. The first
-raising pump writes one line naming what stopped and what is lost. Further
-raising pumps inside the thirty-second window are silent. Once the run of
-raising pumps has lasted the venue-stall span, one further line names the
-restart.
-
-```
-BACKGROUND WORK STOPPED - the loop that runs every bot's venue reads was not
-advanced. Every bot stops reading its venue and every figure on screen keeps
-its last value. Cause: TypeError: __init__() should return None, not 'NoneType'
-
-RESTART NEEDED - the loop that runs every bot's venue reads has not advanced
-for 1 minute, over 1193 pump(s). Nothing recovers it while the platform runs.
-Close the platform and start it again. Cause: TypeError: __init__() should
-return None, not 'NoneType'
-```
-
-The span is the one already in the tree. `STALL_THRESHOLD_SECONDS` is the same
-sixty seconds the Exchange sub-tab's red line reads, so the Console and that
-line cannot disagree about when a stop has begun. The window between reports is
-`DEFAULT_BASE_COOLOFF_S`, the thirty seconds every other feature fault uses.
-
-#### Read off the crash log, the background work loop
-
-The real pump slot fired every fifty milliseconds for seventy seconds, in a
-failing arm and a healthy arm of the same run, with an ordinary queued callback
-in both arms read the same way.
-
-```
-                                   before      after
-crash log lines                     37912        126
-Console lines                        1354          7
-lines naming a restart                  0          1
-queued callbacks that ran, failing      0          0
-queued callbacks that ran, healthy   1390       1390
-```
-
-The healthy arm is the control. It ran for the same seventy seconds, past the
-sixty-second span, and wrote nothing in either reading, so the lines above are a
-reading of the stop and not of the pump's ordinary work. The failing arm's
-queued callback never runs in either reading: this names the stop, it does not
-prevent it.
-
-#### The two signatures one state produces
-
-The crash record for the recorded run holds two different failures. Driven on
-this interpreter, both come from one state: an object whose type is named
-`NoneType` and which an `is None` test refuses.
-
-```
-TypeError: __init__() should return None, not 'NoneType'
-    raised where CPython compares what __init__ answered against its own None
-
-AttributeError: 'NoneType' object has no attribute 'partition'
-    raised in the standard library's traceback reader, one line below its own
-    is-None guard
-```
-
-With the interpreter's own None both sites behave: a constructor raises nothing
-and the traceback reader answers None cleanly. So the two signatures are one
-fault seen twice, and the exit dialog's missing-callable message is that same
-state at a third site.
-
-#### Overtaken by the pump's own report
-
-The sentence below stands as written above. The sentence under it is the current
-reading.
-
-> One font warning that repeats for the life of the process costs two lines
-> instead of hundreds.
-
-That holds for a warning that repeats with nothing between it. A raising pump
-wrote an `ASYNCIO` entry and a `LOG_ERROR` entry alternately, so no entry ever
-equalled the one before it and the count never fired: 1,354 raising pumps wrote
-37,912 lines in seventy seconds. The pump now reports once per window, so the
-same seventy seconds cost 126 lines.
-
-#### What this does not name
-
-The state itself is not produced by any Python in this repository. Counted
-across the source tree and the entry point: classes named `NoneType`, nothing.
-Application imports of the two installed packages that define one, nothing,
-against sixteen for the exchange library as a control. Calls that hand raw
-object pointers to a C library, nothing. Across the 699 installed extension
-modules the only interpreter runtime named is `python314.dll`, on 591 of them,
-with a name that must appear reading 699 and a name that must not reading zero.
-
-So nothing below the report is repaired here, and the report is what a restart
-is now made for.
-
-### The heartbeat file and the root that holds it
-
-The Watchdog half above says what the heartbeat is for. It polls the file, and a
-modification time that stops advancing past the stall threshold counts as a
-hang. The file is `heartbeat.txt`, one per log directory. It holds a single line:
-a timestamp and the process id of the run that wrote it.
-
-`main.py` — the line written on every tick
+`main.py, in _make_async_pump_timer`
 
 ```python
-f.write(f"{datetime.now().isoformat()} pid={os.getpid()}\n")
+    stall_report = PumpStallReport(
+        stall_seconds=STALL_THRESHOLD_SECONDS,
+        cooloff_seconds=DEFAULT_BASE_COOLOFF_S,
+        render_span=span_words,
+    )
 ```
 
-The line is rewritten every two seconds for the life of the process. The
-modification time is the signal the Watchdog reads. The contents only name which
-run stamped it.
+## The log folder
 
-`main.py` — the timer that drives the write
+One function names the log folder: the directory the `ACERVATOR_CRASH_LOG_ROOT` variable names, else `.acervator_logs` in the home folder. An empty value counts as unset.
+
+The entry point writes four files there: the crash log, the fault-handler log, the stale-build marker and the heartbeat file (`main.py, in _crash_log_root`). Every bucket folder of the log tree resolves under it as well, and reads the variable on each call (`src/core/log_paths.py, in layout_map`). With the variable unset, a redirected home folder moves every one of them.
+
+| folder | the function that names it |
+| --- | --- |
+| `activity/` | `get_activity_dir` |
+| `api/` | `get_api_dir` |
+| `console/` | `get_console_dir` |
+| `trade/` | `get_trade_dir` |
+| `trade/pnl/` | `get_pnl_dir` |
+| `trade/history/` | `get_history_store_dir` |
+| `exchange_history/` | `get_exchange_history_dir` |
+| `_meta/` | `get_meta_dir` |
+| `reports/` | `get_reports_dir` |
+| `sim/` | `get_sim_dir` |
+
+The Watchdog and the process signal sink read no variable. Each builds its folder from the home folder (`acervator_watchdog.py, in LOG_DIR`). With the variable set, the Watchdog never finds the run's heartbeat, so it reads no hang.
+
+`src/core/log_paths.py, in resolve_log_root`
 
 ```python
-heartbeat_timer.start(2000)
+def resolve_log_root() -> Path:
+    """Return the log root ``LOG_ROOT_ENV`` names, else ``~/.acervator_logs``.
+
+    An empty ``LOG_ROOT_ENV`` counts as unset, and ``resolve_log_root``
+    creates nothing.
+    """
+    override = os.environ.get(LOG_ROOT_ENV)
+    return Path(override) if override else Path.home() / ".acervator_logs"
 ```
 
-The timer runs on the window's thread, so anything that holds that thread also holds the line. A start, a restart and the start at launch call no venue there. Nor do Settings' Test, Add and browser sign-in, the new-bot wizard's market list or the pre-flight check, which each ask through `VenueWait` on a thread of its own. The connect and the account read run on the venue's worker, and the start goes on in the window when the answer lands. A slow venue therefore leaves the two-second beat in place.
+## The periodic memory collection
 
-`src/gui/main_window.py` — the venue work a start hands to the app's loop
+Python's automatic memory collector is off. A timer on the thread that draws the window collects in its place every five seconds, so the collector never runs on an exchange worker thread (`main.py, in main`).
 
-```python
-future = self._schedule_async(self._run_venue_start(bot, command, sound))
-```
+A shallow read covers only the objects made since the last read. A full read covers every live object, and so touches every page of memory the program holds. Eleven ticks in twelve run the shallow read and the twelfth runs the full read, so one full read runs each minute.
 
-The directory is `~/.acervator_logs/`, the same root that holds the crash log,
-the fault-handler log and the stale-binary marker. One environment variable
-moves all four. Set `ACERVATOR_CRASH_LOG_ROOT` to a directory and every one of
-them is written there instead.
+A reference cycle that outlives a shallow read waits up to a minute for the full read. An object outside a reference cycle is freed the moment nothing points at it.
 
-`main.py` — the resolver the four writers share
-
-```python
-_override = os.environ.get(CRASH_LOG_ROOT_ENV)
-return _P(_override) if _override else _P.home() / ".acervator_logs"
-```
-
-An empty value counts as unset, so the root falls back to the home directory. A
-run that redirects the home directory carries the heartbeat with it, whether the
-variable is set or not.
-
-#### Read off the resolved path
-
-The path the shipped resolver returns, read in three environments:
-
-```
-home            variable        heartbeat written to
-scratch A       unset           scratch A / .acervator_logs
-scratch A       scratch B       scratch B
-real home       scratch B       scratch B
-```
-
-#### Every log directory the override moves
-
-The four writers named above are not the whole set. The resolver those two lines
-show now lives in `src/core/log_paths.py`, under the name `resolve_log_root`,
-and the entry point calls it there. Thirteen things follow it.
-
-The four entry-point files:
-
-```
-crash_<timestamp>.log            the crash log
-faulthandler_<timestamp>.log     the fault-handler log
-STALE_DIST_WARNING.txt           the stale-build marker
-heartbeat.txt                    the file the Watchdog polls
-```
-
-The nine bucket directories, one per bucket function:
-
-```
-activity/            get_activity_dir
-api/                 get_api_dir
-console/             get_console_dir
-trade/               get_trade_dir
-trade/pnl/           get_pnl_dir
-exchange_history/    get_exchange_history_dir
-_meta/               get_meta_dir
-reports/             get_reports_dir
-sim/                 get_sim_dir
-```
-
-The variable is `ACERVATOR_CRASH_LOG_ROOT`. Set it to a directory and all
-thirteen are written there. An empty value counts as unset.
-
-With the variable unset every one of the thirteen resolves under the home tree,
-at the same place it resolved before the buckets were wired to the resolver. The
-trade log, the gate log and the daily profit files do not move unless the
-variable is set.
-
-The root is read on each call, not once when the module loads. A run that sets
-the variable after the module has been imported still moves all nine buckets.
-
-Read off the resolved paths, all nine buckets, in two environments:
-
-```
-variable        where the nine resolved         entry point agreed
-unset           home / .acervator_logs / *      yes, 9 of 9
-scratch B       scratch B / *                   yes, 9 of 9
-```
-
-### 2026-10-04 - #410 - the periodic collection reads the young objects on eleven ticks in twelve
-
-Python's own automatic memory collector is switched off at startup. A timer on
-the thread that draws the window collects in its place, every five seconds.
-That has not changed, and the switch-off has not changed. What changed is how
-deep each collection reads.
-
-A collection has three depths. The shallowest reads only the objects made since
-the last collection. The deepest reads every live object the program holds, and
-so touches every page of memory the program occupies. Until this change every
-tick ran the deepest one, twelve times a minute.
-
-Now eleven ticks in twelve run the shallowest read, and the twelfth runs the
-deepest. A collection still happens every five seconds, so nothing is collected
-less often than before. One full read a minute replaces twelve.
-
-`main.py` - the depth each tick reads
+`main.py, in periodic_gc_generation`
 
 ```python
 def periodic_gc_generation(tick: int) -> int:
-    """Return the gc generation the periodic collection reads on tick, counted from 1."""
+    """Return the gc generation the periodic collection reads on tick, counted from 1.
+
+    Generation 0 falls on every tick, so a collection still happens at the
+    timer's own cadence. A full generation 2 pass reads every live object, and
+    so every page the heap occupies; it falls on one tick in
+    ``GC_FULL_EVERY_TICKS``.
+    """
     return 2 if tick % GC_FULL_EVERY_TICKS == 0 else 0
 ```
 
-The timer still belongs to the thread that draws the window, so the collector
-still never runs on an exchange worker thread. That is the whole reason the
-automatic collector is switched off, and it is untouched.
-
-#### Measured on the collection depth
-
-Both sides were driven on one machine, on a heap holding 343,283 tracked
-objects built by importing all 487 modules under `src`, with the collector's own
-`gc.DEBUG_STATS` report supplying the object counts and `time.perf_counter` the
-clock. Each side ran one twelve-tick round, which is one minute of the real
-timer.
-
-```
-                     seconds per collection      objects read per collection
-before               0.079518 mean               352,491 mean
-                     0.090910 worst              352,502 worst
-
-after                0.015458 mean                37,630 mean
-                     0.081259 worst              352,503 worst
-
-per minute           0.954211s  ->  0.185494s    4,229,892  ->  451,568
-```
-
-The deepest read costs the same as it always did; the worst single tick is that
-read, and it is unchanged. What falls is how many times a minute the program
-pays for it. Objects read per minute falls by 9.37 times, and that figure is the
-one the page-fault rate follows. The seconds column moves with whatever else the
-machine is doing - the same pair of rounds read a ratio of 4.05, 4.64 and 5.14
-across three runs with the live platform sharing the machine - while the objects
-column read 9.37 every time.
-
-The timer was then driven through a real Qt event loop for twenty-four ticks.
-Twenty-two shallow reads and two deep ones ran, `gc.get_stats()` reported
-twenty-four collections, every one of them ran on the thread that draws the
-window, and the automatic collector stayed off throughout.
-
-A third depth, read every fourth tick, was measured and left out. It held the
-same number of objects as leaving it out did - a peak of 126,004 above a quiet
-heap either way - and cost more time, so it earns nothing.
-
-`gc.set_threshold` cannot be part of this. While the automatic collector is
-switched off the thresholds are never read. Measured: the most aggressive
-threshold the interpreter accepts, then 20,000 unreachable reference cycles
-made, gives **0** collections with the collector off and **858** with it on.
-
-#### What this does not prove
-
-The crash the switch-off guards against cannot be shown to stay away by any
-reading taken here. That needs his own machine, his own fleet, and hours of
-running. What to watch for: a hard exit with no traceback, and a new file under
-`~/.acervator_logs/` named `faulthandler_*.log` naming a thread that is not the
-one drawing the window.
-
-The deepest read now runs once a minute, so reference cycles that outlive one
-shallow read wait up to a minute instead of five seconds. Measured on a heap
-driven at 9,000 such objects every five seconds, the peak held 126,004 objects
-above a quiet heap against 26,998 before. Objects not in a reference cycle are
-freed the instant nothing points at them, and that is untouched. What to watch
-for: a resident set that climbs through a minute and does not fall back.
-
-### 2026-10-17 - #62 - the ladder weighs rarity, and a topic's silence has a reading
-
-The signal ladder evicted by position alone, so the newest routine reading
-pushed out the oldest rare one. Three bounds now sit beside the size bound, and
-a bus topic's silence has a declared reading.
-
-#### The loudest writer declares a window
-
-`src/trading/ta_engine.py`, in `compute_all`, holds the two loudest emitters on
-the ladder. The first fires once per call. The second fires once per indicator
-per call. Both now pass a window and a market key.
-
-`src/trading/ta_engine.py` — the window
-
-```python
-TA_EMIT_EVERY = DIGEST_MIN_INTERVAL
-```
-
-The window is the digest ladder's own admission window, imported rather than
-copied, so one figure cannot become two. `instance` keys the window per market
-and timeframe, so one market's reading never suppresses another's. A suppressed
-observation is folded into the next admitted record's `count`, and `emit` never
-suppresses a failing check.
-
-Driven on a 260-candle tape with a sink under a temporary home: one compute
-admitted 13 records, the same market computed again admitted 0, a second market
-admitted 13 of its own, and 13 returned after `reset_throttle`.
-
-#### An age bound beside the size bound
-
-`src/core/signal_contract.py`, in `SignalSink._retire_aged`, unlinks a rotated
-backup whose last write is older than the bound.
-
-```python
-MAX_FILE_AGE_SECONDS = 14.0 * 24.0 * 3600.0
-```
-
-Fourteen days. The sweep runs on every `_roll` call, so a ladder below its size
-bound still retires its tail instead of holding it for ever. It reaches backups
-only. The live file is never unlinked, renamed or truncated, so no handle the
-sink holds is disturbed, and a backup that cannot be unlinked is left alone and
-not counted.
-
-This bound does not widen the ladder's time window. It bounds the footprint in
-time. The window is widened by the rate limit and the share bound.
-
-Driven with five planted backups, three of them past the bound: the three went
-and `age_retired` read 3. With every backup inside the bound, none went and the
-counter read 0. With the bound set to `0.0`, the same three aged backups stayed
-and the counter read 0.
-
-#### A per-emitter share of one file
-
-`src/core/signal_contract.py`, in `SignalSink._admitted_lines`, charges each
-record's bytes to its identity and refuses a passing record from an identity
-already at its share.
-
-```python
-MAX_IDENTITY_SHARE = 0.10
-```
-
-Ten distinct identities are needed to fill one file at this share, so no single
-writer can crowd a file alone. The charge resets when the file rotates. Two
-records are never refused: one whose check failed, which is the reading worth
-finding, and one from a new identity past `max_identities`. A refused record's
-identity stands on the digest ladder, where its next admitted line carries the
-`folded` count of what was suppressed.
-
-Driven on a 20,000-byte file, which gives one identity 2,000 bytes: a loud
-identity emitting 300 passing records put 6 of them on the live file and had
-294 refused, the one rare identity's record was on the live file, and the loud
-identity's failing record was on the live file after its share was spent. With
-the share set to `0.0`, all 300 were on the live file and nothing was refused.
-
-#### A reading for silence on a topic
-
-A file of written records cannot report silence, because a record is only ever
-written when something happened. `src/core/emit_contracts.py`, in
-`EmitObserver.silence`, reads each declared topic against the budget its
-contract declares.
-
-| reading | what it means |
-|---|---|
-| `unbounded` | the topic declares no budget, so silence from it is not evidence |
-| `never` | a budget is declared and the topic has not emitted at all; its producer is absent, which is not the same as stopped |
-| `within` | the last emission is inside the budget |
-| `overdue` | the topic emitted and then stopped past its budget |
-
-`EmitContract` carries the budget as a declared field, `silence_budget`. Two
-topics declare one: `bot.gate_decision` and `ta.voting`, the two a bot's own
-evaluation loop drives. `trade.filled`, `pnl.event`,
-`market_inspector.scan_started` and `market_inspector.scan_finished` declare
-none, because a fill, a P&L movement and a scan each need a discrete trigger
-and silence from them says nothing. Those four read `unbounded` for ever.
-
-```python
-LOOP_DRIVEN_SILENCE_BUDGET = STALE_AFTER
-```
-
-`STALE_AFTER` is the age at which the network already reads a pin stale,
-imported rather than copied, so the bus reading and the pin reading cannot
-drift to two ages. `silence` takes its clock from the caller and falls back to
-`time.monotonic()`, so a reader replaying compressed time supplies its own.
-
-Driven on a fresh observer: the two budgeted topics read `never` before any
-emission and the four unbudgeted read `unbounded`. One `ta.voting` emission
-later, that topic read `within` a second on and `overdue` a second past its
-budget. `trade.filled` read `unbounded` a million seconds on.
-
-#### Where the readings land
-
-No new reader was built. Six readings joined `SignalSink.health()`, which
-`src/gui/main_tabs/system_status_tab_surface.py` already reads, and one key
-joined `EmitObserver.to_dict()`, which `src/simulator/sim_bus.py` already reads
-at a run's close.
-
-| reading | what it carries |
-|---|---|
-| `age_retired` | backups the age bound unlinked from the main ladder |
-| `digest_age_retired` | the same for the digest ladder |
-| `max_file_age` | the age bound in force |
-| `share_refused` | passing records the share bound kept off the live file |
-| `share_budget` | bytes one identity may fill between rotations |
-| `share_identities` | identities holding a charge since the last rotation |
-
-`format_observer_lines` prints one tally line for the silence readings, then one
-line per topic reading `never` or `overdue`. A topic reading `unbounded` is
-counted and not listed, because a list of such topics would read as a list of
-faults.
-
-#### Overtaken by the two new ladder bounds
-
-Each sentence below stands as written above. The sentence under it is the
-current reading.
-
-> Three constants bound what the sink holds: how many rows buffer before a
-> write, how many stay in memory, and the size at which the file rotates.
-
-Five. `MAX_FILE_AGE_SECONDS` bounds the age of a rotated backup, and
-`MAX_IDENTITY_SHARE` bounds the share of one live file a single identity may
-fill with passing records.
-
-#### What the new bounds do not prove
-
-Every figure above was read from a drive under a temporary home, with `HOME`,
-`USERPROFILE`, `LOCALAPPDATA` and `APPDATA` redirected before the first import
-and `Path.home()` printed to prove it. None of it was read from a running
-platform. What the window and the share bound do to a real session's megabytes
-per hour is unmeasured until a launch writes a real `signals/session.jsonl`.
-What to watch for: `share_refused` climbing while `digest_folded` climbs with
-it, and `age_retired` holding at 0 until a ladder's tail is fourteen days old.
-
-### 2026-10-18 - #143 - the Watchdog names one encoding for the child, the pipe and the log
-
-The Watchdog launches the platform, reads back everything it prints, and writes
-that into `console_<timestamp>.log`. Three ends carry the same text: what the
-child writes, what the pipe hands back, and what the file holds. A text stream
-that names no encoding falls back to the machine's locale, so each end picked
-its own and the operator's machine decided which.
-
-**The rule: one encoding, named at every end.** `acervator_watchdog.py` holds
-it as two values.
-
-`acervator_watchdog.py` — the one encoding and its error policy
-
-```python
-CHILD_IO_ENCODING = "utf-8"
-CHILD_IO_ERRORS = "replace"
-```
-
-Four sites read them. `ChildRunner.child_env` sets `PYTHONIOENCODING` for the
-child, so the child writes UTF-8. `ChildRunner._start_internal` names the same
-encoding on the pipe it reads and on the console log it opens.
-`ChildRunner._rotate_if_needed` names it again on the two files it reopens.
-`_set_relay_encoding` sets this process's own `sys.stdout`, which
-`ChildRunner._reader_loop` relays each child line to.
-
-Both launch branches, frozen and source tree, build their environment in
-`ChildRunner.child_env`, so the two ends cannot drift apart.
-
-#### What a failure cost before this
-
-Driven on a Windows host whose locale reads `cp1252`, with a child made to
-print an arrow, an em dash and a zero-width joiner:
-
-| what the ends named | what happened |
-|---|---|
-| neither end, the shape before this | **the child died**, return code 1, and the log held its traceback instead of the line |
-| the pipe only | the reader thread raised and the whole stream was lost |
-| the child only | the reader thread raised and the whole stream was lost |
-| both ends | return code 0, all three glyphs on disk and in the tail |
-
-Only the last row works. Naming the encoding at one end alone makes it worse,
-not better.
-
-#### Why the error policy is not strict
-
-`CHILD_IO_ERRORS` is `replace` at both ends, and each half earns its place.
-
-| where | strict instead | `replace` |
-|---|---|---|
-| the child's own output | a lone surrogate, which a Windows filename can carry, kills the child | the child survives and the glyph is substituted |
-| the pipe the parent reads | a byte that is not UTF-8 loses the whole stream, 0 characters read | 47 characters read, nothing lost |
-
-#### The machine identity read at launch
-
-`src/core/instance_guard.py` decides whether another copy already holds the
-lock. It reads the machine identity before the window opens.
-`_machine_id_darwin` runs `ioreg` and `_machine_id_linux` reads
-`/etc/machine-id`. Both now name the encoding and both use `replace`, because a
-`UnicodeDecodeError` is not one of the faults either handler catches, and an
-uncaught one there ends the launch.
-
-#### Measured on the one encoding
-
-Two instruments ran over `git ls-files '*.py'`, 615 files, each proved on a
-planted fixture pair first.
-
-```
-shape                       before      after     the control
-file read and file write    3 sites     3 sites   250 calls name the encoding
-the pipe read              14 sites    11 sites    20 -> 23 calls name it
-```
-
-The three sites that moved are the two Watchdog launches and the `ioreg` call.
-The count is conserved: three left the target column and three entered the
-control column. Of the 3 file sites, two are not file objects at all, and the
-third is in the paused USB key reader.
-
-The remaining 11 pipe sites sit outside the launch path: the paused USB key
-reader holds 3, the build and gate tooling holds 4, and the review harness
-holds 4.
-
-The drive ran on a scratch home with `HOME`, `USERPROFILE`, `LOCALAPPDATA` and
-`APPDATA` redirected before the first import and `Path.home()` printed to prove
-it. It wrote one file, under that scratch home. What a real launch does to a
-real console log is unmeasured until one runs. What to watch for: a
-`console_<timestamp>.log` that holds an arrow or an em dash where it used to
-hold a `UnicodeEncodeError` traceback, and a `watchdog_errors.log` with no
-`_reader_loop: could not relay` line.
+Back to [the subsystem index](README.md).
