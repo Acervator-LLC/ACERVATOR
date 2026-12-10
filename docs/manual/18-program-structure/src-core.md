@@ -1,13 +1,8 @@
 # Structure Map of src/core
 
-Reference. One chart for each of the 28 Python modules in `src/core/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 28 Python modules in `src/core/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/core/__init__.py
+### src/core/__init__.py
 
 Imported by 144. Imports 0.
 
@@ -160,7 +155,7 @@ flowchart LR
     n_unreached_gui_usb_auth_widget_py["unreached/gui/usb_auth_widget.py"] --> n_src_core___init___py
 ```
 
-## src/core/asset_logos.py
+### src/core/asset_logos.py
 
 Imported by 5. Imports 1.
 
@@ -175,7 +170,7 @@ flowchart LR
     n_src_core_asset_logos_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
 ```
 
-## src/core/contrast.py
+### src/core/contrast.py
 
 Imported by 2. Imports 0.
 
@@ -186,7 +181,7 @@ flowchart LR
     n_tools_design_system_py["tools/design_system.py"] --> n_src_core_contrast_py
 ```
 
-## src/core/desktop_bridge.py
+### src/core/desktop_bridge.py
 
 Imported by 4. Imports 73.
 
@@ -272,7 +267,7 @@ flowchart LR
     n_src_core_desktop_bridge_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
 ```
 
-## src/core/emit_contracts.py
+### src/core/emit_contracts.py
 
 Imported by 14. Imports 1.
 
@@ -296,7 +291,7 @@ flowchart LR
     n_src_core_emit_contracts_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
 ```
 
-## src/core/encryption.py
+### src/core/encryption.py
 
 Imported by 11. Imports 3.
 
@@ -319,7 +314,7 @@ flowchart LR
     n_src_core_encryption_py --> n_src_core_settings_py["src/core/settings.py"]
 ```
 
-## src/core/event_bus.py
+### src/core/event_bus.py
 
 Imported by 22. Imports 0.
 
@@ -350,7 +345,7 @@ flowchart LR
     n_unreached_gui_live_bot_window_py["unreached/gui/live_bot_window.py"] --> n_src_core_event_bus_py
 ```
 
-## src/core/execution_discipline.py
+### src/core/execution_discipline.py
 
 Imported by 1. Imports 0.
 
@@ -360,7 +355,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_core_execution_discipline_py
 ```
 
-## src/core/feature_telemetry.py
+### src/core/feature_telemetry.py
 
 Imported by 2. Imports 1.
 
@@ -372,7 +367,7 @@ flowchart LR
     n_src_core_feature_telemetry_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
 ```
 
-## src/core/fleet_import.py
+### src/core/fleet_import.py
 
 Imported by 2. Imports 4.
 
@@ -387,7 +382,7 @@ flowchart LR
     n_src_core_fleet_import_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
 ```
 
-## src/core/fmt.py
+### src/core/fmt.py
 
 Imported by 9. Imports 0.
 
@@ -405,7 +400,7 @@ flowchart LR
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_core_fmt_py
 ```
 
-## src/core/instance_guard.py
+### src/core/instance_guard.py
 
 Imported by 3. Imports 4.
 
@@ -421,7 +416,7 @@ flowchart LR
     n_src_core_instance_guard_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
 ```
 
-## src/core/io_utils.py
+### src/core/io_utils.py
 
 Imported by 18. Imports 0.
 
@@ -448,7 +443,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_io_utils_py
 ```
 
-## src/core/log_paths.py
+### src/core/log_paths.py
 
 Imported by 23. Imports 0.
 
@@ -480,7 +475,7 @@ flowchart LR
     n_unreached_core_version_sweep_py["unreached/core/version_sweep.py"] --> n_src_core_log_paths_py
 ```
 
-## src/core/logging_engine.py
+### src/core/logging_engine.py
 
 Imported by 3. Imports 7.
 
@@ -499,7 +494,7 @@ flowchart LR
     n_src_core_logging_engine_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/core/notifications.py
+### src/core/notifications.py
 
 Imported by 4. Imports 6.
 
@@ -518,7 +513,7 @@ flowchart LR
     n_src_core_notifications_py --> n_src_core_sound_engine_py["src/core/sound_engine.py"]
 ```
 
-## src/core/price_age.py
+### src/core/price_age.py
 
 Imported by 13. Imports 3.
 
@@ -543,7 +538,7 @@ flowchart LR
     n_src_core_price_age_py --> n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"]
 ```
 
-## src/core/privacy_mask_registry.py
+### src/core/privacy_mask_registry.py
 
 Imported by 19. Imports 1.
 
@@ -572,7 +567,7 @@ flowchart LR
     n_src_core_privacy_mask_registry_py --> n_src_core_io_utils_py["src/core/io_utils.py"]
 ```
 
-## src/core/retry.py
+### src/core/retry.py
 
 Imported by 5. Imports 0.
 
@@ -586,7 +581,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_retry_py
 ```
 
-## src/core/safe_url.py
+### src/core/safe_url.py
 
 Imported by 23. Imports 0.
 
@@ -618,7 +613,7 @@ flowchart LR
     n_unreached_gui_react_crypto_news_ticker_py["unreached/gui/react_crypto_news_ticker.py"] --> n_src_core_safe_url_py
 ```
 
-## src/core/settings.py
+### src/core/settings.py
 
 Imported by 23. Imports 3.
 
@@ -653,7 +648,7 @@ flowchart LR
     n_src_core_settings_py --> n_src_core_sound_engine_py["src/core/sound_engine.py"]
 ```
 
-## src/core/signal_contract.py
+### src/core/signal_contract.py
 
 Imported by 39. Imports 0.
 
@@ -701,7 +696,7 @@ flowchart LR
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core_signal_contract_py
 ```
 
-## src/core/sms_engine.py
+### src/core/sms_engine.py
 
 Imported by 6. Imports 1.
 
@@ -717,7 +712,7 @@ flowchart LR
     n_src_core_sms_engine_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
 ```
 
-## src/core/sound_engine.py
+### src/core/sound_engine.py
 
 Imported by 9. Imports 0.
 
@@ -735,7 +730,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_core_sound_engine_py
 ```
 
-## src/core/state_manager.py
+### src/core/state_manager.py
 
 Imported by 14. Imports 3.
 
@@ -761,7 +756,7 @@ flowchart LR
     n_src_core_state_manager_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
 ```
 
-## src/core/tick_driver.py
+### src/core/tick_driver.py
 
 Imported by 2. Imports 0.
 
@@ -772,7 +767,7 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core_tick_driver_py
 ```
 
-## src/core/trade_historian.py
+### src/core/trade_historian.py
 
 Imported by 2. Imports 8.
 
@@ -791,7 +786,7 @@ flowchart LR
     n_src_core_trade_historian_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
 ```
 
-## src/core/usb_auth.py
+### src/core/usb_auth.py
 
 Imported by 1. Imports 0. Run by 1.
 

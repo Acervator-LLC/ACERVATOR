@@ -1,13 +1,8 @@
 # Structure Map of src/simulator
 
-Reference. One chart for each of the 17 Python modules in `src/simulator/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 17 Python modules in `src/simulator/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/simulator/__init__.py
+### src/simulator/__init__.py
 
 Imported by 18. Imports 0.
 
@@ -34,7 +29,7 @@ flowchart LR
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_simulator___init___py
 ```
 
-## src/simulator/back_test.py
+### src/simulator/back_test.py
 
 Imported by 11. Imports 27.
 
@@ -81,7 +76,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
-## src/simulator/fleet_source.py
+### src/simulator/fleet_source.py
 
 Imported by 12. Imports 19.
 
@@ -121,7 +116,7 @@ flowchart LR
     n_src_simulator_fleet_source_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
-## src/simulator/gate_log_source.py
+### src/simulator/gate_log_source.py
 
 Imported by 3. Imports 5.
 
@@ -138,7 +133,7 @@ flowchart LR
     n_src_simulator_gate_log_source_py --> n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"]
 ```
 
-## src/simulator/parity_report.py
+### src/simulator/parity_report.py
 
 Imported by 5. Imports 10.
 
@@ -162,7 +157,7 @@ flowchart LR
     n_src_simulator_parity_report_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
 ```
 
-## src/simulator/portfolio_battery.py
+### src/simulator/portfolio_battery.py
 
 Imported by 6. Imports 17.
 
@@ -194,7 +189,7 @@ flowchart LR
     n_src_simulator_portfolio_battery_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
 
-## src/simulator/portfolios.py
+### src/simulator/portfolios.py
 
 Imported by 9. Imports 5.
 
@@ -217,7 +212,7 @@ flowchart LR
     n_src_simulator_portfolios_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/simulator/read_only_connector.py
+### src/simulator/read_only_connector.py
 
 Imported by 5. Imports 4.
 
@@ -235,7 +230,7 @@ flowchart LR
     n_src_simulator_read_only_connector_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
 
-## src/simulator/sim_api_log.py
+### src/simulator/sim_api_log.py
 
 Imported by 3. Imports 3.
 
@@ -250,7 +245,7 @@ flowchart LR
     n_src_simulator_sim_api_log_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
 ```
 
-## src/simulator/sim_bot_manager.py
+### src/simulator/sim_bot_manager.py
 
 Imported by 2. Imports 4.
 
@@ -265,7 +260,7 @@ flowchart LR
     n_src_simulator_sim_bot_manager_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/simulator/sim_bot_view.py
+### src/simulator/sim_bot_view.py
 
 Imported by 3. Imports 8.
 
@@ -285,7 +280,7 @@ flowchart LR
     n_src_simulator_sim_bot_view_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/simulator/sim_bus.py
+### src/simulator/sim_bus.py
 
 Imported by 7. Imports 14.
 
@@ -315,7 +310,7 @@ flowchart LR
     n_src_simulator_sim_bus_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/simulator/sim_wire.py
+### src/simulator/sim_wire.py
 
 Imported by 2. Imports 2.
 
@@ -328,7 +323,7 @@ flowchart LR
     n_src_simulator_sim_wire_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
 ```
 
-## src/simulator/tablet_retrieval.py
+### src/simulator/tablet_retrieval.py
 
 Imported by 3. Imports 7.
 
@@ -347,7 +342,7 @@ flowchart LR
     n_src_simulator_tablet_retrieval_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/simulator/tablet_source.py
+### src/simulator/tablet_source.py
 
 Imported by 16. Imports 4.
 
@@ -376,7 +371,7 @@ flowchart LR
     n_src_simulator_tablet_source_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
 ```
 
-## src/simulator/validation.py
+### src/simulator/validation.py
 
 Imported by 9. Imports 16.
 
@@ -410,7 +405,7 @@ flowchart LR
     n_src_simulator_validation_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/simulator/ytd_trade_source.py
+### src/simulator/ytd_trade_source.py
 
 Imported by 4. Imports 5.
 

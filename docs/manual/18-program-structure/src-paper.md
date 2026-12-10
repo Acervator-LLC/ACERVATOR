@@ -1,13 +1,8 @@
 # Structure Map of src/paper
 
-Reference. One chart for each of the 11 Python modules in `src/paper/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 11 Python modules in `src/paper/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/paper/__init__.py
+### src/paper/__init__.py
 
 Imported by 12. Imports 0.
 
@@ -28,7 +23,7 @@ flowchart LR
     n_tests_conftest_py["tests/conftest.py"] --> n_src_paper___init___py
 ```
 
-## src/paper/fake_balance.py
+### src/paper/fake_balance.py
 
 Imported by 4. Imports 4.
 
@@ -45,7 +40,7 @@ flowchart LR
     n_src_paper_fake_balance_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
 ```
 
-## src/paper/fleet_source.py
+### src/paper/fleet_source.py
 
 Imported by 12. Imports 19.
 
@@ -85,7 +80,7 @@ flowchart LR
     n_src_paper_fleet_source_py --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
 ```
 
-## src/paper/live_feed_source.py
+### src/paper/live_feed_source.py
 
 Imported by 4. Imports 4.
 
@@ -102,7 +97,7 @@ flowchart LR
     n_src_paper_live_feed_source_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
 ```
 
-## src/paper/paper_bot_manager.py
+### src/paper/paper_bot_manager.py
 
 Imported by 2. Imports 4.
 
@@ -117,7 +112,7 @@ flowchart LR
     n_src_paper_paper_bot_manager_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/paper/paper_bot_view.py
+### src/paper/paper_bot_view.py
 
 Imported by 3. Imports 7.
 
@@ -136,7 +131,7 @@ flowchart LR
     n_src_paper_paper_bot_view_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/paper/paper_exchange.py
+### src/paper/paper_exchange.py
 
 Imported by 2. Imports 11.
 
@@ -158,7 +153,7 @@ flowchart LR
     n_src_paper_paper_exchange_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
 
-## src/paper/paper_log.py
+### src/paper/paper_log.py
 
 Imported by 1. Imports 9.
 
@@ -177,7 +172,7 @@ flowchart LR
     n_src_paper_paper_log_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
 ```
 
-## src/paper/paper_paths.py
+### src/paper/paper_paths.py
 
 Imported by 3. Imports 0.
 
@@ -189,7 +184,7 @@ flowchart LR
     n_tests_conftest_py["tests/conftest.py"] --> n_src_paper_paper_paths_py
 ```
 
-## src/paper/paper_run.py
+### src/paper/paper_run.py
 
 Imported by 3. Imports 29.
 
@@ -230,7 +225,7 @@ flowchart LR
     n_src_paper_paper_run_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
 ```
 
-## src/paper/paper_wire.py
+### src/paper/paper_wire.py
 
 Imported by 2. Imports 2.
 

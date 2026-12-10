@@ -1,13 +1,8 @@
 # Structure Map of src/gui/widgets
 
-Reference. One chart for each of the 19 Python modules in `src/gui/widgets/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 19 Python modules in `src/gui/widgets/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/gui/widgets/__init__.py
+### src/gui/widgets/__init__.py
 
 Imported by 19. Imports 4.
 
@@ -39,7 +34,7 @@ flowchart LR
     n_src_gui_widgets___init___py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/widgets/api_tester_tab.py
+### src/gui/widgets/api_tester_tab.py
 
 Imported by 1. Imports 10.
 
@@ -59,7 +54,7 @@ flowchart LR
     n_src_gui_widgets_api_tester_tab_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
 ```
 
-## src/gui/widgets/bot_selection.py
+### src/gui/widgets/bot_selection.py
 
 Imported by 7. Imports 2.
 
@@ -77,7 +72,7 @@ flowchart LR
     n_src_gui_widgets_bot_selection_py --> n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"]
 ```
 
-## src/gui/widgets/bot_status_table.py
+### src/gui/widgets/bot_status_table.py
 
 Imported by 6. Imports 15.
 
@@ -107,7 +102,7 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py --> n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"]
 ```
 
-## src/gui/widgets/conf_cell_bar.py
+### src/gui/widgets/conf_cell_bar.py
 
 Imported by 3. Imports 3.
 
@@ -122,7 +117,7 @@ flowchart LR
     n_src_gui_widgets_conf_cell_bar_py --> n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"]
 ```
 
-## src/gui/widgets/dashboard_stat_card.py
+### src/gui/widgets/dashboard_stat_card.py
 
 Imported by 5. Imports 10.
 
@@ -146,7 +141,7 @@ flowchart LR
     n_src_gui_widgets_dashboard_stat_card_py --> n_src_gui_widgets_privacy_dot_py["src/gui/widgets/privacy_dot.py"]
 ```
 
-## src/gui/widgets/eliding_label.py
+### src/gui/widgets/eliding_label.py
 
 Imported by 1. Imports 0.
 
@@ -156,7 +151,7 @@ flowchart LR
     n_src_gui_widgets_fitted_label_py["src/gui/widgets/fitted_label.py"] --> n_src_gui_widgets_eliding_label_py
 ```
 
-## src/gui/widgets/exchange_tab.py
+### src/gui/widgets/exchange_tab.py
 
 Imported by 2. Imports 17.
 
@@ -184,7 +179,7 @@ flowchart LR
     n_src_gui_widgets_exchange_tab_py --> n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"]
 ```
 
-## src/gui/widgets/extractor_bot_table.py
+### src/gui/widgets/extractor_bot_table.py
 
 Imported by 3. Imports 11.
 
@@ -207,7 +202,7 @@ flowchart LR
     n_src_gui_widgets_extractor_bot_table_py --> n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"]
 ```
 
-## src/gui/widgets/fitted_label.py
+### src/gui/widgets/fitted_label.py
 
 Imported by 1. Imports 1.
 
@@ -218,7 +213,7 @@ flowchart LR
     n_src_gui_widgets_fitted_label_py --> n_src_gui_widgets_eliding_label_py["src/gui/widgets/eliding_label.py"]
 ```
 
-## src/gui/widgets/header_parts.py
+### src/gui/widgets/header_parts.py
 
 Imported by 4. Imports 2.
 
@@ -233,7 +228,7 @@ flowchart LR
     n_src_gui_widgets_header_parts_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
 ```
 
-## src/gui/widgets/notification_spool.py
+### src/gui/widgets/notification_spool.py
 
 Imported by 1. Imports 3.
 
@@ -246,7 +241,7 @@ flowchart LR
     n_src_gui_widgets_notification_spool_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
 ```
 
-## src/gui/widgets/placeholder_exchange.py
+### src/gui/widgets/placeholder_exchange.py
 
 Imported by 1. Imports 0.
 
@@ -256,7 +251,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_placeholder_exchange_py
 ```
 
-## src/gui/widgets/privacy_dot.py
+### src/gui/widgets/privacy_dot.py
 
 Imported by 4. Imports 8.
 
@@ -277,7 +272,7 @@ flowchart LR
     n_src_gui_widgets_privacy_dot_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/widgets/pulse_manager.py
+### src/gui/widgets/pulse_manager.py
 
 Imported by 1. Imports 0.
 
@@ -287,7 +282,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_pulse_manager_py
 ```
 
-## src/gui/widgets/spendable_profits.py
+### src/gui/widgets/spendable_profits.py
 
 Imported by 3. Imports 5.
 
@@ -304,7 +299,7 @@ flowchart LR
     n_src_gui_widgets_spendable_profits_py --> n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"]
 ```
 
-## src/gui/widgets/status_log.py
+### src/gui/widgets/status_log.py
 
 Imported by 2. Imports 5.
 
@@ -320,7 +315,7 @@ flowchart LR
     n_src_gui_widgets_status_log_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
 ```
 
-## src/gui/widgets/trade_charts_tab.py
+### src/gui/widgets/trade_charts_tab.py
 
 Imported by 3. Imports 13.
 
@@ -345,7 +340,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/widgets/zone_timing_row.py
+### src/gui/widgets/zone_timing_row.py
 
 Imported by 3. Imports 5.
 
