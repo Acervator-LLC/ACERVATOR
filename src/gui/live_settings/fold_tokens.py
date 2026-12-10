@@ -213,8 +213,8 @@ def fold_queue_figure_total(tranches: list, field: str) -> float | None:
     """The sum of one stored `field` across a fold queue, or None where
     `as_finite_float` refuses any queued row.
 
-    `_on_clear_fold_tranches` reads it for the queued USD and the queued
-    units it states before discarding.
+    `_on_clear_fold_tranches` reads it for the queued units it states
+    before discarding.
     """
     from ...trading.bot_container import as_finite_float
 
@@ -320,9 +320,6 @@ FOLD_FILTER_PLACEHOLDER = "Filter rows..."
 
 # The invariant: opened - closed - discarded == open tranches.
 FOLD_OPEN_COUNT_TOOLTIP = "Fold tranches this bot holds in its queue now."
-FOLD_PARKED_USD_TOOLTIP = (
-    "Dollars of every open Fold Tranche, wire credits fed in included."
-)
 FOLD_OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 FOLD_UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 FOLD_WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."

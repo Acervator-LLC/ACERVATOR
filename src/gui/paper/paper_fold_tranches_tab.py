@@ -27,6 +27,7 @@ from PySide6.QtGui import QBrush, QColor
 
 from ...paper.fleet_source import SendRefused
 from ...trading.scrumming.sizing import tranche_restore_price
+from ...trading.tranche_budget import bot_tranche_budget
 from .. import design_system as ds
 from ..main_tabs import fold_tranches_tab_surface as fold_surface
 from ..main_tabs.fold_tokens_surface import FOLD_COLUMN_TOOLTIPS
@@ -51,7 +52,6 @@ from ..live_settings.fold_tokens import (
     FOLD_OPENED_TOOLTIP,
     FOLD_OPEN_COUNT_TOOLTIP,
     FOLD_OVER_ALLOTMENT_FG_HEX,
-    FOLD_PARKED_USD_TOOLTIP,
     FOLD_SCRUM_SELLS_TOOLTIP,
     FOLD_SOURCE_MANUAL_FG_HEX,
     FOLD_SOURCE_MANUAL_SCRUM,
@@ -83,6 +83,7 @@ from ..live_settings.fold_chrome import (
     _TrancheRowBorderDelegate,
     build_fold_row_controls,
     fold_sort_order,
+    install_budget_rows,
     install_despawn_rows,
 )
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
@@ -135,7 +136,9 @@ class PaperFoldTranchesTabMixin:
             return
 
         n = len(tranches)
-        usd = sum(float(t.get("usd", 0) or 0) for t in tranches)
+        usd_text = fold_surface.clear_fold_figure(
+            bot_tranche_budget(bot).fold_usd, fold_surface.CLEAR_FOLD_USD_FIGURE_FORMAT
+        )
         units = sum(float(t.get("units", 0) or 0) for t in tranches)
         parked = fold_surface.parked_wire_usd(bot)
 
@@ -143,7 +146,7 @@ class PaperFoldTranchesTabMixin:
             f"Discard {n} queued fold tranche(s) for "
             f"{getattr(bot.config, 'symbol', '')}?",
             "",
-            f"    queued USD   ${usd:,.4f}",
+            f"    queued USD   {usd_text}",
             f"    units        {units:.8f}",
             "",
             "This places NO order. Holdings, cost basis and target "
@@ -186,14 +189,16 @@ class PaperFoldTranchesTabMixin:
         # actually did, ahead of the "no order" reassurance below.
         _settled = self._settle_after_clear("Clear fold tranches")
         _now_open = len(getattr(bot, "_fold_tranches", []) or [])
+        _cleared_usd = fold_surface.clear_fold_figure(
+            report.get("usd"), fold_surface.CLEAR_FOLD_USD_FIGURE_FORMAT
+        )
         QMessageBox.information(
             self,
             "Clear fold tranches",
             "\n\n".join(
                 [
                     f"Cleared {report.get('count', 0)} fold tranche(s) "
-                    f"of "
-                    f"${float(report.get('usd', 0)):,.4f}.",
+                    f"of {_cleared_usd}.",
                     f"This bot now holds {_now_open} open fold " f"tranche(s).",
                     "\n".join(_settled),
                     "No order was placed. Holdings, cost basis and "
@@ -728,15 +733,6 @@ class PaperFoldTranchesTabMixin:
 
         open_count = len(tranches)
 
-        parked_usd = 0.0
-        parked_unreadable = 0
-        for _pt in tranches:
-            _pt_usd = _as_finite_float(_pt.get("usd", 0))
-            if _pt_usd is None:
-                parked_unreadable += 1
-            else:
-                parked_usd += _pt_usd
-
         ages_sec = []
         for t in tranches:
             cts = _as_finite_float(t.get("created_ts"))
@@ -784,20 +780,7 @@ class PaperFoldTranchesTabMixin:
             FOLD_SCRUM_SELLS_TOOLTIP,
         )
 
-        parked_str = f"${parked_usd:,.4f}"
-        if parked_unreadable:
-            parked_str += f"  (+{parked_unreadable} unreadable)"
-        parked_lbl = QLabel(parked_str)
-        parked_lbl.setStyleSheet(
-            "font-weight: bold; font-size: 13px; " f"color: {ds.FOLD_RATIO_AMBER};"
-        )
-        install_health_row(sf, "Fold queue USD:", parked_lbl, FOLD_PARKED_USD_TOOLTIP)
-        install_health_row(
-            sf,
-            fold_surface.WIRE_FIELD_ROW,
-            QLabel(fold_surface.wire_field_text(self._bot)),
-            fold_surface.WIRE_FIELD_TOOLTIP,
-        )
+        install_budget_rows(sf, self._bot)
 
         install_health_row(
             sf, "Oldest tranche age:", QLabel(oldest_str), FOLD_OLDEST_AGE_TOOLTIP

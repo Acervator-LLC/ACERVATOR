@@ -2341,7 +2341,11 @@ class SimTradingTab(QWidget):
                 if one.exchange_id == bot.exchange_id
             ]
             rates = usd_rates(self._fleet_source.statuses(bot.exchange_id))
-            view = SimBotView(bot, self._fleet_source.record_for(bot.bot_id))
+            view = SimBotView(
+                bot,
+                self._fleet_source.record_for(bot.bot_id),
+                spendable=lambda: self.aggregate().get("wallet_cash_usd"),
+            )
             dlg = window_class(view, siblings, self, rates)
             if saved_geometry is not None:
                 dlg.setGeometry(saved_geometry)

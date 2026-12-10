@@ -49,7 +49,71 @@ from ...trading.scrumming.sizing import (
     units_bought_after_fee,
 )
 from ...trading.stack_math import is_shadow
+from ...trading.tranche_budget import (
+    OVER_SPENDABLE,
+    WITHIN_SPENDABLE,
+    bot_tranche_budget,
+    budget_text,
+    spendable_check,
+)
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
+
+
+def bot_spendable_usd(bot: Any) -> Optional[float]:
+    """``bot``'s ``SPENDABLE_READER_METHOD`` answer through ``finite_number``, None where ``bot`` holds no such reader."""
+    reader = getattr(bot, SPENDABLE_READER_METHOD, None)
+    return finite_number(reader()) if callable(reader) else None
+
+
+def spendable_check_text(
+    verdict: str, total: Optional[float], spendable: Optional[float]
+) -> str:
+    """The check row's words for ``verdict``, each figure in ``budget_text``."""
+    figures = {"total": budget_text(total), "spendable": budget_text(spendable)}
+    if verdict == OVER_SPENDABLE:
+        return SPENDABLE_OVER_FORMAT.format(**figures)
+    if verdict == WITHIN_SPENDABLE:
+        return SPENDABLE_WITHIN_FORMAT.format(**figures)
+    return SPENDABLE_UNREAD_TEXT
+
+
+def budget_rows(bot: Any) -> list:
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``spendable_check`` of its Total."""
+    budget = bot_tranche_budget(bot)
+    spendable = bot_spendable_usd(bot)
+    verdict = spendable_check(budget.total_usd, spendable)
+    check_style = (
+        COLOUR_STYLE_FORMAT.format(colour=FOLD_OVER_ALLOTMENT_FG_HEX)
+        if verdict == OVER_SPENDABLE
+        else NO_CELL_COLOR
+    )
+    return [
+        [
+            FOLD_BUDGET_ROW,
+            budget_text(budget.fold_usd),
+            NO_CELL_COLOR,
+            FOLD_BUDGET_TOOLTIP,
+        ],
+        [
+            STACK_BUDGET_ROW,
+            budget_text(budget.stack_usd),
+            NO_CELL_COLOR,
+            STACK_BUDGET_TOOLTIP,
+        ],
+        [
+            TOTAL_BUDGET_ROW,
+            budget_text(budget.total_usd),
+            BUDGET_STYLE_FORMAT.format(colour=FOLD_RATIO_AMBER_FG_HEX),
+            TOTAL_BUDGET_TOOLTIP,
+        ],
+        [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
+        [
+            SPENDABLE_CHECK_ROW,
+            spendable_check_text(verdict, budget.total_usd, spendable),
+            check_style,
+            SPENDABLE_CHECK_TOOLTIP,
+        ],
+    ]
 
 
 def rezero_rebuy_price(tranche: dict, reading: Any) -> float:
@@ -481,7 +545,10 @@ ARBITER_TOOLTIP_FORMAT = (
 
 OPEN_COUNT_ROW = "Open tranches:"
 SCRUM_SELLS_ROW = "Standing vs scrums that opened them:"
-PARKED_USD_ROW = "Fold queue USD:"
+FOLD_BUDGET_ROW = "Fold Tranche Budget:"
+STACK_BUDGET_ROW = "Stack Tranche Budget:"
+TOTAL_BUDGET_ROW = "Total Tranche Budget:"
+SPENDABLE_CHECK_ROW = "Total Tranche Budget vs Spendable:"
 WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
@@ -501,7 +568,25 @@ SCRUM_SELLS_TOOLTIP = (
     "Standing tranches against the sells that opened them. Standing above sells is "
     "expected only in a strong trend."
 )
-PARKED_USD_TOOLTIP = "Dollars of every open Fold Tranche, wire credits fed in included."
+FOLD_BUDGET_TOOLTIP = (
+    "The dollars this bot's open Fold Tranches mark, the wire credits fed into "
+    "them included."
+)
+STACK_BUDGET_TOOLTIP = (
+    "Each pending Stack Tranche's open units at its own price, added."
+)
+TOTAL_BUDGET_TOOLTIP = (
+    "The Fold Tranche Budget plus the Stack Tranche Budget. The stored Wire "
+    "Credits are in no tranche."
+)
+SPENDABLE_CHECK_TOOLTIP = (
+    "This bot's Total Tranche Budget against Spendable, the cash the exchanges "
+    "report, to the cent."
+)
+SPENDABLE_WITHIN_FORMAT = "Within: {total} of {spendable}"
+SPENDABLE_OVER_FORMAT = "Over: {total} of {spendable}"
+SPENDABLE_UNREAD_TEXT = "— (Spendable or the Total is not read)"
+SPENDABLE_READER_METHOD = "fleet_spendable_usd"
 WIRE_FIELD_TOOLTIP = (
     "Wire Credits parked for this bot, over the Wire Credits loaded into its "
     "open Fold Tranches."
@@ -521,10 +606,9 @@ CLOSE_RATIO_TOOLTIP = (
 DISCARDED_TOOLTIP = "Fold tranches removed without folding back, lifetime total."
 COUNTERS_RESET_TOOLTIP = "When an operator last set these four counters to zero."
 
-PARKED_USD_STYLE_FORMAT = "font-weight: bold; font-size: 13px; color: {colour};"
+BUDGET_STYLE_FORMAT = "font-weight: bold; font-size: 13px; color: {colour};"
 COLOUR_STYLE_FORMAT = "color: {colour};"
 
-PARKED_USD_VALUE_FORMAT = "${usd:,.4f}"
 UNREADABLE_SUFFIX_FORMAT = "  (+{count} unreadable)"
 OLDEST_NO_TRANCHES = "no open tranches"
 OLDEST_NO_TIMESTAMP = "— (older tranches, no timestamp)"
@@ -757,7 +841,7 @@ CLEAR_FOLD_PARKED_WARNING_FORMAT = (
     "window, and the next SCRUM will move that entire "
     "amount into a SINGLE tranche."
 )
-CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of ${usd:,.4f}."
+CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of {usd}."
 CLEAR_FOLD_NOW_OPEN_FORMAT = "This bot now holds {count} open fold tranche(s)."
 CLEAR_FOLD_NO_ORDER = (
     "No order was placed. Holdings, cost basis and "
@@ -1165,28 +1249,6 @@ def record_age_s(record: Any, field: str, now: float) -> Optional[float]:
     if stamp is None or stamp <= 0:
         return None
     return now - stamp
-
-
-def parked_usd(tranches: Any) -> list:
-    """The queue's parked cash and how many entries were unreadable."""
-    total = 0.0
-    unreadable = 0
-    for one in list(tranches or []):
-        read = finite_number(one.get(USD_KEY, 0)) if isinstance(one, dict) else None
-        if read is None:
-            unreadable += 1
-        else:
-            total += read
-    return [total, unreadable]
-
-
-def parked_usd_text(tranches: Any) -> str:
-    """The parked-cash row, with the refused count beside the number."""
-    total, unreadable = parked_usd(tranches)
-    text = PARKED_USD_VALUE_FORMAT.format(usd=total)
-    if unreadable:
-        text += UNREADABLE_SUFFIX_FORMAT.format(count=unreadable)
-    return text
 
 
 def parked_wire_usd(bot: Any) -> Optional[float]:
@@ -1825,7 +1887,7 @@ def queue_figure_total(tranches: Any, key: Any) -> Optional[float]:
 
 
 def clear_fold_figure(value: Optional[float], figure_format: Any) -> str:
-    """One figure in the Clear confirmation, or the em dash when refused."""
+    """One Clear confirmation or result figure, or the em dash when refused."""
     if value is None:
         return NO_VALUE_TEXT
     return figure_format.format(figure=value)
@@ -2310,12 +2372,8 @@ class FoldTranchesTabModel:
         self.add_health_row(OPEN_COUNT_ROW, str(len(tranches)), NO_CELL_COLOR)
         sells_text, sells_colour = scrum_sells_row(len(tranches), counts["sells"])
         self.add_health_row(SCRUM_SELLS_ROW, sells_text, sells_colour)
-        self.add_health_row(
-            PARKED_USD_ROW,
-            parked_usd_text(tranches),
-            PARKED_USD_STYLE_FORMAT.format(colour=FOLD_RATIO_AMBER_FG_HEX),
-        )
-        self.add_health_row(WIRE_FIELD_ROW, wire_field_text(self.bot), NO_CELL_COLOR)
+        for label, text, style, _tooltip in budget_rows(self.bot):
+            self.add_health_row(label, text, style)
         self.add_health_row(
             OLDEST_AGE_ROW, oldest_age_text(tranches, self.now), NO_CELL_COLOR
         )
@@ -2573,7 +2631,7 @@ class FoldTranchesTabModel:
             self.calls.append([CLEAR_NOT_SUPPORTED, CLEAR_FOLD_TITLE])
             return self.outcome
 
-        usd = queue_figure_total(tranches, USD_KEY)
+        usd = bot_tranche_budget(self.bot).fold_usd
         units = queue_figure_total(tranches, UNITS_KEY)
         self.boxes.append(
             message_box(
@@ -2621,7 +2679,9 @@ class FoldTranchesTabModel:
                     [
                         CLEAR_FOLD_RESULT_FORMAT.format(
                             count=report.get("count", 0),
-                            usd=float(report.get(USD_KEY, 0)),
+                            usd=clear_fold_figure(
+                                report.get(USD_KEY), CLEAR_FOLD_USD_FIGURE_FORMAT
+                            ),
                         ),
                         CLEAR_FOLD_NOW_OPEN_FORMAT.format(count=now_open),
                         BODY_JOIN.join(lines),
@@ -3150,8 +3210,11 @@ def build_view_model(
         "health_labels": [
             OPEN_COUNT_ROW,
             SCRUM_SELLS_ROW,
-            PARKED_USD_ROW,
+            FOLD_BUDGET_ROW,
+            STACK_BUDGET_ROW,
+            TOTAL_BUDGET_ROW,
             WIRE_FIELD_ROW,
+            SPENDABLE_CHECK_ROW,
             OLDEST_AGE_ROW,
             UNITS_MARKED_ROW,
             DESPAWN_TIMER_ROW,
@@ -3168,8 +3231,11 @@ def build_view_model(
         "health_tooltips": [
             OPEN_COUNT_TOOLTIP,
             SCRUM_SELLS_TOOLTIP,
-            PARKED_USD_TOOLTIP,
+            FOLD_BUDGET_TOOLTIP,
+            STACK_BUDGET_TOOLTIP,
+            TOTAL_BUDGET_TOOLTIP,
             WIRE_FIELD_TOOLTIP,
+            SPENDABLE_CHECK_TOOLTIP,
             OLDEST_AGE_TOOLTIP,
             UNITS_MARKED_TOOLTIP,
             DESPAWN_ROW_TOOLTIP,
@@ -3374,8 +3440,6 @@ def build_view_model(
             "status_need_price": STATUS_NEED_PRICE_FORMAT,
             "status_below_ref": STATUS_BELOW_REF_FORMAT,
             "status_above_ref": STATUS_ABOVE_REF_FORMAT,
-            "parked_usd_value": PARKED_USD_VALUE_FORMAT,
-            "parked_usd_style": PARKED_USD_STYLE_FORMAT,
             "colour_style": COLOUR_STYLE_FORMAT,
             "unreadable_suffix": UNREADABLE_SUFFIX_FORMAT,
             "cap_text": CAP_TEXT_FORMAT,

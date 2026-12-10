@@ -27,6 +27,11 @@ from ...trading.container.config import (
 )
 from ...trading.market_cycles import mean_cycle_s
 from ...trading.target_bands import ammo_target, fleet_ammo
+from ...trading.tranche_budget import (
+    FOLD_BUDGET_KEY,
+    STACK_BUDGET_KEY,
+    TOTAL_BUDGET_KEY,
+)
 from ...trading.vote_boost import ZONE_OUTSIDE, ZONE_TRADE_NOW, ZONE_WAITING
 from ...trading.zone_phase import PHASES
 
@@ -47,6 +52,16 @@ METHOD = "header.strip"
 
 #: The published figures held per bot id, read for the selected bot or, with none, the active sector's bots.
 PER_BOT_SOURCES = (CYCLE_LENGTHS_KEY,)
+
+#: The payload keys ``profits_payload`` fills for the tranche trio, and the aggregate key each reads.
+TRANCHE_FOLD_KEY = "tranche_fold"
+TRANCHE_STACK_KEY = "tranche_stack"
+TRANCHE_TOTAL_KEY = "tranche_total"
+TRANCHE_SOURCES = {
+    TRANCHE_FOLD_KEY: FOLD_BUDGET_KEY,
+    TRANCHE_STACK_KEY: STACK_BUDGET_KEY,
+    TRANCHE_TOTAL_KEY: TOTAL_BUDGET_KEY,
+}
 
 #: ``YEAR_START_LOCAL`` as the trade lines' mouse-overs name it, day then month.
 YEAR_START_WORDS = "{0.day} {0:%B}".format(datetime(*YEAR_START_LOCAL))
@@ -245,6 +260,7 @@ RENDER_SELLERS = "sellers"
 RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
+RENDER_TRANCHE_TOTAL = "tranche_total"
 
 #: What the central layout leaves either side of the top row.
 CENTRAL_SIDE_MARGIN_PX = 6
@@ -430,6 +446,9 @@ UNREADABLE_TOOLTIP = (
     "This amount did not arrive as a number, so nothing is shown for it."
 )
 
+#: The payload field ``profits_payload`` fills with SPENDABLE's figure.
+SPENDABLE_PAYLOAD_KEY = "spendable"
+
 #: The payload field ``profits_payload`` fills with each exchange's cash.
 SPENDABLE_BY_EXCHANGE = "spendable_by_exchange"
 
@@ -497,6 +516,25 @@ ACCUMULATED_TOOLTIP = (
     "together."
 )
 
+FOLD_TRANCHES_LABEL = "FOLD TRANCHES"
+STACK_TRANCHES_LABEL = "STACK TRANCHES"
+TOTAL_TRANCHE_BUDGET_LABEL = "TOTAL TRANCHE BUDGET"
+FOLD_TRANCHES_TOOLTIP = (
+    "The Fold Tranche Budget: the dollars every bot's open Fold Tranches mark, "
+    "added together."
+)
+STACK_TRANCHES_TOOLTIP = (
+    "The Stack Tranche Budget: each pending Stack Tranche's open units at its "
+    "own price, added over every bot."
+)
+TOTAL_TRANCHE_BUDGET_TOOLTIP = (
+    "FOLD TRANCHES plus STACK TRANCHES. It draws red while it is over SPENDABLE."
+)
+OVER_SPENDABLE_TOOLTIP = (
+    "Over SPENDABLE: the tranches mark more dollars than the cash the "
+    "exchanges report."
+)
+
 
 def kpi_line(spec: dict) -> dict:
     """One ``KPI_LINES`` entry: ``spec`` from ``EMPTY_TEXT``, with the style sheets its two colours draw."""
@@ -518,7 +556,7 @@ KPI_LINES = tuple(
             "caption_colour": ds.PRIMARY,
             "label_tooltip": SPENDABLE_TOOLTIP,
             "initial_skin": VALUE_SKIN_MUTED,
-            "source_key": "spendable",
+            "source_key": SPENDABLE_PAYLOAD_KEY,
             "render": RENDER_SPENDABLE,
         },
         {
@@ -584,6 +622,33 @@ KPI_LINES = tuple(
             "source_key": "quint",
             "render": RENDER_INACTIVE,
         },
+        {
+            "key": TRANCHE_FOLD_KEY,
+            "label": FOLD_TRANCHES_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": FOLD_TRANCHES_TOOLTIP,
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": TRANCHE_FOLD_KEY,
+            "render": RENDER_MONEY,
+        },
+        {
+            "key": TRANCHE_STACK_KEY,
+            "label": STACK_TRANCHES_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": STACK_TRANCHES_TOOLTIP,
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": TRANCHE_STACK_KEY,
+            "render": RENDER_MONEY,
+        },
+        {
+            "key": TRANCHE_TOTAL_KEY,
+            "label": TOTAL_TRANCHE_BUDGET_LABEL,
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": TOTAL_TRANCHE_BUDGET_TOOLTIP,
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": TRANCHE_TOTAL_KEY,
+            "render": RENDER_TRANCHE_TOTAL,
+        },
     )
 )
 
@@ -600,6 +665,11 @@ KPI_COLUMNS = (
         "lines": (AMMO_TOTAL_KEY, AMMO_BUYERS_KEY, AMMO_SELLERS_KEY),
     },
     {"key": "quint", "field_id": "", "lines": ("quint",)},
+    {
+        "key": "tranches",
+        "field_id": "kpi.tranches",
+        "lines": (TRANCHE_FOLD_KEY, TRANCHE_STACK_KEY, TRANCHE_TOTAL_KEY),
+    },
     {"key": "pnl", "field_id": "kpi.pnl", "lines": ("pnl",)},
 )
 
@@ -1236,17 +1306,41 @@ def anchor_span_w(row_w: Any) -> float:
     return max(float(spendable_natural_w()), anchor_room(row_w) / 2)
 
 
-def kpi_places(panel_w: Any) -> dict:
-    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre in the strip's pixels, the columns sharing its text room equally."""
+def kpi_widths(room: Any, needs: list) -> list:
+    """Each column's width in ``room``: an equal share, and a column whose ``needs`` entry passes the share left takes that entry."""
+    widths = [0.0] * len(needs)
+    left = float(room)
+    shared = list(range(len(needs)))
+    while shared:
+        share = left / len(shared)
+        wider = [at for at in shared if float(needs[at]) > share]
+        if not wider:
+            for at in shared:
+                widths[at] = share
+            break
+        for at in wider:
+            widths[at] = float(needs[at])
+            left -= widths[at]
+        shared = [at for at in shared if at not in wider]
+    return widths
+
+
+def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
+    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre in the strip's pixels, at ``kpi_widths`` of its text room.
+
+    With no ``needs`` the columns share the text room equally.
+    """
     count = len(KPI_COLUMNS)
-    rules = (count - 1) * SEGMENT_RULE_PX
-    column_w = (float(panel_w) - 2 * PANEL_TEXT_INSET_PX - rules) / count
-    lefts = [
-        PANEL_TEXT_INSET_PX + at * (column_w + SEGMENT_RULE_PX) for at in range(count)
-    ]
+    room = float(panel_w) - 2 * PANEL_TEXT_INSET_PX - (count - 1) * SEGMENT_RULE_PX
+    widths = kpi_widths(room, list(needs) if needs is not None else [0.0] * count)
+    lefts = []
+    left = float(PANEL_TEXT_INSET_PX)
+    for width in widths:
+        lefts.append(left)
+        left += width + SEGMENT_RULE_PX
     return {
-        "columns": [(left, left + column_w) for left in lefts],
-        "rules": [left - SEGMENT_RULE_PX / 2 for left in lefts[1:]],
+        "columns": [(at, at + width) for at, width in zip(lefts, widths)],
+        "rules": [at - SEGMENT_RULE_PX / 2 for at in lefts[1:]],
     }
 
 
@@ -1611,6 +1705,20 @@ def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
     )
 
 
+#: The payload field ``profits_payload`` fills with ``tranche_check``'s answer.
+TRANCHE_CHECK_KEY = "tranche_check"
+
+
+def tranche_total_cell(value: Any, verdict: Any, field_id: Any) -> dict:
+    """TOTAL TRANCHE BUDGET's money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
+    from ...trading.tranche_budget import OVER_SPENDABLE
+
+    text = mask_or(money_text(value), field_id)
+    if verdict == OVER_SPENDABLE:
+        return skinned(text, VALUE_SKIN_NEGATIVE, OVER_SPENDABLE_TOOLTIP)
+    return skinned(text, VALUE_SKIN_DEFAULT, "")
+
+
 def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``.
 
@@ -1621,6 +1729,8 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     kind = line["render"]
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
+    if kind == RENDER_TRANCHE_TOTAL:
+        return tranche_total_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
     if kind == RENDER_AMMO_TOTAL:
         return ammo_total_cell(
             raw, data.get(AMMO_READ_KEY), data.get(AMMO_MAJORITY_KEY), field_id
@@ -1765,6 +1875,16 @@ def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
     return ammo_column({key: aggregate_amount(data, key) for key in AMMO_KEYS})
 
 
+def tranche_check(stats: dict) -> str:
+    """``spendable_check`` of the aggregate's ``TOTAL_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads."""
+    from ...trading.tranche_budget import spendable_check
+
+    return spendable_check(
+        aggregate_amount(stats, TOTAL_BUDGET_KEY),
+        aggregate_amount(stats, "wallet_cash_usd"),
+    )
+
+
 def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
     """The payload the spendable panel receives for one snapshot.
 
@@ -1781,7 +1901,12 @@ def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
     column = ammo_figures(data, statuses)
     held = column if column is not None else {}
     return {
-        "spendable": cash_published if known else None,
+        SPENDABLE_PAYLOAD_KEY: cash_published if known else None,
+        **{
+            key: aggregate_amount(data, source)
+            for key, source in TRANCHE_SOURCES.items()
+        },
+        TRANCHE_CHECK_KEY: tranche_check(data),
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
         "locked": locked_published if known else None,
         "unrealised": unrealised_amount(data),

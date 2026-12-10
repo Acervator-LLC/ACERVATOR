@@ -65,7 +65,6 @@ class FoldTrancheAccountingMixin:
     # Annotation only: ScrummingBot supplies each name at runtime and no
     # attribute is created here.
     _bus: Any
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _last_trend_bull_candles: int
     _main_lots: list[dict]
@@ -176,8 +175,6 @@ class FoldTrancheAccountingMixin:
         counter stays still: a closed tranche is one that folded back,
         and ``ref <= 0`` means this record never held a price to fold
         against.
-
-        ``_fold_queue_usd`` is not recomputed here.
 
         Returns the number removed.
         """
@@ -592,15 +589,19 @@ class FoldTrancheAccountingMixin:
         the emitted message warns when any remain.
 
         Returns a report of what was discarded, with ``shadow_kept`` where a row
-        stayed. Never raises.
+        stayed.
         """
+        from ..tranche_budget import budget_text, tranche_budget
+
         tranches = [t for t in (self._fold_tranches or []) if not is_shadow(t)]
         kept = [t for t in (self._fold_tranches or []) if is_shadow(t)]
         report = {
             "bot_id": self.bot_id,
             "symbol": getattr(self.config, "symbol", ""),
             "count": len(tranches),
-            "usd": round(sum(float(t.get("usd", 0) or 0) for t in tranches), 8),
+            "usd": tranche_budget(
+                tranches, [], getattr(self, "_quote_to_usd", 1.0)
+            ).fold_usd,
             "units": round(sum(float(t.get("units", 0) or 0) for t in tranches), 8),
             "pending_wire_credits": round(
                 float(getattr(self, "_pending_wire_credits", 0.0) or 0.0), 8
@@ -613,7 +614,6 @@ class FoldTrancheAccountingMixin:
             return report
 
         self._fold_tranches = kept
-        self._fold_queue_usd = math.fsum(float(t.get("usd", 0) or 0) for t in kept)
         self._tranches_discarded_lifetime = (
             int(getattr(self, "_tranches_discarded_lifetime", 0) or 0) + report["count"]
         )
@@ -639,7 +639,7 @@ class FoldTrancheAccountingMixin:
                 message=(
                     f"FOLD TRANCHES CLEARED ({reason}): discarded "
                     f"{report['count']} tranche(s) holding "
-                    f"${report['usd']:.4f} against "
+                    f"{budget_text(report['usd'])} against "
                     f"{report['units']:.8f} units. No trade was "
                     f"placed; holdings and target balance are "
                     f"unchanged.{_warn}"
@@ -654,11 +654,11 @@ class FoldTrancheAccountingMixin:
             logger.debug("clear_fold_tranches: log emit failed: %s", exc)
 
         logger.info(
-            "Bot %s: cleared %d fold tranche(s) ($%.4f, %.8f units) "
+            "Bot %s: cleared %d fold tranche(s) (%s, %.8f units) "
             "reason=%s pending_wire_credits=$%.4f",
             self.bot_id,
             report["count"],
-            report["usd"],
+            budget_text(report["usd"]),
             report["units"],
             reason,
             report["pending_wire_credits"],
@@ -686,9 +686,8 @@ class FoldTrancheAccountingMixin:
         four counters are already zero is left alone, stamp included,
         because on that bot the zero is its real history.
 
-        Untouched: the standing `_fold_tranches` and the
-        `_fold_queue_usd` they park, `_pending_wire_credits` and its
-        ledger, `_wire_credits_discarded_lifetime`, the stack-side
+        Untouched: the standing `_fold_tranches`,
+        `_pending_wire_credits` and its ledger, `_wire_credits_discarded_lifetime`, the stack-side
         `_stack_created` and `_stack_discarded`, and every holding, lot,
         cost basis and target.
 
@@ -825,9 +824,8 @@ class FoldTrancheAccountingMixin:
         """Remove tranches older than ``config.tranche_despawn_days``, and remove
         nothing while ``order_hold_reason`` names a hold.
 
-        Removing a fold tranche recomputes ``_fold_queue_usd``, the
-        derived aggregate behind the panel's "Fold queue USD", and counts the
-        record in ``_tranches_discarded_lifetime``, never in
+        Removing a fold tranche counts the record in
+        ``_tranches_discarded_lifetime``, never in
         ``_tranches_closed_lifetime``, because a closed tranche is one
         that FOLDED. That split keeps
         ``created - closed - discarded == standing`` true.
@@ -851,9 +849,7 @@ class FoldTrancheAccountingMixin:
         exception here would end the tick. Every number read goes
         through ``as_finite_float`` or ``despawn_threshold_days``, which
         refuse `nan`, the infinities and out-of-range ints rather than
-        converting them. That includes the queue-total recompute, so it
-        differs from the six other sites that write the same aggregate
-        with ``float(t.get("usd", 0) or 0)``.
+        converting them.
 
         Args:
           now: wall-clock seconds to age against. Defaults to
@@ -930,9 +926,6 @@ class FoldTrancheAccountingMixin:
 
         if report["fold_removed"]:
             self._fold_tranches = _fold_keep
-            self._fold_queue_usd = sum(
-                (as_finite_float(_t.get("usd", 0)) or 0.0) for _t in self._fold_tranches
-            )
             self._tranches_discarded_lifetime = (
                 int(
                     as_finite_float(getattr(self, "_tranches_discarded_lifetime", 0))
@@ -1091,9 +1084,6 @@ class FoldTrancheAccountingMixin:
         report["fold_kept"] = len(self._fold_tranches)
         report["usd_removed"] = sum(
             (as_finite_float(_t.get("usd", 0.0)) or 0.0) for _t, _why in _condemned
-        )
-        self._fold_queue_usd = sum(
-            (as_finite_float(_t.get("usd", 0.0)) or 0.0) for _t in self._fold_tranches
         )
         self._stack_tranches = _stack_keep
         report["stack_removed"] = len(_stack_dropped)
@@ -1279,9 +1269,6 @@ class FoldTrancheAccountingMixin:
         )
         report["usd_removed"] = sum(
             (as_finite_float(_t.get("usd")) or 0.0) for _t, _why in _fold_drop
-        )
-        self._fold_queue_usd = sum(
-            (as_finite_float(_t.get("usd")) or 0.0) for _t in self._fold_tranches
         )
         if report["fold_removed"]:
             self._tranches_discarded_lifetime = (

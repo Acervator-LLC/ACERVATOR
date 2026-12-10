@@ -314,7 +314,6 @@ class ExecutionEngineMixin:
     _fold_discharge_order: Callable[..., list[dict]]
     _fold_preview_unreadable_refs: int
     _fold_preview_unreadable_units: int
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _get_balance: Callable[..., Any]
     _get_market_rules: Callable[..., Any]
@@ -2113,7 +2112,6 @@ class ExecutionEngineMixin:
 
         self._land_pending_wire_credits()
 
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._count_trade_volume(fill_amount, fill_price)
 
         self._bus.emit(
@@ -2459,7 +2457,6 @@ class ExecutionEngineMixin:
                 }
             )
 
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._queue_payment = QueuePayment(
             record_event_ids(paid), restored_units, buy_fee_pct
         )
@@ -2851,9 +2848,6 @@ class ExecutionEngineMixin:
         for _cleared in _discarded:
             self._return_wire_credits_to_pool(_cleared)
         self._fold_tranches[:] = [t for t in self._fold_tranches if is_shadow(t)]
-        self._fold_queue_usd = math.fsum(
-            float(t.get("usd", 0) or 0) for t in self._fold_tranches
-        )
         _discharged_surplus = float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0)
         self._standing_surplus_usd = 0.0
         try:
