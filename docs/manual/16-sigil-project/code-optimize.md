@@ -13,11 +13,9 @@ the Python discipline, under four characteristics: conventions, maintainability,
 performance efficiency and typing.
 
 Its scope is each rule in the seven families that ruff lists and has not
-removed, 149 rules. The card holds each scope rule that the Python discipline
-houses under one of its characteristics, so it can run 85 rules. A rule housed only under reliability or security
-names a fault, not an optimization, and leaves this card.
-[The tool scope](../16-sigil-project.md#the-tool-scope) states how a rule is
-held.
+removed, 149 rules. Of those, [the tool scope](../16-sigil-project.md#the-tool-scope)
+holds 85 on the card. A rule housed only under reliability or security names a
+fault, not an optimization, and stays off this card.
 
 `dev_harness/sigils/code_optimize.py, in HELD`:
 
@@ -36,21 +34,17 @@ HELD = hold(TOOL, SCOPE, DISCIPLINES, CHARACTERISTICS)
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module, and this sigil
-adds no condition to tier 2. Tier 3 runs ruff with the selected rules of the 85 the card can
-run. The file goes to ruff on standard input, from the folder of the file.
-For a function or class, only the findings inside its lines count.
+CODE.OPTIMIZE@1 adds no condition to the tiers 1 and 2 that
+[the coding input](../16-sigil-project.md#the-coding-input) states.
 
-Three of the 85 are preview rules: FURB101, FURB103 and FURB140. They run in a
-second ruff call with preview rules on, when the selection keeps one. The ruff settings the tree keeps beside
-the file set the Python version, the preview setting of the other 82 rules and
-the complexity limit. The card records ruff 0.16.0, and the command prints the
-ruff version it ran.
-
-When ruff is missing or its installed version is not 0.16.0,
-`dev_harness/sigils/core.py, in version_fault` refuses the input at tier 3
-before ruff runs.
+Tier 3 runs ruff on the 85 rules the card can run, of those that
+[the selection](rule-partition.md#the-selection-each-sigil-runs) keeps for the
+input. Three of the 85 are preview rules: FURB101, FURB103 and FURB140. The
+selected rules that are not preview rules go to one ruff call, and the selected
+preview rules go to a second call with preview rules on. A call with no selected
+rule does not run. The ruff settings the tree keeps beside the file set the
+Python version, the preview setting of the other 82 rules and the complexity
+limit.
 
 `dev_harness/sigils/code_optimize.py, in FAMILIES` and `in _ruff_findings`:
 
@@ -71,53 +65,20 @@ def _ruff_findings(source: bytes, folder: Path, rules: tuple[str, ...]) -> list[
     ]
 ```
 
-## The selection
-
-For each input, CODE.OPTIMIZE@1 runs only those of its 85 rules that the run
-rule selects for the input's facts. The selected rules that are not preview
-rules go to one ruff call, and the selected preview rules to a second. A call
-with no selected rule does not run.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
-
-`dev_harness/sigils/code_optimize.py, in _functions_verdict`:
-
-```python
-    version, found = findings(text, root, selection(text, root, CAN_RUN))
-```
-
-`dev_harness/sigils/code_optimize.py, in findings`, the rules ruff gets:
-
-```python
-    rules = tuple(code for code in RULES if f"{TOOL} {code}" in to_run)
-```
-
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| CLEAN | PASS | PASS |
-| OPTIMIZABLE | OPTIMIZE | OPTIMIZE |
-| REJECTED | BLOCK | BLOCK |
-
-CLEAN means no rule on the list fires. OPTIMIZABLE carries, for each finding,
-the rule id, the rule name, the line and the fix class ruff states: always,
-sometimes or none. OPTIMIZE never holds a merge. The fix class names what
-follows: `python -m dev_harness.sigils.fix_class` applies ruff's fix where ruff
-marks it safe and reads the file again, and a rule with no safe fix becomes a
-unit of work, with its published corrected form.
+CODE.OPTIMIZE@1 gives CLEAN when no rule on its list fires, and CLEAN reads
+PASS. Otherwise it gives OPTIMIZABLE, which reads OPTIMIZE in every folder and
+never holds a merge. OPTIMIZABLE carries, for each finding, the rule id, the rule
+name, the line and the fix class ruff states: always, sometimes or none. The
+card adds to OPTIMIZE the follow-on rule of each fix class that
+[the ruff run](../16-sigil-project.md#the-ruff-run) states.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_optimize/`.
-
-```
-python -m dev_harness.sigils.code_optimize <file>
-python -m dev_harness.sigils.code_optimize --root <folder> <file>
-python -m dev_harness.sigils.code_optimize --gate <file>
-python -m dev_harness.sigils.code_optimize --card
-```
+CODE.OPTIMIZE@1 runs as the module `dev_harness.sigils.code_optimize`, in the
+forms that [the command](../16-sigil-project.md#the-command) lists. Its test pair
+and sample tree sit in `harness_fixtures/sigil_code_optimize/`.
 
 ## Rule families
 
@@ -125,8 +86,7 @@ The seven rule families set the card's scope. One row per family. The linter
 name comes from `python -m ruff linter`. The first two counts come from the
 rule set ruff resolves for the seven families with preview rules off and on,
 read with `python -m ruff check --show-settings` for ruff 0.16.0. The last count
-is the rules in the family that the card can run. Each finding carries its own
-rule's fix class.
+is the rules in the family that the card can run.
 
 | Family | ruff linter | Rules, preview off | Rules, preview on | Rules it can run |
 | ------ | ----------- | ------------------ | ----------------- | ---------------- |
@@ -143,15 +103,15 @@ C901 is one rule, complex-structure, which ruff states has no automatic fix.
 
 ## Rules
 
-Each line comes from `python -m ruff rule --all` for ruff 0.16.0. The fix
-column is the fix class ruff states. The last column names each characteristic
-under which the Python discipline houses the rule, from `dev_harness/disciplines/python/rules.json`.
-
-`dev_harness/sigils/code_optimize.py, in SETTINGS`: the card prints them as
-rules, and the three preview rules again as preview_rules.
+[The ruff run](../16-sigil-project.md#the-ruff-run) states where the name, text
+and fix columns come from. The last column names each characteristic under
+which the Python discipline houses the rule, from
+`dev_harness/disciplines/python/rules.json`.
+`dev_harness/sigils/code_optimize.py, in SETTINGS` prints the 85 as rules, and
+the three preview rules again as preview_rules.
 
 | Rule | ruff name | What it catches | Fix | Preview | Characteristics |
-| ---- | --------- | --------------- | --- | ------- | --------- |
+| --- | --- | --- | --- | --- | --- |
 | C400 | unnecessary-generator-list | Checks for unnecessary generators that can be rewritten as list comprehensions (or with `list()` directly). | always | no | conventions |
 | C413 | unnecessary-call-around-sorted | Checks for unnecessary `list()` or `reversed()` calls around `sorted()` calls. | always | no | performance efficiency |
 | C414 | unnecessary-double-cast-or-process | Checks for unnecessary `list()`, `reversed()`, `set()`, `sorted()`, and `tuple()` call within `list()`, `set()`, `sorted()`, and `tuple()` calls. | always | no | conventions |
@@ -240,91 +200,12 @@ rules, and the three preview rules again as preview_rules.
 
 ## Rules left off
 
-The card does not run the 64 scope rules below, though its rule families named
-each of them before it took its rules from its disciplines. 47 sit in
-unplaced.json, 3 are housed by the Python discipline only under a characteristic
-the card does not name, and 14
-are preview rules the house holds no row for. The card's left setting names
-every one with its full text.
+[Rules left off](../16-sigil-project.md#rules-left-off) states where each reason
+comes from. CODE.OPTIMIZE@1 does not run these 64 scope rules:
 
-`dev_harness/sigils/construct_rules.py, in why_left`, the reason each rule left:
-
-```python
-def why_left(
-    tool: str, rule: str, named: Sequence[str], characteristics: Sequence[str]
-) -> str | None:
-    """Return why no `named` discipline houses `tool` rule `rule` under one of `characteristics`, or None when one does."""
-    places = _housed().get((tool, rule), ())
-    if any(name in named and found in characteristics for name, found in places):
-        return None
-    if places:
-        return NOT_NAMED.format(housing=_housing_text(places))
-    return _unplaced().get((tool, rule), UNHOUSED)
-```
-
-| Rule | Reason |
-| ---- | ------ |
-| C401 | No discipline houses it. |
-| C402 | No discipline houses it. |
-| C403 | No discipline houses it. |
-| C404 | No discipline houses it. |
-| C405 | No discipline houses it. |
-| C406 | No discipline houses it. |
-| C408 | No discipline houses it. |
-| C409 | No discipline houses it. |
-| C410 | No discipline houses it. |
-| C411 | No discipline houses it. |
-| C415 | No discipline houses it. |
-| C416 | No discipline houses it. |
-| C418 | No discipline houses it. |
-| FURB105 | No discipline houses it. |
-| FURB110 | No discipline houses it. |
-| FURB113 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB118 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB122 | No discipline houses it. |
-| FURB131 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB132 | No discipline houses it. |
-| FURB142 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB145 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB148 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB152 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB154 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB156 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB162 | No discipline houses it. |
-| FURB163 | No discipline houses it. |
-| FURB164 | No discipline houses it. |
-| FURB166 | No discipline houses it. |
-| FURB180 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| FURB189 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| PLR1702 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| PLR1704 | No discipline houses it. |
-| PLR1708 | Housed by python under reliability, which the card does not name. |
-| PLR1711 | No discipline houses it. |
-| PLR1712 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
-| PLR1722 | Housed by python under reliability, which the card does not name. |
-| SIM101 | No discipline houses it. |
-| SIM103 | No discipline houses it. |
-| SIM105 | No discipline houses it. |
-| SIM108 | No discipline houses it. |
-| SIM109 | No discipline houses it. |
-| SIM112 | No discipline houses it. |
-| SIM114 | No discipline houses it. |
-| SIM401 | No discipline houses it. |
-| SIM910 | No discipline houses it. |
-| UP001 | No discipline houses it. |
-| UP004 | No discipline houses it. |
-| UP005 | Housed by python under security, which the card does not name. |
-| UP010 | No discipline houses it. |
-| UP011 | No discipline houses it. |
-| UP012 | No discipline houses it. |
-| UP015 | No discipline houses it. |
-| UP020 | No discipline houses it. |
-| UP025 | No discipline houses it. |
-| UP026 | No discipline houses it. |
-| UP029 | No discipline houses it. |
-| UP036 | No discipline houses it. |
-| UP037 | No discipline houses it. |
-| UP039 | No discipline houses it. |
-| UP042 | No discipline houses it. |
-| UP050 | No discipline houses it. |
-| UP051 | No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. |
+| Reason | Rules |
+| --- | --- |
+| No discipline houses it. | C401, C402, C403, C404, C405, C406, C408, C409, C410, C411, C415, C416, C418, FURB105, FURB110, FURB122, FURB132, FURB162, FURB163, FURB164, FURB166, PLR1704, PLR1711, SIM101, SIM103, SIM105, SIM108, SIM109, SIM112, SIM114, SIM401, SIM910, UP001, UP004, UP010, UP011, UP012, UP015, UP020, UP025, UP026, UP029, UP036, UP037, UP039, UP042, UP050 |
+| No discipline houses it, and neither the archetype nor a sigil runs this preview rule, so the house holds no row for it. | FURB113, FURB118, FURB131, FURB142, FURB145, FURB148, FURB152, FURB154, FURB156, FURB180, FURB189, PLR1702, PLR1712, UP051 |
+| Housed by python under reliability, which the card does not name. | PLR1708, PLR1722 |
+| Housed by python under security, which the card does not name. | UP005 |

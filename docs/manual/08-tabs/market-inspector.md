@@ -6,8 +6,8 @@ proposal pane. First step of [the promotion pipeline](promotion-pipeline.md).
 ## What builds it
 
 `MarketInspectorTabMixin._build_market_inspector_tab` in
-`src/gui/main_tabs/market_inspector_tab.py` constructs the tab and wires its
-three injection points before adding it to the row.
+`src/gui/main_tabs/market_inspector_tab.py` constructs the tab, wires its sources
+and its handlers, and adds it to the main tab row.
 
 The tab splits horizontally. The left half holds the scanner and the ATA-SMP
 publisher. The right half holds the approval bucket, the proposal cards and the
@@ -30,6 +30,8 @@ def left_module_rows(
     pair_count: Any,
     connectors: Any,
     sector_count: Any = 0,
+    ata_note: Any = "",
+    counts: Any = None,
 ) -> list:
     """The three left-side regions as key, title and status, in screen order."""
 ```
@@ -97,14 +99,10 @@ failed to draw.
 | Multi-Exchange Arbitrage | The venues in reach, or that no exchange source is wired |
 | ATA-SMP Ready to Send | "The last scan left no post. Nothing to approve." |
 | Bot Swarm Topologies | One of three sentences, by scan state |
-| Phantom Bot HTF Signals | "Phantom Bot source not wired." |
+| Phantom Bot HTF Signals | "Phantom Bot source not wired." while no bot lookup is wired, else the count of bots it read |
 
-The Phantom Bot HTF Signals row above is overtaken, and it is kept as written. The
-line now names the state of its source. With no bot lookup wired, it says the
-source is not wired. With the lookup wired and no bot running a phantom timeframe,
-it counts the bots it read.
-
-`src/gui/main_tabs/market_inspector_surface.py` — `phantom_zone_text`
+`src/gui/main_tabs/market_inspector_surface.py, in phantom_zone_text` — the Phantom
+Bot HTF Signals line
 
 ```python
 if bots is None:
@@ -128,11 +126,20 @@ class ProposalStepper(QWidget):
 ```python
 LEFT_MODULE_KEYS = (ATA_SPM_MODULE, OPPOSING_TRADES_MODULE, ARBITRAGE_MODULE)
 
-def right_zone_rows(run: Any, bucket: Any = None) -> list:
-    """The three right-side zones as key, title and status, in screen order."""
+def right_zone_rows(run: Any, bucket: Any = None, phantoms: Any = None) -> list:
+    """The three right-side zones as key, title and status, in screen order.
 
-def zone_view(run: Any, bucket: Any, board: Any) -> dict:
-    """One zone's headline, position line, counter, entry rows and actions."""
+def zone_view(
+    key: Any,
+    title: Any,
+    entries: Any,
+    at: Any,
+    expanded: Any,
+    empty_text: Any,
+    running: Any = "",
+    running_panel: Any = None,
+) -> dict:
+    """One zone as all three hosts draw it.
 ```
 
 The window sizes each group from `LEFT_MODULE_SHARES`, and the page turns the same
@@ -218,27 +225,16 @@ CHECKED_BUTTON_STYLE = (
 DETAIL_STYLE = "color: #ccc; font-size: 11px;"
 ```
 
-Every row of the field takes that one size, in both hosts.
-
 ### The asset classes and their sectors
 
-Four classes ship. The published taxonomies name them: the S&P GSCI methodology
-makes commodities an asset class with sectors under it, and ISO 10962, the CFI
-standard, sorts each product by its own form rather than by a class of its own.
+Six classes ship: crypto, stocks, commodities, forex, indices and Futures / Perps.
+The class box, the class table and every scan read all six. The published
+taxonomies name them: the S&P GSCI methodology makes commodities an asset class
+with sectors under it, and ISO 10962, the CFI standard, sorts each product by its
+own form rather than by a class of its own.
 
-> S&P GSCI groups energy as petroleum and natural gas
-
-`src/trading/ata_spm.py` — the class set every button, menu and scan reads
-
-```python
-ASSET_CLASSES = (CLASS_CRYPTO, CLASS_STOCKS, CLASS_COMMODITIES, CLASS_FOREX)
-```
-
-OVERTAKEN, and the sentence and block above are kept as written. Six sectors
-ship. The two added are Indices and Futures / Perps, and the class box, the class
-table and every scan read all six.
-
-`src/trading/ata_spm.py` — the sector set every button, menu and scan reads
+`src/trading/ata_spm.py, in ASSET_CLASSES` — the class set every button, menu and
+scan reads
 
 ```python
 ASSET_CLASSES = (
@@ -251,31 +247,19 @@ ASSET_CLASSES = (
 )
 ```
 
-Neither added sector carries a listed market yet, so a scan of either walks no
-sector at all. The map store answers an empty set for a class it holds no entry
-for, which is what it already does for crypto.
+A Futures / Perps scan walks the venue's futures list, because every product on a
+crypto root is placed there. An Indices scan walks the same list for a product on
+an index root. The map store answers an empty set for a class it holds no entry
+for, as it does for crypto.
 
-The two sentences above are overtaken for Futures / Perps, and both are kept as
-written. A Futures / Perps scan now walks the venue's futures list, because every
-product on a crypto root is placed there. An Indices scan walks the same list for
-a product on an index root.
-
-The operator asked for the published names rather than this project's own.
-
-> I just want to adopt the standard categorization and language so that the implementation is professional and accurate...
-
-A retired class name still resolves.
+A retired class name resolves to a live class.
 
 | The name given | The class it answers |
 | -------------- | -------------------- |
 | `metals` | commodities |
 | `energy` | commodities |
-| `derivatives` | crypto, because a futures product takes the class of its underlying |
+| `derivatives` | futures_perps, the class the contract rule files a contract on a crypto underlying under |
 | a name neither taxonomy holds | none; the press is refused |
-
-The `derivatives` row above is overtaken, and it is kept as written. The name now
-answers futures_perps, the class the contract rule files a contract on a crypto
-underlying under.
 
 A refused name runs no scan, so no class is scanned with no timeframes behind it.
 
@@ -288,7 +272,7 @@ def asset_class_named(name: Any) -> str:
 `src/trading/ata_asset_maps.py` — the sector one name resolves to
 
 ```python
-def sector_named(typed: Any) -> str:
+def sector_named(sector: Any, asset_class: Any) -> str:
 ```
 
 The sectors each class holds, and how many markets the shipped map lists in each. A
@@ -334,8 +318,8 @@ def empty_sector_line(asset_class: Any) -> str:
 `src/trading/ata_asset_maps.py` — the sectors a class holds, and the ones it lists nothing for
 
 ```python
-def sectors_for(asset_class: Any) -> tuple:
-def unlisted_sectors(asset_class: Any) -> tuple:
+def sectors_for(asset_class: Any) -> tuple[str, ...]:
+def unlisted_sectors(asset_class: Any) -> tuple[str, ...]:
 ```
 
 `src/trading/ata_spm.py` — the name a typed sector's own rows carry
@@ -359,23 +343,17 @@ place an order on it. ATA-SMP scans a market either way, for its charts.
 | stocks | yes, a retail broker account takes equity orders over its API | no, no broker connector is reachable |
 | commodities | yes, every listed row is an ETF share a retail broker account buys | no, the same missing broker connector |
 | forex | yes, a retail account at a registered dealer takes spot orders | no, no dealer connector exists |
+| futures_perps | yes, the venue takes orders on its US futures products over the same API | no, the futures adapter reads candles and places none |
 
 The four commodity spot pairs carry no venue at all. A futures row in any class is
 reachable and unwired: the venue takes orders on its US futures products, and the
-futures adapter reads candles and places none.
-
-The table above gains a row, and it is kept as written. Futures / Perps answers
-what a futures row answers, because `CLASS_DEPLOYABILITY` holds the futures form's
-own record for it.
-
-| Class | Reachable from home | Venue wired |
-| ----- | ------------------- | ----------- |
-| futures_perps | yes, the venue takes orders on its US futures products over the same API | no, the futures adapter reads candles and places none |
+futures adapter reads candles and places none. Futures / Perps answers the same,
+because `CLASS_DEPLOYABILITY` holds the futures form's own record for it.
 
 ### The form each listing carries
 
-Every row draws the form its product takes. The form rides on the row; no control
-was added and no menu gained an entry.
+Every row draws the form its product takes. The form rides on the row, and no
+control or menu entry carries it.
 
 | Listing | Form drawn |
 | ------- | ---------- |
@@ -386,22 +364,15 @@ was added and no menu gained an entry.
 | a dated venue contract | `future` |
 | a perpetual venue contract | `perpetual` |
 
-`src/trading/ata_asset_maps.py` — where a futures product is placed
+A futures product takes the class its root names, through the contract rule. A
+crypto root answers Futures / Perps, and an index root answers Indices with no
+sector. A root neither the record nor the root table resolves is held back, named
+on the order line and counted. Nothing is guessed.
+
+`src/trading/ata_asset_maps.py, in futures_placement` — where a futures product is
+placed
 
 ```python
-def futures_placement(product: Any) -> tuple[str, str, str]:
-    """The underlying, the class and the sector one futures product takes."""
-```
-
-A root neither the record nor the root table resolves is held back, named on the
-order line and counted. Nothing is guessed.
-
-The placement above now ends in the contract rule, and the block is kept as
-written. A crypto root answers Futures / Perps, and an index root answers Indices
-with no sector.
-
-```python
-# src/trading/ata_asset_maps.py, in futures_placement
     root = _root_of(product)
     if not root:
         return "", NO_ASSET_CLASS, ""
@@ -427,10 +398,6 @@ TICKER_FIELD_TOOLTIP = (
     "sector menu beside it holds."
 )
 ```
-
-The operator named the field, and said what it is for.
-
-> Sector Field - Incorrect naming... This entry field is for reading specific, individual markets on demand and will require TICKER recognition...
 
 Each offer names its class, its form, whether a bot can deploy there, and whether
 a bot can size a scrum on it. Offers come prefix matches first, the chosen class
@@ -491,10 +458,10 @@ name is matched against that class before any other.
 `src/gui/main_tabs/market_inspector_surface.py` — where one typed name lands
 
 ```python
-def market_listing(ticker: Any, asset_class: Any) -> Optional[Any]:
-    """The ``ata_spm.TickerPlacement`` a typed ticker names, across every class."""
+def market_listing(ticker: Any, asset_class: Any, connectors: Any = None) -> Any:
+    """The ``ata_spm.TickerPlacement`` a typed ticker names, across every class.
 
-def placements_of(typed: Any, asset_class: Any) -> list:
+def placements_of(typed: Any, asset_class: Any, connectors: Any = None) -> list:
 ```
 
 `src/trading/ata_spm.py` — what a placement carries
@@ -534,10 +501,21 @@ TICKER_PRESS_LIST_FORMAT = (
     "Scan Now reads the {sector} list from {source}. A typed name still scans."
 )
 
-def ticker_note(asset_class: Any, connectors: Any = None) -> str:
-    """The one line under the field: the empty sectors, the press list, or a refusal."""
+def ticker_note(
+    asset_class: Any,
+    note: Any = "",
+    typed: Any = "",
+    dropped: Any = (),
+    excess_note: Any = "",
+) -> str:
+    """The line under the ticker field, from the last press or from the sector.
 
-def ticker_offer(listing: Any, asset_class: Any, connectors: Any = None) -> str:
+def ticker_offer(
+    symbol: Any,
+    asset_class: Any,
+    rules_map: Any = None,
+    excess_usd: float = sizing.REFERENCE_SCRUM_EXCESS_USD,
+) -> list:
 ```
 
 The Qt completer shows the offered row and writes the bare symbol into the field. The
@@ -561,7 +539,7 @@ def tradeable_answer(
 | ------ | -------- | ------------- |
 | yes | `can size a scrum` | the smallest order the venue accepts costs no more than the excess |
 | no | `cannot size a scrum` | it costs more, so a scrum would have nothing to submit |
-| unknown | `size rules not read` | no market record was obtained |
+| unknown | `size rules not read` | no market record is held for the market |
 
 An unknown is never read as either other, and such a market stays on the list. A
 market answering no is kept off the offered list, counted and named.
@@ -676,30 +654,6 @@ SCAN_NOW_TOOLTIP = (
 )
 ```
 
-The operator asked for the empty field to walk the sector by volume.
-
-> ATA-SMP - Scan Now - Seems to be expecting a Ticker field entry. This is
-> incorrect. If Ticker field has no entry, this button must scan sector's
-> markets (on each selected TF) in order of decreasing volume until x total
-> number of "hits" (across all selected TFs for the sector; add under settings,
-> default is 3) are found.
-
-He had asked for the button twice before it worked.
-
-> ATA-SMP - Please proceed back to ATA-SMP and get my Scan button working.
-> Unitize and apply same work flow under the correct Issue. It still does
-> nothing as of the build I am currently running.
-
-> Simulator - Scan Now - I should not have to have anything in the Ticker
-> field. Stocks is saying 'no ticker list'. This is scaffolded, unverified
-> garbage. I watched you perform various operations while working on this.
-> How the fuck is it that after I launch the build, not a god damn thing has
-> improved with this fucking button.
-
-Every mention of the Simulator in those words names this tab.
-
-> Make sure you correct my incorrect verbatims because SImulator does not have Scan Now...Inspector and ATA-SMP do.
-
 The button is disabled and reads `Scanning…` from the press until the answer or
 the failure crosses back. A press made while a scan runs writes a busy line to the
 Trading Gate Activity at warning.
@@ -723,10 +677,6 @@ scans, over every market its list holds, with no stop at a hit count.
 SCAN_ALL_LABEL = "Scan All"
 SCAN_ALL_PART = "scan-all"
 ```
-
-The operator asked for it, and for the confirmation timers beside it.
-
-> ATA-SMP - Add a Scan All button which will scan every market in every TF for every market in every sector. Have noticed that scans run really fast which is good but just do not to risk overloading a free API or something. For the attached image, I want the Confirmation Timers for prior Hits to appear here. Can be just a small ticker pair with a theme-consistent timer which triggers the rescan on completion.
 
 A Scan Now pressed after a Scan All drops those sectors before it walks, so it
 walks its own class and not every class.
@@ -799,15 +749,14 @@ read.
 `src/gui/main_tabs/market_inspector_surface.py` — the ranked list one class answers
 
 ```python
-def class_markets(asset_class: Any, connectors: Any = None) -> list:
-    """Every market a class holds as an ``ata_spm.MarketOrder``, largest first."""
+def class_markets(asset_class: Any, connectors: Any = None, pace: Any = None) -> Any:
+    """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
-def class_volumes(exchange_connectors: Any) -> dict:
-def listing_volumes(rows: Any) -> dict:
+def class_volumes(asset_class: Any, connectors: Any) -> dict:
+def listing_volumes(rows: Any, pace: Any = None) -> dict:
 ```
 
-A stablecoin is dropped from a crypto ordering. A market the venue no longer trades
-is placed on the order's own dead list rather than in the walk.
+A stablecoin is dropped from a crypto ordering.
 
 `src/trading/ata_asset_maps.py` — the figure a non-crypto class is ranked by
 
@@ -835,8 +784,8 @@ ORDER_UNFIGURED_FORMAT = "{source}, {unfigured} with no figure last by name"
 MAP_ORDER_SOURCE_TEXT = "map order, no volume figure"
 ```
 
-A market the venue no longer trades never reaches the list and is never fetched.
-A futures product the venue answers no candle for on any granularity is dropped
+A market the venue does not trade goes on the order's own dead list: it never
+reaches the walk and is never fetched. A futures product the venue answers no candle for on any granularity is dropped
 where the list is built, and both counts sit on the order line.
 
 `src/trading/ata_spm.py` — the two tails the order line carries
@@ -893,9 +842,8 @@ An empty box, a zero and a negative number all read as three, so no scan can sto
 before it has read anything.
 
 A reversal vote is a market on one timeframe whose twelve-voter consensus and its
-Bollinger voter name the same non-neutral direction. It is still read and still
-shown, in each sector's reversal-call count, and it no longer decides what
-publishes.
+Bollinger voter name the same non-neutral direction. It is read and shown, in each
+sector's reversal-call count, and it does not decide what publishes.
 
 `src/trading/ata_spm.py` — what a reversal vote is
 
@@ -943,9 +891,29 @@ and each hit, and one builder writes the line each record carries.
 `src/trading/ata_spm.py` — the walk and the records it hands back
 
 ```python
-def compute_all(self, ticked: Any, hits: Any) -> None:
-def _scan_until_hits(sector: Any, sources: Any, target: Any, on_progress: Any) -> tuple:
-def market_line(progress: Any) -> str:
+    def compute_all(
+        self,
+        asset_source: Optional[Callable] = None,
+        candle_source: Optional[Callable] = None,
+        message_format: Optional[str] = None,
+        max_supporting_indicators: Any = NO_INDICATOR_CAP,
+        class_source: Optional[Callable] = None,
+        progress: Optional[Callable] = None,
+    ) -> tuple:
+
+def _scan_until_hits(
+    voter: VotingEngine,
+    assets: list,
+    timeframes: list,
+    candle_source: Any,
+    cost: RoundCost,
+    clock: Callable,
+    scan: SectorScan,
+    judge: Callable,
+    progress: Optional[Callable] = None,
+) -> None:
+
+def market_line(symbol: str, frames: list, votes: list, pulls: list) -> str:
 
 class ScanProgress:
 class WalkProgress:
@@ -962,15 +930,12 @@ bullish, bearish and neutral votes.
 `src/gui/main_tabs/market_inspector_surface.py` — one builder, two callers
 
 ```python
-def panel_grid(symbol: Any, label: Any, rows: Any, lines: Any = ()) -> Optional[dict]:
-    """One voting grid, for a called asset or for the market under read."""
+def panel_grid(
+    symbol: Any, label: Any, rows: Any, lines: Any = (), tooltip: Any = None
+) -> Optional[dict]:
+    """One Indicator Voting Panel: its title, its two ``panel_table`` tables,
+    its ``lines`` and its ``tooltip``, ``PANEL_TOOLTIP_FORMAT`` while none is given.
 ```
-
-The operator asked for that panel and for the text to go.
-
-> ATA-SMP - The scanner freaking works but we do have some issues. Derivatives sector list is empty. Metals only has four in its list and I am pretty sure its a more complex sector than this but could be wrong. I see a series of floating windows rapidly appearing and disappearing over the ATA-SMP panel once the scan gets going. The field where the IVP fields are supposed to appear during the read initially displays text but this gets very small very fast before disappearing completely and the floating windows appear with some containing text before vanishing. I was able to get three hits and three charts generated. Very good progress.
-
-> Observed a very strange issue with the lower information panel when attempting to scroll down to see more text. This seemed to trigger a chart re-read loop of some kind. During this I saw the rapidly spawning and despawning windows again. Need to get rid of the informational text during reads and only display the really nice looking IVP information that has only been visible in the larger floating windows up to this point. The IVP data keeps the symbology consistent and its really well designed from what I have seen of it. We have no use a for a repeating spool of identical data lines.
 
 The field holds where the operator left it. Neither host drags its scroll to the
 bottom on a progress. The grid asks 592 pixels: a 44-pixel timeframe column, six
@@ -978,30 +943,39 @@ bottom on a progress. The grid asks 592 pixels: a 44-pixel timeframe column, six
 whole at a 1400-pixel tab. At 900 and 700 the last three columns sit past the pane
 edge with a horizontal scroll bar under them.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the grid, its widths and its two callers
+`src/gui/main_tabs/market_inspector_surface.py` — the grid's own column widths
 
 ```python
-PANEL_SUMMARY_FORMAT = "▲ {bullish}  ▼ {bearish}  ─ {neutral}"
-
-def panel_column_widths() -> tuple:
-def panel_table(rows: Any) -> list:
-def panel_summary_text(rows: Any) -> str:
-def panel_tally(row: Any, direction: Any) -> int:
-def scan_panel(progress: Any) -> Optional[dict]:
+PANEL_TF_WIDTH_PX = 44
+PANEL_CELL_WIDTH_PX = 58
+PANEL_NET_WIDTH_PX = 52
+PANEL_CONF_WIDTH_PX = 96
 ```
 
 `voting_panel` is the called asset's grid, drawn in an open entry with its gate chain
 lines under it. `scan_panel` is the same grid for the market under read, with no gate
 line, because no chain has run over that market.
 
+`src/gui/main_tabs/market_inspector_surface.py` — the grid and its two callers
+
+```python
+PANEL_SUMMARY_FORMAT = "▲ {bullish}  ▼ {bearish}  ─ {neutral}"
+
+def panel_column_widths(subset: Any, aggregates: Any) -> list:
+def panel_table(rows: Any, subset: Any, aggregates: Any) -> list:
+def panel_summary_text(rows: Any) -> str:
+def panel_tally(row: Any, key: Any) -> int:
+def scan_panel(reading: Any) -> Optional[dict]:
+```
+
 `src/trading/ata_spm.py` — the rows one market answers
 
 ```python
-def panel_rows_for(symbol: Any, timeframes: Any) -> dict:
+def panel_rows_for(scans: Any, symbol: Any) -> dict:
 ```
 
-The per-market read line still exists, with the same four things, written to the
-Trading Gate Activity instead of the field.
+Each market read writes one line to the Trading Gate Activity, not to the field:
+the symbol, the timeframes, the vote count and the verdict.
 
 `src/trading/ata_spm.py` — the line each market read writes
 
@@ -1017,12 +991,6 @@ SCAN_MARKET_UNREAD_TEXT = "no candles"
 
 The counter sits at the right end of the stepper's position row, just above the
 field, in both builds. It is empty while no scan runs.
-
-The operator placed it there.
-
-> Can see the scan counter in the upper left corner of the lower section.
-> Would rather have this counter just above and at the right corner of the
-> same field. Then have the field display the results of each scanned market.
 
 `src/trading/ata_spm.py` — what the counter says during one class's walk
 
@@ -1104,7 +1072,7 @@ def scanned_closes(timeframes: Any) -> dict:
 ```
 
 A timeframe holding too few candles is reported, never voted. The floor is thirty
-candles, the number the gate scan already requires.
+candles, the number the gate scan requires.
 
 `src/trading/ata_spm.py` — the floor, and the line it is reported on
 
@@ -1116,9 +1084,8 @@ TIMEFRAME_VOTE_FORMAT = (
 )
 ```
 
-The floor earns its place. On twenty-five hourly candles seven of the twelve
-voters abstain for want of history, and the remaining five still produce a
-direction.
+Under the floor a vote is thin: on twenty-five hourly candles seven of the twelve
+voters abstain for want of history, and the other five still produce a direction.
 
 The scan also writes to the log, one line per phase. Every line is written at info
 on the `acervator` logger, so the system log and the Console pane carry it.
@@ -1169,9 +1136,6 @@ constants and not one.
 
 ```python
 CANDLES_FROM_SCAN = "universe scan"
-
-def sector_candle_read(symbol: Any, timeframe: Any, sources: Any) -> tuple:
-    """Where one read went, what it read, and why it read nothing."""
 ```
 
 A mapped name names its own venue. A crypto name served from the held scan names the
@@ -1223,8 +1187,8 @@ def johansen_trace(left: Any, right: Any) -> tuple:
 ```
 
 A pair with fewer than 120 daily closes is not tested and not shown. A flat series
-is refused before the correlation package is imported, under a method and a reason of
-its own rather than as a test result.
+is refused before any test runs, under a method and a reason of its own rather than
+as a test result.
 
 `src/trading/pair_selection.py` — the refusal a flat series takes
 
@@ -1237,10 +1201,7 @@ def is_flat(series: Any) -> bool:
 
 The correlation test imports no package at all. `pearson_correlation` computes
 the coefficient, and from the Student t distribution its two-sided p-value, over
-numpy alone. The reading was swept against scipy 1.18.1 over 2,090 samples —
-sizes from three to four thousand, coefficients from minus one to plus one, and
-p-values inside a decade of the 0.05 the panes gate on — and both readings answer
-the same verdict in every one of them.
+numpy alone.
 
 `src/trading/pair_selection.py` — the coefficient and its p-value
 
@@ -1253,20 +1214,17 @@ def pearson_correlation(left: Any, right: Any) -> tuple[float, float]:
 correlation that raises a candidate and the coefficient a card prints can never
 be two different formulae.
 
-Both packages are imported inside the three functions that call them, and nowhere
-else, so the application starts before either is loaded. Both are declared, and
-the bundle carries both, so the test runs in the built application and in a
-source run alike. A missing package is re-raised as itself rather than recorded
-as a refused pair.
+The cointegration package is imported inside the two functions that call it, and
+nowhere else, so the application starts before it is loaded. A missing package is
+re-raised as itself rather than recorded as a refused pair.
 
-One package is named now, and the built application carries it. `scipy` is named
-by no module of the tree: the import set holds 20 outside packages where it held
-21, and 17 of them are declared. `statsmodels` is the `cointegration` extra, and
-`CONSUMER_EXTRAS["build"]` in `tools/deps.py` installs that extra, so the shipped
-bundle carries the package and the Opposing Pairs table answers rows. The guard
-is what makes it an extra rather than a core requirement: an install from a
-consumer that does not name the extra runs without the cointegration test, and
-the scan's own status line names the package rather than the import error.
+No module of the tree names scipy. The cointegration package is the
+`cointegration` extra, and `CONSUMER_EXTRAS["build"]` in tools/deps.py installs
+that extra, so the shipped bundle carries the package and the Opposing Pairs table
+answers rows. The guard is what makes it an extra rather than a core requirement:
+an install from a consumer that does not name the extra runs without the
+cointegration test, and the scan's own status line names the package rather than
+the import error.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the line a stopped scan carries
 
@@ -1280,13 +1238,6 @@ ANALYZER_MISSING_PACKAGE_FORMAT = (
 `analyzer_error_text` reads the second format only for an `ImportError` that
 names a package. Every other failure keeps the first.
 
-`pyproject.toml` — the two packages the tests need
-
-```toml
-"scipy>=1.18.1",
-"statsmodels>=0.15.0",
-```
-
 `pyproject.toml` — the package the cointegration test needs
 
 ```toml
@@ -1294,26 +1245,18 @@ names a package. Every other failure keeps the first.
 cointegration = ["statsmodels>=0.15.0"]
 ```
 
-`tools/spec_common.py` — the packages the bundle still leaves out
+`tools/spec_common.py` — the packages the bundle leaves out
 
 ```python
 EXCLUDES: tuple[str, ...] = ("tkinter", "matplotlib", "PIL", ...)
 ```
 
-A name in that list must not also sit in `dependencies`. The two statistics
-packages sit in `dependencies` and not in the list, which is what lets the
-Opposing Pairs table and the Bot Swarm Topologies zone draw rows.
-
-Neither statistics package sits in that list, and the rule above still holds
-because neither sits in `dependencies` either. The list leaves them out so the
-bundle carries the cointegration test: measured with scipy refused, neither
-`statsmodels.tsa.stattools` nor `statsmodels.tsa.vector_ar.vecm` imports, so
-excluding scipy alone would strip that test as surely as excluding statsmodels.
-Every name the list does hold was read against the imports of the 498 modules
-under `src/` plus `main.py`. Seven of the nine are imported nowhere, and
-`matplotlib` and `PIL` are imported only where the built application never
-reaches. The Bot Swarm Topologies zone draws rows either way, because three of
-its four detectors read the correlation test alone.
+A name in that list must not also sit in `dependencies`. Neither statistics
+package sits in either. The list leaves both out so the bundle carries the
+cointegration test: with scipy absent, neither statsmodels module the test reads
+imports, so excluding scipy alone strips that test as surely as excluding
+statsmodels. Seven of the nine names in the list are imported nowhere, and
+matplotlib and PIL are imported only where the built application never reaches.
 
 The zone's own line names the whole funnel: markets read, markets with a
 direction, pairs tested, and whether any held equilibrium.
@@ -1350,8 +1293,8 @@ Two steps run under it.
 
 One analyzer instance serves two readers. `get_shared_inspector` returns it, the
 tab owns the fetch cycle and writes into it, and the per-bot Market Inspector page
-in the Bot Details dialog reads back out of it through `build_per_bot_view`. One
-analyzer, two readers, no second copy of the score.
+in the Bot Details dialog reads back out of it through `build_per_bot_view`. No
+reader holds a second copy of the score.
 
 `src/trading/market_inspector.py` — what one finished scan leaves on the analyzer
 
@@ -1441,25 +1384,15 @@ The scan asks a venue only for what its own table lists.
 DAILY_TIMEFRAME = "1d"
 WEEKLY_TIMEFRAME = "1w"
 
-def exchange_timeframes(connector: Any) -> tuple:
-    """The timeframes one connector's own table lists, with 1w where 1d is."""
-```
-
-`src/trading/market_inspector.py` — the three the Refresh scan names
-
-```python
-HTF_TIMEFRAMES = ("1d", "1w", "1M")
+def exchange_timeframes(exchange_connectors: Any) -> tuple[str, ...]:
+    """Every timeframe key any connector's _ex.timeframes table lists, plus
+    WEEKLY_TIMEFRAME while DAILY_TIMEFRAME is listed, the key weekly_from_daily
+    serves.
 ```
 
 Every crypto row carries that table, and a listing answers whether it serves one
 timeframe. Where no table is found, the public route's own granularity set answers
-instead. A market must sit at the same Bollinger extreme on two of those timeframes
-to carry a direction, so the Refresh scan's two series decide it.
-
-No code reads that tuple. `src/trading/market_inspector.py`, in
-`MarketInspector.scan_universe`, walks whatever timeframe keys the fetch put in the
-map, and `src/exchange/market_inspector_fetcher.py`, in `_fetch_one_symbol`, puts
-`1d` in and `1w` beside it. The tuple's `1M` entry names no rung the scan builds.
+instead.
 
 `src/trading/stone_tablets/ra_fetcher.py` — the granularities the public route serves
 
@@ -1468,12 +1401,32 @@ class CoinbasePublicCandles(ExchangeAdapter):
     GRANULARITY_S = {"1d": 86_400, "1h": 3_600, "5m": 300}
 ```
 
+The Refresh scan reads two series, the daily and the weekly.
+`src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol` puts both in the
+map, and the analyzer walks whatever timeframe keys the map holds. The tuple below
+also names a monthly entry, and no code reads it.
+
+`src/trading/market_inspector.py, in HTF_TIMEFRAMES` — the tuple no code reads
+
+```python
+HTF_TIMEFRAMES = ("1d", "1w", "1M")
+```
+
 `src/exchange/market_inspector_fetcher.py` — the two product lists and the volume read
 
 ```python
-def public_products() -> tuple:
-def trading_products(exchange_connectors: Any) -> tuple:
-def public_candles(symbol: Any, timeframe: Any, bars: Any) -> list:
+def public_products(
+    accepted_quotes: Iterable[str] = DEFAULT_QUOTES, timeout_s: float = 20.0
+) -> dict[str, bool]:
+def trading_products(
+    exchange_connectors: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
+) -> dict[str, bool]:
+def public_candles(
+    symbol: str,
+    timeframe: str,
+    bars: int = DAILY_BARS,
+    accepted_quotes: Iterable[str] = DEFAULT_QUOTES,
+) -> list:
 async def fetch_quote_volumes(
     exchange_connectors: dict, min_refresh_s: float = DEFAULT_MIN_REFRESH_S
 ) -> dict[str, float]:
@@ -1482,14 +1435,12 @@ async def fetch_quote_volumes(
 `src/gui/main_tabs/market_inspector_surface.py` — the two readers the scan asks after the maps
 
 ```python
-def connector_candles(symbol: Any, timeframe: Any, connectors: Any) -> list:
-def inspector_candles(symbol: Any, timeframe: Any) -> list:
-def inspector_scan_age() -> float:
+def connector_candles(connectors: Any, symbol: Any, timeframe: Any) -> list:
+def inspector_candles(inspector: Any, symbol: Any, timeframe: Any) -> list:
 ```
 
 A product reaches a walk only while the venue says its status is online and its
-trading is not disabled. A name the map holds and the venue does not trade goes on
-the order's dead list.
+trading is not disabled.
 
 `src/exchange/market_inspector_fetcher.py` — the week the rollup uses
 
@@ -1524,35 +1475,42 @@ listing in the asset maps, a fresh inspector scan, then the connectors. A crypto
 scan with no exchange connected reads the products list and the candles through the
 application's own public route.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the three sources, in order
+`src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read` — the three
+sources, in order
 
 ```python
-def sector_candles(symbol: Any, timeframe: Any, sources: Any) -> tuple:
-    """The candles one market answers, from the first source that has them."""
+def sector_candle_read(
+    inspector: Any, symbol: Any, timeframe: Any, connectors: Any = None
+) -> tuple:
+    """The source, the candles and the refusal for one scanned symbol.
 ```
 
 `src/trading/ata_asset_maps.py` — the listing one name resolves to, and its candles
 
 ```python
 def listing_of(symbol: Any) -> Optional[AssetListing]:
-def venue_candles(listing: Any, timeframe: Any) -> list:
-def venue_candle_read(listing: Any, timeframe: Any) -> tuple:
+def venue_candles(symbol: Any, timeframe: Any, days: int = 0) -> list:
+def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
 ```
 
-`src/trading/ata_spm.py` — the markets one class and sector hold
+`src/trading/ata_spm.py, in markets_of` — the markets one class holds, in the order
+its source ranked them
 
 ```python
-def markets_of(asset_class: Any, sector: Any = "") -> tuple:
+def markets_of(class_source: Any, asset_class: Any) -> MarketOrder:
 ```
 
-Both hosts hand the model its asset source and its candle source where they are built,
-so neither reads `None` for the life of the screen.
+Both hosts hand the model its asset source, its candle source and its class source
+where they are built, so neither reads `None` for the life of the screen.
 
 `src/gui/main_tabs/market_inspector_surface.py` and `src/gui/market_inspector.py` — the wiring
 
 ```python
-self.set_ata_sources(sector_assets, self.scanned_candles)
-self.set_ata_sources(sector_assets, self._scanned_candles)
+self.set_ata_sources(sector_assets, self.scanned_candles, self.class_markets)
+
+self.set_ata_sources(
+    sector_assets, self._scanned_candles, self._class_markets
+)
 ```
 
 Three readers serve the sources: one answers the assets a named sector holds from the
@@ -1569,7 +1527,7 @@ def sector_assets(sector: Any, asset_class: Any) -> list:
 
 ```python
 def timeframes_for(asset_class: Any) -> tuple:
-def untradeable_markets(scan: Any) -> list:
+def untradeable_markets(listings: Any, prices: Any = None) -> tuple:
 ```
 
 The sector map itself is loaded by `load_sector_map` in
@@ -1595,8 +1553,7 @@ YAHOO_INTERVALS: dict[str, str] = {
 It refuses an hourly window longer than 729 days: 729 answers and 730 returns an
 error. The adapter records that reach and moves the start of a longer request
 forward, so an over-long ask returns the candles that exist instead of nothing. The
-other three intervals answered a twenty-five year request in full, so no limit is
-recorded for them.
+other three intervals carry no recorded limit.
 
 `src/trading/stone_tablets/ra_fetcher.py` — the days each interval reaches
 
@@ -1622,8 +1579,8 @@ class CoinbaseFuturesCandles(ExchangeAdapter):
 ```
 
 Every venue candle is stamped in seconds, the unit the connector's candles, the
-chart's time axis and the confirmation timer already read. The chart venue's futures
-list is read with its own timeout, and the crypto sector keeps its daily and weekly
+chart's time axis and the confirmation timer read. The crypto venue's futures list
+is read with its own timeout, and the crypto sector keeps its daily and weekly
 series on the exchange row.
 
 `src/trading/ata_asset_maps.py` — the futures read, and the unit every row is stamped in
@@ -1631,10 +1588,14 @@ series on the exchange row.
 ```python
 FUTURES_TIMEOUT_S = 20.0
 MS_PER_S = 1000
-VENUE_EXCHANGE: (RA_TIMEFRAME, "1w"),
+    VENUE_EXCHANGE: (RA_TIMEFRAME, WEEKLY_TIMEFRAME),
 
-def futures_listings(timeout_s: float = FUTURES_TIMEOUT_S) -> tuple:
-    """The venue's futures rows, their figures, and a refusal where it answered none."""
+def futures_listings(
+    timeout_s: float = FUTURES_TIMEOUT_S, read: Any = None
+) -> tuple[list, dict, str, list]:
+    """The futures rows ``FUTURES_PRODUCTS_URL`` lists as trading and
+    ``candle_served`` admits, their figures by symbol, the refusal when the
+    list answered none, and the symbols the admission dropped.
 ```
 
 ### The asset maps
@@ -1728,8 +1689,8 @@ MAP_SOURCES: dict[str, str]
 
 Energy carries the two groups the published index names, petroleum and gas. Its
 four funds are USO for WTI crude, BNO for Brent crude, UGA for gasoline and UNG
-for natural gas. No fund holding heating oil or gasoil is listed, because both
-answered no rows.
+for natural gas. No fund holding heating oil or gasoil is listed, because the
+venue answers no rows for either.
 
 `src/trading/ata_asset_maps.py` — the energy rows
 
@@ -1743,15 +1704,9 @@ ENERGY_GAS: tuple[AssetListing, ...] = (
 )
 ```
 
-The operator added the energy sector.
-
-> ATA-SMP - New Market Sector - Energy - Not sure how I forgot to add this...
-
-> ATA-SMP - Energy sector also only has four entries in its list. Probably not complete...
-
 Every forex pair the map names sends volume 0 on every bar. Two of the twelve
 voters read volume, and the volume voter abstains on such a series rather than
-standing a number in. Spot currency trading has no single published volume
+putting a number in its place. Spot currency trading has no single published volume
 anywhere, and a currency future's volume is not the pair's.
 
 `src/trading/indicators/zscore.py` — which of the two values the reading holds
@@ -1798,7 +1753,7 @@ SCREENER_COUNT = 100
 
 Where the screener refuses or answers no quote, the list is the portfolio equities
 the simulator holds: every non-crypto name the other maps do not carry, 47 names,
-in map order. The order line names which list was read.
+in map order. The order line names which list the press read.
 
 `src/trading/ata_asset_maps.py` — the two lists, and the read behind the first
 
@@ -1822,23 +1777,28 @@ STOCKS_PORTFOLIO_SOURCE_FORMAT = (
 )
 ```
 
-The operator set the rule for a source that is not free.
-
-> If we are having difficulty sourcing the data for free we will need to implement an API driven solution or get clever...
-
 ### The futures list
 
-Derivatives is not a class. Each futures product takes the class of its underlying,
-and the product list is read at press time from the venue's own public route,
-ranked by its own 24-hour volume times price.
+Derivatives is not a class. A product on a crypto root takes Futures / Perps, and
+every other product takes the class of its underlying. The product list is read
+at press time from the venue's own public route, ranked by its own 24-hour volume
+times price.
 
-The second sentence above is overtaken in part, and it is kept as written. A
-product on a crypto root now takes Futures / Perps. A press reads this list for
-the classes the placement can answer, and `FUTURES_CLASSES` derives that set from
-the placement's own tables.
+`src/trading/ata_asset_maps.py` — where the futures list comes from
 
 ```python
-# src/gui/main_tabs/market_inspector_surface.py, in FUTURES_CLASSES
+FUTURES_PRODUCTS_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
+FUTURES_PRODUCT_TYPE = "FUTURE"
+FUTURES_SOURCE_TEXT = "coinbase futures and perpetuals, 24 h volume x price"
+```
+
+A press reads this list for the classes the placement can answer, and
+`FUTURES_CLASSES` derives that set from the placement's own tables.
+
+`src/gui/main_tabs/market_inspector_surface.py, in FUTURES_CLASSES` — the classes a
+press reads the futures list for
+
+```python
 FUTURES_CLASSES = tuple(
     sorted(
         {
@@ -1851,30 +1811,6 @@ FUTURES_CLASSES = tuple(
     )
 )
 ```
-
-Driven over six product records written for the reading, with the home
-redirected and every network name refused, through `futures_listings` and
-`class_markets` on the tree before this change and on this one:
-
-```
-                                   scan before    scan now        recording
-three contracts on a crypto root   crypto         futures_perps   futures_perps
-two contracts on a commodity root  commodities    commodities     commodities
-one contract on an index root      stocks         indices         indices
-scan and recording agree           2 of 6         6 of 6
-```
-
-`src/trading/ata_asset_maps.py` — where the futures list comes from
-
-```python
-FUTURES_PRODUCTS_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
-FUTURES_PRODUCT_TYPE = "FUTURE"
-FUTURES_SOURCE_TEXT = "coinbase futures and perpetuals, 24 h volume x price"
-```
-
-The operator reported the empty slots that rule closed.
-
-> Inspector -> ATA-SMP -> Market Sectors -> Several slots for derivatives are empty or were showing no candles returned.
 
 ## Right half: topology proposals
 
@@ -1922,8 +1858,7 @@ UNAVAILABLE_FORMAT: str = "{detector} needs {package}, which this build left out
 
 The pane prints that sentence after its count, so a reading the application
 cannot take is named beside Refresh and not in the log alone. `unavailable_tests`
-reads the proposals on display and keeps the first of each repeated sentence,
-since one detector run stamps them all.
+keeps the first of each repeated sentence the proposals on display carry.
 
 `src/gui/main_tabs/market_inspector_topologies_surface.py` — the count and what follows it
 
@@ -1936,32 +1871,17 @@ With `statsmodels` absent the line reads "2 proposal(s); 0 dismissed  ·
 Mean-reversion pair needs statsmodels, which this build left out". With every
 package present it reads the count alone.
 
-Two sentences above describe a stamp the pane no longer depends on.
+Where no proposal on display carries the sentence, `unavailable_tests` reads it off
+the import path, so the count names it with no proposal on display as well. The Qt
+pane and the React model both call that one helper, so both report one string.
 
-> Every proposal returned carries one sentence naming the contribution that did
-> not run.
-
-> `unavailable_tests` reads the proposals on display and keeps the first of each
-> repeated sentence, since one detector run stamps them all.
-
-A refresh that returns no proposal has nothing to carry the stamp. The pane now
-reads the import path whenever the stamp is absent. The count therefore carries
-the sentence with no proposal on display as well as with several.
+`src/trading/topology_proposals.py, in unavailable_sentences` — the sentence with no
+proposal to carry it
 
 ```python
 def unavailable_sentences() -> list[str]:
     """Each unrun-contribution sentence read off the import path, importing nothing."""
 ```
-
-`src/trading/topology_proposals.py, in unavailable_sentences` — the sentence
-with no proposal to ride on
-
-Measured offscreen on both hosts, with the package refused at the import finder.
-With one proposal on display the line read "1 proposal(s); 0 dismissed  ·
-Mean-reversion pair needs statsmodels, which this build left out" before and
-after. With no proposal on display it read "0 proposal(s); 0 dismissed" before,
-and after it carries that same sentence. The Qt pane and the React model report
-one string: both call the one helper.
 
 Two helpers read from disk under `src/trading/`. `suggested_target_usd` sizes each
 proposed bot from the asset target defaults, and the sector map names each asset's
@@ -2069,8 +1989,8 @@ creates anything.
 While the saved fleet is sealed, Adopt shows none of that. The handler asks
 `src/gui/main_window.py, in _refuse_while_sealed` first, so the press puts one
 box over the window and one Console line saying to unlock first. No confirm box,
-no wizard, no wire and no snapshot file follow. The words and the measurement are
-on [the Console page](console.md).
+no wizard, no wire and no snapshot file follow. The words are on
+[the Console page](console.md).
 
 ```python
 if self._refuse_while_sealed():
@@ -2102,7 +2022,7 @@ def push_to_sim_actions() -> list:
 A topology names several bots and the wires between them; an opposing pair names
 two assets and no wire. Both reduce to the same payload — rows of one market and
 one dollar target, plus the wires — and the Simulator turns each row into a held
-bot on the venue its Stone Tablet was recorded on.
+bot on the venue its Stone Tablet records.
 
 `src/gui/main_tabs/market_inspector_topologies_surface.py` — a proposal's payload
 
@@ -2184,16 +2104,16 @@ reaches the Simulator's own fleet file and its own bus, and the live engine and
 the live logs see nothing of it. A pushed wire is the same: it is registered on
 the Simulator's own `SimWireManager` and never on the live `SmartWireManager`.
 
-The Paper Trader has no mode a candidate could land under, so no push targets
-it. Live takes no push either. The two targets are named on
-[the promotion pipeline page](promotion-pipeline.md).
+Live takes no push. [The promotion pipeline page](promotion-pipeline.md) names
+the steps a candidate moves through.
 
 ### Push to Paper
 
-That first sentence is overtaken, and it is kept above as it stands. The Paper
-Trader still has no mode a candidate could land under, and a push targets it
-anyway. Both candidate zones carry a Push to Paper button beside Push to Sim,
-and one press spawns one paper scrumming bot per market the candidate names.
+Both candidate zones carry a Push to Paper button beside Push to Sim. One press
+hands the payload Push to Sim takes to the Paper Trader, which spawns one paper
+scrumming bot per market the candidate names. [The Paper Trader page](paper-trader.md)
+carries which venue a pushed bot takes, how its wires travel and what each refusal
+says.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the two buttons an open entry
 draws
@@ -2204,27 +2124,6 @@ def candidate_push_actions() -> list:
     Push to Paper."""
     return [*push_to_sim_actions(), *push_to_paper_actions()]
 ```
-
-The payload is the same one Push to Sim takes. Paper reads its venue live, so
-it needs no Stone Tablet: every pushed bot takes the venue the Paper Trader's
-own `PaperExchange` names. The wires travel with the bots, and a wire that
-cannot reach two different pushed bots refuses the whole push, exactly as it
-does on the Simulator.
-
-`src/paper/fleet_source.py` — where a pushed candidate lands on Paper
-
-```python
-def push_candidate(
-    self,
-    candidate: Any,
-    exchange_id: str = "",
-    ta_timeframe: str = "",
-) -> dict:
-```
-
-No run mode is named anywhere on this press, and the Trading Gate Activity line names
-none. [The Paper Trader page](paper-trader.md) carries what the spawned bots
-read and what each refusal says. Live still takes no push.
 
 ## ATA-SMP
 
@@ -2295,59 +2194,61 @@ trade gate chain. If the chain says Acervator would take the trade, the chart is
 drawn and the post joins the approval bucket. If it does not, no chart is drawn and
 nothing reaches the bucket.
 
-Both chains the bots build are evaluated, unchanged, against a context filled from
-one market's candles and its voting summary. Nothing on the live path changes: the
-bots build the only two contexts inside their own tick, and this is a third caller.
+Both chains the bots build are evaluated, unchanged, against contexts filled from
+one market's candles and its voting summary. Each chain gets its own context, read
+on its own side of the Target Delta: the scrum chain reads a surplus and the fold
+chain reads a deficit, which is the side the stood-down delta gate assumes.
+Nothing on the live path changes: the bots build the only two contexts inside
+their own tick, and this is a third caller.
 
-`src/trading/ata_gate_scan.py` — both live chains, over scanned prices
+`src/trading/ata_gate_scan.py, in scan_gates` — both live chains, over scanned
+prices
 
 ```python
-readings = read_chain(build_scrumming_scrum_chain(), context) + read_chain(
-    build_scrumming_fold_chain(), context
-)
+for side, chain in (
+    (SIDE_SCRUM, build_scrumming_scrum_chain()),
+    (SIDE_FOLD, build_scrumming_fold_chain()),
+):
+    context = build_context(
+        symbol, timeframe, held, summary, band, rows, settings_held, side
+    )
+    readings.extend(read_chain(chain, context))
 ```
 
-Twenty-four gates run across the two chains, fourteen on the scrum side and ten on the
-fold side. Eighteen decide from price and settings alone. Six need a position the scan
-does not hold, and the scan never invents one. Four of the six stand down by name, and
-two publish a distance instead of a verdict.
+Twenty-six gates run across the two chains, fifteen on the scrum side and eleven on
+the fold side. Twenty-one decide from price and settings alone. Five need a
+position the scan does not hold, and the scan never invents one. Three of the five
+stand down by name, and two publish a distance instead of a verdict.
 
-`src/trading/ata_gate_scan.py` — the six, split by what a scan can honestly say
+`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES` — the five, split by what a
+scan can honestly say
 
 ```python
 NOT_APPLICABLE_GATES = (
     "delta_positive",
     "interval",
-    "tranches_queued",
     "smart_ceiling",
 )
+
+#: The two gates a scan runs against an entry at the scanned price and
+#: publishes as a distance.
 HYPOTHETICAL_GATES = ("hysteresis_scrum", "hysteresis_fold")
+
+POSITION_BOUND_GATES = NOT_APPLICABLE_GATES + HYPOTHETICAL_GATES
 ```
 
-The four stood-down gates appear in the expansion by name, marked as not run, each
-with the reason. A post must never imply a gate latched when no gate ran.
+The three stood-down gates appear in the expansion by name, marked as not run,
+each with the reason. A post must never imply a gate latched when no gate ran.
 
-`src/trading/ata_gate_scan.py` — the reason each stood-down gate publishes
+`src/trading/ata_gate_scan.py, in NOT_APPLICABLE_REASONS` — the reason each
+stood-down gate publishes
 
 ```python
 NOT_APPLICABLE_REASONS = {
     "delta_positive": "a scan holds nothing, and no surplus exists to test",
     "interval": "the same surplus, and a scan holds none of it",
-    "tranches_queued": "a scan has no fold queue",
     "smart_ceiling": "a scan holds nothing, and any ceiling test passes",
 }
-```
-
-**The counts "Eighteen decide", "Six need a position" and "Four of the six", and the `tranches_queued` entries in the two blocks above, are overtaken.** They are not edited and not removed.
-
-Now: nineteen gates decide from price and settings alone, and five need a position. Three of the five stand down by name, delta_positive, interval and smart_ceiling, and two publish a distance (`src/trading/ata_gate_scan.py, in NOT_APPLICABLE_GATES`).
-
-```python
-NOT_APPLICABLE_GATES = (
-    "delta_positive",
-    "interval",
-    "smart_ceiling",
-)
 ```
 
 The two hysteresis gates run against a hypothetical entry at the scanned price and
@@ -2365,19 +2266,22 @@ HYPOTHETICAL_FORMAT = (
 ```
 
 Opposing Trade Distance is one sum: the bot's scrumming interval percentage plus
-its trading fee percentage, clamped between 0 and 50. It is a formula over
-settings, so a scan computes it exactly as a bot does.
+its trading fee percentage, clamped between 0 and 50. The sum keeps a floor of two
+fees: where the interval sits under the fee, the distance is two fees. It is one
+function over settings, and a scan calls the function a bot calls.
 
-`src/trading/otd_math.py` — the whole formula
+`src/trading/otd_math.py, in minimum_opposing_trade_distance_pct` — the whole
+formula
 
 ```python
-total = float(interval_pct) + float(fee_pct)
-return max(OTD_MIN_PCT, min(OTD_MAX_PCT, total))
+    interval, fee, extension = terms
+    if interval + extension < fee:
+        return clamped_otd_pct(ROUND_TRIP_FEES * fee)
+    return clamped_otd_pct(interval + fee + extension)
 ```
 
-**Current reading.** The sum keeps a floor of two fees: where the interval sits
-under the fee, the distance is two fees. A scan holds no fills, so no venue fee
-raises the fee it reads from its settings.
+A scan holds no fills and no band, so no venue fee raises the fee it reads from
+its settings and no band extension enters the sum.
 
 `src/trading/ata_gate_scan.py` — `build_context`
 
@@ -2386,79 +2290,15 @@ held = settings if settings is not None else scan_settings(symbol)
 distance_held = distance_settings(held)
 ```
 
-Landing Strip is the second number. The band-proximity detector reads whether price
-has sat against a Bollinger band for a run of candles, and it answers a side. An
-upper strip is a sell reversal and a lower strip is a buy reversal. The side and
-the candle count are both published beside the distance.
+Landing Strip is the second reading. The band-proximity detector reads whether
+price has sat against a Bollinger band for a run of candles, and it answers a side.
+An upper strip is a sell reversal and a lower strip is a buy reversal. The side is
+published beside the distance.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the line carrying both numbers
+`src/gui/main_tabs/market_inspector_surface.py` — the line carrying both readings
 
 ```python
 GATE_DISTANCE_FORMAT = "opposing trade distance {pct:.2f}% · landing strip {strip}"
-```
-
-A second strip detector runs inside the gate scan and feeds the confidence floor
-rather than the direction. It lowers the floor the TA consensus must clear, the way
-the live tick lowers it, so the scan and a bot judge a market at one bar. The one
-term a scan loses is the band-priority favour, which arms only on a signed delta,
-so a scan reads at a stricter floor than a bot holding a position. The floor is the
-chain's own; no second threshold is written on the posting path.
-
-`src/trading/ata_gate_scan.py` — the scan's readings and the floor it reads
-
-```python
-@dataclass(frozen=True)
-class GateScan:
-    """Every gate reading over one market, with the side that would fire."""
-
-    confidence_floor: float = 0.0
-```
-
-**Current reading, the line under the scan's floor.** The scan's floor takes the
-line a bot's floor takes. The favours relax it no further than what the two
-heaviest voters of the scanned vote reach at full confidence, and never above
-0.25. So a scan needs a third agreeing indicator wherever the plain floor needs
-one.
-
-`src/trading/ata_gate_scan.py` — `confidence_floor`
-
-```python
-return _skewed_confidence_floor(skew, getattr(summary, "signals", None) or [])
-```
-
-**Current reading, the scan's floor and its strip.** The scan's floor now keeps
-the line at every skew, so it can rise over 0.25. The scan's own copy of the
-strip rule is gone. It calls the function a bot calls, so a strip sets the
-scan's side only when three indicators agree. The scan's LS light reads cyan
-only while the TA light on its bank shows neither a refusal nor an override.
-
-`src/trading/ata_gate_scan.py` — `build_context`
-
-```python
-is_bullish, is_bearish = vote_sides(
-    direction, confidence, floor, band, getattr(summary, "signals", None) or []
-)
-```
-
-**The two chains on one context, the second strip detector, the scan's floor and
-its strip, as the passages above describe them, are overtaken.** None is edited
-and none is removed.
-
-Now: each chain gets its own context, read on its own side of the Target Delta.
-The scrum chain reads a surplus and the fold chain reads a deficit, which is the
-side the stood-down delta gate already assumes.
-
-`src/trading/ata_gate_scan.py, in scan_gates`
-
-```python
-for side, chain in (
-    (SIDE_SCRUM, build_scrumming_scrum_chain()),
-    (SIDE_FOLD, build_scrumming_fold_chain()),
-):
-    context = build_context(
-        symbol, timeframe, held, summary, band, rows, settings_held, side
-    )
-    readings.extend(read_chain(chain, context))
 ```
 
 The zone, the ramp and the in-zone timing come from the bot's own functions, at
@@ -2473,8 +2313,8 @@ pass.
 return zone, zone_ramp_mode(zone.upper or zone.lower, bool(cartridge_reached))
 ```
 
-The floor takes the favours a bot's floor takes and no strip favour. No band
-reaches the vote, so a strip sets no side of the scan's vote.
+The scan's TA confidence floor takes the favours a bot's floor takes and no strip
+favour. No band reaches the vote, so a strip sets no side of the scan's vote.
 
 `src/trading/ata_gate_scan.py, in build_context`
 
@@ -2484,35 +2324,9 @@ is_bullish, is_bearish = vote_sides(
 )
 ```
 
-Read over 110 public price series, at every 100-candle window and on both
-chains, against the bot's own zone, ramp and timing functions on the same
-candles. The 15m and 30m series roll up whole 5m candles, and the 2h, 6h and 1d
-series roll up whole 1h candles. No public series holds 1m candles.
-
-```
-              reads    readings where the scan and the bot disagree
-                       before            after
-5m           72,021    65,508            0
-15m          17,581    12,801            0
-30m           6,938     3,853            0
-1h          126,985    64,673            0
-2h           60,867    24,080            0
-6h           17,798     5,702            0
-1d            2,604       930            0
-```
-
-One Market Inspector scan of one market at 5m: before, a refusal on the TA,
-midline and ADX gates. After, a hit, with the zone release passing the TA and
-ADX gates inside the zone.
-
-`src/trading/ta_engine.py` — the candle floor the engine sets
-
-```python
-MIN_CANDLES_FOR_TA = 30
-```
-
-A chart with too few candles produces no gate scan at all. The floor is 30 candles,
-and the line says so rather than reporting an empty result as a clean one.
+A chart with too few candles produces no gate scan at all. The floor is 30
+candles, `MIN_CANDLES_FOR_TA` in `src/trading/ta_engine.py`, and the line says so
+rather than reporting an empty result as a clean one.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the two lines the expansion heads
 
@@ -2524,8 +2338,8 @@ GATE_COUNT_FORMAT = (
 )
 ```
 
-A refused market is still on the record. Its gate scan is kept, so a reader sees
-that the market was judged, which gates blocked it and why.
+A refused market stays on the record. Its gate scan is kept, so a reader sees
+that the scan judged the market, which gates blocked it and why.
 
 `src/trading/ata_spm.py` — what is drawn and when
 
@@ -2552,27 +2366,6 @@ HARD_BREAKER_FORMAT = (
     "and soft {soft:.2f}% (cooldown {cooldown} candles, soft side {side})"
 )
 ```
-
-Driven on one bar spanning 12.00 % of its open, two scans in the same run:
-
-```
-stored soft / hard   state      the row's reading
-5.0 / 10.0           blocked    move 12.00% against your hard 10.00% and
-                                soft 5.00%, soft side scrum
-25.0 / 35.0          latched    move 12.00% against your hard 35.00% and
-                                soft 25.00%, soft side none
-```
-
-The two rows name different figures, so the reading follows the stored record
-rather than a figure held inside the scan. Before this the scan held its own
-copy of the move arithmetic and its own copy of the opening soft figure, named
-the hard field nowhere, and published no figure at all.
-
-The verdict does not move. Over twenty scans across five tapes and four stored
-pairs, the firing side, the fire-or-refuse answer and every chain gate's state
-and wording are identical; the readings per scan go from 22 to 23 and the
-decided count from 16 to 17, which is the new row. A sweep of 63,168 candle and
-figure combinations reads the same soft-breaker sides before and after.
 
 No store in the tree holds a breaker figure for a scan, so a scan started from
 this tab reads the declared 25.0 % and 35.0 % until a caller hands it a record
@@ -2671,7 +2464,7 @@ def settings_path() -> Path:
 ```
 
 A typed message format may carry four keys in braces. A format naming any other
-key, or one the formatter cannot parse, no longer stops the scan: the standard
+key, or one the formatter cannot parse, does not stop the scan: the standard
 wording is written and one warning names the key.
 
 `src/trading/ata_spm.py` — the keys a message format may carry
@@ -2689,12 +2482,6 @@ Ten targets ship. Adding one is adding a row: no phase names a target, and every
 screen and folder writer reads the rows, so a new row needs no screen edit. Signal
 publishes no way for a program to post into a group and is not a row.
 
-The operator asked for the three that joined last, and ruled on Signal.
-
-> ATA-SMP - Need to add post / message distribution for Discord, Telegram, WhatsApp, and Signal.
-
-> ATA-SMP - For Signal, if its not being used for this sort of thing then we can skip it.
-
 | Target | Body ceiling | Title ceiling | Counted in | Image |
 | ------ | ------------ | ------------- | ---------- | ----- |
 | X | 280 | none | Weighted characters | 1200 by 675 |
@@ -2708,22 +2495,22 @@ The operator asked for the three that joined last, and ruled on Signal.
 | Telegram | 1024 | none | Characters | 1280 by 720 |
 | WhatsApp | 65536 | none | Characters | 1200 by 675 |
 
-Every number came off the platform's own documentation and each one is cited on its
-own page. Where a platform publishes no number, the row records that rather than
-carrying a guess. TikTok's title is empty because the header alone is over 90.
+Every number came off the platform's own documentation. Where a platform
+publishes no number, the row records that rather than carrying a guess, and phase
+four applies no ceiling to it. TikTok's title is empty because the header alone is
+over 90.
 
-[The push target rules](../../audits/2026-09-06_ata_platform_rules.md) — one
-section per target, with the page each number came from
+`src/trading/ata_spm_push.py, in NO_LIMIT_PUBLISHED` — the ceiling a row with no
+published number carries
 
+```python
+#: A target whose platform publishes no text ceiling. No number is guessed.
+NO_LIMIT_PUBLISHED = 0
 ```
-Facebook   body ceiling: no number published
-           the row carries NO_LIMIT_PUBLISHED, and phase four applies none
-```
 
-Two platforms named at the start are not rows, and both were left out for the same
-reason: a rendered chart has no route in. One publishes an idea through its website
-and states that it has no API for it. The other's upload endpoint accepts video
-only.
+Two other platforms are not rows, for one reason: a rendered chart has no route
+in. One publishes an idea through its website and states that it has no API for
+it. The other's upload endpoint accepts video only.
 
 One row describes one target, and one tuple of rows is every screen's source.
 
@@ -2802,13 +2589,9 @@ units and keeps three facts: that it is not investment advice, that it is
 Acervator, and that it is a TA engine demonstration. The words are the operator's
 to change; the three facts are not.
 
-He asked for the shorter one.
-
-> Should shorten specifically for X and maintain a consistent level of valuable data...
-
 Phase four holds each body under its target's ceiling. It drops evidence lines,
 longest first, and never the header or the address. A line drops whole, so no price
-or band value is cut mid-digit, and the post says how many sentences were left out.
+or band value is cut mid-digit, and the post says how many sentences it leaves out.
 
 `src/trading/ata_spm_push.py` — what the fitter drops, and what it will not
 
@@ -2821,9 +2604,9 @@ then the body.
 
 ### The chart a post carries
 
-The picture is drawn by the Charts tab's own renderer. No second drawing engine was
-written for posts, because two engines drift apart and only one of them is the
-screen the operator watches. The renderer's drawing state and paint routine sit in
+The picture is drawn by the Charts tab's own renderer. Posts use no second drawing
+engine, because two engines drift apart and only one of them is the screen the
+operator watches. The renderer's drawing state and paint routine sit in
 a plain object. The Charts tab's chart is that object with a window around it, and
 a post image is that object with a picture file around it.
 
@@ -2841,21 +2624,11 @@ class ChartPainter:
             """
 ```
 
-The operator asked for the two to be one renderer.
-
-> Refining our chart renderer (the one currently used under the Asset Charts Tab) will allow us to upgrade the visuals for one and align this to visuals of out going SM posts thus unifying direct usage with SM exposure.
-
-> Refining our chart renderer ... will allow us to upgrade the visuals for one and align this to visuals of out going SM posts thus unifying direct usage with SM exposure.
-
-> let's migrate to the Charts tab and do its visual upgrades. After its chart renderer is fully upgraded, it will need to be migrated to ATA-SMP.
-
-> After its chart renderer is fully upgraded, it will need to be migrated to ATA-SMP.
-
-The split was forced by where a scan runs. Pressing Scan Now hands the work to a
-background worker so the screen keeps drawing, and the drawing toolkit will not
-build a window on a background worker. Driven, it does not raise an error that
-could be caught; it kills the program. A picture file has no such rule, so the post
-image is drawn straight onto the file and no window is made.
+The paint routine sits apart from the window because of where a scan runs. Scan
+Now hands the work to a background worker so the screen keeps drawing, and the
+drawing toolkit builds no window on a background worker: there it kills the
+program rather than raise an error a caller can catch. A picture file has no such
+rule, so the post image is drawn straight onto the file and no window is made.
 
 `src/gui/market_inspector.py` — the worker the scan runs on
 
@@ -2895,9 +2668,9 @@ def overlays_for_voters(voters: Any, max_overlays: int = NO_OVERLAY_CAP) -> tupl
     ),
 ```
 
-**Max supporting indicators** decides how many are drawn. It was already the cap on
-how many confirming sentences a post carries, and it is the same cap on the chart.
-No second setting was added, and an unset value caps nothing.
+**Max supporting indicators** decides how many are drawn. One setting caps both
+the confirming sentences a post carries and the overlays its chart draws, and an
+unset value caps nothing.
 
 `src/trading/ata_spm.py` — the unset cap, and the voters one call confirmed
 
@@ -2922,7 +2695,7 @@ class ChartImage:
 
 The chart states the call. Three marks are drawn, and each one is earned. A badge
 in the top right names the direction. A dashed rule and a triangle mark the last
-bar, which is the bar the vote was made on. A strip under the time axis carries one
+bar, which is the bar the vote is made on. A strip under the time axis carries one
 row per confirming voter: a square in the colour of the line that drew that voter,
 and the sentence phase three wrote for it. A voter with no line still gets a row,
 in the dim colour. Nothing is drawn that a voter did not read.
@@ -2938,8 +2711,9 @@ in the dim colour. Nothing is drawn that a voter did not read.
             """
 ```
 
-A chart with no call set draws no badge, no bar mark and no strip, and keeps the
-height it had before. The Charts tab is unchanged by any of it.
+A chart with no call set draws no badge, no bar mark and no strip, and keeps its
+plain height. The Charts tab sets a call only while a market from its ATA-SMP list
+is on screen.
 
 Phase three answers one record per call, and that record carries the file.
 
@@ -2982,15 +2756,6 @@ each sub-pane shrinks from its readable height toward its fold height; then the
 reading strip folds from one row per reading to one row of voter names with their
 swatches; then the price pane shrinks from its layout floor toward its paint floor.
 The strip folds because the caption already carries every reading's sentence.
-
-`src/gui/main_tabs/market_inspector_surface.py` — the grid's own column widths
-
-```python
-PANEL_TF_WIDTH_PX = 44
-PANEL_CELL_WIDTH_PX = 58
-PANEL_NET_WIDTH_PX = 52
-PANEL_CONF_WIDTH_PX = 96
-```
 
 `src/gui/main_tabs/native_chart_surface.py` — the four heights the fold moves between
 
@@ -3055,8 +2820,8 @@ PREVIEW_HEIGHT_PX = 160
 ```python
 NO_IMAGE_SIZE = (0, 0)
 
-def chart_image(post: Any) -> tuple:
-    """That post's own PNG as a data address and its size, or ``NO_IMAGE_SIZE``."""
+def chart_image(path: Any) -> tuple:
+    """The painter's PNG one post names, as a data address with its size.
 ```
 
 The Qt entry decodes that address into an image; the page places one image element
@@ -3077,14 +2842,6 @@ ATA_POST_ROOT: Path = Path.home() / ".acervator_ata_posts"
 def venue_post_root(venue: Any, root: Any = None) -> Path:
     """One venue's own folder under the post root."""
 ```
-
-The operator asked for the folders and for the message on each image.
-
-> Ready to Send Bucket - Want a folder button that opens the chart image directory. Want the standardized message marked on each image. Want this loading push candidates via a functioning market scanner...
-
-> Should have a catered folder for each venue.
-
-> Seems most of this stuff is price gated so will also need a folder where charts customed for each venue can be viewed and manually posted.
 
 The files are written inside phase three from the candles already held, in the same
 call that draws the root picture, so no venue is asked for a candle twice. A market
@@ -3122,7 +2879,7 @@ def prune_post_images(path: Path) -> tuple:
 class FormattedPost:
     """One venue's post: its body, its title, and the files its folder holds."""
 
-def venue_files(pull: Any, target: Any) -> tuple:
+def venue_files(pull: Any, target: PushTarget) -> tuple:
 ```
 
 `src/trading/ata_venue_folders.py` — the two compose addresses
@@ -3174,8 +2931,8 @@ nothing is typed into one.
 ```python
 CHART_FOLDER_OPENED_LOG = "ATA chart folder opened: %s"
 
-def chart_folder_line(root: Any) -> str:
-def page_links(page: Any) -> tuple:
+def chart_folder_line(path: Any) -> str:
+def page_links(board: Any) -> list:
 def link_segments(text: Any) -> list:
 ```
 
@@ -3203,8 +2960,8 @@ POST_ALL_LABEL = "Post All"
 FULL_AUTO_LABEL = "Send Bucket Full Auto"
 ```
 
-The three send buttons share one width, the width that already held the longest
-wording, and wrap at the count the zone holds: one at a 700-pixel tab, two at 900,
+The three send buttons share one width, the width the longest wording takes, and
+wrap at the count the zone holds: one at a 700-pixel tab, two at 900,
 three at 1400 and above.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the shared button width
@@ -3250,8 +3007,15 @@ The two target names those keys use are declared beside the rows, in
 `src/trading/ata_spm_push.py` — which route a post takes, and which targets a sender serves
 
 ```python
-def route_for(post: Any, settings: Any) -> str:
-def deliver_one(post: Any, sender: Any, now: Any) -> Any:
+def route_for(post: FormattedPost, settings: AtaSpmSettings, sender: Any) -> str:
+def deliver_one(
+    post: FormattedPost,
+    sender: Optional[Callable],
+    settings: AtaSpmSettings,
+    rate: SendRate,
+    repost: RepostGuard,
+    now: float,
+) -> DeliveryRecord:
 def sender_takes(sender: Any, target: Any) -> bool:
 ```
 
@@ -3271,10 +3035,6 @@ RATE_LIMITED_FORMAT = "429, retry after {seconds:g} s"
 CREDENTIAL_REFUSED_FORMAT = "{http}, the credential was refused: {said}"
 HTTP_REFUSED_FORMAT = "{http}, {said}"
 ```
-
-The operator set the bound on how far this goes.
-
-> This will have to do. Do not want to build something that risks myself or others being banned.
 
 All three send routes obey one ceiling, counted over the hour ending now. The
 ceiling starts unset, and an unset ceiling releases nothing: a fresh install cannot
@@ -3338,8 +3098,10 @@ Before any press the badge carries the confirmation timer's status instead.
 `src/gui/main_tabs/market_inspector_surface.py` — the badge one entry's head row draws
 
 ```python
-def bucket_badge(held: Any) -> tuple:
-    """The last press's delivery, else the timer's own status."""
+def bucket_badge(held: Any) -> str:
+    """The head-row badge: the ``delivery`` of the last press that took the
+    post, else the timer's ``follow_up`` status, so either reads without
+    scrolling the entry."""
 ```
 
 `src/trading/ata_venue_folders.py` — the text one post writes beside its picture
@@ -3446,8 +3208,7 @@ values the sign-in obtains, which are never typed.
 | Telegram | Bot token, Chat id | none | the bot's `sendPhoto` |
 | WhatsApp | none | none | the Click-to-Chat address in the venue folder |
 
-Every value came off that platform's own published documentation, recorded in
-[the platform rules audit](../../audits/2026-09-06_ata_platform_rules.md).
+Every value came off that platform's own published documentation.
 
 Seven venues use three-legged OAuth: not one issues a working token from an app id
 and a secret alone. The operator sends himself to the venue in a browser, approves
@@ -3611,12 +3372,12 @@ box holding only spaces is still reported empty.
 `src/trading/ata_spm_push.py` — what Connect reads, and what it answers
 
 ```python
-def connect_credentials(self, target: Any) -> ConnectResult:
-def missing_field(self, target: Any) -> Optional[str]:
-def typed_credential(self, target: Any, field: Any) -> str:
+def connect_credentials(self) -> Optional[ConnectResult]:
+def missing_field(self, target: Any) -> Optional[CredentialField]:
+def typed_credential(self, target: Any) -> dict:
 def set_credential_text(self, target: Any, field: Any, typed: Any) -> None:
-def store_credential(self, target: Any, field: Any, value: Any) -> bool:
-def set_connector(self, connector: Any) -> None:
+def store_credential(self, target: Any, typed: Any) -> bool:
+def set_connector(self, connector: Optional[Callable]) -> None:
 def set_vault(self, vault: Any) -> None:
 CONNECT_RESULT_LOG = "ATA-SPM sign-in on %s: accepted=%s, %s"
 ```
@@ -3668,10 +3429,11 @@ box deletes that key. A vault write runs the key derivation at the published
 iteration count, which is why a write on leaving the box costs one such write rather
 than one per keystroke.
 
-`src/core/encryption.py` — the derivation cost
+`src/core/encryption.py, in KDF_ITERATIONS` — the derivation cost, the OWASP
+PBKDF2-HMAC-SHA256 figure
 
 ```python
-_KDF_ITERATIONS = 600_000  # OWASP PBKDF2-HMAC-SHA256 guidance
+KDF_ITERATIONS = 600_000
 ```
 
 `src/trading/ata_spm_push.py` — the key one value is held under
@@ -3679,23 +3441,29 @@ _KDF_ITERATIONS = 600_000  # OWASP PBKDF2-HMAC-SHA256 guidance
 ```python
 VAULT_KEY_FORMAT = "{target}:{field}"
 
-def vault_key(name: Any, field: Any) -> str:
+def vault_key(target: Any, field_key: Any) -> str:
 ```
 
 `src/core/encryption.py` — the vault, and the two reads the page makes on every paint
 
 ```python
 class CredentialVault:
-    def store(self, key: str, value: str, salt: str) -> None:
-    def delete(self, key: str) -> None:
+    def store(
+        self,
+        exchange: str,
+        api_key: str,
+        api_secret: str,
+        passphrase: Optional[str] = None,
+    ) -> None:
+    def delete(self, exchange: str) -> None:
+    def has_exchange(self, exchange: str) -> bool:
 
 class FileVault(CredentialVault):
-    """A ``CredentialVault`` reading ``DEFAULT_VAULT_PATH`` and writing it on store."""
+    """A ``CredentialVault`` whose entries are kept in a file between runs.
 
 def default_vault() -> FileVault:
 def vault_phrase(username: str) -> str:
-def has_exchange(key: str) -> bool:
-def encrypt(value: str, phrase: str) -> str:
+def encrypt(plaintext: str, passphrase: str) -> str:
 ```
 
 `has_exchange` answers whether a value is held without decrypting one, which is why
@@ -3709,8 +3477,8 @@ is held when the operator leaves it.
 `src/gui/main_tabs/market_inspector_surface.py` — what one page publishes
 
 ```python
-def credential_page(target: Any) -> dict:
-    """One venue's page: its lines, its boxes as name and wording, and no value."""
+def credential_page(board: Any) -> dict:
+    """Every value one push target's Level 1A page is drawn from.
 ```
 
 `src/trading/ata_spm_push.py` — the keys the vault holds something for
@@ -3775,7 +3543,7 @@ def link_address(word: Any) -> str:
 
 A hit sounds one chime the moment the window learns of it. A confirmation sounds one
 more. A failed call sounds nothing. The tone is the Audio Suite's own generator, one
-preset joining its table, rendered once per process to a short wav with a decay
+preset in its table, rendered once per process to a short wav with a decay
 applied and played through one output on the tab.
 
 `src/gui/audio_suite.py` — the chime
@@ -3790,14 +3558,10 @@ CHIME_BASE_HZ = 880.0
 The chime plays at 0.5, the volume the suite's music player opens at. The Audio
 Suite holds no mute control, so the chime has no mute and no slider of its own.
 
-The operator asked for the chime and the timer together.
-
-> Simulator - Scan Now - ... There should be a chime when there is a hit. Once a hit is made, an isolated confirmation read timer starts based on the original hit's TF. The confirmation read mechanic should be partially documented already if not implemented...
-
 ### The confirmation read timer
 
 Each hit starts its own timer the moment it lands in the approval bucket. The first
-read waits for the candle the hit was read on to close. Every read after it waits a
+read waits for the hit's own candle to close. Every read after it waits a
 count of closed candles of the hit's own timeframe, and that count is a setting
 starting at three. A daily hit reads again three days on; a weekly hit three weeks
 on.
@@ -3809,13 +3573,9 @@ DEFAULT_CONFIRMATION_CANDLES = 3
 ONE_CANDLE = 1
 
 def next_read_ts(
-    at_ts: Any, timeframe: Any, now: Any, candles: int = ONE_CANDLE
+    at_ts: Any, timeframe: Any, now: Any, candles: Any = ONE_CANDLE
 ) -> float:
 ```
-
-The operator set that spacing.
-
-> Confirmation timers are too short and should be a multiple of the timeframe on which the hit occurred i.e. a weekly chart confirmation read should not be happening again in a few days but in a few weeks and a daily chart should happen in a few days rather than a few hours.
 
 The grid is anchored at the first close, so a read the venue delayed and a retry both
 land back on it. A changed count re-anchors a running timer: it keeps the grid
@@ -3869,7 +3629,7 @@ candle one once it closes. A venue's partial bar is never read as a close.
 
 ```python
 def closed_candles(candles: Any, timeframe: Any, closed_before: Any) -> list:
-    """The candles of ``candles`` that opened at or after the call and have closed."""
+    """The candles whose close time is at or before ``closed_before``; every candle when it is None."""
 ```
 
 Three outcomes exist.
@@ -3913,7 +3673,7 @@ def midline_ahead(direction_text: Any, call_close: Any, midline: Any) -> bool:
 The trend carrying on for three candles in a row fails the call. A continuation is
 evidence against a reversal call, so the two outcomes are not the same shape. The
 count is in the call's own timeframe, and no wall clock is read, so a daily call
-cannot fail on the afternoon it was made.
+cannot fail on the afternoon of the call.
 
 `src/trading/ata_spm_push.py` — the candles a failure needs
 
@@ -3986,8 +3746,8 @@ rows, and scrolls past that, so the tiles never push the stepper and the field d
 the zone. While no call is watched the region reads "No confirmation timer
 running."
 
-The cross opens one pop-up naming the pair. No leaves the tile, its countdown and
-its timer standing. Yes removes that tile and its timer and nothing else: the call
+The cross opens one pop-up naming the pair. No keeps the tile, its countdown and
+its timer. Yes removes that tile and its timer and nothing else: the call
 keeps its entry in the bucket, the bucket keeps its count, and every other tile
 keeps its countdown. The Trading Gate Activity records the removal.
 
@@ -3999,31 +3759,30 @@ TIMER_CLOSE_TEXT = "×"
 TIMER_DROP_TITLE = "Delete confirmation timer"
 ```
 
-The operator asked for the cross.
-
-> Confirmation Reading timers need a small red 'x' for their deletion and this provides a confirmation pop up.
-
 The pop-up comes from the host in both builds, the way the hit chime does, so both
 builds ask the same question.
 
 `src/trading/ata_spm_push.py` — the rows the region draws, and what a removal takes
 
 ```python
-@dataclass(frozen=True)
+@dataclass
 class TimerTile:
-    """One watched call's pair, its countdown and its outcome."""
+    """One watched call as the zone's tile draws it: the pair line, the
+    countdown or outcome line, and the state the line's colour follows."""
 
 @dataclass
 class FollowUpTimer:
-    """One call's next read, its read count and the count it steps by."""
+    """One watched call's confirmation read timer: its next read and its last outcome.
 
 def timer_tiles(self) -> list:
-def drop_timer(self, value: Any) -> bool:
-    """Drop one open timer from ``timers`` or one call from ``settled``."""
-def watch_run(self, run: Any, candles: Any) -> None:
-def take_outcome(self, outcome: Any, candles: Any) -> None:
-def after_scan(self, run: Any) -> None:
-def candle_close_ts(at_ts: Any, timeframe: Any) -> float:
+def drop_timer(self, symbol: Any, timeframe: Any) -> Optional[FollowUpCall]:
+    """Delete one market and timeframe's confirmation timer, and answer its call.
+def watch_run(self, run: Any, now: Any = None, candles: Any = ONE_CANDLE) -> list:
+def take_outcome(
+    self, key: Any, outcome: FollowUpOutcome
+) -> Optional[FollowUpTimer]:
+def after_scan(self, run: Any) -> tuple:
+def candle_close_ts(open_ts: Any, timeframe: Any) -> float:
 ```
 
 The Qt widget draws those rows as frames and the page draws the same rows from its
@@ -4038,9 +3797,8 @@ the pair        TEXT_HIGH          countdown     PRIMARY
 reading         WARNING            confirmed     SUCCESS      failed  ERROR
 ```
 
-The Qt widget draws those rows as frames and the page draws the same rows as its own
-elements. Each cross carries that row's own value, and both hosts reach one method on
-the tab, which opens the pop-up and drops the timer on a Yes.
+Each cross carries that row's own value, and both hosts reach one method on the
+tab, which opens the pop-up and drops the timer on a Yes.
 
 `src/gui/market_inspector.py` — the Qt tiles and the question
 
@@ -4065,8 +3823,8 @@ tab keeps, so the operator can watch a called market long after the post about i
 has gone or been declined.
 
 The board answers one row per market, never one per post. A market called on two
-timeframes is still one market being watched, and the row carries the timeframes it
-was called on and the vote of the most recent call.
+timeframes is one market being watched, and the row carries the timeframes the
+market is called on and the vote of the most recent call.
 
 `src/trading/ata_spm_push.py` — the row the Charts tab reads
 
@@ -4087,8 +3845,8 @@ older market from the chart list. The settled calls are read in key order, so th
 list comes back in the same order every time.
 
 A watched call is told apart by its asset, its timeframe and its bar's open time,
-and by nothing else, so a hit recorded while a retired class name was chosen still
-resolves and draws its tile.
+and by nothing else, so a hit recorded under a retired class name resolves and
+draws its tile.
 
 `src/gui/market_inspector.py` — what this screen offers the Charts tab
 
@@ -4116,25 +3874,9 @@ In development.
 
 ## Phantom Bot HTF Signals
 
-The zone is named, sized and drawn, and the row that builds it writes the same
-sentence on every call. Nothing feeds it.
-
-`src/gui/main_tabs/market_inspector_surface.py` — the row that never varies
-
-```python
-PHANTOM_HTF_ZONE = "phantom_htf"
-PHANTOM_HTF_GROUP_TITLE = "Phantom Bot HTF Signals"
-PHANTOM_HTF_UNWIRED_TEXT = "Phantom Bot source not wired."
-
-[PHANTOM_HTF_ZONE, PHANTOM_HTF_GROUP_TITLE, PHANTOM_HTF_UNWIRED_TEXT],
-```
-
-In development.
-
-The section above is overtaken, and it is kept as written. The zone now reads the
-fleet. It steps through one entry for each bot that runs a phantom timeframe, in
-fleet order. A bot whose phantom bots are off gets no entry. The Indicator Voting
-Panel does the same: it adds no phantom row for that bot.
+The zone reads the fleet. It steps through one entry for each bot that runs a
+phantom timeframe, in fleet order. A bot whose phantom bots are off gets no entry.
+The Indicator Voting Panel does the same: it adds no phantom row for that bot.
 
 `src/gui/main_tabs/market_inspector_surface.py` — `phantom_entries`
 
@@ -4155,22 +3897,27 @@ One entry names the market, the bot's own timeframe and its phantom timeframe. T
 line under it gives Comp and Conf for each of the two. The next line gives the gate
 sentence for each, in the words of the bot's own GATES line.
 
-```
-ZZZ/USD 1h with phantom 1d
-1h Comp +0.94 Conf 8% · 1d Comp +2.64 Conf 23%
-1h gates: Scrum blocked adx_trend_suppression, efficiency_ratio_regime, overridden TA.
-Fold blocked BB, MID, TA, TRNQ, zscore_extremity. · 1d gates: Scrum blocked FIRE,
-adx_trend_suppression. Fold blocked BB, MID, TA.
+`src/gui/main_tabs/market_inspector_surface.py, in PHANTOM_HEADLINE_FORMAT` — the
+lines one entry carries
+
+```python
+PHANTOM_HEADLINE_FORMAT = "{symbol} {primary} with phantom {phantom}"
+PHANTOM_READ_FORMAT = "{timeframe} Comp {comp} Conf {conf}"
+PHANTOM_CONF_FORMAT = "{value:.0%}"
+PHANTOM_PART_JOIN = " · "
+PHANTOM_GATES_NAME_FORMAT = "{timeframe} gates"
 ```
 
 Clicking the entry opens two grids. The first is the Indicator Voting Panel, with one
-row for each timeframe. The second is the nineteen gate lights, the scrum bank above
-the fold bank, with one row for each timeframe. Each light keeps the colour the
-History tab gives it.
+row for each timeframe. The second is the eighteen gate lights, ten in the scrum bank
+above eight in the fold bank, with one row for each timeframe. Each light keeps the
+colour the History tab gives it.
 
 The bot's row comes from its last tick. The phantom's row comes from the phantom's
 last read. On each pass of its loop, the phantom runs both of the bot's gate chains
-over the candles it read, at the bot's own settings. That reading changes no trade.
+over the candles it read, at the bot's own settings. That reading is the gate scan
+above, run at the phantom's timeframe, so its band, FIRE and zone timing lights
+follow the scan's rules and MID does not block: a phantom holds no lock of its own.
 
 `src/trading/phantom_balance.py` — `PhantomBot._tick`
 
@@ -4180,18 +3927,30 @@ self.last_gates = timeframe_gates(
 )
 ```
 
-A higher timeframe reads the market and not the position. The six gates that read
-the position do not run at the phantom read. Their lights stay grey, and the entry
-names them under the grid. The bot's own row holds those six.
+The phantom's reading changes no trade. The bot reads a phantom through its summary
+and the lock list alone.
 
+`src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`
+
+```python
+higher = [p for p in registered if p.rank > base_rank and p.last_summary]
 ```
-1d position: Scrum TGT, INT, OTD and Fold TRNQ, CEIL, OTD did not run. They read
-the bot's position, at 1h.
+
+A higher timeframe reads the market and not the position. The five gates that read
+the position, TGT, INT and OTD on the scrum side and CEIL and OTD on the fold side,
+do not run at the phantom read
+(`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`). Their lights stay grey,
+and the entry names them under the grid. The bot's own row holds those five.
+
+`src/gui/main_tabs/market_inspector_surface.py, in PHANTOM_NOT_RUN_FORMAT` — the
+line under the grid
+
+```python
+PHANTOM_NOT_RUN_FORMAT = (
+    "Scrum {scrum} and Fold {fold} did not run. They read the bot's position, "
+    "at {primary}."
+)
 ```
-
-**The light TRNQ in the two examples above, the count "nineteen gate lights" and the count "six gates" are overtaken.** They are not edited and not removed.
-
-Now: the grid holds eighteen lights, and five gates read the position: TGT, INT and OTD on the scrum side, CEIL and OTD on the fold side (`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`).
 
 | Piece | Module | Symbol |
 | ----- | ------ | ------ |
@@ -4202,41 +3961,6 @@ Now: the grid holds eighteen lights, and five gates read the position: TGT, INT 
 | the gate sentence | `src/trading/scrumming/snapshots.py` | `bank_text` |
 | Comp for each row | `src/trading/ata_gate_scan.py` | `composite_rows` |
 | the gate light grid | `src/gui/main_tabs/market_inspector_surface.py` | `lights_panel` |
-
-Driven on a constructed bot over a stand-in venue that refuses every order, the
-zone's lights equal the lights the bot's own chains decide at both timeframes. One
-changed gate input moves one light, which shows the comparison can report.
-
-```
-bots in the fleet                              2, one running a phantom timeframe
-entries in the zone                            1; 2 with the second bot's phantoms on
-lights equal to the bot's own chains           19 of 19 at 1h, 19 of 19 at 1d
-one gate input changed, lights that moved      1 at 1h, 1 at 1d
-Qt and React fields compared                   20 equal, 0 different
-orders placed, venue sockets opened            0, 0
-```
-
-Now: the phantom's lights judge the band by BB Tolerance alone. Its band, FIRE
-and zone timing lights read the bot's own zone, ramp and timing functions on the
-phantom's candles. MID no longer blocks at a phantom read, because a phantom
-holds no lock of its own. The reading still changes no trade: the bot reads a
-phantom through its summary and the lock list alone.
-
-`src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`
-
-```python
-higher = [p for p in registered if p.rank > base_rank and p.last_summary]
-```
-
-Read on real phantoms over the same public series, each at the first window
-whose vote the bias weighs:
-
-```
-phantoms read                                  187
-bias, before and after                         104 bullish, 83 bearish, the same
-lock list, before and after                    empty on both
-the phantom's own fire verdict, changed        54 of 187
-```
 
 ## The asset logo library
 
@@ -4370,10 +4094,11 @@ def underlying_base(base: Any, known: Any) -> str:
 
 A crypto asset's mark is looked up in two steps. One read names every coin and its
 id; a second read names the picture each id serves. A ticker is not a coin id, so an
-address built out of a ticker is a guess, and the address the ticker used to build
-serves a web page rather than an image.
+address built out of a ticker is a guess. `AssetManager.logo_candidates` asks that
+address last, and it serves a web page rather than an image, so its body is refused.
 
-`src/exchange/crypto_assets.py` — the retired guess
+`src/exchange/crypto_assets.py, in SYMBOL_ICON_URL` — the guess a ticker builds,
+asked last
 
 ```python
 SYMBOL_ICON_URL = "https://www.cryptocompare.com/media/img/cc_icons/{symbol}.png"
@@ -4458,8 +4183,7 @@ VENUE_DOMAINS: frozenset[str] = frozenset({"coinbase.com", "sofi.com"})
 ```
 
 A kept body must be an image, read from the body's own leading bytes rather than its
-length. A length floor alone kept a web page as a picture once; the signature does
-not.
+length, so a web page never passes as a picture.
 
 `src/core/asset_logos.py` — the signatures a kept body must carry
 
@@ -4514,25 +4238,15 @@ Seven reasons cover every asset that resolves nothing.
 | several coins carry the ticker at comparable market rank | 67 |
 | no coin record carries the ticker, or its name | 22 |
 | every address answered something that is not an image | 7 |
-| the company no longer trades | 4 |
+| the company is delisted | 4 |
 | a metal quote with no issuer | 4 |
 | several coins carry the ticker and none carries a market rank | 2 |
 | the domain names a trading venue | 2 |
 
-The 22 with no coin record are venue index and derivative products. Four
-organisations answer this platform's own user agent with a refusal, and one serves a
-certificate this machine cannot verify. Nothing was relaxed to reach any of them.
-
-Two sentences this page used to carry are overtaken, and both are quoted whole.
-
-> "A stock, a fund share, a metal and a currency pair do not resolve the way a coin does."
-
-> "the 47 stocks rows have no logo address
->     a company's own domain is not a fact this repository holds for a ticker,
->     and no keyless service keyed on a ticker was accepted"
-
-A stock and a fund share now resolve from the organisation's own domain, and 43 of
-the 47 stock rows carry a logo address. A metal quote still resolves nothing.
+The 22 with no coin record are venue index and derivative products. 43 of the 47
+stock rows carry a logo address. Four organisations answer this platform's own user
+agent with a refusal, and one serves a certificate this machine cannot verify.
+Nothing is relaxed to reach any of them.
 
 ### Opening an asset's own organisation
 
@@ -4554,8 +4268,8 @@ def openable_url(
 The file, javascript, vbscript and data schemes open nothing. An empty address
 answers that no address is known.
 
-Every caller now reads that reason instead of dropping it. A mark whose address
-was refused says so on its own tooltip and writes the same line to the log, and
+Every caller reads that reason. A mark whose address is refused says so on its own
+tooltip and writes the same line to the log, and
 the coin index records the refusal against the ticker it belongs to. A refused
 address can therefore be told from an asset that never had one.
 
@@ -4573,7 +4287,7 @@ ROW_HEIGHT_PX = LOGO_SIZE_PX + 2 * ROW_LOGO_MARGIN_PX
 
 Six of the 434 marks offer only 16 pixels, because their own source serves a
 16-pixel icon, and those six draw at their own size in both builds. A row with no
-mark draws its symbol exactly as it does today. None of the kept images enters the
+mark draws its symbol. None of the kept images enters the
 repository: the library directory is ignored.
 
 `src/gui/bot_wizard.py` — the one reader every drawing place uses
@@ -4597,14 +4311,6 @@ src/gui/simulator/sim_bot_wizard.py         src/gui/simulator/sim_extractor_bot_
 Every row below goes through one wire and nothing else. A topic declared in
 `src/core/emit_contracts.py` is a tracked emitter, and a run that never fires it is
 reported.
-
-The operator set what the network is for.
-
-> Entire idea for the Emitter Network is to provide us signals for verifying proper software function resulting from all user actions or automated sequences.
-
-> Entire idea for the Emitter Network is to provide us signals for verifying proper software function resulting from all user actions or automated sequences...
-
-> For this, will need to verify and / or wire in Emitter Network and update what the Inspector's subsystems (including ATA-SMP) write to the logs. Entire idea for the Emitter Network is to provide us signals for verifying proper software function resulting from all user actions or automated sequences...
 
 | Topic | Written | Carries |
 | ----- | ------- | ------- |
@@ -4798,15 +4504,6 @@ def encode_frame(response: dict) -> bytes:
 `json.dumps` raises, logs the type and the message under `acervator.core.desktop_bridge`,
 and returns a line for each of the three. The frontend's parser has a frame to read for
 every one of them, and the screen answers in place of going silent.
-
-### The sentence the declared derivation cost replaces
-
-The sentence below stands in an earlier section and no longer describes the
-code. The earlier text stays where it is.
-
-| Earlier sentence | What the code does now |
-| ---------------- | ---------------------- |
-| "`src/core/encryption.py` — the derivation cost", and the `_KDF_ITERATIONS` line under it | The cost is declared as `KDF_ITERATIONS`, a public name carrying the OWASP figure in its own docstring. The figure is unchanged at 600,000 rounds, and a search for `_KDF_ITERATIONS` finds nothing. |
 
 The narrative for the whole screen is on [the tabs page](../08-tabs.md). The tab
 index is on [the subsystem README](README.md).

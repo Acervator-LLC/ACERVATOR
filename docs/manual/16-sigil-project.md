@@ -15,16 +15,7 @@ consistent, valid, professional results from prompts that word one objective
 differently, with less drift and hallucination. It is not compression, and a
 speed gain is secondary.
 
-The project, Sigil-based Vernacular Condensate, closed on 2026-11-23. The
-operator, 2026-11-23:
-
-> "Okay, that is fine.  We are done with 1633.  It is not showing enough promise to continue."
->
-> "Science must be allowed to win even if you do not like the results."
-
-The last measurement is comment 7094741655 on #1633, and the closure is
-comment 7110762631. Nothing under this design was built. The concept, the
-spine, the build order and the sigil pages below stay as the record.
+The project, Sigil-based Vernacular Condensate, is closed.
 
 ## The spine
 
@@ -113,16 +104,11 @@ under this design, so every row reads unbuilt.
 | 8 | the Coding Archetype built from its sigils, one per language, in one repeating structure | none | unbuilt |
 | 9 | the vernacular: the marks the archetype reads, each calling one sigil | none | unbuilt |
 
-## In the repository, outside this design
+## The sigils in the repository
 
-The write hook runs none of the nine coding sigils, before a write or after
-it. They come from an earlier design. The operator, 2026-11-23:
-
-> "Coding Sigils should not be active at all since they were supposed to be part of a separate archetype version that was being tested and not yet deployed."
-
-The nine stay under `dev_harness/sigils/` as the record of that version:
-CODE.LOOP, CODE.IMPORT, CODE.FLOW, CODE.VARIABLE, CODE.COLLECTION,
-CODE.OPTIMIZE, CODE.TYPE, CODE.REACH and CODE.SECURE.
+Twelve sigils sit under `dev_harness/sigils/`, outside this design. They belong
+to a separate archetype version, which is not deployed. The write hook runs none
+of them, before a write or after it.
 
 After each write of a Python file,
 `dev_harness/hooks/archetype_gate.py, in _run_post` prints the archetype
@@ -144,6 +130,166 @@ Before a write, `dev_harness/hooks/archetype_gate.py, in _run_pre` refuses the
 write only when the archetype finds a new high or critical fault in it. The
 hook reads no sigil marker file.
 
+### The sigil pages
+
+Each page states what one sigil reads, its outputs and flags, its command and
+its rules. The sections after this list state once what the sigils share. The
+nine coding sigils:
+
+- [CODE.LOOP@1](16-sigil-project/code-loop.md)
+- [CODE.IMPORT@1](16-sigil-project/code-import.md)
+- [CODE.FLOW@1](16-sigil-project/code-flow.md)
+- [CODE.VARIABLE@1](16-sigil-project/code-variable.md)
+- [CODE.COLLECTION@1](16-sigil-project/code-collection.md)
+- [CODE.OPTIMIZE@1](16-sigil-project/code-optimize.md)
+- [CODE.TYPE@1](16-sigil-project/code-type.md)
+- [CODE.REACH@1](16-sigil-project/code-reach.md)
+- [CODE.SECURE@1](16-sigil-project/code-secure.md)
+
+The other three sigils:
+
+- [CODE.DEBUG.PYTHON@1](16-sigil-project/code-debug-python.md)
+- [CITE.SYMBOL@3](16-sigil-project/cite-symbol.md)
+- [TA.AUDIT@1](16-sigil-project/ta-audit.md)
+
+Three pages cover the coding sigils as a set:
+
+- [Rule run partitioning](16-sigil-project/rule-partition.md)
+- [The OCIR cases](16-sigil-project/ocir-cases.md)
+- [Which OCIR rows are cases](16-sigil-project/ocir-qualify.md)
+
+### Outputs and flags
+
+Each sigil gives one output for each input line, and each output carries a
+flag. `dev_harness/sigils/core.py, in judge` gives both. A refusal at any tier
+gives the output REJECTED, which reads BLOCK in every folder. The reason of a
+refusal names its tier.
+
+An output reads HOLD only in application source, and only when its reading
+holds a merge. Each sigil page names the file that decides it, and states when a
+reading holds. Application source is the src and desktop folders and the
+main.py file, as `dev_harness/sigils/core.py, in APPLICATION_SOURCE` holds.
+
+`dev_harness/sigils/core.py, in FLAGS` gives each flag its side, its condition
+and the rule that follows it:
+
+| Flag | Side | When | What follows |
+| ---- | ---- | ---- | ------------ |
+| BLOCK | input | a tier 0 refusal of a discipline whose skill omits the owner, a tier 1 or tier 2 refusal, a tier 3 refusal of an installed tool version the card does not hold, or a tier 3 output the card flags BLOCK | the work does not start |
+| HOLD | output | a fault in application source code | the merge waits until it is fixed |
+| FIX | output | a fault anywhere else, such as a document | the merge proceeds, and the fault is fixed at once |
+| OPTIMIZE | output | a named optimization rule fires | the merge proceeds |
+| PASS | output | the output is valid | nothing further |
+
+Each card prints the flags its outputs can give, with what follows each. The six
+sigils that run ruff add a follow-on rule for each fix class, as
+[the ruff run](#the-ruff-run) states. CITE.SYMBOL and CODE.REACH each add one
+to FIX, as their pages state.
+
+### The command
+
+Each sigil runs as a command through `dev_harness/sigils/core.py, in main`.
+Each sigil page names the module that `<module>` stands for here:
+
+```
+python -m dev_harness.sigils.<module> <file>
+python -m dev_harness.sigils.<module> --root <folder> <file>
+python -m dev_harness.sigils.<module> --gate <file>
+python -m dev_harness.sigils.<module> --card
+```
+
+The input file holds one input per line. The command skips an empty line and a
+line that starts with #, and prints one JSON row for each other line.
+
+The `--root` option names the tree that the inputs name. Without it, the root is
+the repository that holds the working folder.
+
+Without `--gate`, the command exits 1 when any input reads a flag other than
+PASS. With `--gate`, it exits 1 only when an input reads BLOCK or HOLD.
+
+The `--card` option prints the card as JSON and reads no input.
+
+### The coding input
+
+The nine coding sigils and CODE.DEBUG.PYTHON read one input form, which
+`dev_harness/sigils/coding_input.py, in INPUT_FORM` states. One input line names
+a Python file, or one def or class in that file. Tiers 1 and 2 come from that
+module, the Coding Archetype's input module.
+
+For a def or class, only the findings inside its lines count. Its lines run from
+its first decorator to its last line, as
+`dev_harness/sigils/coding_input.py, in read_python` gives them.
+
+A construct sigil adds one condition to tier 2: Python's ast module must find a
+node of the sigil's construct inside the input's lines. Tier 2 refuses an input
+that holds none, and each construct sigil page names its nodes.
+`dev_harness/sigils/code_flow.py, in _content_fault` holds the check for the
+flow construct, and each construct sigil holds the same check with its own
+nodes:
+
+```python
+def _content_fault(text: str, root: Path) -> str | None:
+    """Return the tier 2 fault of `text`: `locate`'s, else `NO_FLOW`."""
+    located = locate(text, root)
+    if isinstance(located, str):
+        return located
+    _, source, (first, last) = located
+    has_flow = any(
+        isinstance(node, FLOW_NODES) and first <= node.lineno <= last
+        for node in ast.walk(ast.parse(source))
+    )
+    return None if has_flow else NO_FLOW
+```
+
+### Tool versions
+
+Each card records the version of each tool it runs. When a tool is missing, or
+its installed version differs from the card,
+`dev_harness/sigils/core.py, in version_fault` refuses the input at tier 3,
+before any tool runs. The reason names the tool, the installed version and the
+card's version. The command prints the version of each tool it ran.
+
+### The ruff run
+
+Six sigils run ruff: the five construct sigils and CODE.OPTIMIZE. Each card
+records ruff 0.16.0, from `dev_harness/sigils/ruff_rules.py, in RUFF_BUILT`. The
+file goes to ruff on standard input, from the folder of the file.
+
+For each rule that fires, ruff's own rule page gives the rule's name, its fix
+class, and its published faulty and corrected forms. The rule table on each of
+the six sigil pages takes its name, text and fix columns from those pages. A
+preview rule fires only with preview rules on.
+
+A construct sigil runs ruff with preview rules on when its list holds a preview
+rule. `dev_harness/sigils/code_collection.py, in _ruff_findings` passes that
+setting, and each construct sigil holds the same function:
+
+```python
+def _ruff_findings(
+    source: bytes, folder: Path, rules: tuple[str, ...]
+) -> list[tuple[str, int]]:
+    """Return each code and line of `rules` for `source` on stdin, run from `folder`; none when `rules` is empty."""
+    if not rules:
+        return []
+    rows = check(source, folder, rules, preview=bool(PREVIEW))
+    return [(row.code, row.line) for row in rows]
+```
+
+A construct sigil gives CLEAN when no rule on its list fires. Otherwise it gives
+FINDINGS, which carries the rule id, the rule name, the line, the fix class and
+both published forms of each finding.
+
+The card of each of the six adds the follow-on rule of each fix class to what
+follows its HOLD, FIX or OPTIMIZE flag, from
+`dev_harness/sigils/fix_class.py, in FOLLOW_ON`. For a rule of fix class
+always, the follow-on applies ruff's fix where ruff marks it safe, and reads the
+file again. For fix class sometimes, it does the same where ruff offers a safe
+fix for that line. A rule of fix class none becomes a task, with its published
+corrected form.
+
+`python -m dev_harness.sigils.fix_class` applies the safe fixes to a copy of the
+file, and writes the named file only with `--write`.
+
 ### The construct scope
 
 Five of the nine read one construct each: CODE.LOOP, CODE.IMPORT,
@@ -160,13 +306,33 @@ scope beside the sigils, and each sigil reads it when it loads:
 python -m dev_harness.sigils.construct_scope
 ```
 
+`dev_harness/sigils/construct_rules.py, in take` also marks the rules that hold
+a merge. A rule holds a merge when its code starts with PLE, the pylint error
+class, or when it is F821, F822 or F823. These three are the pyflakes rules for
+an undefined name, an undefined export and an undefined local, and each card
+lists them in its undefined_names setting.
+
+```python
+    holding = tuple(
+        code
+        for code in rules
+        if code.startswith(ERROR_CLASS) or code in UNDEFINED_NAMES
+    )
+    optimizing = tuple(code for code in rules if code in TYPING_ONLY_IMPORTS)
+```
+
+CLEAN reads PASS. FINDINGS reads HOLD only when the file the input line names
+sits in application source and a rule that holds a merge fires. Every other
+finding reads FIX.
+
 ### The tool scope
 
 The other four hold the rules of named tools: CODE.OPTIMIZE holds ruff's,
 CODE.TYPE holds mypy's and pyright's, CODE.SECURE holds bandit's and semgrep's,
 and CODE.REACH holds vulture's. A tool sigil holds each rule in its tool's
 scope that the Python discipline houses under one of the characteristics its
-card names.
+card names. CODE.LOOP, CODE.TYPE and CODE.SECURE hold their rules of their own
+the same way, so each runs such a rule only while a discipline houses it.
 
 `dev_harness/sigils/construct_rules.py, in hold`:
 
@@ -187,30 +353,27 @@ def hold(
     return Held(tool, tuple(named), tuple(characteristics), tuple(held), left)
 ```
 
-### The sigil pages
+### Rules left off
 
-Each page states what one sigil reads, its outputs and flags, its command and
-its rules. The nine coding sigils, none of which the write hook runs:
+The card's left setting names each scope rule that the card does not hold, with
+the reason that `dev_harness/sigils/construct_rules.py, in why_left` gives:
 
-- [CODE.LOOP@1](16-sigil-project/code-loop.md)
-- [CODE.IMPORT@1](16-sigil-project/code-import.md)
-- [CODE.FLOW@1](16-sigil-project/code-flow.md)
-- [CODE.VARIABLE@1](16-sigil-project/code-variable.md)
-- [CODE.COLLECTION@1](16-sigil-project/code-collection.md)
-- [CODE.OPTIMIZE@1](16-sigil-project/code-optimize.md)
-- [CODE.TYPE@1](16-sigil-project/code-type.md)
-- [CODE.REACH@1](16-sigil-project/code-reach.md)
-- [CODE.SECURE@1](16-sigil-project/code-secure.md)
+```python
+def why_left(
+    tool: str, rule: str, named: Sequence[str], characteristics: Sequence[str]
+) -> str | None:
+    """Return why no `named` discipline houses `tool` rule `rule` under one of `characteristics`, or None when one does."""
+    places = _housed().get((tool, rule), ())
+    if any(name in named and found in characteristics for name, found in places):
+        return None
+    if places:
+        return NOT_NAMED.format(housing=_housing_text(places))
+    return _unplaced().get((tool, rule), UNHOUSED)
+```
 
-Three more sigils of the earlier design sit beside them, and the write hook
-runs none of them:
-
-- [CODE.DEBUG.PYTHON@1](16-sigil-project/code-debug-python.md)
-- [CITE.SYMBOL@3](16-sigil-project/cite-symbol.md)
-- [TA.AUDIT@1](16-sigil-project/ta-audit.md)
-
-Three pages cover the coding sigils as a set:
-
-- [Rule run partitioning](16-sigil-project/rule-partition.md)
-- [The OCIR cases](16-sigil-project/ocir-cases.md)
-- [Which OCIR rows are cases](16-sigil-project/ocir-qualify.md)
+The reason is the rule's row in unplaced.json, the discipline and
+characteristics that house the rule, or why the house holds no row for it. The
+house, `dev_harness/disciplines/`, holds only the rules that the Coding
+Archetype or a sigil runs. A sigil page that lists rules its card does not run
+groups them by reason. On a construct sigil page, a reason can also come from
+the construct scope: the rule sits on another construct, or on none.
