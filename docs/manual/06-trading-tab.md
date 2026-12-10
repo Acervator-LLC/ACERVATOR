@@ -117,15 +117,13 @@ Now: a fold from the tick spends the dollars of each queued Fold Tranche its pri
     return max(0.0, dollars_usd - restore_cost_usd(units, price, fee))
 ```
 
-Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper) or fold-buy-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`).
+Now: a fold that the gate chain arms and that sends no order writes one gate row. Its fold blocker names why: below_interval(fold), fold-no-deficit, position-ceiling(fold-taper), the open order that holds it, or fold-buy-refused with the refusal's cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`, `src/trading/gate_vocabulary.py, in refused_blocker`).
 
-Now: a scrum that the gate chain arms and that sends no order writes one entry in the gate record too. Its scrum blocker names why: scrum-sales-resting, below-minimum(scrum), scrum-cancel-refused or scrum-sale-refused (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
+Now: a scrum that the gate chain arms and that sends no order writes one entry in the gate record too. Its scrum blocker names why: below-minimum(scrum), the open order that holds it, or scrum-sale-refused with the refusal's cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
 
 ```python
 self._last_gate_state.update(scrum_armed=False, scrum_blockers=[hold])
 ```
-
-**The words "scrum-sales-resting" and "scrum-cancel-refused" in the Now line above on a scrum that sends no order are overtaken.** They are not edited and not removed.
 
 Now: an open order this bot sent holds a scrum or a fold when the units it leaves the trade are none, or fewer than the venue's minimum order. The blocker in the gate record then names that order: its id, its side, its unfilled units and its price. A scrum or a fold that an open order the bot did not send refuses names that order in the same words (`src/trading/gate_vocabulary.py, in open_order_hold`).
 
@@ -165,7 +163,7 @@ Order Visibility - Trades are listed on the order books or tracked internally to
 
 Now: each order takes its own id, so the venue cannot hand back an order it has already answered. A lost send keeps its id for a retry of the same decision at any size or price, until an order comes back for it or the holdings audit finds its units and books them. A send the venue refuses gives its id back unless an earlier send under that id went unanswered, and the log names each id as it ends. A rate limit, a refused nonce, a send ccxt stops before the request and a closed connector count as refusals, while a timeout, an unreachable venue, an unreadable answer and a plain venue error keep the id, as the order may stand (`src/exchange/ccxt_connector.py, in order_stayed_home`). A fold or a tranche fire names the tranches it buys, and an earlier order that comes back pays the queue by units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._settle_lost_order`). Another bot's audit leaves the units of an unanswered buy alone (`src/trading/container/aggregation.py, in FleetAggregationMixin.sum_sibling_tracked_units`). A venue that refuses a used id answers with that earlier order, read by client id. Where the read fails, the id stays held and each later try reads and sends nothing (`src/exchange/ccxt_connector.py, in CCXTConnector.place_order`).
 
-A send that gets no answer writes ORDER LOST to the system log and the bot's log, naming its decision and id. An audit that reads units past the book while that id is held, and books none of them as that order, writes LOST ORDER UNMATCHED. The id's end writes LOST ORDER ENDED once, naming whether the venue answered a retry or the holdings audit booked it, and how many audits met it unmatched first (`src/exchange/idempotency.py, in UnansweredSend.ended_line`). Where the venue answered after one or more of those audits, the answer may hold units an audit already adopted, and the next audit takes them out (`src/trading/bot_container.py, in BotContainer._audit_next_tick`).
+A send that may have reached the venue and brought no order back writes ORDER LOST to the system log and the bot's log, naming its decision and id. An audit that reads units past the book while that id is held, and books none of them as that order, writes LOST ORDER UNMATCHED. The id's end writes LOST ORDER ENDED once, naming whether the venue answered a retry or the holdings audit booked it, and how many audits met it unmatched first (`src/exchange/idempotency.py, in UnansweredSend.ended_line`). Where the venue answered after one or more of those audits, the answer may hold units an audit already adopted, and the next audit takes them out (`src/trading/bot_container.py, in BotContainer._audit_next_tick`).
 
 The venue's answer to that id first takes back what those audits moved on their own while it was held, up to the units the order filled, so the order books once at the venue's price. A buy's units leave the reconciliation lots those audits wrote, newest first, a sale's units go back to every lot, and the log writes LOST ORDER ANSWERED with the units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._return_audit_adoption`). The holdings audit books a lost order only as the venue's own record of it, read by its id or, where the venue reads an order only by its own id as Coinbase does, found by its id among that market's orders since the send, at that order's fill price and with the fee the venue charged, and where that record cannot be read or found, still rests or moved other units, it books nothing as that order and the id stays held (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lost_order_read`).
 
@@ -844,12 +842,12 @@ often it runs and what sets that rate.
 | A balance read at a buy | The position check before a buy | Once for each buy attempt | `src/trading/buy_safety.py, in verify_buy_safe_or_refuse` |
 | Open orders before a buy | The refusal of a second buy while one is open | Once for each buy attempt | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._refuses_stacked_buy` |
 | The order book at an order | The spread check of a buy or a sale | Once for each buy or sale attempt | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_spread_pct` |
-| An order by its own id | An order whose send got no answer | Once for each lost send | `src/exchange/ccxt_connector.py, in CCXTConnector.get_order_by_client_id` |
+| An order by its own id | An order whose send brought no order back | Once for each lost send | `src/exchange/ccxt_connector.py, in CCXTConnector.get_order_by_client_id` |
 | A bot's candles | The TA vote and the band of each bot | Once for each candle of the bot's timeframe | `src/exchange/data_pool.py, in TF_SECONDS` |
 | The chart's candles | The candles of the market the Charts tab shows | Each 30 seconds | `src/gui/main_tabs/trade_charts_tab_surface.py, in FETCH_THROTTLE_S` |
 | The rate strip | The two rates of the strip and the Target-denom cells | Each 60 seconds at most | `src/exchange/currency_rate_monitor.py, in DEFAULT_REFRESH_SECONDS` |
 | A bot's fill walk: its fill history and its YTD windows | Realised P/L, fees, average entry, the YTD trade count and the YTD dollars. Each fill the platform books moves them at once | Each hour for each bot, from the year's anchor | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.FILL_WALK_REFRESH_SEC` |
-| A bot's open orders | The counts of open buy and sell orders. A placed Stack rung joins them, and a cancelled or expired order leaves them, only at this read | Each 300 seconds for each bot | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC` |
+| A bot's open orders | The counts of open buy and sell orders, which this read and every other read of the venue's open orders on the bot's market set from the venue's list | Each 300 seconds for each bot | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC` |
 | The spot positions | Unrealised P/L and the venue's basis | Each 60 seconds at most | `src/exchange/ccxt_connector.py, in SPOT_POSITIONS_CACHE_SEC` |
 | Held orders and Stack rungs | The booking of their fills | Each tick of 5 seconds, while a bot holds one | `src/trading/scrumming_bot.py, in ScrummingBot.tick_interval` |
 | An order and its settled reads | The order, then its filled count and average price | Once for each order, and up to 3 settled reads | `src/trading/bot_container.py, in SETTLE_REREADS` |
@@ -912,7 +910,7 @@ if self.held_by_age(_watch, "BUY") or await self._open_order_refusal(
     return None
 ```
 
-Now: an order the exchange accepts and leaves resting joins its side's open-order count when that answer arrives, a placed Stack rung among them, on every bot on that exchange and market. It leaves the count when a fill or a held-order read finds it closed. The 300-second read still writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
+Now: an order the exchange accepts and leaves open joins its side's open-order count when that answer arrives, on every bot on that exchange and market. It leaves the count when a fill or a read finds it closed, and when the exchange takes the bot's cancel of an open sale. Every read of the exchange's open orders on that market writes the exchange's counts over them, and no read is added (`src/trading/bot_container.py, in BotContainer._note_open_order`).
 
 Now: open-order reads that wait at the same moment on one exchange share one call to it. Reads for one market share that market's call on every exchange. Reads for different markets share one call that names no market, on each exchange whose own documentation says that call answers every market: Coinbase, Kraken, OKX, Gate, Bitfinex, Gemini, Poloniex and Crypto.com. Each read takes its own market's orders from the answer. On Coinbase and OKX that call reads up to 10 pages of 100 orders, and where an answer fills its pages, or holds 100 orders of one market, each read takes a call of its own. A read joins only a call that has not yet gone to the exchange, so each answer comes after the read asked.
 
@@ -1725,7 +1723,7 @@ for price, size in priced:
 return price_toward_side(reached, tick, side)
 ```
 
-Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
+Now: the Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. A refused press reads refused and names its cause there, cut to fit the mouse-over's 20 words (`src/gui/main_tabs/bot_status_table_surface.py, in press_tooltip`). The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
 
 `src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`
 
@@ -1749,7 +1747,7 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 | What the button shows | What it means |
 | --- | --- |
 | Solid red, glowing | Above target, and the venue answered the bot's order to sell back to target on its newest read, so the header counts it in TRADE NOW. A press sells what still stands above target, and the mouse-over says when nothing does. `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
-| Dashed red | Above target, and no order to sell went out on this read: a gate or a later check holds the sale, or the order went out on an earlier read. The mouse-over names any gate that holds it. A press sells anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Dashed red | Above target, and no order to sell went out on this read: a gate or a later check holds the sale, or the order went out on an earlier read. The mouse-over names any gate that holds it, and for a refused sale it reads Auto-scrum refused with the cause. A press sells anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Solid green, glowing | Below target, and the venue answered the bot's order to buy back to target on its newest read, so the header counts it in TRADE NOW. A press buys what still stands below target, and the mouse-over says when nothing does. `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
 | Dashed green | Below target, and no order to buy went out on this read: a gate or a later check holds the buy, or the order went out on an earlier read. A press buys anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Muted, dashed, glowing | The position ceiling stops automatic buys. A press buys past it. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
@@ -1850,7 +1848,7 @@ Before a buy goes out, the bot reads the venue's best bid and ask, and the slipp
 | A fold, an entry, a hedge buy, a Fire on a queued tranche | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the buy is not sent, and the log reads BUY CANCELED (VH). With no book read the buy goes out. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
 | A Fire press that buys | Market (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. With no book read the buy goes out. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
 
-A refusal on either side names the class and the tolerance the check used, as in "the venue book spread 5.0000% is past the crypto class tolerance of 4.00%". The bot log, Trading Gate Activity, the REFUSED trade line and the Detail window's LAST FIRE PRESS line read the same words (`src/trading/scrumming/execution.py, in spread_refusal`). Each exit's SPREAD line names the same class and tolerance.
+A refusal on either side names the class and the tolerance the check used, as in "the venue book spread 5.0000% is past the crypto class tolerance of 4.00%". The bot log, Trading Gate Activity, the gate log, the order log, the REFUSED trade line, the Fire button's mouse-over and the Detail window's LAST FIRE PRESS line read the same words (`src/trading/scrumming/execution.py, in spread_refusal`). Each exit's SPREAD line names the same class and tolerance.
 
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
 
@@ -1862,6 +1860,58 @@ kept, status, spread = verify_book_spread(
     price, await self._book_spread_pct(symbol), tolerance
 )
 ```
+
+### An order's path
+
+Every order a bot sends, on every venue, automatic or from a Fire press, writes each step of its path to the order log, orders.log in the trade folder of the log folder. Each line names the step, the side and the market. It names the order's venue id, or, before the venue answers, the id the bot gave the order (`src/trading/bot_container.py, in BotContainer.order_step`).
+
+`src/trading/container/order_path.py, in STEP_LINE_FORMAT`
+
+```python
+STEP_LINE_FORMAT = "ORDER {step}: {head}: {words}."
+```
+
+| Step | What the line says | Code |
+| --- | --- | --- |
+| SENT | The order about to leave | `src/trading/bot_container.py, in BotContainer.guarded_place_order` |
+| ANSWERED | The venue's answer: the order's status, the units it filled and their average price. An answer that is an error names the error | `src/trading/bot_container.py, in BotContainer.guarded_place_order` |
+| NO ANSWER | The call timed out or lost its connection. No order is known, so the id stays held, and the next send of the same decision reads the venue under it | `src/exchange/ccxt_connector.py, in send_unanswered` |
+| OPEN | The venue holds the order open with units unfilled | `src/trading/bot_container.py, in BotContainer._hold_resting_order` |
+| FILLED | A fill the bot books: its units, its price and how it was booked | `src/trading/bot_container.py, in BotContainer._announce_fill` |
+| REFUSED | A check or the venue stopped the trade, and the cause | `src/trading/bot_container.py, in BotContainer.refusal_step` |
+| CANCEL SENT, CANCEL REFUSED | A cancel the bot sent, and whether the venue took it | `src/trading/scrumming_bot.py, in ScrummingBot._cancel_sales` |
+| CLOSED | The venue closed an open order the bot held, and what it filled | `src/trading/bot_container.py, in BotContainer._retire_resting_order` |
+| READ | A read of the venue's open orders that differs from the one before: each order it lists, and each order the bot's record lacks or no longer finds | `src/trading/bot_container.py, in BotContainer._note_listing` |
+| RESTORED | An open order the bot takes back from its saved state when it starts | `src/trading/bot_container.py, in BotContainer._import_resting_orders` |
+
+A refused trade names its cause in four places: the Fire button's mouse-over, Trading Gate Activity, the bot log and the gate log. The mouse-over of an automatic sale reads Auto-scrum refused, and of an automatic buy Auto-fold refused, each with the cause. The gate row's blocker carries the cause in brackets (`src/trading/gate_vocabulary.py, in refused_blocker`).
+
+`src/trading/gate_vocabulary.py, in REFUSED_BLOCKER_FORMAT`
+
+```python
+REFUSED_BLOCKER_FORMAT = "{label}({cause})"
+```
+
+A refused Fire press writes a gate row of its own, and its mouse-over opens with the press time and the cause (`src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._note_press_refusal_row`).
+
+A sale or a buy that the venue holds open with nothing filled is not refused. Its trade line reads PLACED and names that open order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._note_unfilled_send`).
+
+A broker's refusal reads as a crypto venue's does. An answer the broker's own documentation names a refusal, and an order its connector stops before the order request goes out, read REFUSED with the cause in all four places, and no ORDER LOST line follows (`src/exchange/base.py, in answer_error`). Any other answer keeps the send held, as a send with no answer does.
+
+| Broker | What reads as a refusal | Code |
+| --- | --- | --- |
+| Alpaca | Create Order answering 403 or 422 | `src/stocks/alpaca_connector.py, in ORDER_REFUSALS` |
+| tastytrade | Submit Order answering 422 | `src/stocks/tastytrade_connector.py, in ORDER_REFUSALS` |
+| E*TRADE | Place Order answering 400 | `src/stocks/etrade_connector.py, in ORDER_REFUSALS` |
+| Interactive Brokers | The order route answering 400 | `src/stocks/ibkr_connector.py, in ORDER_REFUSALS` |
+| Webull | The order route answering 401 | `src/stocks/webull_connector.py, in ORDER_REFUSALS` |
+| Robinhood | HTTP 400, 401 or 403, a JSON-RPC request error, or a tool call that reports it failed | `src/stocks/robinhood_broker.py, in ORDER_REFUSALS` |
+| Schwab, Fidelity | Every order, before any request. Schwab serves its order fields only to a signed-in developer, and Fidelity publishes no order route | `src/stocks/schwab_connector.py, in SchwabConnector.place_order` |
+| Every broker | Anything that stops the order while it is prepared, an E*TRADE preview with no preview id among them | `src/stocks/broker_exchange.py, in BrokerExchange.place_order` |
+
+Each read of the venue's open orders on the bot's market sets the Status tab's Active Buys and Active Sells from the venue's list. Where a read finds an order the bot's record lacks, or misses one the record holds, its READ line names each one on the bot log too (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._take_listing`).
+
+The order log rotates at 50 MB and keeps five backups, as the trade log does. An order the venue fills at once writes about 1.1 KB, and a limit sale left open and then filled about 3 KB. A refusal writes one line of at most about 0.5 KB, once for each cause on each side, until another step on that side follows (`src/core/logging_engine.py, in LogManager.log_order_step`).
 
 ### A market's hours
 

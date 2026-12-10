@@ -52,6 +52,11 @@ PAPER_BASE = "https://paper-api.alpaca.markets"
 LIVE_BASE = "https://api.alpaca.markets"
 DATA_BASE = "https://data.alpaca.markets"
 
+#: The Create Order statuses Alpaca's own reference names a refusal: 403 for
+#: short buying power or shares, or a crossing order, and 422 for parameters it
+#: does not recognise.
+ORDER_REFUSALS = frozenset({403, 422})
+
 # Supported brokers registry
 SUPPORTED_BROKERS = {
     VENUE_ID: {
@@ -395,7 +400,8 @@ class AlpacaConnector(BrokerBase):
         or the other; this body composes ``qty`` alone, so every built variant's
         unit count reaches the venue unchanged. ``published_time_in_force``
         names the time in force the venue takes for the market, because a crypto
-        pair does not take the equity day default.
+        pair does not take the equity day default. A Create Order answer in
+        ``ORDER_REFUSALS`` raises ``OrderRefused``.
         """
         held_tif = published_time_in_force(symbol, time_in_force)
         if held_tif is not time_in_force:
@@ -417,7 +423,7 @@ class AlpacaConnector(BrokerBase):
         if order_type in (OrderType.STOP, OrderType.STOP_LIMIT) and stop_price > 0:
             body["stop_price"] = str(stop_price)
 
-        data = await self._request("POST", "/v2/orders", body)
+        data = await self._request("POST", "/v2/orders", body, refusals=ORDER_REFUSALS)
         return self._parse_order(data)
 
     async def cancel_order(self, order_id: str) -> bool:
@@ -591,13 +597,20 @@ class AlpacaConnector(BrokerBase):
         )
 
     async def _request(
-        self, method: str, path: str, body: dict = None, base_url: str = None
+        self,
+        method: str,
+        path: str,
+        body: dict = None,
+        base_url: str = None,
+        refusals: frozenset = frozenset(),
     ) -> dict:
         """Make authenticated API request to Alpaca; ``record_venue_call`` writes the
-        request's reason line, answered or not."""
+        request's reason line, answered or not, and a status in ``refusals`` raises
+        ``OrderRefused``."""
         import aiohttp
 
         from ..exchange.api_logger import record_venue_call
+        from ..exchange.base import answer_error
 
         url = (base_url or self._base_url) + path
         headers = dict(self._auth_headers)
@@ -618,7 +631,12 @@ class AlpacaConnector(BrokerBase):
                     return {}
                 else:
                     text = await resp.text()
-                    raise Exception(f"Alpaca API {resp.status}: {text}")
+                    raise answer_error(
+                        f"Alpaca API {resp.status}: {text}",
+                        resp.status,
+                        refusals,
+                        Exception,
+                    )
         finally:
             elapsed_ms = (time.monotonic() - started) * 1000
             record_venue_call(VENUE_ID, method, path, status, elapsed_ms)

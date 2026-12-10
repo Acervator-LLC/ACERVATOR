@@ -157,6 +157,7 @@ def get_trade_dir() -> Path:
 
     Sub-files written here:
       * ``trade.log``        — every executed trade (existing pipeline)
+      * ``orders.log``       — every step of every order, ``ORDER_LOG_NAME``
       * ``gate/<exchange>/<sector>/gate.log`` — every gate decision
       * ``pnl/<day>.ndjson`` — daily PnL snapshots (existing PnLCascade)
     """
@@ -164,6 +165,9 @@ def get_trade_dir() -> Path:
     p.mkdir(parents=True, exist_ok=True)
     return p
 
+
+ORDER_LOG_NAME = "orders.log"
+"""The ``trade/`` file holding one line per step of every order, sent to closed."""
 
 GATE_DIR_NAME = "gate"
 """The ``trade/`` subdir holding one directory per exchange."""

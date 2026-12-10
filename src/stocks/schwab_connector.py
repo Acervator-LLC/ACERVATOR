@@ -289,14 +289,16 @@ class SchwabConnector(BrokerBase):
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
     ) -> StockOrder:
-        """Raise ``NotImplementedError`` naming ``ORDER_ROUTE`` and
-        ``ORDER_BODY_UNPUBLISHED``.
+        """Raise ``OrderRefused`` naming ``ORDER_ROUTE`` and
+        ``ORDER_BODY_UNPUBLISHED``, before any request.
 
         A body composed from field names this module never read would send an
         order shaped by a belief, and ``symbol`` reaches no venue.
         """
+        from ..exchange.base import OrderRefused
+
         del side, quantity, order_type, limit_price, stop_price, time_in_force
-        raise NotImplementedError(
+        raise OrderRefused(
             f"Schwab publishes {ORDER_ROUTE} and {ORDER_BODY_UNPUBLISHED}, so "
             f"no order is sent for {symbol}"
         )
