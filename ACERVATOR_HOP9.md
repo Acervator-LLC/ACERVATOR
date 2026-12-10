@@ -660,7 +660,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
-  Rows 66 and 67 are built: the vote reads 100 candles of the TA timeframe, each
+  Rows 66 and 67 are built: the vote reads 300 candles of the TA timeframe, the
+  newest 100 for every voter but the Z-Score, each
   interval with no trade filled at the close before it, and the newest price
   closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
   failed fetch, a short answer and a market under 30 intervals each write their
@@ -731,6 +732,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Proximity and the Landing Strip keep raising the bar past their go levels,
   and the gate log's zone-timing line prints the vote the zone timing compared
   (`src/trading/vote_boost.py, in timing_fields`).
+  Row 88 is built: the Z-Score reads the published length of 144 closes,
+  remembers the turns of its smoothed score past the published threshold of
+  1.5, up to the published depth of 25, over the published smoothing of 20
+  scores (`src/trading/indicators/zscore.py, in _ReversalLevels`), and votes on
+  the close against the zone prices those turns project
+  (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). Each read
+  asks the venue for 300 candles in one request; the Z-Score reads all 300 and
+  every other voter the newest 100 (`src/trading/candle_feed.py, in READ_CANDLES`).
+  A turn stays remembered while it sits inside one read, so the chart and the
+  vote hold one set of turns (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

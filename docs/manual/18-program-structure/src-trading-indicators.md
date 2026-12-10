@@ -4,11 +4,12 @@ Reference. One chart for each of the 24 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 16. Imports 22.
+Imported by 17. Imports 22.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_indicators___init___py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators___init___py
@@ -389,11 +390,12 @@ flowchart LR
 
 ### src/trading/indicators/zscore.py
 
-Imported by 2. Imports 2.
+Imported by 3. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
+    n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_indicators_zscore_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]

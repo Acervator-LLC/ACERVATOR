@@ -1653,9 +1653,10 @@ def rate_snapshot(statuses: list) -> Any:
 
 
 def _tablet_reading(source: Any, entry: Any, timeframe: str) -> tuple:
-    """``multi_tf_summary`` over ``window_of`` the tablet, and the window rows."""
-    rows = sim.window_of(source.candles(entry))
-    return sim.multi_tf_summary(rows, timeframe), rows
+    """``multi_tf_summary`` over ``window_of`` the tablet with the tablet as its history, and the window rows."""
+    held = source.candles(entry)
+    rows = sim.window_of(held)
+    return sim.multi_tf_summary(rows, timeframe, held), rows
 
 
 def _empty_feed(bot: Any, cause: str, detail: dict, reason: str = "") -> dict:

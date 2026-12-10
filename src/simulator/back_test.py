@@ -261,9 +261,10 @@ STATS_WRITTEN_SIGNAL = "sim.bot.stats_written"
 HTF_BIAS_SIGNAL = "sim.bot.htf_bias"
 HTF_BIAS_PIN_EVERY_S = 5.0
 
-#: The candles one phantom reads, ``PhantomBot._tick``'s ``limit``, and the
-#: fewest it sets a summary from, ``phantom_balance.MIN_TICK_CANDLES``.
-PHANTOM_WINDOW_CANDLES = 100
+#: The candles every phantom voter but the Z-Score reads, ``PhantomBot._tick``'s
+#: ``VOTE_CANDLES``, and the fewest it sets a summary from,
+#: ``phantom_balance.MIN_TICK_CANDLES``.
+PHANTOM_WINDOW_CANDLES = RERUN_WINDOW_CANDLES
 PHANTOM_MIN_CANDLES = MIN_CANDLES_FOR_TA
 
 #: The four snapshot events: the walk's opening, a tick, a fill, the walk's end.
@@ -495,31 +496,36 @@ class PhantomTape:
 
         return tf_rank(self.timeframe)
 
-    def window(self, index: int) -> list[list[float]]:
-        """The last ``PHANTOM_WINDOW_CANDLES`` rolled candles up to and
-        including the walk's candle at ``index``."""
+    def window(
+        self, index: int, count: int = PHANTOM_WINDOW_CANDLES
+    ) -> list[list[float]]:
+        """The last ``count`` rolled candles up to and including the walk's
+        candle at ``index``."""
         key = self.keys[index]
         partial = _rollup(
             self.rows[self.starts[key] : index + 1], self.factor, self.bucket_ms
         )
         earlier_count = self.complete_index[key]
         earlier = self.complete[
-            max(
-                0, earlier_count - (PHANTOM_WINDOW_CANDLES - len(partial))
-            ) : earlier_count
+            max(0, earlier_count - (count - len(partial))) : earlier_count
         ]
-        return (earlier + partial)[-PHANTOM_WINDOW_CANDLES:]
+        return (earlier + partial)[-count:]
 
     def summary(self, index: int, engine: Any) -> Any:
         """``engine.compute_all`` over ``window`` at ``index`` on
         ``timeframe``, as ``PhantomBot._tick`` computes it; None under
         ``PHANTOM_MIN_CANDLES`` rolled candles."""
+        from ..trading.candle_feed import READ_CANDLES, history_candles
         from ..trading.indicators.types import candles_from_raw
 
         window = self.window(index)
         if len(window) < PHANTOM_MIN_CANDLES:
             return None
-        return engine.compute_all(candles_from_raw(window), self.timeframe)
+        return engine.compute_all(
+            candles_from_raw(window),
+            self.timeframe,
+            history=history_candles(self.window(index, READ_CANDLES)),
+        )
 
 
 def phantom_timeframes_for(bot: SimBot, walk_timeframe: str) -> list[str]:
@@ -1749,6 +1755,8 @@ def walk(
     )
     emit_stats(emitter, opening)
     run_id = emitter.run_id if emitter is not None else ""
+    from ..trading.candle_feed import READ_CANDLES
+
     for index in range(MIN_CANDLES - 1, len(candles), max(int(step), 1)):
         if stop is not None and stop():
             halted = True
@@ -1756,7 +1764,12 @@ def walk(
         last_index = index
         window = list(candles[max(0, index + 1 - WINDOW_CANDLES) : index + 1])
         reading = bb_reading(window, bot)
-        summary = engine.compute_all(window, timeframe, symbol=bot.symbol)
+        summary = engine.compute_all(
+            window,
+            timeframe,
+            symbol=bot.symbol,
+            history=list(candles[max(0, index + 1 - READ_CANDLES) : index + 1]),
+        )
         htf_name, htf_detail = higher_tf_bias(tapes, index, phantom_engine)
         bias_counts[str(htf_name)] = bias_counts.get(str(htf_name), 0) + 1
         reset_growth_cycle(position, reading)

@@ -266,23 +266,27 @@ ZSc - Z Score - https://www.tradingview.com/script/KSMvIkvh-Z-Score-Predictive-Z
 
 Our current indicator is the basic or classic Z Score indicator but this will be upgraded. But, as before, we are after more data to confirm reversals.
 
-Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above. It smooths the score by volume, remembers where the score turned, and votes against levels the market set (`src/trading/indicators/zscore.py, in ZScoreIndicator.lines`).
+Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above (`src/trading/indicators/zscore.py, in ZScoreIndicator`). It smooths the score by volume, remembers where the smoothed score turned, and votes on the close against the zone prices those turns project (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
 
-The cell prints the smoothed z-value, signed, to one decimal, not a percentage. Past the level the indicator remembers, the vote is strong and contrarian: high votes bearish, low votes bullish. Until a turn is remembered that level is two deviations either way. Past 1.5 and short of that level it votes the same way at a fixed 0.25 confidence, and inside 1.5 it casts no vote. Each level also projects back into a price, the upper and lower zone the ATA-SMP sentence names (`src/trading/ata_spm.py, in READINGS`). [Z-Score](#z-score) carries the formula.
+The cell prints the smoothed z-value, signed, to one decimal, not a percentage (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`). Past a zone price the close votes strong and contrarian, bearish above and bullish below, with more confidence the farther past it is (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
+
+Until a turn is remembered on a side, that side's level is the threshold, 1.5 deviations (`src/trading/indicators/zscore.py, in REVERSAL_THRESHOLD`). Past the threshold's own price and short of the zone price, the close votes the same way at a fixed 0.25 confidence, and inside it the indicator casts no vote (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
+
+Each level also projects back into a price, the upper and lower zone the ATA-SMP sentence names (`src/trading/ata_spm.py, in READINGS`). [Z-Score](#z-score) carries the formula.
 
 `src/trading/indicators/zscore.py, in ZScoreIndicator.compute`
 
 ```python
 if in_resistance:
     direction = SignalDirection.BEARISH
-    confidence = max(0.0, min(1.0, (z - target_z_high) / 2.0 + 0.5))
+    confidence = max(0.0, min(1.0, (z_raw - target_z_high) / 2.0 + 0.5))
 elif in_support:
     direction = SignalDirection.BULLISH
-    confidence = max(0.0, min(1.0, (target_z_low - z) / 2.0 + 0.5))
-elif mild_high:
+    confidence = max(0.0, min(1.0, (target_z_low - z_raw) / 2.0 + 0.5))
+elif past_threshold_high:
     direction = SignalDirection.BEARISH
     confidence = 0.25
-elif mild_low:
+elif past_threshold_low:
     direction = SignalDirection.BULLISH
     confidence = 0.25
 else:
@@ -342,7 +346,7 @@ def _create_indicators(self) -> list:
 | Sling | `slingshot` | 1.0 | `slingshot.py` | 52 |
 | ADX | `adx` | 1.0 | `adx.py` | 28 |
 | STrd | `supertrend` | 1.0 | `supertrend.py` | 12 |
-| ZSc | `zscore` | 0.9 | `zscore.py` | 51 |
+| ZSc | `zscore` | 0.9 | `zscore.py` | 145 |
 | KER | `kaufman_er` | 1.0 | `kaufman_er.py` | 12 |
 | RSI | `rsi` | 0.8 | `rsi.py` | 15 |
 
@@ -683,12 +687,12 @@ The band this indicator measures distance from is derived rather than read off t
 Published formula, for reference:
 
 ```
-mean  = SMA(close, 50)
-sigma = population deviation of the same 50 closes
+mean  = SMA(close, 144)
+sigma = population deviation of the same 144 closes
 Z     = (close - mean) / sigma
 ```
 
-**Functional.** The reading is how many standard deviations the price sits from its own fifty-bar mean, and the vote reads the extremes of that. Fifty bars is longer than the twenty the Bollinger Bands use, so a stretch those bands have already absorbed shows up here. Every bar's score comes from one expression, and a window whose prices never moved returns nothing, so the reading abstains rather than dividing by it.
+**Functional.** The reading is how many standard deviations the price sits from its own 144-bar mean, and the vote reads the extremes of that. A 144-bar window is longer than the twenty bars the Bollinger Bands use, so a stretch those bands have already absorbed shows up here. Every bar's score comes from one expression, and a window whose prices never moved returns nothing, so the reading abstains rather than dividing by it.
 
 `src/trading/indicators/zscore.py, in _window_zscore`
 
@@ -706,7 +710,9 @@ def _window_zscore(closes: list, close: float) -> Optional[tuple]:
     return mean, deviation, (close - mean) / deviation
 ```
 
-The smoothing weights each of the last three scores by its candle's volume. Where a candle in that window came from the venue with no volume, the reading takes the score before smoothing, the same answer the module gives a window with no volume (`src/trading/indicators/zscore.py, in _vwma`). The reading also publishes flags at 1.5, 2.0 and 3.0 deviations either way (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
+The smoothing weights each of the last twenty scores by its candle's volume, and it gives no value until twenty scores stand (`src/trading/indicators/zscore.py, in _vwma`). Where it gives no value, or a candle in that window came from the venue with no volume, the reading takes the score before smoothing and judges no turn on that read (`src/trading/indicators/zscore.py, in ZScoreIndicator.lines`).
+
+The reading also publishes flags at 1.5, 2.0 and 3.0 deviations either way (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
 
 **Design intention.** The operator calls this the classic Z-Score and uses it to confirm a reversal. The longer window is why it earns a column of its own beside the Bollinger Bands.
 
@@ -716,16 +722,21 @@ The smoothing weights each of the last three scores by its candle's volume. Wher
 Projected Price = Mean + (Target Z * Standard Deviation)
 ```
 
-The same page names the noise reduction: the raw score is smoothed by a volume weighted average before anything reads it. Turning points are then found in that smoothed series, kept only when they reach a minimum score, and the last few of each side are averaged into the two levels the vote uses. The code finds the turning points in the raw score, not the smoothed one (`src/trading/indicators/zscore.py, in ZScoreIndicator.lines`).
+The same page names the noise reduction: the raw score is smoothed by a volume weighted average (`src/trading/indicators/zscore.py, in _vwma`). Turning points are found in that smoothed series, kept only when they reach the threshold, and the last of each side, up to the Lookback Depth, are averaged into the two levels (`src/trading/indicators/zscore.py, in _ReversalLevels`).
 
-**What the page does not publish.** The source page names four settings and publishes a default for none of them. The code sets them as below (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`).
+The page marks a signal when the price enters a zone, so the vote reads the close against the two zone prices (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). A turn stays remembered while it sits inside the 300 candles one read holds, so the chart draws at each candle the zone prices a read ending there votes against (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
 
-| Setting | Value | Where the value comes from |
+**The settings.** The page's own input list gives each setting a default, and the code takes each one (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). The Z-Score reads all 300, and every other voter reads the newest 100 (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
+
+| Setting | The page | The code |
 | --- | --- | --- |
-| Z-Score Length | 50 | the classic score's window |
-| Reversal Threshold | 2.0 | the classic strong level, which the page quotes |
-| Pivot bars | 1 | a turn against one bar each side; the smoothing carries the noise reduction |
-| Lookback Depth | 5 | set in the code; the page publishes no value |
+| Z-Score Length | 144 | 144 |
+| Smoothing (VWMA) | 20 | 20 |
+| Lookback Depth | 25 | 25 |
+| Threshold | 1.5 | 1.5 |
+| Pivot bars | not stated | 1 |
+
+The page states no pivot width, no formula for each zone's two edges, and no zone before a turn is remembered (`src/trading/indicators/zscore.py, in PIVOT_BARS`). The code holds one price a side, the projection of the remembered level, and the threshold until a turn is remembered (`src/trading/indicators/zscore.py, in ZScoreIndicator.lines`).
 
 ### Kaufman Efficiency Ratio
 
@@ -786,7 +797,7 @@ One number is read one way here. The vote tests it, the overbought and oversold 
 
 ## Departures from the published maths
 
-**Functional.** One departure from the published maths remains in the twelve: the Z-Score finds its turning points in the raw score, where the published method reads the smoothed one ([Z-Score](#z-score)). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
+**Functional.** One departure from the published maths remains in the twelve: the Z-Score remembers only the turns inside one read of 300 candles, where its page remembers its last 25 turns over the whole chart (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`). The cause is the read size: a bot's candle read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
 
 Each indicator publishes the numbers it computed, uncut. A display rounds a figure where it draws it. The panel's hover text prints three decimals, and the bot log line prints four (`src/trading/scrumming/snapshots.py, in _panel_line`). Each ATA-SMP sentence prints its own width (`src/trading/ata_spm.py, in READINGS`).
 
@@ -831,7 +842,7 @@ flowchart TD
     FIRE --> ORDER[guarded_place_order]
 ```
 
-The OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+The OHLCV candles at the top of the chain are one read of 300 candles of the bot's TA timeframe, asked in one venue request once per candle. Every voter but the Z-Score reads the newest 100 (`src/trading/candle_feed.py, in VOTE_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
 
 `src/trading/candle_feed.py, in fill_empty_intervals`
 
