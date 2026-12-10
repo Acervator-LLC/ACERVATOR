@@ -301,8 +301,10 @@ wrong far more often than right.
   from pydeps for the Python and a name reading for the scripts. Rows 25 to 41
   hold what that audit found and row 23 did not carry: 14 cycle groups, the
   trading folder's imports of the GUI folder, and the GUI imports of
-  `src/core/desktop_bridge.py`, which only an archetype unit may move. Row 22
-  is next, then row 24 (`gh issue view 34`, the Status column).
+  `src/core/desktop_bridge.py`, which only an archetype unit may move. Row 44
+  is built: the Watchdog, the process sink and the window's thread violation
+  log take their folder from `src/core/log_paths.py, in resolve_log_root`.
+  Row 22 is next, then row 24 (`gh issue view 34`, the Status column).
 
 - **#117, the Simulator Tab's living issue.** Row 43 is built: comment
   7269346154 measures each decision a Back Test walk takes against the code

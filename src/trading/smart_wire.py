@@ -414,9 +414,8 @@ class BotLedger:
     """Profit provenance and wire totals for one bot.
 
     provenance maps each funder id to the amount it supplied, with
-    "SEED" for the initial capital. mature_profit_allocated carries what
-    a saved ledger recorded as transferred to child bots; no code in this
-    build writes it.
+    "SEED" for the initial capital. mature_profit_allocated holds the
+    figure SmartWireManager.import_ledgers reads from a saved row.
     """
 
     bot_id: str
@@ -452,12 +451,7 @@ class BotLedger:
 
     @property
     def mature_profit_available(self) -> float:
-        """Return mature_profit_total minus mature_profit_allocated.
-
-        The Bot Swarm settings tab of each build draws it. Nothing in this
-        build writes mature_profit_allocated, so the result equals
-        mature_profit_total.
-        """
+        """Return mature_profit_total minus mature_profit_allocated."""
         return self.mature_profit_total - self.mature_profit_allocated
 
 

@@ -222,13 +222,12 @@ class ReconciliationEngineMixin:
 
         The fill-derived fields are written only when ``FillHistory.complete``
         reads True, so a walk that stopped short leaves the last complete
-        reading in place and ``stats.fill_history_complete`` False; the header
-        strip's realised column draws its empty marker while any answered bot
-        reads False.
+        reading in place and ``stats.fill_history_complete`` False.
 
-        Returns True when a fetch updated ``stats``; returns False when
+        Returns True when the refresh runs to its end. Returns False when
         ``EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC`` throttles the call without
-        ``force``, and when ``self.exchange`` cannot serve ``get_my_trades``.
+        ``force``, when ``self.exchange`` cannot serve ``get_my_trades``, when
+        ``fetch_fill_history`` answers None, and when the refresh raises.
 
         ``fetch_fill_history`` and ``sync_ytd_trade_count`` run once each
         ``FILL_WALK_REFRESH_SEC`` or on ``force``; between them the fill-derived
