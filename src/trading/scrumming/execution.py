@@ -1318,7 +1318,7 @@ class ExecutionEngineMixin:
         if held is not None:
             watch.open_order_hold = open_order_hold(held)
             self._emit_trade_notification(
-                role, "PLACED", f"{watch.open_order_hold} stands at the venue"
+                role, "PLACED", f"{watch.open_order_hold} has no fill yet"
             )
             return
         watch.refusal = (

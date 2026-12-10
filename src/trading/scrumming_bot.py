@@ -1664,7 +1664,7 @@ class ScrummingBot(
           tranche_index: 0-based index into self._fold_tranches.
 
         Returns:
-          {"applied": True|False, "reason"?: str, ...}
+          {"applied": True|False, "placed"?: True, "reason"?: str, ...}
 
         """
         _watch = self.exit_watch(press=True)
@@ -1787,8 +1787,9 @@ class ScrummingBot(
         if _watch.sent and _watch.open_order_hold:
             return {
                 "applied": False,
+                "placed": True,
                 "reason": (
-                    f"{_watch.open_order_hold} stands at the venue with no fill yet. "
+                    f"{_watch.open_order_hold} has no fill yet. "
                     f"It books when the venue reports a fill"
                 ),
             }
@@ -4617,8 +4618,8 @@ class ScrummingBot(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"HEDGE HELD: {open_order_hold(_holder)} stands at the "
-                        f"venue, so no second buy goes out until it fills or is "
+                        f"HEDGE HELD: {open_order_hold(_holder)} has no fill yet, "
+                        f"so no second buy goes out until it fills or is "
                         f"cancelled (gap=${_gap:.4f}, reserve=${self._hedge_bal:.2f} "
                         f"unchanged)."
                     ),
@@ -4652,8 +4653,8 @@ class ScrummingBot(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"HEDGE PLACED: {_watch.open_order_hold} stands at the venue "
-                    f"with no fill yet (gap=${_gap:.4f}, use=${_use:.4f}). Each fill "
+                    f"HEDGE PLACED: {_watch.open_order_hold} has no fill yet "
+                    f"(gap=${_gap:.4f}, use=${_use:.4f}). Each fill "
                     f"books when the venue reports it, and the reserve "
                     f"${self._hedge_bal:.2f} falls by what it costs then."
                 ),
@@ -5132,8 +5133,8 @@ class ScrummingBot(
                 reasons,
                 f"an old price stopped the ladder: {_hold}",
                 f"STACK STOPPED: the ladder from {origin} for "
-                f"{float(units):.6f} units sent no rung: {_hold}. Its units "
-                f"stay in the position.",
+                f"{float(units):.6f} units opened no Stack Tranche: {_hold}. Its "
+                f"units stay in the position.",
             )
             return LADDER_STOPPED
 
@@ -5192,8 +5193,8 @@ class ScrummingBot(
             self._ladder_refused(
                 reasons,
                 f"the Stack ladder could not be split: {e}",
-                f"STACK OPEN FAILED: split_scrum_into_tranches "
-                f"rejected inputs: {e}. Stack not opened.",
+                f"STACK OPEN FAILED: the Stack ladder could not be split: {e}. "
+                f"Stack not opened.",
             )
             logger.warning("Bot %s stack open failed: %s", self.bot_id, e)
             return 0

@@ -720,7 +720,7 @@ ROW_LABELS = {
 }
 
 CHECK_TEXTS = {
-    "stack_mode": "Stack Mode (split SCRUM across upward tranches)",
+    "stack_mode": BOT_WIZARD_DESCRIPTIONS["stack_mode"],
     "hedge_rebalance": "Hedge Rebalance Active",
     "cartridge_smart_chk": "Calibrate to BB range",
     "position_ceiling_enabled": "Enable Position Ceiling",

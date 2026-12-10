@@ -501,8 +501,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   a later read, and a buy that opens none writes one bot log line naming why,
   FOLD STACK NOT OPENED
   (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). A
-  hedge buy the venue holds open writes HEDGE PLACED, and while a buy of the bot
-  stands open the hedge sends none
+  hedge buy the venue holds open writes HEDGE PLACED, and while the bot has an
+  open buy order the hedge sends none
   (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). Row 3
   read his two bots against rows 1 and 2. Each Fold Tranche row shows Projected
   Accumulation where Original cost stood, and each Stack Tranche row shows it

@@ -629,7 +629,7 @@ CONTROL_SPECS = (
         "kind": CHECK,
         "group": MODE_GROUP,
         "row_label": NO_ROW_LABEL,
-        "text": "Stack Mode (split SCRUM across upward tranches)",
+        "text": SETTINGS_TAB_DESCRIPTIONS["stack_mode"],
         "field": "stack_mode",
         "reading": BARE_READING,
         "default": False,
