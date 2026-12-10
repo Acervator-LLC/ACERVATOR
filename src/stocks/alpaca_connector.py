@@ -647,15 +647,20 @@ BROKER_CONNECTORS: dict[str, type[BrokerBase]] = {
 
 
 def broker_connector_class(venue_id: Any) -> Optional[type[BrokerBase]]:
-    """The ``BrokerBase`` subclass ``BROKER_CONNECTORS`` holds for ``venue_id``,
-    and None for a venue with no broker connector.
+    """The ``BrokerBase`` subclass ``BROKER_CONNECTORS`` holds for a
+    ``sizing.BROKER_VENUES`` id, and None for any other venue.
 
     ``MainWindow._connect_exchange_for_bot`` reads this through
     ``broker_serves_sector``, and a venue id answering None takes a crypto path.
     """
+    from ..trading.scrumming.sizing import BROKER_VENUES
+
     if not isinstance(venue_id, str):
         return None
-    return BROKER_CONNECTORS.get(venue_id.strip().lower())
+    asked = venue_id.strip().lower()
+    if asked not in BROKER_VENUES:
+        return None
+    return BROKER_CONNECTORS.get(asked)
 
 
 def broker_sectors(venue_id: Any) -> tuple:

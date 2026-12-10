@@ -111,8 +111,8 @@ EXPIRY_OUTSIDE_LEAD: str = "the expiry is outside the lead time"
 #: ``expiry_close_decision``'s answer when the close acts.
 EXPIRY_INSIDE_LEAD: str = "the expiry is inside the lead time"
 
-#: Default ``asset_class``, what ``BotContainer._asset_class`` answers for a
-#: market the recording holds no class for.
+#: The sector ``logging_engine.default_gate_sector`` files a gate record naming none under,
+#: and ``bot_presets.baseline_preset`` falls back to.
 ASSET_CLASS_DEFAULT: str = "crypto"
 
 #: ``whole_unit_opening_units`` reading OFF, where the engine's own
@@ -169,7 +169,7 @@ class BotConfig:
     symbol: str = ""  # Derived: "BTC/USDT"
     mode: BotMode = BotMode.SCRUMMING
     # The sector this bot's market belongs to; the wizard's asset page sets it.
-    asset_class: str = ASSET_CLASS_DEFAULT
+    asset_class: str = ""
 
     profit_folding_active: bool = True
 

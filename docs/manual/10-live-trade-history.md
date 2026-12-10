@@ -2031,6 +2031,18 @@ then crypto. The Simulator answers the same question through
 `src/simulator/sim_bus.py, in sim_asset_class`, so a sim decision is filed where
 its live twin is filed.
 
+The following sentence is overtaken:
+
+> `src/trading/scrumming/snapshots.py, in _emit_gate_decision_at_fire` reads
+> `BotContainer._asset_class` for the traded symbol, which answers the sector the
+> venue's market recording holds, then the sector the bot's own config declares,
+> then crypto.
+
+Now: `BotContainer._asset_class` answers the sector the venue's market recording
+holds, then the sector the bot's config names, then its venue's class: stocks on
+a broker, crypto on every other venue (`src/trading/scrumming/sizing.py, in
+venue_class`).
+
 Each pair's active file rotates at 50 MB and keeps five backups, so one pair
 bounds at 300 MB and each further pair adds 300 MB of its own.
 
@@ -2086,6 +2098,18 @@ carries across those records: `coinbase` on 167,811 of them and `fleet_sim` on
 `src/core/logging_engine.py, in default_gate_sector` answers, which is the
 sector `BotContainer._asset_class` answers for a market the recording labels
 none.
+
+The following sentence is overtaken:
+
+> No record carried a sector, so every one is filed under the sector
+> `src/core/logging_engine.py, in default_gate_sector` answers, which is the
+> sector `BotContainer._asset_class` answers for a market the recording labels
+> none.
+
+Now: no record carried a sector, so every one is filed under crypto, the sector
+`src/core/logging_engine.py, in default_gate_sector` answers. For a market the
+recording labels none, `BotContainer._asset_class` answers the sector the bot's
+config names, else its venue's class.
 
 Two controls were read on the same copy. A comparison of the line sets before
 and against after reports `lost=1` when one decision is removed from the result

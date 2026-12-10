@@ -1183,13 +1183,13 @@ class BotContainer:
         """The sector this bot trades ``symbol`` under, cached for the
         container's life: the class ``market_rules_store`` recorded for the
         pair on this bot's venue, else ``config.asset_class``, else
-        ``CLASS_CRYPTO``.
+        ``venue_class`` of ``config.exchange_id``.
 
         A ``symbol`` that ``is_contract`` holds passes through ``contract_class``.
         """
         from ..exchange.market_rules_store import is_contract
         from .ata_spm import contract_class
-        from .scrumming.sizing import CLASS_CRYPTO
+        from .scrumming.sizing import venue_class
 
         held = self._asset_class_cache.get(symbol)
         if held is not None:
@@ -1207,7 +1207,7 @@ class BotContainer:
                 exc,
             )
         declared = str(getattr(self.config, "asset_class", "") or "")
-        resolved = named or declared or CLASS_CRYPTO
+        resolved = named or declared or venue_class(self.config.exchange_id)
         if is_contract(symbol):
             resolved = contract_class(resolved)
         self._asset_class_cache[symbol] = resolved

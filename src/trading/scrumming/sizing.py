@@ -113,6 +113,30 @@ def class_tolerance(asset_class: str) -> float:
     return SPREAD_TOLERANCE_BY_CLASS.get(asset_class, SPREAD_TOLERANCE_DEFAULT)
 
 
+#: Each venue id ``alpaca_connector.broker_connector_class`` routes to a broker connector.
+BROKER_VENUES: frozenset[str] = frozenset(
+    {
+        "alpaca",
+        "etrade",
+        "fidelity",
+        "ibkr",
+        "robinhood",
+        "schwab",
+        "tastytrade",
+        "webull",
+    }
+)
+
+
+def venue_class(venue: Any) -> str:
+    """``CLASS_STOCKS`` for a ``BROKER_VENUES`` id, else ``CLASS_CRYPTO``: the class of a market nothing names one for."""
+    return (
+        CLASS_STOCKS
+        if str(venue or "").strip().lower() in BROKER_VENUES
+        else CLASS_CRYPTO
+    )
+
+
 #: The unit rule each ``(asset class, venue)`` trades under, one row per rule
 #: the manual's determination table cites from the venue's published page. A
 #: pair absent here has no cited rule and is not simulated.

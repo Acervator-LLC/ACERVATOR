@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/scrumming/__init__.py
 
-Imported by 36. Imports 10.
+Imported by 37. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -45,6 +45,7 @@ flowchart LR
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming___init___py
+    n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_order_pairing_py["src/trading/order_pairing.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming___init___py
@@ -215,7 +216,7 @@ flowchart LR
 
 ## src/trading/scrumming/sizing.py
 
-Imported by 43. Imports 9.
+Imported by 44. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -250,6 +251,7 @@ flowchart LR
     n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_order_pairing_py["src/trading/order_pairing.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"] --> n_src_trading_scrumming_sizing_py
