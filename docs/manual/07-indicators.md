@@ -346,7 +346,7 @@ def _create_indicators(self) -> list:
 | Sling | `slingshot` | 1.0 | `slingshot.py` | 52 |
 | ADX | `adx` | 1.0 | `adx.py` | 28 |
 | STrd | `supertrend` | 1.0 | `supertrend.py` | 12 |
-| ZSc | `zscore` | 0.9 | `zscore.py` | 51 |
+| ZSc | `zscore` | 0.9 | `zscore.py` | 145 |
 | KER | `kaufman_er` | 1.0 | `kaufman_er.py` | 12 |
 | RSI | `rsi` | 0.8 | `rsi.py` | 15 |
 
@@ -687,12 +687,12 @@ The band this indicator measures distance from is derived rather than read off t
 Published formula, for reference:
 
 ```
-mean  = SMA(close, 50)
-sigma = population deviation of the same 50 closes
+mean  = SMA(close, 144)
+sigma = population deviation of the same 144 closes
 Z     = (close - mean) / sigma
 ```
 
-**Functional.** The reading is how many standard deviations the price sits from its own fifty-bar mean, and the vote reads the extremes of that. Fifty bars is longer than the twenty the Bollinger Bands use, so a stretch those bands have already absorbed shows up here. Every bar's score comes from one expression, and a window whose prices never moved returns nothing, so the reading abstains rather than dividing by it.
+**Functional.** The reading is how many standard deviations the price sits from its own 144-bar mean, and the vote reads the extremes of that. A 144-bar window is longer than the twenty bars the Bollinger Bands use, so a stretch those bands have already absorbed shows up here. Every bar's score comes from one expression, and a window whose prices never moved returns nothing, so the reading abstains rather than dividing by it.
 
 `src/trading/indicators/zscore.py, in _window_zscore`
 
@@ -724,13 +724,13 @@ Projected Price = Mean + (Target Z * Standard Deviation)
 
 The same page names the noise reduction: the raw score is smoothed by a volume weighted average (`src/trading/indicators/zscore.py, in _vwma`). Turning points are found in that smoothed series, kept only when they reach the threshold, and the last of each side, up to the Lookback Depth, are averaged into the two levels (`src/trading/indicators/zscore.py, in _ReversalLevels`).
 
-The page marks a signal when the price enters a zone, so the vote reads the close against the two zone prices (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). A turn stays remembered while it sits inside the 100 candles one read holds, so the chart draws at each candle the zone prices a read ending there votes against (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
+The page marks a signal when the price enters a zone, so the vote reads the close against the two zone prices (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). A turn stays remembered while it sits inside the 300 candles one read holds, so the chart draws at each candle the zone prices a read ending there votes against (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
 
-**The settings.** The page's own input list gives each setting a default, and the code takes each one but the length (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read carries 100 candles, so a window of 144 never fills (`src/trading/candle_feed.py, in VOTE_CANDLES`).
+**The settings.** The page's own input list gives each setting a default, and the code takes each one (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). The Z-Score reads all 300, and every other voter reads the newest 100 (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
 
 | Setting | The page | The code |
 | --- | --- | --- |
-| Z-Score Length | 144 | 50 |
+| Z-Score Length | 144 | 144 |
 | Smoothing (VWMA) | 20 | 20 |
 | Lookback Depth | 25 | 25 |
 | Threshold | 1.5 | 1.5 |
@@ -797,7 +797,7 @@ One number is read one way here. The vote tests it, the overbought and oversold 
 
 ## Departures from the published maths
 
-**Functional.** One departure from the published maths remains in the twelve, and it has a cause: the Z-Score reads a 50-candle window where its page publishes 144, and remembers only the turns inside one read, because each read carries 100 candles (`src/trading/candle_feed.py, in VOTE_CANDLES`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
+**Functional.** One departure from the published maths remains in the twelve: the Z-Score remembers only the turns inside one read of 300 candles, where its page remembers its last 25 turns over the whole chart (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`). The cause is the read size: a bot's candle read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
 
 Each indicator publishes the numbers it computed, uncut. A display rounds a figure where it draws it. The panel's hover text prints three decimals, and the bot log line prints four (`src/trading/scrumming/snapshots.py, in _panel_line`). Each ATA-SMP sentence prints its own width (`src/trading/ata_spm.py, in READINGS`).
 
@@ -842,7 +842,7 @@ flowchart TD
     FIRE --> ORDER[guarded_place_order]
 ```
 
-The OHLCV candles at the top of the chain are 100 candles of the bot's TA timeframe, fetched once per candle. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+The OHLCV candles at the top of the chain are one read of 300 candles of the bot's TA timeframe, asked in one venue request once per candle. Every voter but the Z-Score reads the newest 100 (`src/trading/candle_feed.py, in VOTE_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
 
 `src/trading/candle_feed.py, in fill_empty_intervals`
 

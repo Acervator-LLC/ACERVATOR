@@ -31,7 +31,7 @@ flowchart LR
 
 ### src/simulator/back_test.py
 
-Imported by 11. Imports 27.
+Imported by 11. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -59,6 +59,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_simulator_back_test_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_simulator_back_test_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
+    n_src_simulator_back_test_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_simulator_back_test_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_simulator_back_test_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_simulator_back_test_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
@@ -373,7 +374,7 @@ flowchart LR
 
 ### src/simulator/validation.py
 
-Imported by 9. Imports 16.
+Imported by 9. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -394,6 +395,7 @@ flowchart LR
     n_src_simulator_validation_py --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_simulator_validation_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_simulator_validation_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_simulator_validation_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_simulator_validation_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_simulator_validation_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_simulator_validation_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]

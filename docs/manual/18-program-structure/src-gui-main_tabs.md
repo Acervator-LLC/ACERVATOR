@@ -1591,7 +1591,7 @@ flowchart LR
 
 ### src/gui/main_tabs/simulator_tab_surface.py
 
-Imported by 11. Imports 30.
+Imported by 11. Imports 31.
 
 ```mermaid
 flowchart LR
@@ -1628,6 +1628,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]

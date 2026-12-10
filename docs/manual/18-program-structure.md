@@ -334,6 +334,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
