@@ -85,7 +85,7 @@ class _ReversalLevels:
     a window holding a None reading is not judged.
     """
 
-    def __init__(self, bars: int, threshold: float, depth: int, reach: int):
+    def __init__(self, bars: int, threshold: float, depth: int, reach: Optional[int]):
         self.bars = bars
         self.threshold = threshold
         self.depth = depth
@@ -111,7 +111,7 @@ class _ReversalLevels:
 
     def levels(self) -> tuple:
         """Mean of the last ``depth`` peaks and troughs within ``reach`` readings of the newest, and how many each held."""
-        oldest = len(self.series) - 1 - self.reach
+        oldest = 0 if self.reach is None else len(self.series) - 1 - self.reach
         held_peaks = [z for at, z in self.peaks if at >= oldest][-self.depth :]
         held_troughs = [z for at, z in self.troughs if at >= oldest][-self.depth :]
         return (
@@ -159,17 +159,15 @@ class ZScoreIndicator:
             abstained=True,
         )
 
-    def lines(self, candles: list) -> _Line:
+    def lines(self, candles: list, read_candles: Optional[int] = None) -> _Line:
         """One ``ZScoreBar`` per candle, for a chart to draw the score and its algo point.
 
         Each bar's ``z_raw`` is ``_window_zscore`` over the ``period`` closes
         ending there, ``z`` is ``_vwma`` over the last ``smoothing_period``
         readings, and ``resistance_price`` and ``support_price`` project
         ``_ReversalLevels`` of ``z`` back through that bar's ``sma`` and ``std``,
-        each from the turns a ``VOTE_CANDLES`` read ending at that bar holds.
+        from the turns a ``read_candles`` read ending at that bar holds, or every turn when None.
         """
-        from ..candle_feed import VOTE_CANDLES
-
         closes = [c.close for c in candles]
         end = len(candles)
         out: _Line = [None] * end
@@ -178,7 +176,9 @@ class ZScoreIndicator:
         # window answers None instead of rounding `deviation` to ULPs.
         z_series: list = []
         z_volumes: list = []
-        reach = VOTE_CANDLES - self.period + 1 - self.smoothing_period - self.pivot_bars
+        reach = None
+        if read_candles is not None:
+            reach = read_candles - self.period + 1 - self.smoothing_period - self.pivot_bars
         reversals = _ReversalLevels(
             self.pivot_bars, self.reversal_threshold, self.lookback_depth, reach
         )
