@@ -128,6 +128,7 @@ def motd_percent(text: str) -> float:
 
 
 MANIFEST_FILE = "README.md"
+PAGES_FOLDER = "manual"
 PART_LIST_FILE = "04-manual-parts.md"
 TOC_LEVELS = (1, 2)
 PART_LEVEL = 0
@@ -194,7 +195,7 @@ RAW_TABLE_ROW = re.compile(r"^[ \t]*\|", re.MULTILINE)
 RAW_PIPE_RUN = re.compile(r" \| [^|\n]* \| ")
 
 TOC_TITLE = "Contents"
-TOC_DOT_RUN = re.compile(r"^\.{3,}$")
+TOC_DOT_RUN = re.compile(r"^\.+$")
 TOC_PAGE_NUMBER = re.compile(r"^\d+$")
 # The contents heading and the page number stand beside the rows of the first
 # contents page; every later one carries the page number alone.
@@ -369,6 +370,21 @@ class TocEntry:
     label: str
     text: str
     page: int
+
+
+def part_entry(part: Part) -> TocEntry:
+    """Return the page-one ``TocEntry`` that ``body_flowables`` marks for ``part``."""
+    return TocEntry(
+        level=PART_LEVEL,
+        label=plain(f"Part {part.number}  {part.title}"),
+        text=plain(part.title),
+        page=1,
+    )
+
+
+def heading_entry(level: int, text: str) -> TocEntry:
+    """Return the page-one ``TocEntry`` a ``level`` heading reading ``text`` marks."""
+    return TocEntry(level=level, label=plain(text), text=plain(text), page=1)
 
 
 @dataclass(frozen=True)
@@ -1104,13 +1120,14 @@ def _toc_flowables(
 def _part_list_flowables(
     part_list: PartList, styles: dict[str, ParagraphStyle]
 ) -> list[object]:
+    entry = heading_entry(1, part_list.heading)
     out: list[object] = [
         Marked(
             inline(part_list.heading),
             styles["section"],
-            level=1,
-            label=plain(part_list.heading),
-            target=plain(part_list.heading),
+            level=entry.level,
+            label=entry.label,
+            target=entry.text,
         ),
         Paragraph(inline(part_list.intro), styles["body"]),
     ]
@@ -1316,12 +1333,13 @@ def _heading_flowable(block: Block, styles: dict[str, ParagraphStyle]) -> object
     style = styles[HEADING_STYLES[min(block.level, max(HEADING_STYLES))]]
     if block.level not in TOC_LEVELS:
         return Paragraph(inline(block.text), style)
+    entry = heading_entry(block.level, block.text)
     return Marked(
         inline(block.text),
         style,
-        level=block.level,
-        label=plain(block.text),
-        target=plain(block.text),
+        level=entry.level,
+        label=entry.label,
+        target=entry.text,
     )
 
 
@@ -1370,13 +1388,14 @@ def body_flowables(manual: Manual, styles: dict[str, ParagraphStyle]) -> list[ob
     for part in manual.part_list.parts:
         out.append(PageBreak())
         out.append(Paragraph(escape(f"Part {part.number}"), styles["eyebrow"]))
+        entry = part_entry(part)
         out.append(
             Marked(
                 inline(part.title),
                 styles["part"],
-                level=PART_LEVEL,
-                label=plain(f"Part {part.number}  {part.title}"),
-                target=plain(part.title),
+                level=entry.level,
+                label=entry.label,
+                target=entry.text,
             )
         )
         out.append(Rule(palette[(part.number - 1) % len(palette)]))
@@ -1390,17 +1409,27 @@ def body_flowables(manual: Manual, styles: dict[str, ParagraphStyle]) -> list[ob
     return out
 
 
-def planned_entries(
-    manual: Manual, styles: dict[str, ParagraphStyle]
-) -> list[TocEntry]:
-    """Return one ``TocEntry`` per heading ``body_flowables`` marks, all on page one."""
-    return [
-        TocEntry(
-            level=item.toc_level, label=item.toc_label, text=item.toc_target, page=1
-        )
-        for item in body_flowables(manual, styles)
-        if isinstance(item, Marked)
-    ]
+def planned_entries(manual: Manual) -> list[TocEntry]:
+    """Return one ``TocEntry`` per heading ``body_flowables`` marks, all on page one.
+
+    ``part_entry`` and ``heading_entry`` build the rows of both, from each part
+    and each ``TOC_LEVELS`` heading ``parse_markdown`` reads.
+    """
+    entries: list[TocEntry] = []
+    for part in manual.part_list.parts:
+        entries.append(part_entry(part))
+        for row in manual.rows:
+            if row.part != part.number:
+                continue
+            if row.path.name == PART_LIST_FILE:
+                entries.append(heading_entry(1, manual.part_list.heading))
+                continue
+            entries.extend(
+                heading_entry(block.level, block.text)
+                for block in parse_markdown(row.path.read_text(encoding="utf-8"))
+                if block.kind == "heading" and block.level in TOC_LEVELS
+            )
+    return entries
 
 
 def render_once(
@@ -1442,7 +1471,7 @@ def paginate(manual: Manual, output: Path) -> list[TocEntry]:
     Raises when the numbers do not settle within ``MAX_PASSES``.
     """
     styles = build_styles()
-    entries = planned_entries(manual, styles)
+    entries = planned_entries(manual)
     plan = [(entry.level, entry.label) for entry in entries]
     for _ in range(MAX_PASSES):
         landed = render_once(manual, entries, output, styles)
@@ -1557,17 +1586,65 @@ def read_toc_rows(pages: Sequence[str]) -> list[tuple[str, int]]:
     return rows
 
 
-def written_toc_misses(pdf_path: Path) -> tuple[int, list[str]]:
-    """Return how many contents rows a written PDF prints and which of them miss.
+def row_shows(printed: str, label: str) -> bool:
+    """Return whether ``printed`` shows ``label`` whole, or cut by ``fit``."""
+    shown = _normalise(printed)
+    whole = _normalise(label)
+    if shown.endswith(ELLIPSIS):
+        return whole.startswith(shown.removesuffix(ELLIPSIS).rstrip())
+    return shown == whole
 
-    ``read_toc_rows`` takes the rows off the page and ``toc_row_miss`` judges
-    each, the check ``verify_toc_pages`` also runs.
+
+def contents_misses(
+    pages: Sequence[str], entries: Sequence[TocEntry]
+) -> tuple[int, list[str]]:
+    """Return how many rows ``read_toc_rows`` finds in ``pages``, and each miss.
+
+    Each entry takes the next row ``row_shows`` matches, and ``toc_row_miss``
+    judges the page that row names.
+    """
+    rows = read_toc_rows(pages)
+    misses: list[str] = []
+    at = 0
+    for entry in entries:
+        stray = at + 1 < len(rows) and not row_shows(rows[at][0], entry.label)
+        if stray and row_shows(rows[at + 1][0], entry.label):
+            misses.append(f"contents row {rows[at][0]!r} names no heading")
+            at += 1
+        if at < len(rows) and row_shows(rows[at][0], entry.label):
+            miss = toc_row_miss(pages, entry.text, rows[at][1])
+            if miss:
+                misses.append(miss)
+            at += 1
+        else:
+            misses.append(f"{entry.label!r} has no contents row")
+    misses.extend(f"contents row {label!r} names no heading" for label, _ in rows[at:])
+    return len(rows), misses
+
+
+def pages_beside(pdf_path: Path) -> Path | None:
+    """Return the ``PAGES_FOLDER`` beside ``pdf_path`` if it holds ``MANIFEST_FILE``."""
+    folder = pdf_path.parent / PAGES_FOLDER
+    return folder if (folder / MANIFEST_FILE).is_file() else None
+
+
+def written_toc_misses(
+    pdf_path: Path, docs_dir: Path | None = None
+) -> tuple[int, list[str]]:
+    """Return how many contents rows ``pdf_path`` prints, and each row or heading miss.
+
+    ``contents_misses`` reads the headings of ``docs_dir`` or ``pages_beside``;
+    with neither, ``toc_row_miss`` judges each row alone.
     """
     pages = _pdf_page_texts(pdf_path)
-    rows = read_toc_rows(pages)
-    return len(rows), [
-        miss for label, page in rows if (miss := toc_row_miss(pages, label, page))
-    ]
+    source = docs_dir or pages_beside(pdf_path)
+    if source is None:
+        rows = read_toc_rows(pages)
+        return len(rows), [
+            miss for label, page in rows if (miss := toc_row_miss(pages, label, page))
+        ]
+    manual = load_manual(source, DEFAULT_FIGURES_DIR)
+    return contents_misses(pages, planned_entries(manual))
 
 
 def tab_key(label: str) -> str:
@@ -1676,16 +1753,15 @@ def backward_update_rows(path: Path) -> list[str]:
     return out
 
 
-def verify_toc_pages(pdf_path: Path, entries: Iterable[TocEntry]) -> tuple[bool, str]:
-    """Return whether each entry's ``text`` is on the page its contents row names."""
-    pages = _pdf_page_texts(pdf_path)
-    checked = 0
-    for entry in entries:
-        miss = toc_row_miss(pages, entry.text, entry.page)
-        if miss:
-            return False, miss
-        checked += 1
-    return True, f"{checked} contents rows land on the page they name"
+def verify_toc_pages(pdf_path: Path, entries: Sequence[TocEntry]) -> tuple[bool, str]:
+    """Return whether ``contents_misses`` finds one row per entry, each on its page."""
+    rows, misses = contents_misses(_pdf_page_texts(pdf_path), entries)
+    if misses:
+        return (
+            False,
+            f"{len(misses)} misses over {rows} contents rows; first - {misses[0]}",
+        )
+    return True, f"{rows} contents rows land on the page they name, one per heading"
 
 
 def verify_sections_present(

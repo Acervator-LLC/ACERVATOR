@@ -47,8 +47,8 @@ C151 1bfab86fa6e7ca3a230a9b8edec019c59b9840e3 src/exchange/ccxt_connector.py CCX
 C152 ccc8ea8fbe7d2923f544702aaea27bc36531053b src/gui/settings_dialog.py SettingsDialog._create_exchange_tab
 ```
 
-Five files in the list are not in the tree today, four of them tests. Git holds
-each one at its commit, and the command reads it from there.
+Six files in the list are not in the tree, four of them tests. Git holds each
+one at its commit, and the command reads it from there.
 
 ## How a case is restored
 
@@ -121,8 +121,7 @@ refusal and leaves out its tier name.
 
 When a tool that a card names is missing or installed at another version,
 `dev_harness/sigils/ocir_cases.py, in read_side` refuses that sigil on both
-sides of every case, with a reason that names the tool, the installed version
-and the card's version.
+sides of every case.
 
 A refused side holds no rule ids, so
 `dev_harness/sigils/ocir_cases.py, in compare` gives that sigil no reading, and
@@ -200,17 +199,10 @@ defect   the finding is the defect the fix removed, by the fix commit and the ru
 ```
 
 The command reports the first two, and marks a case read when any sigil has
-such a finding. The third is read against the fix commit, and the table below
-states it for each finding. A rule can differ at the site only because the fix
-deleted or rewrote those lines for another reason. Two rows are counted unread
-for that reason:
-
-- C60: the fix deleted an assert. Ruff S101 and bandit B101 report every
-  assert, so both differ when any assert is deleted. The defect is the assert's
-  claim that one import sits next to another, and no rule reads that claim.
-- C152: the fix rewrote an import inside the method that builds the exchange
-  tab. Ruff I001 reads the order of imports. The defect is the dropdown left
-  beside the venue buttons that replaced it, and no rule reads that.
+such a finding. The third is read against the fix commit, and the table of rows
+below states it for each finding. A rule can differ at the site only because
+the fix deletes or rewrites those lines for another reason, and C60 and C152
+count unread for that reason.
 
 ## The command
 
@@ -230,78 +222,73 @@ the card of every module beside the sigils, so it reads this one too.
 
 ## The rows read and unread
 
-Four of the 16 rows read. The column "Found before, not after" lists each rule
-the command reports, with the sigil that ran it.
+Four of the 16 rows read. The command also reports C60 and C152 read, and by
+[the rule used](#the-rule-used) both count unread. The column "Found before, not
+after" lists each rule the command reports, with the sigil that ran it. The
+case list holds each row's fix commit.
 
-| Row | Commit | Found before, not after | The finding is the defect | Reading |
-| --- | ------ | ----------------------- | ------------------------- | ------- |
-| C1 | `416b614a` | none | no finding | unread |
-| C7 | `a17b274a` | none | no finding | unread |
-| C11 | `3ec415d1` | none | no finding | unread |
-| C20 | `864f9ac5` | none | no finding | unread |
-| C47 | `78dbb615` | CODE.TYPE: code_type unused-builtin-result | yes: the float call whose value the fix bound to a name | read |
-| C54 | `0f951fe3` | CODE.SECURE: bandit B105 | yes: a password name set to a string | read |
-| C60 | `ae9d147a` | CODE.FLOW: ruff S101; CODE.SECURE: bandit B101 | no: the fix deleted the assert, and both rules read any assert | unread |
-| C61 | `16162214` | CODE.TYPE: pyright reportOptionalCall 13 times, reportOptionalMemberAccess once | yes: the 13 calls on names the fallback set to None | read |
-| C74 | `a5b664f6` | CODE.FLOW: ruff S110; CODE.SECURE: bandit B110 | yes for S110: the rule the moved marker names fires on its clause; no for B110, which never reads that marker | read |
-| C80 | `9830d60f` | none | no finding | unread |
-| C130 | `d20f5039` | none | no finding | unread |
-| C143 | `ca642b7d` | none | no finding | unread |
-| C144 | `ca642b7d` | none | no finding | unread |
-| C149 | `4a32f604` | none | no finding | unread |
-| C151 | `1bfab86f` | none | no finding | unread |
-| C152 | `ccc8ea8f` | CODE.IMPORT: ruff I001 | no: the rule reads the order of an import the fix rewrote | unread |
+| Row | Found before, not after | The finding is the defect | Reading |
+| --- | ----------------------- | ------------------------- | ------- |
+| C1 | none | no finding | unread |
+| C7 | none | no finding | unread |
+| C11 | none | no finding | unread |
+| C20 | none | no finding | unread |
+| C47 | CODE.TYPE: code_type unused-builtin-result | yes: the float call whose value the fix binds to a name | read |
+| C54 | CODE.SECURE: bandit B105 | yes: a name a scanner reads as a password, set to an empty string | read |
+| C60 | CODE.FLOW: ruff S101; CODE.SECURE: bandit B101 | no: the fix deletes the assert, and both rules read any assert | unread |
+| C61 | CODE.TYPE: pyright reportOptionalCall 13 times, reportOptionalMemberAccess once | yes: the 13 calls on names the fallback sets to None | read |
+| C74 | CODE.FLOW: ruff S110; CODE.SECURE: bandit B110 | yes for S110: the suppression marker sits on the closing line of the wrapped except clause, and S110, the rule it names, fires on that clause; no for B110, which never reads that marker | read |
+| C80 | none | no finding | unread |
+| C130 | none | no finding | unread |
+| C143 | none | no finding | unread |
+| C144 | none | no finding | unread |
+| C149 | none | no finding | unread |
+| C151 | none | no finding | unread |
+| C152 | CODE.IMPORT: ruff I001 | no: the rule reads the order of an import the fix rewrites | unread |
 
-C61 reads part of its row. The fallback set four toolkit names to None, and the
-fix commit names thirteen calls on them; the sigil reports those 13 calls. The
-three names the fallback never bound give no finding that the fix removed, so
-that part of the row stays unread.
+C61 reads part of its row. The fallback for a missing toolkit sets four toolkit
+names to None, and the fix commit names thirteen calls on them; the sigil
+reports those 13 calls. The three names the fallback never binds give no
+finding that the fix removed, so that part of the row stays unread.
 
 ## The shape of each row, and the rule that reads it
 
-Each unread row goes back to step 1 of the Coding Archetype's mind. The table
-names the rule that reads the shape where a tool the Coding Archetype runs has
-one, the discipline that houses it, and the sigil that holds it. C47 went back
-to step 1, and CODE.TYPE now reads it with a rule of its own.
+The table names the shape of each unread row and of C47. It names the rule that
+reads the shape where a tool the Coding Archetype runs has one, with the
+discipline that houses it and the sigil that holds it. Each unread row goes back
+to step 1 of the Coding Archetype's mind. CODE.TYPE reads C47's shape with a
+rule of its own.
 
 | Row | The shape | The rule that reads it |
 | --- | --------- | ---------------------- |
 | C1 | one expression passed as both the actual and the expected value | no tool has one; ruff PLR0124 reads only a comparison of a name with itself |
-| C7 | a test reads caplog from a logger that does not pass records up | no tool has one |
+| C7 | a test reads caplog from this project's loggers, which do not pass records up | no tool has one |
 | C11 | a test asserts that the host has no fonts | no tool has one |
-| C20 | a layout built on a group box the window then dropped | no tool has one |
-| C47 | a call whose value is thrown away | CODE.TYPE's own rule unused-builtin-result, which the Python discipline houses under reliability, on CWE-252; ruff B018 reads a bare expression and leaves calls out, by its own rule page |
+| C20 | six fields built on a group box the window then dropped | no tool has one |
+| C47 | a bare call whose value is thrown away | CODE.TYPE's own rule unused-builtin-result, as [CODE.TYPE@1](code-type.md#the-rule-it-runs-itself) states |
 | C60 | a test asserts that one import sits next to another | no tool has one |
-| C80 | a test rewrites a shipped file in two steps while a page reads it | no tool has one |
-| C130 | a repeating share held as a decimal | no tool has one |
-| C143 | a tie-break that takes the first sorted name | no tool has one for the tie-break; ruff FURB192 reads a sorted list indexed in one expression, and this code takes two statements; the Python discipline houses FURB192 under performance efficiency, and CODE.OPTIMIZE holds it |
+| C80 | a test rewrites a shipped module in two steps while a page reads it | no tool has one |
+| C130 | a transfer holds a repeating share as a decimal and debits more than the sender holds | no tool has one |
+| C143 | a tie-break that takes the first sector by sorted name | no tool has one for the tie-break; ruff FURB192, which CODE.OPTIMIZE holds, reads a sorted list indexed in one expression, and this code takes two statements |
 | C144 | a docstring example the code answers wrongly | no tool has one |
-| C149 | two buttons pinned to a number beside a row height | the GUI Archetype's GUI011 in `dev_harness/harness/gui_archetype.py`; the Coding Archetype does not run it, no discipline houses it, and no coding sigil holds it |
-| C151 | a wait on a condition that almost never holds | no tool has one |
-| C152 | a dropdown left beside the buttons that replaced it | no tool has one |
+| C149 | two buttons pinned to a fixed height beside a row height that grows | the GUI Archetype's GUI011 in `dev_harness/harness/gui_archetype.py`; the Coding Archetype does not run it, no discipline houses it, and no coding sigil holds it |
+| C151 | a bulk read that waits on a queue depth that almost never holds | no tool has one |
+| C152 | a venue dropdown left beside the venue buttons that replaced it | no tool has one |
 
 ## The control
 
-With `--same-commit`, both sides of each case come from its fix commit, so the
-before side and the after side hold the same code. All 16 cases read unread.
-That includes C47, C54, C61 and C74, which read when the before side comes from
-the parent commit. So a reading comes from the code the fix changed, and not
-from the comparison itself.
+The `--same-commit` run reads all 16 cases unread, C47, C54, C61 and C74 among
+them. So a reading comes from the code the fix changed, and not from the
+comparison itself.
 
-| Run | Cases | Read by the command | Unread | Seconds |
-| --- | ----- | ------------------- | ------ | ------- |
-| before against after | 16 | 6 | 10 | 1,071 |
-| `--same-commit` | 16 | 0 | 16 | 526 |
-
-Both runs took place while two sigil proofs ran on the same machine.
-
-The command reports six cases read in the first run: C47, C54, C60, C61, C74
-and C152. By the rule used, C60 and C152 count unread, so four rows read.
+| Run | Cases | Read by the command | Unread |
+| --- | ----- | ------------------- | ------ |
+| before against after | 16 | 6 | 10 |
+| `--same-commit` | 16 | 0 | 16 |
 
 ## CODE.SECURE on C1
 
-CODE.SECURE runs semgrep with no per-rule time limit. Under semgrep's default
-limit of 5 seconds a rule, one or two rules stop on the file of C1, and the
-sigil refuses the file, because it refuses any semgrep error. With no limit, C1
-reads on both sides with no fault. [CODE.SECURE@1](code-secure.md) states the
-setting and its measurement.
+CODE.SECURE runs semgrep with no per-rule time limit, as
+[CODE.SECURE@1](code-secure.md#what-it-reads) states. Under semgrep's default
+limit, a rule can stop on the file of C1, and the sigil refuses any semgrep
+error. With no limit, C1 reads on both sides with no fault.

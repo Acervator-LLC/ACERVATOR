@@ -13,17 +13,14 @@ different question.
   one role per folder, and no machine-specific path anywhere committed.
 - `CHANGELOG.md` and the commit history. See
   [09-updates-and-versioning.md](../reference/09-updates-and-versioning.md) for what the
-  changelog holds today.
+  changelog holds.
 
-Beside those, `docs/audits/` holds ten audit directories and one audit page.
+No other place holds a decision. The repository has no engineering-notes
+directory and no ledger file, and `tests/` holds only its conftest, so no
+decision is held as an executable guard.
+
+Beside those, `docs/audits/` holds one directory per audit and one audit page.
 An audit records one measurement, and the issue it answers cites it by name.
-
-### The four places, overtaken
-
-True today: two of the four places are gone, so two remain. The repository
-tracks no engineering-notes directory and no ledger file inside one. It tracks
-one Python module under `tests/`, its own conftest, so no decision in this
-repository is held as an executable guard.
 
 ## Glossary
 
@@ -35,118 +32,108 @@ not repeated here.
 ### The accumulation cycle
 
 - **Target** — the dollar value a bot aims to hold in an asset. The scrum sells
-  above it and the fold buys back beneath it.
-- **Scrum** — a sell of the excess above the target. `ScrummingBot` in
-  `src/trading/scrumming_bot.py` decides and places it.
-- **Fold** — the buy back on the dip that follows a scrum, carried by
-  `apply_profit_fold` in `profit_fold`.
-- **Fold, corrected 2026-09-13** — the sentence above names a module that no
-  code ever called, and it is removed. A fold runs on the tranche book:
-  `_fold_eligible_tranches` picks the tranches the fold may reach, and
-  `_apply_fold_target_growth` in `src/trading/scrumming_bot.py` grows the target
-  from the surplus, gated by the bot's own Profit Folding Active row.
-- **Interval** — the smallest price move between two fires, in percent.
-  `scrumming_interval_pct` in `src/trading/container/config.py`, default 1.0.
+  above it and the fold buys beneath it
+  (`src/trading/container/config.py, in BotConfig.target_balance`).
+- **Scrum** — a sell of the excess above the target. The Scrumming Bot decides
+  and places it (`src/trading/scrumming_bot.py, in ScrummingBot`).
+- **Fold** — the buy on the dip that follows a scrum. A fold from the tick buys
+  the whole Target Delta past the trade trigger
+  (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`),
+  and the bot grows its target from the surplus while Profit Folding Active is
+  on (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`).
+- **Interval** — the smallest price move between two fires, in percent, default
+  1.0 (`src/trading/container/config.py, in BotConfig.scrumming_interval_pct`).
 - **Scrum/Fold cycle** — three points of a bot's zig-zag of orders, Fold, Scrum,
   Fold or Scrum, Fold, Scrum, run against volatility rather than against a
   price forecast. A completed cycle ends holding more of the asset than it
   started with. The header's CYCLES count the market's cycles instead, three
-  points of a zig-zag of Bollinger Band touches, in `src/trading/market_cycles.py`.
-- **Price floor** — every unit bought back after a fold costs at or under the
-  lot's original price. `_fold_eligible_tranches` in
-  `src/trading/scrumming/tick_phases.py` enforces it.
-- **Fold tranche** — one queued slice of scrummed dollars waiting for its buy
-  back. `src/trading/scrumming/fold_tranches.py` holds the book.
-- **Merge** — `_top_up_remnant_fold_tranches` folds a new sell's dollars into
-  part-spent tranches, and `_bound_new_fold_tranches` collapses one sell's fresh
-  slice into a single record when the fill arrived as many lots. Both reduce the
-  record count without losing a dollar.
-- **Despawn** — `_despawn_aged_tranches` removes a tranche older than the bot's
-  threshold. It removes the record; it does not delist it, and the count lands
-  in the discarded lifetime counter rather than the closed one.
-- **Clear** — `clear_fold_tranches` discards every queued tranche and trades
-  nothing.
+  points of a zig-zag of Bollinger Band touches
+  (`src/trading/market_cycles.py, in cycle_figures`).
+- **Price floor** — a Fold after a Scrum buys below that Scrum's sell. A fold
+  pays a Fold Tranche only at or under the price of the sale that queued it,
+  less the bot's distance
+  (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`). Section 13 of
+  [05-novel-concepts.md](05-novel-concepts.md) holds the rule.
+- **Fold Tranche** — a soft boundary a Scrum (Sell) spawns around the Fold (Buy)
+  that follows it: the price level where that Fold can happen, and the amount
+  of the position expected to be transacted once price meets it. Section 11 of
+  [05-novel-concepts.md](05-novel-concepts.md) holds the concept, and
+  `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin` keeps
+  the queue.
+- **Merge** — a sale's dollars join a part-spent Fold Tranche, and one sale's
+  many lots join into one Fold Tranche, with no dollar lost
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._top_up_remnant_fold_tranches`,
+  `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`).
+- **Combine** — two queued Fold Tranches within a tenth of a percent in price
+  become one
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`).
+- **Despawn** — a Fold Tranche older than the bot's threshold leaves the queue
+  and counts as discarded, never as closed
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`).
+- **Clear** — the operator's Clear discards every queued Fold Tranche but a
+  marked one, and trades nothing
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_fold_tranches`).
 
-Merge, despawn and clear are the only three functions that collapse or remove a
-tranche. [08-tabs/bot-swarm.md](08-tabs/bot-swarm.md) describes each in full.
+A Fold Tranche also leaves the queue when a fold pays it in full, when it holds
+no sale price, when a sale queues it with no units and no dollars, when its sale
+dollars are spent and only wire credits remain, and when a load sweep drops it
+(`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin`).
+
+A filled Fire press removes the Fold Tranche it fired, and a self-destruct
+removes every one
+(`src/trading/scrumming_bot.py, in ScrummingBot._book_manual_tranche_fill`,
+`src/trading/scrumming_bot.py, in ScrummingBot._book_self_destruct`).
+[08-tabs/bot-swarm.md](08-tabs/bot-swarm.md#merge-combine-despawn-and-clear)
+describes merge, combine, despawn and clear in full.
 
 ### Bots and what they hold
 
-- **Scrumming Bot** — the accumulation bot, `ScrummingBot` in
-  `src/trading/scrumming_bot.py`. One per traded symbol.
-- **Extractor Bot** — `ExtractorBot` in `src/trading/extractor_bot.py`, a chunked
-  state machine rather than a scrum/fold engine.
-- **Smart Wire** — a capital reinforcement link between two bots, in
-  `src/trading/smart_wire.py`.
+- **Scrumming Bot** — the accumulation bot, one per traded symbol
+  (`src/trading/scrumming_bot.py, in ScrummingBot`).
+- **Extractor Bot** — a chunked state machine rather than a scrum/fold engine
+  (`src/trading/extractor_bot.py, in ExtractorBot`).
+- **Smart Wire** — a capital reinforcement link between two bots.
+  `src/trading/smart_wire.py, in SmartWireManager` holds the wires and one
+  ledger per bot, and books each transfer as one `WireTransaction`.
 - **Profit** — what a sale's proceeds hold past the dollars that buy its units
   back at the re-zero price with the buy fee. Each wire takes its share of it in
-  whole cents and carries the rest, `sale_profit_usd` in
-  `src/trading/scrumming/sizing.py`. A Fold Tranche's Surplus is a different
-  figure.
-- **Phantom balance** — a bot's view of holdings it may not sell yet, in
-  `src/trading/phantom_balance.py`.
-- **Capital claim** — one bot's hold on a quantity of an asset.
-  `effective_available` in `src/trading/capital_reservation.py` answers holdings
-  minus every other bot's claim on the same asset, never the caller's own.
+  whole cents and carries the rest
+  (`src/trading/scrumming/sizing.py, in sale_profit_usd`). A Fold Tranche's
+  Surplus is a different figure.
+- **Phantom Bot** — a read-only observer that runs its own voting engine on one
+  timeframe, keeps the summary, builds no order and holds no position
+  (`src/trading/phantom_balance.py, in PhantomBot`). One manager owns each
+  parent bot's set, and the coordinator weights their summaries by timeframe
+  rank and answers the parent bot
+  (`src/trading/phantom_balance.py, in PhantomBalanceManager`). A bot's hold on
+  a quantity of an asset is the Capital claim entry.
+- **Capital claim** — one bot's hold on a quantity of an asset. The registry
+  answers holdings minus every other bot's claim on the same asset, never the
+  caller's own
+  (`src/trading/capital_reservation.py, in CapitalReservationRegistry.effective_available`).
 - **Fleet** — the bots a run holds, with their wires, ledgers and tranches. All
-  of it loads from `bot_state.json` through `StateManager`, which is the only
-  source.
-
-OVERTAKEN, and the Phantom balance entry above is kept as written. The module
-holds no view of holdings and no selling rule. It holds one read-only observer
-per timeframe. Each observer holds its own voting engine, runs it on its own
-candle length, keeps the summary, and builds no order and holds no position. The
-coordinator
-weights those summaries by timeframe rank and answers the parent bot with them.
-A bot's hold on a quantity of an asset is the Capital claim entry above, in a
-different module.
-
-`src/trading/phantom_balance.py` — the module's own first line
-
-```python
-"""``PhantomBot`` read-only TA observers, one per timeframe.
-```
-
-The classes behind the wire, the phantom balance and the fleet load:
-
-```python
-class SmartWireManager: ...     # src/trading/smart_wire.py
-class BotLedger: ...
-class WireTransaction: ...
-
-class PhantomBalanceManager: ...    # src/trading/phantom_balance.py
-class PhantomBot: ...
-
-class StateManager: ...     # src/core/state_manager.py
-```
+  of it loads from `bot_state.json` through
+  `src/core/state_manager.py, in StateManager`, which is the only source.
 
 ### Deciding a trade
 
 - **Voter** — one indicator's contribution to a direction and a confidence.
-  `VotingEngine` in `src/trading/ta_engine.py` runs the twelve.
-- **Gate chain** — the ordered checks a candidate trade passes before it fires,
-  in `src/trading/gate_chain.py`. The sell chain and the buy chain differ, and
-  [07-indicators.md](07-indicators.md) lists both.
-- **Heikin-Ashi candle** — a smoothed price bar. `detect_landing_strip_v2` in
-  `src/trading/indicators/landing_strip.py` reads them.
-- **Landing Strip** — a tightening detector, `detect_landing_strip_v2` in
-  `src/trading/indicators/landing_strip.py`.
-- **Trade grade** — a letter per completed trade, from four scored axes in
-  `src/trading/trade_grader.py`. The market regime is recorded beside them and
-  never scored. See [10-live-trade-history.md](10-live-trade-history.md).
-
-The gate chain's two classes and the grader's five entry points:
-
-```python
-class GateChain: ...    # src/trading/gate_chain.py
-class GateContext: ...
-
-def grade_trade(record, ctx) -> TradeGrade: ...     # src/trading/trade_grader.py
-def _score_execution(...): ...
-def _score_timing(...): ...
-def _score_strategic(...): ...
-def _score_outcome(...): ...
-```
+  `src/trading/ta_engine.py, in VotingEngine` runs the twelve.
+- **Gate chain** — the ordered checks a candidate trade passes before it fires.
+  `src/trading/gate_chain.py, in GateChain` evaluates every gate for one side,
+  over the inputs each tick builds once
+  (`src/trading/gate_chain.py, in GateContext`). The sell chain and the buy
+  chain differ, and [07-indicators.md](07-indicators.md) lists both.
+- **Heikin-Ashi candle** — a smoothed price bar.
+  `src/trading/indicators/landing_strip.py, in detect_landing_strip_v2` reads
+  them.
+- **Landing Strip** — a tightening detector,
+  `src/trading/indicators/landing_strip.py, in detect_landing_strip_v2`.
+- **Trade grade** — a letter per completed trade, from four scored axes:
+  execution, timing, strategic and outcome
+  (`src/trading/trade_grader.py, in grade_trade`). The market regime is
+  recorded beside them and never scored. See
+  [10-live-trade-history.md](10-live-trade-history.md).
 
 ### Getting a strategy to real money
 
@@ -158,27 +145,28 @@ def _score_outcome(...): ...
   gates latch identically on the same candles as live, not when profit or trade
   count matches. See [08-tabs/simulator.md](08-tabs/simulator.md#the-gate-latch-criterion).
 - **Stone Tablet** — a stored candle history a Simulator run reads.
-  `src/simulator/tablet_source.py` serves the candles, and
-  `src/simulator/back_test.py` walks them through the live gate chain.
+  `src/simulator/tablet_source.py, in TabletSource` serves the candles, and
+  `src/simulator/back_test.py, in walk` walks them through the live gate chain.
 - **Paper Trader** — the step between Simulator and Live, defined by running the
-  same logic against a real-time feed and a fake budget. Built under issue #19,
-  in `src/paper/`. The shelved stock window still defaults to
-  `paper_trader_available: bool = False`. See
-  [08-tabs/paper-trader.md](08-tabs/paper-trader.md).
+  same logic against a real-time feed and a fake budget
+  (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab`). The shelved stock
+  window's model defaults its Paper Trader flag to False
+  (`src/gui/main_tabs/stock_main_window_surface.py, in StockMainWindowModel`).
+  See [08-tabs/paper-trader.md](08-tabs/paper-trader.md).
 - **Proof of Accumulation** — a competition between bots, in design. No code
   holds it, and the bar draws a PoA tab that does not open. See
   [08-tabs/proof-of-accumulation.md](08-tabs/proof-of-accumulation.md).
-The Simulator rebuild removed the fleet-replay files this glossary once named.
 
 ### The development harness
 
-- **Archetype** — a domain quality gate under `dev_harness/harness/`, reporting a
-  `passed` boolean.
-- **Handoff** — `ACERVATOR_HOP9.md`, measured for drift by `tools/hop_check.py`.
-- **Rule id** — an RN name in `RULE_META`, in `unreached/core/rule_registry.py`. The
-  registry has no production importer and the ids bind nothing.
-  `RULE_META` now lives at `unreached/core/rule_registry.py`, moved out of
-  `src/` because no file in the tree imports it.
+- **Archetype** — a domain quality gate under `dev_harness/harness/`. Each one
+  reports one verdict
+  (`dev_harness/harness/report.py, in ArchetypeReport.passed`).
+- **Handoff** — the highest-numbered `ACERVATOR_HOP*.md` at the repository root,
+  which `tools/hop_check.py, in newest_hop` finds and the same tool measures for
+  drift.
+- **Rule id** — an RN name in `unreached/core/rule_registry.py, in RULE_META`.
+  No file in the tree imports the registry, and the ids bind nothing.
 
 [11-hop-protocol-and-rules-registry.md](../reference/11-hop-protocol-and-rules-registry.md)
 describes all three.
@@ -200,4 +188,3 @@ the operator uses them, and no module implements any of them.
 - **Conceptual hopscotch** — his name for a session hopping across a context
   boundary, which the handoff file exists to carry.
 - **Ekthelius the Accumulator** — his handle.
-

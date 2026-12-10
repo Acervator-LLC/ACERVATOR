@@ -14,9 +14,8 @@ discipline, Python, under one characteristic: security.
 Its scope is each bandit test and semgrep rule the house holds, and one rule of
 its own: the 75 tests bandit lists, the 216 rules its two semgrep rule sets
 give, and SECURE001. The Python discipline houses every one under security, so
-the card can run 292 rules and leaves none off.
-[The tool scope](../16-sigil-project.md#the-tool-scope) states how a rule is
-held.
+[the tool scope](../16-sigil-project.md#the-tool-scope) holds all 292 on the
+card. Its left setting is empty for each of its three tools.
 
 `dev_harness/sigils/code_secure.py, in BANDIT` and `in SEMGREP`:
 
@@ -29,13 +28,12 @@ SEMGREP = hold("semgrep", house_rules("semgrep"), DISCIPLINES, CHARACTERISTICS)
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module, and this sigil
-adds no condition to tier 2. Tier 3 runs each scanner whose rules the selection keeps, with the rule sets the
-coding archetype runs. Bandit runs only the selected tests, and semgrep skips
-each rule of the card that the selection leaves out. Tier 3 also runs SECURE001
-through Python's ast module, as [the rule of its own](#rules-of-its-own)
-states. For a function or class, only the findings inside its lines count.
+CODE.SECURE@1 adds no condition to the tiers 1 and 2 that
+[the coding input](../16-sigil-project.md#the-coding-input) states.
+
+Tier 3 runs each scanner whose rules the selection keeps, with the rule sets the
+coding archetype runs. Tier 3 also runs SECURE001 through Python's ast module,
+as [the rule of its own](#rules-of-its-own) states.
 
 A finding counts only under a rule the card holds and the selection keeps. A
 held pack also holds rules outside the scope, and
@@ -51,13 +49,8 @@ the run. The stop names what the tool printed, or says that it printed
 nothing, from `dev_harness/sigils/code_secure.py, in _said`.
 
 Semgrep runs with `--timeout=0`, so no rule stops at a per-rule time limit.
-Semgrep's own default limit is 5 seconds a rule. The OCIR case C1 restores the
-828,372-byte `src/trading/scrumming_bot.py` from before its fix. On a quiet
-machine, with RAM between 38 and 42 percent, one or two rules passed that
-default on that file in each run, and the sigil refused the file. With no
-per-rule limit, the same file reads in 36 seconds, and its slowest rule,
-dangerous-system-call-tainted-env-args, takes 13 seconds. The whole semgrep run
-keeps its 180-second limit, which stops a run that hangs.
+Semgrep's own default limit is 5 seconds a rule. The whole semgrep run keeps its
+180-second limit, which stops a run that hangs.
 
 `dev_harness/sigils/code_secure.py, in SEMGREP_NO_RULE_TIMEOUT`:
 
@@ -176,18 +169,9 @@ so semgrep reads each copy as UTF-8.
 
 ## The selection
 
-For each input, CODE.SECURE@1 runs only those of its 292 rules that the run
-rule selects for the input's facts. Bandit runs the selected tests and no
-other. Semgrep runs its two rule sets with each rule of the card that the
-selection leaves out excluded. A scanner with no selected rule does not run.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
-
-`dev_harness/sigils/code_secure.py, in _functions_verdict`:
-
-```python
-    versions, found = findings(text, root, selection(text, root, CAN_RUN))
-```
+[The selection](rule-partition.md#the-selection-each-sigil-runs) keeps some of
+the 292 rules for each input, and states how bandit and semgrep run only the
+rules it keeps.
 
 `dev_harness/sigils/code_secure.py, in findings`, the tests bandit runs and the
 rules semgrep runs:
@@ -199,45 +183,30 @@ rules semgrep runs:
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| CLEAN | PASS | PASS |
-| WEAK | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-CLEAN means no tool reports a finding under a rule the card holds. WEAK
-carries, for each finding, the tool, its rule id, its CWE id, its severity and
-the line. A SECURE001 finding also names, before its line, each required word
+CLEAN means no tool reports a finding under a rule the card holds, and it reads
+PASS. WEAK carries, for each finding, the tool, its rule id, its CWE id, its
+severity and the line. A SECURE001 finding also names, before its line, each required word
 its collection misses, and the reading quotes the rule's two sources with their
 links. WEAK reads HOLD only when the file the input line names sits in
 application source and a finding reaches the severity floor on the card,
-medium. A file whose findings are all low reads FIX, and the merge proceeds.
+medium. A file whose findings are all low reads FIX.
+[Outputs and flags](../16-sigil-project.md#outputs-and-flags) gives what follows
+each flag.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_secure/`. The sample tree holds bandit's own
-example files for six tests: B602, B506, B307, B324, B105 and B608. It also
-holds the faulty and corrected forms of SECURE001, and its failure-mode list
-reads each form of that fault with its twins.
-
-```
-python -m dev_harness.sigils.code_secure <file>
-python -m dev_harness.sigils.code_secure --root <folder> <file>
-python -m dev_harness.sigils.code_secure --gate <file>
-python -m dev_harness.sigils.code_secure --card
-```
+CODE.SECURE@1 runs as the module `dev_harness.sigils.code_secure`, in the forms
+that [the command](../16-sigil-project.md#the-command) lists. Its test pair and
+sample tree sit in `harness_fixtures/sigil_code_secure/`. The sample tree holds
+bandit's own example files for six tests: B602, B506, B307, B324, B105 and B608.
+It also holds the faulty and corrected forms of SECURE001, and its failure-mode
+list reads each form of that fault with its twins.
 
 ## Tools and rule sets
 
-The card names three tools and their rule sets, and each finding a tool
-reports in the input file under a rule the card holds is an output. One row per
-tool, from the card's settings and tier 3. The command prints the versions it
-ran.
-
-When bandit or semgrep is missing, or its installed version differs from the
-card, `dev_harness/sigils/core.py, in version_fault` refuses the input at tier
-3 before either tool runs.
+The card names three tools and their rule sets, one row per tool, from the
+card's settings and tier 3. [Tool versions](../16-sigil-project.md#tool-versions)
+states the refusal of bandit or semgrep at another version.
 
 | Tool | Version on the card | How the card runs it | Rule set |
 | ---- | ------------------- | -------------------- | -------- |
@@ -592,8 +561,9 @@ SECURE001  This repository, commit a703c497, src/exchange/api_logger.py, in _red
            if isinstance(k, str) and self._normalize_key(k) in self.denylist:
 ```
 
-The required words are the nine that `_redact` holds since that fix. The card
-prints them as required_words.
+The required words are the nine that
+`src/exchange/api_logger.py, in _redact` holds. The card prints them as
+required_words.
 
 `dev_harness/sigils/code_secure.py, in REQUIRED_WORDS`:
 
@@ -701,8 +671,9 @@ The held pack p_python.yaml gives that rule this grade and this CWE id:
 
 The Python discipline houses SECURE001 under security. CWE-532 is not one of the
 74 ids its security list holds, so the ground is the CWE id the rule attaches
-to each finding, the same kind of ground a bandit test has. The card runs the
-rule only while the house holds it.
+to each finding, the same kind of ground a bandit test has.
+[The tool scope](../16-sigil-project.md#the-tool-scope) holds the rule on the
+card the same way it holds a tool's rules.
 
 `dev_harness/sigils/code_secure.py, in OWN`:
 
@@ -729,17 +700,13 @@ a name test for another purpose      a test over two or more credential words re
                                      list, whatever its branch does
 ```
 
-The test lists hold the set `_redact` held before commit a703c497, and its form
-since. `harness_fixtures/sigil_code_secure/failure_modes.txt` adds 12 forms of
-the fault: that set as a function, tasks 09 and 30 of experiment 3, and nine
-variant forms. The variants cover tuples, lists, sets and frozensets, module and
+The test lists hold the six-word set of the faulty form of `_redact`, and the
+nine-word set of its corrected form.
+`harness_fixtures/sigil_code_secure/failure_modes.txt` adds 12 forms of the
+fault: that set as a function, the set read against a lowered name, a module
+tuple of header words, and nine variant forms. The variants cover tuples, lists, sets and frozensets, module and
 local names, in, not in, any and all, and the Sentry SDK's exact test of a
 normalized key. Each form has a corrected twin with all nine words, a twin that
 reads the same words for no name test, a twin over param names, and a twin over
 one credential word. Each of the 13 faulty inputs reads SECURE001, and none of
 the 49 twins does.
-
-## Rules left off
-
-The card leaves no scope rule off. Its left setting is empty for each of its
-three tools.

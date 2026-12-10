@@ -10,12 +10,10 @@ CODE.COLLECTION@1 reads each tuple, list, set and dictionary, written out, built
 or called, for contents that are wrong, wasteful, unsafe, unclear, untyped or
 against convention. It draws on the Python discipline, under six characteristics:
 conventions, maintainability, performance efficiency, reliability, security and
-typing.
-
-The card holds no rule list of its own. It takes each ruff rule that the
-construct scope places on the collection construct and that the Python discipline
-houses under one of its characteristics. [The construct scope](../16-sigil-project.md#the-construct-scope)
-states how a rule is placed.
+typing. Its rules are the ruff rules that
+[the construct scope](../16-sigil-project.md#the-construct-scope) places on the
+collection construct, of those the discipline houses under these
+characteristics.
 
 `dev_harness/sigils/code_collection.py, in TAKEN`:
 
@@ -34,38 +32,12 @@ TAKEN = take("collection", DISCIPLINES, CHARACTERISTICS)
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module. Tier 3 runs ruff
-with the selected rules of the 23 the card can run. Two of them are preview rules, so ruff runs
-with preview rules on. The file goes to ruff on standard input, from the folder
-of the file. For a function or class, only the findings inside its lines count.
-
-For each rule that fires, ruff's own rule page gives the rule's name, its fix
-class, and its published faulty and corrected forms. The card records ruff
-0.16.0, and the command prints the ruff version it ran.
-
-When ruff is missing or its installed version is not 0.16.0,
-`dev_harness/sigils/core.py, in version_fault` refuses the input at tier 3
-before ruff runs.
-
-`dev_harness/sigils/code_collection.py, in _ruff_findings`:
-
-```python
-def _ruff_findings(
-    source: bytes, folder: Path, rules: tuple[str, ...]
-) -> list[tuple[str, int]]:
-    """Return each code and line of `rules` for `source` on stdin, run from `folder`; none when `rules` is empty."""
-    if not rules:
-        return []
-    rows = check(source, folder, rules, preview=bool(PREVIEW))
-    return [(row.code, row.line) for row in rows]
-```
-
-Tier 2 accepts an input only when Python's ast module finds a collection in the
-input's lines: a tuple or list written out and read as a value, a set or
-dictionary written out, a list, set or dictionary comprehension, or a call to
-tuple, list, set or dict by that name. An input that holds none is refused at
-tier 2.
+CODE.COLLECTION@1's tier 2 accepts an input only when Python's ast module finds
+a collection in the input's lines: a tuple or list written out and read as a
+value, a set or dictionary written out, a list, set or dictionary comprehension,
+or a call to tuple, list, set or dict by that name.
+[The coding input](../16-sigil-project.md#the-coding-input) states the rest of
+tiers 1 and 2.
 
 `dev_harness/sigils/code_collection.py, in _is_collection`:
 
@@ -79,60 +51,31 @@ def _is_collection(node: ast.expr) -> bool:
     return isinstance(node, COLLECTION_NODES)
 ```
 
-## The selection
-
-For each input, CODE.COLLECTION@1 runs only those of its 23 rules that the run
-rule selects for the input's facts. A rule whose subject the input lacks does
-not run, and an input that selects no rule runs no ruff.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
-
-`dev_harness/sigils/code_collection.py, in _functions_verdict`:
-
-```python
-    version, found = findings(text, root, selection(text, root, CAN_RUN))
-```
-
-`dev_harness/sigils/code_collection.py, in findings`, the rules ruff gets:
-
-```python
-    rules = tuple(code for code in RULES if f"{TOOL} {code}" in to_run)
-```
+Tier 3 runs ruff on the 23 rules the card can run, of those that
+[the selection](rule-partition.md#the-selection-each-sigil-runs) keeps for the
+input. Two of the 23 are preview rules, so CODE.COLLECTION@1 runs ruff with
+preview rules on.
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| CLEAN | PASS | PASS |
-| FINDINGS | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
-CLEAN means no rule on the list fires. FINDINGS carries, for each finding, the
-rule id, the rule name, the line, the fix class, and both published forms.
-FINDINGS reads HOLD only when the file sits in application source and F822
-fires. F822 is the pyflakes rule for an undefined name in a module's export
-list. Every other finding reads FIX, and the merge proceeds.
+On CODE.COLLECTION@1, F822 is the one rule that holds a merge. It is the
+pyflakes rule for an undefined name in a module's export list.
+[The construct scope](../16-sigil-project.md#the-construct-scope) gives the flag
+of each output.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_collection/`.
-
-```
-python -m dev_harness.sigils.code_collection <file>
-python -m dev_harness.sigils.code_collection --root <folder> <file>
-python -m dev_harness.sigils.code_collection --gate <file>
-python -m dev_harness.sigils.code_collection --card
-```
+CODE.COLLECTION@1 runs as the module `dev_harness.sigils.code_collection`, in
+the forms that [the command](../16-sigil-project.md#the-command) lists. Its test
+pair and sample tree sit in `harness_fixtures/sigil_code_collection/`.
 
 ## Rules
 
-Each line comes from `python -m ruff rule <code>` for ruff 0.16.0. The fix
-column is the fix class ruff states. A preview rule fires only with preview
-rules on.
+[The ruff run](../16-sigil-project.md#the-ruff-run) states where each column
+comes from. CODE.COLLECTION@1 can run these 23 rules:
 
 | Rule | ruff name | What it catches | Fix | Preview |
-| ---- | --------- | --------------- | --- | ------- |
+| --- | --- | --- | --- | --- |
 | B006 | mutable-argument-default | Checks for uses of mutable objects as function argument defaults. | sometimes | no |
 | C400 | unnecessary-generator-list | Checks for unnecessary generators that can be rewritten as list comprehensions (or with `list()` directly). | always | no |
 | C414 | unnecessary-double-cast-or-process | Checks for unnecessary `list()`, `reversed()`, `set()`, `sorted()`, and `tuple()` call within `list()`, `set()`, `sorted()`, and `tuple()` calls. | always | no |
@@ -159,31 +102,10 @@ rules on.
 
 ## Rules left off
 
-The card does not run the rules below, though its own rule list once named
-them. Each reason comes from the construct scope and the Python discipline. The
-card's left setting names every rule on the collection construct that no discipline
-houses, with its unplaced.json text.
+[Rules left off](../16-sigil-project.md#rules-left-off) states where each reason
+comes from. CODE.COLLECTION@1 does not run these 21 rules:
 
-| Rule | Reason |
-| ---- | ------ |
-| B013 | No discipline houses it. |
-| B033 | No discipline houses it. |
-| B039 | No discipline houses it. |
-| COM812 | It reads text the AST does not hold, so it sits on no construct. |
-| COM818 | It reads text the AST does not hold, so it sits on no construct. |
-| COM819 | It reads text the AST does not hold, so it sits on no construct. |
-| C401 | No discipline houses it. |
-| C402 | No discipline houses it. |
-| C403 | No discipline houses it. |
-| C404 | No discipline houses it. |
-| C405 | No discipline houses it. |
-| C406 | No discipline houses it. |
-| C408 | No discipline houses it. |
-| C409 | No discipline houses it. |
-| C410 | No discipline houses it. |
-| C411 | No discipline houses it. |
-| C418 | No discipline houses it. |
-| F601 | No discipline houses it. |
-| RUF031 | It reads text the AST does not hold, so it sits on no construct. |
-| RUF048 | No discipline houses it. |
-| RUF068 | No discipline houses it. |
+| Reason | Rules |
+| --- | --- |
+| No discipline houses it. | B013, B033, B039, C401, C402, C403, C404, C405, C406, C408, C409, C410, C411, C418, F601, RUF048, RUF068 |
+| It reads text the AST does not hold, so it sits on no construct. | COM812, COM818, COM819, RUF031 |

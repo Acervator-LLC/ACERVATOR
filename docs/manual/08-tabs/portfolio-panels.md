@@ -1,256 +1,120 @@
 # Portfolio Information Panels
 
-Reference. The strip above the tab bar, present on every tab except the
-two isolated ones.
+Reference. The strip above the tab bar. It shows on every tab and reads the
+fleet of the tab in front.
 
 ## What builds it
 
-One method builds the strip. It makes the window's central widget, lays a
-single row across the top of it, and hands back the layout the tab row goes
-into. That row holds the five spendable columns on the left and the five
-counter cards on the right, and it does not move as you change tabs.
+One method builds the strip. It makes the window's central widget, lays one row
+across the top of it, and hands back the layout the tab row goes into. The row
+holds two halves: the money strip on the left, and the grey counters panel with
+the asset class square on the right. The row does not move as you change tabs.
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
-
-```python
-self._spendable_widget = SpendableProfitsWidget()
-top_row.addWidget(self._spendable_widget, stretch=3)
-```
-
-The row draws seven slots: the money strip, the five counter cards, and the
-asset class square that ends it. The first six divide the whole row between
-them, at three shares for the money strip and one for each card. The square
-takes no share, so its slot shrinks to the square and the square draws hard
-against the row's right edge. No background is left anywhere in the row.
-
-`src/gui/main_tabs/header_strip_surface.py`
+`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip`
 
 ```python
-TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]
+self._spendable_widget = _spendable_profits_class()()
+self._spendable_widget.setMinimumWidth(
+    surface.slot_floor_w(surface.SPENDABLE_SLOT)
+)
+top_row.addWidget(
+    self._spendable_widget,
+    stretch=surface.slot_stretch(surface.SPENDABLE_SLOT),
+)
 ```
 
-Overtaken, quoted whole: "TOP_ROW_STRETCH = [3, 1, 1, 1, 1, 1, 0]".
+### The two halves
 
-True today: `TOP_ROW_STRETCH` holds two shares, `[1, 1]`. The row has two
-halves: the money strip, and the grey counters panel with the class square
-beside it. One share each draws the halves equal, so the gap between them
-sits at the window's centre.
+The row gives each half one share, so the two halves draw equal and the gap
+between them sits at the window's centre. The class square takes no share. Its
+slot shrinks to the square, and the square draws against the row's right edge.
 
-Both halves carry one floor, `half_floor_w`, the wider of the money strip's
-whole amounts and the grey panel's segments with the square beside them. So
-the two halves stay equal at every window wide enough to hold them.
-
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip_surface.py, in TOP_ROW_STRETCH`
 
 ```python
-counters_half.setMinimumWidth(surface.slot_floor_w(surface.COUNTERS_SLOT))
+TOP_ROW_ORDER = [SPENDABLE_SLOT, COUNTERS_SLOT]
+
+#: One share each, so the two halves draw equal and their edge sits at the
+#: row's centre.
+TOP_ROW_STRETCH = [1, 1]
 ```
 
-Overtaken, quoted whole: "Both halves carry one floor, `half_floor_w`, the wider
-of the money strip's whole amounts and the grey panel's segments with the square
-beside them."
+### The floor both halves share
 
-True today: the money strip's share of that floor holds its four columns, each
-at the room its widest figure needs at 14 pixels. The grey panel's half is the
-wider, so it sets the floor both halves share. The two halves still stay equal
-at every window wide enough to hold them.
+Both halves carry one floor, the wider of two widths. The first holds the money
+strip's four columns, each at the room its widest figure needs at 14 pixels. The
+second holds the grey panel's segments with the square beside them. The grey
+panel's half is the wider, so it sets the floor, and the two halves stay equal at
+every window wide enough to hold them.
 
-`src/gui/main_tabs/header_strip_surface.py` — `half_floor_w`
+The window opens no narrower than the wider of its own floor, 1400 pixels, and
+the floor the whole row needs (`src/gui/main_window.py, in window_min_w_px`).
+
+`src/gui/main_tabs/header_strip_surface.py, in half_floor_w`
 
 ```python
 return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
 ```
 
-Overtaken, quoted whole: "The first six divide the whole row between them, at
-three shares for the money strip and one for each card."
-
-True today: the money strip takes the left half of the row. Its columns span
-the width they held beside six separate cards, so the room right of AMMO is empty.
-
-Overtaken, quoted whole: "Its columns span the width they held beside six
-separate cards, so the room right of AMMO is empty."
-
-True today: the four columns share the strip's whole width equally, and QUINT
-sits between AMMO and P/L, drawn inactive with no balance.
+### One geometry in both builds
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
-widget is the number the React page sets on the same slot, and the surface serves
-that number to both.
+widget is the minimum width the React page sets on the same slot, and the
+surface serves that number to both.
 
-`src/gui/main_tabs/header_strip_surface.py`
-
-```python
-"slots": {slot: slot_natural_w(slot) for slot in TOP_ROW_ORDER}
-```
-
-`src/gui/web/header_strip.js`
-
-```javascript
-style.minWidth = length(floor);
-```
-
-Measured at a 1920 pixel window, in both builds: the money strip 686, each card
-217, the square 112.
-
-Overtaken, quoted whole: the two code blocks above, which name `slot_natural_w`
-at both sites, and "Measured at a 1920 pixel window, in both builds: the money
-strip 686, each card 217, the square 112."
-
-True today: both sites read `slot_floor_w`, which answers `slot_natural_w` for
-the money strip and `slot_min_w` for every other slot. `top_row_min_w` adds up
-the same `slot_floor_w`, so the narrowest window the budget names is the
-narrowest the row can draw at — 1428 pixels under the machine's own font.
-
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
-
-```python
-card.setMinimumWidth(surface.slot_floor_w(model["key"]))
-```
-
-`src/gui/main_tabs/header_strip_surface.py` — `width_budget`
+`src/gui/main_tabs/header_strip_surface.py, in width_budget`
 
 ```python
 "slots": {slot: slot_floor_w(slot) for slot in TOP_ROW_ORDER}
 ```
 
-Read off the real row on the Qt build, with the machine's own fonts, at a
-1920 pixel window: the money strip 866, each card 144 or 145, the square 148.
-At 1400 the strip reads 668, a card 90 or 91, and the square 148.
+## The money strip
 
-Overtaken, quoted whole: "`top_row_min_w` adds up the same `slot_floor_w`, so
-the narrowest window the budget names is the narrowest the row can draw at —
-1428 pixels under the machine's own font."
+Four columns fill the left half, divided by thin vertical rules
+(`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). Left to right:
+SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in the
+second, then QUINT and P/L. The four columns share the strip's width equally.
+QUINT is drawn inactive and reads no balance. P/L carries the unrealised figure
+the exchange answers. The strip draws no realised figure.
 
-True today: `slot_floor_w` answers `half_floor_w` for both halves, and the grey
-panel's half sets that floor. The narrowest window is 1400 pixels under the
-machine's own font, the floor the window holds of its own.
+Both builds draw one column per entry of that list.
+[06-trading-tab.md](../06-trading-tab.md#the-header-strip) lists what each cell
+reads.
 
-## Left: the spendable columns
-
-Five labelled columns fill the left half, divided by thin vertical rules.
-
-| Column | Meaning |
-| ------ | ------- |
-| SPENDABLE | Cash the exchange reports, across the bots sharing one wallet |
-| REALISED | Realised profit and loss |
-| LOCKED | Value the open positions hold |
-| MATURE | Wire profit old enough to move |
-| EXCH | Connected exchange count |
-
-The widget builds four of the five from one list, and each entry carries the
-label the operator reads and the payload key that fills it.
-
-`src/gui/widgets/spendable_profits.py` — `SpendableProfitsWidget.__init__`
-
-```python
-for label_text, key in [
-    ("REALISED", "total_realised"),
-    ("LOCKED", "locked"),
-    ("MATURE", "mature"),
-    ("EXCH", "exchanges"),
-]:
-```
-
-Overtaken, quoted whole: the five-row table above, and the four labels in the
-block above it.
-
-True today: the strip draws six columns and REALISED is not one of them.
-`header_strip_surface.py, in KPI_COLUMNS` declares SPENDABLE, P/L, LOCKED,
-MATURE, EXCH and AMMO. `spendable_profits_surface.py, in COLUMNS` declares the
-same six, and `spendable_profits.py, in SpendableProfitsWidget._setup_ui` builds
-one column per entry of that list in place of the typed four. The name REALISED
-is spelled in neither file. P/L carries the only profit and loss figure the strip
-draws, and it is the unrealised figure the exchange answers.
-
-Overtaken, quoted whole: "True today: the strip draws six columns and REALISED
-is not one of them." and "`spendable_profits_surface.py, in COLUMNS` declares the
-same six".
-
-True today: the strip draws four columns, the four `KPI_COLUMNS` declares:
-SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in
-the second, then QUINT and P/L. REALISED is still not one of them. Both builds
-draw one column per entry of the same list.
-
-`src/gui/main_tabs/spendable_profits_surface.py` — `COLUMNS`
+`src/gui/main_tabs/spendable_profits_surface.py, in COLUMNS`
 
 ```python
 COLUMNS = header.KPI_COLUMNS
 ```
 
-One payload draws all five. A value the payload leaves out draws an em dash
-rather than a zero, which keeps "no reading" and "a reading of nothing" apart.
-That is the difference between a column with nothing behind it and a column
-reporting a genuine zero, and on this strip it matters: two of the five have
-nothing behind them today.
+### A figure with nothing behind it
 
-`src/gui/widgets/spendable_profits.py` — `SpendableProfitsWidget._money_text`
+A value the payload leaves out draws an em dash rather than a zero, so "no
+reading" and "a reading of nothing" stay apart. MATURE and P/L come from the
+venue. While the venue has answered for no bot, both draw the em dash
+(`src/gui/main_tabs/header_strip_surface.py, in exchange_amount`).
 
-```python
-@staticmethod
-def _money_text(value) -> str:
-    """Render one amount as money text, or as the empty marker."""
-    amount = SpendableProfitsWidget._amount_of(value)
-    if amount is None:
-        return "—"
-    return f"${amount:,.2f}"
-```
-
-REALISED and MATURE are the two. Both are handed a literal absence at the one
-call site that fills the strip, so both draw the marker on every tick. The
-Trading tab section lists what each cell reads:
-[06-trading-tab.md](../06-trading-tab.md#the-header-strip).
-
-Both now carry a figure, and the figure comes from the exchange. Realised is the
-venue's own matched profit and loss across the fleet. Mature is the profit held
-in positions worth more than three times what they cost, which is the growth
-threshold the platform applies everywhere it decides maturity.
-
-**Overtaken:** "Realised is the venue's own matched profit and loss across the
-fleet."
-
-The venue answers a cost basis, an average entry price and an unrealised
-profit per spot position, and no lifetime realised figure. Realised is the
-platform's own first in, first out match over the venue's own fills, one
-figure per bot, added across the fleet.
-
-**Overtaken:** "Mature is the profit held in positions worth more than three
-times what they cost, which is the growth threshold the platform applies
-everywhere it decides maturity."
-
-Mature is the part of a position's value that sits over three times its cost.
-A position worth $350 on a $100 cost basis holds $50 of mature profit. Three
-times the cost is still the threshold the platform applies everywhere it
-decides maturity.
-
-`src/gui/main_tabs/header_strip_surface.py` — `profits_payload`
+`src/gui/main_tabs/header_strip_surface.py, in money_text`
 
 ```python
-"total_realised": exchange_amount(data, "total_realized_exchange"),
-"mature": exchange_amount(data, "total_mature_exchange"),
+amount = money_amount(value)
+if amount is None:
+    return EMPTY_TEXT
+return f"{MONEY_PREFIX}{amount:{MONEY_FORMAT}}"
 ```
 
-Absence is still a reading. When the venue has answered for no bot, both columns
-take nothing and draw the marker, and the mask leaves that marker alone. A hidden
-figure shows four asterisks; an empty column stays empty under Privacy Mode.
-
-`src/core/privacy_mask_registry.py` — `mask_or`
-
-```python
-text = str(value)
-if field_id not in ALL_FIELD_IDS or text == ABSENT_TEXT:
-    return text
-```
-
-### What the venue answers, and what the platform derives
+## The venue's figures and the bot's own
 
 The venue's portfolio breakdown answers three figures per open spot position:
 the cost basis, the average entry price and the unrealised profit. Each bot
-reads those three from the venue on every refresh and holds them as its own.
-The breakdown carries no lifetime realised figure for a spot position, so
-Realised is derived: every fill the venue holds for the bot's symbol, matched
-first in, first out, one figure per bot, summed across the fleet.
+reads those three from the venue on every refresh and holds them as its own. The
+breakdown carries no lifetime realised figure for a spot position. So each bot
+derives its realised figure from every fill the venue holds for its symbol,
+matched first in, first out. The bot's Details window draws that figure as
+Realised P/L on its Status tab
+(`src/gui/main_tabs/live_status_tab_surface.py, in REALISED_ATTRIBUTE`).
 
-`src/exchange/ccxt_connector.py` — `get_spot_positions`
+`src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`
 
 ```python
 portfolios = await self._call_sync(self._ex.fetch_portfolios)
@@ -258,13 +122,20 @@ rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
 basis = float(row.get("cost_basis", 0) or 0)
 ```
 
-The venue's cost basis is the check on the derivation. After the fills are
-matched, the bot logs the venue's cost basis beside the cost of the buys FIFO
-left open and beside the average-cost basis, with each gap in per cent, and
-names the closer of the two. A venue whose account uses another matching method
-shows up there as a gap on both.
+### The basis check
 
-`src/trading/scrumming/reconciliation.py` — `_log_basis_check`
+The venue's cost basis checks the derivation. After the fills are matched, the
+bot logs the venue's cost basis beside the cost of the buys first in, first out
+left open, and beside the average-cost basis. It gives each gap in per cent and
+names the closer of the two. A venue whose account uses another matching method
+shows a gap on both.
+
+A venue without a portfolio breakdown gives the unrealised figure no reading.
+The bot then takes the average entry price and the cost basis from its own
+fills once its history is complete, and the check does not run
+(`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`).
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._log_basis_check`
 
 ```python
 _fifo_gap = abs(_fifo - float(venue_basis)) / _scale
@@ -272,10 +143,13 @@ _avg_gap = abs(_avg - float(venue_basis)) / _scale
 _closer = "fifo" if _fifo_gap <= _avg_gap else "average"
 ```
 
-A venue without a portfolio breakdown leaves the three figures to the same
-derivation, and the check does not run.
+### The first in, first out match
 
-`src/exchange/position_health.py` — `compute_position_health`
+A sell is matched against the oldest open buy. So a sell placed above the latest
+fold and below the first buy of a market that has fallen since lowers the
+figure.
+
+`src/exchange/position_health.py, in compute_position_health`
 
 ```python
 while sell_remaining > 1e-12 and buy_queue:
@@ -284,16 +158,15 @@ while sell_remaining > 1e-12 and buy_queue:
     realized += (t.price - buy_lot[1]) * take
 ```
 
-A sell is matched against the oldest open buy, so a sell placed above the latest
-fold and below the first buy of a market that has fallen since lowers the
-figure. Over the 2026 fill export, 1,302 of 2,653 sells lowered it and 66 were
-priced under the most recent buy.
+### The fill history
 
-Each bot holds the complete fill history for its symbol. The first refresh pages
-the venue newest to oldest until a page comes back short; every later refresh
-fetches one page and stops at the first fill it already holds.
+Each bot holds the complete fill history for its symbol. The first refresh
+pages the venue newest to oldest until a page comes back short. Every later
+refresh fetches one page and stops at the first fill it already holds. A venue
+that names a start for its fills answers in one paged read instead, from the end
+of the last whole read (`src/exchange/fill_history.py, in FillHistory._span_refresh`).
 
-`src/exchange/fill_history.py` — `FillHistory.refresh`
+`src/exchange/fill_history.py, in FillHistory.refresh`
 
 ```python
 if len(fills) < FILL_PAGE_LIMIT:
@@ -303,40 +176,46 @@ if joined:
     break
 ```
 
-Before this, one call fetched the newest 500 fills and the figure was FIFO over
-that window alone. On the two symbols past 500 fills, the window read 0.35 times
-the complete history's figure on one and 1.99 times it on the other.
+### Realised reads the same on every start
 
-`src/trading/scrumming/reconciliation.py` — `refresh_exchange_position_health`
+A bot writes its realised figure only when its walk reached the end of the
+venue's history. A walk that stops short keeps the last whole reading, writes
+`stats.fill_history_complete` False and says so in the log. So the same fills
+always answer the same figure.
+
+The fleet aggregate adds the bots' figures. Its `realised_history_complete`
+reads False while the venue has answered for no bot, or while any bot it
+answered for has a short history
+(`src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats`).
+The Paper and Simulator aggregates walk no venue history and carry no such flag.
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`
 
 ```python
-_trades = await self.fetch_fill_history()
-if _trades is None:
-    return False
+_complete = bool(getattr(self._fill_history, "complete", False))
+self.stats.fill_history_complete = _complete
 _asset_base = self.config.symbol.split("/")[0]
 _ph = compute_position_health(_trades, _asset_base)
+
+if _complete:
+    self.stats.realized_pnl_exchange = self.stats.realised_pnl = float(
+        _ph.realized_pnl_usd
+    )
 ```
 
-Mature applies one constant. A position counts once its value reaches its cost
-plus two hundred per cent of its cost, and the column sums the profit on the
-positions that qualify.
+### Mature
 
-`src/trading/smart_wire.py` — `mature_profit_usd`
+MATURE adds up, over the positions that reach it, the part of each position's
+value that sits over three times its cost. A position worth $350 on a $100 cost
+basis holds $50 of mature profit. Three times the cost is the one threshold the
+platform applies wherever it decides maturity
+(`src/trading/smart_wire.py, in MATURE_GROWTH_PCT`).
 
-```python
-MATURE_GROWTH_PCT: float = 200.0
-if value < basis * (1.0 + MATURE_GROWTH_PCT / 100.0):
-    return 0.0
-return value - basis
-```
+A position at exactly three times its cost is mature and holds nothing over the
+threshold. So the aggregate counts it as a mature position while the column adds
+nothing for it (`src/trading/smart_wire.py, in is_mature`).
 
-**Overtaken:** "the column sums the profit on the positions that qualify."
-
-The column adds up what each qualifying position holds over the threshold.
-`mature_threshold_usd` is the cost plus two hundred per cent of the cost, and
-`mature_profit_usd` answers the value above it.
-
-`src/trading/smart_wire.py` — `mature_profit_usd`
+`src/trading/smart_wire.py, in mature_profit_usd`
 
 ```python
 if not is_mature(cost_basis_usd, current_value_usd):
@@ -344,75 +223,19 @@ if not is_mature(cost_basis_usd, current_value_usd):
 return float(current_value_usd) - mature_threshold_usd(cost_basis_usd)
 ```
 
-A position at three times its cost exactly is mature and holds nothing over
-the threshold. `is_mature` carries that test on its own, so the count of
-mature positions reads the position while the money column adds nothing for
-it.
+## The grey counters panel
 
-`src/trading/smart_wire.py` — `is_mature`
+One grey panel of six segments follows the money strip. The first segment holds
+three lines: Scrummed, Folded and Accumulated, in that order. The next two hold
+ZONE, with Trade Now, Waiting and Outside, and CYCLES, with Cycles Today, Total
+Cycles and Cycle Time. The fourth holds Trades / Fills Per Day, Total Trades /
+Fills and Trading Timer. Exchanges, Bots and Errors share the fifth segment, and
+the sixth is empty. Each caption sits on the row above its figure, and one
+privacy dot sits under each segment that shows figures.
+[06-trading-tab.md](../06-trading-tab.md#the-header-strip) lists what each
+figure reads.
 
-```python
-threshold = mature_threshold_usd(cost_basis_usd)
-if threshold <= 0.0:
-    return False
-return math.isfinite(value) and value >= threshold
-```
-
-### Realised reads the same on every start
-
-A bot writes its realised figure only when the walk reached the end of the
-venue's history. A walk that stops short keeps the last whole reading, writes
-`stats.fill_history_complete` False and says so in the log, so the same fills
-always answer the same figure.
-
-`src/trading/scrumming/reconciliation.py` — `refresh_exchange_position_health`
-
-```python
-_complete = bool(getattr(self._fill_history, "complete", False))
-self.stats.fill_history_complete = _complete
-if _complete:
-    self.stats.realized_pnl_exchange = float(_ph.realized_pnl_usd)
-```
-
-The fleet aggregate answers `realised_history_complete` False while any bot
-the venue answered for reads False, and the column then draws the empty
-marker. An absent figure never looks like a present one.
-
-`src/gui/main_tabs/header_strip_surface.py` — `realised_amount`
-
-```python
-if not bool(data.get(REALISED_COMPLETE_KEY, True)):
-    return None
-```
-
-The Paper and Simulator fleets walk no venue history, so their aggregates omit
-the key and their realised figure passes through whole.
-
-## Right: the five counter cards
-
-Five cards close the row, and each one counts a single thing.
-
-| Card | What it counts |
-| ---- | -------------- |
-| Scrummed | Cumulative dollar value sold across every bot since the process started |
-| Folded | Cumulative dollar value bought across every bot since the process started |
-| Trades / Fills | Executed buys and sells across the active bots, then the fills after a slash where an order filled in pieces |
-| Bots | Bots in the RUNNING state |
-| Errors | Errors across every bot since the last reset |
-
-Overtaken, quoted whole: "Five cards close the row, and each one counts a single thing."
-
-True today: one grey panel of six segments follows the money strip. The first
-segment holds three lines: Scrummed, Folded and Accumulated, in that order. The
-next two segments hold ZONE, with Trade Now, Waiting and Outside, and CYCLES,
-with Cycles Today, Total Cycles and Cycle Time. Trades holds three lines: Trades Per Day, Total
-Trades and Trading Timer. Exchanges, Bots and Errors share the fifth segment,
-and the sixth is empty. Each
-caption sits on the row above its figure, and one privacy dot sits under each
-segment that shows figures. See
-[06-trading-tab.md](../06-trading-tab.md#the-header-strip) for what each figure reads.
-
-`src/gui/main_tabs/header_strip_surface.py` — `COUNTER_SEGMENTS`
+`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`
 
 ```python
 COUNTER_SEGMENTS = (
@@ -425,54 +248,27 @@ COUNTER_SEGMENTS = (
 )
 ```
 
-The ERRORS line is the one you can click.
+### The ERRORS line
 
-Errors is the one card you can click. Arming it takes one call, and the click
-opens the rolling error buffer with its Reset button.
+Only the ERRORS line answers a press. The press opens the Error Log, where Reset
+clears the count. The line's mouse-over adds that click line to its own
+description (`src/gui/main_tabs/header_strip_surface.py, in ERRORS_CLICK_TOOLTIP`).
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
-
-```python
-self._stat_errors.set_clickable(True, "Click to open the error log.")
-self._stat_errors.clicked.connect(self._show_error_log_dialog)
-```
-
-**Current reading, 2026-10-29.** The card takes no words of its own when it is made clickable. Its
-description and its click line are declared beside it.
-
-`src/gui/main_tabs/header_strip_surface.py` — `ERRORS_CLICK_TOOLTIP`
+`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_counters`
 
 ```python
-ERRORS_TOOLTIP = "Errors across all bots since the last reset."
-ERRORS_CLICK_TOOLTIP = "Press to open the Error Log, where Reset clears them."
+if model["clickable"]:
+    line.set_clickable(True)
+    line.clicked.connect(self._show_error_log_dialog)
 ```
 
-Issue #428 carries a disagreement between what the tooltips on these cards
-promise and what the cards draw.
+### The counter descriptions
 
-**The issue #428 clause above is overtaken.** It is not edited and not removed.
-It read:
+The SCRUMMED and FOLDED descriptions each hold to twenty words. Each names the
+exchange's own trade history, the source the line draws from, and says the
+figure survives a restart.
 
-> Issue #428 carries a disagreement between what the tooltips on these cards
-> promise and what the cards draw.
-
-Issue #428 closed on 2026-10-03. The two counter tooltips name the exchange's own
-trade history, which is the source the cards draw from, and both say the figure
-survives a restart.
-
-```
-src/gui/main_tabs/header_strip_surface.py
-
-SCRUMMED_TOOLTIP   "the dollars every bot has sold so far this year ...
-                    comes from the exchange's own trade history, so the venue
-                    and the card agree ... It survives a restart."
-FOLDED_TOOLTIP     the same sentence for buys
-```
-
-**Current reading, 2026-10-29.** Both counter descriptions are shorter, within twenty words. They
-keep the source and the restart.
-
-`src/gui/main_tabs/header_strip_surface.py` — `SCRUMMED_TOOLTIP`
+`src/gui/main_tabs/header_strip_surface.py, in SCRUMMED_TOOLTIP`
 
 ```python
 SCRUMMED_TOOLTIP = (
@@ -481,55 +277,34 @@ SCRUMMED_TOOLTIP = (
 )
 ```
 
-A sixth card, P/L, is constructed and then hidden. Code that still writes to it
-keeps working and nothing appears on screen.
+### The asset class square
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+One square ends the row. It holds one button per asset class, two to a row, and
+a press makes that class active
+(`src/gui/main_tabs/asset_class_surface.py, in grid_shape`). The square keeps
+its own size, never stretches, and sits against the row's right edge.
 
-```python
-self._stat_pnl = StatCard("P/L", "$0.00")
-self._stat_pnl.setVisible(False)
-```
-
-The mode button on the right ends the row. `_toggle_trading_mode` swaps the
-window between the crypto and stock layers.
-
-Overtaken, quoted whole: "The mode button on the right ends the row.
-`_toggle_trading_mode` swaps the window between the crypto and stock layers."
-
-True today: one square ends the row. It is segmented two by two into one button
-per asset class, and a press makes that class active. The square keeps its own
-size, never stretches, and sits in the row's right corner.
-
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_header_strip`
+`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip`
 
 ```python
-top_row.addWidget(
-    class_group,
-    surface.slot_stretch("mode_button"),
+half_row.addWidget(
+    self._build_class_group(),
+    surface.CLASS_GROUP_STRETCH,
     Qt.AlignVCenter | Qt.AlignRight,
 )
 ```
 
 ## Privacy
 
-Every field on the strip draws through a privacy dot. Attaching one registers
-the field, and from then on the line draws its value through the mask.
+Every field on the strip but QUINT draws through a privacy dot. A dot registers
+its field, and from then on the line draws its value through the mask. QUINT
+reads no balance, so it holds no dot. The counter lines attach their dots the
+same way (`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_counters`).
 
-`src/gui/main_tabs/header_strip.py` — `HeaderStripMixin._build_counters`
+One registry holds the mask state for the whole program and saves it in the
+settings file (`src/core/privacy_mask_registry.py, in get_privacy_mask_registry`).
 
-```python
-                # set_value renders through mask_or once the dot is attached.
-                line.attach_privacy_dot(model["field_id"])
-                self._stat_cards[key] = line
-```
-
-Overtaken, quoted whole: "Every field on the strip draws through a privacy dot."
-
-True today: every field but QUINT draws through a privacy dot. QUINT reads no
-balance, so it holds no dot and nothing to mask.
-
-`src/gui/widgets/spendable_profits.py` — `SpendableProfitsWidget._setup_ui`
+`src/gui/widgets/spendable_profits.py, in SpendableProfitsWidget._setup_ui`
 
 ```python
 if column["field_id"]:
@@ -540,17 +315,16 @@ if column["field_id"]:
     )
 ```
 
-The registry behind those field ids is shared. Hide a field here and the same
-field hides on the Bot Swarm tab, because both surfaces ask the one registry.
+### Dots that mask a group
 
 Every dot in the row, the money strip's three included, sits on the seventh row
 of its panel, under its segment's text. One dot serves Scrummed, Folded and
-Accumulated: the store holds those three field ids as one group, so a press
+Accumulated. The registry holds those three field ids as one group, so a press
 masks or shows all three, and a saved state that differs between them loads
 masked. Spendable, Locked and Mature share one dot the same way, and so do
 Exchanges, Bots and Errors.
 
-`src/core/privacy_mask_registry.py` — `PrivacyMaskRegistry.is_masked`
+`src/core/privacy_mask_registry.py, in PrivacyMaskRegistry.is_masked`
 
 ```python
 return any(
@@ -559,104 +333,72 @@ return any(
 )
 ```
 
-`src/core/privacy_mask_registry.py` — `mask_or`
+### What a masked figure shows
+
+A hidden figure shows four asterisks. A field with no reading keeps its em dash
+under Privacy Mode, so an empty field stays apart from a masked one.
+
+`src/core/privacy_mask_registry.py, in mask_or`
 
 ```python
-def mask_or(value, field_id: str, mask: str = "****") -> str:
-    """Return ``mask`` when ``field_id`` is masked, else ``str(value)``.
-
-    A ``field_id`` outside ``ALL_FIELD_IDS`` never masks, which covers every
-    ``TA_FIELD_IDS_EXCLUDED`` entry.
-    """
+text = str(value)
+if field_id not in ALL_FIELD_IDS or text == ABSENT_TEXT:
+    return text
 ```
 
 ## Where the numbers come from
 
-One aggregate call fills the whole strip, once a tick. Every card and every
-column is written from that single answer, so two cards cannot disagree about
-the same fleet.
+Each redraw writes every counter line and every money strip column from one
+fleet aggregate, so two figures cannot disagree about the same fleet. The
+fleet's bot rows scope the AMMO column and CYCLE TIME to the asset class in
+front (`src/gui/main_window.py, in MainWindow._write_header_strip`).
 
-`src/gui/main_window.py` — `_refresh_dashboard`
+The aggregate is
+`src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats`.
+[06-trading-tab.md](../06-trading-tab.md#the-header-strip) states when the strip
+redraws.
+
+`src/gui/main_window.py, in MainWindow._refresh_dashboard`
 
 ```python
 agg = self._bot_manager.get_aggregate_stats()
-_scr = float(agg.get("total_scrummed_usd", 0.0) or 0.0)
-_fld = float(agg.get("total_folded_usd", 0.0) or 0.0)
-self._stat_scrummed.set_value(f"${_scr:,.2f}")
-self._stat_folded.set_value(f"${_fld:,.2f}")
+self._refresh_header_strip(agg)
 ```
 
-The aggregate itself is `FleetAggregationMixin.get_aggregate_stats` in
-`src/trading/container/aggregation.py`.
+## Which fleet the strip reads
 
-## Hiding
+The strip shows on every tab, because no tab is isolated. With Sim in front it
+reads the Simulator's fleet, with Paper in front the Paper Trader's ledger and
+records, and on every other tab the live fleet
+(`src/gui/main_window.py, in MainWindow._refresh_header_strip`). The window
+picks the fleet at every redraw and at every tab change
+(`src/gui/main_window.py, in MainWindow._on_main_tab_changed`).
 
-Two screens are isolated from live trading, and on those two the strip hides
-itself. The absent strip is the signal: no live numbers are on this screen.
+[simulator.md](simulator.md#the-header-strip-with-sim-in-front) and
+[paper-trader.md](paper-trader.md#the-header-strip-with-paper-in-front) state
+what each field reads there.
 
-`src/gui/main_window.py` — `_on_main_tab_changed`
-
-```python
-isolated_tabs = set(ISOLATED_TABS)
-container = getattr(self, "_header_strip_container", None)
-if container is not None:
-    container.setVisible(tab_name not in isolated_tabs)
-```
-
-The window surface carries the same pair as a constant, and issue #450 renamed
-both labels.
-
-`src/gui/main_tabs/main_window_surface.py` — `ISOLATED_TABS`
+`src/gui/main_tabs/main_window_surface.py, in ISOLATED_TABS`
 
 ```python
-ISOLATED_TABS = (SIM_TAB, PAPER_TAB)
-```
-
-The Simulator draws its own strip in place of this one. `SimStatStrip` in
-`sim_stat_strip` mirrors these ten fields against sim
-balances.
-The Simulator rebuild removed this file; it is not in the tree.
-
-### The strip stays on Sim and reads the sim fleet
-
-The Simulator rebuild took the Sim tab out of the isolated pair, so the strip
-hides on Paper alone. On Sim the same ten fields carry the Simulator's
-figures, read from the Sim tab's fleet source, and the live fleet's numbers do
-not reach the strip while Sim is in front. The window picks the fleet on every
-tick and on every tab change.
-
-`src/gui/main_tabs/main_window_surface.py` — the two tuples
-
-```python
-ISOLATED_TABS = (PAPER_TAB,)
+ISOLATED_TABS: tuple = ()
 
 #: The tabs the header strip reads the Simulator's fleet on, not the live one.
 SIM_FED_TABS = (SIM_TAB,)
+
+#: The tabs the header strip reads the Paper Trader's ledger and records on.
+PAPER_FED_TABS = (PAPER_TAB,)
 ```
-
-`src/gui/main_window.py` — `_refresh_header_strip`
-
-```python
-if self._header_strip_reads_sim():
-    sim_tab = self._simulator_tab
-    self._write_header_strip(
-        sim_tab.fleet_source().aggregate(), sim_tab.exchange_count()
-    )
-    return
-```
-
-[simulator.md](simulator.md#the-header-strip-with-sim-in-front) covers what each field reads on Sim.
 
 ## Bridge
 
-The strip answers one bridge method, and one renderer module draws it.
+The strip answers one bridge method, and one renderer module draws it:
+`src/gui/web/header_strip.js`.
 
-`src/gui/main_tabs/header_strip_surface.py` — `METHOD`
+`src/gui/main_tabs/header_strip_surface.py, in METHOD`
 
 ```python
 METHOD = "header.strip"
 ```
-
-The renderer module is `header_strip.js`.
 
 Back to [the subsystem index](README.md).

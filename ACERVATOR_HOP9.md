@@ -468,10 +468,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   window he ruled for; his ruling in Decision 2, a hard trip cancels the bot's
   resting orders; row 106, a cartridge obeys the Position Ceiling and Max Target
   Growth. Then the remaining unbuilt rows.
-- **#412, the manual.** Row 12 is in progress, one page at a time: his sentences
-  verbatim with one cited "Now:" line each, every dated reading gone. The issue
-  lists the pages done and the pages left. Row 14, the one PDF rebuild, waits on
-  rows 12 and 13. Row 16 carries his correction: one slide per asset, in
+- **#412, the manual.** Rows 12, 190, 191 and 194 are built: every page in the
+  part table keeps his sentences word for word, one cited "Now:" line under a
+  sentence the code moved past, and one current entry per subject, with no
+  overtaken note, dated heading, pasted chat quote or repeated passage.
+  `tools/build_product_manual.py, in contents_misses` reads every contents page
+  and reports a heading with no row. Next, in order: row 195, the structure; row
+  192, what the contents list; row 13, the Sigil Project part's move. Row 14, the
+  one PDF rebuild, waits on row 13. Row 16 carries his correction: one slide per asset, in
   `tools/build_product_manual.py, in write_evidence_deck`. The PDF builder is
   `tools/build_product_manual.py`; pass the gitignored export folder with
   `--evidence-dir`.
