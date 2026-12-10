@@ -82,6 +82,105 @@ def first_buy_restore_line(made: bool, from_save: bool) -> str:
     )
 
 
+#: The ``opposing_event_id`` labels a Scrum's Fold Tranches carry.
+SCRUM_EVENT_LABELS = ("SCRUM", "MANUAL_SCRUM")
+
+
+def saved_records(saved: dict, key: str) -> list:
+    """The dict records ``saved`` lists under ``key``, none where it lists none."""
+    held = saved.get(key)
+    return (
+        [one for one in held if isinstance(one, dict)] if isinstance(held, list) else []
+    )
+
+
+def event_label(record: dict) -> str:
+    """The trade label before the ``:`` of ``record``'s ``EVENT_ID_KEY``, empty where it holds none."""
+    from .sizing import EVENT_ID_KEY
+
+    event = record.get(EVENT_ID_KEY)
+    return event.split(":", 1)[0] if isinstance(event, str) and ":" in event else ""
+
+
+def later_fill_at(saved: dict, price: float) -> str:
+    """The hedge, DIST sale or detonation ``saved`` shows filling at ``price``, empty where it shows none."""
+    lots = saved_records(saved, "main_lots")
+    if any(
+        lot.get("auto_detonated_reset")
+        and as_finite_float(lot.get("initial_buy_price")) == price
+        for lot in lots
+    ):
+        return "detonation"
+    if any(
+        event_label(one) == "DIST" and as_finite_float(one.get("ref")) == price
+        for one in saved_records(saved, "fold_tranches")
+    ):
+        return "DIST sale"
+    if (as_whole_count(saved.get("hedge_trades")) or 0) > 0 and any(
+        set(lot) == {"units", "initial_buy_price"}
+        and as_finite_float(lot.get("initial_buy_price")) == price
+        for lot in lots
+    ):
+        return "hedge"
+    return ""
+
+
+def named_fill(saved: dict, side: str) -> float:
+    """The fill price of the newest ``side`` trade a record in ``saved`` names, 0.0 where none does."""
+    from .sizing import LEFT_BY_KEY
+
+    tranches = saved_records(saved, "fold_tranches")
+    if side == "SCRUM":
+        timed = [
+            (as_finite_float(one.get("created_ts")), as_finite_float(one.get("ref")))
+            for one in tranches
+            if event_label(one) in SCRUM_EVENT_LABELS
+        ]
+    else:
+        timed = [
+            (
+                as_finite_float(tranche.get("opened_ts")),
+                as_finite_float(tranche.get("opened_at_scrum_price")),
+            )
+            for tranche in saved_records(saved, "stack_tranches")
+            if tranche.get("origin") == "fold"
+        ]
+    priced = [
+        (moment, price)
+        for moment, price in timed
+        if moment is not None and price is not None and price > 0.0
+    ]
+    if priced:
+        return max(priced, key=lambda pair: pair[0])[1]
+    if side == "FOLD":
+        for one in tranches:
+            note = one.get(LEFT_BY_KEY)
+            if isinstance(note, dict) and note.get("closed_by") is None:
+                units = as_finite_float(note.get("units")) or 0.0
+                usd = as_finite_float(note.get("usd")) or 0.0
+                if units > 0.0 and usd > 0.0:
+                    return usd / units
+    return 0.0
+
+
+def restored_opposing_fill(saved: dict) -> tuple[float, str]:
+    """The fill price of the last Scrum or Fold ``saved`` names, and why none is named where the price is 0.0."""
+    side = saved.get("last_trade_side")
+    last = as_finite_float(saved.get("last_trade_price")) or 0.0
+    if side not in ("SCRUM", "FOLD") or last <= 0.0:
+        return 0.0, "the save names no Scrum or Fold"
+    moved = later_fill_at(saved, last)
+    if not moved:
+        return last, ""
+    named = named_fill(saved, side)
+    if named > 0.0:
+        return named, ""
+    return 0.0, (
+        f"its last saved price is a {moved} fill, and no record in the save names "
+        f"its last {side.title()}"
+    )
+
+
 class StateSerializerMixin:
     """Persist and restore the bot's compounding state as a plain dict.
 
@@ -105,6 +204,10 @@ class StateSerializerMixin:
     _shadow_tranches: list[dict]
     _hedge_bal: float
     _hedge_trades: int
+    _hyst_armed_fold_side: bool
+    _hyst_armed_scrum_side: bool
+    _hyst_ref_fold_side: float
+    _hyst_ref_scrum_side: float
     _import_resting_orders: Callable[..., None]
     _initialised: bool
     _land_pending_wire_credits: Callable[..., float]
@@ -339,6 +442,26 @@ class StateSerializerMixin:
             message=first_buy_restore_line(self._first_buy_made, from_save),
         )
 
+    def _restore_opposing_fill(self, data: dict) -> None:
+        """Hold ``restored_opposing_fill`` of ``data`` as ``_opposing_fill_price`` and each armed pivot, else write one ``bot.log`` line naming why."""
+        price, why = restored_opposing_fill(data)
+        if price > 0.0:
+            self._opposing_fill_price = price
+            if self._hyst_armed_fold_side:
+                self._hyst_ref_fold_side = price
+            if self._hyst_armed_scrum_side:
+                self._hyst_ref_scrum_side = price
+            return
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"RESTORED DISTANCE: {why}, so the Minimum Opposing Trade Distance "
+                f"measures from the price where it arms, and the Timing row draws no "
+                f"MOTD + BBEx bar, until the next Scrum or Fold."
+            ),
+        )
+
     def import_scrumming_state(self, data: dict) -> None:
         """Restore compounding state from an ``export_scrumming_state`` dict.
 
@@ -467,6 +590,8 @@ class StateSerializerMixin:
             float(_fill_saved) if _fill_saved is not None and _fill_saved > 0.0 else 0.0
         )
         self._opposing_anchor_due = bool(data.get("opposing_anchor_due", False))
+        if self._opposing_fill_price <= 0.0 and not self._opposing_anchor_due:
+            self._restore_opposing_fill(data)
         # as_finite_float: a non-finite or negative detonation_last_check_ts
         # is not a check that happened.
         self._detonation_last_signal_bullish = bool(

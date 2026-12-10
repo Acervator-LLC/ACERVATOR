@@ -397,7 +397,30 @@ class OrderHeld(Exception):
 
 
 class OrderRefused(Exception):
-    """An order ``_refuse_order`` or a connector refused before any request left."""
+    """An order no venue holds: ``_refuse_order`` or a connector refused it before its
+    order request left, or the venue answered it with a status ``answer_error`` reads
+    as a refusal."""
+
+
+class RefusedBeforeSend:
+    """A ``with`` block that raises ``OrderRefused`` carrying the text of a
+    ``ValueError`` raised inside it, the work before an order request leaves."""
+
+    def __enter__(self) -> "RefusedBeforeSend":
+        return self
+
+    def __exit__(self, kind: Any, exc: Any, trace: Any) -> None:
+        del kind, trace
+        if isinstance(exc, ValueError):
+            raise OrderRefused(str(exc)) from exc
+
+
+def answer_error(
+    said: str, status: int, refusals: Any, plain: Callable[[str], Exception]
+) -> Exception:
+    """``OrderRefused`` of ``said`` where ``status`` is one of ``refusals``, the
+    answers a venue's documentation names a refusal, else ``plain`` of ``said``."""
+    return OrderRefused(said) if status in refusals else plain(said)
 
 
 def no_order_hold() -> str:

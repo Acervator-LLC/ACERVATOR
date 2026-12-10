@@ -335,7 +335,9 @@ class ExecutionEngineMixin:
     _mark_shadow_rows: Callable[..., int]
     _market_rules_cache: dict
     _note_fold_left: Callable[..., None]
+    _note_listing: Callable[..., None]
     _note_sale_left: Callable[..., None]
+    _note_unread_listing: Callable[..., None]
     _open_order_units: Callable[..., float]
     _open_orders_of: Callable[..., list[dict]]
     _order_asked_units: Callable[..., float]
@@ -1304,6 +1306,26 @@ class ExecutionEngineMixin:
             return holder
         return None
 
+    def _note_unfilled_send(
+        self, watch: OrderWatch, held: Optional[dict], order: Any, role: str
+    ) -> None:
+        """Name ``role``'s send the venue reported no fill for: ``open_order_hold`` of
+        ``held``, the record it keeps open, on ``watch`` with a ``PLACED`` trade line,
+        else the venue filling none of ``order`` on ``watch.refusal`` with a
+        ``REFUSED`` one."""
+        from ..gate_vocabulary import open_order_hold
+
+        if held is not None:
+            watch.open_order_hold = open_order_hold(held)
+            self._emit_trade_notification(
+                role, "PLACED", f"{watch.open_order_hold} stands at the venue"
+            )
+            return
+        watch.refusal = (
+            f"the venue filled none of order {getattr(order, 'id', '') or '?'}"
+        )
+        self._emit_trade_notification(role, "REFUSED", watch.refusal)
+
     def _refused_no_order(
         self, tag: str, role: str, watch: OrderWatch, pressed: bool = False
     ) -> str:
@@ -1322,7 +1344,7 @@ class ExecutionEngineMixin:
         self, side: str, role: str, watch: OrderWatch, price: float, pressed: bool
     ) -> None:
         """``_refused_no_order`` for a rebalance ``side``: every press, kept as its
-        ``PRESS_REFUSED`` outcome, and an unpressed refusal once a stretch
+        ``PRESS_REFUSED`` outcome with ``watch``, and an unpressed refusal once a stretch
         ``_refusal_is_new`` opens."""
         if pressed:
             from ..container.press_outcome import PRESS_REFUSED
@@ -1330,7 +1352,7 @@ class ExecutionEngineMixin:
             words = self._refused_no_order(
                 f"MANUAL FIRE {side}", role, watch, pressed=True
             )
-            self.note_press(PRESS_REFUSED, words)
+            self.note_press(PRESS_REFUSED, words, watch)
         elif self._refusal_is_new("manual_no_order", price):
             self._refused_no_order(f"MANUAL FIRE {side}", role, watch)
 
@@ -2930,12 +2952,17 @@ class ExecutionEngineMixin:
             try:
                 _held = self.opposing_distance_settings()
             except DistanceSettingUnreadable as _unread:
+                _watch.refusal = f"{_unread.setting} {_unread.reason}"
                 self._refuse_unreadable_distance(_unread, "SCRUM", _px_check)
                 return None
             _eff_pct = _held.rezero_pct()
             _interval_frac = _eff_pct / 100.0
             _required_min = self._hyst_ref_scrum_side * (1.0 + _interval_frac)
             if _px_check > 0 and _px_check < _required_min:
+                _watch.refusal = (
+                    f"the opposing distance needs a {_eff_pct:.2f}% rise from "
+                    f"${self._hyst_ref_scrum_side:.8f}"
+                )
                 _rise_pct = (
                     (_px_check - self._hyst_ref_scrum_side)
                     / self._hyst_ref_scrum_side
@@ -2994,6 +3021,10 @@ class ExecutionEngineMixin:
                         self.config.target_asset,
                         _crr_who,
                     )
+                _watch.refusal = (
+                    f"other bots claim the units: {_crr_effective:.6f} of "
+                    f"{amount:.6f} are free to this bot"
+                )
                 _crr_msg = (
                     f"SELL REFUSED (capital reservation): "
                     f"requested {amount:.6f} {self.config.target_asset} but "
@@ -3024,6 +3055,7 @@ class ExecutionEngineMixin:
             # bounded by _current_holdings alone.
             # A raised pre-check has not answered, so this sell stops instead
             # of running on _current_holdings alone.
+            _watch.refusal = "no other bot's claim on these units could be read"
             if self._refusal_is_new("sell_reservation_unreadable", price):
                 logger.warning(
                     "Bot %s sell of %.6f %s is NOT bounded by any other bot's "
@@ -3060,6 +3092,7 @@ class ExecutionEngineMixin:
         try:
             check = await self._checked_sale(price)
             if check.refusal:
+                _watch.refusal = check.refusal
                 self._refuse_checked_sale(check, price, amount)
                 return None
             if self.held_by_age(_watch, "SELL"):
@@ -3132,7 +3165,7 @@ class ExecutionEngineMixin:
                 order, self.config.symbol, amount, price, label=label
             )
             asked = self._order_asked_units(self._last_settled_order or order, amount)
-            self._hold_resting_order(
+            held = self._hold_resting_order(
                 order,
                 "_book_sale_fill",
                 "sell",
@@ -3161,9 +3194,7 @@ class ExecutionEngineMixin:
                         f"sale counts its units meanwhile."
                     ),
                 )
-                self._emit_trade_notification(
-                    "SCRUM", "REFUSED", "exchange reported no filled amount"
-                )
+                self._note_unfilled_send(_watch, held, order, "SCRUM")
                 try:
                     await self._reconcile_holdings(reason="post_failure")
                 except Exception as _sup:
@@ -3182,6 +3213,9 @@ class ExecutionEngineMixin:
                 summary.consensus_confidence,
             )
         except Exception as exc:
+            _watch.refusal = _watch.refusal or (
+                f"the sale raised {type(exc).__name__}: {exc}"
+            )
             self._bus.emit("bot.log", bot_id=self.bot_id, message=f"SELL FAILED: {exc}")
             logger.error("Bot %s sell failed: %s", self.bot_id, exc)
             try:
@@ -3210,8 +3244,9 @@ class ExecutionEngineMixin:
         ``_open_orders_of`` does not count, or any one where ``own_orders_hold``.
 
         The farthest such order's ``open_order_hold`` is the answer and lands on
-        ``watch``; ``_refusal_is_new`` admits each P0b line, every one with
-        ``announce_every``."""
+        ``watch``, an unread list's words on ``watch.refusal``; the list or its error
+        reaches ``_note_listing`` or ``_note_unread_listing``. ``_refusal_is_new``
+        admits each P0b line, every one with ``announce_every``."""
         from ...exchange.api_logger import asked_because
         from ..container.config import as_finite_float
         from ..gate_vocabulary import open_order_hold
@@ -3219,6 +3254,7 @@ class ExecutionEngineMixin:
         symbol = self.config.symbol
         noun = "sale" if side == SIDE_SELL else "buy"
         loud = side.upper()
+        reader = f"the open-order check of a {noun}"
         counted = (
             set()
             if own_orders_hold
@@ -3230,6 +3266,7 @@ class ExecutionEngineMixin:
                 f"the {noun} passed every check on the figures in hand",
             ):
                 listed = await self.exchange.get_open_orders(symbol)
+            self._note_listing(symbol, listed, reader)
             holders = [
                 {
                     "order_id": str(getattr(o, "id", "?")),
@@ -3257,10 +3294,14 @@ class ExecutionEngineMixin:
                         f"orders. Refusing."
                     ),
                 )
-            return (
+            self._note_unread_listing(symbol, reader, exc)
+            unread = (
                 f"the venue's open orders on {symbol} could not be read "
                 f"({type(exc).__name__}: {exc}), so no {noun} goes out"
             )
+            if watch is not None:
+                watch.refusal = unread
+            return unread
         if not holders:
             return ""
 
@@ -3436,12 +3477,17 @@ class ExecutionEngineMixin:
             try:
                 _held = self.opposing_distance_settings()
             except DistanceSettingUnreadable as _unread:
+                _watch.refusal = f"{_unread.setting} {_unread.reason}"
                 self._refuse_unreadable_distance(_unread, "FOLD", _px_check)
                 return None
             _eff_pct = _held.rezero_pct()
             _interval_frac = _eff_pct / 100.0
             _required_max = self._hyst_ref_fold_side * (1.0 - _interval_frac)
             if _px_check > 0 and _px_check > _required_max:
+                _watch.refusal = (
+                    f"the opposing distance needs a {_eff_pct:.2f}% drop from "
+                    f"${self._hyst_ref_fold_side:.8f}"
+                )
                 _drop_pct = (
                     (self._hyst_ref_fold_side - _px_check)
                     / self._hyst_ref_fold_side
@@ -3478,6 +3524,10 @@ class ExecutionEngineMixin:
         except (TypeError, ValueError):
             _px = 0.0
         if _max_ep is not None and _px > 0 and _px > float(_max_ep):
+            _watch.refusal = (
+                f"the price ${_px:.8f} is above the max entry price "
+                f"${float(_max_ep):.8f}"
+            )
             if self._refusal_is_new("buy_above_max_entry", _px):
                 self._bus.emit(
                     "bot.log",
@@ -3491,6 +3541,10 @@ class ExecutionEngineMixin:
                 )
             return None
         if _min_ep is not None and _px > 0 and _px < float(_min_ep):
+            _watch.refusal = (
+                f"the price ${_px:.8f} is below the min entry price "
+                f"${float(_min_ep):.8f}"
+            )
             if self._refusal_is_new("buy_below_min_entry", _px):
                 self._bus.emit(
                     "bot.log",
@@ -3549,6 +3603,10 @@ class ExecutionEngineMixin:
 
         _budget_with_tol = _path_budget * (1.0 + _slippage_tol_pct / 100.0)
         if cost > _budget_with_tol:
+            _watch.refusal = (
+                f"the ${cost:.2f} buy is past its path budget of "
+                f"${_budget_with_tol:.2f}"
+            )
             _reason = (
                 f"LAYER 1 BREACH — buy REFUSED. "
                 f"Path={_path}. Current position=${_current_position_usd:.2f} "
@@ -3572,6 +3630,10 @@ class ExecutionEngineMixin:
                 _smart_ceiling_usd = None
             if _smart_ceiling_usd is not None and _smart_ceiling_usd > 0:
                 if _projected_position_usd > _smart_ceiling_usd:
+                    _watch.refusal = (
+                        f"the buy takes the position to ${_projected_position_usd:.2f}, "
+                        f"past the ${_smart_ceiling_usd:.2f} Position Ceiling"
+                    )
                     _reason = (
                         f"LAYER 2 (POSITION CEILING) BREACH — "
                         f"buy REFUSED. Path={_path}. Projected position "
@@ -3602,11 +3664,19 @@ class ExecutionEngineMixin:
             _fresh_units, _refuse_reason_msg = await self._verify_buy_safe_or_refuse(
                 path=_path, price=price
             )
-            if _refuse_reason_msg or self.held_by_age(_watch, "BUY"):
+            if _refuse_reason_msg:
+                _watch.refusal = (
+                    "the venue's holding of this coin could not be verified"
+                    if _fresh_units is None
+                    else "the venue holds coins this bot's book does not show"
+                )
+                return None
+            if self.held_by_age(_watch, "BUY"):
                 return None
 
             judged = await self._counted_book_spread(price)
             if judged.price is None:
+                _watch.refusal = spread_refusal(judged)
                 if self._refusal_is_new("buy_slippage", price):
                     self._bus.emit(
                         "bot.log",
@@ -3713,7 +3783,7 @@ class ExecutionEngineMixin:
                 booker = EARLIER_ORDER_BOOKER
                 booking = self._earlier_order_booking(_lost, price)
                 sources = None
-            self._hold_resting_order(
+            held = self._hold_resting_order(
                 order,
                 "_book_purchase_fill",
                 "buy",
@@ -3738,14 +3808,12 @@ class ExecutionEngineMixin:
                         f"BUY SENT, NO FILL REPORTED: {amount:.6f} "
                         f"{self.config.target_asset} @ ${price:.8f} was "
                         f"accepted and the exchange reported no filled "
-                        f"amount. Holdings and the lot book are unchanged. A "
-                        f"LIMIT order resting on the book reports this until "
-                        f"it trades."
+                        f"amount. Holdings and the lot book are unchanged. An "
+                        f"open LIMIT order on the book reports this until it "
+                        f"trades."
                     ),
                 )
-                self._emit_trade_notification(
-                    "FOLD", "REFUSED", "exchange reported no filled amount"
-                )
+                self._note_unfilled_send(_watch, held, order, "FOLD")
                 try:
                     await self._reconcile_holdings(reason="post_failure")
                 except Exception as _sup:
@@ -3767,6 +3835,9 @@ class ExecutionEngineMixin:
                 "shadow_units": self._shadow_take(filled_units, asked, booking),
             }
         except Exception as exc:
+            _watch.refusal = _watch.refusal or (
+                f"the buy raised {type(exc).__name__}: {exc}"
+            )
             self._bus.emit("bot.log", bot_id=self.bot_id, message=f"BUY FAILED: {exc}")
             logger.error("Bot %s buy failed: %s", self.bot_id, exc)
             try:
