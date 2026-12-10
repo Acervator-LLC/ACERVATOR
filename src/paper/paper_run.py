@@ -699,6 +699,14 @@ def apply_fold(
     )
     if plan:
         grow_target(bot, balance, realized, int(candle_ts_ms))
+    if bot.stack_mode:
+        logger.info(
+            "%s: FOLD STACK NOT OPENED: the Paper Trader opens no Stack Tranche. "
+            "The fold at $%.8f (size %.6f) stands.",
+            bot.bot_id,
+            float(price),
+            units,
+        )
     return PaperTrade(
         bot_id=bot.bot_id,
         symbol=bot.symbol,
