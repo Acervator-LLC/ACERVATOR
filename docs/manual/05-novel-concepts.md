@@ -81,7 +81,9 @@ return max(OTD_MIN_PCT, min(OTD_MAX_PCT, total))
 higher, which is the one outcome the method exists to prevent. The gate that
 enforces it refuses the trade until price has travelled that distance from the
 pivot, the fill price of the previous Scrum or Fold, and it rebuilds the required price in its own refusal message so the
-operator can read why it held.
+operator can read why it held. A bot restored from a save that holds no pivot takes the fill price of the last Scrum or Fold
+its save names. Where its save names none, the pivot is the price at the read that arms the gate until its next Scrum or
+Fold, and the bot's log says so (`src/trading/scrumming/state_io.py, in restored_opposing_fill`).
 
 `src/trading/gate_chain.py` — `HysteresisGate.evaluate`
 
