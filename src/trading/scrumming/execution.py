@@ -272,11 +272,11 @@ class ExecutionEngineMixin:
     _count_trade_volume: Callable[..., float]
     _crr: Callable[..., Any]
     _claimable_exchange_units: Callable[..., tuple]
-    _clear_room_for_sale: Callable[..., Any]
     _current_holdings: float
     _emit_gate_decision_at_fire: Callable[..., None]
     _emit_trade_notification: Callable[..., None]
     _emit_voting_panel_snapshot_at_fire: Callable[..., None]
+    _farthest_open_order: Callable[..., Optional[dict]]
     _fold_discharge_order: Callable[..., list[dict]]
     _fold_preview_unreadable_refs: int
     _fold_preview_unreadable_units: int
@@ -302,6 +302,8 @@ class ExecutionEngineMixin:
     _market_rules_cache: dict
     _note_fold_left: Callable[..., None]
     _note_sale_left: Callable[..., None]
+    _open_order_units: Callable[..., float]
+    _open_orders_of: Callable[..., list[dict]]
     _order_asked_units: Callable[..., float]
     _pay_reached_tranches: Callable[..., tuple]
     _preview_fold_growth: Callable[..., Any]
@@ -322,7 +324,6 @@ class ExecutionEngineMixin:
     _rule_one_refusal: Callable[..., str]
     _run_booker: Callable[..., Any]
     _send_held_fills: Callable[..., None]
-    _sent_sale_units_under: Callable[..., float]
     _settle_dist_set: Callable[..., None]
     _shadow_exit_plan: Callable[..., tuple]
     _shadow_held_units: Callable[..., float]
@@ -345,8 +346,8 @@ class ExecutionEngineMixin:
     hold_press: Callable[..., str]
     note_press: Callable[..., None]
     note_scrum_retention_usd: Callable[..., None]
-    order_holding_press: Callable[..., Optional[dict]]
     order_watch: Callable[..., OrderWatch]
+    press_covering_order: Callable[..., Optional[dict]]
     refresh_priced_figures_after_fill: Callable[..., Any]
     reset_swos_cycle: Callable[..., None]
     stats: Any
@@ -1259,6 +1260,19 @@ class ExecutionEngineMixin:
             return True
         return rules.min_cost is not None and units * price < rules.min_cost
 
+    def _open_order_holder(
+        self, side: str, units: float, price: float
+    ) -> Optional[dict]:
+        """``_farthest_open_order`` on ``side`` where ``units``, what this bot's open
+        orders there leave a trade at ``price``, is none or under the venue minimum."""
+        holder = self._farthest_open_order(side)
+        if holder is None:
+            return None
+        rules = self._market_rules_cache.get(self.config.symbol)
+        if units <= 0.0 or self._under_venue_minimum(units, price, rules, side):
+            return holder
+        return None
+
     def _refused_no_order(
         self, tag: str, role: str, watch: OrderWatch, pressed: bool = False
     ) -> str:
@@ -1290,10 +1304,15 @@ class ExecutionEngineMixin:
             self._refused_no_order(f"MANUAL FIRE {side}", role, watch)
 
     def _manual_sale_plan(self, price: float, rules: Any) -> tuple[float, str]:
-        """The ``_trade_room_units`` a Manual Fire sale at ``price`` sends, and why it sends none, else empty."""
+        """The ``_trade_room_units`` a Manual Fire sale at ``price`` sends, and why it
+        sends none: ``open_order_hold`` of an ``_open_order_holder``, else empty."""
+        from ..gate_vocabulary import open_order_hold
         from .sizing import NO_UNITS_ABOVE_TARGET, UNDER_VENUE_MINIMUM
 
         units = self._trade_room_units(price)
+        holder = self._open_order_holder(SIDE_SELL, units, price)
+        if holder is not None:
+            return max(0.0, units), open_order_hold(holder)
         if units <= 0.0:
             return 0.0, NO_UNITS_ABOVE_TARGET
         if self._under_venue_minimum(units, price, rules, SIDE_SELL):
@@ -1304,8 +1323,8 @@ class ExecutionEngineMixin:
         self, role: str, reason: str, units: float, price: float
     ) -> None:
         """Write the MANUAL FIRE WILL NOT ACT line naming ``reason``, ``units`` and
-        ``_sent_sale_units_under`` ``price``, ``role``'s REFUSED line, and ``reason``
-        as the press's ``PRESS_REFUSED`` outcome."""
+        the ``_open_order_units`` of this bot's open sales, ``role``'s REFUSED line,
+        and ``reason`` as the press's ``PRESS_REFUSED`` outcome."""
         from ..container.press_outcome import PRESS_REFUSED
 
         self.note_press(PRESS_REFUSED, reason)
@@ -1315,8 +1334,8 @@ class ExecutionEngineMixin:
             message=(
                 f"MANUAL FIRE WILL NOT ACT: {reason}. {units:.8f} units stand "
                 f"above the Target at ${price:.8f} past the "
-                f"{self._sent_sale_units_under(price):.8f} units in sales this "
-                f"bot already sent at or under that price. Nothing is sold."
+                f"{self._open_order_units(SIDE_SELL):.8f} units in open sales this "
+                f"bot sent. Nothing is sold."
             ),
         )
         self._emit_trade_notification(role, "REFUSED", reason)
@@ -1396,9 +1415,9 @@ class ExecutionEngineMixin:
         # The hold rate-limits a repeating tick; one deliberate press always answers.
         _announce_every_refusal = caller_intent == "manual_button"
 
-        from ..container.press_outcome import PRESS_REFUSED
+        from ..container.press_outcome import PRESS_BOOKERS, PRESS_REFUSED
 
-        _held = self.order_holding_press(False)
+        _held = self._resting_order_for(*PRESS_BOOKERS)
         if _held is not None:
             self._bus.emit(
                 "bot.log",
@@ -1567,9 +1586,16 @@ class ExecutionEngineMixin:
             return REBALANCE_REFUSED
 
         if delta_usd > 0:
-            sell_amount, _sale_refusal = self._manual_sale_plan(
-                price, await self._get_market_rules(self.config.symbol)
-            )
+            _rules = await self._get_market_rules(self.config.symbol)
+            _covering = self.press_covering_order(False, price)
+            if _covering is not None:
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=f"MANUAL FIRE HELD: {self.hold_press(_covering)}.",
+                )
+                return REBALANCE_REFUSED
+            sell_amount, _sale_refusal = self._manual_sale_plan(price, _rules)
             if _sale_refusal:
                 self._refuse_manual_sale(
                     _scrum_label, _sale_refusal, sell_amount, price
@@ -1589,14 +1615,6 @@ class ExecutionEngineMixin:
                 )
                 return REBALANCE_REFUSED
 
-            if not await self._clear_room_for_sale(price, sell_amount):
-                from .sizing import CROSSING_SALE_UNCANCELLED
-
-                self._refuse_manual_sale(
-                    _scrum_label, CROSSING_SALE_UNCANCELLED, sell_amount, price
-                )
-                return REBALANCE_REFUSED
-
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
@@ -1605,8 +1623,8 @@ class ExecutionEngineMixin:
                     f"over target → selling {sell_amount:.6f} "
                     f"{self.config.symbol.split('/')[0]} "
                     f"(~${price:.8f}), the units above the Target past the "
-                    f"{self._sent_sale_units_under(price):.6f} in sales this bot "
-                    f"already sent at or under that price."
+                    f"{self._open_order_units(SIDE_SELL):.6f} in open sales this "
+                    f"bot sent."
                 ),
             )
 
@@ -1685,15 +1703,17 @@ class ExecutionEngineMixin:
             )
 
         else:
-            _own_buy = self.order_holding_press(True)
-            if _own_buy is not None:
+            _covering = self.press_covering_order(True, price)
+            if _covering is not None:
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
-                    message=f"MANUAL FIRE HELD: {self.hold_press(_own_buy)}.",
+                    message=f"MANUAL FIRE HELD: {self.hold_press(_covering)}.",
                 )
                 return REBALANCE_REFUSED
-            _stacked = await self._refuses_stacked_buy(price, _announce_every_refusal)
+            _stacked = await self._open_order_refusal(
+                SIDE_BUY, price, _watch, _announce_every_refusal
+            )
             if _stacked:
                 self.note_press(PRESS_REFUSED, _stacked)
                 return REBALANCE_REFUSED
@@ -1710,10 +1730,12 @@ class ExecutionEngineMixin:
                 _fee = None
 
             _denom_pre = price * _qrate
+            _open_buy_units = self._open_order_units(SIDE_BUY)
+            _room_usd = max(0.0, -delta_usd - _open_buy_units * _denom_pre)
             _plan = self._reached_fold_plan(ticker, with_marked=True)
             _growth_preview = self._preview_fold_growth(
                 _plan,
-                (-delta_usd) / _denom_pre if _denom_pre > 0 else 0.0,
+                _room_usd / _denom_pre if _denom_pre > 0 else 0.0,
                 price,
                 _fee,
             )
@@ -1766,7 +1788,7 @@ class ExecutionEngineMixin:
                     _preview_unsizable,
                     len(self._fold_tranches),
                 )
-            buy_usd_target = -delta_usd + _growth_preview
+            buy_usd_target = _room_usd + _growth_preview
             quote_currency = self._wallet_currency()
             _wallet_key = wallet_key(self.config.exchange_id, quote_currency)
             _reservations = get_wallet_reservations()
@@ -1809,7 +1831,7 @@ class ExecutionEngineMixin:
                     message=(
                         f"MANUAL FIRE FOLD: sizing against the "
                         f"POST-growth target — base deficit "
-                        f"${-delta_usd:.4f} + prospective compound "
+                        f"${_room_usd:.4f} + prospective compound "
                         f"growth ${_growth_preview:.4f} = "
                         f"${buy_usd_target:.4f}. Without this the "
                         f"fold would land ${_growth_preview:.4f} "
@@ -1825,7 +1847,9 @@ class ExecutionEngineMixin:
                     f"under target → buying {buy_amount:.6f} "
                     f"{self.config.symbol.split('/')[0]} "
                     f"(~${price:.8f}) with ${buy_usd:.4f}"
-                    f"{f' (CLIPPED by {quote_currency})' if clipped else ''}."
+                    f"{f' (CLIPPED by {quote_currency})' if clipped else ''}, "
+                    f"past the {_open_buy_units:.6f} units in open buys this bot "
+                    f"sent."
                 ),
             )
 
@@ -1874,7 +1898,7 @@ class ExecutionEngineMixin:
                 "fee_pct": _fee,
                 "plan": _plan,
                 "rezero_share": (
-                    (-delta_usd) / buy_usd_target if buy_usd_target > 0 else 1.0
+                    _room_usd / buy_usd_target if buy_usd_target > 0 else 1.0
                 ),
             }
             _asked = self._order_asked_units(
@@ -2588,11 +2612,29 @@ class ExecutionEngineMixin:
 
         from .sizing import sized_units, units_above_target
 
+        _open_units = self._open_order_units(SIDE_SELL)
         sell_amount = sized_units(
-            units_above_target(venue_units, self._anchor_target_balance, price, _qrate),
+            units_above_target(
+                venue_units - _open_units, self._anchor_target_balance, price, _qrate
+            ),
             FRACTIONAL_UNITS,
         )
         sell_amount = min(sell_amount, venue_units)
+        _holder = self._open_order_holder(SIDE_SELL, sell_amount, price)
+        if _holder is not None:
+            from ..gate_vocabulary import open_order_hold
+
+            if self._refusal_is_new("detonation_open_order", price):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"DETONATION HELD: {open_order_hold(_holder)}. The "
+                        f"{_open_units:.8f} units in open sales this bot sent cover "
+                        f"the units above the anchor, so nothing is sold."
+                    ),
+                )
+            return False
         if sell_amount <= 0:
             return True
 
@@ -2972,65 +3014,7 @@ class ExecutionEngineMixin:
                 )
             return None
 
-        from ...exchange.api_logger import asked_because
-
-        try:
-            with asked_because(
-                f"the open-order check of a sale on {self.config.symbol}",
-                "the sale passed every check on the figures in hand",
-            ):
-                _open = await self.exchange.get_open_orders(self.config.symbol)
-        except Exception as _oo_exc:
-            if self._refusal_is_new("sell_open_orders_unreadable", price):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"P0b SELL REFUSED (fail-closed): "
-                        f"get_open_orders raised {type(_oo_exc).__name__}: "
-                        f"{_oo_exc}. Cannot verify absence of stacked "
-                        f"orders. Refusing."
-                    ),
-                )
-            return None
-        from ..stack_math import order_records
-
-        _own_tranches = {
-            str(t.get("order_id"))
-            for rung in self._stack_tranches
-            if isinstance(rung, dict)
-            for t in order_records(rung)
-            if t.get("status") == "pending" and t.get("order_id")
-        }
-        try:
-            _open_sells = [
-                o
-                for o in (_open or [])
-                if getattr(o, "side", None) == OrderSide.SELL
-                and getattr(o, "symbol", None) == self.config.symbol
-                and str(getattr(o, "id", "")) not in _own_tranches
-            ]
-        except Exception:
-            _open_sells = [
-                o
-                for o in (_open or [])
-                if getattr(o, "symbol", None) == self.config.symbol
-                and str(getattr(o, "id", "")) not in _own_tranches
-            ]
-        if _open_sells:
-            _ids = ", ".join(str(getattr(o, "id", "?")) for o in _open_sells[:3])
-            if self._refusal_is_new("sell_stacked", price):
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"P0b STACKED SELL REFUSED: {len(_open_sells)} open "
-                        f"SELL order(s) already on exchange for "
-                        f"{self.config.symbol} (ids: {_ids}). "
-                        f"Refusing to place a second SELL on top. "
-                        f"Wait for existing order(s) to fill or cancel."
-                    ),
-                )
+        if await self._open_order_refusal(SIDE_SELL, price, _watch):
             return None
         if self.held_by_age(_watch, "SELL"):
             return None
@@ -3135,9 +3119,9 @@ class ExecutionEngineMixin:
                         f"{self.config.target_asset} @ ${price:.8f} was "
                         f"accepted and the exchange reported no filled "
                         f"amount. Holdings and the lot book are unchanged and "
-                        f"no fold tranche is queued. A LIMIT order resting on "
-                        f"the book reports this until it trades, and the "
-                        f"open-order check refuses a second SELL meanwhile."
+                        f"no fold tranche is queued. A LIMIT order open on "
+                        f"the book reports this until it trades, and the next "
+                        f"sale counts its units meanwhile."
                     ),
                 )
                 self._emit_trade_notification(
@@ -3177,70 +3161,93 @@ class ExecutionEngineMixin:
         await self._read_venue_after_sale(label)
         return actual_fill
 
-    async def _refuses_stacked_buy(
-        self, price: Any, announce_every: bool = False
+    async def _open_order_refusal(
+        self,
+        side: str,
+        price: Any,
+        watch: Optional[OrderWatch] = None,
+        announce_every: bool = False,
+        own_orders_hold: bool = False,
     ) -> str:
-        """Why no buy goes out where ``get_open_orders`` raises or names an open BUY on
-        ``config.symbol``, empty otherwise, after the P0b line ``_refusal_is_new``
-        admits, or every line with ``announce_every``."""
-        from ...exchange.api_logger import asked_because
+        """Why no order on ``side`` goes out: ``get_open_orders`` raised, or it lists one
+        ``_open_orders_of`` does not count, or any one where ``own_orders_hold``.
 
+        The farthest such order's ``open_order_hold`` is the answer and lands on
+        ``watch``; ``_refusal_is_new`` admits each P0b line, every one with
+        ``announce_every``."""
+        from ...exchange.api_logger import asked_because
+        from ..container.config import as_finite_float
+        from ..gate_vocabulary import open_order_hold
+
+        symbol = self.config.symbol
+        noun = "sale" if side == SIDE_SELL else "buy"
+        loud = side.upper()
+        counted = (
+            set()
+            if own_orders_hold
+            else {str(one.get("order_id")) for one in self._open_orders_of(side)}
+        )
         try:
             with asked_because(
-                f"the open-order check of a buy on {self.config.symbol}",
-                "the buy passed every check on the figures in hand",
+                f"the open-order check of a {noun} on {symbol}",
+                f"the {noun} passed every check on the figures in hand",
             ):
-                _open = await self.exchange.get_open_orders(self.config.symbol)
-        except Exception as _oo_exc:
+                listed = await self.exchange.get_open_orders(symbol)
+            holders = [
+                {
+                    "order_id": str(getattr(o, "id", "?")),
+                    "side": side,
+                    "asked": getattr(o, "amount", 0.0),
+                    "booked": getattr(o, "filled", 0.0),
+                    "price": getattr(o, "price", None),
+                }
+                for o in (listed or [])
+                if getattr(o, "side", None) == OrderSide(side)
+                and getattr(o, "symbol", None) == symbol
+                and str(getattr(o, "id", "")) not in counted
+            ]
+        except Exception as exc:
             if announce_every or self._refusal_is_new(
-                "buy_open_orders_unreadable", price
+                f"{side}_open_orders_unreadable", price
             ):
                 self._bus.emit(
                     "bot.log",
                     bot_id=self.bot_id,
                     message=(
-                        f"P0b BUY REFUSED (fail-closed): "
-                        f"get_open_orders raised {type(_oo_exc).__name__}: "
-                        f"{_oo_exc}. Cannot verify absence of stacked "
+                        f"P0b {loud} REFUSED (fail-closed): "
+                        f"get_open_orders raised {type(exc).__name__}: "
+                        f"{exc}. Cannot verify absence of stacked "
                         f"orders. Refusing."
                     ),
                 )
             return (
-                f"the venue's open orders on {self.config.symbol} could not be read "
-                f"({type(_oo_exc).__name__}: {_oo_exc}), so no buy goes out"
+                f"the venue's open orders on {symbol} could not be read "
+                f"({type(exc).__name__}: {exc}), so no {noun} goes out"
             )
-        try:
-            _open_buys = [
-                o
-                for o in (_open or [])
-                if getattr(o, "side", None) == OrderSide.BUY
-                and getattr(o, "symbol", None) == self.config.symbol
-            ]
-        except Exception:
-            _open_buys = [
-                o
-                for o in (_open or [])
-                if getattr(o, "symbol", None) == self.config.symbol
-            ]
-        if not _open_buys:
+        if not holders:
             return ""
-        _ids = ", ".join(str(getattr(o, "id", "?")) for o in _open_buys[:3])
-        if announce_every or self._refusal_is_new("buy_stacked", price):
+
+        def priced(one: dict) -> float:
+            return as_finite_float(one.get("price")) or 0.0
+
+        named = (
+            max(holders, key=priced) if side == SIDE_SELL else min(holders, key=priced)
+        )
+        hold = open_order_hold(named)
+        if watch is not None:
+            watch.open_order_hold = hold
+        if announce_every or self._refusal_is_new(f"{side}_stacked", price):
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"P0b STACKED BUY REFUSED: {len(_open_buys)} open "
-                    f"BUY order(s) already on exchange for "
-                    f"{self.config.symbol} (ids: {_ids}). "
-                    f"Refusing to place a second BUY on top. "
-                    f"Wait for existing order(s) to fill or cancel."
+                    f"P0b STACKED {loud} REFUSED: {len(holders)} open {loud} "
+                    f"order(s) on {symbol} hold this {noun}; the farthest is {hold}. "
+                    f"No second {loud} goes on top until a fill or a cancel at the "
+                    f"venue clears it."
                 ),
             )
-        return (
-            f"the venue lists {len(_open_buys)} open buy order(s) on "
-            f"{self.config.symbol} (ids: {_ids}), and no buy goes on top of one"
-        )
+        return hold
 
     def _unbooked_coin_refusal(
         self, held: float, booked: float, *, path: str, price: float
@@ -3551,8 +3558,8 @@ class ExecutionEngineMixin:
 
             if await self._buy_exceeds_free_cash(_cost_usd, price, _watch):
                 return None
-            if self.held_by_age(_watch, "BUY") or await self._refuses_stacked_buy(
-                price
+            if self.held_by_age(_watch, "BUY") or await self._open_order_refusal(
+                SIDE_BUY, price, _watch, own_orders_hold=_own_tranche
             ):
                 return None
             _fresh_units, _refuse_reason_msg = await self._verify_buy_safe_or_refuse(

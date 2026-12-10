@@ -9,7 +9,7 @@ An arrow marked runs comes from a command the manual documents, or from a deploy
 
 ## src/trading/container/__init__.py
 
-Imported by 61. Imports 3.
+Imported by 62. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -60,6 +60,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_trading_container___init___py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_container___init___py
+    n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_container___init___py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_container___init___py
     n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"] --> n_src_trading_container___init___py
@@ -199,7 +200,7 @@ flowchart LR
 
 ## src/trading/container/press_outcome.py
 
-Imported by 7. Imports 0.
+Imported by 8. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -207,6 +208,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_trading_container_press_outcome_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_press_outcome_py
     n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"] --> n_src_trading_container_press_outcome_py
+    n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"] --> n_src_trading_container_press_outcome_py
     n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"] --> n_src_trading_container_press_outcome_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_press_outcome_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_press_outcome_py

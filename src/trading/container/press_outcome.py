@@ -12,9 +12,6 @@ PRESS_OUTCOME_FIELD = "manual_fire_press"
 #: The ``_resting_orders`` bookers a Manual Fire press's order books through.
 PRESS_BOOKERS = ("_book_manual_sale", "_book_manual_purchase")
 
-#: The ``_resting_orders`` booker of the bot's own buy, which holds a press that buys.
-PRESS_BUY_HOLDERS = ("_book_purchase_fill",)
-
 PRESS_QUEUED = "queued"
 PRESS_SENT = "sent"
 PRESS_FILLED = "filled"
@@ -35,7 +32,7 @@ PRESS_QUEUED_CANCEL_WORDS = (
 #: The ``PRESS_HELD`` words ``BotContainer.hold_press`` writes over ``resting_words``.
 PRESS_HELD_FORMAT = (
     "this bot has an earlier open order at the venue: {order}. No second order goes "
-    "out while it is open. Press Fire again to cancel it and send this press"
+    "out for what it covers. Press Fire again to cancel it and send this press"
 )
 
 #: The ``PRESS_REFUSED`` words of a press whose cancel of the earlier order failed.
@@ -72,15 +69,22 @@ def resting_words(record: Any) -> str:
     """The resting ``_resting_orders`` order ``record`` names: its id, its side, the
     units it asked, its limit price and the units still unfilled."""
     held = record if isinstance(record, dict) else {}
+    side = str(held.get("side") or "").upper() or "ORDER"
+    return (
+        f"order {held.get('order_id', '?')}, a {side} of "
+        f"{count_text(held.get('asked'))} units at "
+        f"${count_text(held.get('price'))}, with "
+        f"{count_text(unfilled_units(held))} unfilled"
+    )
+
+
+def unfilled_units(record: Any) -> float:
+    """The ``asked`` less ``booked`` units of an open-order ``record``, 0.0 where either is not a finite number."""
+    held = record if isinstance(record, dict) else {}
     try:
         unfilled = float(held.get("asked", 0.0) or 0.0) - float(
             held.get("booked", 0.0) or 0.0
         )
     except (TypeError, ValueError):
-        unfilled = float("nan")
-    side = str(held.get("side") or "").upper() or "ORDER"
-    return (
-        f"order {held.get('order_id', '?')}, a {side} of "
-        f"{count_text(held.get('asked'))} units at "
-        f"${count_text(held.get('price'))}, with {count_text(unfilled)} unfilled"
-    )
+        return 0.0
+    return unfilled if math.isfinite(unfilled) else 0.0
