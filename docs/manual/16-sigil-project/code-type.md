@@ -14,12 +14,9 @@ builtin's value that no code reads. It draws on the Python discipline, under
 three characteristics: conventions, reliability and typing.
 
 Its scope is each code on mypy's own error code list, 78 codes, each of the 42
-pyright rules that the house holds, and the one rule it runs itself. The card
-holds each scope rule that the Python discipline houses under one of its
-characteristics, so it can run 63
-rules: 33 mypy codes, 29 pyright rules and its own rule.
-[The tool scope](../16-sigil-project.md#the-tool-scope) states how a rule is
-held.
+pyright rules that the house holds, and the one rule it runs itself. Of those,
+[the tool scope](../16-sigil-project.md#the-tool-scope) holds 63 on the card: 33
+mypy codes, 29 pyright rules and its own rule.
 
 `dev_harness/sigils/code_type.py, in MYPY` and `in PYRIGHT`:
 
@@ -30,8 +27,7 @@ MYPY = hold("mypy", sorted(mypy.errorcodes.error_codes), DISCIPLINES, CHARACTERI
 PYRIGHT = hold("pyright", house_rules("pyright"), DISCIPLINES, CHARACTERISTICS)
 ```
 
-The card holds its own rule the same way. A discipline must house it, or it
-leaves the card with its reason.
+The card holds its own rule the same way.
 
 `dev_harness/sigils/code_type.py, in OWN` and `in CAN_RUN`:
 
@@ -44,13 +40,13 @@ CAN_RUN = tuple(
 
 ## What it reads
 
-One input line names a Python file, or one function or class in that file.
-Tiers 1 and 2 come from the Coding Archetype's input module, and this sigil
-adds no condition to tier 2. Tier 3 runs each type checker whose rules the selection keeps from the root of
+CODE.TYPE@1 adds no condition to the tiers 1 and 2 that
+[the coding input](../16-sigil-project.md#the-coding-input) states.
+
+Tier 3 runs each type checker whose rules the selection keeps from the root of
 the target tree, with the settings each tool finds there. Only mypy errors,
 pyright errors and warnings, and the findings of its own rule count, and only
-those in the input file. For a function or class, only the findings inside its
-lines count.
+those in the input file.
 
 An error counts only under a rule the card holds and the selection keeps. An error under any other
 code, or with no code, moves no verdict.
@@ -427,26 +423,13 @@ def _bound_names(tree: ast.Module) -> frozenset[str] | None:
 
 ## The selection
 
-For each input, CODE.TYPE@1 keeps only those of its 63 rules that the run rule
-selects for the input's facts. Mypy runs when the selection keeps a mypy code,
-and pyright when it keeps a pyright rule. Its own rule runs when the selection
-keeps it, which needs an expression statement in the input. Each checker reads the whole program
-from the root of the tree, so a rule that reads the project fits a file or a
-function too. The sigil counts only the findings under the selected rules.
-[Rule run partitioning](rule-partition.md#the-selection-each-sigil-runs)
-states the run rule and the proof.
-
-Mypy is told which codes not to run. Each mypy code of the card that the
-selection leaves out goes to mypy as a disabled error code, so mypy does not
-report it. A selected sub code of a left-out code, such as method-assign under
-assignment, is named as enabled, so it still runs. Every pyright rule fits every
-source file, so pyright runs all 29 on each input of `src/`.
-
-`dev_harness/sigils/code_type.py, in _functions_verdict`:
-
-```python
-    versions, found = findings(text, root, selection(text, root, CAN_RUN))
-```
+[The selection](rule-partition.md#the-selection-each-sigil-runs) keeps some of
+the 63 rules for each input. Mypy runs when the selection keeps a mypy code, and
+pyright when it keeps a pyright rule. Its own rule runs when the selection keeps
+it, which needs an expression statement in the input. The sigil counts only the
+findings under the selected rules. A selected sub code of a disabled mypy code,
+such as method-assign under assignment, goes to mypy as enabled, so it still
+runs.
 
 `dev_harness/sigils/code_type.py, in findings`, when mypy runs:
 
@@ -487,45 +470,29 @@ source file, so pyright runs all 29 on each input of `src/`.
 
 ## Outputs and flags
 
-| Output | Flag elsewhere | Flag in application source |
-| ------ | -------------- | -------------------------- |
-| SOUND | PASS | PASS |
-| UNSOUND | FIX | HOLD |
-| REJECTED | BLOCK | BLOCK |
-
 SOUND means mypy reports no error, pyright no error or warning, and no statement
-throws away a listed builtin's value, under a rule the card holds. UNSOUND carries, for each finding, the tool, its error code and
-the line. UNSOUND reads
-HOLD when the file the input line names sits in application source. Anywhere
-else it reads FIX, and the merge proceeds.
+throws away a listed builtin's value, under a rule the card holds. SOUND reads
+PASS. UNSOUND carries, for each finding, the tool, its error code and the line.
+UNSOUND reads HOLD when the file the input line names sits in application
+source, and FIX anywhere else.
+[Outputs and flags](../16-sigil-project.md#outputs-and-flags) gives what follows
+each flag.
 
 ## The command
 
-The input file holds one input per line. Its test pair and sample tree sit in
-`harness_fixtures/sigil_code_type/`. The sample tree holds the published
-examples of six mypy error codes: arg-type, return-value, attr-defined,
-union-attr, call-arg and index. It also holds the shape its own rule reads: a
-float call whose value no code reads. Its known-good twin binds that value, and
-holds the same kind of call in a try body and in a with suite.
-
-```
-python -m dev_harness.sigils.code_type <file>
-python -m dev_harness.sigils.code_type --root <folder> <file>
-python -m dev_harness.sigils.code_type --gate <file>
-python -m dev_harness.sigils.code_type --card
-```
+CODE.TYPE@1 runs as the module `dev_harness.sigils.code_type`, in the forms that
+[the command](../16-sigil-project.md#the-command) lists. Its test pair and
+sample tree sit in `harness_fixtures/sigil_code_type/`. The sample tree holds
+the published examples of six mypy error codes: arg-type, return-value,
+attr-defined, union-attr, call-arg and index. It also holds the shape its own
+rule reads: a float call whose value no code reads. Its known-good twin binds
+that value, and holds the same kind of call in a try body and in a with suite.
 
 ## Tools and rules
 
-The card names two tools and one rule of its own. Each mypy error, each pyright
-error or warning, and each finding of its own rule, in the input file under a
-rule the card holds, is an output. One row
-per tool, from the card's
-settings and tier 3. The command prints the versions it ran.
-
-When mypy or pyright is missing, or its installed version differs from the
-card, `dev_harness/sigils/core.py, in version_fault` refuses the input at tier
-3 before any check of the card runs.
+The card names two tools and one rule of its own, one row each, from the card's
+settings and tier 3. [Tool versions](../16-sigil-project.md#tool-versions)
+states the refusal of a tool at another version.
 
 | Tool | Version on the card | How the card runs it | What counts |
 | ---- | ------------------- | -------------------- | ----------- |
@@ -536,13 +503,13 @@ card, `dev_harness/sigils/core.py, in version_fault` refuses the input at tier
 ## Rules
 
 The card can run the 63 rules below. The last column names each characteristic
-under which the Python discipline houses the rule, from `dev_harness/disciplines/python/rules.json`.
-
-`dev_harness/sigils/code_type.py, in SETTINGS`: the card prints them as
-mypy_rules, pyright_rules and own_rules.
+under which the Python discipline houses the rule, from
+`dev_harness/disciplines/python/rules.json`.
+`dev_harness/sigils/code_type.py, in SETTINGS` prints them as mypy_rules,
+pyright_rules and own_rules.
 
 | Rule | Tool | Characteristics |
-| ---- | ---- | --------- |
+| --- | --- | --- |
 | abstract | mypy | typing |
 | arg-type | mypy | typing |
 | assert-type | mypy | typing |
@@ -609,83 +576,14 @@ mypy_rules, pyright_rules and own_rules.
 
 ## Rules left off
 
-The card does not run the 58 scope rules below, though it read every error
-under them before it took its rules from its disciplines. An error under one of
-them moves no verdict. Each reason comes from the Python discipline and
-unplaced.json, and the card's left setting names every one with its full text.
+[Rules left off](../16-sigil-project.md#rules-left-off) states where each reason
+comes from. CODE.TYPE@1 does not run these 58 scope rules:
 
-`dev_harness/sigils/construct_rules.py, in why_left`, the reason each rule left:
-
-```python
-def why_left(
-    tool: str, rule: str, named: Sequence[str], characteristics: Sequence[str]
-) -> str | None:
-    """Return why no `named` discipline houses `tool` rule `rule` under one of `characteristics`, or None when one does."""
-    places = _housed().get((tool, rule), ())
-    if any(name in named and found in characteristics for name, found in places):
-        return None
-    if places:
-        return NOT_NAMED.format(housing=_housing_text(places))
-    return _unplaced().get((tool, rule), UNHOUSED)
-```
-
-| Rule | Tool | Reason |
-| ---- | ---- | ------ |
-| annotation-unchecked | mypy | No discipline houses it. |
-| await-not-async | mypy | No discipline houses it. |
-| comparison-overlap | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| deprecated | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| empty-body | mypy | No discipline houses it. |
-| exhaustive-match | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| exit-return | mypy | No discipline houses it. |
-| explicit-any | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| explicit-override | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| func-returns-value | mypy | No discipline houses it. |
-| ignore-without-code | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| import | mypy | No discipline houses it. |
-| import-not-found | mypy | No discipline houses it. |
-| maybe-unrecognized-str-typeform | mypy | No discipline houses it. |
-| misc | mypy | No discipline houses it. |
-| mutable-override | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| name-match | mypy | No discipline houses it. |
-| no-any-unimported | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| no-redef | mypy | No discipline houses it. |
-| no-untyped-call | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| nonetype-type | mypy | No discipline houses it. |
-| overload-cannot-match | mypy | No discipline houses it. |
-| overload-overlap | mypy | No discipline houses it. |
-| override | mypy | No discipline houses it. |
-| possibly-undefined | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| prop-decorator | mypy | No discipline houses it. |
-| redundant-cast | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| redundant-expr | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| redundant-self | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| safe-super | mypy | No discipline houses it. |
-| str-format | mypy | No discipline houses it. |
-| str-unpack | mypy | No discipline houses it. |
-| syntax | mypy | No discipline houses it. |
-| top-level-await | mypy | No discipline houses it. |
-| truthy-bool | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| truthy-function | mypy | Housed by python under maintainability, security, which the card does not name. |
-| truthy-iterable | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| type-abstract | mypy | No discipline houses it. |
-| type-arg | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| unimported-reveal | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| unreachable | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| untyped-decorator | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| unused-awaitable | mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. |
-| unused-ignore | mypy | No discipline houses it. |
-| valid-type | mypy | No discipline houses it. |
-| reportAssertAlwaysTrue | pyright | Housed by python under maintainability, security, which the card does not name. |
-| reportFunctionMemberAccess | pyright | No discipline houses it. |
-| reportGeneralTypeIssues | pyright | No discipline houses it. |
-| reportIncompatibleMethodOverride | pyright | No discipline houses it. |
-| reportIncompatibleVariableOverride | pyright | No discipline houses it. |
-| reportInvalidTypeArguments | pyright | No discipline houses it. |
-| reportInvalidTypeForm | pyright | No discipline houses it. |
-| reportMissingImports | pyright | No discipline houses it. |
-| reportMissingModuleSource | pyright | No discipline houses it. |
-| reportOverlappingOverload | pyright | No discipline houses it. |
-| reportRedeclaration | pyright | No discipline houses it. |
-| reportUnusedExcept | pyright | Housed by python under maintainability, which the card does not name. |
-| reportUnusedExpression | pyright | No discipline houses it. |
+| Tool | Reason | Rules |
+| --- | --- | --- |
+| mypy | No discipline houses it. | annotation-unchecked, await-not-async, empty-body, exit-return, func-returns-value, import, import-not-found, maybe-unrecognized-str-typeform, misc, name-match, no-redef, nonetype-type, overload-cannot-match, overload-overlap, override, prop-decorator, safe-super, str-format, str-unpack, syntax, top-level-await, type-abstract, unused-ignore, valid-type |
+| mypy | No discipline houses it. The archetype's mypy flags leave this optional check off, so the house holds no row for it. | comparison-overlap, deprecated, exhaustive-match, explicit-any, explicit-override, ignore-without-code, mutable-override, no-any-unimported, no-untyped-call, possibly-undefined, redundant-cast, redundant-expr, redundant-self, truthy-bool, truthy-iterable, type-arg, unimported-reveal, unreachable, untyped-decorator, unused-awaitable |
+| mypy | Housed by python under maintainability, security, which the card does not name. | truthy-function |
+| pyright | No discipline houses it. | reportFunctionMemberAccess, reportGeneralTypeIssues, reportIncompatibleMethodOverride, reportIncompatibleVariableOverride, reportInvalidTypeArguments, reportInvalidTypeForm, reportMissingImports, reportMissingModuleSource, reportOverlappingOverload, reportRedeclaration, reportUnusedExpression |
+| pyright | Housed by python under maintainability, security, which the card does not name. | reportAssertAlwaysTrue |
+| pyright | Housed by python under maintainability, which the card does not name. | reportUnusedExcept |

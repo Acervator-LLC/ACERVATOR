@@ -1,10 +1,10 @@
 # Simulator Tab (Hot Mess; Complete Rebuild In Progress)
 
-Now: the Sim tab draws the Live tab's layout over stored candles, with three run modes, and it sends no order (`src/gui/simulator/sim_trading_tab.py, in SimTradingTab`).
+Now: the Sim tab draws the Live tab's layout over stored candles, with three run modes, and it sends no order (`src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab`).
 
 ![The Simulator tab, with no fleet loaded.](p33-i0.png)
 
-The figure shows the tab the rebuild replaced. Its Mode list, Load live fleet, Fetch YTD, Start Replay and Simulator Log are gone.
+The figure shows controls the tab does not draw: the Mode list, Load live fleet, Fetch YTD, Start Replay and the Simulator Log.
 
 ## How to use the Simulator tab
 
@@ -127,34 +127,22 @@ On the React page the bar sends its press to the venue the page drew last, which
 
 ### The Indicator Voting Panel on this tab
 
-The panel is a copy of Live's, and fed one reading the two fill the same table cells (`src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel`).
+The panel is a copy of Live's, and fed one reading the two fill the same table cells (`src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel`). It draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds.
 
 | Control | What differs from Live |
 | --- | --- |
 | Flip button: Replay, Indicators | Not on Live's panel. Replay shows the replay layer and Indicators brings the panel back. It sits first in the header on both layers. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.flip_layer` |
-| Bot selector (the fleet's Scrumming bots, the first) | Lists the Scrumming bots of the mode's fleet. A pick also moves the Tablet chooser. In the Qt build it also selects that bot's table row, and on the React page it does not. No Previous or Next button draws, and a Bot: label stands before it. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.update_bot_list` |
-| Timing row | Reads the state the last step of the bot's last Back Test walk acted on, and no reading before a walk. A walk arms no Minimum Opposing Trade Distance and takes no late turn, so neither state draws here. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in walk_zone_states` |
+| Bot selector (the fleet's Scrumming bots, the first) | Lists the Scrumming bots of the mode's fleet. A pick also moves the Tablet chooser. In the Qt build it also selects that bot's table row, and on the React page it does not. No Previous or Next button draws, and a Bot: label stands before it, at the header's one size and in the colour of the rest of the header. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.update_bot_list` |
+| Timing row | Names the phase in the strategy's terms, as Live's does, with one bar filled to its printed percent. It reads the band and the price the last step of the bot's last Back Test walk read, and no reading before a walk. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/trading/zone_phase.py, in state_zone_phase`, `src/gui/simulator/sim_trading_tab_surface.py, in walk_zone_states` |
 | Votes | Read the last 100 candles of a tablet at the bot's own timeframe, while the bot is running or paused, at the weights your settings hold now. The repository's tablets are 5m, so a bot at the wizard's 1h start value reads none. `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed` |
 | TF column, Comp | A phantom's row needs a tablet at the phantom's timeframe. With 5m tablets the bot's own row draws alone, and Comp reads no phantom. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in ivp_feed` |
-| Bars | In the Qt build each pillar fills the panel's height and takes its direction's colour, where Live's takes its height and colour from its own reading. On the React page each pillar draws as an outline with no colour. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`, `src/gui/web/sim_indicator_panel.js, in Pillar` |
+| Bars | Each voter's bar and the Net and Comp pillars draw from a centre line across the middle of their space, and the Conf pillar fills up from its base, as on Live's panel, in both builds. Each takes its own reading's colour. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`, `src/gui/web/sim_indicator_panel.js, in Pillar` |
 | Staleness label | Names the age of the votes, the tablet's last day and the weights note. With no votes, the React page names the cause and the Qt build hides the label. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel.show_no_data` |
 | Rate strip | A15 and A14 rates from the fleet's own rows, and a dash with no such row. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_trading_tab_surface.py, in rate_snapshot` |
 | Privacy dot | The Qt build masks the selector text as Live's does, and its dot shows the state by colour where Live's shows a glyph. On the React page the press reaches nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel._apply_privacy_mask`, `src/gui/web/sim_indicator_panel.js, in renderPanel` |
 | BB, VTX, MACD, SRsi, Ichi, Vol, Sling, ADX, STrd, ZSc, KER, RSI, Net, Conf, Locks line | Nothing. See [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab). `src/gui/simulator/sim_indicator_panel.py, in SimIndicatorVotingPanel` |
 
-Now: the Timing row names the phase in the strategy's terms, as Live's does, each phase with its own bar. A walk arms no Minimum Opposing Trade Distance, so the row starts at Zone Approach, and reads the band and the price the walk's last step read (`src/trading/zone_phase.py, in state_zone_phase`).
-
-**The words "each phase with its own bar" above, and in the Bars row "In the Qt build each pillar fills the panel's height and takes its direction's colour" and "On the React page each pillar draws as an outline with no colour", are overtaken.** They are not edited and not removed.
-
-Now: the panel draws its header, its Timing row, its bars, its pillars and its figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. Each pillar fills its own reading's share and takes the gradient's colour at that share. The Timing row shows one bar, filled to its printed percent. The Bot: label draws at the header's one size, in the colour of the rest of the header (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
-
-```python
-stands = gradient.fill_px(one.get("fraction"), base - top)
-```
-
-**The line of code above, `stands = gradient.fill_px(one.get("fraction"), base - top)`, is overtaken.** It is not edited and not removed.
-
-Now: the panel draws each voter's bar and the Net and Comp pillars from a centre line across the middle of their space, as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds. The Conf pillar still fills up from its base (`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`).
+`src/gui/simulator/sim_indicator_panel.py, in CollatedPillarsWidget`
 
 ```python
 fill_top, fill_bottom = ivp.fill_edges_px(
@@ -219,7 +207,7 @@ Each bot trades under a unit rule, fractional or whole, read from one table by c
 
 Where the market recording holds the venue's size step for the pair, a walk floors each order onto that step, and a recorded minimum amount refuses an order under it. A whole-unit rule overrides a fractional step, and a recorded minimum with no step leaves the sizing to the unit rule. With neither recorded, the unit rule sizes the order (`src/trading/scrumming/sizing.py, in sized_order`). A Back Test writes one line for each bot it walks, naming the recorded figures where either is held and the unit rule otherwise (`src/simulator/back_test.py, in rule_source_line`). A walk needs at least 30 bars, and a bot with no bar at its timeframe walks nothing (`src/simulator/back_test.py, in walk`).
 
-A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold under it (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_fold`).
+A recorded minimum cost refuses no order in a walk. Live refuses a sale or a fold under it before it calls the venue (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
 ### What a run writes
 
@@ -243,21 +231,19 @@ A recorded minimum cost refuses no order in a walk. Live holds a sale or a fold 
 
 ### The Stone Tablets kept current
 
-> Another thing we probably have not been doing is updating our Stone Tablets.
+At the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks (`src/trading/stone_tablets/catch_up.py, in catch_up_after_boot`). The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026. A market the fleet trades on Coinbase in USD or USDC that holds no tablet gains one, filled from 1 April 2026, and the header's CYCLES count from these tablets (`src/trading/stone_tablets/fetcher.py, in YTD_START_MS`).
 
-Now: at the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks. The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026. A market the fleet trades on Coinbase in USD or USDC that holds no tablet gains one, filled from 1 April 2026, and the header's CYCLES count from these tablets.
-
-The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue no longer lists answers 404, and the catch-up goes on to the next tablet.
+The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue does not list answers 404, and the catch-up goes on to the next tablet.
 
 While the program runs, the tablet of each market the fleet trades gains each 5m candle as it closes. The candle comes from the fetch the bot already makes, so the tablet makes no venue call for it.
 
 No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
 
-From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request. The command below runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, and only over the tracked tablets of the markets the manual's charts read. Those tablets reach the newest closed candle each time the evidence is rebuilt. Every other tracked tablet keeps the candles it holds, so the repository grows only by the charted markets' candles.
+From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request.
 
-```
-python -m src.trading.stone_tablets.fetcher catch-up
-```
+The command `python -m src.trading.stone_tablets.fetcher catch-up` runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, and only over the tracked tablets of the markets the manual's charts read. Those tablets reach the newest closed candle each time the evidence is rebuilt. Every other tracked tablet keeps the candles it holds, so the repository grows only by the charted markets' candles.
+
+`src/trading/stone_tablets/catch_up.py, in REQUEST_SPACING_S`
 
 ```python
 # src/trading/stone_tablets/catch_up.py
@@ -335,9 +321,9 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 | SCRUM requires bullish TA, SCRUM holds in sustained uptrend, SCRUM defers to higher-TF bullish, FOLD requires bearish TA, FOLD defers to higher-TF bearish. See [Strategy Gate Flags rows](../06-trading-tab.md#strategy-gate-flags-rows) | Read. `src/simulator/back_test.py, in tape_context` |
 | Enable Position Ceiling, Ceiling Multiple. See [Risk Controls rows](../06-trading-tab.md#risk-controls-rows) | Read for the fold taper. `src/simulator/back_test.py, in fold_taper` |
 | Enable Phantom Bots, Timeframe boxes. See [Phantom Bots rows](../06-trading-tab.md#phantom-bots-rows) | Read. A walk runs one phantom at most, on the highest stored timeframe, as a live bot does, or on the next length above its own with none stored. The phantom is the walk's own candles rolled up to that length. A length the walk cannot roll up to, such as 1w or one that is not a whole multiple, builds no phantom, and the gates read no bias from it. `src/simulator/back_test.py, in phantom_timeframes_for`, `src/simulator/back_test.py, in phantom_tapes` |
-| Order Visibility, Aggressive Trading, Stack Mode, Split Distance, Tranche Count, Spacing. See [Trading Parameters rows](../06-trading-tab.md#trading-parameters-rows) | Stored and not read. A walk sells in one piece, with no ladder. `src/simulator/back_test.py, in apply_scrum` |
-| Max Entry Price, Min Entry Price, Scrum Fold Ratio. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Stored and not read. A sale queues all its proceeds for buy-back. `src/simulator/back_test.py, in apply_scrum` |
-| Read Rate, Band Travel, BB Bullseye Check. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Stored and not read; Fire Threshold is retired. A walk evaluates each bar from the 30th on. `src/simulator/back_test.py, in evaluations_expected` |
+| Order Visibility, Stack Mode, Split Distance, Tranche Count, Spacing. See [Trading Parameters rows](../06-trading-tab.md#trading-parameters-rows) | Stored and not read. A walk sells in one piece, with no ladder. `src/simulator/back_test.py, in apply_scrum` |
+| Max Entry Price, Min Entry Price. See [Scrumming Settings rows](../06-trading-tab.md#scrumming-settings-rows) | Stored and not read. A walk's sale queues one Fold Tranche per lot it sells from, carrying every dollar the sale leaves after the fee and the wires. `src/simulator/back_test.py, in apply_scrum` |
+| Read Rate, Band Travel. See [Advanced Scrumming rows](../06-trading-tab.md#advanced-scrumming-rows) | Stored and not read; Fire Threshold is retired. A walk evaluates each bar from the 30th on. `src/simulator/back_test.py, in evaluations_expected` |
 | Hedge Rebalance Active, Hedge Balance. See [Hedge Rebalance rows](../06-trading-tab.md#hedge-rebalance-rows) | Stored and not read. `src/simulator/fleet_source.py, in SimBot` |
 | Soft CB Threshold, Hard CB Threshold, Soft CB Cooldown. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows) | Stored and not read. Neither breaker blocks a gate in a walk. `src/simulator/back_test.py, in tape_context` |
 | Max Cartridge Size, Smart Cartridge, Smart Ceiling. See [Circuit Breakers rows](../06-trading-tab.md#circuit-breakers-rows) | Stored and not read, so a walk makes no calibrating fold. `src/simulator/fleet_source.py, in SimBot` |
@@ -345,11 +331,7 @@ Each row below holds Live's range and start value, and its link goes to Live's r
 | Candles to lock. See [Phantom Bots rows](../06-trading-tab.md#phantom-bots-rows) | Stored and not read. `src/simulator/sim_bot_view.py, in PhantomLock` |
 | Chunk size (USD), Artillery size (USD), Watch list top-N, Watch list refresh, Exit %. See [Extractor rows](../06-trading-tab.md#extractor-rows) | Stored, and no run walks an Extractor. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_bots` |
 
-**The Scrum Fold Ratio named in the Max Entry Price row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a walk's sale still queues all its proceeds for buy-back (`src/simulator/back_test.py, in apply_scrum`).
-
-**The BB Bullseye Check named in the Read Rate row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
-
-**The Aggressive Trading named in the Order Visibility row above is overtaken.** It is not edited and not removed. The Simulator's wizard and Settings tab no longer offer it, and a saved bot that holds it loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
+The wizard and the Settings tab offer no Scrum Fold Ratio, BB Bullseye Check or Aggressive Trading row, and a saved bot that holds one of them loads without it (`src/trading/container/config.py, in _sanitize_deprecated_kwargs`).
 
 A Portfolio Battery walk reads the same rows of a held bot. A bot it generates walks on built-in values, and a non-crypto bot walks 1d, 1w and 1M whatever its TA Timeframe (`src/simulator/portfolio_battery.py, in generated_bot`, `src/simulator/portfolio_battery.py, in bot_timeframes`).
 
@@ -371,8 +353,8 @@ The Detail button opens this window over one stored record. A Scrumming bot's wi
 | TA Timeframe notice | Qt build only, as on Live's Qt screens. On this tab and on the wizard, a line names the candle the box shows when the venue does not serve the one chosen. `src/gui/simulator/sim_settings_tab.py, in SimSettingsTabMixin._create_settings_tab`, `src/gui/simulator/sim_bot_wizard.py, in SimTradingParamsPage.set_exchange_id` |
 | Hunger, Hunger Pace, Accumulation Shadow | Not drawn. No walk reads them. See [Live's rows](../06-trading-tab.md#rows-only-a-running-bot-shows). `src/gui/simulator/sim_live_settings_tab_surface.py, in SimLiveSettingsTabModel` |
 | Reset All Breakers | Changes nothing. The Qt button reads Reset failed for two seconds, and the React page's line under the buttons names the refusal. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). `src/gui/simulator/sim_react_bot_detail.py, in press_method` |
-| Self-Destruct | The Qt build asks for the typed word, then a box says nothing was sold. The React page refuses at once, and the line under the buttons names the refusal. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). `src/gui/simulator/sim_settings_tab.py, in SimSettingsTabMixin._on_self_destruct_clicked`, `src/gui/simulator/sim_react_bot_detail.py, in press_method` |
-| Fold Tranches tab | Lists the record's queued buy-backs, their counters, the despawn timer and the cycle's fold budget. Its Arbiter column reads a dash. Fire, each Clear button and Clear Wire Credits end in a refusal. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). `src/gui/simulator/sim_fold_tranches_tab.py, in SimFoldTranchesTabMixin` |
+| Self-Destruct | The Qt build asks for the typed word, then a box reads Nothing was sold and nothing was paused. The React page refuses at once, and the line under the buttons names the refusal. See [Live's row](../06-trading-tab.md#rows-only-a-running-bot-shows). `src/gui/simulator/sim_settings_tab.py, in SimSettingsTabMixin._on_self_destruct_clicked`, `src/gui/simulator/sim_react_bot_detail.py, in press_method` |
+| Fold Tranches tab | Lists the record's queued Fold Tranches, their counters, the despawn timer and the cycle's fold budget. Its Arbiter column reads a dash. Fire, each Clear button and Clear Wire Credits end in a refusal. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). `src/gui/simulator/sim_fold_tranches_tab.py, in SimFoldTranchesTabMixin` |
 | Fold Tranches: Order, Filter | Qt build only. They sort and hide rows, as [Live's](../06-trading-tab.md#the-windows-other-tabs) do. `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Stack Tranches tab | Lists the record's rising sell levels and counters. Its Clear buttons end in a refusal, and a walk opens no level. Neither build draws Live's Shadow Tranches rows. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). `src/gui/simulator/sim_stack_tranches_tab.py, in SimStackTranchesTabMixin` |
 | Bot Swarm tab | Reads Bot Swarm not active, because the tab hands the window no wire manager. See [Live's row](../06-trading-tab.md#the-windows-other-tabs). `src/simulator/sim_bot_view.py, in SimBotView` |
