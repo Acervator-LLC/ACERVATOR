@@ -553,9 +553,7 @@ class BrokerExchange(ExchangeInterface):
             )
         broker_side = BROKER_SIDES.get(side)
         if broker_side is None:
-            raise OrderRefused(
-                NO_ORDER_SIDE.format(venue=self.display_name, side=side)
-            )
+            raise OrderRefused(NO_ORDER_SIDE.format(venue=self.display_name, side=side))
         broker_type, time_in_force = shape
         size = order_size(amount)
         if size is None:
