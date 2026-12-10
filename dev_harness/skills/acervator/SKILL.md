@@ -29,31 +29,39 @@ works, what matches the specification, and what is worth doing.
 
 ## The Product Manual — what the product is
 
+The PDF prints the parts of the part table in `docs/manual/README.md`, in this order.
+
+| part | page | what it addresses |
+|---|---|---|
+| map | `docs/manual/README.md` | the manual's own map, and the part table the PDF build reads |
+| 0 Front Matter | `docs/manual/01-title.md` | the cover |
+| 0 Front Matter | `docs/manual/02-legal.md` | copyright, attribution and the legal notices |
+| 0 Front Matter | `docs/manual/04-manual-parts.md` | how the manual is organised |
+| 1 Overview | `docs/manual/03-executive-summary.md` | what the platform is |
+| 2 Concepts | `docs/manual/05-novel-concepts.md` | the concepts this product invented, PhantomBots among them |
+| 3 Operating Acervator | `docs/manual/06-trading-tab.md` | the Live tab and the hedge |
+| 3 Operating Acervator | `docs/manual/08-tabs.md` and `docs/manual/08-tabs/` | the tab set, the table of every converted file, and one page per tab |
+| 4 Reference | `docs/manual/07-indicators.md` | every indicator, and the gate chain |
+| 4 Reference | `docs/manual/12-adr-index-and-glossary.md` | decisions and vocabulary |
+| 4 Reference | `docs/manual/18-program-structure.md` and `docs/manual/18-program-structure/` | each module's callers and callees, drawn from current code |
+| 4 Reference | `docs/manual/FIGURES.md` | the figures the manual embeds |
+| 5 Troubleshooting and Messages | `docs/manual/08-tabs/alerts.md` | the alerts and the messages they route |
+| 6 Appendix | `docs/manual/10-live-trade-history.md` | the trade record |
+| figures | `docs/manual/figures/` | the figure files the pages embed |
+
+The reference pages stay outside the PDF:
+
 | page | what it addresses |
 |---|---|
-| `docs/manual/README.md` | the manual's own map, and the part table the PDF build reads |
-| `docs/manual/01-title.md` | the cover |
-| `docs/manual/02-legal.md` | copyright, attribution and the legal notices |
-| `docs/manual/03-executive-summary.md` | what the platform is |
-| `docs/manual/04-manual-parts.md` | how the manual is organised |
-| `docs/manual/05-novel-concepts.md` | the concepts this product invented, PhantomBots among them |
-| `docs/manual/06-trading-tab.md` | the Live tab and the hedge |
-| `docs/manual/07-indicators.md` | every indicator, and the gate chain |
-| `docs/manual/08-tabs.md` | the tab set, and the table of every converted file |
+| `docs/reference/README.md` | the reference pages, and what each holds |
 | `docs/reference/09-updates-and-versioning.md` | versions and the release cascade |
-| `docs/manual/10-live-trade-history.md` | the trade record |
 | `docs/reference/11-hop-protocol-and-rules-registry.md` | the handoff protocol |
-| `docs/manual/12-adr-index-and-glossary.md` | decisions and vocabulary |
 | `docs/reference/13-live-evidence.md` | evidence from live running |
 | `docs/reference/14-development-chronicle.md` | the history |
 | `docs/reference/15-venue-compatibility.md` | what each venue supports |
 | `docs/reference/16-sector-exchange-product-tree.md` | sectors, exchanges and products |
+| `docs/reference/16-sigil-project.md` and `docs/reference/16-sigil-project/` | the Sigil Project, a closed experiment |
 | `docs/reference/17-what-the-build-includes.md` | what the built app holds |
-| `docs/reference/README.md` | the reference pages, which stay outside the PDF |
-| `docs/manual/16-sigil-project.md` and `docs/manual/16-sigil-project/` | the Sigil Project, a closed experiment |
-| `docs/manual/18-program-structure.md` and `docs/manual/18-program-structure/` | each module's callers and callees, drawn from current code |
-| `docs/manual/FIGURES.md` | the figures the manual embeds |
-| `docs/manual/figures/` | the figure files the pages embed |
 
 One page per tab:
 
