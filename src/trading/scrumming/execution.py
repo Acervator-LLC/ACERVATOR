@@ -314,10 +314,10 @@ class ExecutionEngineMixin:
     _fold_discharge_order: Callable[..., list[dict]]
     _fold_preview_unreadable_refs: int
     _fold_preview_unreadable_units: int
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _get_balance: Callable[..., Any]
     _get_market_rules: Callable[..., Any]
+    _held_units: Callable[..., float]
     _hold_fill_sends: Callable[..., Any]
     _hold_resting_order: Callable[..., Any]
     _hyst_armed_fold_side: bool
@@ -2113,7 +2113,6 @@ class ExecutionEngineMixin:
 
         self._land_pending_wire_credits()
 
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._count_trade_volume(fill_amount, fill_price)
 
         self._bus.emit(
@@ -2459,7 +2458,6 @@ class ExecutionEngineMixin:
                 }
             )
 
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._queue_payment = QueuePayment(
             record_event_ids(paid), restored_units, buy_fee_pct
         )
@@ -2851,9 +2849,6 @@ class ExecutionEngineMixin:
         for _cleared in _discarded:
             self._return_wire_credits_to_pool(_cleared)
         self._fold_tranches[:] = [t for t in self._fold_tranches if is_shadow(t)]
-        self._fold_queue_usd = math.fsum(
-            float(t.get("usd", 0) or 0) for t in self._fold_tranches
-        )
         _discharged_surplus = float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0)
         self._standing_surplus_usd = 0.0
         try:
@@ -3378,9 +3373,10 @@ class ExecutionEngineMixin:
     ) -> tuple[Optional[float], str]:
         """Check the position through ``verify_buy_safe_or_refuse``.
 
-        Returns ``(verified_units, refuse_reason)`` for ``path``, with the
-        expected units summed from ``_main_lots``, and a non-empty
-        ``refuse_reason`` obliges the caller to refuse the buy. A path in
+        Returns ``(verified_units, refuse_reason)`` for ``path``, the verified units
+        as ``_held_units`` reads them and the expected units summed from
+        ``_main_lots``, and a non-empty ``refuse_reason`` obliges the caller to refuse
+        the buy. A path in
         ``BOOK_COMPARED_PATHS`` also answers ``_unbooked_coin_refusal`` at ``price``.
         An unverified position writes its refusal once a stretch under ``buy_safety``.
         """
@@ -3401,7 +3397,7 @@ class ExecutionEngineMixin:
                 self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
                 logger.warning("Bot %s %s", self.bot_id, refusal)
             return verified, refusal
-        held = max(0.0, verified - self._shadow_held_units())
+        held = self._held_units(verified)
         if path in BOOK_COMPARED_PATHS:
             refusal = self._unbooked_coin_refusal(
                 held, expected_units, path=path, price=price

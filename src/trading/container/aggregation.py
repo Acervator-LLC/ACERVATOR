@@ -147,6 +147,12 @@ def exchange_cash(pool: Any, totals: FleetTotals) -> dict[str, Optional[float]]:
     return cash
 
 
+def wallet_cash(cash_by_exchange: dict) -> Optional[float]:
+    """SPENDABLE: the answered figures of ``cash_by_exchange`` added to four places, None where no exchange answered."""
+    answered = [usd for usd in cash_by_exchange.values() if usd is not None]
+    return round(sum(answered), 4) if answered else None
+
+
 def accrued_growth_usd(
     target_balance: Any, anchor_target_balance: Any
 ) -> Optional[float]:
@@ -352,6 +358,50 @@ class FleetAggregationMixin:
                 )
                 continue
         return total
+
+    def sibling_fill_moves(
+        self,
+        bot_id: str,
+        target_asset: str,
+        exchange_id: Optional[str],
+        moment_s: float,
+    ) -> tuple[list, float, float]:
+        """Every other bot's ``_uncounted_fills`` on ``target_asset`` at ``exchange_id`` as ``(booked_s, units)``, and the units of its open sales and buys."""
+        from ..scrumming.reconciliation import kept_uncounted_fills
+        from ..scrumming.sizing import SIDE_BUY, SIDE_SELL
+
+        target_norm = (target_asset or "").upper()
+        fills: list = []
+        sold = 0.0
+        bought = 0.0
+        for other_id, other_bot in self._bots.items():
+            if other_id == bot_id:
+                continue
+            try:
+                if (other_bot.config.target_asset or "").upper() != target_norm:
+                    continue
+                if exchange_id not in (None, other_bot.config.exchange_id):
+                    continue
+                kept = kept_uncounted_fills(
+                    getattr(other_bot, "_uncounted_fills", ()), moment_s
+                )
+                open_units = getattr(other_bot, "_open_order_units", None)
+                other_sold = open_units(SIDE_SELL) if callable(open_units) else 0.0
+                other_bought = open_units(SIDE_BUY) if callable(open_units) else 0.0
+            except Exception as _read_exc:
+                logger.warning(
+                    "Fill moves for %s skipped bot %s: its fills or open orders "
+                    "could not be read (%s). A balance reading is matched without "
+                    "that bot's fills.",
+                    bot_id,
+                    other_id,
+                    _read_exc,
+                )
+                continue
+            fills += [(one["booked_s"], one["units"]) for one in kept]
+            sold += other_sold
+            bought += other_bought
+        return fills, sold, bought
 
     def _one_sibling_claim(
         self,
@@ -719,6 +769,10 @@ class FleetAggregationMixin:
             return
         carry["ammo_readings"].append((position_usd, live_target, configured))
 
+    def spendable_usd(self) -> Optional[float]:
+        """SPENDABLE as ``get_aggregate_stats`` publishes it: ``wallet_cash`` of ``exchange_cash`` over ``_data_pool``."""
+        return wallet_cash(exchange_cash(self._data_pool, FleetTotals()))
+
     @staticmethod
     def _trade_figures(markets: set, day_start_s: float) -> dict:
         """TOTAL TRADES / FILLS and TRADES / FILLS PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""
@@ -790,9 +844,17 @@ class FleetAggregationMixin:
         crypto_position_value_usd = carry["position_value"]
         total_mature_exchange = carry["mature_usd"]
         mature_positions = carry["mature_positions"]
+        from ..tranche_budget import (
+            bot_tranche_budget,
+            budget_figures,
+            fleet_tranche_budget,
+        )
+
         cash_by_exchange = exchange_cash(self._data_pool, totals)
-        answered_cash = [usd for usd in cash_by_exchange.values() if usd is not None]
-        wallet_cash_usd = round(sum(answered_cash), 4) if answered_cash else None
+        wallet_cash_usd = wallet_cash(cash_by_exchange)
+        tranche_figures = budget_figures(
+            fleet_tranche_budget(bot_tranche_budget(bot) for bot in self._bots.values())
+        )
 
         ammo = fleet_ammo(carry["ammo_readings"])
         total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
@@ -837,6 +899,8 @@ class FleetAggregationMixin:
                 else round(wallet_cash_usd + crypto_position_value_usd, 4)
             ),
             "wallet_cash_by_exchange": cash_by_exchange,
+            # The header strip's tranche trio draws these three.
+            **tranche_figures,
             "total_realised_pnl": round(total_pnl, 4),
             # The header strip's AMMO column draws BUYERS and SELLERS from these.
             **{key: ammo[key] for key in AMMO_TOTALS},

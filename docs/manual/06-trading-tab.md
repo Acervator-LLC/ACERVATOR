@@ -627,6 +627,9 @@ if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
 | BUYERS | The dollars the bots below their Target are short, added together, in whole dollars, in red. A dash while no bot sits below its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | SELLERS | The dollars the bots above their Target hold over it, added together, in whole dollars, in green. A dash while no bot sits above its Target. `src/gui/main_tabs/header_strip_surface.py, in ammo_sides` |
 | QUINT | The Quint balance's place. It is drawn inactive, with no dot, and reads no balance until the Quint chain and its token are live. Its caption and its dash draw in the design system's disabled colour. `src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS` |
+| FOLD TRANCHES | Every bot's Fold Tranche Budget, added: the dollars each Fold Tranche marks, the wire credits fed into it included, at the bot's quote rate. `src/trading/tranche_budget.py, in fleet_tranche_budget` |
+| STACK TRANCHES | Every bot's Stack Tranche Budget, added: each pending Stack Tranche's open units at its own price. `src/trading/tranche_budget.py, in stack_tranche_dollars` |
+| TOTAL TRANCHE BUDGET | FOLD TRANCHES plus STACK TRANCHES, under one dot with them. It draws red while it is over the cash SPENDABLE reads, to the cent, and its mouse-over then says so. The stored Wire Credits count in none of the three. `src/gui/main_tabs/header_strip_surface.py, in tranche_check` |
 | P/L | Unrealised profit and loss, signed, as the exchange reports it. `src/gui/main_tabs/header_strip_surface.py, in unrealised_amount` |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
@@ -977,9 +980,38 @@ COLUMN_LABELS = (
 | Detail button | Opens the bot settings window and selects the row. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
 | Round header dots | Hides that column behind asterisks. Filled shows and hollow hides. Target's three columns share one field, as do Position Value and Ammo. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 
-When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
+When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands with every fill of the bot's own it does not count yet applied (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
 
-A balance reading moves the units the Ammo cell reads only through the holdings audit and the start-up read, so a reading that still holds the units from before a sale cannot put the old figure back in the cell. Stop and Start leave the figure as it is, and with no exchange price the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
+A balance reading moves the units the Ammo cell reads only through the holdings audit and the start-up read, and each reading first has the fills of the bot's own it does not count yet applied, so a reading that still holds the units from before a sale cannot put the old figure back in the cell (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`). Stop and Start leave the figure as it is, and with no exchange price the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
+
+The bot keeps each fill it books in a list until a balance reading counts it, for up to 300 seconds, and saves the list with its state (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._note_uncounted_fill`).
+
+Each read of the coin's balance applies the newest fills the reading does not count yet, of this bot and of the other bots on the coin at that venue (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._units_caught_up`). A reading that leaves fills out writes one VENUE BEHIND line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._name_venue_behind`).
+
+`src/trading/scrumming/reconciliation.py, in fills_left_out`
+
+```python
+for left_out in range(len(units), -1, -1):
+    gap = abs(reading + math.fsum(units[len(units) - left_out :]) - booked)
+    if gap <= tolerance and (best is None or gap < best[0]):
+        best = (gap, left_out)
+```
+
+The holdings audit and the start-up read hold a reading that the fill of an open order explains before the order read reports it, so the order read books that fill once (`src/trading/scrumming/reconciliation.py, in open_orders_explain`). They also hold a reading that differs from the booked units while a fill on the coin is less than 300 seconds old (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`).
+
+A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
+
+```python
+if not open_orders_explain(reading, internal + siblings, moves, tolerance):
+    self._venue_hold_since = 0.0
+    return ""
+if not self._venue_hold_since:
+    self._venue_hold_since = now
+if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
+    return ""
+```
 
 When the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before its Stack Tranches open, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and names the ones it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
@@ -1857,6 +1889,7 @@ These sit on the Settings tab beside the wizard's rows.
 | Fold Tranches: Surplus, Re-zero $, Cap room | Surplus is what the tranche keeps after it re-zeroes its units at Re-zero $, buy fee included. Re-zero $ is the tranche's rebuy price at the distance the bot re-zeros at, which is the plain Minimum Opposing Trade Distance. A tranche whose dollars cannot buy its units back there shows the lower price where they can. Cap room is the room Max Growth Per Cycle leaves this cycle. Projected Accumulation is the smaller of Surplus and Cap room, divided by Re-zero $ times one plus the buy fee. Each figure works from the value the row shows, so the sum checks by hand. `src/gui/main_tabs/fold_tranches_tab_surface.py, in held_projection` |
 | Fold Tranches: Wire Credits column | The credits loaded into that tranche. `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_cell` |
 | Fold Tranches: Wire Credits field | The Fold-Tranche Cycle Health box shows the credits parked in the bot's Wire Credit bucket over the credits loaded into its open Fold Tranches. The parked figure is the Pending wire credits figure on the Bot Swarm tab, and the loaded figure is the sum of the Wire Credits column. `src/gui/main_tabs/fold_tranches_tab_surface.py, in wire_credit_split` |
+| Fold Tranches: tranche budgets | The Fold-Tranche Cycle Health box shows the Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, then the Wire Credits field, then the Total against Spendable: Within, Over in red, or a dash while either figure is not read. A Paper or Simulator bot checks against that tab's SPENDABLE. `src/gui/main_tabs/fold_tranches_tab_surface.py, in budget_rows` |
 | Fold Tranches: Order, Filter | Order sets the row order, and Filter hides rows that do not match. `src/gui/live_settings/fold_chrome.py, in build_fold_row_controls` |
 | Fold Tranches: Arbiter button | Flips one label on an Extractor tranche and moves no money. `src/gui/live_settings/fold_tranches_tab.py, in FoldTranchesTabMixin._on_arbiter_toggle_clicked` |
 | Stack Tranches | The Stack Tranches and their counters. Clear keeps a tranche that holds an open order, and Clear Lifetime Counters asks first. `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches` |
@@ -1868,7 +1901,7 @@ These sit on the Settings tab beside the wizard's rows.
 | Market Inspector | Read-only: this bot's card from the Inspector's last scan. `src/gui/main_tabs/market_inspector_tab_surface.py, in per_bot_view` |
 | Phantom Bots | Three controls that wait for Apply, and the phantoms' state. A running phantom keeps its timeframe until restart. `src/trading/scrumming_bot.py, in ScrummingBot.update_phantom_config` |
 
-Fire on the Fold Tranches tab buys with the tranche's own sale dollars, and its confirmation shows that figure as Buy. New Trading Rule 1 refuses that Fire while the forming candle is green, and the Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). A Fire whose buy the venue holds open with no fill yet shows the Manual Fire placed box in both builds, which names that open order (`src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_PLACED_TITLE`). The tab's total reads Fold queue USD, the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit stops feeding a Fold Tranche.
+Fire on the Fold Tranches tab buys with the tranche's own sale dollars, and its confirmation shows that figure as Buy. New Trading Rule 1 refuses that Fire while the forming candle is green, and the Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). A Fire whose buy the venue holds open with no fill yet shows the Manual Fire placed box in both builds, which names that open order (`src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_PLACED_TITLE`). The tab's Fold Tranche Budget reads the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit stops feeding a Fold Tranche.
 
 On both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 

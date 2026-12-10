@@ -460,6 +460,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A broker's own documented refusal, and an order a broker connector stops before
   its order request, read REFUSED with the cause the same way, and the send is not
   held as lost (`src/exchange/base.py, in answer_error`).
+  Row 87 is built: each bot keeps every fill it books until a balance reading
+  counts it, for up to 300 s, and every read of its coin applies the fills of the
+  bot, and of the other bots on the coin at that venue, that the reading does not
+  count yet (`src/trading/scrumming/reconciliation.py, in
+  ReconciliationEngineMixin._held_units`). The holdings audit holds a reading an
+  open order's fill explains before the order read books it, and one that differs
+  while a fill is under 300 s old (`src/trading/scrumming/reconciliation.py, in
+  ReconciliationEngineMixin._adoption_hold`). The step-zero answers are comment
+  7597265930.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
@@ -502,7 +511,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13 and 27 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 27 and 28 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -570,6 +579,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   The Simulator and Paper fold the Target Delta the same way
   (`src/simulator/back_test.py, in apply_fold`). Rows 24 to 26 hold the census
   of every other tranche site, posted on the issue.
+  Row 28 is done as well. The Fold-Tranche Cycle Health box shows the Fold, Stack
+  and Total Tranche Budgets, the Wire Credits and the Total against Spendable, in
+  both builds of Live, Paper and the Simulator, and every screen and log reads
+  one function (`src/trading/tranche_budget.py, in bot_tranche_budget`). The
+  Clear fold tranches confirmation counts only the Fold Tranches the Clear
+  removes (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and
@@ -882,9 +897,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   QUINT field with no balance and no dot sits right of it. With Paper or Sim in
   front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
-  Rows 14 and 20 are built: the money strip reads SPENDABLE, LOCKED and MATURE
-  in one column under one dot, then AMMO, QUINT and P/L, four columns of equal
-  width (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). EXCH
+  Rows 14, 20 and 28 are built: the money strip reads SPENDABLE, LOCKED and
+  MATURE in one column under one dot, then AMMO, QUINT, FOLD TRANCHES with STACK
+  TRANCHES and TOTAL TRANCHE BUDGET under one dot, and P/L, five columns of
+  equal width where no caption needs more
+  (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). EXCH
   draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
   under one dot, and the sixth segment is empty
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the

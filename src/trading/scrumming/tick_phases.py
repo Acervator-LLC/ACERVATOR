@@ -180,7 +180,6 @@ class TickPhaseMixin:
     _offered_dist_set: Optional[dict] = None
     _fold_queue_ref_price: float
     _fill_fee_fields: Callable[..., dict]
-    _fold_queue_usd: float
     _fold_tranches: list[dict]
     _forming_open: Any
     _get_balance: Callable[..., Any]
@@ -2227,7 +2226,6 @@ class TickPhaseMixin:
         # Ordered after the top-up because wire USD carries no units.
         self._land_pending_wire_credits()
 
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         self._fold_queue_ref_price = sell_fill
 
         self._bus.emit(
@@ -2568,7 +2566,6 @@ class TickPhaseMixin:
         events = record_event_ids([src for src, _usd, _units in settle])
         removed, _drained = self._settle_fold_plan(settle)
         self._tranches_closed_lifetime += removed
-        self._fold_queue_usd = math.fsum(t["usd"] for t in self._fold_tranches)
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
         paid_usd = math.fsum(usd for _src, usd, _units in settle)
@@ -2876,7 +2873,6 @@ class TickPhaseMixin:
                     f"concurrent mutation — investigate."
                 ),
             )
-        self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
         self._note_fold_left(buy_asset, buy_fill, self._fold_fee_pct(buy_fill))
@@ -3251,7 +3247,6 @@ class TickPhaseMixin:
             self._combine_fold_tranches_within_distance()
             # Ordered after the top-up because wire USD carries no units.
             self._land_pending_wire_credits()
-            self._fold_queue_usd = sum(t["usd"] for t in self._fold_tranches)
             self._fold_queue_ref_price = dist_fill
             self._bus.emit(
                 "bot.log",

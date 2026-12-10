@@ -515,7 +515,6 @@ class ScrummingBot(
         self._shadow_regime: str = REGIME_NONE
         self._shadow_regime_ts: float = 0.0
         self._fold_piece_laddered: bool = False
-        self._fold_queue_usd: float = 0.0
         self._fold_queue_ref_price: float = 0.0
 
         self._standing_surplus_usd: float = 0.0
@@ -758,6 +757,11 @@ class ScrummingBot(
     def set_bot_manager(self, manager) -> None:
         """Attach the BotManager for cross-bot registry coordination."""
         self._bot_manager = manager
+
+    def fleet_spendable_usd(self) -> Optional[float]:
+        """SPENDABLE as ``_bot_manager.spendable_usd`` answers it, None while no manager is attached."""
+        reader = getattr(getattr(self, "_bot_manager", None), "spendable_usd", None)
+        return as_finite_float(reader()) if callable(reader) else None
 
     def _sum_sibling_base_currency_claims(self) -> Optional[float]:
         """What the other bots on this exchange have claimed of this bot's
@@ -1474,6 +1478,7 @@ class ScrummingBot(
         # The child traded on this same venue account, and one pool is shared.
         self._invalidate_symbol_balances(self.config.symbol)
         self._record_venue_units_after_fill(b)
+        self._note_uncounted_fill(b)
 
         try:
             self.config.target_balance = self._target_balance
@@ -1918,9 +1923,6 @@ class ScrummingBot(
                 _removed_ok = True
             else:
                 tranche["fold_partial_spent"] = True
-        self._fold_queue_usd = sum(
-            float(t.get("usd", 0) or 0) for t in self._fold_tranches
-        )
         if _removed_ok:
             try:
                 self._tranches_closed_lifetime = (
@@ -1934,6 +1936,8 @@ class ScrummingBot(
                     _sup,
                 )
 
+        from .tranche_budget import bot_tranche_budget, budget_text
+
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
@@ -1942,8 +1946,8 @@ class ScrummingBot(
                 f"#{tranche_index+1} consumed. "
                 f"${_cost:.4f} → {rebought_units:.6f} units @ "
                 f"${fill_price:.8f}, returned to main_lots with "
-                f"IBP ${ibp:.8f}. Fold queue now "
-                f"${self._fold_queue_usd:.4f} across "
+                f"IBP ${ibp:.8f}. Fold Tranche Budget now "
+                f"{budget_text(bot_tranche_budget(self).fold_usd)} across "
                 f"{len(self._fold_tranches)} tranche(s)."
             ),
         )
@@ -2242,17 +2246,15 @@ class ScrummingBot(
         return True
 
     async def _get_balance(self, currency: str):
-        """Fetch a balance through ``_data_pool``, else a direct exchange call, less the
-        units ``_net_of_shadows`` holds apart from this bot's position."""
+        """Fetch a balance through ``_data_pool``, else a direct exchange call, as
+        ``_held_balance`` reads it."""
         if self._data_pool is not None:
-            try:
-                balance = await self._data_pool.get_or_fetch_balance(
-                    self.exchange, self.config.exchange_id, currency
-                )
-            except Exception:
-                raise
-            return self._net_of_shadows(currency, balance)
-        return self._net_of_shadows(currency, await self.exchange.get_balance(currency))
+            balance = await self._data_pool.get_or_fetch_balance(
+                self.exchange, self.config.exchange_id, currency
+            )
+        else:
+            balance = await self.exchange.get_balance(currency)
+        return self._held_balance(currency, balance)
 
     def price_reads(self, ticker: Any = None) -> tuple[PriceRead, ...]:
         """``market_and_rate`` of ``ticker`` and ``_quote_to_usd``, the two figures every
@@ -2468,7 +2470,6 @@ class ScrummingBot(
             for _cleared in self._fold_tranches:
                 self._return_wire_credits_to_pool(_cleared)
             self._fold_tranches = []
-            self._fold_queue_usd = 0.0
             self._current_holdings = 0.0
             try:
                 if not keep_running:
@@ -2728,7 +2729,6 @@ class ScrummingBot(
         for _cleared in self._fold_tranches:
             self._return_wire_credits_to_pool(_cleared)
         self._fold_tranches = []
-        self._fold_queue_usd = 0.0
         self._current_holdings = max(0.0, self._current_holdings - fill_amount)
         if venue_units is not None:
             self._record_audited_venue_units(venue_units - fill_amount)
@@ -2766,6 +2766,11 @@ class ScrummingBot(
                 side="SELL", trade_action="SELF_DESTRUCT"
             )
             self._emit_gate_decision_at_fire(side="SELL", trade_action="SELF_DESTRUCT")
+        except Exception as _sup:
+            logger.debug(
+                "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
+            )
+        try:
             self._announce_fill(
                 kind="SELF_DESTRUCT",
                 side=FILL_SELL,
@@ -3006,11 +3011,13 @@ class ScrummingBot(
             self._opposing_fill_price = fill
 
     def _announce_fill(self, **fill: Any) -> None:
-        """Run ``_settle_opposing_anchor``, then the container's ``_announce_fill``, then ``_book_hedge_budget``.
+        """Hand the fill's signed units to ``_note_uncounted_fill``, run ``_settle_opposing_anchor``, the container's ``_announce_fill``, then ``_book_hedge_budget``.
 
         A booking that sets ``_last_trade_price`` sets it before it calls
         ``_announce_fill``.
         """
+        units = as_finite_float(fill.get("units")) or 0.0
+        self._note_uncounted_fill(units if fill.get("side") == FILL_BUY else -units)
         self._settle_opposing_anchor()
         super()._announce_fill(**fill)
         self._book_hedge_budget(
@@ -6024,29 +6031,6 @@ class ScrummingBot(
         _drained = len(self._main_lots) - len(_kept)
         self._main_lots = _kept
         return _drained
-
-    def _main_lots_invariant_ok(self, tol: float = 1e-6) -> bool:
-        """True iff sum(lot['units']) == _current_holdings within tolerance."""
-        lots_sum = sum(l["units"] for l in self._main_lots)
-        return abs(lots_sum - self._current_holdings) <= tol
-
-    def _main_lots_summary(self) -> dict:
-        """Snapshot of the lot and tranche counters for debugging."""
-        return {
-            "main_lots_count": len(self._main_lots),
-            "main_lots_units_sum": sum(l["units"] for l in self._main_lots),
-            "main_lots_min_ibp": (
-                min((l["initial_buy_price"] for l in self._main_lots), default=0.0)
-            ),
-            "main_lots_max_ibp": (
-                max((l["initial_buy_price"] for l in self._main_lots), default=0.0)
-            ),
-            "fold_tranches_count": len(self._fold_tranches),
-            "fold_tranches_usd_sum": sum(t["usd"] for t in self._fold_tranches),
-            "fold_tranches_units_sum": sum(t["units"] for t in self._fold_tranches),
-            "current_holdings": self._current_holdings,
-            "invariant_ok": self._main_lots_invariant_ok(),
-        }
 
     def get_multi_tf_summary(self) -> dict:
         """Return multi-timeframe voting summary from all phantoms."""

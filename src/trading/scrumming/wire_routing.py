@@ -485,9 +485,8 @@ class WireRoutingMixin(_Host):
 
         1. `_fold_tranches` non-empty: distribute `usd` EVENLY across
            all existing tranches. Each tranche's `usd` grows by
-           `usd / len(tranches)`. `_fold_queue_usd` recomputed as the
-           sum. Each tranche gains a `wire_credits` provenance entry
-           naming the source bot + ref.
+           `usd / len(tranches)`. Each tranche gains a `wire_credits`
+           provenance entry naming the source bot + ref.
 
         2. `_fold_tranches` empty: park the USD in `_pending_wire_credits`
            with a ledger entry. The bucket drains at the next fold-tranche
@@ -513,6 +512,8 @@ class WireRoutingMixin(_Host):
         credit = {"ts": _t.time(), "source": src, "usd": u, "ref": rf}
 
         if self._fold_tranches:
+            from ..tranche_budget import bot_tranche_budget, budget_text
+
             # Case 1 — even distribution across existing tranches
             share = self._spread_wire_usd_over_fold_queue(u, [credit])
             self._bus.emit(
@@ -521,8 +522,8 @@ class WireRoutingMixin(_Host):
                 message=(
                     f"WIRE INCOME: +${u:.4f} from {src} distributed "
                     f"evenly across {len(self._fold_tranches)} "
-                    f"tranche(s) (${share:.4f}/tranche). Fold queue "
-                    f"now ${self._fold_queue_usd:.4f}."
+                    f"tranche(s) (${share:.4f}/tranche). Fold Tranche Budget "
+                    f"now {budget_text(bot_tranche_budget(self).fold_usd)}."
                 ),
                 kind=LINE_KIND_WIRE_FLOW,
             )
@@ -538,7 +539,6 @@ class WireRoutingMixin(_Host):
                 "mode": "distributed",
                 "tranches_credited": len(self._fold_tranches),
                 "per_tranche_usd": share,
-                "new_fold_queue_usd": self._fold_queue_usd,
             }
 
         # Case 2 — no tranches yet; park in pending
@@ -580,8 +580,13 @@ class WireRoutingMixin(_Host):
             "ref": f"carried on the wire to {target_id}",
         }
         if self._fold_tranches:
+            from ..tranche_budget import bot_tranche_budget, budget_text
+
             self._spread_wire_usd_over_fold_queue(amount, [credit])
-            place = f"Fold queue now ${self._fold_queue_usd:.4f}."
+            place = (
+                "Fold Tranche Budget now "
+                f"{budget_text(bot_tranche_budget(self).fold_usd)}."
+            )
         else:
             self._park_wire_credits(amount, [credit])
             place = f"Pending total ${self._pending_wire_credits:.4f}."
@@ -597,8 +602,7 @@ class WireRoutingMixin(_Host):
 
         Each tranche's `usd` grows by `usd / len(tranches)` and gains one
         `wire_credits` entry per element of `entries`, each entry's own
-        `usd` divided by the same count. Recomputes `_fold_queue_usd`
-        from the per-tranche sums.
+        `usd` divided by the same count.
 
         Returns the per-tranche share, or 0.0 when the fold queue holds
         no tranche.
@@ -622,21 +626,7 @@ class WireRoutingMixin(_Host):
                     for e in entries
                 ],
             )
-        self._refresh_fold_queue_total()
         return share
-
-    def _refresh_fold_queue_total(self) -> float:
-        """Set `_fold_queue_usd` to the total the tranche rows hold.
-
-        `_fold_queue_usd` is the scalar the Fold Tranches panel prints
-        and the fold gate reads. Every write to a tranche's `usd` moves
-        it. Returns the new total.
-        """
-        total = 0.0
-        for t in getattr(self, "_fold_tranches", None) or []:
-            total += float(t.get("usd", 0) or 0)
-        self._fold_queue_usd = total
-        return total
 
     def _land_pending_wire_credits(self) -> float:
         """Move the parked pool into a fold queue that now holds tranches.
@@ -672,6 +662,8 @@ class WireRoutingMixin(_Host):
         self._pending_wire_credits = 0.0
         self._pending_wire_ledger = []
 
+        from ..tranche_budget import bot_tranche_budget, budget_text
+
         try:
             self._bus.emit(
                 "bot.log",
@@ -679,8 +671,9 @@ class WireRoutingMixin(_Host):
                 message=(
                     f"WIRE LANDED: ${pending:.4f} of parked credit spread "
                     f"across {n} standing tranche(s) "
-                    f"(${share:.4f}/tranche). Fold queue now "
-                    f"${self._fold_queue_usd:.4f}. Pending cleared."
+                    f"(${share:.4f}/tranche). Fold Tranche Budget now "
+                    f"{budget_text(bot_tranche_budget(self).fold_usd)}. "
+                    "Pending cleared."
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - operator log only

@@ -1764,8 +1764,8 @@ _GEOMETRY_CALIBRATION_BAD = "91dcad3e"
 _GEOMETRY_CALIBRATION_GOOD = "2ffe9682"
 
 #: The commit carrying the reference header row in `src` and `harness_fixtures`,
-#: kept reachable by the tag `geometry-reference-1866-rows-14-20`.
-_GEOMETRY_REFERENCE_COMMIT = "0e77204579d607b4ee4dec396238ea7600f0d136"
+#: kept reachable by the tag `geometry-reference-1866-row-28`.
+_GEOMETRY_REFERENCE_COMMIT = "b2c833ee0a30d1d3dcec7ae7647303fadbc82427"
 
 #: The scripts the React header page loads, in load order.
 _HEADER_ROW_ASSETS: tuple[str, ...] = (

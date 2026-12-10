@@ -427,6 +427,8 @@ def stats_snapshot(
         "trade_volume": float(position.trade_volume),
         "standing_surplus_usd": float(position.standing_surplus_usd),
     }
+    from ..trading.tranche_budget import fold_tranche_dollars
+
     scrumming_state = {
         "target_balance": float(position.target_usd),
         "anchor_target_balance": float(position.anchor_target_usd),
@@ -434,9 +436,7 @@ def stats_snapshot(
         "main_lots": [dict(lot) for lot in position.main_lots],
         "fold_tranches": [dict(one) for one in position.fold_tranches],
         "stack_tranches": [],
-        "fold_queue_usd": sum(
-            float(one.get("usd", 0) or 0) for one in position.fold_tranches
-        ),
+        "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
         "standing_surplus_usd": float(position.standing_surplus_usd),
         "target_grow_last_side": position.growth_side,

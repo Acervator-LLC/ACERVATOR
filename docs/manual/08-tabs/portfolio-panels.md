@@ -42,7 +42,7 @@ TOP_ROW_STRETCH = [1, 1]
 ### The floor both halves share
 
 Both halves carry one floor, the wider of two widths. The first holds the money
-strip's four columns, each at the room its widest figure needs at 14 pixels. The
+strip's five columns, each at the room its widest figure needs at 14 pixels. The
 second holds the grey panel's segments with the square beside them. The grey
 panel's half is the wider, so it sets the floor, and the two halves stay equal at
 every window wide enough to hold them.
@@ -70,12 +70,16 @@ surface serves that number to both.
 
 ## The money strip
 
-Four columns fill the left half, divided by thin vertical rules
+Five columns fill the left half, divided by thin vertical rules
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). Left to right:
 SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in the
-second, then QUINT and P/L. The four columns share the strip's width equally.
-QUINT is drawn inactive and reads no balance. P/L carries the unrealised figure
-the exchange answers. The strip draws no realised figure.
+second, then QUINT, then FOLD TRANCHES, STACK TRANCHES and TOTAL TRANCHE BUDGET,
+then P/L. The five columns share the strip's width equally, and a column whose
+caption, or amount at its smallest size, needs more room than its share takes it
+from the others, so every caption draws whole on one line
+(`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). QUINT is drawn
+inactive and reads no balance. P/L carries the unrealised figure the exchange
+answers. The strip draws no realised figure.
 
 Both builds draw one column per entry of that list.
 [06-trading-tab.md](../06-trading-tab.md#the-header-strip) lists what each cell
@@ -317,7 +321,7 @@ if column["field_id"]:
 
 ### Dots that mask a group
 
-Every dot in the row, the money strip's three included, sits on the seventh row
+Every dot in the row, the money strip's four included, sits on the seventh row
 of its panel, under its segment's text. One dot serves Scrummed, Folded and
 Accumulated. The registry holds those three field ids as one group, so a press
 masks or shows all three, and a saved state that differs between them loads
