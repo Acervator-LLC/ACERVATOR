@@ -1709,13 +1709,15 @@ voters read volume, and the volume voter abstains on such a series rather than
 putting a number in its place. Spot currency trading has no single published volume
 anywhere, and a currency future's volume is not the pair's.
 
-`src/trading/indicators/zscore.py` — which of the two values the reading holds
+`src/trading/indicators/zscore.py, in ZScoreIndicator.lines` — which of the two values the reading holds
 
 ```python
 smoothed = _vwma(z_series, z_volumes, self.smoothing_period)
-z_volume_weighted = smoothed is not None
 z = z_raw if smoothed is None else smoothed
+reversals.push(smoothed)
 ```
+
+On such a series the Z-Score takes the score before smoothing and remembers no turn, so both its levels stay at the threshold, 1.5 deviations (`src/trading/indicators/zscore.py, in ZScoreIndicator.lines`).
 
 The daily open is kept in every formula that reads it. Three read it: the volume
 voter, Heikin Ashi and the landing strip. Each of the three is the published

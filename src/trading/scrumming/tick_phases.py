@@ -1161,12 +1161,19 @@ class TickPhaseMixin:
             return standing
         try:
             from ..band_touch import MS_PER_S, vote_candles
-            from ..candle_feed import VOTE_CANDLES, fill_empty_intervals
+            from ..candle_feed import (
+                READ_CANDLES,
+                VOTE_CANDLES,
+                fill_empty_intervals,
+                history_candles,
+            )
             from ..phantom_balance import TIMEFRAME_SECONDS
 
             timeframe = self.config.ta_timeframe or "1h"
-            candles = await self._get_ohlcv(symbol, timeframe, limit=VOTE_CANDLES)
-            sent = self._read_pool_candles(candles, timeframe)
+            rows = list(
+                await self._get_ohlcv(symbol, timeframe, limit=READ_CANDLES) or []
+            )
+            sent = self._read_pool_candles(rows[-VOTE_CANDLES:], timeframe)
             timeframe_ms = (
                 TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
             )
@@ -1180,16 +1187,25 @@ class TickPhaseMixin:
                     FIRST_BUY_SHORT_CANDLES,
                     standing=True,
                 )
+            now_ms = time.time() * MS_PER_S
             parsed = vote_candles(
                 sent,
                 float(ticker.last),
-                time.time() * MS_PER_S,
+                now_ms,
                 timeframe_ms,
                 VOTE_CANDLES,
                 self._forming_open,
             )
+            history = vote_candles(
+                history_candles(rows),
+                float(ticker.last),
+                now_ms,
+                timeframe_ms,
+                READ_CANDLES,
+                self._forming_open,
+            )
             summary = self._voting_engine.compute_all(
-                parsed, timeframe, symbol=self.config.symbol
+                parsed, timeframe, symbol=self.config.symbol, history=history
             )
         except Exception as exc:
             return FirstBuyRead(

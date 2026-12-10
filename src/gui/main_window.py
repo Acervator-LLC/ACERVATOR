@@ -2262,8 +2262,8 @@ if _HAS_QT:
                 logger.debug("IVP: candle count unavailable: %s", exc)
                 return None
 
-        def _ivp_pool_vote_candles(self, bot, raw) -> list:
-            """``vote_candles`` of the pool rows ``raw`` at this bot's TA timeframe and last read price."""
+        def _ivp_pool_vote_candles(self, bot, raw, count=None) -> list:
+            """``vote_candles`` of the pool rows ``raw`` at this bot's TA timeframe and last read price, ``count`` or ``VOTE_CANDLES`` intervals."""
             import time as _clock
 
             from ..trading.band_touch import MS_PER_S, vote_candles
@@ -2277,7 +2277,7 @@ if _HAS_QT:
                 self._ivp_last_read_price(bot),
                 _clock.time() * MS_PER_S,
                 seconds * MS_PER_S,
-                VOTE_CANDLES,
+                VOTE_CANDLES if count is None else count,
             )
 
         def _ivp_last_read_price(self, bot) -> float:
@@ -2339,8 +2339,13 @@ if _HAS_QT:
                 candles = self._ivp_pool_vote_candles(bot, raw)
                 if len(candles) < MIN_CANDLES_FOR_TA:
                     return None
+                from ..trading.candle_feed import READ_CANDLES
+
                 return VotingEngine().compute_all(
-                    candles, timeframe, symbol=getattr(bot.config, "symbol", "")
+                    candles,
+                    timeframe,
+                    symbol=getattr(bot.config, "symbol", ""),
+                    history=self._ivp_pool_vote_candles(bot, raw, READ_CANDLES),
                 )
             except Exception as exc:
                 logger.debug("IVP: pool-side voting compute unavailable: %s", exc)

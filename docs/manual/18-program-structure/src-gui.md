@@ -925,7 +925,7 @@ flowchart LR
 
 ### src/gui/native_chart.py
 
-Imported by 4. Imports 12.
+Imported by 4. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -945,6 +945,7 @@ flowchart LR
     n_src_gui_native_chart_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_native_chart_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_native_chart_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_native_chart_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_native_chart_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 

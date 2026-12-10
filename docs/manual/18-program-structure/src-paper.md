@@ -83,7 +83,7 @@ flowchart LR
 
 ### src/paper/live_feed_source.py
 
-Imported by 4. Imports 4.
+Imported by 4. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -96,6 +96,8 @@ flowchart LR
     n_src_paper_live_feed_source_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_paper_live_feed_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_live_feed_source_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
 ```
 
 ### src/paper/paper_bot_manager.py

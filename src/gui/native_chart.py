@@ -1149,7 +1149,9 @@ if _HAS_QT:
                 None if (ln is None or bull is None) else (ln, bull, a)
                 for ln, bull, a in zip(st_line, st_side, st_atr)
             ]
-            self._zscore_data = ZScoreIndicator().lines(candles)
+            from src.trading.candle_feed import READ_CANDLES
+
+            self._zscore_data = ZScoreIndicator().lines(candles, READ_CANDLES)
             self._ker_data = KaufmanERIndicator().lines(candles)
             self._rsi_data = RSIIndicator().lines(candles)
 

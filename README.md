@@ -953,8 +953,9 @@ second bot. The switch is one tick box on a live Scrumming bot's Settings tab.
 Paper and the Simulator open no shadow, so their tabs do not draw the box
 (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`).
 
-The regime is a vote on 100 candles of the bot's Detonation Timeframe, read at
-most once an hour. A vote that leans bearish reads bearish, because that reading
+The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at
+most once an hour, every voter but the Z-Score reading the newest 100
+(`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading
 only marks a row and places no order. A vote reads bullish only when three
 indicators agree, because that reading sells.
 

@@ -115,8 +115,12 @@ class TASignalProvider:
         None means ``read_candles`` or ``candles_from_raw`` raised, or fewer
         than ``min_candles_for_signal`` candles came back.
         """
+        from .candle_feed import READ_CANDLES, history_candles
+
         try:
-            raw = await self._read_candles(symbol, self._timeframe, self._ohlcv_limit)
+            raw = await self._read_candles(
+                symbol, self._timeframe, max(self._ohlcv_limit, READ_CANDLES)
+            )
         except Exception as exc:
             logger.debug(
                 "TASignalProvider %s: read_candles raised %s: %s",
@@ -127,7 +131,7 @@ class TASignalProvider:
             return None
 
         try:
-            candles = candles_from_raw(raw)
+            candles = candles_from_raw(raw[-self._ohlcv_limit :])
         except Exception as exc:
             logger.debug(
                 "TASignalProvider %s: candles_from_raw raised %s: %s",
@@ -141,7 +145,9 @@ class TASignalProvider:
             return None
 
         try:
-            summary = self._voting_engine.compute_all(candles, self._timeframe)
+            summary = self._voting_engine.compute_all(
+                candles, self._timeframe, history=history_candles(raw)
+            )
         except Exception as exc:
             logger.debug(
                 "TASignalProvider %s: voting compute_all raised %s: %s",
