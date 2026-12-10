@@ -4550,6 +4550,33 @@ class ScrummingBot(
                     ),
                 )
 
+        await self._tick_hedge_replenish(
+            ticker,
+            summary,
+            symbol,
+            current_value,
+            _cartridge_pct,
+            bb_pos,
+            _bullish_no_hunger,
+        )
+
+        await self._tick_distribute(ticker, summary, bb_result, _bullish_no_hunger)
+
+        self._last_price = ticker.last
+
+    async def _tick_hedge_replenish(
+        self,
+        ticker: Any,
+        summary: VotingSummary,
+        symbol: str,
+        current_value: float,
+        cartridge_pct: float,
+        bb_pos: float,
+        bullish_no_hunger: bool,
+    ) -> None:
+        """Buy into the gap under ``_target_balance`` from ``_hedge_bal`` through ``_execute_buy`` with ``_book_hedge_fill``."""
+        from .vote_boost import FOLD_SIDE
+
         # Re-read after the fold above moved ``_current_holdings`` and the target.
         _hedge_gap_usd = self._target_balance - (
             (self._current_holdings + self._open_order_units(SIDE_BUY))
@@ -4560,7 +4587,7 @@ class ScrummingBot(
             self.config.hedge_rebalance_active
             and self._hedge_bal > 0.01
             and _hedge_gap_usd > 0
-            and not _bullish_no_hunger
+            and not bullish_no_hunger
             and bb_pos < 0.40
         ):
             _gap = _hedge_gap_usd
@@ -4569,7 +4596,7 @@ class ScrummingBot(
                 if (
                     _use > 0.01
                     and await self._first_buy_clears(
-                        ticker, symbol, current_value, _cartridge_pct
+                        ticker, symbol, current_value, cartridge_pct
                     )
                     and not self._rule_one_holds("HEDGE BUY", FOLD_SIDE, ticker.last)
                 ):
@@ -4607,10 +4634,6 @@ class ScrummingBot(
                                 f"Retry next tick if gates still pass."
                             ),
                         )
-
-        await self._tick_distribute(ticker, summary, bb_result, _bullish_no_hunger)
-
-        self._last_price = ticker.last
 
     async def _book_hedge_fill(
         self,
