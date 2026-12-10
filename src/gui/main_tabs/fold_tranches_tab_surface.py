@@ -726,6 +726,7 @@ FIRE_DISPATCHED_TITLE = "Manual Fire dispatched"
 FIRE_RAISED_TITLE = "Manual Fire raised"
 FIRE_COMPLETE_TITLE = "Manual Fire complete"
 FIRE_NOT_APPLIED_TITLE = "Manual Fire refused"
+FIRE_PLACED_TITLE = "Manual Fire placed"
 
 NO_FOLD_TRANCHES_TEXT = "This bot has no queued fold tranches."
 NO_FOLD_CLEAR_SUPPORT_TEXT = "This bot type does not support clearing tranches."
@@ -917,10 +918,11 @@ FIRE_SCHEDULE_FAILED_FORMAT = "Could not schedule the fold-back:\n\n{error}: {me
 FIRE_DISPATCHED_TEXT_FORMAT = (
     "Fold-back dispatched on tranche #{number}.\n\n"
     "Watch the Trading Gate Activity for the outcome. The "
-    "result dialog will appear here when the buy "
-    "completes (no time limit — Coinbase market "
-    "orders may take several seconds during busy "
-    "windows; this is normal)."
+    "result dialog appears here when the venue answers the "
+    "buy, filled or as an open order, if the answer comes "
+    "within {give_up_s:.0f} seconds. Coinbase market orders "
+    "may take several seconds during busy windows; this is "
+    "normal."
 )
 FIRE_RAISED_TEXT_FORMAT = (
     "Tranche #{number} fold-back raised:\n\n"
@@ -935,6 +937,7 @@ FIRE_COMPLETE_TEXT_FORMAT = (
     "{panel}"
 )
 FIRE_NOT_APPLIED_FORMAT = "Tranche #{number} fold-back NOT applied.\n\nReason: {reason}"
+FIRE_PLACED_FORMAT = "Tranche #{number} fold-back placed.\n\n{reason}"
 FIRE_UNKNOWN_REASON = "unknown"
 FIRE_POLL_INTERVAL_MS = 500
 FIRE_POLL_GIVE_UP_S = 120.0
@@ -944,6 +947,7 @@ FIRE_FILL_KEY = "fill_price"
 FIRE_UNITS_KEY = "units_returned"
 FIRE_REMAINING_KEY = "remaining_tranches"
 FIRE_REASON_KEY = "reason"
+FIRE_PLACED_KEY = "placed"
 
 OUTCOME_NO_TRANCHES = "no_tranches"
 OUTCOME_NOT_SUPPORTED = "not_supported"
@@ -963,6 +967,7 @@ OUTCOME_SCHEDULE_FAILED = "schedule_failed"
 OUTCOME_DISPATCHED = "dispatched"
 OUTCOME_FILLED = "filled"
 OUTCOME_NOT_APPLIED = "not_applied"
+OUTCOME_PLACED = "placed"
 OUTCOME_PENDING = "pending"
 OUTCOME_GAVE_UP = "gave_up"
 NO_OUTCOME: Optional[str] = None
@@ -986,6 +991,7 @@ OUTCOMES = (
     OUTCOME_DISPATCHED,
     OUTCOME_FILLED,
     OUTCOME_NOT_APPLIED,
+    OUTCOME_PLACED,
     OUTCOME_PENDING,
     OUTCOME_GAVE_UP,
 )
@@ -1050,6 +1056,7 @@ FIRE_POLL = "fire.poll"
 FIRE_POLL_RAISED = "fire.poll_raised"
 FIRE_POLL_FILLED = "fire.poll_filled"
 FIRE_POLL_NOT_APPLIED = "fire.poll_not_applied"
+FIRE_POLL_PLACED = "fire.poll_placed"
 FIRE_POLL_GAVE_UP = "fire.poll_gave_up"
 
 CALL_NAMES = (
@@ -1098,6 +1105,7 @@ CALL_NAMES = (
     FIRE_POLL_RAISED,
     FIRE_POLL_FILLED,
     FIRE_POLL_NOT_APPLIED,
+    FIRE_POLL_PLACED,
     FIRE_POLL_GAVE_UP,
 )
 
@@ -2972,7 +2980,9 @@ class FoldTranchesTabModel:
             note_box(
                 INFORMATION_ICON,
                 FIRE_DISPATCHED_TITLE,
-                FIRE_DISPATCHED_TEXT_FORMAT.format(number=row_number),
+                FIRE_DISPATCHED_TEXT_FORMAT.format(
+                    number=row_number, give_up_s=FIRE_POLL_GIVE_UP_S
+                ),
             )
         )
         self.outcome = OUTCOME_DISPATCHED
@@ -3035,6 +3045,17 @@ class FoldTranchesTabModel:
                 if isinstance(result, dict)
                 else FIRE_UNKNOWN_REASON
             )
+            if isinstance(result, dict) and result.get(FIRE_PLACED_KEY):
+                self.boxes.append(
+                    note_box(
+                        INFORMATION_ICON,
+                        FIRE_PLACED_TITLE,
+                        FIRE_PLACED_FORMAT.format(number=number, reason=reason),
+                    )
+                )
+                self.outcome = OUTCOME_PLACED
+                self.calls.append([FIRE_POLL_PLACED, number, reason])
+                return self.outcome
             self.boxes.append(
                 note_box(
                     WARNING_ICON,
@@ -3301,6 +3322,7 @@ def build_view_model(
             "fire_raised": FIRE_RAISED_TITLE,
             "fire_complete": FIRE_COMPLETE_TITLE,
             "fire_not_applied": FIRE_NOT_APPLIED_TITLE,
+            "fire_placed": FIRE_PLACED_TITLE,
         },
         "texts": {
             "no_fold_tranches": NO_FOLD_TRANCHES_TEXT,
@@ -3413,6 +3435,7 @@ def build_view_model(
             "fire_raised_text": FIRE_RAISED_TEXT_FORMAT,
             "fire_complete_text": FIRE_COMPLETE_TEXT_FORMAT,
             "fire_not_applied": FIRE_NOT_APPLIED_FORMAT,
+            "fire_placed": FIRE_PLACED_FORMAT,
             "detail_title": DETAIL_TITLE_FORMAT,
             "detail_title_extractor": DETAIL_TITLE_WITH_EXTRACTOR_FORMAT,
             "fire_button_style": FIRE_BUTTON_STYLE_FORMAT,

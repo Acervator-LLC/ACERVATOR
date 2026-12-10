@@ -188,7 +188,7 @@ class PaperSettingsTabMixin(SettingsTabMixin):
         set_description(self._vis, SETTINGS_TAB_DESCRIPTIONS["vis"])
         mf.addRow("Order Visibility:", self._vis)
 
-        self._stack_mode = QCheckBox("Stack Mode (split SCRUM across upward tranches)")
+        self._stack_mode = QCheckBox(SETTINGS_TAB_DESCRIPTIONS["stack_mode"])
         self._stack_mode.setChecked(getattr(cfg, "stack_mode", False))
         set_description(self._stack_mode, SETTINGS_TAB_DESCRIPTIONS["stack_mode"])
         self._stack_mode.toggled.connect(lambda v: self._mark_changed("stack_mode", v))

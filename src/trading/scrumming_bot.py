@@ -1664,7 +1664,7 @@ class ScrummingBot(
           tranche_index: 0-based index into self._fold_tranches.
 
         Returns:
-          {"applied": True|False, "reason"?: str, ...}
+          {"applied": True|False, "placed"?: True, "reason"?: str, ...}
 
         """
         _watch = self.exit_watch(press=True)
@@ -1783,6 +1783,15 @@ class ScrummingBot(
             return {
                 "applied": False,
                 "reason": f"{_watch.refusal}. {_watch.press_again()}",
+            }
+        if _watch.sent and _watch.open_order_hold:
+            return {
+                "applied": False,
+                "placed": True,
+                "reason": (
+                    f"{_watch.open_order_hold} has no fill yet. "
+                    f"It books when the venue reports a fill"
+                ),
             }
         if _watch.open_order_hold:
             return {
@@ -4551,67 +4560,119 @@ class ScrummingBot(
                     ),
                 )
 
-        # Re-read after the fold above moved ``_current_holdings`` and the target.
-        _hedge_gap_usd = self._target_balance - (
-            (self._current_holdings + self._open_order_units(SIDE_BUY))
-            * ticker.last
-            * float(self._quote_to_usd or 1.0)
+        await self._tick_hedge_replenish(
+            ticker,
+            summary,
+            symbol,
+            current_value,
+            _cartridge_pct,
+            bb_pos,
+            _bullish_no_hunger,
         )
-        if (
-            self.config.hedge_rebalance_active
-            and self._hedge_bal > 0.01
-            and _hedge_gap_usd > 0
-            and not _bullish_no_hunger
-            and bb_pos < 0.40
-        ):
-            _gap = _hedge_gap_usd
-            if _gap / max(self._target_balance, 1e-9) >= 0.01:
-                _use = min(self._hedge_bal * 0.5, _gap)
-                if (
-                    _use > 0.01
-                    and await self._first_buy_clears(
-                        ticker, symbol, current_value, _cartridge_pct
-                    )
-                    and not self._rule_one_holds("HEDGE BUY", FOLD_SIDE, ticker.last)
-                ):
-                    hedge_fill = await self._execute_buy(
-                        _use,
-                        ticker.last,
-                        summary,
-                        trace_context={
-                            "path": "hedge_replenish",
-                            "hedge_bal": f"${self._hedge_bal:.4f}",
-                            "gap": f"${_gap:.4f}",
-                            "use": f"${_use:.4f}",
-                        },
-                        booker="_book_hedge_fill",
-                        booking={
-                            "use": float(_use),
-                            "gap": float(_gap),
-                            "bb_pos": float(bb_pos),
-                            "intended": float(ticker.last),
-                        },
-                        decision=HEDGE_BUY,
-                        watch=self.order_watch(ticker),
-                    )
-                    if (hedge_fill is None or hedge_fill <= 0) and self._refusal_is_new(
-                        "hedge_buy_refused", ticker.last
-                    ):
-                        self._bus.emit(
-                            "bot.log",
-                            bot_id=self.bot_id,
-                            message=(
-                                f"HEDGE ABORTED: buy failed at "
-                                f"${ticker.last:.8f} (gap=${_gap:.4f}, "
-                                f"reserve=${self._hedge_bal:.2f} "
-                                f"unchanged). No state update. "
-                                f"Retry next tick if gates still pass."
-                            ),
-                        )
 
         await self._tick_distribute(ticker, summary, bb_result, _bullish_no_hunger)
 
         self._last_price = ticker.last
+
+    async def _tick_hedge_replenish(
+        self,
+        ticker: Any,
+        summary: VotingSummary,
+        symbol: str,
+        current_value: float,
+        cartridge_pct: float,
+        bb_pos: float,
+        bullish_no_hunger: bool,
+    ) -> None:
+        """Buy into the gap under ``_target_balance`` from ``_hedge_bal`` through ``_execute_buy`` with ``_book_hedge_fill``, sending none while ``_farthest_open_order`` names an open buy of ours."""
+        from .container.config import NO_ORDER_BACK
+        from .gate_vocabulary import open_order_hold
+        from .vote_boost import FOLD_SIDE
+
+        _gap = self._target_balance - (
+            (self._current_holdings + self._open_order_units(SIDE_BUY))
+            * ticker.last
+            * float(self._quote_to_usd or 1.0)
+        )
+        if not (
+            self.config.hedge_rebalance_active
+            and self._hedge_bal > 0.01
+            and _gap > 0
+            and not bullish_no_hunger
+            and bb_pos < 0.40
+            and _gap / max(self._target_balance, 1e-9) >= 0.01
+        ):
+            return
+        _use = min(self._hedge_bal * 0.5, _gap)
+        if not (
+            _use > 0.01
+            and await self._first_buy_clears(
+                ticker, symbol, current_value, cartridge_pct
+            )
+            and not self._rule_one_holds("HEDGE BUY", FOLD_SIDE, ticker.last)
+        ):
+            return
+        _holder = self._farthest_open_order(SIDE_BUY)
+        if _holder is not None:
+            if self._refusal_is_new("hedge_open_buy", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"HEDGE HELD: {open_order_hold(_holder)} has no fill yet, "
+                        f"so no second buy goes out until it fills or is "
+                        f"cancelled (gap=${_gap:.4f}, reserve=${self._hedge_bal:.2f} "
+                        f"unchanged)."
+                    ),
+                )
+            return
+        _watch = self.order_watch(ticker)
+        hedge_fill = await self._execute_buy(
+            _use,
+            ticker.last,
+            summary,
+            trace_context={
+                "path": "hedge_replenish",
+                "hedge_bal": f"${self._hedge_bal:.4f}",
+                "gap": f"${_gap:.4f}",
+                "use": f"${_use:.4f}",
+            },
+            booker="_book_hedge_fill",
+            booking={
+                "use": float(_use),
+                "gap": float(_gap),
+                "bb_pos": float(bb_pos),
+                "intended": float(ticker.last),
+            },
+            decision=HEDGE_BUY,
+            watch=_watch,
+        )
+        if hedge_fill is not None and hedge_fill > 0:
+            return
+        if _watch.sent and _watch.open_order_hold:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"HEDGE PLACED: {_watch.open_order_hold} has no fill yet "
+                    f"(gap=${_gap:.4f}, use=${_use:.4f}). Each fill "
+                    f"books when the venue reports it, and the reserve "
+                    f"${self._hedge_bal:.2f} falls by what it costs then."
+                ),
+            )
+            return
+        if self._refusal_is_new("hedge_buy_refused", ticker.last):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"HEDGE ABORTED: buy failed at "
+                    f"${ticker.last:.8f} (gap=${_gap:.4f}, "
+                    f"reserve=${self._hedge_bal:.2f} unchanged): "
+                    f"{_watch.open_order_hold or _watch.refusal or NO_ORDER_BACK}. "
+                    f"No state update. Retry next tick if gates still pass."
+                ),
+            )
 
     async def _book_hedge_fill(
         self,
@@ -5031,6 +5092,15 @@ class ScrummingBot(
         )
         return report
 
+    def _ladder_refused(
+        self, reasons: Optional[list[str]], why: str, line: str
+    ) -> None:
+        """Put ``why`` on ``reasons`` where given, else write ``line`` to the bot log where it holds text."""
+        if reasons is not None:
+            reasons.append(why)
+        elif line:
+            self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
+
     async def _open_fold_stack(
         self,
         base_price: float,
@@ -5039,6 +5109,7 @@ class ScrummingBot(
         floor_ref_price: float,
         summary: Optional[VotingSummary] = None,
         watch: Optional[OrderWatch] = None,
+        reasons: Optional[list[str]] = None,
     ) -> int:
         """Split the ``units`` a buy at ``base_price`` brought into Stack Tranches above it.
 
@@ -5047,7 +5118,7 @@ class ScrummingBot(
         with a standing rung holding the same figure. A new rung that
         ``units_above_target`` does not admit beside every resting sale is not placed.
         ``watch`` names the prices the ladder stands on, the bot's own last price where
-        it is None.
+        it is None. Where none opens, ``_ladder_refused`` puts why on ``reasons``.
 
         Returns:
             The number of tranches created, 0 when none were, or ``LADDER_STOPPED``
@@ -5059,14 +5130,12 @@ class ScrummingBot(
         _hold = self.order_refusal(_watch)
         if ladder_held(_watch, _hold):
             self._report_held_order(_watch, "SELL", self.config.symbol, _hold)
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"STACK STOPPED: the ladder from {origin} for "
-                    f"{float(units):.6f} units sent no rung: {_hold}. Its units "
-                    f"stay in the position."
-                ),
+            self._ladder_refused(
+                reasons,
+                f"an old price stopped the ladder: {_hold}",
+                f"STACK STOPPED: the ladder from {origin} for "
+                f"{float(units):.6f} units opened no Stack Tranche: {_hold}. Its "
+                f"units stay in the position.",
             )
             return LADDER_STOPPED
 
@@ -5088,14 +5157,13 @@ class ScrummingBot(
         try:
             min_opposing_pct = self.opposing_trade_distance_pct()
         except DistanceSettingUnreadable as _unread:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"STACK OPEN FAILED: {_unread}, so the opposing trade "
-                    f"distance the ladder anchors on cannot be read. Stack not "
-                    f"opened."
-                ),
+            self._ladder_refused(
+                reasons,
+                f"{_unread}, so the opposing trade distance the ladder anchors on "
+                f"cannot be read",
+                f"STACK OPEN FAILED: {_unread}, so the opposing trade "
+                f"distance the ladder anchors on cannot be read. Stack not "
+                f"opened.",
             )
             return 0
 
@@ -5104,6 +5172,9 @@ class ScrummingBot(
         spacing = str(getattr(self.config, "stack_spacing_mode", "linear") or "linear")
         _rules = await self._get_market_rules(self.config.symbol)
         if self.held_by_age(_watch, "SELL"):
+            self._ladder_refused(
+                reasons, f"an old price stopped the ladder: {_watch.aged}", ""
+            )
             return LADDER_STOPPED
         # Passed through unmasked: None is the venue publishing no size rule,
         # and split_scrum_into_tranches refuses an unknown floor.
@@ -5120,13 +5191,11 @@ class ScrummingBot(
                 min_order_size=min_order,
             )
         except ValueError as e:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"STACK OPEN FAILED: split_scrum_into_tranches "
-                    f"rejected inputs: {e}. Stack not opened."
-                ),
+            self._ladder_refused(
+                reasons,
+                f"the Stack ladder could not be split: {e}",
+                f"STACK OPEN FAILED: the Stack ladder could not be split: {e}. "
+                f"Stack not opened.",
             )
             logger.warning("Bot %s stack open failed: %s", self.bot_id, e)
             return 0
@@ -5166,7 +5235,7 @@ class ScrummingBot(
             for t in tranches
         ]
         _fresh_rungs = self._fresh_tranches_sized_to_target(
-            _fresh_rungs, origin, _rules
+            _fresh_rungs, origin, _rules, reasons
         )
         if not _fresh_rungs:
             return 0
@@ -5278,9 +5347,13 @@ class ScrummingBot(
         return held
 
     def _fresh_tranches_sized_to_target(
-        self, fresh: list[dict], origin: str, rules: Any
+        self,
+        fresh: list[dict],
+        origin: str,
+        rules: Any,
+        reasons: Optional[list[str]] = None,
     ) -> list[dict]:
-        """The ``fresh`` Stack Tranches at their ``booked_price``, sized to what ``sales_within_target`` admits, dropping those under ``rung_floor_units``."""
+        """The ``fresh`` Stack Tranches at their ``booked_price``, sized to what ``sales_within_target`` admits, dropping those under ``rung_floor_units``; with none left, why goes on ``reasons`` where given."""
         from .scrumming.sizing import RestingSale, booked_price, sales_within_target
 
         for rung in fresh:
@@ -5310,7 +5383,14 @@ class ScrummingBot(
         for rung, units in zip(kept, admitted):
             rung["size"] = min(float(rung["size"]), units)
         placed = math.fsum(float(r["size"]) for r in kept)
-        if placed < asked:
+        if not kept and reasons is not None:
+            reasons.append(
+                f"the units above the Target at the new Stack Tranche prices, after "
+                f"the {standing:.8f} units this bot's Stack Tranches and open sale "
+                f"orders already offer, leave no Stack Tranche of the venue's minimum "
+                f"size"
+            )
+        elif placed < asked:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
@@ -6005,6 +6085,40 @@ class ScrummingBot(
         )
         return True
 
+    async def _fold_ladder(
+        self,
+        fold_price: float,
+        fold_size: float,
+        summary: Optional[VotingSummary],
+        path: str,
+        shadow_units: float,
+    ) -> tuple[int, str]:
+        """The Stack Tranches ``_open_fold_stack`` opens above a filled buy, and why none opened, empty where ``_grow_standing_stack`` wrote it."""
+        refusal = buy_ladder_refusal(
+            path,
+            bool(getattr(self.config, "stack_mode", False)),
+            float(fold_price),
+            float(fold_size),
+            float(shadow_units),
+        )
+        if refusal:
+            return 0, refusal
+        if await self._grow_standing_stack(float(fold_price)):
+            return 0, ""
+        reasons: list[str] = []
+        opened = await self._open_fold_stack(
+            base_price=float(fold_price),
+            units=float(fold_size) - float(shadow_units),
+            origin="fold",
+            floor_ref_price=float(fold_price),
+            summary=summary,
+            watch=self.exit_watch(),
+            reasons=reasons,
+        )
+        if opened > 0:
+            return opened, ""
+        return 0, "; ".join(reasons) or "the Stack ladder opened no Stack Tranche"
+
     async def _spawn_stack_from_fold(
         self,
         fold_price: float,
@@ -6014,49 +6128,23 @@ class ScrummingBot(
         shadow_units: float = 0.0,
     ) -> int:
         """A filled buy spawns the Stack ladder above it from the ``fold_size`` units it
-        bought less ``shadow_units``.
+        bought less ``shadow_units``, through ``_fold_ladder``.
 
         ``path`` is an ``_execute_buy`` path or a ``_book_manual_purchase`` label. Every
         rung keeps ``fold_price`` as its floor reference, and ``_fold_piece_laddered``
-        reads True only when this fill opened a ladder. A ``buy_ladder_refusal`` writes
-        one ``FOLD STACK NOT OPENED`` line, and every other fill that opens none gets
-        its line from ``_open_fold_stack``. Where a sale left a Stack Tranche standing,
-        ``_grow_standing_stack`` grows it and no ladder opens.
+        reads True only when this fill opened a ladder. Each fill writes one line:
+        ``FOLD SPAWNED STACK``, ``FOLD STACK NOT OPENED`` naming why, the Cycle
+        Spawning Protection line of ``_grow_standing_stack``, or ``FOLD STACK SPAWN
+        FAILED`` for a raise anywhere in ``_fold_ladder``.
 
         Returns:
             How many Stack tranches were created, 0 when none were.
 
         """
         self._fold_piece_laddered = False
-        ladder_size = float(fold_size) - float(shadow_units)
-        refusal = buy_ladder_refusal(
-            path,
-            bool(getattr(self.config, "stack_mode", False)),
-            float(fold_price),
-            float(fold_size),
-            float(shadow_units),
-        )
-        if refusal:
-            self._bus.emit(
-                "bot.log",
-                bot_id=self.bot_id,
-                message=(
-                    f"FOLD STACK NOT OPENED: {refusal}. The fill at "
-                    f"${float(fold_price):.8f} (size {float(fold_size):.6f}, "
-                    f"path {path}) stands; no Stack tranches were opened above it."
-                ),
-            )
-            return 0
-        if await self._grow_standing_stack(float(fold_price)):
-            return 0
         try:
-            opened = await self._open_fold_stack(
-                base_price=float(fold_price),
-                units=ladder_size,
-                origin="fold",
-                floor_ref_price=float(fold_price),
-                summary=summary,
-                watch=self.exit_watch(),
+            opened, why = await self._fold_ladder(
+                fold_price, fold_size, summary, path, shadow_units
             )
         except Exception as _spawn_exc:
             logger.error(
@@ -6077,18 +6165,30 @@ class ScrummingBot(
                 ),
             )
             return 0
-        self._fold_piece_laddered = opened > 0
         if opened > 0:
+            self._fold_piece_laddered = True
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
                     f"FOLD SPAWNED STACK: {opened} tranche(s) above "
                     f"a fold filled at ${float(fold_price):.8f} "
-                    f"(size {ladder_size:.6f}, path {path})."
+                    f"(size {float(fold_size) - float(shadow_units):.6f}, "
+                    f"path {path})."
                 ),
             )
-        return max(opened, 0)
+            return opened
+        if why:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"FOLD STACK NOT OPENED: {why}. The fill at "
+                    f"${float(fold_price):.8f} (size {float(fold_size):.6f}, "
+                    f"path {path}) stands; no Stack tranches were opened above it."
+                ),
+            )
+        return 0
 
     def open_extractor_tranches(self) -> list[dict]:
         """List the Extractor Tranches held against this bot's asset.

@@ -33,6 +33,8 @@ def fitted(head: str, *extras: str) -> str:
 
 
 PHANTOMS_ENABLED_DESCRIPTION = "Runs this bot's phantom bots, which read a higher timeframe and feed the Composite Net."
+STACK_MODE_TEXT = "Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. They spawn after a Fold (Buy) occurs."
+"""The Stack Mode box's label and mouse-over on every wizard and settings tab, both builds."""
 PHANTOM_LOCK_DESCRIPTION = "Candles a higher-timeframe lock lasts. Nothing creates a lock today, so Active Locks stays empty and SCRUM stays UNLOCKED."
 
 SETTINGS_TAB_DESCRIPTIONS = {
@@ -85,7 +87,7 @@ SETTINGS_TAB_DESCRIPTIONS = {
     "self_destruct_btn": "Aggressively exit the entire position. Confirmation required.",
     "split_distance": "Percent spacing between Stack tranches. Linear keeps it constant, Quadratic grows it arithmetically, Exponential grows it geometrically.",
     "stack_count": "Stack tranches a SCRUM aims for. Fewer appear if one is under the venue minimum or two merge within 0.1%.",
-    "stack_mode": "ON: a SCRUM sells in Stack Tranches at rising prices, spaced by Split Distance from the Minimum Opposing Trade Distance.",
+    "stack_mode": STACK_MODE_TEXT,
     "stack_spacing": "Spacing model for successive Stack tranches. Each sequence is the cumulative distance from the anchor, in units of Split Distance.",
     "surplus_lbl": "Surplus parked above the per-cycle growth cap. Each cycle drains what Max Target Growth allows into Target Balance.",
     "ta_tf": "TA Timeframe — filtered to granularities supported by this bot's exchange.",
@@ -148,7 +150,7 @@ BOT_WIZARD_DESCRIPTIONS = {
     "scrumming_interval": "Minimum market move before the bot takes action.",
     "split_distance": "Percent spacing between Stack tranches. Linear keeps it constant, Quadratic grows it arithmetically, Exponential grows it geometrically.",
     "stack_count": "Stack tranches a SCRUM aims for. Fewer appear if one is under the venue minimum or two merge within 0.1%.",
-    "stack_mode": "ON: a SCRUM sells in Stack Tranches at rising prices, spaced by Split Distance from the Minimum Opposing Trade Distance.",
+    "stack_mode": STACK_MODE_TEXT,
     "stack_spacing": "Spacing model for successive Stack tranches. Each sequence is the cumulative distance from the anchor, in units of Split Distance.",
     "ta_timeframe": "Timeframe the TA indicators read. Only timeframes the exchange offers are listed. Shorter reacts faster; longer is smoother.",
     "target": "The asset this bot accumulates, from the markets that trade against the base currency.",
