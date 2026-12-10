@@ -675,6 +675,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Row 79 is built: with hedging on, each buy a bot books below its average
+  entry price takes its dollars off the hedge budget, each sale puts its
+  dollars back up to the Hedge Balance, and a spent budget holds the bot's own
+  folds and hedge buys
+  (`src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`). The
+  average entry price is the unit-weighted buy price of the bot's own lots,
+  read when a trade books and saved with the bot
+  (`src/trading/scrumming/sizing.py, in average_entry_price`).
   Rows 66 and 67 are built: the vote reads 300 candles of the TA timeframe, the
   newest 100 for every voter but the Z-Score, each
   interval with no trade filled at the close before it, and the newest price

@@ -192,6 +192,7 @@ class TickPhaseMixin:
     order_watch: Callable[..., Any]
     refusal_step: Callable[..., None]
     _hedge_bal: float
+    _entry_price: float
     _hedge_trades: int
     _hold_resting_order: Callable[..., Any]
     _initialised: Any
@@ -2242,18 +2243,9 @@ class TickPhaseMixin:
         self._emit_voting_panel_snapshot_at_fire(side="SELL", trade_action="SCRUM")
         self._emit_gate_decision_at_fire(side="SELL", trade_action="SCRUM")
         try:
-            _avg_entry_for_pnl = 0.0
-            if self._main_lots:
-                _tu = sum(float(l.get("units", 0) or 0) for l in self._main_lots)
-                if _tu > 0:
-                    _avg_entry_for_pnl = (
-                        sum(
-                            float(l.get("units", 0) or 0)
-                            * float(l.get("initial_buy_price", 0) or 0)
-                            for l in self._main_lots
-                        )
-                        / _tu
-                    )
+            from .sizing import average_entry_price
+
+            _avg_entry_for_pnl = average_entry_price(self._main_lots)
             _pct_vs_entry = 0.0
             if _avg_entry_for_pnl > 0:
                 _pct_vs_entry = (
@@ -2426,13 +2418,14 @@ class TickPhaseMixin:
         distance: DistanceSettings,
         chain_result: Any,
     ) -> bool:
-        """Buy the Target Delta ``delta`` past ``_trade_trigger_usd`` of ``distance``, whatever Fold Tranches are queued; True stops the tick."""
+        """Buy the Target Delta ``delta`` past ``_trade_trigger_usd`` of ``distance``, whatever Fold Tranches are queued, within ``hedge_fold_room_usd``; True stops the tick."""
         from ..gate_vocabulary import (
             FOLD_AT_CEILING,
+            FOLD_HEDGE_SPENT,
             FOLD_NO_DEFICIT,
             FOLD_UNDER_INTERVAL,
         )
-        from .sizing import delta_below_interval, tolerance_units
+        from .sizing import delta_below_interval, hedge_fold_room_usd, tolerance_units
 
         if not delta < 0.0:
             self._record_fold_hold(FOLD_NO_DEFICIT)
@@ -2446,6 +2439,27 @@ class TickPhaseMixin:
         )
         if not taper > 0.0 or tapered_units == 0.0:
             self._record_fold_hold(FOLD_AT_CEILING)
+            return False
+        room_usd = hedge_fold_room_usd(
+            bool(self.config.hedge_rebalance_active),
+            self._hedge_bal,
+            float(ticker.last),
+            self._entry_price,
+        )
+        if room_usd <= 0.0:
+            if self._refusal_is_new("fold_hedge_spent", ticker.last):
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"FOLD HELD (hedge budget spent): the hedge budget is "
+                        f"${self._hedge_bal:.2f} of the "
+                        f"${self._hedge_balance_initial:.2f} Hedge Balance, so no "
+                        f"fold of the Target Delta ${delta:+.2f} goes out until a "
+                        f"sale gives funds back."
+                    ),
+                )
+            self._record_fold_hold(FOLD_HEDGE_SPENT)
             return False
         try:
             self._emit_trade_fire_snapshot(
@@ -2462,7 +2476,9 @@ class TickPhaseMixin:
             )
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
-        return await self._tick_calibrating_fold(ticker, summary, delta, taper)
+        return await self._tick_calibrating_fold(
+            ticker, summary, delta, taper, room_usd
+        )
 
     def _record_fold_hold(self, hold: str) -> None:
         """Write ``hold`` as the fold bank's one blocker on a gate row, for a fold chain that armed and sent no order."""
@@ -2557,9 +2573,9 @@ class TickPhaseMixin:
         return paid_usd, paid_units, events, len(settle)
 
     async def _tick_calibrating_fold(
-        self, ticker: Any, summary: Any, delta: float, taper: float = 1.0
+        self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
     ) -> bool:
-        """Buy Target Delta ``delta`` past ``_open_order_units`` of open buys, times Position Ceiling ``taper``, whole units by ``tolerance_units``; True stops the tick."""
+        """Buy ``delta`` less ``_open_order_units`` of open buys, times ``taper``, at most ``room_usd``, in ``tolerance_units``; True stops the tick."""
         from ..gate_vocabulary import FOLD_BUY_REFUSED, open_order_hold
         from ..vote_boost import FOLD_SIDE
         from .sizing import CALIBRATING_BUY, tolerance_units
@@ -2573,6 +2589,13 @@ class TickPhaseMixin:
             buy_cost = max(0.0, buy_cost - open_units * denom)
             open_text = f" past the {open_units:.8f} units in open buys this bot sent"
         buy_cost *= float(taper)
+        room_text = ""
+        if buy_cost > room_usd:
+            buy_cost = room_usd
+            room_text = (
+                f", at most the ${room_usd:.2f} hedge budget left under the "
+                f"${self._entry_price:.8f} average entry price"
+            )
         whole = tolerance_units(buy_cost, self._single_unit_tolerance_usd)
         whole_text = ""
         if whole is not None:
@@ -2623,7 +2646,8 @@ class TickPhaseMixin:
                 f"CALIBRATING FOLD: Target Delta ${delta:+.2f}, {where}. "
                 f"Buying ${buy_cost:.2f}, the "
                 f"Target Delta{open_text} at a Position Ceiling taper of "
-                f"{float(taper):.0%}{whole_text}, under every gate the fold chain "
+                f"{float(taper):.0%}{room_text}{whole_text}, under every gate the "
+                f"fold chain "
                 f"keeps. It pays the {len(plan)} "
                 f"queued Fold Tranche(s) its price reaches; the rest stay queued."
             ),
@@ -2896,27 +2920,6 @@ class TickPhaseMixin:
             fill_price=buy_fill,
             fee_pct=self._fold_fee_pct(buy_fill),
         )
-
-        if (
-            self.config.hedge_rebalance_active
-            and self._hedge_balance_initial > 0
-            and self._hedge_bal < self._hedge_balance_initial
-            and _growth_applied > 0
-        ):
-            _prev = self._hedge_bal
-            self._hedge_bal = min(
-                self._hedge_balance_initial,
-                self._hedge_bal + _growth_applied * 0.08,
-            )
-            _added = self._hedge_bal - _prev
-            if _added > 1e-9:
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=f"HEDGE REPLENISH: +${_added:.4f} from compound growth "
-                    f"→ reserve now ${self._hedge_bal:.2f} "
-                    f"(cap ${self._hedge_balance_initial:.2f})",
-                )
 
         self._bus.emit(
             "bot.log",
