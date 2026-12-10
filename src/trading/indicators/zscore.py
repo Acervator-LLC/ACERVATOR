@@ -16,7 +16,7 @@ from .helpers import (
     _window_has_no_range,
 )
 
-ZSCORE_LENGTH = 50
+ZSCORE_LENGTH = 144
 VWMA_LENGTH = 20
 LOOKBACK_DEPTH = 25
 REVERSAL_THRESHOLD = 1.5
@@ -131,6 +131,8 @@ class ZScoreIndicator:
     ``resistance_price`` and ``support_price``; ``compute`` votes on the
     close against those two prices.
     """
+
+    reads_history = True
 
     def __init__(
         self,

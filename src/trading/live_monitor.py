@@ -61,7 +61,6 @@ class TradeRecord:
     delta_pct: float
     confidence: float
     bb_position: float = 0.0
-    z_score: float = 0.0
     trend_strength: float = 0.0
     tightening: bool = False
     ta_direction: str = ""
