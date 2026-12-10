@@ -160,6 +160,8 @@ Gating from outside the repo reports every real path as dead: the hallucination 
 
 GitHub keeps the previous body in its own edit history, so a rewrite destroys nothing.
 
+A body fetched with `gh issue view <n> --json body --jq .body` ends with one newline the fetch adds, and `--body-file` stores it, so every edit made that way adds a blank line to the end of the body. Drop that last newline before publishing. Measured 2026-12-10 on #1440: the row 87 unit published once with the extra byte and again without it, and a line diff of the referee's fetch against its edited copy showed the same extra empty line at the end.
+
 **The gate has to BLOCK the publish, not print beside it.** A reader that prints
 `passed` and exits 0 either way lets a red body through, and it did: two sentences
 the rule refuses reached a published body because the publish ran in the same
