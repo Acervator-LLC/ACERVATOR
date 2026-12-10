@@ -32,9 +32,14 @@ def restored_mode(cfg: dict) -> Optional[BotMode]:
     return None
 
 
-def restored_config(mode: BotMode, cfg: dict) -> BotConfig:
+def restored_config(
+    mode: BotMode,
+    cfg: dict,
+    venue_class_of: Optional[Callable[[Any], str]] = None,
+) -> BotConfig:
     """The ``BotConfig`` ``restore_bots_from_state`` builds from a saved ``cfg``
-    in ``mode``, an absent ``stack_mode`` taking ``STACK_MODE_DEFAULT``.
+    in ``mode``, an absent ``stack_mode`` taking ``STACK_MODE_DEFAULT`` and an
+    absent or empty ``asset_class`` taking ``venue_class_of`` of its venue.
 
     Raises ``ValueError`` for a ``cfg`` naming no ``exchange_id``, and
     ``ValueError`` or ``TypeError`` wherever ``make_bot_config`` raises them.
@@ -44,6 +49,8 @@ def restored_config(mode: BotMode, cfg: dict) -> BotConfig:
     kwargs = bot_config_kwargs(mode, cfg, exchange_id=cfg["exchange_id"])
     if "stack_mode" not in cfg:
         kwargs["stack_mode"] = STACK_MODE_DEFAULT
+    if venue_class_of is not None and not cfg.get("asset_class"):
+        kwargs["asset_class"] = venue_class_of(cfg["exchange_id"])
     return make_bot_config(mode, **kwargs)
 
 
@@ -62,6 +69,7 @@ class StateRestoreMixin:
     _smart_wire_mgr: Any
     _state_manager: Any
     _ta_weights: Any
+    _venue_class_of: Optional[Callable[[Any], str]]
     register: Callable[..., tuple]
 
     def save_all_state(self) -> None:
@@ -242,7 +250,7 @@ class StateRestoreMixin:
                 continue
             # Inside the try: a bad stored value skips this bot, not the fleet.
             try:
-                config = restored_config(mode, cfg)
+                config = restored_config(mode, cfg, self._venue_class_of)
             except (ValueError, TypeError) as _restore_err:
                 logger.error(
                     "Bot %s restoration FAILED — persisted config could "

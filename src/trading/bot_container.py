@@ -1183,13 +1183,13 @@ class BotContainer:
         """The sector this bot trades ``symbol`` under, cached for the
         container's life: the class ``market_rules_store`` recorded for the
         pair on this bot's venue, else ``config.asset_class``, else
-        ``venue_class`` of ``config.exchange_id``.
+        ``CLASS_CRYPTO``.
 
         A ``symbol`` that ``is_contract`` holds passes through ``contract_class``.
         """
         from ..exchange.market_rules_store import is_contract
         from .ata_spm import contract_class
-        from .scrumming.sizing import venue_class
+        from .scrumming.sizing import CLASS_CRYPTO
 
         held = self._asset_class_cache.get(symbol)
         if held is not None:
@@ -1207,7 +1207,7 @@ class BotContainer:
                 exc,
             )
         declared = str(getattr(self.config, "asset_class", "") or "")
-        resolved = named or declared or venue_class(self.config.exchange_id)
+        resolved = named or declared or CLASS_CRYPTO
         if is_contract(symbol):
             resolved = contract_class(resolved)
         self._asset_class_cache[symbol] = resolved
@@ -2416,6 +2416,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._bus = bus if bus is not None else get_event_bus()
         self._state_manager = None
         self._ta_weights: Optional[dict] = None  # set from the settings store
+        self._venue_class_of: Optional[Callable[[Any], str]] = None
         self._data_pool = None  # one MarketDataPool shared by every bot
         self._ticker_refresh_task = None
         self._ticker_refresh_stop = False
@@ -2546,6 +2547,10 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             "TA weights attached to BotManager (%d names)",
             0 if not self._ta_weights else len(self._ta_weights),
         )
+
+    def set_venue_class_reader(self, reader: Callable[[Any], str]) -> None:
+        """Hold ``reader``, the class ``restored_config`` gives a saved config that names none, read off its venue."""
+        self._venue_class_of = reader
 
     @property
     def ta_weights(self):

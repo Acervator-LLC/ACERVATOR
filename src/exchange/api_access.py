@@ -32,6 +32,20 @@ def start_transport(exchange_id: Any, sector: Any = "") -> str:
     return CCXT_TRANSPORT
 
 
+def venue_class(exchange_id: Any) -> str:
+    """``CLASS_STOCKS`` where ``exchange_id``'s broker route serves stocks and none of its routes serves crypto, else ``CLASS_CRYPTO``."""
+    from ..stocks.alpaca_connector import broker_serves_sector
+    from ..trading.scrumming.sizing import CLASS_CRYPTO, CLASS_STOCKS
+    from .robinhood_connector import crypto_connector_class
+
+    serves_crypto = broker_serves_sector(exchange_id, CLASS_CRYPTO) or (
+        crypto_connector_class(exchange_id) is not None
+    )
+    if broker_serves_sector(exchange_id, CLASS_STOCKS) and not serves_crypto:
+        return CLASS_STOCKS
+    return CLASS_CRYPTO
+
+
 def start_key_fields(exchange_id: Any, sector: Any = "") -> tuple[str, ...]:
     """The stored fields the ``start_transport`` of ``exchange_id`` on ``sector`` reads."""
     transport = start_transport(exchange_id, sector)

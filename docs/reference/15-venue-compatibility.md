@@ -1995,8 +1995,8 @@ The following sentence is overtaken:
 > written for before the sectors existed.
 
 Now: it reads the class the market recording holds for the symbol, then the
-class the bot's config names, then its venue's class: stocks on a broker, crypto
-on every other venue (`src/trading/scrumming/sizing.py, in venue_class`).
+class the bot's config names, else crypto. A restore gives a saved config that
+names no class its venue's class (`src/exchange/api_access.py, in venue_class`).
 
 ```python
 # src/trading/bot_container.py, in _asset_class

@@ -1804,7 +1804,9 @@ The limit is one stored figure, 20 at the start, and the Current Position Value 
 
 Before a sale goes out, the bot reads the venue's best bid and ask. The slippage check judges their spread against the tolerance of the asset's class (`src/core/execution_discipline.py, in verify_book_spread`).
 
-Now: the asset's class is the bot's own class, the class its gate record names (`src/trading/bot_container.py, in BotContainer._asset_class`). It is the class the venue recorded for the market, else the class the bot was created with, else its venue's class: stocks on a broker, crypto on every other venue. Crypto tolerates a spread of 4% of the mid price and stocks 2%, and a class with no figure of its own tolerates 2% (`src/trading/scrumming/sizing.py, in class_tolerance`). No asset's name decides its class.
+Now: the asset's class is the bot's own class, the class its gate record names (`src/trading/bot_container.py, in BotContainer._asset_class`). It is the class the venue recorded for the market, else the class the bot was created with, else crypto. Crypto tolerates a spread of 4% of the mid price and stocks 2%, and a class with no figure of its own tolerates 2% (`src/trading/scrumming/sizing.py, in class_tolerance`). No asset's name decides its class.
+
+A saved bot whose config names no class takes its venue's class when the app restores it. That is stocks where the venue's broker route serves stocks and none of its routes serves crypto, and crypto on every other venue (`src/exchange/api_access.py, in venue_class`).
 
 | Sale | Order | What the check does |
 | --- | --- | --- |
