@@ -335,7 +335,7 @@ flowchart LR
 
 ### src/gui/buy_confirmation_dialog.py
 
-Imported by 3. Imports 4.
+Imported by 3. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -345,6 +345,7 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_buy_confirmation_dialog_py
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_main_tabs_buy_confirmation_surface_py["src/gui/main_tabs/buy_confirmation_surface.py"]
+    n_src_gui_buy_confirmation_dialog_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
 ```
@@ -1535,12 +1536,13 @@ flowchart LR
 
 ### src/gui/theme_engine.py
 
-Imported by 18. Imports 4.
+Imported by 19. Imports 4.
 
 ```mermaid
 flowchart LR
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_main_py["main.py"] --> n_src_gui_theme_engine_py
+    n_src_gui_buy_confirmation_dialog_py["src/gui/buy_confirmation_dialog.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_audio_suite_surface_py["src/gui/main_tabs/audio_suite_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_charts_tab_py["src/gui/main_tabs/charts_tab.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_theme_engine_py
