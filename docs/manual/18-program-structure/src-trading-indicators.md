@@ -1,13 +1,8 @@
 # Structure Map of src/trading/indicators
 
-Reference. One chart for each of the 24 Python modules in `src/trading/indicators/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 24 Python modules in `src/trading/indicators/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/trading/indicators/__init__.py
+### src/trading/indicators/__init__.py
 
 Imported by 16. Imports 22.
 
@@ -54,7 +49,7 @@ flowchart LR
     n_src_trading_indicators___init___py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
 ```
 
-## src/trading/indicators/adx.py
+### src/trading/indicators/adx.py
 
 Imported by 3. Imports 2.
 
@@ -68,7 +63,7 @@ flowchart LR
     n_src_trading_indicators_adx_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/atr.py
+### src/trading/indicators/atr.py
 
 Imported by 2. Imports 1.
 
@@ -80,7 +75,7 @@ flowchart LR
     n_src_trading_indicators_atr_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
 ```
 
-## src/trading/indicators/bb_proximity.py
+### src/trading/indicators/bb_proximity.py
 
 Imported by 10. Imports 3.
 
@@ -102,7 +97,7 @@ flowchart LR
     n_src_trading_indicators_bb_proximity_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/bollinger.py
+### src/trading/indicators/bollinger.py
 
 Imported by 8. Imports 2.
 
@@ -121,7 +116,7 @@ flowchart LR
     n_src_trading_indicators_bollinger_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/fvg.py
+### src/trading/indicators/fvg.py
 
 Imported by 2. Imports 0.
 
@@ -132,7 +127,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_fvg_py
 ```
 
-## src/trading/indicators/heikin_ashi.py
+### src/trading/indicators/heikin_ashi.py
 
 Imported by 4. Imports 1.
 
@@ -146,7 +141,7 @@ flowchart LR
     n_src_trading_indicators_heikin_ashi_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/helpers.py
+### src/trading/indicators/helpers.py
 
 Imported by 16. Imports 1.
 
@@ -172,7 +167,7 @@ flowchart LR
     n_src_trading_indicators_helpers_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/ichimoku.py
+### src/trading/indicators/ichimoku.py
 
 Imported by 2. Imports 1.
 
@@ -184,7 +179,7 @@ flowchart LR
     n_src_trading_indicators_ichimoku_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/kaufman_er.py
+### src/trading/indicators/kaufman_er.py
 
 Imported by 2. Imports 1.
 
@@ -196,7 +191,7 @@ flowchart LR
     n_src_trading_indicators_kaufman_er_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/landing_strip.py
+### src/trading/indicators/landing_strip.py
 
 Imported by 3. Imports 3.
 
@@ -211,7 +206,7 @@ flowchart LR
     n_src_trading_indicators_landing_strip_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/m_top.py
+### src/trading/indicators/m_top.py
 
 Imported by 2. Imports 0.
 
@@ -222,7 +217,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_m_top_py
 ```
 
-## src/trading/indicators/macd.py
+### src/trading/indicators/macd.py
 
 Imported by 3. Imports 2.
 
@@ -236,7 +231,7 @@ flowchart LR
     n_src_trading_indicators_macd_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/macd_taper.py
+### src/trading/indicators/macd_taper.py
 
 Imported by 2. Imports 0.
 
@@ -247,7 +242,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_macd_taper_py
 ```
 
-## src/trading/indicators/rsi.py
+### src/trading/indicators/rsi.py
 
 Imported by 2. Imports 1.
 
@@ -259,7 +254,7 @@ flowchart LR
     n_src_trading_indicators_rsi_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/slingshot.py
+### src/trading/indicators/slingshot.py
 
 Imported by 2. Imports 2.
 
@@ -272,7 +267,7 @@ flowchart LR
     n_src_trading_indicators_slingshot_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/spring.py
+### src/trading/indicators/spring.py
 
 Imported by 2. Imports 2.
 
@@ -285,7 +280,7 @@ flowchart LR
     n_src_trading_indicators_spring_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/stochastic_rsi.py
+### src/trading/indicators/stochastic_rsi.py
 
 Imported by 3. Imports 2.
 
@@ -299,7 +294,7 @@ flowchart LR
     n_src_trading_indicators_stochastic_rsi_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/supertrend.py
+### src/trading/indicators/supertrend.py
 
 Imported by 2. Imports 2.
 
@@ -312,7 +307,7 @@ flowchart LR
     n_src_trading_indicators_supertrend_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/types.py
+### src/trading/indicators/types.py
 
 Imported by 33. Imports 0.
 
@@ -354,7 +349,7 @@ flowchart LR
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_types_py
 ```
 
-## src/trading/indicators/volume.py
+### src/trading/indicators/volume.py
 
 Imported by 2. Imports 2.
 
@@ -367,7 +362,7 @@ flowchart LR
     n_src_trading_indicators_volume_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/vortex.py
+### src/trading/indicators/vortex.py
 
 Imported by 3. Imports 2.
 
@@ -381,7 +376,7 @@ flowchart LR
     n_src_trading_indicators_vortex_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
-## src/trading/indicators/w_bottom.py
+### src/trading/indicators/w_bottom.py
 
 Imported by 2. Imports 0.
 
@@ -392,7 +387,7 @@ flowchart LR
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_w_bottom_py
 ```
 
-## src/trading/indicators/zscore.py
+### src/trading/indicators/zscore.py
 
 Imported by 2. Imports 2.
 

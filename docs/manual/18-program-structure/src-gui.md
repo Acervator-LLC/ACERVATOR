@@ -1,13 +1,8 @@
 # Structure Map of src/gui
 
-Reference. One chart for each of the 64 Python modules in `src/gui/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 64 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/gui/__init__.py
+### src/gui/__init__.py
 
 Imported by 144. Imports 0.
 
@@ -160,7 +155,7 @@ flowchart LR
     n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_gui___init___py
 ```
 
-## src/gui/alerts_tab.py
+### src/gui/alerts_tab.py
 
 Imported by 2. Imports 6.
 
@@ -177,7 +172,7 @@ flowchart LR
     n_src_gui_alerts_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/audio_suite.py
+### src/gui/audio_suite.py
 
 Imported by 1. Imports 4.
 
@@ -191,7 +186,7 @@ flowchart LR
     n_src_gui_audio_suite_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
 ```
 
-## src/gui/bar_gradient.py
+### src/gui/bar_gradient.py
 
 Imported by 7. Imports 6.
 
@@ -213,7 +208,7 @@ flowchart LR
     n_src_gui_bar_gradient_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/boost_box.py
+### src/gui/boost_box.py
 
 Imported by 4. Imports 4.
 
@@ -230,7 +225,7 @@ flowchart LR
     n_src_gui_boost_box_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
-## src/gui/bot_live_settings.py
+### src/gui/bot_live_settings.py
 
 Imported by 5. Imports 19.
 
@@ -263,7 +258,7 @@ flowchart LR
     n_src_gui_bot_live_settings_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/bot_visualizer.py
+### src/gui/bot_visualizer.py
 
 Imported by 4. Imports 18.
 
@@ -294,7 +289,7 @@ flowchart LR
     n_src_gui_bot_visualizer_py --> n_src_gui_visualizer_wire_canvas_py["src/gui/visualizer/wire_canvas.py"]
 ```
 
-## src/gui/bot_wizard.py
+### src/gui/bot_wizard.py
 
 Imported by 8. Imports 27.
 
@@ -338,7 +333,7 @@ flowchart LR
     n_src_gui_bot_wizard_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
 ```
 
-## src/gui/buy_confirmation_dialog.py
+### src/gui/buy_confirmation_dialog.py
 
 Imported by 3. Imports 4.
 
@@ -354,7 +349,7 @@ flowchart LR
     n_src_gui_buy_confirmation_dialog_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
 ```
 
-## src/gui/color_alpha.py
+### src/gui/color_alpha.py
 
 Imported by 21. Imports 0.
 
@@ -384,7 +379,7 @@ flowchart LR
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"] --> n_src_gui_color_alpha_py
 ```
 
-## src/gui/crypto_news_ticker.py
+### src/gui/crypto_news_ticker.py
 
 Imported by 2. Imports 5.
 
@@ -400,7 +395,7 @@ flowchart LR
     n_src_gui_crypto_news_ticker_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/descriptions.py
+### src/gui/descriptions.py
 
 Imported by 32. Imports 0.
 
@@ -441,7 +436,7 @@ flowchart LR
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_descriptions_py
 ```
 
-## src/gui/design_system.py
+### src/gui/design_system.py
 
 Imported by 109. Imports 1.
 
@@ -560,7 +555,7 @@ flowchart LR
     n_src_gui_design_system_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
 ```
 
-## src/gui/fleet_creation.py
+### src/gui/fleet_creation.py
 
 Imported by 1. Imports 16.
 
@@ -586,7 +581,7 @@ flowchart LR
     n_src_gui_fleet_creation_py --> n_src_trading_bot_presets_py["src/trading/bot_presets.py"]
 ```
 
-## src/gui/fleet_import_dialog.py
+### src/gui/fleet_import_dialog.py
 
 Imported by 1. Imports 7.
 
@@ -603,7 +598,7 @@ flowchart LR
     n_src_gui_fleet_import_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/fleet_menu.py
+### src/gui/fleet_menu.py
 
 Imported by 2. Imports 3.
 
@@ -617,7 +612,7 @@ flowchart LR
     n_src_gui_fleet_menu_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/fleet_unlock_dialog.py
+### src/gui/fleet_unlock_dialog.py
 
 Imported by 2. Imports 3.
 
@@ -631,7 +626,7 @@ flowchart LR
     n_src_gui_fleet_unlock_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/history_qt_table.py
+### src/gui/history_qt_table.py
 
 Imported by 1. Imports 3.
 
@@ -644,7 +639,7 @@ flowchart LR
     n_src_gui_history_qt_table_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
 ```
 
-## src/gui/history_tab.py
+### src/gui/history_tab.py
 
 Imported by 2. Imports 22.
 
@@ -677,7 +672,7 @@ flowchart LR
     n_src_gui_history_tab_py --> n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"]
 ```
 
-## src/gui/history_table_variant.py
+### src/gui/history_table_variant.py
 
 Imported by 1. Imports 1.
 
@@ -688,7 +683,7 @@ flowchart LR
     n_src_gui_history_table_variant_py --> n_src_gui_variant_surface_py["src/gui/variant_surface.py"]
 ```
 
-## src/gui/indicator_panel.py
+### src/gui/indicator_panel.py
 
 Imported by 3. Imports 20.
 
@@ -720,7 +715,7 @@ flowchart LR
     n_src_gui_indicator_panel_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/gui/instance_consent_dialog.py
+### src/gui/instance_consent_dialog.py
 
 Imported by 1. Imports 8.
 
@@ -738,7 +733,7 @@ flowchart LR
     n_src_gui_instance_consent_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/main_tab_book.py
+### src/gui/main_tab_book.py
 
 Imported by 5. Imports 7.
 
@@ -759,7 +754,7 @@ flowchart LR
     n_src_gui_main_tab_book_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/main_window.py
+### src/gui/main_window.py
 
 Imported by 3. Imports 102.
 
@@ -873,7 +868,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
-## src/gui/market_inspector.py
+### src/gui/market_inspector.py
 
 Imported by 4. Imports 26.
 
@@ -912,7 +907,7 @@ flowchart LR
     n_src_gui_market_inspector_py --> n_src_trading_market_inspector_py["src/trading/market_inspector.py"]
 ```
 
-## src/gui/market_inspector_topologies.py
+### src/gui/market_inspector_topologies.py
 
 Imported by 1. Imports 5.
 
@@ -927,7 +922,7 @@ flowchart LR
     n_src_gui_market_inspector_topologies_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/native_chart.py
+### src/gui/native_chart.py
 
 Imported by 4. Imports 12.
 
@@ -952,7 +947,7 @@ flowchart LR
     n_src_gui_native_chart_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/gui/preflight_check.py
+### src/gui/preflight_check.py
 
 Imported by 2. Imports 2.
 
@@ -965,7 +960,7 @@ flowchart LR
     n_src_gui_preflight_check_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
 ```
 
-## src/gui/qt_console_tab.py
+### src/gui/qt_console_tab.py
 
 Imported by 1. Imports 4.
 
@@ -979,7 +974,7 @@ flowchart LR
     n_src_gui_qt_console_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/qt_safe_events.py
+### src/gui/qt_safe_events.py
 
 Imported by 7. Imports 0.
 
@@ -995,7 +990,7 @@ flowchart LR
     n_unreached_gui_init_wizard_py["unreached/gui/init_wizard.py"] --> n_src_gui_qt_safe_events_py
 ```
 
-## src/gui/qt_system_status_tab.py
+### src/gui/qt_system_status_tab.py
 
 Imported by 1. Imports 8.
 
@@ -1013,7 +1008,7 @@ flowchart LR
     n_src_gui_qt_system_status_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/react_alerts_tab.py
+### src/gui/react_alerts_tab.py
 
 Imported by 1. Imports 5.
 
@@ -1028,7 +1023,7 @@ flowchart LR
     n_src_gui_react_alerts_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_bot_live_settings.py
+### src/gui/react_bot_live_settings.py
 
 Imported by 1. Imports 10.
 
@@ -1048,7 +1043,7 @@ flowchart LR
     n_src_gui_react_bot_live_settings_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_bot_swarm_tab.py
+### src/gui/react_bot_swarm_tab.py
 
 Imported by 1. Imports 8.
 
@@ -1066,7 +1061,7 @@ flowchart LR
     n_src_gui_react_bot_swarm_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_bot_wizard.py
+### src/gui/react_bot_wizard.py
 
 Imported by 1. Imports 3.
 
@@ -1079,7 +1074,7 @@ flowchart LR
     n_src_gui_react_bot_wizard_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_buy_confirmation.py
+### src/gui/react_buy_confirmation.py
 
 Imported by 1. Imports 4.
 
@@ -1093,7 +1088,7 @@ flowchart LR
     n_src_gui_react_buy_confirmation_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_charts_tab.py
+### src/gui/react_charts_tab.py
 
 Imported by 1. Imports 14.
 
@@ -1117,7 +1112,7 @@ flowchart LR
     n_src_gui_react_charts_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
 ```
 
-## src/gui/react_console_tab.py
+### src/gui/react_console_tab.py
 
 Imported by 1. Imports 4.
 
@@ -1131,7 +1126,7 @@ flowchart LR
     n_src_gui_react_console_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_dashboard_stat_card.py
+### src/gui/react_dashboard_stat_card.py
 
 Imported by 2. Imports 8.
 
@@ -1150,7 +1145,7 @@ flowchart LR
     n_src_gui_react_dashboard_stat_card_py --> n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"]
 ```
 
-## src/gui/react_empty_tab.py
+### src/gui/react_empty_tab.py
 
 Imported by 1. Imports 4.
 
@@ -1164,7 +1159,7 @@ flowchart LR
     n_src_gui_react_empty_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
 ```
 
-## src/gui/react_exchange_tab.py
+### src/gui/react_exchange_tab.py
 
 Imported by 1. Imports 13.
 
@@ -1187,7 +1182,7 @@ flowchart LR
     n_src_gui_react_exchange_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_fleet_menu.py
+### src/gui/react_fleet_menu.py
 
 Imported by 1. Imports 3.
 
@@ -1200,7 +1195,7 @@ flowchart LR
     n_src_gui_react_fleet_menu_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_history_panel.py
+### src/gui/react_history_panel.py
 
 Imported by 32. Imports 5.
 
@@ -1246,7 +1241,7 @@ flowchart LR
     n_src_gui_react_history_panel_py --> n_src_gui_tradingview_chart_py["src/gui/tradingview_chart.py"]
 ```
 
-## src/gui/react_history_tab.py
+### src/gui/react_history_tab.py
 
 Imported by 1. Imports 7.
 
@@ -1263,7 +1258,7 @@ flowchart LR
     n_src_gui_react_history_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_main_window.py
+### src/gui/react_main_window.py
 
 Imported by 7. Imports 6.
 
@@ -1285,7 +1280,7 @@ flowchart LR
     n_src_gui_react_main_window_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
-## src/gui/react_market_inspector_tab.py
+### src/gui/react_market_inspector_tab.py
 
 Imported by 1. Imports 10.
 
@@ -1305,7 +1300,7 @@ flowchart LR
     n_src_gui_react_market_inspector_tab_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
 ```
 
-## src/gui/react_settings_dialog.py
+### src/gui/react_settings_dialog.py
 
 Imported by 1. Imports 6.
 
@@ -1321,7 +1316,7 @@ flowchart LR
     n_src_gui_react_settings_dialog_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
 ```
 
-## src/gui/react_spendable_profits.py
+### src/gui/react_spendable_profits.py
 
 Imported by 1. Imports 7.
 
@@ -1338,7 +1333,7 @@ flowchart LR
     n_src_gui_react_spendable_profits_py --> n_src_gui_widgets_spendable_profits_py["src/gui/widgets/spendable_profits.py"]
 ```
 
-## src/gui/react_start_all_progress.py
+### src/gui/react_start_all_progress.py
 
 Imported by 1. Imports 4.
 
@@ -1352,7 +1347,7 @@ flowchart LR
     n_src_gui_react_start_all_progress_py --> n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"]
 ```
 
-## src/gui/react_system_status_tab.py
+### src/gui/react_system_status_tab.py
 
 Imported by 1. Imports 7.
 
@@ -1369,7 +1364,7 @@ flowchart LR
     n_src_gui_react_system_status_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
 ```
 
-## src/gui/react_trading_tab.py
+### src/gui/react_trading_tab.py
 
 Imported by 4. Imports 11.
 
@@ -1393,7 +1388,7 @@ flowchart LR
     n_src_gui_react_trading_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
 ```
 
-## src/gui/read_slot.py
+### src/gui/read_slot.py
 
 Imported by 2. Imports 2.
 
@@ -1406,7 +1401,7 @@ flowchart LR
     n_src_gui_read_slot_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
 ```
 
-## src/gui/read_timeframe_combo.py
+### src/gui/read_timeframe_combo.py
 
 Imported by 4. Imports 2.
 
@@ -1421,7 +1416,7 @@ flowchart LR
     n_src_gui_read_timeframe_combo_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
 ```
 
-## src/gui/settings_dialog.py
+### src/gui/settings_dialog.py
 
 Imported by 3. Imports 31.
 
@@ -1464,7 +1459,7 @@ flowchart LR
     n_src_gui_settings_dialog_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
-## src/gui/sign_in_view.py
+### src/gui/sign_in_view.py
 
 Imported by 3. Imports 2.
 
@@ -1478,7 +1473,7 @@ flowchart LR
     n_src_gui_sign_in_view_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
 ```
 
-## src/gui/simulator_tab.py
+### src/gui/simulator_tab.py
 
 Imported by 1. Imports 7.
 
@@ -1495,7 +1490,7 @@ flowchart LR
     n_src_gui_simulator_tab_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
 ```
 
-## src/gui/start_all_progress_dialog.py
+### src/gui/start_all_progress_dialog.py
 
 Imported by 2. Imports 6.
 
@@ -1512,7 +1507,7 @@ flowchart LR
     n_src_gui_start_all_progress_dialog_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
-## src/gui/table_cells.py
+### src/gui/table_cells.py
 
 Imported by 2. Imports 13.
 
@@ -1536,7 +1531,7 @@ flowchart LR
     n_src_gui_table_cells_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
 ```
 
-## src/gui/theme_engine.py
+### src/gui/theme_engine.py
 
 Imported by 19. Imports 4.
 
@@ -1568,7 +1563,7 @@ flowchart LR
     n_src_gui_theme_engine_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
 ```
 
-## src/gui/tooltips.py
+### src/gui/tooltips.py
 
 Imported by 71. Imports 2.
 
@@ -1650,7 +1645,7 @@ flowchart LR
     n_src_gui_tooltips_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
 ```
 
-## src/gui/trade_calculator_dialog.py
+### src/gui/trade_calculator_dialog.py
 
 Imported by 1. Imports 3.
 
@@ -1663,7 +1658,7 @@ flowchart LR
     n_src_gui_trade_calculator_dialog_py --> n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"]
 ```
 
-## src/gui/tradingview_chart.py
+### src/gui/tradingview_chart.py
 
 Imported by 2. Imports 1.
 
@@ -1675,7 +1670,7 @@ flowchart LR
     n_src_gui_tradingview_chart_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
 ```
 
-## src/gui/variant_surface.py
+### src/gui/variant_surface.py
 
 Imported by 19. Imports 57.
 
@@ -1760,7 +1755,7 @@ flowchart LR
     n_src_gui_variant_surface_py --> n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"]
 ```
 
-## src/gui/venue_wait.py
+### src/gui/venue_wait.py
 
 Imported by 4. Imports 2.
 

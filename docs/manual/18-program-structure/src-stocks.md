@@ -1,13 +1,8 @@
 # Structure Map of src/stocks
 
-Reference. One chart for each of the 12 Python modules in `src/stocks/`.
-An arrow from A to B means that A imports B.
-The modules that import a module are on its left.
-The modules it imports are on its right.
-An arrow marked runs comes from a command the manual documents, or from a deploy script.
-[The contents page](../18-program-structure.md) names the command that draws this page.
+Reference. One chart for each of the 12 Python modules in `src/stocks/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
-## src/stocks/__init__.py
+### src/stocks/__init__.py
 
 Imported by 8. Imports 0.
 
@@ -24,7 +19,7 @@ flowchart LR
     n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_stocks___init___py
 ```
 
-## src/stocks/alpaca_connector.py
+### src/stocks/alpaca_connector.py
 
 Imported by 5. Imports 14.
 
@@ -52,7 +47,7 @@ flowchart LR
     n_src_stocks_alpaca_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/broker_base.py
+### src/stocks/broker_base.py
 
 Imported by 10. Imports 3.
 
@@ -74,7 +69,7 @@ flowchart LR
     n_src_stocks_broker_base_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
 ```
 
-## src/stocks/broker_exchange.py
+### src/stocks/broker_exchange.py
 
 Imported by 1. Imports 3.
 
@@ -87,7 +82,7 @@ flowchart LR
     n_src_stocks_broker_exchange_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
 ```
 
-## src/stocks/etrade_connector.py
+### src/stocks/etrade_connector.py
 
 Imported by 2. Imports 8.
 
@@ -106,7 +101,7 @@ flowchart LR
     n_src_stocks_etrade_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/fidelity_connector.py
+### src/stocks/fidelity_connector.py
 
 Imported by 1. Imports 7.
 
@@ -123,7 +118,7 @@ flowchart LR
     n_src_stocks_fidelity_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/ibkr_connector.py
+### src/stocks/ibkr_connector.py
 
 Imported by 1. Imports 8.
 
@@ -141,7 +136,7 @@ flowchart LR
     n_src_stocks_ibkr_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/market_hours.py
+### src/stocks/market_hours.py
 
 Imported by 4. Imports 0.
 
@@ -154,7 +149,7 @@ flowchart LR
     n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_stocks_market_hours_py
 ```
 
-## src/stocks/robinhood_broker.py
+### src/stocks/robinhood_broker.py
 
 Imported by 2. Imports 8.
 
@@ -173,7 +168,7 @@ flowchart LR
     n_src_stocks_robinhood_broker_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
 ```
 
-## src/stocks/schwab_connector.py
+### src/stocks/schwab_connector.py
 
 Imported by 1. Imports 7.
 
@@ -190,7 +185,7 @@ flowchart LR
     n_src_stocks_schwab_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/tastytrade_connector.py
+### src/stocks/tastytrade_connector.py
 
 Imported by 1. Imports 8.
 
@@ -208,7 +203,7 @@ flowchart LR
     n_src_stocks_tastytrade_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
-## src/stocks/webull_connector.py
+### src/stocks/webull_connector.py
 
 Imported by 1. Imports 8.
 

@@ -3,7 +3,7 @@
 Reference. What reads the venue's own trade record, and how far the tests
 around the exchange integration reach, measured rather than asserted.
 
-[Part 9](../manual/10-live-trade-history.md) holds the evidence the build draws
+[The Appendix](../manual/10-live-trade-history.md) holds the evidence the build draws
 from the fill record: a chart for each base, its pairs and its market cycles.
 [The History tab page](../manual/08-tabs/history.md) holds the trade grading and
 the gate logs. This part covers the readers of that record and the exchange code
@@ -39,7 +39,7 @@ async def sync_ytd_trade_count(self) -> Optional[int]:
     """Walk ``get_my_trades`` from the YTD anchor to the present in 30-day windows."""
 ```
 
-The anchor is 2026-04-01T00:00:00Z. [Part 9](../manual/10-live-trade-history.md) records
+The anchor is 2026-04-01T00:00:00Z. [The Appendix](../manual/10-live-trade-history.md) records
 the fleet's first fill as 12 April, so the anchor is a floor eleven days before
 the earliest fill the venue holds. It is fixed because the start of a record does
 not move; a rolling date would drop the oldest fills out of the count.
@@ -842,7 +842,7 @@ that base's own price on 2026-04-12 and left untouched from that day.
 `hodl_rows` in `tools/build_product_manual.py` builds it. Net cash is every
 buy's price times quantity less every sell's, taken from the Price at
 Transaction and Quantity Transacted columns that the charts of
-[Part 9](../manual/10-live-trade-history.md) read, so both metrics run on the same rows.
+[the Appendix](../manual/10-live-trade-history.md) read, so both metrics run on the same rows.
 
 This section and the next read the export whose last fill is on 2026-09-27. A
 newer export holds more bases, so the build draws this page's three figures from
