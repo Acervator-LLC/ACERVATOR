@@ -2991,7 +2991,7 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | `bb_proximity_scrum` | price inside BB Tolerance of the upper band on a surplus | `band_zone` | none |
 | `circuit_breaker_scrum` | no soft trip on the scrum side | the breaker state | none |
 | `htf_defer_scrum` | the higher timeframe is not bullish | the coordinator | `band_touch` |
-| `hysteresis_scrum` | the price cleared the previous buy's price plus fees | the previous trade's fill price | none |
+| `hysteresis_scrum` | the price cleared the previous buy's price plus fees | the previous Fold's fill price | none |
 | `adx_trend_suppression` | ADX under 30.0 | the `adx` signal detail | `band_zone` |
 | `efficiency_ratio_regime` | ER between 0.05 and 0.70 | the `er` signal detail | `band_zone` |
 | `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |

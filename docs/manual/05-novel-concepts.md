@@ -80,7 +80,7 @@ return max(OTD_MIN_PCT, min(OTD_MAX_PCT, total))
 **Design intention.** Without this rule the bot can sell low and buy back
 higher, which is the one outcome the method exists to prevent. The gate that
 enforces it refuses the trade until price has travelled that distance from the
-pivot, the previous trade's fill price, and it rebuilds the required price in its own refusal message so the
+pivot, the fill price of the previous Scrum or Fold, and it rebuilds the required price in its own refusal message so the
 operator can read why it held.
 
 `src/trading/gate_chain.py` — `HysteresisGate.evaluate`

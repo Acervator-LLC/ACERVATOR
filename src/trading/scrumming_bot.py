@@ -573,6 +573,8 @@ class ScrummingBot(
         self._hyst_armed_scrum_side: bool = False
         self._hyst_ref_fold_side: float = 0.0
         self._hyst_ref_scrum_side: float = 0.0
+        self._opposing_fill_price: float = 0.0
+        self._opposing_anchor_due: bool = False
 
         self._quote_to_usd: float = 1.0
         self._quote_to_usd_warned: bool = False
@@ -2879,8 +2881,8 @@ class ScrummingBot(
           • After a FOLD: the SCRUM side arms when ``delta`` crosses
             positive and disarms when it returns non-positive.
 
-        ``_hyst_ref_*_side`` is ``_opposing_pivot``, the previous trade's fill
-        price the opposing price distance is measured from.
+        ``_hyst_ref_*_side`` is ``_opposing_pivot``, the previous scrum or fold
+        fill price the opposing price distance is measured from.
 
         """
         try:
@@ -2889,6 +2891,7 @@ class ScrummingBot(
             return
         if _px <= 0:
             return
+        self._settle_opposing_anchor()
 
         if self._last_trade_side == "SCRUM":
             if delta < 0:
@@ -2905,10 +2908,6 @@ class ScrummingBot(
                             f"FOLD now requires a price drop of "
                             f"{self._pivot_distance_text()} from this pivot."
                         ),
-                    )
-                else:
-                    self._hyst_ref_fold_side = self._opposing_pivot(
-                        self._hyst_ref_fold_side
                     )
             else:
                 if self._hyst_armed_fold_side:
@@ -2942,10 +2941,6 @@ class ScrummingBot(
                             f"{self._pivot_distance_text()} from this pivot."
                         ),
                     )
-                else:
-                    self._hyst_ref_scrum_side = self._opposing_pivot(
-                        self._hyst_ref_scrum_side
-                    )
             else:
                 if self._hyst_armed_scrum_side:
                     self._hyst_armed_scrum_side = False
@@ -2969,9 +2964,30 @@ class ScrummingBot(
             self._hyst_ref_scrum_side = 0.0
 
     def _opposing_pivot(self, price: float) -> float:
-        """The previous trade's fill price ``_last_trade_price``, or ``price`` while no fill price is held."""
-        held = float(getattr(self, "_last_trade_price", 0.0) or 0.0)
+        """``_opposing_fill_price`` while it holds a fill price, else ``price``."""
+        held = float(getattr(self, "_opposing_fill_price", 0.0) or 0.0)
         return held if math.isfinite(held) and held > 0.0 else float(price)
+
+    def _settle_opposing_anchor(self) -> None:
+        """Copy ``_last_trade_price`` into ``_opposing_fill_price`` once per reset.
+
+        ``_reset_opposing_hysteresis_after_fill`` sets ``_opposing_anchor_due``.
+        """
+        if not getattr(self, "_opposing_anchor_due", False):
+            return
+        self._opposing_anchor_due = False
+        fill = float(getattr(self, "_last_trade_price", 0.0) or 0.0)
+        if math.isfinite(fill) and fill > 0.0:
+            self._opposing_fill_price = fill
+
+    def _announce_fill(self, **fill: Any) -> None:
+        """Run ``_settle_opposing_anchor``, then the container's ``_announce_fill``.
+
+        A booking that sets ``_last_trade_price`` sets it before it calls
+        ``_announce_fill``.
+        """
+        self._settle_opposing_anchor()
+        super()._announce_fill(**fill)
 
     def _reset_opposing_hysteresis_after_fill(self) -> None:
         """Disarm both opposing-direction hysteresis states and clear their pivots.
@@ -2983,6 +2999,7 @@ class ScrummingBot(
         self._hyst_armed_scrum_side = False
         self._hyst_ref_fold_side = 0.0
         self._hyst_ref_scrum_side = 0.0
+        self._opposing_anchor_due = True
         self._refusal_holds = None
 
     @property
@@ -4349,7 +4366,7 @@ class ScrummingBot(
             ),
             meter=meter_anchor(
                 delta,
-                self._last_trade_price,
+                self._opposing_pivot(self._last_trade_price),
                 self._last_trade_side,
                 _distance,
                 (

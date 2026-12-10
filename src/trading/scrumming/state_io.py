@@ -194,6 +194,10 @@ class StateSerializerMixin:
             "hyst_ref_scrum_side": float(
                 getattr(self, "_hyst_ref_scrum_side", 0.0) or 0.0
             ),
+            "opposing_fill_price": float(
+                as_finite_float(getattr(self, "_opposing_fill_price", 0.0)) or 0.0
+            ),
+            "opposing_anchor_due": bool(getattr(self, "_opposing_anchor_due", False)),
             "tranches_created_lifetime": admitted_counter(
                 getattr(self, "_tranches_created_lifetime", 0),
                 "_tranches_created_lifetime",
@@ -458,6 +462,11 @@ class StateSerializerMixin:
             self._hyst_armed_fold_side = False
         if self._hyst_armed_scrum_side and self._hyst_ref_scrum_side <= 0:
             self._hyst_armed_scrum_side = False
+        _fill_saved = as_finite_float(data.get("opposing_fill_price", 0.0))
+        self._opposing_fill_price = (
+            float(_fill_saved) if _fill_saved is not None and _fill_saved > 0.0 else 0.0
+        )
+        self._opposing_anchor_due = bool(data.get("opposing_anchor_due", False))
         # as_finite_float: a non-finite or negative detonation_last_check_ts
         # is not a check that happened.
         self._detonation_last_signal_bullish = bool(
