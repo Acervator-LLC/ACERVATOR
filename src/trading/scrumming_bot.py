@@ -3906,7 +3906,8 @@ class ScrummingBot(
                         f"{_zone_floor:.4f} x{1.0 + _timing.boost.share:.2f}; "
                         f"cartridge {_scales.cartridge:.2f} of full, proximity "
                         f"{_scales.proximity:.2f}, {_scales.taper_steps} tapering "
-                        f"candles; {_next}."
+                        f"candles, {_scales.close_steps} successive-close steps; "
+                        f"{_next}."
                     ),
                 )
         _scrum_floor = _zone_floor if _bb_upper_zone else _eff_conf_floor
@@ -4074,7 +4075,7 @@ class ScrummingBot(
             ta_conf_floor=float(_scrum_floor),
             bb_upper_zone=bool(_bb_upper_zone),
             zone_deeper=bool(_scrum_deeper),
-            zone_bar=float(_scrum_timing.bar),
+            **_zone_rule.timing_fields(_scrum_timing),
             band_touch=bool(_touch_scrum),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),
@@ -4340,7 +4341,7 @@ class ScrummingBot(
             bb_upper_zone=bool(_bb_upper_zone),
             bb_lower_zone=bool(_bb_lower_zone),
             zone_deeper=bool(_fold_deeper),
-            zone_bar=float(_fold_timing.bar),
+            **_zone_rule.timing_fields(_fold_timing),
             band_touch=bool(_touch_fold),
             band_racing=bool(_touch.racing),
             band_pace=float(_touch.pace),

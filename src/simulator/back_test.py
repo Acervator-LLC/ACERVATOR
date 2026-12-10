@@ -1129,7 +1129,7 @@ def tape_context(
     ``BEARISH`` under the two defer flags; the circuit breaker and hysteresis
     fields read as not populated.
     """
-    from ..trading.vote_boost import FOLD_SIDE, SCRUM_SIDE
+    from ..trading.vote_boost import FOLD_SIDE, SCRUM_SIDE, timing_fields
 
     close = float(window[-1].close)
     bb_pos = float(reading.bb_position) if reading is not None else 0.0
@@ -1209,7 +1209,7 @@ def tape_context(
         bb_upper_zone=upper_zone,
         bb_lower_zone=lower_zone,
         zone_deeper=zone.scrum_deeper or zone.fold_deeper,
-        zone_bar=zone.scrum.bar if upper_zone else zone.fold.bar,
+        **timing_fields(zone.scrum if upper_zone else zone.fold),
         band_touch=bool(touch.side),
         band_racing=bool(touch.racing),
         band_pace=float(touch.pace),
