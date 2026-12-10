@@ -127,14 +127,16 @@ flowchart LR
 
 ## src/exchange/api_access.py
 
-Imported by 3. Imports 7.
+Imported by 5. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_exchange_api_access_py["src/exchange/api_access.py"]
+    n_main_py["main.py"] --> n_src_exchange_api_access_py
     n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"] --> n_src_exchange_api_access_py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_exchange_api_access_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_api_access_py
+    n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_exchange_api_access_py
     n_src_exchange_api_access_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
     n_src_exchange_api_access_py --> n_src_stocks___init___py["src/stocks/__init__.py"]
     n_src_exchange_api_access_py --> n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"]
@@ -142,6 +144,8 @@ flowchart LR
     n_src_exchange_api_access_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
     n_src_exchange_api_access_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_exchange_api_access_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_exchange_api_access_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_exchange_api_access_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
 ## src/exchange/api_load_monitor.py

@@ -1988,6 +1988,16 @@ market recording holds for the symbol, and reads crypto where the recording
 holds none, which is every market the recording was written for before the
 sectors existed.
 
+The following sentence is overtaken:
+
+> It now reads the class the market recording holds for the symbol, and reads
+> crypto where the recording holds none, which is every market the recording was
+> written for before the sectors existed.
+
+Now: it reads the class the market recording holds for the symbol, then the
+class the bot's config names, else crypto. A restore gives a saved config that
+names no class its venue's class (`src/exchange/api_access.py, in venue_class`).
+
 ```python
 # src/trading/bot_container.py, in _asset_class
     def _asset_class(self, symbol: str) -> str:

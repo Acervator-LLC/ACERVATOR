@@ -2416,6 +2416,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._bus = bus if bus is not None else get_event_bus()
         self._state_manager = None
         self._ta_weights: Optional[dict] = None  # set from the settings store
+        self._venue_class_of: Optional[Callable[[Any], str]] = None
         self._data_pool = None  # one MarketDataPool shared by every bot
         self._ticker_refresh_task = None
         self._ticker_refresh_stop = False
@@ -2546,6 +2547,10 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             "TA weights attached to BotManager (%d names)",
             0 if not self._ta_weights else len(self._ta_weights),
         )
+
+    def set_venue_class_reader(self, reader: Callable[[Any], str]) -> None:
+        """Hold ``reader``, the class ``restored_config`` gives a saved config that names none, read off its venue."""
+        self._venue_class_of = reader
 
     @property
     def ta_weights(self):
