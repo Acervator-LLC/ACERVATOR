@@ -146,6 +146,7 @@ class TickPhaseMixin:
     _cartridge_reached: bool
     _cb_last_candle_ts: float
     _check_detonation_trigger: Callable[..., Any]
+    _claimable_exchange_units: Callable[..., tuple]
     _combine_fold_tranches_within_distance: Callable[..., Any]
     _count_trade_volume: Callable[..., float]
     _current_holdings: float
@@ -422,28 +423,8 @@ class TickPhaseMixin:
                     message=INIT_WAIT_FORMAT.format(wait=_wait),
                 )
                 return
-            _sib_units = 0.0
-            _mgr = getattr(self, "_bot_manager", None)
-            if _mgr is not None:
-                try:
-                    if _mgr.has_sibling_target_bots(
-                        self.bot_id, self.config.target_asset
-                    ):
-                        _sib_units = float(
-                            _mgr.sum_sibling_tracked_units(
-                                self.bot_id, self.config.target_asset
-                            )
-                            or 0.0
-                        )
-                except Exception as _sib_exc:  # noqa: BLE001
-                    _sib_units = float(_h2)
-                    logger.warning(
-                        "Bot %s adoption: sibling query raised (%s); "
-                        "claiming nothing",
-                        self.bot_id,
-                        _sib_exc,
-                    )
-            _own = max(0.0, float(_h2) - _sib_units)
+            _own, _sib_units = self._claimable_exchange_units(float(_h2))
+            _own = max(0.0, _own)
 
             _px_cap = float(getattr(ticker, "last", 0.0) or 0.0)
             _cap_usd = float(self._target_balance or 0.0)

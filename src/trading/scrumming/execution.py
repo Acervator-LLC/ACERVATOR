@@ -1559,9 +1559,7 @@ class ExecutionEngineMixin:
                 )
             return REBALANCE_REFUSED
         _venue_units = _xunits
-        _own_units, _sibling_units = self._claimable_exchange_units(
-            _xunits, self.config.exchange_id
-        )
+        _own_units, _sibling_units = self._claimable_exchange_units(_xunits)
         _xunits = min(_xunits, _own_units)
         _xvalue = _xunits * price * _qrate
         if not math.isfinite(_xvalue) or abs(_xvalue - current_value) > dust:
@@ -3339,9 +3337,7 @@ class ExecutionEngineMixin:
         once a stretch, the refusal under ``buy_unbooked`` and a clear under
         ``buy_unbooked_clear``.
         """
-        claimable, siblings = self._claimable_exchange_units(
-            held, self.config.exchange_id
-        )
+        claimable, siblings = self._claimable_exchange_units(held)
         if not math.isfinite(siblings):
             claimable = held
         booked = max(booked, self._current_holdings)
