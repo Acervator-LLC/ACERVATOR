@@ -318,6 +318,7 @@ class ExecutionEngineMixin:
     _fold_tranches: list[dict]
     _get_balance: Callable[..., Any]
     _get_market_rules: Callable[..., Any]
+    _held_units: Callable[..., float]
     _hold_fill_sends: Callable[..., Any]
     _hold_resting_order: Callable[..., Any]
     _hyst_armed_fold_side: bool
@@ -3378,9 +3379,10 @@ class ExecutionEngineMixin:
     ) -> tuple[Optional[float], str]:
         """Check the position through ``verify_buy_safe_or_refuse``.
 
-        Returns ``(verified_units, refuse_reason)`` for ``path``, with the
-        expected units summed from ``_main_lots``, and a non-empty
-        ``refuse_reason`` obliges the caller to refuse the buy. A path in
+        Returns ``(verified_units, refuse_reason)`` for ``path``, the verified units
+        as ``_held_units`` reads them and the expected units summed from
+        ``_main_lots``, and a non-empty ``refuse_reason`` obliges the caller to refuse
+        the buy. A path in
         ``BOOK_COMPARED_PATHS`` also answers ``_unbooked_coin_refusal`` at ``price``.
         An unverified position writes its refusal once a stretch under ``buy_safety``.
         """
@@ -3401,7 +3403,7 @@ class ExecutionEngineMixin:
                 self._bus.emit("bot.log", bot_id=self.bot_id, message=refusal)
                 logger.warning("Bot %s %s", self.bot_id, refusal)
             return verified, refusal
-        held = max(0.0, verified - self._shadow_held_units())
+        held = self._held_units(verified)
         if path in BOOK_COMPARED_PATHS:
             refusal = self._unbooked_coin_refusal(
                 held, expected_units, path=path, price=price
