@@ -313,7 +313,20 @@ Now: inside that zone the vote sets when the bot trades, never whether. The bot 
 
 **The words "The bot waits while the vote reads price going deeper" in the Now line above are overtaken at the band itself.** They are not edited and not removed.
 
-Now: inside the zone the bot also reads the live band. This is the panel's own Bollinger Bands over the candles the bot holds, with the read price as the close of the forming candle, so the touch adds no venue read. At the first read where price sits at or past that band on the Target Delta's side, the bot re-zeroes the whole Target Delta in one trade, whatever the vote reads. It is a fold at the lower band and a scrum at the upper band (`src/trading/band_touch.py, in touch_read`).
+Now: inside the zone the bot also reads the live band. This is the panel's own Bollinger Bands over the candles the bot holds, with the read price as the close of the forming candle, so the touch adds no venue read. A touch counts at the first read where price, or the highest or lowest price read inside the forming candle, sits at or past that band on the Target Delta's side, so a wick between two reads counts. The bot then re-zeroes the whole Target Delta in one trade, whatever the vote reads, unless a continuing trend holds it. It is a fold at the lower band and a scrum at the upper band (`src/trading/band_touch.py, in touch_read`).
+
+Now: a continuing trend holds a touch while the two newest closed candles both touched that band and the newer closed the move's way with a larger body than the older. A touching candle that loses momentum, with a smaller body or the other colour, ends the hold, so the next touch re-zeroes. The same reading holds a scrum at the upper band and a fold at the lower band, and it adds no figure of its own (`src/trading/band_touch.py, in band_walk`).
+
+```python
+older, newer = closed[-2], closed[-1]
+if not (
+    band_reached(older, bands[-2], side) and band_reached(newer, bands[-1], side)
+):
+    return False
+way = 1.0 if side == SCRUM_SIDE else -1.0
+body = (newer.close - newer.open) * way
+return body > 0.0 and body > (older.close - older.open) * way
+```
 
 Now: a band that moves faster than its normal pace marks a large candle, and the bot holds the fire until a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The fire holds while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace. That figure is the cut that best split large candles from ordinary ones over 317,291 stored 5-minute touch steps (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`).
 
@@ -329,7 +342,7 @@ return ""
 
 **The words "and the bot holds the fire until a read where the band steadies" in the Now line above this block are overtaken.** They are not edited and not removed.
 
-Now: the band-pace hold keeps the fold side only. At the first read at or past the upper band, the scrum fires at once, however fast the band moves. A fold at the lower band still waits for a read where the band steadies (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+Now: the band-pace hold keeps the fold side only. At the first read at or past the upper band, the scrum is never held for the band's pace, however fast the band moves. A fold at the lower band still waits for a read where the band steadies (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
 `src/trading/gate_chain.py, in GateChain.releases`
 
@@ -397,20 +410,19 @@ Now: the fold chain holds no tranche gate, so inside the zone the fold side pass
 
 Now: the armed scrum spends the Internal-mode Stack Tranches at or under its price, as the Stack Mode lines say (`src/trading/stack_math.py, in sale_rung_spend`).
 
-Now: at the band, the touch passes those gates and the zone timing too, and each of their lights reads overridden by band_touch. The band-pace gate holds the touch while the band moves past its normal pace. The phantom lock, the higher-timeframe defer, the Minimum Opposing Trade Distance, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold it. The bot's log names each hold in one line (`src/trading/gate_chain.py, in GateChain.releases`).
+Now: at the band, the touch passes those gates, the zone timing and the higher-timeframe defer too, and each of their lights reads overridden by band_touch. At a touch only the continuing-trend gate reads the trend, and the band-pace gate holds a fold's touch while the band moves past its normal pace. The phantom lock, the Minimum Opposing Trade Distance, a circuit breaker, the Price Age Limit, the Target Balance on either side, the venue's minimum and size step, the cash for a fold, an open order on the same side and the position ceiling still hold it. The bot's log names each hold in one line (`src/trading/gate_chain.py, in GateChain.releases`).
 
 `src/trading/gate_chain.py, in TOUCH_RELEASED_GATES`
 
 ```python
 TOUCH_RELEASED_GATES: dict[str, tuple[str, ...]] = {
-    side: ZONE_RELEASED_GATES[side] + (ZoneTimingGate(side).name,)
+    side: ZONE_RELEASED_GATES[side]
+    + (ZoneTimingGate(side).name, HTFDeferGate(side).name)
     for side in ("scrum", "fold")
 }
 ```
 
-**The words "The band-pace gate holds the touch while the band moves past its normal pace" in the Now line above this block are overtaken.** They are not edited and not removed.
-
-Now: the band-pace gate holds a fold's touch only, and a scrum's touch passes at once. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
+Now: the band-pace gate holds a fold's touch only, and a scrum's touch is never held for the band's pace. The Minimum Opposing Trade Distance still holds a touch on both sides, and each other hold that Now line names still holds its own side. The sale then passes the slippage check, as [A sale and the venue's book spread](#a-sale-and-the-venues-book-spread) sets out (`src/trading/gate_chain.py, in HysteresisGate`).
 
 Now: New Trading Rule 1 also still holds a trade inside the zone and at the band, on both sides: a scrum while the forming candle is red, and a fold while it is green (`src/trading/gate_chain.py, in CandleColourGate`).
 
@@ -2146,11 +2158,11 @@ Now: the Timing row names the phase the bot's last read stands in, in the strate
 
 | Phase | 0% | 100% | Colour |
 | --- | --- | --- | --- |
-| MOTD + BBEx | the standing tranche's price | the Minimum Opposing Trade Distance from that price, with its BB Extension where the local band lies past that distance | red until price meets it, green once it does |
-| Zone Approach | the band's midline | the zone's edge, where BB Tolerance first reads the zone | grey |
-| Zone Travel | the zone's edge | the band price, touched or breached | amber while the read waits, green when the trade fires, red while a gate holds it |
+| MOTD + BBEx | the previous Scrum or Fold's price | the Minimum Opposing Trade Distance from that price, with its BB Extension where the local band lies past that distance, when the next re-zero opposes the previous trade; the Scrumming Interval when it does not | red until the bot's own distance checks pass, green once they do |
+| Zone Approach | the end of MOTD + BBEx, or the band's midline for a bot with no trade yet | the zone's edge, where BB Tolerance first reads the zone | grey |
+| Zone Travel | the zone's edge | the band price, touched or breached, a wick inside the forming candle included | amber while the read waits, green when the trade fires, red while a gate holds it |
 
-Now: with no tranche standing, the row starts at Zone Approach. Where the zone's edge falls inside MOTD + BBEx, the Zone Approach bar does not show. On the fold side the tranche is a standing Fold Tranche, at the price of the sale that made it. On the scrum side it is a pending Stack Tranche, at the price of the buy that opened it. Where several stand, the row reads the one whose MOTD + BBEx price comes first (`src/trading/zone_phase.py, in standing_reference`).
+Now: the row measures from the previous Scrum or Fold, on Live, Paper and Sim alike. MOTD + BBEx turns green on the same read the Minimum Opposing Trade Distance and the Scrumming Interval let the trade through, so Zone Travel reads only once both are met, and a band contact reads Zone Travel 100%. A bot with no trade yet starts at Zone Approach, and where the zone's edge falls inside MOTD + BBEx the Zone Approach bar does not show (`src/trading/zone_phase.py, in meter_anchor`).
 
 Now: inside the zone, the words add what the read did, in short words: waiting, trade now, late turn, or the short name of the gate that holds it. At the band, Zone Travel reads 100%, and the words name trade now, or band pace while a large candle holds the trade. The words read trade now or late turn only on the read on which the venue answers the order to re-zero, as the header's TRADE NOW count does, and a read whose gate chain fired with no answered order reads check, for a check after the gate chain. A bot the header counts in OUTSIDE never reads waiting, and a read that tests no zone shows the phase the header kept. The mouse-over opens with the side and the full words, such as Scrum Zone Travel, held by Minimum Opposing Trade Distance, then gives each bar's percent. A figure of three digits draws one pixel smaller (`src/gui/main_tabs/indicator_panel_surface.py, in timing_payload`).
 
@@ -2420,7 +2432,7 @@ Now: the unit lines of a whole-unit market also name its Single Unit Tolerance, 
 | Soft CB Cooldown (1 to 100, 3) | Sets how many new candles the shared candles must show before the shut side opens again. Reopening the app reads the newest candle as new, so it spends one. Reads `circuit_breaker_cooldown_candles`. `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._read_breaker_candle` |
 | Max Cartridge Size (0 to 200%, 10%, 0 off) | At this share of target the bot reads ten times as often and Cartridge Boost is full. A bot that has made no first buy holds a fold until the band and its own vote clear: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_clears`. Reads `max_cartridge_size_pct`. `src/trading/scrumming/sizing.py, in cartridge_reached` |
 | Cartridge Boost (0 to 500%, 0%) | Inside the zone, raises the bar for waiting by up to this share as the Target Delta grows toward Max Cartridge Size, the whole share from there. Reads `cartridge_boost_pct`. `src/trading/vote_boost.py, in cartridge_scale` |
-| Smart Cartridge (off) | Replaces that percent with the Bollinger range, floored at the interval. Reads `max_cartridge_smart`. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_smart_cartridge_pct` |
+| Smart Cartridge (on) | Replaces that percent with the Bollinger range of the last read, floored at the interval, so Max Cartridge Size moves with the band each candle. A new bot starts with "Calibrate to BB range" ticked in every bot wizard, and a saved bot keeps its own setting. Reads `max_cartridge_smart`. `src/trading/scrumming/sizing.py, in smart_cartridge_pct` |
 | Smart Ceiling (1 to 100%, 30%) | Caps the Smart Cartridge figure. Reads `max_cartridge_smart_ceiling_pct`. `src/trading/container/config.py, in smart_cartridge_ceiling_pct` |
 
 **The words "until the band and its own vote clear" in the Max Cartridge Size row above are overtaken at the band itself.** They are not edited and not removed. A bot with no first buy that reads price at or past the live lower band buys whatever its vote reads (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).

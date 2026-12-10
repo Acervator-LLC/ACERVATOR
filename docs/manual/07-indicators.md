@@ -2614,7 +2614,7 @@ flowchart TD
     CANDLES --> BBP[detect_bb_proximity]
     BBP --> BBPOS[bb_position]
     BBPOS --> DT{"band_zone: within BB Tolerance on the Target Delta's side"}
-    CANDLES --> TOUCH{"touch_read: price at or past the live band on the Target Delta's side"}
+    CANDLES --> TOUCH{"touch_read: price or a wick at or past the live band on the Target Delta's side, and band_walk"}
     EFF --> CHAIN[build_scrumming_scrum_chain]
     DT --> CHAIN
     TOUCH --> CHAIN
@@ -2943,6 +2943,7 @@ return GateChain(
         EfficiencyRatioRegimeGate(),
         ZScoreExtremityGate(side="scrum"),
         ZoneTimingGate(side="scrum"),
+        ContinuingTrendGate(side="scrum"),
         CandleColourGate(side="scrum"),
     ],
     side="scrum",
@@ -2989,12 +2990,13 @@ def evaluate(self, ctx: GateContext) -> GateResult:
 | `target_fires` | the ramp is in FIRE, price inside the upper zone | the target ramp | none |
 | `bb_proximity_scrum` | price inside BB Tolerance of the upper band on a surplus | `band_zone` | none |
 | `circuit_breaker_scrum` | no soft trip on the scrum side | the breaker state | none |
-| `htf_defer_scrum` | the higher timeframe is not bullish | the coordinator | none |
-| `hysteresis_scrum` | the price cleared the last pivot plus fees | the pivot | none |
+| `htf_defer_scrum` | the higher timeframe is not bullish | the coordinator | `band_touch` |
+| `hysteresis_scrum` | the price cleared the previous buy's price plus fees | the previous Fold's fill price | none |
 | `adx_trend_suppression` | ADX under 30.0 | the `adx` signal detail | `band_zone` |
 | `efficiency_ratio_regime` | ER between 0.05 and 0.70 | the `er` signal detail | `band_zone` |
 | `zscore_extremity` | Z above -2.0 | the `z` signal detail | `band_zone` |
 | `zone_timing_scrum` | inside the upper zone, the vote does not read price going deeper | the vote, its line and the boost | none |
+| `continuing_trend_scrum` | no touch of the upper band, or its two newest closed candles did not both touch it with the newer's body larger | the touch and the closed candles | none |
 | `band_pace_scrum` | no touch of the upper band, or the band moves within 4.58 times its normal pace | the touch and its pace | none |
 | `candle_colour_scrum` | the forming candle is not red | the read price and the forming candle's open | none |
 
@@ -3045,7 +3047,6 @@ produce, and no shape for that has been chosen.
 ```python
 return GateChain(
     gates=[
-        TranchesQueuedGate(),
         TADirectionGate(side="fold"),
         MidlineGate(side="fold"),
         SmartCeilingGate(),
@@ -3056,13 +3057,14 @@ return GateChain(
         ZScoreExtremityGate(side="fold"),
         ZoneTimingGate(side="fold"),
         BandPaceGate(side="fold"),
+        ContinuingTrendGate(side="fold"),
         CandleColourGate(side="fold"),
     ],
     side="fold",
 )
 ```
 
-**Functional.** The buy side runs ten gates against the sell side's fourteen.
+**Functional.** The buy side runs twelve gates against the sell side's sixteen.
 Six of the sell-side gates have no twin here, and the buy side adds two of its
 own.
 
@@ -3070,7 +3072,7 @@ own.
 absent on the fold side   delta_positive, interval, trend_hold,
                           target_fires, adx_trend_suppression,
                           efficiency_ratio_regime
-present only here         tranches_queued, smart_ceiling
+present only here         smart_ceiling, band_pace_fold
 ```
 
 **The count "ten gates against the sell side's fourteen" above is overtaken.**
@@ -3147,11 +3149,12 @@ worth knowing before anyone assumes the asymmetry is deliberate.
 | `smart_ceiling` | the position sits under the smart ceiling | none |
 | `bb_proximity_fold` | price inside BB Tolerance of the lower band on a deficit | none |
 | `circuit_breaker_fold` | no soft trip on the fold side | none |
-| `htf_defer_fold` | the higher timeframe is not bearish | none |
-| `hysteresis_fold` | the price cleared the last pivot plus fees | none |
+| `htf_defer_fold` | the higher timeframe is not bearish | `band_touch` |
+| `hysteresis_fold` | the price cleared the previous sale's price less fees | none |
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | none |
 | `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
+| `continuing_trend_fold` | no touch of the lower band, or its two newest closed candles did not both touch it with the newer's body larger | none |
 | `candle_colour_fold` | the forming candle is not green | none |
 
 **The `tranches_queued` row in the table above is overtaken.** It is not edited and not removed. The fold chain holds no such gate (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).

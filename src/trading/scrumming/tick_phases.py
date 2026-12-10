@@ -732,66 +732,62 @@ class TickPhaseMixin:
             logger.exception("Manual fire rebalance failed")
 
     def _tick_smart_cartridge_pct(self, _cartridge_pct: float) -> float:
-        """Return the cartridge threshold percent, BB-calibrated when enabled."""
+        """Return the cartridge threshold percent: ``smart_cartridge_pct`` of ``_last_bb`` while ``smart_cartridge_on``, else ``_cartridge_pct``."""
+        from ..container.config import smart_cartridge_on
+        from .sizing import band_range_pct, smart_cartridge_pct
+
         _smart_bb = getattr(self, "_last_bb", None)
-        if (
-            getattr(self.config, "max_cartridge_smart", False)
-            and _smart_bb is not None
-            and getattr(_smart_bb, "upper", 0) > 0
-            and getattr(_smart_bb, "lower", 0) > 0
-        ):
+        if _smart_bb is None or not smart_cartridge_on(self.config):
+            return _cartridge_pct
+        try:
+            _upper = float(getattr(_smart_bb, "upper", 0) or 0)
+            _lower = float(getattr(_smart_bb, "lower", 0) or 0)
+            _bb_mid = float(
+                getattr(_smart_bb, "bb_middle", 0)
+                or getattr(_smart_bb, "middle", 0)
+                or ((_upper + _lower) / 2.0)
+            )
+            _interval_floor = float(self.config.scrumming_interval_pct or 0)
+        except (TypeError, ValueError) as _sup:
+            logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
+            return _cartridge_pct
+        _cartridge_cap_pct = smart_cartridge_ceiling_pct(self.config)
+        _smart_pct = smart_cartridge_pct(
+            _upper, _lower, _bb_mid, _interval_floor, _cartridge_cap_pct
+        )
+        _bb_range_pct = band_range_pct(_upper, _lower, _bb_mid)
+        if _smart_pct is None or _bb_range_pct is None:
+            return _cartridge_pct
+        _cap_text = (
+            SMART_CARTRIDGE_CEILING_OFF_TEXT
+            if _cartridge_cap_pct == SMART_CARTRIDGE_CEILING_OFF
+            else f"{_cartridge_cap_pct:.2f}%"
+        )
+        _last_smart = float(getattr(self, "_cartridge_last_smart_pct", 0.0) or 0.0)
+        if abs(_smart_pct - _last_smart) >= 1.0:
             try:
-                _bb_mid = (
-                    getattr(_smart_bb, "bb_middle", 0)
-                    or getattr(_smart_bb, "middle", 0)
-                    or ((_smart_bb.upper + _smart_bb.lower) / 2.0)
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"SMART CARTRIDGE calibrated to "
+                        f"{_smart_pct:.2f}% "
+                        f"(BB range {_bb_range_pct:.2f}%, "
+                        f"floor={_interval_floor:.2f}%, "
+                        f"cartridge cap={_cap_text}). "
+                        f"Effective threshold = "
+                        f"${self._target_balance * _smart_pct / 100.0:.2f}."
+                    ),
                 )
-                if _bb_mid > 0:
-                    _bb_range_pct = (
-                        (_smart_bb.upper - _smart_bb.lower) / _bb_mid * 100.0
-                    )
-                    _interval_floor = float(self.config.scrumming_interval_pct or 0)
-                    _cartridge_cap_pct = smart_cartridge_ceiling_pct(self.config)
-                    if _cartridge_cap_pct == SMART_CARTRIDGE_CEILING_OFF:
-                        _cap_text = SMART_CARTRIDGE_CEILING_OFF_TEXT
-                        _smart_pct = max(_interval_floor, _bb_range_pct)
-                    else:
-                        _cap_text = f"{_cartridge_cap_pct:.2f}%"
-                        _smart_pct = max(
-                            _interval_floor, min(_cartridge_cap_pct, _bb_range_pct)
-                        )
-                    _last_smart = float(
-                        getattr(self, "_cartridge_last_smart_pct", 0.0) or 0.0
-                    )
-                    if abs(_smart_pct - _last_smart) >= 1.0:
-                        try:
-                            self._bus.emit(
-                                "bot.log",
-                                bot_id=self.bot_id,
-                                message=(
-                                    f"SMART CARTRIDGE calibrated to "
-                                    f"{_smart_pct:.2f}% "
-                                    f"(BB range {_bb_range_pct:.2f}%, "
-                                    f"floor={_interval_floor:.2f}%, "
-                                    f"cartridge cap={_cap_text}). "
-                                    f"Effective threshold = "
-                                    f"${self._target_balance * _smart_pct / 100.0:.2f}."
-                                ),
-                            )
-                        except Exception as _sup:
-                            logger.debug(
-                                "suppressed in %s: %s: %s",
-                                "tick",
-                                type(_sup).__name__,
-                                _sup,
-                            )
-                        self._cartridge_last_smart_pct = _smart_pct
-                    _cartridge_pct = _smart_pct
-            except (TypeError, ValueError, ZeroDivisionError) as _sup:
+            except Exception as _sup:
                 logger.debug(
-                    "suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup
+                    "suppressed in %s: %s: %s",
+                    "tick",
+                    type(_sup).__name__,
+                    _sup,
                 )
-        return _cartridge_pct
+            self._cartridge_last_smart_pct = _smart_pct
+        return _smart_pct
 
     def _note_cartridge_reach(self, current_value: float, cartridge_pct: float) -> None:
         """Set ``_cartridge_reached`` from ``cartridge_reached`` and write one log line each time it turns."""
@@ -1814,7 +1810,7 @@ class TickPhaseMixin:
         return mode == RAMP_FIRE
 
     def _band_touch_read(self, candles: list, ticker: Any, delta: float) -> Any:
-        """This read's ``touch_read`` of ``candles`` at ``ticker.last``, kept on ``_band_touch_now``, moving ``_band_read`` on."""
+        """This read's ``touch_read`` of ``candles`` at ``ticker.last`` and the forming candle's ``_forming_reach``, kept on ``_band_touch_now``, moving ``_band_read`` on."""
         if self._band_touch_now is not None:
             return self._band_touch_now
         from ..band_touch import touch_read
@@ -1828,6 +1824,7 @@ class TickPhaseMixin:
             self._band_read,
             time.time(),
             float(TIMEFRAME_SECONDS.get(timeframe, TIMEFRAME_SECONDS["1h"])),
+            getattr(self, "_forming_reach", None),
         )
         self._band_touch_now = touch
         return touch
@@ -1847,9 +1844,10 @@ class TickPhaseMixin:
         if result.should_fire:
             state = "fires"
             line = (
-                f"BULLSEYE {side.upper()}: price ${touch.price:.8f} at or past the "
-                f"{band} band ${touch.edge:.8f}. The {side} chain arms to re-zero the "
-                f"Target Delta ${delta:+.2f} in one {side}, whatever the vote reads."
+                f"BULLSEYE {side.upper()}: price ${touch.price:.8f}, or a wick read "
+                f"inside its candle, at or past the {band} band ${touch.edge:.8f}. "
+                f"The {side} chain arms to re-zero the Target Delta ${delta:+.2f} in "
+                f"one {side}, whatever the vote reads."
             )
         elif BandPaceGate.name_for(side) in held_by:
             state = "racing"
