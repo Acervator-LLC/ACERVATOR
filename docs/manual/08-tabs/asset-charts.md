@@ -323,7 +323,7 @@ def device_pen_width(width_px: float, ratio: float) -> float:
 
 The painter holds no colour of its own. Each colour it paints is one role, and each role names a theme field and an alpha (`src/gui/native_chart.py, in ChartPainter.PALETTE_ROLES`). The toggle table carries a theme field per entry, not a colour.
 
-A press on the Theme menu reaches the painter in both builds. The window's theme switch calls the Charts tab, the tab calls the painter, and the painter resolves every role again (`src/gui/main_window.py, in MainWindow._switch_theme`). The toggle boxes and the legend labels read their colours from the painter, so they follow the press too.
+A press on the Theme menu that changes the theme or the accent reaches the painter in both builds, and a press on the theme the window already wears reaches nothing (`src/gui/theme_engine.py, in ThemeManager.apply_theme`). The window's theme switch calls the Charts tab, the tab calls the painter, and the painter resolves every role again (`src/gui/main_window.py, in MainWindow._switch_theme`). The toggle boxes and the legend labels read their colours from the painter, so they follow the press too.
 
 At build the painter starts in the theme the window is in. A venue image paints in that theme too when its caller names none (`src/gui/native_chart.py, in theme_in_force`).
 

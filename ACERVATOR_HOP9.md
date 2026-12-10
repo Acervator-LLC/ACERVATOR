@@ -493,9 +493,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   switch, off by default. Concepts 2 to 4 are unbuilt. Paper and the Simulator run
   none of the favours and no hunger: a gap against his one-trading-logic rule,
   recorded on the issue.
-- **#665, the settings audit.** The open rows sit under "Units raised by the work
-  itself", and none waits on him. Verify each against the current tree before any
-  fix.
+- **#665, the settings audit.** Row 461: a Save that leaves the theme and the
+  accent alone restyles no widget, and the venue tabs watch their own tables and
+  window, not every event in the application
+  (`src/gui/theme_engine.py, in ThemeManager.apply_theme`). A Save that changes the
+  theme still restyles every widget, about 4 s on a 39-bot Qt window. The other
+  open rows follow the body's Build order; verify each against the current tree
+  before any fix.
 - **#1823, SPENDABLE reads the exchange's cash.** SPENDABLE now adds the cash each
   exchange's own balance answer reports, available plus held, in USD and USDC,
   from the shared balance cache, and its mouse-over names each exchange's figure

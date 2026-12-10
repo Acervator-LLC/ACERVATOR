@@ -954,18 +954,16 @@ class ThemeManager:
 
     def apply_theme(
         self, name: str, app: object, accent: object = THEME_ACCENT
-    ) -> None:
-        """
-        Apply a theme to a QApplication instance.
-        *app* should be a ``QApplication`` — we accept ``object`` to avoid
-        importing Qt at module level. ``accent`` paints over the theme's
-        ``accent_primary`` when ``stored_accent`` accepts it.
-        """
+    ) -> bool:
+        """Paint theme ``name`` with ``accent`` on ``app``; False where ``app`` already holds that sheet."""
         global _applied_name, _applied_tokens
         _applied_tokens = accented(self.get_theme(name), accent)
         _applied_name = _applied_tokens.name
-        if hasattr(app, "setStyleSheet"):
-            app.setStyleSheet(generate_qss(_applied_tokens))
+        sheet = generate_qss(_applied_tokens)
+        if not hasattr(app, "styleSheet") or app.styleSheet() == sheet:
+            return False
+        app.setStyleSheet(sheet)
+        return True
 
     @property
     def current(self) -> ThemeTokens:

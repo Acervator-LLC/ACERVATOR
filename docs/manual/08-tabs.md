@@ -117,14 +117,19 @@ reads.
 The menu row and the status bar, the Theme menu and the API load pill among
 them, are on
 [06-trading-tab.md](06-trading-tab.md#the-menu-row-and-the-status-bar). A Theme
-press also repaints the Swarm tab, the Charts tab and every React page already
-open.
+press that changes the theme or the accent also repaints the Swarm tab, the
+Charts tab and every React page already open. A press on the theme the window
+already wears repaints nothing (`src/gui/theme_engine.py, in ThemeManager.apply_theme`).
 
 `src/gui/main_window.py, in MainWindow._switch_theme`
 
 ```python
-painted = repaint_pages(self, name)
-self._charts_tab.set_theme(tm.current)
+if tm.apply_theme(name, app, taken):
+    swarm = getattr(self, "_bot_viz", None)
+    if hasattr(swarm, "set_app_theme"):
+        swarm.set_app_theme(name)
+    painted = repaint_pages(self, name)
+    self._charts_tab.set_theme(tm.current)
 self._remember_theme(name)
 ```
 
