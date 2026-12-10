@@ -280,7 +280,7 @@ A bot claims the units it works with, so that a second bot on the same asset can
 
 ### A sale whose claim check raises
 
-Before a sale, the bot asks the registry how many units the other bots leave it. Where that check raises, the bot writes one warning and refuses the sale, because a check that cannot answer is not an allowance. The bot log reads `SELL REFUSED (capital reservation unreadable)`, and a SCRUM notification at the REFUSED stage carries the same reason. The warning comes once for each candle, as [one line per reason per candle](#one-line-per-reason-per-candle) describes.
+Before a sale, the bot asks the registry how many units the other bots leave it. Where that check raises, the bot writes one warning and refuses the sale, because a check that cannot answer is not an allowance. The bot log reads `SELL REFUSED (capital reservation unreadable)`, and a SCRUM notification at the REFUSED stage carries the same reason. The warning comes once for each candle, as [one line per reason per candle](../06-trading-tab.md#one-line-per-reason-per-candle) describes.
 
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_sell`
 
