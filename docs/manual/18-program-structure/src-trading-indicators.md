@@ -82,7 +82,7 @@ flowchart LR
 
 ## src/trading/indicators/bb_proximity.py
 
-Imported by 9. Imports 3.
+Imported by 10. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -90,6 +90,7 @@ flowchart LR
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_bb_proximity_py
+    n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_indicators_spring_py["src/trading/indicators/spring.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_bb_proximity_py
@@ -103,7 +104,7 @@ flowchart LR
 
 ## src/trading/indicators/bollinger.py
 
-Imported by 7. Imports 2.
+Imported by 8. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -114,6 +115,7 @@ flowchart LR
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_bollinger_py
+    n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_bollinger_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_bollinger_py
     n_src_trading_indicators_bollinger_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_bollinger_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]

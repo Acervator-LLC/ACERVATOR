@@ -36,7 +36,7 @@ class TighteningResult:
     raw_tightenings: int  # counted before the band filter
 
 
-#: The longest run of tapering candles ``tapering_run`` counts.
+#: The longest run of tapering candles ``detect_landing_strip_v2`` counts.
 TAPER_RUN_CAP: int = 12
 
 
@@ -50,8 +50,8 @@ def _body_shares(candles: list[Candle], use_ha: bool) -> list[float]:
     return [bodies[i] / max(candles[i].close, 1e-10) * 100 for i in range(len(bodies))]
 
 
-def _tapering_count(norm: list[float], shrink_threshold: float) -> int:
-    """Candles from the newest back whose body share is under ``shrink_threshold`` of the one before, at most ``TAPER_RUN_CAP``."""
+def _tapering_count(norm: list[float], shrink_threshold: float, cap: int) -> int:
+    """Candles from the newest back whose body share is under ``shrink_threshold`` of the one before, at most ``cap``."""
     # ``NO_SHRINK_RATIO`` is the ratio an unchanged body produces, so both
     # sides of the ``<`` below carry one unit.
     shrink_limit_ratio = shrink_threshold / NO_SHRINK_RATIO
@@ -65,7 +65,7 @@ def _tapering_count(norm: list[float], shrink_threshold: float) -> int:
                 break
         else:
             break
-        if shrink_count >= TAPER_RUN_CAP:
+        if shrink_count >= cap:
             break
     return shrink_count
 
@@ -73,8 +73,9 @@ def _tapering_count(norm: list[float], shrink_threshold: float) -> int:
 def tapering_run(
     candles: list[Candle], shrink_threshold: float = 0.90, use_ha: bool = True
 ) -> int:
-    """The newest run of tapering candles ``detect_landing_strip_v2`` counts, read by ``side_boost``'s Landing Strip steps."""
-    return _tapering_count(_body_shares(candles, use_ha), shrink_threshold)
+    """The newest run of tapering candles, every one counted, read by ``zone_side_boost``'s Landing Strip steps."""
+    norm = _body_shares(candles, use_ha)
+    return _tapering_count(norm, shrink_threshold, len(norm))
 
 
 def detect_landing_strip_v2(
@@ -99,7 +100,7 @@ def detect_landing_strip_v2(
         return empty
 
     norm = _body_shares(candles, use_ha)
-    shrink_count = _tapering_count(norm, shrink_threshold)
+    shrink_count = _tapering_count(norm, shrink_threshold, TAPER_RUN_CAP)
 
     if shrink_count < min_consecutive:
         return TighteningResult(False, "", 0, 0.0, 0.5, 0.0, shrink_count)
