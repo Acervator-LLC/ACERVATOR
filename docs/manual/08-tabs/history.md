@@ -475,7 +475,7 @@ self._sync_queue_depth_peak = max(
 ### The candles a phantom reads
 
 A phantom reads its candles the way its bot reads its own, and so do the detonation
-check and each pair an Extractor reads. Each asks the store for the newest 100 candles
+check and each pair an Extractor reads. Each asks the store for the newest 300 candles
 of one market on one timeframe. The store keeps one set for each exchange, market and
 timeframe, for one candle of that timeframe. While the set is that young, the store
 answers from it and asks the venue nothing. Once it is older, the first reader asks the

@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 
 from ..exchange.ytd_trade_store import SIDE_SELL
+from ..trading.candle_feed import VOTE_CANDLES
 from ..trading.gate_chain import (
     GateContext,
     build_scrumming_fold_chain,
@@ -35,8 +36,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("acervator.simulator.validation")
 
-#: The candle count live reads. ``ScrummingBot`` asks ``get_ohlcv`` for 100.
-RERUN_WINDOW_CANDLES = 100
+#: The candles every live voter but the Z-Score reads, ``VOTE_CANDLES``.
+RERUN_WINDOW_CANDLES = VOTE_CANDLES
 
 #: Below this the voting engine and the Bollinger window have too few candles.
 MIN_RERUN_CANDLES = MIN_CANDLES_FOR_TA

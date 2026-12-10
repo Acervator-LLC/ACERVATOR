@@ -227,7 +227,7 @@ The overlay registry holds fourteen overlays: the twelve Voting Panel indicators
 | Sling | price | A diamond at each squeeze release, signed by momentum, and a circle at the first bar of each snapback |
 | ADX | sub-pane | +DI, -DI and ADX (14) on 0..100, with 20 and 25 ruled |
 | STrd | price | The Supertrend line (10, 3.0), under price while bullish and over it while bearish |
-| ZSc | sub-pane | The smoothed Z-Score (50) on a symmetric scale of at least 3, with +2 and -2 ruled |
+| ZSc | sub-pane | The smoothed Z-Score (144) on a symmetric scale of at least 3, with +2 and -2 ruled |
 | KER | sub-pane | The Kaufman Efficiency Ratio (10) on 0..1 |
 | RSI | sub-pane | Wilder's RSI (14) on 0..100, with 30 and 70 ruled |
 | ZPt | price | The resistance and support prices the reversals project, dashed |

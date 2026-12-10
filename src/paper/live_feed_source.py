@@ -17,6 +17,7 @@ import time
 from typing import Optional
 
 from ..core.safe_url import SafeRequest, safe_urlopen
+from ..trading.candle_feed import VOTE_CANDLES
 
 logger = logging.getLogger("acervator.paper.feed")
 
@@ -67,8 +68,8 @@ BAR_SECONDS = {
     "1d": 86400,
 }
 
-#: How many bars one ask covers. ``VotingEngine`` reads a 100-bar window.
-WINDOW_CANDLES = 100
+#: Bars one ask covers when none is named, ``VOTE_CANDLES``.
+WINDOW_CANDLES = VOTE_CANDLES
 
 #: The venue caps one candle response at this many bars.
 MAX_CANDLES = 350

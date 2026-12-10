@@ -362,10 +362,11 @@ class VotingEngine:
         candles: list[Candle],
         timeframe: str = "1h",
         symbol: Optional[str] = None,
+        history: Optional[list[Candle]] = None,
     ) -> VotingSummary:
-        """Run all indicators on *candles* and aggregate into a VotingSummary.
+        """Run each indicator on *candles*, one whose ``reads_history`` is True on *history* when given, and aggregate into a VotingSummary.
 
-        Every indicator abstains rather than raising when *candles* is too
+        Every indicator abstains rather than raising when its candles are too
         short for its own formula, so a short tape returns a summary with no
         voters instead of an error.
         """
@@ -373,7 +374,8 @@ class VotingEngine:
         _dur_t0 = time.monotonic()
         signals: list[Signal] = []
         for ind in self._indicators:
-            sig = ind.compute(candles, timeframe)
+            reads_history = history is not None and getattr(ind, "reads_history", False)
+            sig = ind.compute(history if reads_history else candles, timeframe)
             signals.append(sig)
         _dur_elapsed = time.monotonic() - _dur_t0
 

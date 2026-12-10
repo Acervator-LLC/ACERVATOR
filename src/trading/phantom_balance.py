@@ -340,17 +340,25 @@ class PhantomBot:
         no order on any path.
         """
         from .band_touch import MS_PER_S
-        from .candle_feed import fill_empty_intervals
+        from .candle_feed import (
+            READ_CANDLES,
+            VOTE_CANDLES,
+            fill_empty_intervals,
+            history_candles,
+        )
 
-        asked = 100
-        raw = await self.read_candles(self.symbol, self.timeframe, asked)
+        raw = await self.read_candles(self.symbol, self.timeframe, READ_CANDLES)
+        step_ms = self.candle_seconds * MS_PER_S
         candles = fill_empty_intervals(
-            candles_from_raw(raw), self.candle_seconds * MS_PER_S, asked
+            candles_from_raw(raw[-VOTE_CANDLES:]), step_ms, VOTE_CANDLES
         )
         if len(candles) < MIN_TICK_CANDLES:
             return
 
-        summary = self.voting_engine.compute_all(candles, self.timeframe)
+        history = fill_empty_intervals(history_candles(raw), step_ms, READ_CANDLES)
+        summary = self.voting_engine.compute_all(
+            candles, self.timeframe, history=history
+        )
         self.last_summary = summary
         self.last_gates = None
 
