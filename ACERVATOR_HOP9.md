@@ -460,6 +460,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   A broker's own documented refusal, and an order a broker connector stops before
   its order request, read REFUSED with the cause the same way, and the send is not
   held as lost (`src/exchange/base.py, in answer_error`).
+  Row 87 is built: each bot keeps every fill it books until a balance reading
+  counts it, for up to 300 s, and every read of its coin applies the fills of the
+  bot, and of the other bots on the coin at that venue, that the reading does not
+  count yet (`src/trading/scrumming/reconciliation.py, in
+  ReconciliationEngineMixin._held_units`). The holdings audit holds a reading an
+  open order's fill explains before the order read books it, and one that differs
+  while a fill is under 300 s old (`src/trading/scrumming/reconciliation.py, in
+  ReconciliationEngineMixin._adoption_hold`). The step-zero answers are comment
+  7597265930.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his

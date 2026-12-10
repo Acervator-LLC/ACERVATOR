@@ -335,6 +335,11 @@ class StateSerializerMixin:
                 for _e in (getattr(self, "_sale_settlements", []) or [])
                 if isinstance(_e, dict)
             ],
+            "uncounted_fills": [
+                dict(_e)
+                for _e in (getattr(self, "_uncounted_fills", []) or [])
+                if isinstance(_e, dict)
+            ],
             "fold_accumulator": float(getattr(self, "_fold_accumulator", 0.0) or 0.0),
             "tranches_malformed_dropped": admitted_counter(
                 getattr(self, "_tranches_malformed_dropped", 0),
@@ -706,10 +711,14 @@ class StateSerializerMixin:
         ]
         import time as _clock
 
+        from .reconciliation import kept_uncounted_fills
         from .sizing import kept_sale_settlements
 
         self._sale_settlements = kept_sale_settlements(
             data.get("sale_settlements", []) or [], _clock.time()
+        )
+        self._uncounted_fills = kept_uncounted_fills(
+            data.get("uncounted_fills", []) or [], _clock.time()
         )
         self._fold_accumulator = float(data.get("fold_accumulator", 0.0) or 0.0)
         self._tranches_malformed_dropped = admitted_counter(

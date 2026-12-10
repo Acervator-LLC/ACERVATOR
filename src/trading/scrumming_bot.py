@@ -1484,6 +1484,7 @@ class ScrummingBot(
         # The child traded on this same venue account, and one pool is shared.
         self._invalidate_symbol_balances(self.config.symbol)
         self._record_venue_units_after_fill(b)
+        self._note_uncounted_fill(b)
 
         try:
             self.config.target_balance = self._target_balance
@@ -2251,17 +2252,15 @@ class ScrummingBot(
         return True
 
     async def _get_balance(self, currency: str):
-        """Fetch a balance through ``_data_pool``, else a direct exchange call, less the
-        units ``_net_of_shadows`` holds apart from this bot's position."""
+        """Fetch a balance through ``_data_pool``, else a direct exchange call, as
+        ``_held_balance`` reads it."""
         if self._data_pool is not None:
-            try:
-                balance = await self._data_pool.get_or_fetch_balance(
-                    self.exchange, self.config.exchange_id, currency
-                )
-            except Exception:
-                raise
-            return self._net_of_shadows(currency, balance)
-        return self._net_of_shadows(currency, await self.exchange.get_balance(currency))
+            balance = await self._data_pool.get_or_fetch_balance(
+                self.exchange, self.config.exchange_id, currency
+            )
+        else:
+            balance = await self.exchange.get_balance(currency)
+        return self._held_balance(currency, balance)
 
     def price_reads(self, ticker: Any = None) -> tuple[PriceRead, ...]:
         """``market_and_rate`` of ``ticker`` and ``_quote_to_usd``, the two figures every
@@ -2773,6 +2772,11 @@ class ScrummingBot(
                 side="SELL", trade_action="SELF_DESTRUCT"
             )
             self._emit_gate_decision_at_fire(side="SELL", trade_action="SELF_DESTRUCT")
+        except Exception as _sup:
+            logger.debug(
+                "suppressed in %s: %s: %s", "self_destruct", type(_sup).__name__, _sup
+            )
+        try:
             self._announce_fill(
                 kind="SELF_DESTRUCT",
                 side=FILL_SELL,
@@ -3013,11 +3017,13 @@ class ScrummingBot(
             self._opposing_fill_price = fill
 
     def _announce_fill(self, **fill: Any) -> None:
-        """Run ``_settle_opposing_anchor``, then the container's ``_announce_fill``.
+        """Hand the fill's signed units to ``_note_uncounted_fill``, run ``_settle_opposing_anchor``, then the container's ``_announce_fill``.
 
         A booking that sets ``_last_trade_price`` sets it before it calls
         ``_announce_fill``.
         """
+        units = as_finite_float(fill.get("units")) or 0.0
+        self._note_uncounted_fill(units if fill.get("side") == FILL_BUY else -units)
         self._settle_opposing_anchor()
         super()._announce_fill(**fill)
 

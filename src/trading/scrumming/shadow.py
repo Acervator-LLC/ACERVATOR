@@ -12,7 +12,6 @@ from __future__ import annotations
 import logging
 import math
 import time
-from dataclasses import replace
 from typing import Any, Callable, Optional
 
 from ...core.emit_contracts import FILL_SELL
@@ -160,18 +159,6 @@ class ShadowTrancheMixin:
     def _shadow_held_units(self) -> float:
         """The units this bot's ``_shadow_tranches`` hold at the venue."""
         return shadow_units(self._shadow_tranches)
-
-    def _net_of_shadows(self, currency: str, balance: Any) -> Any:
-        """``balance`` less ``_shadow_held_units`` for ``config.target_asset``, ``balance``
-        itself for any other currency or while no row stands."""
-        if not self._shadow_tranches or currency != self.config.target_asset:
-            return balance
-        held = self._shadow_held_units()
-        return replace(
-            balance,
-            free=max(0.0, float(balance.free or 0.0) - held),
-            total=max(0.0, float(balance.total or 0.0) - held),
-        )
 
     def _mark_shadow_rows(self, first_new_index: int) -> int:
         """Mark this sale's rows from ``first_new_index`` with ``SHADOW_KIND`` while the

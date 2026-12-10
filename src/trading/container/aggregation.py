@@ -359,6 +359,50 @@ class FleetAggregationMixin:
                 continue
         return total
 
+    def sibling_fill_moves(
+        self,
+        bot_id: str,
+        target_asset: str,
+        exchange_id: Optional[str],
+        moment_s: float,
+    ) -> tuple[list, float, float]:
+        """Every other bot's ``_uncounted_fills`` on ``target_asset`` at ``exchange_id`` as ``(booked_s, units)``, and the units of its open sales and buys."""
+        from ..scrumming.reconciliation import kept_uncounted_fills
+        from ..scrumming.sizing import SIDE_BUY, SIDE_SELL
+
+        target_norm = (target_asset or "").upper()
+        fills: list = []
+        sold = 0.0
+        bought = 0.0
+        for other_id, other_bot in self._bots.items():
+            if other_id == bot_id:
+                continue
+            try:
+                if (other_bot.config.target_asset or "").upper() != target_norm:
+                    continue
+                if exchange_id not in (None, other_bot.config.exchange_id):
+                    continue
+                kept = kept_uncounted_fills(
+                    getattr(other_bot, "_uncounted_fills", ()), moment_s
+                )
+                open_units = getattr(other_bot, "_open_order_units", None)
+                other_sold = open_units(SIDE_SELL) if callable(open_units) else 0.0
+                other_bought = open_units(SIDE_BUY) if callable(open_units) else 0.0
+            except Exception as _read_exc:
+                logger.warning(
+                    "Fill moves for %s skipped bot %s: its fills or open orders "
+                    "could not be read (%s). A balance reading is matched without "
+                    "that bot's fills.",
+                    bot_id,
+                    other_id,
+                    _read_exc,
+                )
+                continue
+            fills += [(one["booked_s"], one["units"]) for one in kept]
+            sold += other_sold
+            bought += other_bought
+        return fills, sold, bought
+
     def _one_sibling_claim(
         self,
         other_bot: Any,
