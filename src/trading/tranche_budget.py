@@ -1,8 +1,8 @@
-"""The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Total against Spendable.
+"""The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Fold Tranche Budget against Spendable.
 
 ``bot_tranche_budget`` adds the dollars one bot's tranches mark, and ``fleet_tranche_budget`` adds the bots' answers.
-``spendable_check`` reads a ``TrancheBudget.total_usd`` against Spendable to the cent.
-``oldest_over_spendable`` names the oldest Fold Tranches to remove until the Fold side fits Spendable.
+``spendable_check`` reads a ``TrancheBudget.fold_usd`` against Spendable to the cent.
+``oldest_over_spendable`` names the oldest Fold Tranches to remove while ``spendable_check`` reads the rest over Spendable.
 """
 
 from __future__ import annotations
@@ -159,16 +159,16 @@ def whole_cents(usd: float) -> int:
     return int(Decimal(f"{usd:.2f}") * 100)
 
 
-def spendable_check(total_usd: Any, spendable_usd: Any) -> str:
-    """``OVER_SPENDABLE`` where ``total_usd`` passes ``spendable_usd`` in ``whole_cents``, else ``WITHIN_SPENDABLE``.
+def spendable_check(budget_usd: Any, spendable_usd: Any) -> str:
+    """``OVER_SPENDABLE`` where the Fold Tranche Budget ``budget_usd`` passes ``spendable_usd`` in ``whole_cents``, else ``WITHIN_SPENDABLE``.
 
     ``SPENDABLE_UNREAD`` where ``as_finite_float`` refuses either figure.
     """
-    total = as_finite_float(total_usd)
+    budget = as_finite_float(budget_usd)
     cash = as_finite_float(spendable_usd)
-    if total is None or cash is None:
+    if budget is None or cash is None:
         return SPENDABLE_UNREAD
-    if whole_cents(total) > whole_cents(cash):
+    if whole_cents(budget) > whole_cents(cash):
         return OVER_SPENDABLE
     return WITHIN_SPENDABLE
 
@@ -211,10 +211,10 @@ def held_folds(owner: Any, tranches: Any, quote_to_usd: Any) -> list[HeldFold]:
 def oldest_over_spendable(
     held: list[HeldFold], spendable_usd: Any
 ) -> Optional[list[HeldFold]]:
-    """The ``held`` to remove, undated then oldest ``created_s`` first, until the rest fits ``spendable_usd`` in ``whole_cents``; None where unread."""
+    """The ``held`` to remove, undated then oldest ``created_s`` first, while ``spendable_check`` reads the rest over ``spendable_usd``; None where unread or below zero."""
     cash = as_finite_float(spendable_usd)
     dollars = [one.usd for one in held]
-    if cash is None or any(one is None for one in dollars):
+    if cash is None or cash < 0.0 or any(one is None for one in dollars):
         return None
     figures = [float(one or 0.0) for one in dollars]
     order = sorted(
@@ -224,7 +224,7 @@ def oldest_over_spendable(
     kept = set(range(len(held)))
     gone = []
     for index in order:
-        if whole_cents(math.fsum(figures[i] for i in kept)) <= whole_cents(cash):
+        if spendable_check(math.fsum(figures[i] for i in kept), cash) != OVER_SPENDABLE:
             break
         kept.discard(index)
         gone.append(held[index])
@@ -240,9 +240,14 @@ def age_text(record: dict, field: str, now: float) -> str:
 
 
 def over_spendable_line(
-    budget_usd: float, spendable_usd: float, removed: list, kept: int, now: float
+    budget_usd: float,
+    spendable_usd: float,
+    removed: list,
+    kept: int,
+    now: float,
+    left_out: int = 0,
 ) -> str:
-    """The bot log line naming ``removed`` Fold Tranches, ``budget_usd`` over ``spendable_usd``, with ``kept`` left queued."""
+    """The bot log line naming ``removed`` Fold Tranches, ``budget_usd`` over ``spendable_usd``, with ``kept`` left queued and ``left_out`` bots with an open buy order named."""
     from .scrumming.sizing import FOLD_AGE_KEY
 
     usd = math.fsum(
@@ -255,10 +260,16 @@ def over_spendable_line(
         f"{age_text(one, FOLD_AGE_KEY, now)}"
         for one in removed
     )
+    resting = (
+        f" It leaves out the Fold Tranches of {left_out} bot(s) with an open buy order "
+        f"on the venue, until that buy books."
+        if left_out
+        else ""
+    )
     return (
         f"FOLD TRANCHE BUDGET OVER SPENDABLE: the Fold Tranche Budget "
         f"{budget_text(budget_usd)} is over Spendable {budget_text(spendable_usd)}, so "
-        f"the oldest Fold Tranches are removed first until it fits. This bot removed "
+        f"the oldest Fold Tranches are removed first until it fits.{resting} This bot removed "
         f"{len(removed)} Fold Tranche(s) holding ${usd:.4f}, the wire credits on them "
         f"included: [{detail}]. {kept} Fold Tranche(s) kept. These are counted as "
         f"DISCARDED, never as closed. No order was placed or cancelled; holdings, cost "

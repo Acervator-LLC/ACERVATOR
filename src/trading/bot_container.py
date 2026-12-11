@@ -99,8 +99,11 @@ CLOSED_ORDER_STATUSES = frozenset(
     {OrderStatus.FILLED.value, OrderStatus.CANCELLED.value, OrderStatus.FAILED.value}
 )
 
+#: The ``side`` a ``_resting_orders`` buy record carries.
+RESTING_BUY = "buy"
+
 #: The ``side`` values a ``_resting_orders`` record carries.
-RESTING_SIDES = ("buy", "sell")
+RESTING_SIDES = (RESTING_BUY, "sell")
 
 #: The ``CircuitBreakerMixin.reset_circuit_breaker`` scope that clears both breakers.
 RESET_ALL_SCOPE = "all"
@@ -970,6 +973,10 @@ class BotContainer:
         if sources is not None:
             self._resting_sources[order_id] = list(sources)
         return record
+
+    def holds_resting_buy(self) -> bool:
+        """True while ``_resting_orders`` keeps a ``RESTING_BUY`` record, whose fill the venue's cash answer can count before this bot books it."""
+        return any(record.get("side") == RESTING_BUY for record in self._resting_orders)
 
     def _resting_order_for(self, *bookers: str) -> Optional[dict]:
         """The first ``_resting_orders`` record whose ``booker`` is one of ``bookers``,

@@ -260,7 +260,7 @@ RENDER_SELLERS = "sellers"
 RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
-RENDER_TRANCHE_TOTAL = "tranche_total"
+RENDER_TRANCHE_FOLD = "tranche_fold"
 
 #: What the central layout leaves either side of the top row.
 CENTRAL_SIDE_MARGIN_PX = 6
@@ -521,17 +521,15 @@ STACK_TRANCHES_LABEL = "STACK TRANCHES"
 TOTAL_TRANCHE_BUDGET_LABEL = "TOTAL TRANCHE BUDGET"
 FOLD_TRANCHES_TOOLTIP = (
     "The Fold Tranche Budget: the dollars every bot's open Fold Tranches mark, "
-    "added together."
+    "added together. It draws red while it is over SPENDABLE."
 )
 STACK_TRANCHES_TOOLTIP = (
     "The Stack Tranche Budget: each pending Stack Tranche's open units at its "
     "own price, added over every bot."
 )
-TOTAL_TRANCHE_BUDGET_TOOLTIP = (
-    "FOLD TRANCHES plus STACK TRANCHES. It draws red while it is over SPENDABLE."
-)
+TOTAL_TRANCHE_BUDGET_TOOLTIP = "FOLD TRANCHES plus STACK TRANCHES."
 OVER_SPENDABLE_TOOLTIP = (
-    "Over SPENDABLE: the tranches mark more dollars than the cash the "
+    "Over SPENDABLE: the Fold Tranches mark more dollars than the cash the "
     "exchanges report."
 )
 
@@ -629,7 +627,7 @@ KPI_LINES = tuple(
             "label_tooltip": FOLD_TRANCHES_TOOLTIP,
             "initial_skin": VALUE_SKIN_DEFAULT,
             "source_key": TRANCHE_FOLD_KEY,
-            "render": RENDER_MONEY,
+            "render": RENDER_TRANCHE_FOLD,
         },
         {
             "key": TRANCHE_STACK_KEY,
@@ -647,7 +645,7 @@ KPI_LINES = tuple(
             "label_tooltip": TOTAL_TRANCHE_BUDGET_TOOLTIP,
             "initial_skin": VALUE_SKIN_DEFAULT,
             "source_key": TRANCHE_TOTAL_KEY,
-            "render": RENDER_TRANCHE_TOTAL,
+            "render": RENDER_MONEY,
         },
     )
 )
@@ -1710,8 +1708,8 @@ def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
 TRANCHE_CHECK_KEY = "tranche_check"
 
 
-def tranche_total_cell(value: Any, verdict: Any, field_id: Any) -> dict:
-    """TOTAL TRANCHE BUDGET's money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
+def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
+    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
     from ...trading.tranche_budget import OVER_SPENDABLE
 
     text = mask_or(money_text(value), field_id)
@@ -1730,8 +1728,8 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     kind = line["render"]
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
-    if kind == RENDER_TRANCHE_TOTAL:
-        return tranche_total_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
+    if kind == RENDER_TRANCHE_FOLD:
+        return tranche_fold_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
     if kind == RENDER_AMMO_TOTAL:
         return ammo_total_cell(
             raw, data.get(AMMO_READ_KEY), data.get(AMMO_MAJORITY_KEY), field_id
@@ -1874,11 +1872,11 @@ def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
 
 
 def tranche_check(stats: dict) -> str:
-    """``spendable_check`` of the aggregate's ``TOTAL_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads."""
+    """``spendable_check`` of the aggregate's ``FOLD_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads, as ``oldest_over_spendable`` reads it."""
     from ...trading.tranche_budget import spendable_check
 
     return spendable_check(
-        aggregate_amount(stats, TOTAL_BUDGET_KEY),
+        aggregate_amount(stats, FOLD_BUDGET_KEY),
         aggregate_amount(stats, "wallet_cash_usd"),
     )
 

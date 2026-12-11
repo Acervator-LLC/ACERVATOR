@@ -766,7 +766,7 @@ class FleetAggregationMixin:
         return self.spendable_usd()
 
     def fit_fold_budget(self) -> int:
-        """Remove the fleet's Fold Tranches ``oldest_over_spendable`` names against ``current_spendable_usd``; answer how many went."""
+        """Remove the fleet's Fold Tranches ``oldest_over_spendable`` names against ``current_spendable_usd``, leaving out each bot whose ``holds_resting_buy`` reads True; answer how many went."""
         from ..tranche_budget import (
             QUOTE_RATE_ATTRIBUTE,
             held_folds,
@@ -776,10 +776,21 @@ class FleetAggregationMixin:
         spendable = self.current_spendable_usd()
         if spendable is None:
             return 0
-        held = [
-            one
+        bots = [
+            bot
             for bot in self._bots.values()
             if callable(getattr(bot, "retire_tranches_over_spendable", None))
+        ]
+        resting = {
+            id(bot): bot
+            for bot in bots
+            if callable(getattr(bot, "holds_resting_buy", None))
+            and bot.holds_resting_buy()
+        }
+        held = [
+            one
+            for bot in bots
+            if id(bot) not in resting
             for one in held_folds(
                 bot,
                 getattr(bot, "_fold_tranches", None),
@@ -790,11 +801,14 @@ class FleetAggregationMixin:
         if not gone:
             return 0
         budget = math.fsum(float(one.usd or 0.0) for one in held)
+        left_out = sum(
+            1 for bot in resting.values() if getattr(bot, "_fold_tranches", None)
+        )
         owners: dict = {}
         for one in gone:
             owners.setdefault(id(one.owner), (one.owner, []))[1].append(one.record)
         for owner, records in owners.values():
-            owner.retire_tranches_over_spendable(records, budget, spendable)
+            owner.retire_tranches_over_spendable(records, budget, spendable, left_out)
         return len(gone)
 
     @staticmethod

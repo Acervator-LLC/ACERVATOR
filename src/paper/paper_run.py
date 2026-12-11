@@ -117,6 +117,12 @@ RUN_THREAD_NAME = "paper-run"
 #: The record state the runner ticks; every other state is skipped.
 RUNNING_STATE = BotState.RUNNING.value
 
+#: The paper log line ``PaperRunner.fit_fold_budget`` writes once when Paper Spendable falls below zero.
+FIT_HELD_FORMAT = (
+    "FOLD TRANCHE BUDGET FIT HELD: Paper Spendable reads ${spendable:,.2f}, below "
+    "zero, so no Paper Fold Tranche is removed while it stays there."
+)
+
 
 def wall_clock_ms() -> int:
     """Wall-clock milliseconds now, the stamp every ``PaperTrade`` carries."""
@@ -1083,6 +1089,7 @@ class PaperRunner:
         self._say = say
         self._clock = clock if clock is not None else WALL_CLOCK
         self._tick_interval_s = float(tick_interval_s)
+        self._fit_held_below_zero = False
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         #: The block of each running bot's last full check, by ``bot_id``.
@@ -1245,16 +1252,16 @@ class PaperRunner:
             return self._exchange.prices(symbols)
 
     def fit_fold_budget(self) -> int:
-        """``back_test.fit_fold_budget`` of the balances against Paper Spendable, each line on the paper log."""
+        """``back_test.fit_fold_budget`` of the balances against Paper Spendable, each line on the paper log, and ``FIT_HELD_FORMAT`` once when Paper Spendable falls below zero, where the fit removes nothing."""
         from ..simulator.back_test import fit_fold_budget as fit
 
+        spendable = self._run.figures().get("spendable_usd")
+        below = float(spendable or 0.0) < 0.0
+        if below and not self._fit_held_below_zero:
+            logger.info(FIT_HELD_FORMAT.format(spendable=float(spendable or 0.0)))
+        self._fit_held_below_zero = below
         rates = {one.bot_id: float(one.quote_to_usd or 1.0) for one in self._run.bots}
-        lines = fit(
-            self._run.balances,
-            self._run.figures().get("spendable_usd"),
-            rates,
-            self._clock.now(),
-        )
+        lines = fit(self._run.balances, spendable, rates, self._clock.now())
         for bot_id, line in lines.items():
             logger.info("%s: %s", bot_id, line)
         return len(lines)

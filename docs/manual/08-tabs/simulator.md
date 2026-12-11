@@ -182,7 +182,7 @@ The strip reads the fleet of the mode in force and repaints as [Live's strip](..
 | MATURE | A dash until a held record carries a venue stamp. `src/simulator/fleet_source.py, in aggregate_stats` |
 | AMMO TOTAL, BUYERS, SELLERS | A dash in both builds, because the strip reads no fleet rows from this tab. `src/gui/main_window.py, in MainWindow._fleet_rows` |
 | QUINT | A dash with no dot, as on Live, until the Quint chain and its token are live. `src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS` |
-| FOLD TRANCHES, STACK TRANCHES, TOTAL TRANCHE BUDGET | The three budgets over the held records' saved Fold and Stack Tranches, each at its record's quote rate. TOTAL TRANCHE BUDGET draws red while it is over the cash SPENDABLE reads here. `src/simulator/fleet_source.py, in aggregate_stats` |
+| FOLD TRANCHES, STACK TRANCHES, TOTAL TRANCHE BUDGET | The three budgets over the held records' saved Fold and Stack Tranches, each at its record's quote rate. FOLD TRANCHES draws red while it is over the cash SPENDABLE reads here. `src/simulator/fleet_source.py, in aggregate_stats` |
 | P/L | The sum of the held records' unrealised figures, and a dash until a held record carries a venue stamp. `src/gui/main_tabs/header_strip_surface.py, in unrealised_amount` |
 | SCRUMMED, FOLDED | The fleet's sum of this year's dollars, and the sum of lifetime dollars while that reads zero. A walk writes lifetime dollars. `src/simulator/fleet_source.py, in aggregate_stats` |
 | ACCUMULATED | A dash. The sim fleet publishes no such figure. `src/gui/main_tabs/header_strip_surface.py, in COUNTER_CARDS` |

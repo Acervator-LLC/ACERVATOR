@@ -591,7 +591,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/simulator/back_test.py, in apply_fold`). Rows 24 to 26 hold the census
   of every other tranche site, posted on the issue.
   Row 28 is done as well. The Fold-Tranche Cycle Health box shows the Fold, Stack
-  and Total Tranche Budgets, the Wire Credits and the Total against Spendable, in
+  and Total Tranche Budgets, the Wire Credits and the Fold Tranche Budget against Spendable, in
   both builds of Live, Paper and the Simulator, and every screen and log reads
   one function (`src/trading/tranche_budget.py, in bot_tranche_budget`). The
   Clear fold tranches confirmation counts only the Fold Tranches the Clear
@@ -600,9 +600,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   oldest Fold Tranches are removed until the Fold Tranche Budget fits Spendable to
   the cent, each removal counted as discarded and named in its bot's log
   (`src/trading/container/aggregation.py, in FleetAggregationMixin.fit_fold_budget`).
-  Paper fits after each bot's check and a Simulator walk after each fill. A bot
-  whose settings name no Stack Mode starts with it on
-  (`src/trading/container/config.py, in bot_config_kwargs`).
+  A bot with an open buy order on the venue keeps its Fold Tranches out of the fit
+  until the buy books (`src/trading/bot_container.py, in BotContainer.holds_resting_buy`).
+  Paper fits after each bot's check and holds while Paper Spendable reads below
+  zero; a Simulator walk fits after each fill. FOLD TRANCHES and the readout's
+  check read the Fold Tranche Budget against Spendable through the check the fit
+  reads (`src/trading/tranche_budget.py, in spendable_check`), and TOTAL TRANCHE
+  BUDGET is shown and never red. A bot whose settings name no Stack Mode starts
+  with it on (`src/trading/container/config.py, in bot_config_kwargs`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

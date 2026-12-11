@@ -1293,9 +1293,13 @@ class FoldTrancheAccountingMixin:
         return report
 
     def retire_tranches_over_spendable(
-        self, records: list, budget_usd: float, spendable_usd: float
+        self,
+        records: list,
+        budget_usd: float,
+        spendable_usd: float,
+        left_out: int = 0,
     ) -> int:
-        """Remove ``records``, count them in ``_tranches_discarded_lifetime``, write ``over_spendable_line`` to ``bot.log``, and answer how many went."""
+        """Remove ``records``, count them in ``_tranches_discarded_lifetime``, write ``over_spendable_line`` with ``left_out`` to ``bot.log``, and answer how many went."""
         from ..tranche_budget import over_spendable_line
 
         ids = {id(one) for one in records}
@@ -1312,7 +1316,12 @@ class FoldTrancheAccountingMixin:
         except AttributeError as exc:
             logger.debug("retire_tranches_over_spendable: stats mirror failed: %s", exc)
         line = over_spendable_line(
-            budget_usd, spendable_usd, gone, len(self._fold_tranches), time.time()
+            budget_usd,
+            spendable_usd,
+            gone,
+            len(self._fold_tranches),
+            time.time(),
+            left_out,
         )
         self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
         logger.info("Bot %s %s", self.bot_id, line)
