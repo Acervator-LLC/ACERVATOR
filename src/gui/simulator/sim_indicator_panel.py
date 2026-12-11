@@ -393,7 +393,7 @@ if _HAS_QT:
             if use_cols and n < len(self._col_positions):
                 last = self._col_positions[n]
                 right_edge = last[0] + last[1]
-            for pct in [0.25, 0.50, 0.75, 1.00]:
+            for pct in ivp.BARS_GRID_FRACTIONS:
                 gy = h - margin_bottom - pct * max_h
                 p.drawLine(int(margin_left), int(gy), int(right_edge), int(gy))
 
@@ -744,9 +744,8 @@ if _HAS_QT:
             table.setSelectionBehavior(QTableWidget.SelectRows)
             table.setEditTriggers(QTableWidget.NoEditTriggers)
             table.verticalHeader().setVisible(False)
-            # Row-height floor: 28 px.
-            table.verticalHeader().setDefaultSectionSize(28)
-            table.verticalHeader().setMinimumSectionSize(28)
+            table.verticalHeader().setDefaultSectionSize(ivp.ROW_HEIGHT_PX)
+            table.verticalHeader().setMinimumSectionSize(ivp.ROW_HEIGHT_PX)
             table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -803,10 +802,8 @@ if _HAS_QT:
             _hf = hdr.font()
             _hf.setPointSize(max(6, _hf.pointSize() - 1))
             hdr.setFont(_hf)
-            # Table height is fixed to the header plus 2 rows of
-            # slack; the bars below absorb the rest.
             table.setFixedHeight(
-                table.horizontalHeader().sizeHint().height() + 28 * 2 + 4
+                ivp.table_height_px(table.horizontalHeader().sizeHint().height(), 0)
             )
 
             bars = ConfidenceBarsWidget()
@@ -1169,8 +1166,13 @@ if _HAS_QT:
             # Populates both mini-panel tables with the same TF rows
             # but a different indicator subset. Every row is settled
             # before the first cell is written.
-            self._table_a.setRowCount(len(rows))
-            self._table_b.setRowCount(len(rows))
+            for table in (self._table_a, self._table_b):
+                table.setRowCount(len(rows))
+                table.setFixedHeight(
+                    ivp.table_height_px(
+                        table.horizontalHeader().sizeHint().height(), len(rows)
+                    )
+                )
 
             for row, built in enumerate(rows):
                 tf = built["timeframe"]
