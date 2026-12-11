@@ -41,6 +41,7 @@ try:
     from PySide6.QtWidgets import QVBoxLayout, QWidget
 
     from .native_chart import (
+        PNG_DATA_URI_PREFIX,
         POST_IMAGE_WIDTH_PX,
         Candle,
         ChartPainter,
@@ -60,9 +61,6 @@ ACCESSIBLE_NAME = "React Charts Tab"
 
 #: The console-line prefix every bridge ask the page makes carries.
 ASK_PREFIX = "acervator-ask:"
-
-#: The bus topic every fill of every bot crosses; ``_on_trade_filled`` records it.
-FILLED_TOPIC = "trade.filled"
 
 #: The element ``trade_charts_tab.js`` draws the tab into.
 PANEL_ROOT_ID = "panel-root"
@@ -91,7 +89,6 @@ TOGGLE_ON_PARAM = "toggle_on"
 FALLBACK_IMAGE_WIDTH_PX = POST_IMAGE_WIDTH_PX if _HAS_WEBENGINE else 1200
 
 PNG_FORMAT = b"PNG"
-DATA_URI_PREFIX = "data:image/png;base64,"
 SHA_PREFIX_LENGTH = 16
 
 #: The style sheet the page carries.
@@ -384,10 +381,6 @@ if _HAS_WEBENGINE:
 
             self._model.fetcher = ChartDataFetcher()
 
-            from src.core.event_bus import get_event_bus
-
-            get_event_bus().subscribe(FILLED_TOPIC, self._on_trade_filled)
-
         @property
         def page_ready(self) -> bool:
             """True once ``_on_load_finished`` has seen a successful load."""
@@ -477,34 +470,16 @@ if _HAS_WEBENGINE:
             self._painter.set_theme(tokens)
             self.redraw()
 
-        def _on_trade_filled(self, event) -> None:
-            """Record one ``trade.filled`` bus event through ``log_trade``.
-
-            The next ``update_charts`` tick draws it as a glyph on its candle.
-            """
-            data = getattr(event, "data", None)
-            if not isinstance(data, dict):
-                return
-            bot_id = str(data.get("bot_id", "") or "")
-            record = self._model.assets.get(bot_id) or {}
-            recorded = surface.fill_record(
-                getattr(event, "timestamp", 0.0),
-                data,
-                record.get(surface.SYMBOL_KEY, ""),
-            )
-            if recorded is not None:
-                self.log_trade(recorded)
-
         def _read_history(self) -> None:
             """Hand the window's History rows and fetch stamp to the model.
 
             A History that has never fetched is asked to ``refresh`` once,
             the call the window makes on activation; ``history_refreshed``
             is connected once so the landing redraws without waiting for
-            the tick.
+            the tick; ``followed_state`` lands the rows a fill added to the
+            History's store.
             """
             history = surface.history_of(self.window())
-            state = surface.history_state(history)
             if history is not None and not self._history_connected:
                 with contextlib.suppress(Exception):
                     history.history_refreshed.connect(self._on_history_refreshed)
@@ -512,11 +487,12 @@ if _HAS_WEBENGINE:
             if (
                 history is not None
                 and not self._history_asked
-                and surface.history_never_fetched(state)
+                and surface.history_never_fetched(surface.history_state(history))
             ):
                 self._history_asked = True
                 with contextlib.suppress(Exception):
                     history.refresh()
+            state = surface.followed_state(history)
             self._model.set_history(state["rows"], state["fetched_ts"])
 
         def _on_history_refreshed(self, rows) -> None:
@@ -669,7 +645,7 @@ if _HAS_WEBENGINE:
             png = bytes(buffer.data().data())
             buffer.close()
             self._image = {
-                "data_uri": DATA_URI_PREFIX + base64.b64encode(png).decode("ascii"),
+                "data_uri": PNG_DATA_URI_PREFIX + base64.b64encode(png).decode("ascii"),
                 "width_px": width,
                 "height_px": height,
                 "natural_height_px": natural,
@@ -863,10 +839,6 @@ if _HAS_WEBENGINE:
             await self._model.fetch_chart_data(exchange_connectors)
             self.redraw()
 
-        def log_trade(self, trade_data: dict) -> None:
-            """Record a trade for chart markup."""
-            self._model.log_trade(trade_data)
-
         def push_synthetic_candles(
             self,
             bot_id: str,
@@ -910,7 +882,6 @@ if _HAS_WEBENGINE:
                     asked.get("connectors"),
                     asked.get("timeframe_change"),
                     False,
-                    asked.get("trades"),
                     asked.get("synthetic"),
                     asked.get("step_by"),
                     asked.get("pick_at"),

@@ -47,7 +47,6 @@
   var SHOWN_SYMBOL = "shown_symbol";
   var FOLLOWED = "followed";
   var DROPPED = "dropped";
-  var TRADE_LOG = "trade_log";
   var LOGS = "logs";
   var SIGNALS = "signals";
   var SIGNAL_NAMES = "signal_names";
@@ -120,8 +119,7 @@
     SIGNAL_SETTINGS,
     THROTTLED_SIGNALS,
     TIMERS,
-    TIMER_DELAYS,
-    TRADE_LOG
+    TIMER_DELAYS
   ];
 
   var MARGINS = "margins_px";
@@ -227,6 +225,9 @@
   var GEOMETRY_TEXT_DIM = "text_dim";
   var GEOMETRY_FONT_FAMILY = "font_family";
   var GEOMETRY_FONT_PX = "font_px";
+  // A readout label among these characters is a fill's mark, set in this family.
+  var GEOMETRY_MARK_FAMILY = "mark_family";
+  var GEOMETRY_MARK_CHARACTERS = "mark_characters";
   var GEOMETRY_PIN_EVERY_MS = "pin_every_ms";
   var GEOMETRY_HEIGHT = "height";
   var GEOMETRY_RESIZE_GRIP = "resize_grip_px";
@@ -236,7 +237,6 @@
   var GRIP_CURSOR = "ns-resize";
 
   // The crosshair's pixel rules, as `paint_to` draws them.
-  var CROSSHAIR_DASH = [1, 2];
   var PRICE_BADGE_PAD_PX = 12;
   var PRICE_BADGE_HEIGHT_PX = 18;
   var PRICE_BADGE_LIFT_PX = 9;
@@ -1551,10 +1551,6 @@
     return list(DROPPED);
   }
 
-  function tradeLog() {
-    return list(TRADE_LOG);
-  }
-
   function logs() {
     return list(LOGS);
   }
@@ -1764,14 +1760,12 @@
     context.font = font;
     context.lineWidth = ONE;
     context.strokeStyle = crosshair;
-    context.setLineDash(CROSSHAIR_DASH);
     context.beginPath();
     context.moveTo(x, priceTop);
     context.lineTo(x, timeAxisY);
     context.moveTo(left, y);
     context.lineTo(right, y);
     context.stroke();
-    context.setLineDash([]);
     context.textBaseline = "alphabetic";
     if (priceTop <= y && y <= priceBot) {
       var price =
@@ -1839,10 +1833,15 @@
     roundedRect(context, tx, ty, TOOLTIP_STRIPE_WIDTH_PX, tipH, TOOLTIP_STRIPE_RADIUS_PX);
     context.fillStyle = accent;
     context.fill();
+    var markFont = text(TOOLTIP_LINE_HEIGHT_PX) + PX + GAP + geometry[GEOMETRY_MARK_FAMILY];
+    var markCharacters = listField(geometry, GEOMETRY_MARK_CHARACTERS);
     lines.forEach(function (line, at) {
       var baseline = ty + TOOLTIP_PAD_PX + (at + ONE) * TOOLTIP_LINE_HEIGHT_PX - TOOLTIP_BASELINE_LIFT_PX;
-      context.fillStyle = geometry[GEOMETRY_TEXT_DIM];
+      var isMark = markCharacters.indexOf(line[ZERO]) >= ZERO;
+      context.font = isMark ? markFont : font;
+      context.fillStyle = isMark ? line[2] : geometry[GEOMETRY_TEXT_DIM];
       context.fillText(line[ZERO], tx + TOOLTIP_PAD_PX + TOOLTIP_LABEL_INSET_PX, baseline);
+      context.font = font;
       context.fillStyle = line[2];
       context.fillText(line[ONE], tx + TOOLTIP_PAD_PX + valueX, baseline);
     });
@@ -2166,7 +2165,6 @@
     throttledSignals: throttledSignals,
     outcomes: outcomes,
     dropped: dropped,
-    tradeLog: tradeLog,
     logs: logs,
     callNames: callNames,
     calls: calls,
