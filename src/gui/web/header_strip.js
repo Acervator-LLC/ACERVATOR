@@ -579,9 +579,8 @@
     return widths;
   }
 
-  // kpiPlaces answers each money strip column's (left, right) and each rule's
-  // centre, in the strip's own pixels, at `kpiWidths` of its text room; with
-  // no `needs` the columns share it equally.
+  // kpiPlaces answers each money strip column's (left, right), in the strip's
+  // own pixels, at `kpiWidths` of its text room, one rule apart.
   function kpiPlaces(panelWidth, grid, needs) {
     var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
     var inset = gridNumber(grid, GRID_INSET);
@@ -592,16 +591,12 @@
     }
     var widths = kpiWidths(panelWidth - 2 * inset - (count - 1) * rule, held);
     var columns = [];
-    var rules = [];
     var left = inset;
-    widths.forEach(function (width, column) {
+    widths.forEach(function (width) {
       columns.push([left, left + width]);
-      if (column > 0) {
-        rules.push(left - rule / 2);
-      }
       left += width + rule;
     });
-    return { columns: columns, rules: rules };
+    return { columns: columns };
   }
 
   // counterAnchors answers each counter segment's place, as (left, right) in

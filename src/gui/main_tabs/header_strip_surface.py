@@ -1374,7 +1374,7 @@ def kpi_widths(room: Any, needs: list) -> list:
 
 
 def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
-    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre in the strip's pixels, at ``kpi_widths`` of its text room.
+    """Each ``KPI_COLUMNS`` column's (left, right) in the strip's pixels, at ``kpi_widths`` of its text room, one ``SEGMENT_RULE_PX`` apart.
 
     With no ``needs`` the columns share the text room equally.
     """
@@ -1386,10 +1386,7 @@ def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
     for width in widths:
         lefts.append(left)
         left += width + SEGMENT_RULE_PX
-    return {
-        "columns": [(at, at + width) for at, width in zip(lefts, widths)],
-        "rules": [at - SEGMENT_RULE_PX / 2 for at in lefts[1:]],
-    }
+    return {"columns": [(at, at + width) for at, width in zip(lefts, widths)]}
 
 
 def counter_anchors(panel_w: Any) -> list:
