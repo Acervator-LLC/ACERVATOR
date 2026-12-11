@@ -68,10 +68,10 @@ def bot_spendable_usd(bot: Any) -> Optional[float]:
 
 
 def spendable_check_text(
-    verdict: str, total: Optional[float], spendable: Optional[float]
+    verdict: str, fold: Optional[float], spendable: Optional[float]
 ) -> str:
     """The check row's words for ``verdict``, each figure in ``budget_text``."""
-    figures = {"total": budget_text(total), "spendable": budget_text(spendable)}
+    figures = {"fold": budget_text(fold), "spendable": budget_text(spendable)}
     if verdict == OVER_SPENDABLE:
         return SPENDABLE_OVER_FORMAT.format(**figures)
     if verdict == WITHIN_SPENDABLE:
@@ -80,10 +80,10 @@ def spendable_check_text(
 
 
 def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``spendable_check`` of its Total."""
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``spendable_check`` of its Fold Tranche Budget."""
     budget = bot_tranche_budget(bot)
     spendable = bot_spendable_usd(bot)
-    verdict = spendable_check(budget.total_usd, spendable)
+    verdict = spendable_check(budget.fold_usd, spendable)
     check_style = (
         COLOUR_STYLE_FORMAT.format(colour=FOLD_OVER_ALLOTMENT_FG_HEX)
         if verdict == OVER_SPENDABLE
@@ -111,7 +111,7 @@ def budget_rows(bot: Any) -> list:
         [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
         [
             SPENDABLE_CHECK_ROW,
-            spendable_check_text(verdict, budget.total_usd, spendable),
+            spendable_check_text(verdict, budget.fold_usd, spendable),
             check_style,
             SPENDABLE_CHECK_TOOLTIP,
         ],
@@ -550,7 +550,7 @@ SCRUM_SELLS_ROW = "Standing vs scrums that opened them:"
 FOLD_BUDGET_ROW = "Fold Tranche Budget:"
 STACK_BUDGET_ROW = "Stack Tranche Budget:"
 TOTAL_BUDGET_ROW = "Total Tranche Budget:"
-SPENDABLE_CHECK_ROW = "Total Tranche Budget vs Spendable:"
+SPENDABLE_CHECK_ROW = "Fold Tranche Budget vs Spendable:"
 WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
@@ -582,12 +582,12 @@ TOTAL_BUDGET_TOOLTIP = (
     "Credits are in no tranche."
 )
 SPENDABLE_CHECK_TOOLTIP = (
-    "This bot's Total Tranche Budget against Spendable, the cash the exchanges "
+    "This bot's Fold Tranche Budget against Spendable, the cash the exchanges "
     "report, to the cent."
 )
-SPENDABLE_WITHIN_FORMAT = "Within: {total} of {spendable}"
-SPENDABLE_OVER_FORMAT = "Over: {total} of {spendable}"
-SPENDABLE_UNREAD_TEXT = "— (Spendable or the Total is not read)"
+SPENDABLE_WITHIN_FORMAT = "Within: {fold} of {spendable}"
+SPENDABLE_OVER_FORMAT = "Over: {fold} of {spendable}"
+SPENDABLE_UNREAD_TEXT = "— (Spendable or the Fold Tranche Budget is not read)"
 SPENDABLE_READER_METHOD = "fleet_spendable_usd"
 WIRE_FIELD_TOOLTIP = (
     "Wire Credits parked for this bot, over the Wire Credits loaded into its "

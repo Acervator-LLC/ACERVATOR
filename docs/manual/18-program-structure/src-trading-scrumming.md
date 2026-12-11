@@ -4,7 +4,7 @@ Reference. One chart for each of the 14 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 38. Imports 10.
+Imported by 39. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -46,6 +46,7 @@ flowchart LR
     n_src_trading_order_pairing_py["src/trading/order_pairing.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_scrumming___init___py
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming___init___py
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_capital_reservation_mixin_py["src/trading/scrumming/capital_reservation_mixin.py"]
     n_src_trading_scrumming___init___py --> n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"]
@@ -218,7 +219,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 45. Imports 9.
+Imported by 46. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -267,6 +268,7 @@ flowchart LR
     n_src_trading_scrumming_wire_routing_py["src/trading/scrumming/wire_routing.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_zone_phase_py["src/trading/zone_phase.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_sizing_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_scrumming_sizing_py --> n_src_exchange_base_py["src/exchange/base.py"]

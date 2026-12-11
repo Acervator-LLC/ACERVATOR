@@ -1462,6 +1462,15 @@ class MarketDataPool:
                 )
         return held
 
+    def answers_current(self, currencies: tuple) -> bool:
+        """True where a slot of ``currencies`` exists and each is ``answered`` and not ``ended`` since."""
+        slots = [
+            slot
+            for slot in list(self._balances.values())
+            if slot.currency in currencies
+        ]
+        return bool(slots) and all(slot.answered and not slot.ended for slot in slots)
+
     def _venue_ended(self, exchange_id: str) -> int:
         """The highest ``BalanceEntry.end_count`` among the slots of ``exchange_id``, which moves each time an
         order of ours ends one."""

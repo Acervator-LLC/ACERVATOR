@@ -350,6 +350,8 @@ flowchart LR
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]

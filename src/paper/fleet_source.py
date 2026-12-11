@@ -43,6 +43,7 @@ from ..trading.container.config import (
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PROXIMITY_BOOST_PCT_DEFAULT,
     PUSHED_TARGET_DEFAULT,
+    STACK_MODE_DEFAULT,
     TARGET_GROWTH_PCT_DEFAULT,
     BotConfig,
     BotMode,
@@ -235,7 +236,7 @@ class PaperBot:
     scrum_defer_to_htf: bool = True
     fold_require_ta_bearish: bool = True
     fold_defer_to_htf: bool = True
-    stack_mode: bool = False
+    stack_mode: bool = STACK_MODE_DEFAULT
     mode: str = SCRUMMING_MODE
     state: str = ""
     current_price: float = 0.0
@@ -431,8 +432,6 @@ def paper_bot_from_record(
             scrum_mode = None
     proximity_pct = as_finite_float(config.get("proximity_boost_pct"))
     strip_pct = as_finite_float(config.get("landing_strip_boost_pct"))
-    from ..trading.container.config import STACK_MODE_DEFAULT
-
     return PaperBot(
         bot_id=str(bot_id),
         symbol=symbol,

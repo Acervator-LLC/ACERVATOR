@@ -1566,6 +1566,50 @@ def apply_fold(
     )
 
 
+def fit_fold_budget(
+    positions: dict, spendable_usd: Any, quote_rates: dict, now_s: float
+) -> dict:
+    """Remove each position's Fold Tranches ``oldest_over_spendable`` names; answer ``over_spendable_line`` by bot id."""
+    from ..trading.tranche_budget import (
+        held_folds,
+        oldest_over_spendable,
+        over_spendable_line,
+    )
+
+    held = [
+        one
+        for owner, position in positions.items()
+        for one in held_folds(
+            owner, position.fold_tranches, quote_rates.get(owner, 1.0)
+        )
+    ]
+    gone = oldest_over_spendable(held, spendable_usd)
+    if not gone:
+        return {}
+    budget = math.fsum(float(one.usd or 0.0) for one in held)
+    removed: dict = {}
+    for one in gone:
+        removed.setdefault(one.owner, []).append(one.record)
+    lines = {}
+    for owner, records in removed.items():
+        position = positions[owner]
+        ids = {id(one) for one in records}
+        position.fold_tranches = [
+            one for one in position.fold_tranches if id(one) not in ids
+        ]
+        lines[owner] = over_spendable_line(
+            budget, float(spendable_usd), records, len(position.fold_tranches), now_s
+        )
+    return lines
+
+
+def walk_spendable_usd(
+    position: SimPosition, funding: str, budget_usd: Optional[float]
+) -> Optional[float]:
+    """``position.cash_usd`` under ``FUNDED_BY_PROCEEDS``, else ``budget_usd``: the Spendable a walk's Fold Tranches fit."""
+    return position.cash_usd if funding == FUNDED_BY_PROCEEDS else budget_usd
+
+
 def grow_target(
     bot: SimBot, position: SimPosition, surplus: float, ts_ms: int
 ) -> float:
@@ -1687,9 +1731,11 @@ def walk(
     on_tick: Optional[Callable[[int, int, int], None]] = None,
     wires: Any = None,
     weights: Optional[dict] = None,
+    budget_usd: Optional[float] = None,
 ) -> BotResult:
     """Run ``bot`` over ``candles``, one gate-chain evaluation every ``step``
-    bars, each fold funded as ``funding`` says and every fill sized under
+    bars, each fold funded as ``funding`` says, each fill followed by
+    ``fit_fold_budget`` against ``walk_spendable_usd`` of ``budget_usd``, and every fill sized under
     ``rule``; ``on_trade`` is handed each ``SimTrade`` the moment it fills,
     ``emitter`` emits ``trade_filled``, ``bot_line``, ``voting_snapshot`` and
     ``gate_decision`` on every tick in Live's fire order and a
@@ -1860,6 +1906,18 @@ def walk(
                 trade_action=action,
                 side=fill_side(filled),
             )
+        spendable = walk_spendable_usd(position, funding, budget_usd)
+        if filled is not None and spendable is not None:
+            fitted = fit_fold_budget(
+                {bot.bot_id: position},
+                spendable,
+                {bot.bot_id: float(bot.quote_to_usd or 1.0)},
+                stamp / 1000.0,
+            )
+            for line in fitted.values():
+                logger.info("%s: %s", bot.bot_id, line)
+                if emitter is not None:
+                    emitter.bot_line(bot.bot_id, line, stamp)
         snapshot = stats_snapshot(
             bot,
             position,
@@ -2210,13 +2268,14 @@ def _walk_bot(
     say: Callable[[str], None],
     rules: Optional[MarketRules] = None,
     wires: Any = None,
+    budget_usd: Optional[float] = None,
 ) -> BotResult:
     """``walk`` over every bar of ``bars`` for ``bot``, timed around the walk
     alone, with ``WALK_STARTED_LINE_FORMAT`` before it,
     ``WALK_PROGRESS_LINE_FORMAT`` every ``PROGRESS_EVERY_BARS`` bars and
     ``WALK_ENDED_LINE_FORMAT`` or ``stopped_at`` after it through ``say``, and
-    ``BOT_WALKED_SIGNAL`` emitted once. ``wires`` reaches ``walk``
-    unchanged."""
+    ``BOT_WALKED_SIGNAL`` emitted once. ``wires`` and ``budget_usd`` reach
+    ``walk`` unchanged."""
     from ..trading.indicators.types import candles_from_raw
 
     keys = tuple(tablet_key_of(one) for one in files)
@@ -2268,6 +2327,7 @@ def _walk_bot(
         emitter=emitter,
         on_tick=on_tick,
         wires=wires,
+        budget_usd=budget_usd,
     )
     seconds = time.perf_counter() - started
     result = replace(
@@ -2420,7 +2480,18 @@ def _walk_fleet(
             emitter.bot_line(bot.bot_id, line)
         say(line)
         walked = _walk_bot(
-            bot, files, raw, funding, rule, on_trade, stop, emitter, say, market, wires
+            bot,
+            files,
+            raw,
+            funding,
+            rule,
+            on_trade,
+            stop,
+            emitter,
+            say,
+            market,
+            wires,
+            budget_usd=budget,
         )
         halted = halted or walked.stopped
         results.append(replace(walked, asset_class=class_name, venue=venue))

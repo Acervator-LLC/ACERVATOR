@@ -84,6 +84,7 @@ from ...trading.container.config import (
     MAX_CARTRIDGE_SMART_DEFAULT,
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PROXIMITY_BOOST_PCT_DEFAULT,
+    STACK_MODE_DEFAULT,
     BotConfig,
 )
 from ..descriptions import BOT_WIZARD_DESCRIPTIONS
@@ -438,8 +439,6 @@ NUMBER_FIELDS: dict[str, dict] = {
         "value": DEFAULT_LOCK_CANDLE_COUNT,
     },
 }
-
-STACK_MODE_DEFAULT = True
 
 CHECK_FIELDS: dict[str, bool] = {
     "stack_mode": STACK_MODE_DEFAULT,

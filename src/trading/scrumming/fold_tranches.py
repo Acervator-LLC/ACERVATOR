@@ -1292,6 +1292,41 @@ class FoldTrancheAccountingMixin:
         self._announce_held_ceiling(reason, report, _fold_drop, _stack_drop)
         return report
 
+    def retire_tranches_over_spendable(
+        self,
+        records: list,
+        budget_usd: float,
+        spendable_usd: float,
+        left_out: int = 0,
+    ) -> int:
+        """Remove ``records``, count them in ``_tranches_discarded_lifetime``, write ``over_spendable_line`` with ``left_out`` to ``bot.log``, and answer how many went."""
+        from ..tranche_budget import over_spendable_line
+
+        ids = {id(one) for one in records}
+        gone = [one for one in self._fold_tranches if id(one) in ids]
+        if not gone:
+            return 0
+        discarded = int(
+            as_finite_float(getattr(self, "_tranches_discarded_lifetime", 0)) or 0.0
+        )
+        self._fold_tranches = [one for one in self._fold_tranches if id(one) not in ids]
+        self._tranches_discarded_lifetime = discarded + len(gone)
+        try:
+            self.stats.tranches_discarded_lifetime = self._tranches_discarded_lifetime
+        except AttributeError as exc:
+            logger.debug("retire_tranches_over_spendable: stats mirror failed: %s", exc)
+        line = over_spendable_line(
+            budget_usd,
+            spendable_usd,
+            gone,
+            len(self._fold_tranches),
+            time.time(),
+            left_out,
+        )
+        self._bus.emit("bot.log", bot_id=self.bot_id, message=line)
+        logger.info("Bot %s %s", self.bot_id, line)
+        return len(gone)
+
     def _announce_held_ceiling(
         self, reason: str, report: dict, fold: list, stack: list
     ) -> None:
@@ -1305,25 +1340,20 @@ class FoldTrancheAccountingMixin:
         ``breached`` reading states that the held total gave the sweep no
         ceiling or that the kept rungs still exceed it.
         """
+        from ..tranche_budget import age_text
+
         _now = time.time()
-
-        def _age_text(record: dict, field: str) -> str:
-            _stamp = as_finite_float(record.get(field))
-            if _stamp is None or _stamp <= 0:
-                return "no age"
-            return f"{(_now - _stamp) / 86400.0:.2f} days old"
-
         _fold_detail = "; ".join(
             f"ref ${as_finite_float(_t.get('ref')) or 0.0:.8f}, "
             f"{as_finite_float(_t.get('units')) or 0.0:.8f} units, "
             f"${as_finite_float(_t.get('usd')) or 0.0:.4f}, "
-            f"{_age_text(_t, FOLD_AGE_KEY)} — {_why}"
+            f"{age_text(_t, FOLD_AGE_KEY, _now)} — {_why}"
             for _t, _why in fold
         )
         _stack_detail = "; ".join(
             f"${as_finite_float(_t.get(STACK_PRICE_KEY)) or 0.0:.8f}, "
             f"{as_finite_float(_t.get(STACK_SIZE_KEY)) or 0.0:.8f} units, "
-            f"{_age_text(_t, STACK_AGE_KEY)} — {_why}"
+            f"{age_text(_t, STACK_AGE_KEY, _now)} — {_why}"
             for _t, _why in stack
         )
         _held_text = f"{report['held']:.8f} units held"

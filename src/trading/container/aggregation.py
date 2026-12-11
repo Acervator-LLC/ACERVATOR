@@ -758,6 +758,59 @@ class FleetAggregationMixin:
         """SPENDABLE as ``get_aggregate_stats`` publishes it: ``wallet_cash`` of ``exchange_cash`` over ``_data_pool``."""
         return wallet_cash(exchange_cash(self._data_pool, FleetTotals()))
 
+    def current_spendable_usd(self) -> Optional[float]:
+        """``spendable_usd`` while ``_data_pool`` reads ``answers_current`` for ``CASH_CURRENCIES``, else None."""
+        pool = self._data_pool
+        if pool is None or not pool.answers_current(CASH_CURRENCIES):
+            return None
+        return self.spendable_usd()
+
+    def fit_fold_budget(self) -> int:
+        """Remove the fleet's Fold Tranches ``oldest_over_spendable`` names against ``current_spendable_usd``, leaving out each bot whose ``holds_resting_buy`` reads True; answer how many went."""
+        from ..tranche_budget import (
+            QUOTE_RATE_ATTRIBUTE,
+            held_folds,
+            oldest_over_spendable,
+        )
+
+        spendable = self.current_spendable_usd()
+        if spendable is None:
+            return 0
+        bots = [
+            bot
+            for bot in self._bots.values()
+            if callable(getattr(bot, "retire_tranches_over_spendable", None))
+        ]
+        resting = {
+            id(bot): bot
+            for bot in bots
+            if callable(getattr(bot, "holds_resting_buy", None))
+            and bot.holds_resting_buy()
+        }
+        held = [
+            one
+            for bot in bots
+            if id(bot) not in resting
+            for one in held_folds(
+                bot,
+                getattr(bot, "_fold_tranches", None),
+                getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0),
+            )
+        ]
+        gone = oldest_over_spendable(held, spendable)
+        if not gone:
+            return 0
+        budget = math.fsum(float(one.usd or 0.0) for one in held)
+        left_out = sum(
+            1 for bot in resting.values() if getattr(bot, "_fold_tranches", None)
+        )
+        owners: dict = {}
+        for one in gone:
+            owners.setdefault(id(one.owner), (one.owner, []))[1].append(one.record)
+        for owner, records in owners.values():
+            owner.retire_tranches_over_spendable(records, budget, spendable, left_out)
+        return len(gone)
+
     @staticmethod
     def _trade_figures(markets: set, day_start_s: float) -> dict:
         """TOTAL TRADES / FILLS and TRADES / FILLS PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""

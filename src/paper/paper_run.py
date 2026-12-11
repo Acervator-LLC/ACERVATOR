@@ -117,6 +117,12 @@ RUN_THREAD_NAME = "paper-run"
 #: The record state the runner ticks; every other state is skipped.
 RUNNING_STATE = BotState.RUNNING.value
 
+#: The paper log line ``PaperRunner.fit_fold_budget`` writes once when Paper Spendable falls below zero.
+FIT_HELD_FORMAT = (
+    "FOLD TRANCHE BUDGET FIT HELD: Paper Spendable reads ${spendable:,.2f}, below "
+    "zero, so no Paper Fold Tranche is removed while it stays there."
+)
+
 
 def wall_clock_ms() -> int:
     """Wall-clock milliseconds now, the stamp every ``PaperTrade`` carries."""
@@ -1088,6 +1094,7 @@ class PaperRunner:
         self._say = say
         self._clock = clock if clock is not None else WALL_CLOCK
         self._tick_interval_s = float(tick_interval_s)
+        self._fit_held_below_zero = False
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         #: The block of each running bot's last full check, by ``bot_id``.
@@ -1249,11 +1256,27 @@ class PaperRunner:
         with asked_because(feeds, because):
             return self._exchange.prices(symbols)
 
+    def fit_fold_budget(self) -> int:
+        """``back_test.fit_fold_budget`` of the balances against Paper Spendable, each line on the paper log, and ``FIT_HELD_FORMAT`` once when Paper Spendable falls below zero, where the fit removes nothing."""
+        from ..simulator.back_test import fit_fold_budget as fit
+
+        spendable = self._run.figures().get("spendable_usd")
+        below = float(spendable or 0.0) < 0.0
+        if below and not self._fit_held_below_zero:
+            logger.info(FIT_HELD_FORMAT.format(spendable=float(spendable or 0.0)))
+        self._fit_held_below_zero = below
+        rates = {one.bot_id: float(one.quote_to_usd or 1.0) for one in self._run.bots}
+        lines = fit(self._run.balances, spendable, rates, self._clock.now())
+        for bot_id, line in lines.items():
+            logger.info("%s: %s", bot_id, line)
+        return len(lines)
+
     def work(self, bot: PaperBot, because: str) -> PaperTick:
         """One full check of ``bot``: the adapter's ``ticker`` and
         ``candles`` read on this thread for the cause ``because`` names, the
         balance opened at the read's ``last`` on the first, ``tick`` over them,
-        ``record`` on the run, ``on_trade`` on a fill and ``on_tick`` after.
+        ``record`` on the run, ``fit_fold_budget`` of the fleet, ``on_trade`` on a
+        fill and ``on_tick`` after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot
@@ -1298,6 +1321,7 @@ class PaperRunner:
             turns,
         )
         record(self._run, bot, seen)
+        self.fit_fold_budget()
         priced = seen.last or seen.price
         if opened:
             self.post_stats(bot, held, priced, seen, SNAPSHOT_START, RUNNING_STATE)
