@@ -670,7 +670,9 @@ The header strip stays on screen with Paper in front, because no tab hides it (`
 
 The tab's aggregate is Live's arithmetic over the held records, with the ledger's four money figures laid over the four money keys (`src/paper/fleet_source.py, in strip_aggregate`). Before a run the four money keys read zero, so the four money columns read an em dash, as Live's read with no bot. The strip repaints when the window redraws, as [the header strip](../06-trading-tab.md#the-header-strip) states.
 
-P/L TOTAL reads the paper bots' unrealised figures added (`src/paper/fleet_source.py, in aggregate_stats`). The four P/L windows draw a dash, because the paper fleet publishes no P/L by window, and their mouse-over says so (`src/gui/main_tabs/header_strip_surface.py, in pnl_notes`).
+The six P/L windows draw a dash, because the paper fleet publishes no P/L by window, and their mouse-over says so (`src/gui/main_tabs/header_strip_surface.py, in pnl_notes`).
+
+TOTAL A15 and TOTAL A14 divide Paper Spendable plus Paper Locked by the price a held record gives that coin, the rate the Paper Target columns divide by (`src/gui/paper/paper_bot_status_table_surface.py, in fleet_coin_rates`). The local total holds the Settings currency alone, because the paper fleet reads no portfolio scan, and a currency other than the dollar draws a dash (`src/gui/main_tabs/header_strip_surface.py, in local_rate`).
 
 `src/paper/fleet_source.py, in LEDGER_TO_AGGREGATE`
 

@@ -57,6 +57,12 @@
   var TOOLTIP = "tooltip";
   var DOT = "dot";
   var LINES = "lines";
+  var PRESS = "press";
+  var SHOWN = "shown";
+
+  // The request fields a press sends: the line's key and the currency it shows.
+  var PRESS_PARAM = "press";
+  var SHOWN_PARAM = "shown";
 
   var COLUMN_FIELDS = [DOT, FIELD_ID, KEY, LINES];
 
@@ -67,6 +73,7 @@
     LABEL,
     LABEL_STYLE,
     LABEL_TOOLTIP,
+    PRESS,
     SOURCE_KEY,
     STYLE_SHEET,
     TEXT,
@@ -116,6 +123,8 @@
   var FIELD_ID_ATTR = "data-field-id";
   var SHAPE_ATTR = "data-frame-shape";
   var MONEY_ATTR = "data-money";
+  var PRESS_ATTR = "data-press";
+  var POINTER = "pointer";
 
   var EMPTY = "";
   var SPACE = " ";
@@ -499,10 +508,36 @@
     return api && api.PrivacyDot ? api.PrivacyDot : null;
   }
 
+  // A press on a line the payload marks asks METHOD to step it, then draws the
+  // returned model.
+  function pressLine(line) {
+    if (!global.acervator || typeof global.acervator.call !== "function") {
+      loadFault = NO_BRIDGE;
+      return Promise.resolve(null);
+    }
+    var params = {};
+    params[PRESS_PARAM] = text(line[KEY]);
+    params[SHOWN_PARAM] = text(line[SHOWN]);
+    return Promise.resolve(global.acervator.call(METHOD, params)).then(function (model) {
+      if (isPlainObject(model)) {
+        setProfits(model);
+        redraw();
+      }
+      return model;
+    });
+  }
+
   // lineNode draws one line of a column: its caption over its amount.
   function lineNode(line, at) {
     var lineProps = { key: LINE_PART + String(at), className: HOST_CLASS };
     lineProps[PART_ATTR] = LINE_PART;
+    lineProps[PRESS_ATTR] = text(line[PRESS] === true);
+    if (line[PRESS] === true) {
+      lineProps.style = { cursor: POINTER };
+      lineProps.onClick = function () {
+        pressLine(line);
+      };
+    }
 
     var captionProps = {
       className: HOST_CLASS,

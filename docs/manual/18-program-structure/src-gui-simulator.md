@@ -4,11 +4,12 @@ Reference. One chart for each of the 33 Python modules in `src/gui/simulator/`, 
 
 ### src/gui/simulator/__init__.py
 
-Imported by 9. Imports 0.
+Imported by 10. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_gui_simulator___init___py["src/gui/simulator/__init__.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_simulator___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_simulator___init___py
     n_src_gui_simulator_sim_bot_detail_py["src/gui/simulator/sim_bot_detail.py"] --> n_src_gui_simulator___init___py
     n_src_gui_simulator_sim_market_inspector_tab_py["src/gui/simulator/sim_market_inspector_tab.py"] --> n_src_gui_simulator___init___py
@@ -84,11 +85,12 @@ flowchart LR
 
 ### src/gui/simulator/sim_bot_status_table_surface.py
 
-Imported by 6. Imports 3.
+Imported by 7. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_gui_simulator_sim_bot_status_table_surface_py["src/gui/simulator/sim_bot_status_table_surface.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_simulator_sim_bot_status_table_surface_py
     n_src_gui_simulator_sim_bot_status_table_py["src/gui/simulator/sim_bot_status_table.py"] --> n_src_gui_simulator_sim_bot_status_table_surface_py
     n_src_gui_simulator_sim_live_settings_tab_surface_py["src/gui/simulator/sim_live_settings_tab_surface.py"] --> n_src_gui_simulator_sim_bot_status_table_surface_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_simulator_sim_bot_status_table_surface_py

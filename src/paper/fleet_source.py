@@ -925,7 +925,6 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
     total_folded_ytd = 0.0
     total_errors_lifetime = 0
     total_realized_exchange = 0.0
-    total_unrealized_exchange = 0.0
     total_fees_exchange = 0.0
     bots_with_fresh_exchange_data = 0
     wallet_cash_usd = 0.0
@@ -943,7 +942,6 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
         total_folded_ytd += bot.ytd_folded_usd
         total_errors_lifetime += bot.total_errors
         total_realized_exchange += bot.realized_pnl_exchange_usd
-        total_unrealized_exchange += bot.unrealised_pnl_usd
         total_fees_exchange += bot.fees_paid_exchange_usd
         fresh = bot.exchange_data_fresh_ts > 0
         if fresh:
@@ -975,7 +973,6 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
         "errored": errored,
         "total_errors_lifetime": total_errors_lifetime,
         "total_realized_exchange": round(total_realized_exchange, 4),
-        "total_unrealized_exchange": round(total_unrealized_exchange, 4),
         "total_fees_exchange": round(total_fees_exchange, 4),
         "total_mature_exchange": round(total_mature_exchange, 4),
         "mature_positions": mature_positions,

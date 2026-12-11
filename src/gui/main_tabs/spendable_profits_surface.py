@@ -20,6 +20,10 @@ METHOD = "spendable_profits.state"
 #: The request field carrying ``header_strip_surface.profits_payload``.
 PROFITS_PARAM = "profits"
 
+#: The request fields a press on a line sends: the line's key, and the currency its local total shows.
+PRESS_PARAM = "press"
+SHOWN_PARAM = "shown"
+
 EMPTY_TEXT = _ABSENT_TEXT
 
 #: ``header.money_text`` writes the prefix and the format every amount carries.
@@ -100,8 +104,8 @@ _DOT_FIELDS = (
     "cursor_shape",
 )
 
-#: The two ``header.kpi_cell`` renders whose lines draw no money.
-UNPRICED_RENDERS = (header.RENDER_INACTIVE, header.RENDER_EMPTY)
+#: The ``header.kpi_cell`` render whose line draws no money.
+UNPRICED_RENDERS = (header.RENDER_INACTIVE,)
 
 #: The strip's columns, ``header.KPI_COLUMNS``: each names its lines and the
 #: field its one dot masks, and QUINT names none.
@@ -113,7 +117,7 @@ LINES_BY_KEY = {line["key"]: line for line in header.KPI_LINES}
 COLUMN_ORDER = tuple(column["key"] for column in COLUMNS)
 FIELD_ID_BY_KEY = {column["key"]: column["field_id"] for column in COLUMNS}
 
-#: Every line drawing money, which shrinks to fit before it shortens; QUINT's dash and the empty place keep their size.
+#: Every line drawing money, which shrinks to fit before it shortens; QUINT's dash keeps its size.
 MONEY_KEYS = tuple(
     line["key"] for line in header.KPI_LINES if line["render"] not in UNPRICED_RENDERS
 )
@@ -134,6 +138,7 @@ SPENDABLE_NEGATIVE = "spendable_negative"
 PRIVACY_TOGGLED = "privacy_toggled"
 PRIVACY_TOGGLE_SKIPPED = "privacy_toggle_skipped"
 DOTS_REFRESHED = "dots_refreshed"
+LOCAL_STEPPED = "local_stepped"
 
 CALL_NAMES = (
     UPDATE,
@@ -144,6 +149,7 @@ CALL_NAMES = (
     PRIVACY_TOGGLED,
     PRIVACY_TOGGLE_SKIPPED,
     DOTS_REFRESHED,
+    LOCAL_STEPPED,
 )
 
 
@@ -205,7 +211,7 @@ def initial_cells() -> dict:
 
 
 class SpendableProfitsModel:
-    """The strip's line cells, column dots and last payload between refreshes."""
+    """The strip's line cells, column dots, last payload, and the currency ``shown`` its local total draws, between refreshes."""
 
     def __init__(self) -> None:
         self.last_data: dict = {}
@@ -216,14 +222,30 @@ class SpendableProfitsModel:
             if column["field_id"]
         }
         self.calls: deque = deque(maxlen=len(CALL_NAMES))
+        self.shown: Optional[str] = None
+        self.settings_seen: Optional[str] = None
 
     def update_profits(self, data: dict) -> None:
-        """Render every line from one payload through ``header.kpi_cells``, then keep that payload."""
+        """Render every line from one payload through ``header.kpi_cells``, then keep that payload.
+
+        A payload naming another ``SETTINGS_CURRENCY_KEY`` sets ``shown`` back to None, the Settings currency.
+        """
         kept = dict(data) if isinstance(data, dict) else {}
-        self.cells.update(header.kpi_cells(kept))
+        named = kept.get(header.SETTINGS_CURRENCY_KEY)
+        if named != self.settings_seen:
+            self.settings_seen = named
+            self.shown = None
+        self.cells.update(header.kpi_cells(kept, self.shown))
         self.last_data = kept
         self.calls.append(UPDATE)
         self.calls.append(spendable_branch(kept.get(SPENDABLE_SOURCE_KEY)))
+
+    def step_local(self, shown: Any = None) -> None:
+        """Set ``shown`` to the code ``header.stepped_local`` names after ``shown``, or after the one held, and render the kept payload."""
+        held = self.shown if shown is None else shown
+        self.shown = header.stepped_local(self.last_data, held)
+        self.cells.update(header.kpi_cells(self.last_data, self.shown))
+        self.calls.append(LOCAL_STEPPED)
 
     def privacy_toggled(self) -> None:
         """Re-render the cells from the kept payload after a dot toggle."""
@@ -314,12 +336,14 @@ def build_view_model(model: Optional[SpendableProfitsModel] = None) -> dict:
 
 
 def view_model(params: dict) -> dict:
-    """Bridge handler for ``spendable_profits.state``."""
+    """Bridge handler for ``spendable_profits.state``; a ``PRESS_PARAM`` naming ``LOCAL_TOTAL_KEY`` steps from ``SHOWN_PARAM``."""
     asked = params or {}
     state = SpendableProfitsModel()
     profits = asked.get(PROFITS_PARAM)
     if profits is not None:
         state.update_profits(profits)
+    if asked.get(PRESS_PARAM) == header.LOCAL_TOTAL_KEY:
+        state.step_local(asked.get(SHOWN_PARAM))
     if asked.get("refresh_dots"):
         state.refresh_privacy_dots()
     return build_view_model(state)
@@ -329,16 +353,19 @@ def live_view_model(params: dict, live: Any) -> dict:
     """Answer ``spendable_profits.state`` from the fleet ``live`` holds.
 
     The payload comes from ``header_strip_surface.profits_payload``, the one
-    builder the Qt window's own tick calls, so both hosts read one aggregate
+    builder the Qt window's own tick calls, with the Settings currency
+    ``settings_currency`` reads off ``live``, so both hosts read one aggregate
     and neither host derives a figure of its own.
     """
-    from . import header_strip_surface
-
     asked = dict(params or {})
     if asked.get(PROFITS_PARAM) is None:
-        aggregate = header_strip_surface.fleet_aggregate(live)
+        aggregate = header.fleet_aggregate(live)
         if aggregate is not None:
-            asked[PROFITS_PARAM] = header_strip_surface.profits_payload(aggregate)
+            asked[PROFITS_PARAM] = header.profits_payload(
+                aggregate,
+                None,
+                header.settings_currency(getattr(live, "settings_manager", None)),
+            )
     return view_model(asked)
 
 

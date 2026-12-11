@@ -150,12 +150,25 @@ def funding_for(mode: Any) -> str:
 def fleet_aggregate(fleet_source: Any, mode: Any) -> dict:
     """The header strip's figures for the Sim tab in ``mode``: ``aggregate_stats``
     over the held bots, with the wallet reading ``run_budget_usd`` while the
-    mode's funding is ``FUNDED_BY_TARGETS``."""
+    mode's funding is ``FUNDED_BY_TARGETS``, and the coin rates ``usd_rates``
+    reads off the fleet's own rows, the rates its Target cells divide by."""
+    from ...exchange.currency_rate_monitor import (
+        COIN_RATES_KEY,
+        FLEET_ROWS_SOURCE,
+        NO_ROW_CAUSE,
+        coin_rates,
+    )
+    from ..simulator.sim_bot_status_table_surface import usd_rates
+
     bots = fleet_source.bots()
     budget = None
     if funding_for(mode) == back_test.FUNDED_BY_TARGETS:
         budget = back_test.run_budget_usd(bots)
-    return aggregate_stats(bots, budget_usd=budget)
+    rates = usd_rates(list(fleet_source.statuses()))
+    return {
+        **aggregate_stats(bots, budget_usd=budget),
+        COIN_RATES_KEY: coin_rates(rates, source=FLEET_ROWS_SOURCE, cause=NO_ROW_CAUSE),
+    }
 
 
 def button_name(action: str) -> str:

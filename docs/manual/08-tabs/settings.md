@@ -8,7 +8,7 @@ This page is for lookup. Each row of a control table names a control or a group 
 
 | Page | What it sets |
 | --- | --- |
-| User | Your name and the Fleet Lock password. |
+| User | Your name, the Fleet Lock password and the header's local currency. |
 | Exchanges | Each venue's keys, for the asset class active when the window opened, or the bot's own class when Start opened it. |
 | Trading | Where a new bot's wizard opens: target and order visibility. And the price age limit every running bot obeys. |
 | TA Indicators | How far each of the twelve indicator votes counts. |
@@ -87,7 +87,7 @@ The Twilio Auth Token, SMTP Password and Anthropic API Key rows hide only the sc
 
 | Page | Stored as | Takes effect |
 | --- | --- | --- |
-| User | `username` | At Save. Fleet Lock writes its own key file. |
+| User | `username`, `local_currency` | At Save. Fleet Lock writes its own key file. |
 | Exchanges | `exchanges` | At each press, with no Save. |
 | Trading | `default_target_balance`, `bot_visibility`, `price_age_limit_s` | At the next bot wizard. The price age limit at Save, on every running bot. |
 | TA Indicators | `ta_indicator_weights` | At Save, on every Scrumming bot. |
@@ -112,15 +112,16 @@ The twelve TA sliders give their start value in the first column and share the r
 
 This needs to be built out to accept and contain individual end user credentials. This will also be where a license is entered or a keyfile is imported depending on how we design the authentication piece.
 
-Now: this page holds the Username row and the Fleet Lock group, venue keys go on the Exchanges page, and no license or keyfile row exists (`src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`).
+Now: this page holds the Username row, the Local Currency row and the Fleet Lock group, venue keys go on the Exchanges page, and no license or keyfile row exists (`src/gui/settings_dialog.py, in SettingsDialog._create_user_tab`).
 
 ![Settings, the User page.](p34-i1.png)
 
-The figure shows the Username row alone. The drawn page adds the Fleet Lock group under it.
+The figure shows the Username row alone. The drawn page adds the Local Currency row and the Fleet Lock group under it.
 
 | Row | What it does and what it reads |
 | --- | --- |
 | Username (text, empty) | Names you. A change over keys on the Exchanges page asks Yes or No at Save. With no lock, those keys are sealed under this name, so Yes reseals them under the new name and No puts the old name back. With a lock, Yes changes the name alone. With no key on that page no question comes, and Market Inspector sign-ins stop opening. Reads `username`. `src/gui/settings_dialog.py, in SettingsDialog._settle_username_rename`, `src/gui/main_tabs/settings_dialog_surface.py, in username_rename_consequence` |
+| Local Currency (list, the dollar) | The currency the header's local total starts at, from the 170 fiat codes the app knows (`src/gui/main_tabs/settings_dialog_surface.py, in LOCAL_CURRENCY_ITEMS`). A Save that changes it starts that total again here, and each press on the total steps through the other currencies the portfolio scans find. Reads `local_currency`. `src/gui/main_tabs/header_strip_surface.py, in settings_currency` |
 | Fleet Lock state line | Says whether a password is set, read off the key file. A set password seals the saved fleet and the stored keys, and a launch starts no bot until you give it. While Clear the lock is pressed in, this line shows the clear question. `src/gui/settings_dialog.py, in SettingsDialog._show_fleet_lock_state` |
 | Password (hidden, empty) | Sets a lock, or changes one this run has opened. A change before you unlock is refused, and the log says why. Both rows empty changes nothing. Save asks Yes or No first, because nothing can recover a lost password. `src/gui/main_tabs/settings_dialog_surface.py, in fleet_lock_intent` |
 | Confirm Password (hidden, empty) | Must match Password, or Save takes neither and logs why. It greys while Clear the lock is pressed in. `src/gui/main_tabs/settings_dialog_surface.py, in fleet_lock_intent` |

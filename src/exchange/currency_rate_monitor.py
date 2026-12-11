@@ -5,7 +5,8 @@
 each read naming ``RATES_FEEDS`` and why it is due, and ``snapshot`` returns the cached
 ``CurrencyRates``. Readers reach it through ``get_currency_monitor``:
 ``main_window`` (which feeds ``IndicatorVotingPanel.update_currency_rates``),
-``table_cells``, ``table_cells_surface`` and the Live Settings tab.
+``table_cells``, ``table_cells_surface``, the Live Settings tab and
+``live_coin_rates``, which the fleet aggregate publishes for the header.
 ``CurrencyRates`` is held in memory only and starts empty in a new process.
 
 A replacement built for a stopped feed takes the previous reading through
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from dataclasses import dataclass, replace
 from typing import Optional
@@ -27,6 +29,54 @@ from .lazy_singleton import LazySingleton
 logger = logging.getLogger("acervator.currency_rate_monitor")
 
 DEFAULT_REFRESH_SECONDS = 60.0
+
+#: The coins ``refresh_from_connectors`` prices in dollars, in the order the bot list's Target columns draw them.
+RATE_CODES = ("BTC", "ETH")
+
+#: The aggregate key each fleet publishes its ``coin_rates`` under; the header's coin totals read it.
+COIN_RATES_KEY = "coin_usd_rates"
+
+#: The ``coin_rates`` cause while ``get_currency_monitor`` answers no monitor.
+NO_FEED_CAUSE = "the rate feed is down"
+
+#: The ``coin_rates`` cause while the monitor holds no rate and names no error.
+NO_RATE_CAUSE = "no rate read yet"
+
+#: The ``coin_rates`` source and cause a fleet's own coin rows carry.
+FLEET_ROWS_SOURCE = "the fleet's own rows"
+NO_ROW_CAUSE = "the fleet holds no row for it"
+
+
+def coin_rates(
+    rates: dict, held: bool = False, source: str = "", cause: str = ""
+) -> dict:
+    """The ``COIN_RATES_KEY`` figure: each finite rate in ``rates`` above zero, ``held``, ``source``, and ``cause`` for a coin with none."""
+    kept = {}
+    for code, usd in rates.items():
+        if type(usd) in (int, float) and math.isfinite(usd) and usd > 0:
+            kept[str(code).upper()] = float(usd)
+    return {
+        "rates": kept,
+        "held": bool(held),
+        "source": str(source),
+        "cause": str(cause),
+    }
+
+
+def live_coin_rates() -> dict:
+    """``coin_rates`` of the shared monitor's snapshot, each rate through ``CurrencyRates.usd_of``, as the bot list's Target cells read it."""
+    monitor = get_currency_monitor()
+    if monitor is None:
+        return coin_rates({}, cause=NO_FEED_CAUSE)
+    snapshot = monitor.snapshot()
+    return coin_rates(
+        {code: snapshot.usd_of(code) for code in RATE_CODES},
+        snapshot.held,
+        snapshot.source,
+        snapshot.error or NO_RATE_CAUSE,
+    )
+
+
 NO_FEED_RATES_ERROR = "the public feed returned no BTC/USD + ETH/USD price"
 #: What a rate read feeds, the words its reason line carries.
 RATES_FEEDS = "the BTC/USD and ETH/USD rate strip and the satoshi and wei prices"
@@ -64,6 +114,11 @@ class CurrencyRates:
 
     def has_eth(self) -> bool:
         return self.eth_usd > 0.0
+
+    def usd_of(self, code: str) -> float:
+        """The dollar rate this reading holds for one ``RATE_CODES`` coin, 0.0 for any other code."""
+        held = dict(zip(RATE_CODES, (self.btc_usd, self.eth_usd)))
+        return float(held.get(str(code or "").upper(), 0.0) or 0.0)
 
 
 class CurrencyRateMonitor:

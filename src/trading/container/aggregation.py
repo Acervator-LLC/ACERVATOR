@@ -893,6 +893,7 @@ class FleetAggregationMixin:
         crypto_position_value_usd = carry["position_value"]
         total_mature_exchange = carry["mature_usd"]
         mature_positions = carry["mature_positions"]
+        from ...exchange.currency_rate_monitor import COIN_RATES_KEY, live_coin_rates
         from ..tranche_budget import (
             bot_tranche_budget,
             budget_figures,
@@ -925,8 +926,10 @@ class FleetAggregationMixin:
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),
-            # The header strip's five P/L figures and their mouse-overs.
+            # The header strip's six P/L figures, their mouse-overs and the fiat rates.
             **self._pnl_figures(),
+            # The header strip's two coin totals divide by these rates.
+            COIN_RATES_KEY: live_coin_rates(),
             "total_fees_exchange": round(total_fees_exchange, 4),
             # `SpendableProfitsWidget` renders this as mature; it is absent,
             # not zero, while bots_with_fresh_exchange_data is 0.

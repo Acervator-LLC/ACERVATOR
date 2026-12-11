@@ -56,6 +56,10 @@ if _HAS_QT:
             """The pixel size the text draws at where the width allows it."""
             return self._declared_px
 
+        def advanceAt(self, size_px) -> int:
+            """The width the whole text draws at ``size_px``, the room ``_draw`` fits it to before shortening it."""
+            return self._advance_at(size_px)
+
         def boundsAt(self, size_px) -> int:
             """The width ``QLabel.sizeHint`` reads for the whole text at ``size_px``: its bounding box."""
             box = self._metrics_at(size_px).boundingRect(
@@ -124,9 +128,11 @@ if _HAS_QT:
             return self._metrics_at(size_px).horizontalAdvance(self.fullText())
 
         def _fitted_for(self, room: int) -> int:
-            """The largest size from ``_declared_px`` down that fits ``room``."""
+            """The largest size from ``_declared_px`` down whose ``elidedText`` in ``room`` keeps the whole text, the test ``_draw`` shortens by."""
+            full = self.fullText()
             for size_px in range(self._declared_px, self._floor_px - 1, -1):
-                if self._advance_at(size_px) <= room:
+                kept = self._metrics_at(size_px).elidedText(full, Qt.ElideRight, room)
+                if kept == full:
                     return size_px
             return self._floor_px
 

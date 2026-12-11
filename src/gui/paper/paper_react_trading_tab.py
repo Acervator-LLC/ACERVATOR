@@ -914,14 +914,19 @@ if _HAS_WEBENGINE:
         def aggregate(self) -> dict:
             """The header strip's figures, ``strip_aggregate`` over the held
             fleet and the ledger figures the runner last posted through
-            ``run_figures``, with ``zone_figures`` of ``_zone_counts``."""
+            ``run_figures``, with ``zone_figures`` of ``_zone_counts`` and
+            ``fleet_coin_rates``."""
+            from ...exchange.currency_rate_monitor import COIN_RATES_KEY
             from ...trading.container.aggregation import zone_figures
             from ...trading.zone_phase import counted_symbols
+            from .paper_bot_status_table_surface import fleet_coin_rates
 
-            zone = counted_symbols(self._fleet_source.statuses(), self._zone_counts)
+            statuses = self._fleet_source.statuses()
+            zone = counted_symbols(statuses, self._zone_counts)
             return {
                 **strip_aggregate(self._fleet_source.bots(), self._figures),
                 **zone_figures(zone),
+                COIN_RATES_KEY: fleet_coin_rates(list(statuses)),
             }
 
         def figures(self) -> dict:

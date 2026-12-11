@@ -38,6 +38,7 @@ from typing import Any, Optional
 
 from .. import design_system as ds
 from ...core.price_age import past_age_limit, price_age_limit_s
+from ...exchange.currency_rate_monitor import RATE_CODES
 from ...trading.target_bands import (
     MANUAL_FIRE_REFUSE_PCT,
     TERRITORY_AT_TARGET,
@@ -51,6 +52,9 @@ from ...trading.target_bands import (
 )
 
 logger = logging.getLogger("acervator.gui")
+
+#: The two coins each Target-denom cell divides by, the ``RATE_CODES`` the rate monitor prices.
+DENOM_QUOTES = RATE_CODES
 
 METHOD = "table_cells.state"
 
@@ -190,11 +194,9 @@ DENOM_NEUTRAL_COLOR = ds.TEXT_MED
 DENOM_UP_COLOR = ds.SUCCESS
 DENOM_DOWN_COLOR = ds.ERROR
 
-QUOTE_BTC = "BTC"
-QUOTE_ETH = "ETH"
+QUOTE_BTC, QUOTE_ETH = DENOM_QUOTES
 QUOTE_USD = "USD"
 QUOTE_USDC = "USDC"
-DENOM_QUOTES = (QUOTE_BTC, QUOTE_ETH)
 
 BLANK_CELL_TEXT = ""
 PENDING_RATE_TEXT = "pending"
@@ -869,12 +871,7 @@ class TableCellsModel:
 
         rates = get_currency_monitor().snapshot()
         scout = get_scout()
-        if quote == QUOTE_BTC:
-            quote_usd = float(rates.btc_usd or MISSING_QUOTE_USD)
-        elif quote == QUOTE_ETH:
-            quote_usd = float(rates.eth_usd or MISSING_QUOTE_USD)
-        else:
-            quote_usd = MISSING_QUOTE_USD
+        quote_usd = rates.usd_of(quote) or MISSING_QUOTE_USD
         self.calls.append([DENOM_RATES, quote, quote_usd])
         if quote_usd <= 0:
             self.calls.append([DENOM_PENDING, quote])
