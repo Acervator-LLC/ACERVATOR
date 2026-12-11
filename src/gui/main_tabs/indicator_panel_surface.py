@@ -429,10 +429,7 @@ def header_spans(
     lead_px: float = 0,
     title_px: float = 0,
 ) -> dict:
-    """Each ``HEADER_PART_ORDER`` part's left and right edge in the header's own pixels, an even share each unless ``square_over_header``.
-
-    With ``header_anchors`` in the header's pixels, the selector part runs from ``lead_px`` and a gap left of the square to its right edge, the timing part keeps that share and ends a gap left of the selector part, and the title part takes the room left of it, never under ``title_px``.
-    """
+    """Each ``HEADER_PART_ORDER`` part's edges: even shares, or with ``anchors`` even gaps between the title, timing and selector parts."""
     left, right = HEADER_MARGINS_PX[0], HEADER_MARGINS_PX[2]
     gap = CONTAINER_SPACING_PX
     count = len(HEADER_PART_ORDER)
@@ -443,7 +440,8 @@ def header_spans(
             for at, name in enumerate(HEADER_PART_ORDER)
         }
     selector_left = anchors["left_x"] - gap - lead_px
-    timing_right = max(left, selector_left - gap)
+    spare = max(0.0, selector_left - left - title_px - share - 2 * gap)
+    timing_right = max(left, selector_left - gap - spare / count)
     timing_left = min(timing_right, max(left + title_px + gap, timing_right - share))
     return {
         "title": (left, max(left, timing_left - gap)),
@@ -830,7 +828,8 @@ BARS_FALLBACK_MIN_WIDTH_PX = 12
 BARS_MIN_WIDTH_PX = 2
 BARS_COLUMN_PAD_FRACTION = 0.12
 BARS_COLUMN_MIN_PAD_PX = 2
-BARS_GRID_FRACTIONS = [0.25, 0.50, 0.75, 1.00]
+#: The dotted lines across a bar graph, at each fifth's top edge in ``gradient.FIFTH_EDGES``.
+BARS_GRID_FRACTIONS = list(gradient.FIFTH_EDGES)
 BARS_SHINE_LIMIT_PX = 20
 BARS_SHINE_FRACTION = 0.3
 BARS_SHINE_MIN_HEIGHT_PX = 8
@@ -865,8 +864,21 @@ BARS_ARROW_FONT = ("Segoe UI", 12)
 
 
 ROW_HEIGHT_PX = 28
-TABLE_SLACK_ROWS = 2
+#: The most timeframe rows a mini-table makes room for; it cuts off the rest.
+TABLE_ROW_LIMIT = 2
 TABLE_SLACK_PX = 4
+
+
+def table_rows_shown(rows: int) -> int:
+    """The timeframe rows a mini-table holding ``rows`` makes room for: one at least, ``TABLE_ROW_LIMIT`` at most."""
+    return min(max(int(rows), 1), TABLE_ROW_LIMIT)
+
+
+def table_height_px(header_px: int, rows: int) -> int:
+    """A mini-table's height: its ``header_px`` header, ``table_rows_shown`` rows of ``ROW_HEIGHT_PX`` and ``TABLE_SLACK_PX``."""
+    return int(header_px) + table_rows_shown(rows) * ROW_HEIGHT_PX + TABLE_SLACK_PX
+
+
 HEADER_MIN_PAD_PX = 2
 FONT_POINT_DROP = 1
 FONT_POINT_FLOOR = 6
@@ -1426,9 +1438,8 @@ HEADER_TOOLTIPS = {
         "divergence. ▲▼ direction + NN% confidence."
     ),
     "Net": (
-        "Net vote — the voters' bullish weight less their bearish weight. "
-        "The bar rises from its middle when bullish, falls when bearish "
-        "and is empty at zero."
+        "Net — bullish weight less bearish weight. Its pillar rises from "
+        "the centre line when bullish, falls when bearish."
     ),
     "Comp": (
         "Comp — this bot's Net joined with each higher timeframe a "
@@ -1554,7 +1565,7 @@ class IndicatorTableModel:
             "header_min_pad_px": HEADER_MIN_PAD_PX,
             "font_point_drop": FONT_POINT_DROP,
             "font_point_floor": FONT_POINT_FLOOR,
-            "slack_rows": TABLE_SLACK_ROWS,
+            "shown_rows": table_rows_shown(len(self.rows)),
             "slack_px": TABLE_SLACK_PX,
         }
 

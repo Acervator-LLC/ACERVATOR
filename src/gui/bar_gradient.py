@@ -16,13 +16,24 @@ EMPTY_SHARE = 0.0
 HALF_SHARE = 0.5
 FULL_SHARE = 1.0
 
-#: Red, orange, yellow, green and blue from ``design_system``, a quarter apart, so yellow sits at ``HALF_SHARE``.
-GRADIENT_STOPS: tuple[tuple[float, str], ...] = (
-    (EMPTY_SHARE, ds.ERROR),
-    (0.25, ds.WARNING_STRONG),
-    (HALF_SHARE, ds.ACCENT_GOLD),
-    (0.75, ds.SUCCESS),
-    (FULL_SHARE, ds.SCALE_BLUE),
+#: Red, orange, yellow, green and blue from ``design_system``, one per equal fifth of the scale, bottom to top.
+SCALE_COLORS: tuple[str, ...] = (
+    ds.ERROR,
+    ds.WARNING_STRONG,
+    ds.ACCENT_GOLD,
+    ds.SUCCESS,
+    ds.SCALE_BLUE,
+)
+
+#: Each ``SCALE_COLORS`` entry at the middle of its fifth, so yellow sits at ``HALF_SHARE``.
+GRADIENT_STOPS: tuple[tuple[float, str], ...] = tuple(
+    ((2 * at + 1) / (2 * len(SCALE_COLORS)), color)
+    for at, color in enumerate(SCALE_COLORS)
+)
+
+#: The top edge of each fifth: the four edges between the fifths, then ``FULL_SHARE``.
+FIFTH_EDGES: tuple[float, ...] = tuple(
+    (at + 1) / len(SCALE_COLORS) for at in range(len(SCALE_COLORS))
 )
 
 #: The colour a bar and its figure draw while ``is_zero`` holds for their value.
@@ -83,8 +94,8 @@ def whole(number: float) -> int:
 
 
 def gradient_rgb(position: float) -> tuple[int, int, int]:
-    """The channels at ``position`` along ``GRADIENT_STOPS``, each running straight between its two stops."""
-    at = min(max(position, EMPTY_SHARE), FULL_SHARE)
+    """The channels at ``position`` along ``GRADIENT_STOPS``: straight between two stops, the end stop's colour past either end stop."""
+    at = min(max(position, GRADIENT_STOPS[0][0]), GRADIENT_STOPS[-1][0])
     for (low, low_color), (high, high_color) in zip(
         GRADIENT_STOPS, GRADIENT_STOPS[1:], strict=False
     ):
