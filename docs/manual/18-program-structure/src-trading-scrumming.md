@@ -303,7 +303,7 @@ flowchart LR
 
 ### src/trading/scrumming/state_io.py
 
-Imported by 1. Imports 10.
+Imported by 1. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -312,6 +312,8 @@ flowchart LR
     n_src_trading_scrumming_state_io_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_scrumming_state_io_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_scrumming_state_io_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
@@ -337,7 +339,7 @@ flowchart LR
 
 ### src/trading/scrumming/tick_phases.py
 
-Imported by 2. Imports 26.
+Imported by 2. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -360,6 +362,8 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_container_press_outcome_py["src/trading/container/press_outcome.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
+    n_src_trading_scrumming_tick_phases_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_scrumming_tick_phases_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
