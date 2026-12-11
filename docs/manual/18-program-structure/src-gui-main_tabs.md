@@ -1852,7 +1852,7 @@ flowchart LR
 
 ### src/gui/main_tabs/trade_charts_tab_surface.py
 
-Imported by 7. Imports 12.
+Imported by 7. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -1865,8 +1865,6 @@ flowchart LR
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_gui_main_tabs_trade_charts_tab_surface_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui_main_tabs_trade_charts_tab_surface_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"]

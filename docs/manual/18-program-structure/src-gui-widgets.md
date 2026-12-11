@@ -317,7 +317,7 @@ flowchart LR
 
 ### src/gui/widgets/trade_charts_tab.py
 
-Imported by 3. Imports 16.
+Imported by 3. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -327,7 +327,6 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_widgets_trade_charts_tab_py
     n_src_gui_widgets_trade_charts_tab_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_widgets_trade_charts_tab_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
