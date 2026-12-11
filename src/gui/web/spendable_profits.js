@@ -508,8 +508,8 @@
     return api && api.PrivacyDot ? api.PrivacyDot : null;
   }
 
-  // A press on a line the payload marks asks METHOD to step it, and draws the
-  // model an answer brings back.
+  // A press on a line the payload marks asks METHOD to step it, then draws the
+  // returned model.
   function pressLine(line) {
     if (!global.acervator || typeof global.acervator.call !== "function") {
       loadFault = NO_BRIDGE;

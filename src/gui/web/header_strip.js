@@ -698,9 +698,8 @@
     return size;
   }
 
-  // segmentBox answers one segment node's widest caption, its text box with a
-  // money figure at `money_w`, and its least box with one at `money_min_w`
-  // or at the width the figure draws at `value_font_min_px`, the wider.
+  // segmentBox answers the widest caption, the box at `money_w`, and the least
+  // box, wider of `money_min_w` and the `value_font_min_px` figure.
   function segmentBox(segment, grid) {
     var caption = 0;
     var box = 0;
