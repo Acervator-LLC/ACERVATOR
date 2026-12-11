@@ -837,6 +837,8 @@ if _HAS_WEBENGINE:
             self._bot_manager = PaperBotManager(self._fleet_source)
             self._ledger = PaperLedger()
             self._figures: dict = {}
+            #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
+            self._zone_counts: dict = {}
             self._states: dict = {}
             self._runner: Optional[PaperRunner] = None
             self._fills: list[PaperTrade] = []
@@ -912,8 +914,15 @@ if _HAS_WEBENGINE:
         def aggregate(self) -> dict:
             """The header strip's figures, ``strip_aggregate`` over the held
             fleet and the ledger figures the runner last posted through
-            ``run_figures``."""
-            return strip_aggregate(self._fleet_source.bots(), self._figures)
+            ``run_figures``, with ``zone_figures`` of ``_zone_counts``."""
+            from ...trading.container.aggregation import zone_figures
+            from ...trading.zone_phase import counted_symbols
+
+            zone = counted_symbols(self._fleet_source.statuses(), self._zone_counts)
+            return {
+                **strip_aggregate(self._fleet_source.bots(), self._figures),
+                **zone_figures(zone),
+            }
 
         def figures(self) -> dict:
             """The ledger figures the runner last posted, empty before a run."""
@@ -1071,9 +1080,10 @@ if _HAS_WEBENGINE:
             run's ended line and redraws at once, and every other snapshot arms
             ``_stats_redraw_timer`` so the rows redraw once per
             ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
-            dropped.
+            dropped. Its ``zone_count`` is held in ``_zone_counts``.
             """
             bot_id = str(getattr(snapshot, "bot_id", ""))
+            self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
             try:
                 self._fleet_source.write_stats(
                     bot_id, snapshot.stats, snapshot.scrumming_state
@@ -1276,14 +1286,17 @@ if _HAS_WEBENGINE:
             self.show_tab({})
 
         def refresh_bots(self) -> int:
-            """Hand every seated venue its rows from ``PaperFleetSource.statuses``
-            and push the fleet to the page; answers how many rows were handed out."""
+            """Hand every seated venue its rows from ``PaperFleetSource.statuses``,
+            each with its ``_zone_counts`` entry through ``with_counts``, and push
+            the fleet to the page; answers how many rows were handed out."""
+            from ...trading.zone_phase import with_counts
+
             handed = 0
             for eid, venue in list(self._venues.items()):
                 statuses = class_filter_surface.bots_of_class(
                     self._fleet_source.statuses(eid), self._asset_class
                 )
-                venue.update_bots(statuses)
+                venue.update_bots(with_counts(statuses, self._zone_counts))
                 handed += len(statuses)
             self._venue_published()
             return handed
@@ -1335,10 +1348,15 @@ if _HAS_WEBENGINE:
             """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
             model, step the bars ``settled_frames`` times as Live's push does,
             and push the payload through ``show_votes``."""
+            from ...trading.zone_phase import bot_count
+
             chosen = str(bot_id or self._panel.selected_bot_id or "")
             self._panel.set_timing(
                 indicator_panel_surface.timing_reading(
-                    chosen, tab_surface.zone_state_for(self.run(), chosen)
+                    chosen,
+                    tab_surface.zone_state_for(self.run(), chosen),
+                    None,
+                    bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
                 )
             )
             feed = tab_surface.ivp_feed(

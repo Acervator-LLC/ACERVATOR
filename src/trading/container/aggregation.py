@@ -37,6 +37,17 @@ ZONE_TOTALS = {
 #: The published list of each running Scrumming bot's symbol, ZONE count and phase, for the ZONE mouse-overs.
 ZONE_BOTS_KEY = "zone_bots"
 
+
+def zone_figures(counted: list) -> dict:
+    """The ``ZONE_TOTALS`` counts and the ``ZONE_BOTS_KEY`` list of each ``(symbol, zone_phase.ZoneCount)`` pair in ``counted``."""
+    totals = dict.fromkeys(ZONE_TOTALS.values(), 0)
+    listed = []
+    for symbol, held in counted:
+        totals[ZONE_TOTALS[held.count]] += 1
+        listed.append({"symbol": str(symbol), "count": held.count, "phase": held.phase})
+    return {**totals, ZONE_BOTS_KEY: listed}
+
+
 #: The published map of each bot id to its ``cycle_lengths``; the header strip's CYCLE TIME reads the selected bot's or the sector's.
 CYCLE_LENGTHS_KEY = "cycle_lengths"
 
@@ -641,18 +652,12 @@ class FleetAggregationMixin:
         carry[CYCLE_LENGTHS_KEY][str(getattr(bot, "bot_id", ""))] = cycle_lengths(spans)
 
     def _add_zone_reading(self, bot: Any, carry: dict) -> None:
-        """Count one running bot under ``ZONE_TOTALS`` by its ``zone_count`` and list it; a bot with no ``zone_count`` counts nowhere."""
+        """Add one running bot's symbol and ``zone_count`` to ``carry["zone_counts"]``; a bot with no ``zone_count`` counts nowhere."""
         counted = getattr(bot, "zone_count", None)
         if counted is None:
             return
-        carry["zone"][ZONE_TOTALS[counted.count]] += 1
-        carry[ZONE_BOTS_KEY].append(
-            {
-                "symbol": str(getattr(getattr(bot, "config", None), "symbol", "")),
-                "count": counted.count,
-                "phase": counted.phase,
-            }
-        )
+        symbol = str(getattr(getattr(bot, "config", None), "symbol", ""))
+        carry["zone_counts"].append((symbol, counted))
 
     def newest_fill(self) -> tuple:
         """The newest ``stats.last_trade_time`` any bot in ``_bots`` holds and that bot's
@@ -856,8 +861,7 @@ class FleetAggregationMixin:
             "mature_usd": 0.0,
             "mature_positions": 0,
             "ammo_readings": [],
-            "zone": dict.fromkeys(ZONE_TOTALS.values(), 0),
-            ZONE_BOTS_KEY: [],
+            "zone_counts": [],
             "cycle_spans": [],
             CYCLE_LENGTHS_KEY: {},
         }
@@ -905,9 +909,8 @@ class FleetAggregationMixin:
         return {
             "total_bots": len(self._bots),
             "running": running,
-            # The header strip's ZONE segment draws these three.
-            **carry["zone"],
-            ZONE_BOTS_KEY: carry[ZONE_BOTS_KEY],
+            # The header strip's ZONE segment draws these three counts and lists ZONE_BOTS_KEY.
+            **zone_figures(carry["zone_counts"]),
             # The header strip's CYCLES segment draws these two, and CYCLE TIME a mean of these lengths.
             "cycles_today": cycles_today,
             "total_cycles": total_cycles,

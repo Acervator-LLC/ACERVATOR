@@ -3302,11 +3302,11 @@ class ScrummingBot(
 
     @property
     def zone_count(self) -> Any:
-        """``zone_phase.bot_zone_count`` of this bot, kept between reads; the header, the bot list and the Timing row read it."""
-        from .zone_phase import ZoneCount, bot_zone_count
+        """``zone_phase.bot_zone_count`` of this bot, kept between reads, through ``running_count``; the header, the bot list and the Timing row read it."""
+        from .zone_phase import ZoneCount, bot_zone_count, running_count
 
         self._zone_count = bot_zone_count(self._zone_count or ZoneCount(), self)
-        return self._zone_count
+        return running_count(self.state, self._zone_count)
 
     def _zone_visit_open_side(self) -> str:
         """``_zone_visit_side``, or "" once a sell fill closes a scrum visit or a buy fill a fold visit since the last read."""
