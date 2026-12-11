@@ -709,7 +709,7 @@ A fold from the tick runs four methods, in this order (`src/trading/scrumming/ti
 
 ### Merge, combine, despawn and clear
 
-**Merge.** A new sale's dollars move into a part-spent Fold Tranche with the same original buy price inside this tick's Bollinger band, instead of opening another (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._top_up_remnant_fold_tranches`). One sale that walks many lots queues one Fold Tranche, unless the trend is strong (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`). Both move dollars and lose none.
+**Merge.** One sale that walks many lots queues one Fold Tranche, unless the trend is strong (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`). It moves dollars and loses none. A sale's dollars for a chunk it sells at or past the chunk's transit go back to the partially filled Fold Tranche, and its other dollars open its own Fold Tranche, as [How a partially filled Fold Tranche grows](../05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) states.
 
 **Combine.** Two queued Fold Tranches within a tenth of a percent in price combine each time a sale queues one, as [How a Fold Tranche is built](../05-novel-concepts.md#how-a-fold-tranche-is-built) states (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`). A marked Fold Tranche neither combines nor takes one in.
 

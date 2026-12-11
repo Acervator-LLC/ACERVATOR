@@ -1848,23 +1848,32 @@ class ScrummingBot(
         wire_share_pct: float = WIRE_ABSENT_PCT,
         **fingerprint: Any,
     ) -> None:
-        """Book one settled piece of a manual tranche fire: a lot at ``ibp``, the
-        tranche settled by the share of ``asked`` filled, and the growth
-        ``tranche_surplus_usd`` gives of that share of its ``cost``.
+        """Book one settled piece of a manual tranche fire: a lot at ``ibp``, the tranche ``_planned_fold_sources`` finds settled by the share of ``asked`` filled, and growth from ``tranche_surplus_usd`` of that share of ``cost`` and ``held_cycle_profit``.
 
-        ``_planned_fold_sources`` finds the tranche again through ``sources`` or the
-        ``fingerprint`` it carried when the order went out. A tranche that ends
-        returns its wire credit through ``_return_wire_credits_to_pool``.
+        A tranche that stays writes ``_note_filled_part``, and one that ends returns its wire credit through ``_return_wire_credits_to_pool``.
         """
-        from .scrumming.sizing import TRANCHE_FIRE_SOURCE, tranche_surplus_usd
+        from .scrumming.sizing import (
+            TRANCHE_FIRE_SOURCE,
+            held_cycle_profit,
+            scale_cycle_profit,
+            tranche_surplus_usd,
+        )
 
         rebought_units = float(units)
         _share_filled = min(1.0, rebought_units / asked) if asked > 0 else 1.0
         _cost = float(cost) * _share_filled
         _mf_units = float(tranche_units) * _share_filled
         _mf_fee = self._fold_fee_pct(float(fill_price))
+        tranche = self._planned_fold_sources(
+            [dict(fingerprint, ref=ref, initial_buy_price=ibp)], sources
+        )[0]
+        _held_units = (
+            float(tranche.get("units", 0.0) or 0.0) if tranche is not None else 0.0
+        )
+        _taken = min(1.0, _mf_units / _held_units) if _held_units > 0.0 else 0.0
+        _mf_routed = held_cycle_profit(tranche) * _taken if tranche is not None else 0.0
         _mf_profit = tranche_surplus_usd(
-            _cost, rebought_units, float(fill_price), _mf_fee
+            _cost + _mf_routed, rebought_units, float(fill_price), _mf_fee
         )
         try:
             _mf_growth = self._apply_fold_target_growth(
@@ -1873,7 +1882,7 @@ class ScrummingBot(
                 units_bought=rebought_units,
                 units_at_scrum=_mf_units,
                 fill_price=float(fill_price),
-                fee_pct=self._fold_fee_pct(float(fill_price)),
+                fee_pct=_mf_fee,
                 wire_share_pct=wire_share_pct,
             )
         except Exception as _mf_exc:  # noqa: BLE001
@@ -1893,9 +1902,6 @@ class ScrummingBot(
             }
         )
         _removed_ok = False
-        tranche = self._planned_fold_sources(
-            [dict(fingerprint, ref=ref, initial_buy_price=ibp)], sources
-        )[0]
         if tranche is None:
             logger.warning(
                 "Bot %s manual_fire_tranche: tranche disappeared "
@@ -1904,16 +1910,19 @@ class ScrummingBot(
                 self.bot_id,
             )
         elif _share_filled >= 1.0:
-            tranche["usd"] = max(0.0, float(tranche.get("usd", 0.0) or 0.0) - _cost)
+            tranche["usd"] = max(
+                0.0, float(tranche.get("usd", 0.0) or 0.0) - _cost - _mf_routed
+            )
             self._return_wire_credits_to_pool(tranche)
             self._fold_tranches = [t for t in self._fold_tranches if t is not tranche]
             _removed_ok = True
         else:
-            tranche["usd"] = max(0.0, float(tranche.get("usd", 0.0) or 0.0) - _cost)
+            tranche["usd"] = max(
+                0.0, float(tranche.get("usd", 0.0) or 0.0) - _cost - _mf_routed
+            )
+            scale_cycle_profit(tranche, 1.0 - _taken)
             tranche["units"] = max(
-                0.0,
-                float(tranche.get("units", 0.0) or 0.0)
-                - float(tranche_units) * _share_filled,
+                0.0, float(tranche.get("units", 0.0) or 0.0) - _mf_units
             )
             if tranche["usd"] <= 1e-9 or tranche["units"] <= 1e-12:
                 self._return_wire_credits_to_pool(tranche)
@@ -1922,7 +1931,9 @@ class ScrummingBot(
                 ]
                 _removed_ok = True
             else:
-                tranche["fold_partial_spent"] = True
+                self._note_filled_part(
+                    tranche, _cost, _mf_units, float(fill_price), _mf_fee
+                )
         if _removed_ok:
             try:
                 self._tranches_closed_lifetime = (
@@ -4241,7 +4252,6 @@ class ScrummingBot(
             await self._tick_execute_scrum(
                 ticker,
                 summary,
-                bb_result,
                 delta,
                 delta_pct,
                 current_value,
@@ -4633,7 +4643,7 @@ class ScrummingBot(
             _bullish_no_hunger,
         )
 
-        await self._tick_distribute(ticker, summary, bb_result, _bullish_no_hunger)
+        await self._tick_distribute(ticker, summary, _bullish_no_hunger)
 
         self._last_price = ticker.last
 

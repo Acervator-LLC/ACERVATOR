@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -564,11 +564,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the Target, under Max Target Growth %
   (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
   adds to the Target Delta the growth its Surplus books.
-  Row 14 is done as well. A Fold or Stack Tranche that a cycle leaves unfilled or
-  part filled persists, and the next sale or buy that would open one on its side
-  opens none and grows it by that cycle's profit instead
-  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
-  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
+  Row 14 is done as well. A Fold Tranche a fold leaves partially filled persists.
+  The dollars of a chunk a sale sells at or past the MOTD + BBEx transit go back
+  to the originating Fold Tranche, their profit counted as its cycle profit, and
+  the sale's other dollars queue its own Fold Tranche
+  (`src/trading/scrumming/sizing.py, in route_filled_parts`). So a Fold Tranche
+  grows past its sale's dollars only by Wire Credits or by its chunk's profit,
+  and Max Growth Per Cycle (Max Target Growth %) caps the Surplus after that
+  profit; that is row 33's growth clause. A Stack Tranche a sale leaves unfilled persists, and the next buy
+  that would open one opens none and grows it by that cycle's profit instead
+  (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
   standing Stack Tranche grows in its own size in either visibility.
   Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
   Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,
@@ -662,7 +667,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   is built: the header holds three parts, the title, the Timing row and the Bot
   selector with its arrows, in every panel of both builds; each Timing message
   has short words for the row and full words for its tooltip
-  (`src/gui/widgets/header_parts.py, in HeaderParts`). Row 17 is built: each
+  (`src/gui/widgets/header_parts.py, in HeaderParts`). The title and the
+  Timing row stand as far left as makes the gap after the title's words equal
+  the gap before the privacy dot
+  (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). Row 17 is built: each
   Bot selector entry is its bot's pair alone, and a pair's later bots read
   "#2", "#3" in the order the bot list holds them
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
@@ -732,13 +740,21 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   edge meets the Market Sector square's right edge. The Bot selector and its
   two 14-pixel arrows fill the square's width at the Privacy Mode button's 27
   pixels tall, the privacy dot sits just left of the square, the Timing row
-  keeps its size and ends 2 pixels left of the dot, and the title draws at 15
-  pixels, centred in its part
+  keeps its size, and the title draws at 15 pixels, centred in its part
   (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). The
   selector's words draw on one line at 10 pixels, or 9 where the pair needs it
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`), and
   the Privacy Mode button sits centred in the tab row's height
   (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+  Row 74 is built: each voter bar and the Net and Comp pillars start from a
+  centre line at the middle of their space, in both builds, on Live, Paper and
+  Sim (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`). Each
+  mini-table holds only the timeframe rows it shows, one or two, so under a bot
+  with one timeframe the bar graph takes the room of a second row and the line
+  sits higher
+  (`src/gui/main_tabs/indicator_panel_surface.py, in table_height_px`). The
+  dotted lines mark the top edge of each fifth of the colour scale
+  (`src/gui/main_tabs/indicator_panel_surface.py, in BARS_GRID_FRACTIONS`).
   Row 77 is built: a Manual Fire press sends one order that fills at once.
   Where a venue takes no market order, or a whole-unit market buy names a cash
   amount, the press goes as an immediate-or-cancel limit order priced off the
@@ -800,11 +816,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and no vote is yellow. The Timing bar fills, colours and prints one whole
   percent, and the status bar's API figure reaches red at the share where new
   phantom sets are refused.
-  Row 64's bars are built: the gradient is now the one colour scale, red,
-  orange, yellow, green and blue a quarter apart, and a bar whose value is
-  exactly 0 draws white, so no vote is white and a strong bullish vote is blue
-  (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The status colours outside
-  the bars are row 64's next part.
+  Row 64's bars are built: the gradient is now the one colour scale of five
+  equal fifths, red, orange, yellow, green and blue, each pure only at the
+  middle of its fifth and blending into the next between those middles, and a
+  bar whose value is exactly 0 draws white, so no vote is white and a strong
+  bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The
+  status colours outside the bars are row 64's next part.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in

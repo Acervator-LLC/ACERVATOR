@@ -377,7 +377,7 @@ if _HAS_QT:
                 .boundedTo(lead.maximumSize())
                 .width()
             )
-            title_px = self._items[0].sizeHint().width() if self._items else 0
+            title_px = self._items[0].widget().sizeHint().width() if self._items else 0
             spans = header_spans(rect.width(), local or None, lead_px, title_px)
             margins = self.contentsMargins()
             tall = rect.height() - margins.top() - margins.bottom()
