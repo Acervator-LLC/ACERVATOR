@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 27 and 28 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -596,6 +596,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   one function (`src/trading/tranche_budget.py, in bot_tranche_budget`). The
   Clear fold tranches confirmation counts only the Fold Tranches the Clear
   removes (`src/gui/main_tabs/fold_tranches_tab_surface.py, in clear_fold_figures`).
+  Rows 32 and 34 are done as well. At each fleet read of an account, the fleet's
+  oldest Fold Tranches are removed until the Fold Tranche Budget fits Spendable to
+  the cent, each removal counted as discarded and named in its bot's log
+  (`src/trading/container/aggregation.py, in FleetAggregationMixin.fit_fold_budget`).
+  Paper fits after each bot's check and a Simulator walk after each fill. A bot
+  whose settings name no Stack Mode starts with it on
+  (`src/trading/container/config.py, in bot_config_kwargs`).
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

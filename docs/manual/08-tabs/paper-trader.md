@@ -645,6 +645,8 @@ def opening_ledger(bots: Sequence[Any]) -> PaperLedger:
 
 Paper Spendable is the cash the fleet holds, and Paper Locked is what its units are worth at the last price the feed answered. Each open balance replaces its own target's share of the opening with its cash for Spendable and its value for Locked, so a bot the runner has not opened counts its target (`src/paper/fake_balance.py, in PaperLedger.figures`).
 
+After each bot's check, the Paper Trader removes the oldest Fold Tranches of its fleet while their Fold Tranche Budget is over Paper Spendable. Each removal writes one line on the paper log (`src/paper/paper_run.py, in PaperRunner.fit_fold_budget`).
+
 Paper Realized Profits sums each fold's Surplus over the Fold Tranches it paid. Paper Mature Profits is the profit on positions past 200 percent growth, the figure the live wing reads (`src/trading/smart_wire.py, in MATURE_GROWTH_PCT`).
 
 The four figures live in memory on the run. No paper figure is written into the live fleet file, and the header strip shows them only while Paper is in front.

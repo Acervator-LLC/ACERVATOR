@@ -762,10 +762,11 @@ def run_symbol(
     refusal: str = "",
     progress: Optional[Callable[[str], None]] = None,
     stop: Optional[Callable[[], bool]] = None,
+    budget_usd: Optional[float] = None,
 ) -> SymbolRun:
     """Walk ``bot`` over every bar of ``bars``, already at ``timeframe``
     through ``TapeCache.bars``, at its own ``target_usd``, handing ``on_trade``,
-    ``emitter`` and ``stop`` to ``walk``, timing ``walk`` alone, handing
+    ``emitter``, ``stop`` and ``budget_usd`` to ``walk``, timing ``walk`` alone, handing
     ``progress`` ``WALK_STARTED_LINE_FORMAT`` before it,
     ``WALK_PROGRESS_LINE_FORMAT`` every ``PROGRESS_EVERY_BARS`` bars and
     ``WALK_ENDED_LINE_FORMAT`` or ``WALK_STOPPED_LINE_FORMAT`` after it, and
@@ -903,6 +904,7 @@ def run_symbol(
         stop=stop,
         emitter=emitter,
         on_tick=on_tick,
+        budget_usd=budget_usd,
     )
     seconds = time.perf_counter() - started
     run = SymbolRun(
@@ -1632,7 +1634,8 @@ def run_portfolio(
     ``bot_timeframes`` gives its bot from ``timeframes``, each on the bot
     ``bots`` names for it, ``plan_run`` with no held fleet when ``bots`` is
     None; the bars come from ``TapeCache.bars``, every walk hands
-    ``progress`` its lines, and ``stop`` answering True before a walk ends
+    ``progress`` its lines, every walk's ``budget_usd`` is ``run_budget_usd``
+    of the seated bots, and ``stop`` answering True before a walk ends
     the portfolio with ``stopped`` set and that walk in ``not_walked``.
 
     ``held`` keeps one ``(bot_id, timeframe, target)`` run inside one
@@ -1649,6 +1652,7 @@ def run_portfolio(
     tape = cache if cache is not None else TapeCache(tablets, start_ms, end_ms)
     walked_by_key = held if held is not None else {}
     seated = [bots[asset] for asset in symbols if asset in bots]
+    budget = run_budget_usd(seated)
     by_timeframe: list[TimeframeResult] = []
     halted = False
     not_walked: list[str] = []
@@ -1677,6 +1681,7 @@ def run_portfolio(
                 refusal=("" if bars else tape.bar_refusal(bot, timeframe, str(span))),
                 progress=progress,
                 stop=stop,
+                budget_usd=budget,
             )
             halted = halted or walked_by_key[key].stopped
             walked.append(walked_by_key[key])

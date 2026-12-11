@@ -1099,7 +1099,7 @@ flowchart LR
 
 ### src/trading/tranche_budget.py
 
-Imported by 12. Imports 3.
+Imported by 12. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -1118,6 +1118,8 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_tranche_budget_py
     n_src_trading_tranche_budget_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_tranche_budget_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_tranche_budget_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_trading_tranche_budget_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_tranche_budget_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
 ```
 

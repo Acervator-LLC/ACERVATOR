@@ -669,6 +669,26 @@ def rung_is_pending(record: dict) -> bool:
     return str(record.get(STACK_STATUS_KEY, "")) == STACK_STATUS_PENDING
 ```
 
+#### The Fold Tranche Budget within Spendable
+
+The Fold Tranche Budget of the whole fleet never stays over Spendable. At each fleet read of an exchange's account, the fleet's oldest Fold Tranches are removed first, one at a time, until the dollars the rest mark fit Spendable to the cent (`src/trading/container/aggregation.py, in FleetAggregationMixin.fit_fold_budget`). Those dollars are the ones the Fold Tranche Budget adds, wire credits included. A Fold Tranche with no date counts as the oldest. While any Fold Tranche's dollars cannot be read, nothing is removed.
+
+A sale's Fold Tranche carries the dollars the sale leaves after the fee and the wires, and the same fill adds those dollars to the cash. So a new Fold Tranche alone never takes the budget past Spendable. The budget passes Spendable when a buy spends the cash and pays no Fold Tranche, whether this bot or another bot on the account sends it. While an order of this platform has ended since the account last answered, the fit waits for the next read, because that answer does not yet count the fill's cash (`src/exchange/data_pool.py, in MarketDataPool.answers_current`).
+
+Each removal writes FOLD TRANCHE BUDGET OVER SPENDABLE in its bot's log. The line names the price, units, dollars and age of each Fold Tranche removed, and the removal counts as discarded, never as closed (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.retire_tranches_over_spendable`). No order is placed or cancelled. Holdings, cost basis and the Target Balance keep their figures. The Fold Tranches a restart restores meet the first read the same way.
+
+Paper removes the oldest Fold Tranches of its fleet after each bot's check, against Paper Spendable. A Simulator walk holds one bot. After each fill it removes that bot's oldest Fold Tranches, against the cash the walk holds under Back Test, or against the sum of the run's Target Balances under Portfolio Battery (`src/simulator/back_test.py, in walk_spendable_usd`).
+
+`src/trading/tranche_budget.py, in oldest_over_spendable`
+
+```python
+for index in order:
+    if whole_cents(math.fsum(figures[i] for i in kept)) <= whole_cents(cash):
+        break
+    kept.discard(index)
+    gone.append(held[index])
+```
+
 ## 12 - Technical Analysis Indicator Confidence Tiers
 
 Most TA systems stack indicators additively. The Tier-4 suite organizes signals into four confidence tiers with cumulative weighting: Tier-1 (structural, highest weight), Tier-2 (confirmation, medium weight), Tier-3 (momentum), Tier-4 (context). Entries require Tier-1 + Tier-2 alignment; Tier-3/4 scale confidence but cannot override. This tier system arose out of queries with Claude Code while it was roleplaying as a TA Archetype and is only one such example where most of the other such contributions deal with bug fixes.
