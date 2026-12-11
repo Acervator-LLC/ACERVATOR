@@ -1609,7 +1609,7 @@ if feed_cause:
 
 #### The Timing row
 
-The Timing row names the phase the bot's last read stands in, in the strategy's terms: MOTD + BBEx, Zone Approach or Zone Travel. It shows the phase's name, one bar and the percent, on one line, and the bar takes the width its third leaves (`src/trading/zone_phase.py, in zone_phase`). The bar fills exactly the percent the figure prints, so 13% fills 13% of the bar, and a phase not yet reached reads at most 99%. The bar's colour reads the one colour scale at its percent: white at 0%, red from 1%, orange at 25%, yellow at 50%, green at 75% and blue at 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
+The Timing row names the phase the bot's last read stands in, in the strategy's terms: MOTD + BBEx, Zone Approach or Zone Travel. It shows the phase's name, one bar and the percent, on one line, and the bar takes the width its third leaves (`src/trading/zone_phase.py, in zone_phase`). The bar fills exactly the percent the figure prints, so 13% fills 13% of the bar, and a phase not yet reached reads at most 99%. The bar's colour reads the one colour scale at its percent: white at 0%, red from 1% to 10%, orange at 30%, yellow at 50%, green at 70% and blue from 90% to 100% (`src/gui/main_tabs/indicator_panel_surface.py, in timing_bar_reading`).
 
 | Phase | 0% | 100% |
 | --- | --- | --- |
@@ -1641,7 +1641,11 @@ def timing_share(bar: dict) -> Optional[float]:
 
 The TA-IVP header lines up with the panels above it, in both builds, on the Live, Paper and Sim tabs. Those pages keep no right margin, and the main tab book draws no right frame line, so the panel's right edge meets the Market Sector square's right edge (`src/gui/main_tabs/trading_tab_surface.py, in CONTAINER_MARGINS_PX`, `src/gui/main_tab_book.py, in MAIN_PANE_STYLE`).
 
-The window hands each panel the square's left and right edges, as [The asset class group](#the-asset-class-group) shows. The privacy dot sits left of the square, 2 pixels from the left arrow, and on Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header, and ends 2 pixels left of the dot. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+The window hands each panel the square's left and right edges, as [The asset class group](#the-asset-class-group) shows. The privacy dot sits left of the square, 2 pixels from the left arrow, and on Paper and Sim the Bot: label takes the left arrow's place. The Timing row keeps its size, a third of the header. The title draws at 15 pixels, centred in the room left of the Timing row (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+The title and the Timing row stand as far left as makes the gap after the title's words equal the gap before the dot (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). The room the title's words, the Timing row and their two 2-pixel gaps leave splits in three even pieces, one each side of the title's words and one before the dot (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`).
+
+Where the header leaves no such room, the Timing row ends 2 pixels left of the dot (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). Each React page places the three parts by the same rule (`src/gui/web/indicator_panel.js, in headerSpans`).
 
 The selector part sits under the Market Sector square only while the square, the privacy dot and a 2-pixel gap lie wholly over the header. Where they do not, as when a 1024-pixel screen holds the window and the square sits past the window's right edge, each build lays the header out as it does with no anchors. The React page then stacks the parts in one column where the panel is narrower than the three side by side, so the selector and its arrows stay in view, and Qt gives each part an even share (`src/gui/main_tabs/indicator_panel_surface.py, in square_over_header`).
 
@@ -1666,9 +1670,15 @@ def square_over_header(
 
 #### The bars
 
-Every bar takes its colour from the one colour scale. Red sits at 0, orange at a quarter, yellow at a half, green at three quarters and blue at 1, and a bar whose value is exactly 0 is white (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue. The Net and Comp pillars each take the scale's colour at their share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour, and a reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
+Every bar takes its colour from the one colour scale. The scale has five equal fifths, red, orange, yellow, green and blue from bottom to top, and each colour is pure only at the middle of its fifth: red at a tenth, orange at three tenths, yellow at a half, green at seven tenths and blue at nine tenths (`src/gui/bar_gradient.py, in GRADIENT_STOPS`).
+
+Between two middles the colour blends in a straight line, below the red middle it stays red, and above the blue middle it stays blue (`src/gui/bar_gradient.py, in gradient_rgb`). A bar whose value is exactly 0 is white (`src/gui/bar_gradient.py, in ZERO_COLOR`).
+
+A voter's bar reads the signed vote, so a strong bearish vote is red, a weak vote is yellow, a neutral vote is white and a strong bullish vote is blue. The Net and Comp pillars each take the scale's colour at their share. The Conf pillar fills the confidence and the Conf cell's bar fills the percent its figure prints, and both read the signed vote, as a voter's bar does. Each voter, Net, Comp and Conf figure draws in its own bar's colour, and a reading the panel cannot read draws an empty bar and a grey figure (`src/gui/bar_gradient.py, in bar_reading`).
 
 Each voter's bar and the Net and Comp pillars start from a centre line across the middle of their space, in both builds, on Live, Paper and Sim. A bullish reading fills up from the line and a bearish one fills down. The fill is the reading's share of half the space, to the nearest whole pixel, so a full reading reaches the top or the bottom edge. A reading of 0 draws no fill, so its white shows in its figure alone, and a neutral vote reads 0. A reading under half a pixel draws no fill. The arrow inside a voter's bar keeps its direction. The Timing bar, the Conf pillar and the Conf cell's bar fill from their base (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`).
+
+A voter's space runs from its baseline up to the top dotted line, and each mini-table holds only the timeframe rows it shows, one or two, so the bar graph under a bot with one timeframe takes the room of a second row (`src/gui/main_tabs/indicator_panel_surface.py, in table_height_px`). The dotted lines mark the top edge of each fifth of the scale, at a fifth, two fifths, three fifths and four fifths of the space and at its top (`src/gui/main_tabs/indicator_panel_surface.py, in BARS_GRID_FRACTIONS`).
 
 `src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`
 

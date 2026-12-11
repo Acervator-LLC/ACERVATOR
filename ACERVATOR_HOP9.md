@@ -667,7 +667,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   is built: the header holds three parts, the title, the Timing row and the Bot
   selector with its arrows, in every panel of both builds; each Timing message
   has short words for the row and full words for its tooltip
-  (`src/gui/widgets/header_parts.py, in HeaderParts`). Row 17 is built: each
+  (`src/gui/widgets/header_parts.py, in HeaderParts`). The title and the
+  Timing row stand as far left as makes the gap after the title's words equal
+  the gap before the privacy dot
+  (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). Row 17 is built: each
   Bot selector entry is its bot's pair alone, and a pair's later bots read
   "#2", "#3" in the order the bot list holds them
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_labels`).
@@ -737,13 +740,21 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   edge meets the Market Sector square's right edge. The Bot selector and its
   two 14-pixel arrows fill the square's width at the Privacy Mode button's 27
   pixels tall, the privacy dot sits just left of the square, the Timing row
-  keeps its size and ends 2 pixels left of the dot, and the title draws at 15
-  pixels, centred in its part
+  keeps its size, and the title draws at 15 pixels, centred in its part
   (`src/gui/main_tabs/indicator_panel_surface.py, in header_spans`). The
   selector's words draw on one line at 10 pixels, or 9 where the pair needs it
   (`src/gui/main_tabs/indicator_panel_surface.py, in selector_text_px`), and
   the Privacy Mode button sits centred in the tab row's height
   (`src/gui/main_tab_book.py, in PrivacySlot._fit`).
+  Row 74 is built: each voter bar and the Net and Comp pillars start from a
+  centre line at the middle of their space, in both builds, on Live, Paper and
+  Sim (`src/gui/main_tabs/indicator_panel_surface.py, in fill_edges_px`). Each
+  mini-table holds only the timeframe rows it shows, one or two, so under a bot
+  with one timeframe the bar graph takes the room of a second row and the line
+  sits higher
+  (`src/gui/main_tabs/indicator_panel_surface.py, in table_height_px`). The
+  dotted lines mark the top edge of each fifth of the colour scale
+  (`src/gui/main_tabs/indicator_panel_surface.py, in BARS_GRID_FRACTIONS`).
   Row 77 is built: a Manual Fire press sends one order that fills at once.
   Where a venue takes no market order, or a whole-unit market buy names a cash
   amount, the press goes as an immediate-or-cancel limit order priced off the
@@ -805,11 +816,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and no vote is yellow. The Timing bar fills, colours and prints one whole
   percent, and the status bar's API figure reaches red at the share where new
   phantom sets are refused.
-  Row 64's bars are built: the gradient is now the one colour scale, red,
-  orange, yellow, green and blue a quarter apart, and a bar whose value is
-  exactly 0 draws white, so no vote is white and a strong bullish vote is blue
-  (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The status colours outside
-  the bars are row 64's next part.
+  Row 64's bars are built: the gradient is now the one colour scale of five
+  equal fifths, red, orange, yellow, green and blue, each pure only at the
+  middle of its fifth and blending into the next between those middles, and a
+  bar whose value is exactly 0 draws white, so no vote is white and a strong
+  bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The
+  status colours outside the bars are row 64's next part.
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
