@@ -49,6 +49,7 @@
   var MARK_IMAGES = "mark_images";
   var IMAGE_URI = "uri";
   var IMAGE_HEIGHT_SHARE = "height_share";
+  var IMAGE_WIDTH_SHARE = "width_share";
   var FIGURES = "figures";
   var NAME = "name";
 
@@ -246,6 +247,14 @@
   var RELATIVE = "relative";
   var HUNDRED = 100;
   var SHARE_PLACES = 3;
+  // The mark layer is a size container, so a mark's height and its edge room
+  // read in its height units and every mark stays whole inside the window.
+  var SIZE_CONTAINER = "size";
+  var CONTAINER_HEIGHT = "cqh";
+  var CLAMP_OPEN = "clamp(";
+  var FULL_LESS_OPEN = "calc(100% - ";
+  var LIST_GAP = ", ";
+  var HALF = 0.5;
   // The unit square the surface's points and shapes are scaled from.
   var VIEW_BOX = "0 0 1000 1000";
   var PRESERVE_NONE = "none";
@@ -1327,23 +1336,36 @@
     return (share * HUNDRED).toFixed(SHARE_PLACES) + PERCENT;
   }
 
+  // A share of the mark layer's height as a CSS length.
+  function heightLength(share) {
+    return (share * HUNDRED).toFixed(SHARE_PLACES) + CONTAINER_HEIGHT;
+  }
+
+  // The point at `share` of the layer, held `room` of its height in from both edges.
+  function keptInside(share, room) {
+    var edge = heightLength(room);
+    return CLAMP_OPEN + edge + LIST_GAP + percentOf(share) + LIST_GAP + FULL_LESS_OPEN + edge + CLOSE + CLOSE;
+  }
+
   // One mark per fill on a window candle: the image `paint_mark` painted for
-  // its side, centred on the candle's x and the price's y, the window's mark
-  // height tall, over the window so its aspect never stretches.
+  // its side, centred on the candle's x and the price's y and moved inside the
+  // window at its edges, the window's mark height tall, so it never stretches.
   function playbackMarks(model) {
     var images = objectField(model, MARK_IMAGES);
     var markHeight = Number(model[MARK_HEIGHT_FRACTION] || 0);
     return listField(model, MARKS).map(function (mark, index) {
       var image = objectField(images, text(mark.side));
+      var tall = markHeight * Number(image[IMAGE_HEIGHT_SHARE] || 0);
+      var wide = markHeight * Number(image[IMAGE_WIDTH_SHARE] || 0);
       var markProps = {
         key: MARKS + String(index),
         src: text(image[IMAGE_URI]),
         alt: text(mark.glyph),
         style: {
           position: ABSOLUTE,
-          left: percentOf(Number(mark.x)),
-          top: percentOf(Number(mark.y)),
-          height: percentOf(markHeight * Number(image[IMAGE_HEIGHT_SHARE] || 0)),
+          left: keptInside(Number(mark.x), wide * HALF),
+          top: keptInside(Number(mark.y), tall * HALF),
+          height: heightLength(tall),
           transform: CENTRE_ON_POINT,
           pointerEvents: NO_POINTER
         }
@@ -1404,11 +1426,22 @@
         })
       );
     });
+    var layerProps = {
+      style: {
+        position: ABSOLUTE,
+        left: ZERO,
+        top: ZERO,
+        width: FULL,
+        height: FULL,
+        containerType: SIZE_CONTAINER,
+        pointerEvents: NO_POINTER
+      }
+    };
     return element(
       DIV_TAG,
       frameProps,
       element(SVG_TAG, windowProps, candleShapes),
-      playbackMarks(model)
+      element(DIV_TAG, layerProps, playbackMarks(model))
     );
   }
 

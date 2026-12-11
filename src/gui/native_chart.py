@@ -220,6 +220,7 @@ try:
     from PySide6.QtCore import Qt, QRectF, QPointF, Signal
     from PySide6.QtGui import (
         QPainter,
+        QPainterPath,
         QPen,
         QBrush,
         QColor,
@@ -596,10 +597,27 @@ if _HAS_QT:
         """The mono font the OHLC row is set in."""
         return design_font(ds.FONT_FAMILY_MONO, OHLC_FONT_PX, bold=True)
 
-    #: Centre a mark's character in its rect, and draw past the rect rather than clip.
-    MARK_TEXT_FLAGS = int(Qt.AlignmentFlag.AlignCenter.value) | int(
-        Qt.TextFlag.TextDontClip.value
-    )
+    #: The em size ``mark_path`` outlines a mark's character at, and the outlines made.
+    MARK_PATH_EM_PX = 100
+    _MARK_PATHS: dict = {}
+
+    def mark_path(side: str) -> QPainterPath:
+        """``side``'s ``MARK_GLYPHS`` character outlined at ``MARK_PATH_EM_PX``, its ink box centred on the origin."""
+        if side not in _MARK_PATHS:
+            path = QPainterPath()
+            path.addText(
+                0,
+                0,
+                design_font(MARK_GLYPH_FAMILY, MARK_PATH_EM_PX),
+                MARK_GLYPHS[side]["name"],
+            )
+            _MARK_PATHS[side] = path.translated(-path.boundingRect().center())
+        return _MARK_PATHS[side]
+
+    def mark_width(side: str, height_px: float) -> float:
+        """The ink width ``paint_mark`` gives ``side``'s character at ``height_px`` tall; 0.0 when the outline holds no ink."""
+        ink = mark_path(side).boundingRect()
+        return ink.width() * height_px / ink.height() if ink.height() > 0 else 0.0
 
     def paint_mark(
         p: QPainter,
@@ -608,48 +626,59 @@ if _HAS_QT:
         side: str,
         colour: QColor,
         height_px: float,
+        bounds: Optional[QRectF] = None,
     ) -> QRectF:
-        """Draw ``side``'s ``MARK_GLYPHS`` character whole at ``centre_x``, ``centre_y``, ``height_px`` tall in ``colour``; answer its rect."""
-        glyph = MARK_GLYPHS[side]["name"]
-        font = design_font(MARK_GLYPH_FAMILY, max(1, int(round(height_px))))
-        width = QFontMetrics(font).horizontalAdvance(glyph)
-        rect = QRectF(centre_x - width / 2, centre_y - height_px / 2, width, height_px)
-        p.setFont(font)
-        p.setPen(QPen(colour))
-        p.setBrush(Qt.NoBrush)
-        p.drawText(rect, MARK_TEXT_FLAGS, glyph)
-        return rect
+        """Fill ``side``'s ``mark_path`` in ``colour``, ink ``height_px`` tall, centred on the point, kept inside ``bounds``; answer the ink box."""
+        width = mark_width(side, height_px)
+        box = QRectF(centre_x - width / 2, centre_y - height_px / 2, width, height_px)
+        if bounds is not None:
+            box.moveLeft(min(max(box.left(), bounds.left()), bounds.right() - width))
+            box.moveTop(min(max(box.top(), bounds.top()), bounds.bottom() - height_px))
+        if width <= 0:
+            return box
+        path = mark_path(side)
+        scale = height_px / path.boundingRect().height()
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.translate(box.center())
+        p.scale(scale, scale)
+        p.fillPath(path, QBrush(colour))
+        p.restore()
+        return box
 
-    #: The pixel height ``mark_image_uri`` paints a mark's character at.
+    #: The ink height ``mark_image_uri`` paints a mark at, its clear edge, and the PNGs made.
     MARK_IMAGE_PX = 64
+    MARK_IMAGE_EDGE_PX = 2
     PNG_DATA_URI_PREFIX = "data:image/png;base64,"
+    _MARK_IMAGES: dict = {}
 
     def mark_image_uri(side: str, colour: QColor) -> dict:
-        """``paint_mark`` of ``side`` in ``colour`` as a PNG data URI, its height over ``MARK_IMAGE_PX`` as ``height_share``."""
+        """``paint_mark`` of ``side`` in ``colour`` as a PNG data URI, with the image's height and width over its ink height."""
         import base64
 
         from PySide6.QtCore import QBuffer, QIODevice
         from PySide6.QtGui import QImageWriter
 
-        font = design_font(MARK_GLYPH_FAMILY, MARK_IMAGE_PX)
-        metrics = QFontMetrics(font)
-        width = max(1, metrics.horizontalAdvance(MARK_GLYPHS[side]["name"]))
-        height = max(1, metrics.height())
-        image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(Qt.transparent)
-        painter = QPainter(image)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setRenderHint(QPainter.TextAntialiasing, True)
-        paint_mark(painter, width / 2, height / 2, side, colour, MARK_IMAGE_PX)
-        painter.end()
-        buffer = QBuffer()
-        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-        QImageWriter(buffer, b"png").write(image)
-        png = bytes(buffer.data().data())
-        buffer.close()
+        height = MARK_IMAGE_PX + 2 * MARK_IMAGE_EDGE_PX
+        width = int(mark_width(side, MARK_IMAGE_PX)) + 1 + 2 * MARK_IMAGE_EDGE_PX
+        key = (side, colour.rgba())
+        if key not in _MARK_IMAGES:
+            image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(Qt.transparent)
+            painter = QPainter(image)
+            paint_mark(painter, width / 2, height / 2, side, colour, MARK_IMAGE_PX)
+            painter.end()
+            buffer = QBuffer()
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            QImageWriter(buffer, b"png").write(image)
+            _MARK_IMAGES[key] = PNG_DATA_URI_PREFIX + base64.b64encode(
+                bytes(buffer.data().data())
+            ).decode("ascii")
+            buffer.close()
         return {
-            "uri": PNG_DATA_URI_PREFIX + base64.b64encode(png).decode("ascii"),
+            "uri": _MARK_IMAGES[key],
             "height_share": height / MARK_IMAGE_PX,
+            "width_share": width / MARK_IMAGE_PX,
         }
 
     def theme_in_force():
@@ -1745,18 +1774,25 @@ if _HAS_QT:
                 return held
             start = int(held["visible_start"])
             count = int(held["visible_count"])
-            held["candles"] = [
-                {
-                    "time_label": gmt_label(one.time, CROSSHAIR_TIME_FORMAT),
-                    "lines": [
-                        [label, text, css_colour(getattr(self, role))]
-                        for label, text, role in readout_lines(
-                            one, self._fills_on_candle.get(start + at, ())
+            marks: dict = {}
+            held["candles"] = []
+            for at, one in enumerate(self._candles[start : start + count], start):
+                lines = []
+                for label, text, role in readout_lines(
+                    one, self._fills_on_candle.get(at, ())
+                ):
+                    colour = getattr(self, role)
+                    lines.append([label, text, css_colour(colour)])
+                    if label in MARK_SIDES:
+                        marks[f"{label} {css_colour(colour)}"] = mark_image_uri(
+                            MARK_SIDES[label], colour
                         )
-                    ],
-                }
-                for at, one in enumerate(self._candles[start : start + count], start)
-            ]
+                held["candles"].append(
+                    {
+                        "time_label": gmt_label(one.time, CROSSHAIR_TIME_FORMAT),
+                        "lines": lines,
+                    }
+                )
             held["price_bands"] = [list(band) for band in PRICE_FORMAT_BANDS]
             held["grouped_decimals"] = FMT_GROUPED_DECIMALS
             held["crosshair_colour"] = css_colour(self.CROSSHAIR_COLOR)
@@ -1766,8 +1802,7 @@ if _HAS_QT:
             held["text_dim"] = css_colour(self.TEXT_DIM)
             held["font_family"] = ds.FONT_FAMILY_MONO
             held["font_px"] = CAPTION_FONT_PX
-            held["mark_family"] = MARK_GLYPH_FAMILY
-            held["mark_characters"] = sorted(MARK_SIDES)
+            held["mark_images"] = marks
             held["pin_every_ms"] = int(CROSSHAIR_PIN_EVERY_S * 1000)
             held["resize_grip_px"] = int(self._resize_grip_h)
             return held
@@ -2282,6 +2317,7 @@ if _HAS_QT:
             t_end = visible_candles[-1].time + interval
             times = [c.time for c in visible_candles]
             mark_h = price_h * MARK_HEIGHT_FRACTION
+            mark_bounds = QRectF(ML, price_top, chart_w, price_h)
             fills_in_window = 0
             self._fills_on_candle.clear()
             for m in self._markers:
@@ -2306,6 +2342,7 @@ if _HAS_QT:
                     FOLD_SIDE if is_buy else SCRUM_SIDE,
                     type_colors.get(m.label, default_buy if is_buy else default_sell),
                     mark_h,
+                    mark_bounds,
                 )
                 drawn_counts["fills"] += 1
             self._draw_scale_tags(p, w, scale_tags, font_sm, price_top, price_bot)
@@ -2398,7 +2435,12 @@ if _HAS_QT:
                         line_h = 14
                         pad = 8
                         label_w = max(
-                            fm.horizontalAdvance(lbl) for lbl, _v, _c in lines
+                            (
+                                mark_width(MARK_SIDES[lbl], CAPTION_FONT_PX)
+                                if lbl in MARK_SIDES
+                                else fm.horizontalAdvance(lbl)
+                            )
+                            for lbl, _v, _c in lines
                         )
                         value_x = 6 + label_w + 12
                         tip_w = 0
@@ -2426,13 +2468,15 @@ if _HAS_QT:
                             if lbl in MARK_SIDES:
                                 paint_mark(
                                     p,
-                                    tx + pad + 6 + fm.horizontalAdvance(lbl) / 2,
+                                    tx
+                                    + pad
+                                    + 6
+                                    + mark_width(MARK_SIDES[lbl], CAPTION_FONT_PX) / 2,
                                     y_line - line_h / 2 + 3,
                                     MARK_SIDES[lbl],
                                     col,
-                                    line_h,
+                                    CAPTION_FONT_PX,
                                 )
-                                p.setFont(font_sm)
                             else:
                                 p.setPen(QPen(self.TEXT_DIM))
                                 p.drawText(tx + pad + 6, int(y_line), lbl)

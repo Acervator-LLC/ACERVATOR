@@ -213,10 +213,11 @@ class PlaybackView(QWidget):
         width: float,
         height: float,
     ) -> None:
-        """Draw each payload mark through ``paint_mark``, ``mark_height_fraction`` of ``height`` tall, ``mark_scrum`` or ``mark_fold`` coloured."""
+        """Draw each payload mark through ``paint_mark`` inside the widget, ``mark_height_fraction`` of ``height`` tall, ``mark_scrum`` or ``mark_fold`` coloured."""
         mark_h = height * float(
             self._payload.get("mark_height_fraction", surface.MARK_HEIGHT_FRACTION)
         )
+        bounds = self.rect().toRectF()
         for mark in self._payload.get("marks") or []:
             if mark["side"] not in surface.MARK_GLYPHS or mark.get("y") is None:
                 continue
@@ -231,6 +232,7 @@ class PlaybackView(QWidget):
                     else colours["mark_fold"]
                 ),
                 mark_h,
+                bounds,
             )
 
 
