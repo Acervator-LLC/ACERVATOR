@@ -941,11 +941,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   QUINT field with no balance and no dot sits right of it. With Paper or Sim in
   front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
-  Rows 14, 20 and 28 are built: the money strip reads SPENDABLE, LOCKED and
+  Rows 14, 18, 20 and 28 are built: the money strip reads SPENDABLE, LOCKED and
   MATURE in one column under one dot, then AMMO, QUINT, FOLD TRANCHES with STACK
-  TRANCHES and TOTAL TRANCHE BUDGET under one dot, and P/L, five columns of
-  equal width where no caption needs more
-  (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). EXCH
+  TRANCHES and TOTAL TRANCHE BUDGET under one dot, and P/L across the last two
+  columns, six columns of equal width where no caption needs more
+  (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). P/L 1 HOUR,
+  1 DAY, 1 WEEK and 1 MONTH read each exchange's portfolio breakdown, the
+  stored trade record and the Stone Tablet closes, and P/L TOTAL reads the
+  breakdown with each asset counted once, from one request a minute at most
+  (`src/trading/pnl_periods.py, in venue_pnl`). The sixth P/L place is empty
+  (`src/gui/main_tabs/header_strip_surface.py, in PNL_EMPTY_KEY`). EXCH
   draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
   under one dot, and the sixth segment is empty
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the

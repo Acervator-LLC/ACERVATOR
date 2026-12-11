@@ -657,6 +657,11 @@ class HistoryStore:
         shown.sort(key=lambda row: row["timestamp"], reverse=True)
         return shown
 
+    def market_history(self, exchange: str, symbol: str, start_s: float) -> list:
+        """One stored market's ``market_rows`` from ``start_s``, its file read on first use."""
+        with self._lock:
+            return market_rows(self._market(exchange, symbol), start_s)
+
     def counts(self, exchange: str, symbol: str, start_s: float) -> TradeCounts:
         """``trade_counts`` of one fleet market's ``market_rows`` from ``start_s``, held until ``rows_version`` moves."""
         key = (str(exchange), str(symbol), float(start_s))

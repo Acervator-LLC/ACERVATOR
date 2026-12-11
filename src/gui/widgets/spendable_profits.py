@@ -48,7 +48,6 @@ if _HAS_QT:
             # A dot toggle re-renders from this last data, not the next tick.
             self._last_data: dict = {}
             self._stats: dict = {}
-            self._tips: dict = {}
             self._privacy_dots: list = []
             for column in COLUMNS:
                 segment = self.add_segment(column["key"])
@@ -64,7 +63,6 @@ if _HAS_QT:
                     set_description(line.figure(), held["label_tooltip"])
                     line.figure().set_skin(held["initial_skin"])
                     self._stats[key] = line
-                    self._tips[key] = held["label_tooltip"]
                 if column["field_id"]:
                     self._privacy_dots.append(
                         segment.attach_privacy_dot(
@@ -82,21 +80,20 @@ if _HAS_QT:
         def update_profits(self, data: dict) -> None:
             """Draw every line from one payload through ``kpi_cells``, then keep that payload.
 
-            Each figure takes its cell's skin, and its cell's tooltip where one is given.
+            Each figure takes its cell's skin and its cell's tooltip.
             """
             kept = dict(data) if isinstance(data, dict) else {}
             cells = kpi_cells(kept)
             for key, line in self._stats.items():
                 cell = cells[key]
                 line.figure().set_skin(cell["skin"])
-                set_description(line.figure(), cell["tooltip"] or self._tips[key])
+                set_description(line.figure(), cell["tooltip"])
                 line.set_value(cell["text"])
             self._last_data = kept
 
         def _on_privacy_toggle(self) -> None:
-            """Re-draw the kept payload so a dot toggle shows at once."""
-            if self._last_data:
-                self.update_profits(self._last_data)
+            """``refresh_privacy_dots``, so a second dot on the toggled field and the kept payload both show at once."""
+            self.refresh_privacy_dots()
 
         def refresh_privacy_dots(self) -> None:
             """Repaint every dot, then re-draw the kept payload."""

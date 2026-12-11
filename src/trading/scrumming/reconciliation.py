@@ -29,9 +29,6 @@ from .sizing import (
 
 logger = logging.getLogger("acervator.scrumming")
 
-# The value the per-bot P/L surfaces draw as their empty marker.
-UNREALISED_NO_READING = 0.0
-
 # The values the venue-sourced trade counters and the YTD dollar sums draw when
 # the walk finished without counting every window.
 TRADE_COUNT_NO_READING = 0
@@ -272,7 +269,7 @@ class ReconciliationEngineMixin:
         except Exception as _exc:
             logger.warning(
                 "Bot %s %s: get_spot_positions raised, so the venue's "
-                "unrealised figure has no reading this refresh: %s",
+                "basis has no reading this refresh: %s",
                 self.bot_id,
                 self.config.symbol,
                 _exc,
@@ -381,17 +378,6 @@ class ReconciliationEngineMixin:
             _positions = await self.fetch_spot_positions()
             _venue = None if _positions is None else _positions.get(_asset_base)
             if _venue is None:
-                _dropped = float(self.stats.unrealised_pnl)
-                self.stats.unrealised_pnl = UNREALISED_NO_READING
-                if _positions is None:
-                    logger.warning(
-                        "Bot %s %s: the venue answered no spot positions; the "
-                        "unrealised figure drops its last reading of %.4f "
-                        "rather than stand as current",
-                        self.bot_id,
-                        self.config.symbol,
-                        _dropped,
-                    )
                 if _complete:
                     self.stats.avg_entry_exchange = float(_ph.avg_entry)
                     self.stats.cost_basis_total_exchange = float(
@@ -401,7 +387,6 @@ class ReconciliationEngineMixin:
             else:
                 self.stats.avg_entry_exchange = float(_venue.avg_entry_price)
                 self.stats.cost_basis_total_exchange = float(_venue.cost_basis_usd)
-                self.stats.unrealised_pnl = float(_venue.unrealized_pnl_usd)
                 self._basis_from_history = False
                 self._log_basis_check(_venue.cost_basis_usd, _ph)
             if _walks:

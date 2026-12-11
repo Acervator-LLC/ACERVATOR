@@ -120,7 +120,6 @@ STATS_TOTALS = tuple(
             "total_realised_pnl",
             "total_errors_lifetime",
             "total_realized_exchange",
-            "total_unrealized_exchange",
             "total_fees_exchange",
         )
     )
@@ -243,6 +242,7 @@ class FleetAggregationMixin:
     _boot_state_records: dict
     _bots: dict
     _data_pool: Any
+    _pnl_readings: dict
 
     #: The marked totals the last pass logged. The dashboard asks every two
     #: seconds, and an unchanged list is not logged again.
@@ -693,7 +693,6 @@ class FleetAggregationMixin:
                 "realized_exchange",
                 ("total_realized_exchange",),
             ),
-            ("unrealised_pnl", "unrealized_exchange", ("total_unrealized_exchange",)),
             ("fees_paid_exchange", "fees_exchange", ("total_fees_exchange",)),
         ):
             amount = totals.money(getattr(stats, field, 0.0), *keys)
@@ -826,6 +825,16 @@ class FleetAggregationMixin:
             TRADES_TODAY_FIGURE_KEY: published_figure(today, today_counting),
         }
 
+    def _pnl_figures(self) -> dict:
+        """``fleet_figures`` of ``_pnl_readings`` over every exchange a bot in ``_bots`` names."""
+        from ..pnl_periods import fleet_figures
+
+        venues = {
+            str(getattr(getattr(bot, "config", None), "exchange_id", "") or "")
+            for bot in self._bots.values()
+        }
+        return fleet_figures(getattr(self, "_pnl_readings", {}), venues - {""})
+
     def get_aggregate_stats(self) -> dict:
         """Compute totals across all bots for the main dashboard.
 
@@ -848,7 +857,6 @@ class FleetAggregationMixin:
             "errors_lifetime": 0,
             # Exchange-pulled, not the synthetic stats.realised_pnl accumulator.
             "realized_exchange": 0.0,
-            "unrealized_exchange": 0.0,
             "fees_exchange": 0.0,
             "fresh_bots": 0,
             "complete_history_bots": 0,
@@ -875,7 +883,6 @@ class FleetAggregationMixin:
         total_folded_ytd = carry["folded_ytd"]
         total_errors_lifetime = carry["errors_lifetime"]
         total_realized_exchange = carry["realized_exchange"]
-        total_unrealized_exchange = carry["unrealized_exchange"]
         total_fees_exchange = carry["fees_exchange"]
         bots_with_fresh_exchange_data = carry["fresh_bots"]
         bots_with_complete_fill_history = carry["complete_history_bots"]
@@ -915,7 +922,8 @@ class FleetAggregationMixin:
             "errored": errored,  # CURRENT-state bots in ERROR
             "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),
-            "total_unrealized_exchange": round(total_unrealized_exchange, 4),
+            # The header strip's five P/L figures and their mouse-overs.
+            **self._pnl_figures(),
             "total_fees_exchange": round(total_fees_exchange, 4),
             # `SpendableProfitsWidget` renders this as mature; it is absent,
             # not zero, while bots_with_fresh_exchange_data is 0.

@@ -37,8 +37,7 @@ class StatusTabMixin:
         sf = QFormLayout(stats_group)
         self._configure_form(sf)
 
-        # Exchange-pulled fields, refreshed no more than every 300 s by
-        # ScrummingBot.refresh_exchange_position_health.
+        # Exchange-pulled fields: refresh_exchange_position_health writes them, and write_bot_unrealised writes unrealised_pnl.
         _bot_stats = getattr(self._bot, "stats", None)
         if _bot_stats is not None:
             _re = float(getattr(_bot_stats, "realized_pnl_exchange", 0.0) or 0.0)
