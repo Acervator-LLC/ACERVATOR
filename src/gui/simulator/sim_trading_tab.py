@@ -386,7 +386,7 @@ class SimTradingTab(QWidget):
         self._tablet_key: str = ""
         self._replay: dict = {}
         self._fills: list[SimTrade] = []
-        #: ``walk_zone_states`` of the last finished run, by ``bot_id``.
+        #: Each bot's newest ``BotStatsSnapshot.zone_state``, by ``bot_id``.
         self._zone_states: dict = {}
         #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
         self._zone_counts: dict = {}
@@ -1287,15 +1287,6 @@ class SimTradingTab(QWidget):
         if outcome is None:
             self._refresh_replay(follow_run=True)
             return
-        from ...trading.zone_phase import bot_count
-
-        self._zone_states = tab_surface.walk_zone_states(outcome)
-        chosen = self._indicator_panel.selected_bot_id
-        self._indicator_panel.show_timing(
-            chosen,
-            self._zone_states.get(chosen),
-            bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
-        )
         for line in outcome.lines:
             self._status_log.log(line, "info")
         if outcome.report is not None:
@@ -1349,9 +1340,13 @@ class SimTradingTab(QWidget):
         walk's ended line, and every other snapshot arms
         ``_stats_redraw_timer`` so the rows redraw once per
         ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
-        dropped. Its ``zone_count`` is held in ``_zone_counts``."""
+        dropped. Its ``zone_count`` and ``zone_state`` are held in
+        ``_zone_counts`` and ``_zone_states``."""
         bot_id = str(getattr(snapshot, "bot_id", ""))
         self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
+        state = getattr(snapshot, "zone_state", None)
+        if state is not None:
+            self._zone_states[bot_id] = state
         try:
             self._fleet_source.write_stats(
                 bot_id, snapshot.stats, snapshot.scrumming_state
@@ -1375,11 +1370,11 @@ class SimTradingTab(QWidget):
             self._stats_redraw_timer.start()
 
     def _redraw_stats(self) -> None:
-        """Redraw every venue's rows through ``refresh_bots`` and clear the
-        dirty mark; the strip reads the same records on the window's tick."""
+        """Redraw the rows through ``refresh_bots`` and the Timing row through ``_show_timing``, clearing ``_stats_dirty``."""
         self._stats_dirty = False
         self._stats_redraw_timer.stop()
         self.refresh_bots()
+        self._show_timing(self._indicator_panel.selected_bot_id)
 
     def show_header_anchors(self, anchors: dict) -> None:
         """Hand ``anchors``, the TA-IVP header's anchors in window pixels, to ``_indicator_panel``."""
@@ -1878,18 +1873,22 @@ class SimTradingTab(QWidget):
         panel.update_currency_rates(tab_surface.rate_snapshot(statuses))
         return self._feed_votes(panel.selected_bot_id)
 
+    def _show_timing(self, bot_id: str) -> dict:
+        """Draw ``bot_id``'s Timing row from its ``_zone_states`` entry and the ZONE count ``bot_count`` holds."""
+        from ...trading.zone_phase import bot_count
+
+        return self._indicator_panel.show_timing(
+            bot_id,
+            self._zone_states.get(bot_id),
+            bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+        )
+
     def _feed_votes(self, bot_id: str = "") -> dict:
         """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel:
         ``show_stored`` over a reading, ``show_no_data`` with its cause."""
-        from ...trading.zone_phase import bot_count
-
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
-        panel.show_timing(
-            chosen,
-            self._zone_states.get(chosen),
-            bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
-        )
+        self._show_timing(chosen)
         if not chosen:
             panel.show_no_data(cause="no_selection")
             return {"cause": "no_selection"}

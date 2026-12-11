@@ -1107,12 +1107,12 @@ if _HAS_WEBENGINE:
                 self._stats_redraw_timer.start()
 
         def _redraw_stats(self) -> None:
-            """Redraw every venue's rows through ``refresh_bots``, refresh the
-            state map the runner reads; the header
-            strip reads the same records on the window's own tick."""
+            """Push the rows through ``refresh_bots`` and the ``_timing_reading`` of the selected bot, after ``_refresh_states``."""
             self._stats_redraw_timer.stop()
             self._refresh_states()
             self.refresh_bots()
+            self._panel.set_timing(self._timing_reading(self._panel.selected_bot_id))
+            self.show_votes(panel_payload(self._panel))
 
         def _read_states(self) -> dict:
             """The state per held ``bot_id`` as of the last ``_refresh_states``,
@@ -1344,21 +1344,23 @@ if _HAS_WEBENGINE:
             self._feed_votes(chosen)
             return chosen
 
+        def _timing_reading(self, bot_id: str) -> Optional[dict]:
+            """``bot_id``'s Timing row reading from ``zone_state_for`` and the ZONE count ``bot_count`` holds."""
+            from ...trading.zone_phase import bot_count
+
+            return indicator_panel_surface.timing_reading(
+                bot_id,
+                tab_surface.zone_state_for(self.run(), bot_id),
+                None,
+                bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+            )
+
         def _feed_votes(self, bot_id: str = "") -> dict:
             """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
             model, step the bars ``settled_frames`` times as Live's push does,
             and push the payload through ``show_votes``."""
-            from ...trading.zone_phase import bot_count
-
             chosen = str(bot_id or self._panel.selected_bot_id or "")
-            self._panel.set_timing(
-                indicator_panel_surface.timing_reading(
-                    chosen,
-                    tab_surface.zone_state_for(self.run(), chosen),
-                    None,
-                    bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
-                )
-            )
+            self._panel.set_timing(self._timing_reading(chosen))
             feed = tab_surface.ivp_feed(
                 self._fleet_source.bot_for(chosen) if chosen else None
             )

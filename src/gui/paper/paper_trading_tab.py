@@ -447,12 +447,11 @@ class PaperTradingTab(QWidget):
             self._stats_redraw_timer.start()
 
     def _redraw_stats(self) -> None:
-        """Redraw every venue's rows through ``refresh_bots``, refresh the
-        state map the runner reads; the header strip
-        reads the same records on the window's own tick."""
+        """Redraw the rows through ``refresh_bots`` and the Timing row through ``_show_timing``, after ``_refresh_states``."""
         self._stats_redraw_timer.stop()
         self._refresh_states()
         self.refresh_bots()
+        self._show_timing(self._indicator_panel.selected_bot_id)
 
     def _read_states(self) -> dict:
         """The state per held ``bot_id`` as of the last ``_refresh_states``,
@@ -1016,18 +1015,22 @@ class PaperTradingTab(QWidget):
         panel.update_currency_rates(tab_surface.rate_snapshot(statuses))
         return self._feed_votes(panel.selected_bot_id)
 
+    def _show_timing(self, bot_id: str) -> dict:
+        """Draw ``bot_id``'s Timing row from ``zone_state_for`` and the ZONE count ``bot_count`` holds."""
+        from ...trading.zone_phase import bot_count
+
+        return self._indicator_panel.show_timing(
+            bot_id,
+            tab_surface.zone_state_for(self.run(), bot_id),
+            bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+        )
+
     def _feed_votes(self, bot_id: str = "") -> dict:
         """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel
         through ``show_no_data`` with its cause."""
-        from ...trading.zone_phase import bot_count
-
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
-        panel.show_timing(
-            chosen,
-            tab_surface.zone_state_for(self.run(), chosen),
-            bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
-        )
+        self._show_timing(chosen)
         if not chosen:
             panel.show_no_data(cause=tab_surface.NO_SELECTION_CAUSE)
             return {"cause": tab_surface.NO_SELECTION_CAUSE}

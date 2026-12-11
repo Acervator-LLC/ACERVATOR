@@ -1021,7 +1021,7 @@ if _HAS_WEBENGINE:
             self._replay: dict = {}
             self._choices: list = []
             self._fills: list[SimTrade] = []
-            #: ``walk_zone_states`` of the last finished run, by ``bot_id``.
+            #: Each bot's newest ``BotStatsSnapshot.zone_state``, by ``bot_id``.
             self._zone_states: dict = {}
             #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
             self._zone_counts: dict = {}
@@ -1890,8 +1890,6 @@ if _HAS_WEBENGINE:
             if outcome is None:
                 self._refresh_replay(follow_run=True)
                 return
-            self._zone_states = tab_surface.walk_zone_states(outcome)
-            self._feed_votes()
             for line in outcome.lines:
                 self.log(line, "info")
             if outcome.report is not None:
@@ -1949,9 +1947,13 @@ if _HAS_WEBENGINE:
             walk's ended line, and every other snapshot arms
             ``_stats_redraw_timer`` so the rows push once per
             ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
-            dropped. Its ``zone_count`` is held in ``_zone_counts``."""
+            dropped. Its ``zone_count`` and ``zone_state`` are held in
+            ``_zone_counts`` and ``_zone_states``."""
             bot_id = str(getattr(snapshot, "bot_id", ""))
             self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
+            state = getattr(snapshot, "zone_state", None)
+            if state is not None:
+                self._zone_states[bot_id] = state
             try:
                 self._fleet_source.write_stats(
                     bot_id, snapshot.stats, snapshot.scrumming_state
@@ -1975,12 +1977,12 @@ if _HAS_WEBENGINE:
                 self._stats_redraw_timer.start()
 
         def _redraw_stats(self) -> None:
-            """Push every venue's rows to the page through ``refresh_bots``
-            and clear the dirty mark; the strip reads the same records on the
-            window's tick."""
+            """Push the rows through ``refresh_bots`` and the selected bot's ``_timing_reading``, clearing ``_stats_dirty``."""
             self._stats_dirty = False
             self._stats_redraw_timer.stop()
             self.refresh_bots()
+            self._panel.set_timing(self._timing_reading(self._panel.selected_bot_id))
+            self.show_votes(panel_payload(self._panel))
 
         def _push_pending_log(self) -> bool:
             """Push every line painted since the last push through ``log_payload``."""
@@ -2117,21 +2119,23 @@ if _HAS_WEBENGINE:
             self._follow_bot_tablet()
             return chosen
 
+        def _timing_reading(self, bot_id: str) -> Optional[dict]:
+            """``bot_id``'s Timing row reading from its ``_zone_states`` entry and the ZONE count ``bot_count`` holds."""
+            from ...trading.zone_phase import bot_count
+
+            return indicator_panel_surface.timing_reading(
+                bot_id,
+                self._zone_states.get(bot_id),
+                None,
+                bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+            )
+
         def _feed_votes(self, bot_id: str = "") -> dict:
             """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
             model, step the bars ``settled_frames`` times as Live's push does,
             and push the payload through ``show_votes``."""
-            from ...trading.zone_phase import bot_count
-
             chosen = str(bot_id or self._panel.selected_bot_id or "")
-            self._panel.set_timing(
-                indicator_panel_surface.timing_reading(
-                    chosen,
-                    self._zone_states.get(chosen),
-                    None,
-                    bot_count(self._fleet_source.statuses(), self._zone_counts, chosen),
-                )
-            )
+            self._panel.set_timing(self._timing_reading(chosen))
             if not chosen:
                 feed = {"cause": "no_selection", "detail": {}, "reason": ""}
             else:

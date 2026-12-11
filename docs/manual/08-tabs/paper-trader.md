@@ -112,6 +112,8 @@ The panel draws no votes. For the selected bot it names why: no bot selected, th
 
 The Timing row beside the title names the phase in the strategy's terms, as Live's does, and shows one bar filled to its printed percent. It reads the state the selected bot's newest Paper tick acted on (`src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`). Its trade now words and its phase follow the ZONE count that tick carries, as the header and the solid Fire button do (`src/trading/zone_phase.py, in bot_count`).
 
+The row redraws with the bot rows after each Paper tick, so the selected bot's Timing row follows the run with no press on a bot, in both builds (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._redraw_stats`, `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._redraw_stats`).
+
 The row measures from the bot's previous Paper trade. A Paper tick arms no Minimum Opposing Trade Distance and takes no late turn, so MOTD + BBEx turns green once the Scrumming Interval passes. A touch of the band, the forming candle's wick included, fires or holds as Live's touch does, and the row reads the band and the price its zone test read (`src/simulator/back_test.py, in tape_meter`).
 
 The Bot: label draws at the header's 10 pixels (`src/gui/main_tabs/indicator_panel_surface.py, in BOT_LABEL_STYLE_SHEET`). The selector shows its words on one line at 10 pixels, or at 9 pixels where they need 9 to fit (`src/gui/widgets/header_parts.py, in WrappedComboBox._refit`).

@@ -384,8 +384,8 @@ class BotStatsSnapshot:
     """What one walk wrote at one moment, in the two shapes the held record
     holds: ``stats`` in ``BotStats``'s keys and ``scrumming_state`` in the
     keys ``SimBotView`` reads; ``state`` is the mark the walk's start and end
-    carry, empty on a tick or a fill, and ``zone_count`` the step's
-    ``zone_phase.ZoneCount``."""
+    carry, empty on a tick or a fill, ``zone_count`` the step's
+    ``zone_phase.ZoneCount`` and ``zone_state`` its ``vote_boost.ZoneState``."""
 
     bot_id: str
     symbol: str
@@ -397,6 +397,7 @@ class BotStatsSnapshot:
     stats: dict
     scrumming_state: dict
     zone_count: Any = None
+    zone_state: Any = None
 
 
 #: The seam a walk's ``BotStatsSnapshot`` reaches a host through.
@@ -412,13 +413,14 @@ def stats_snapshot(
     event: str,
     state: str = "",
     zone_count: Any = None,
+    zone_state: Any = None,
 ) -> BotStatsSnapshot:
     """The ``BotStatsSnapshot`` of ``position`` at ``price``: the tick figures
     Live's tick writes (``current_price``, ``position_value``,
     ``unrealised_pnl``), the fill figures Live's fills write (the trade
     counts, the scrummed and folded sums, ``trade_volume``), the
-    ``scrumming_state`` keys the record holds, the lists copied, and
-    ``zone_count``."""
+    ``scrumming_state`` keys the record holds, the lists copied,
+    ``zone_count`` and ``zone_state``."""
     stats = {
         "current_price": float(price),
         "position_value": position.value_usd(price),
@@ -462,6 +464,7 @@ def stats_snapshot(
         stats=stats,
         scrumming_state=scrumming_state,
         zone_count=zone_count,
+        zone_state=zone_state,
     )
 
 
@@ -665,8 +668,6 @@ class BotResult:
     evaluations_expected: int = 0
     #: The seconds ``walk`` alone took.
     walk_seconds: float = 0.0
-    #: The ``vote_boost.ZoneState`` the walk's last step acted on, None before a step.
-    zone_state: Any = None
 
     @property
     def seconds_per_thousand(self) -> float:
@@ -1941,6 +1942,7 @@ def walk(
             ticks,
             SNAPSHOT_FILL if filled is not None else SNAPSHOT_TICK,
             zone_count=zone_count,
+            zone_state=last_state,
         )
         emit_stats(emitter, snapshot)
         pin_htf_bias(
@@ -2000,7 +2002,6 @@ def walk(
             "refused": dict(refused),
             "bias_counts": bias_counts,
         },
-        zone_state=last_state,
     )
 
 
