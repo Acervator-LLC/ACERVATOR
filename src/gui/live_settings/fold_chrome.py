@@ -1,7 +1,7 @@
 """The Fold Tranches panel chrome: row border, despawn rows, order and filter.
 
 ``_TrancheRowBorderDelegate`` strokes the row edges.
-``install_despawn_rows`` adds the timer and preview rows.
+``install_despawn_rows`` adds the timer and preview rows, and ``install_budget_rows`` the tranche budget rows.
 ``build_fold_row_controls``, ``on_fold_sort_changed`` and
 ``on_fold_filter_changed`` are module functions a stub dialog drives unbound.
 """
@@ -266,6 +266,17 @@ def install_despawn_rows(
 
     pin_despawn_rows(dialog, _days, tranches, _stack, now_ts, _elapsed)
     return armed
+
+
+def install_budget_rows(form: QFormLayout, bot: object) -> None:
+    """Add each ``budget_rows`` row of ``bot`` to ``form`` as a ``QLabel`` through ``install_health_row``."""
+    from ..main_tabs.fold_tranches_tab_surface import budget_rows
+
+    for label_text, text, style, tooltip in budget_rows(bot):
+        value = QLabel(text)
+        if style:
+            value.setStyleSheet(style)
+        install_health_row(form, label_text, value, tooltip)
 
 
 def fold_sort_order(dialog: BotLiveSettingsDialog) -> str:

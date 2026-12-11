@@ -294,6 +294,7 @@ FIRST_BUY_CANDLE_GREEN = "initial-entry(candle-green)"
 FOLD_UNDER_INTERVAL = "below_interval(fold)"
 FOLD_NO_DEFICIT = "fold-no-deficit"
 FOLD_AT_CEILING = "position-ceiling(fold-taper)"
+FOLD_HEDGE_SPENT = "hedge-budget-spent(fold)"
 FOLD_BUY_REFUSED = "fold-buy-refused"
 
 #: The scrum blockers ``TickPhaseMixin._tick_execute_scrum`` records when the armed scrum chain sends no order.

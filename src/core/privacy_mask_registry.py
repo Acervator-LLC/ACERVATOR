@@ -34,6 +34,7 @@ KPI_FIELD_IDS = (
     "kpi.mature",
     "kpi.exch",
     "kpi.ammo",
+    "kpi.tranches",
     "kpi.pnl",
 )
 
@@ -89,9 +90,9 @@ def mask_group(field_id: str) -> tuple[str, ...]:
 
 
 PRIVACY_FIELD_IDS = ALL_FIELD_IDS
-if len(ALL_FIELD_IDS) != 23:
+if len(ALL_FIELD_IDS) != 24:
     raise RuntimeError(
-        "The registry covers exactly 23 fields. "
+        "The registry covers exactly 24 fields. "
         "Update the spec and the tests before changing this count."
     )
 

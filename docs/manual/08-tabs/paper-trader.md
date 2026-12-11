@@ -662,7 +662,7 @@ FIGURE_LABELS = (
 
 ## The header strip with Paper in front
 
-The header strip stays on screen with Paper in front, because no tab hides it (`src/gui/main_tabs/main_window_surface.py, in ISOLATED_TABS`). While Paper is in front the strip reads the Paper Trader's figures: the four money columns from the paper ledger, EXCHANGES from the seated venues, and the counter cards from the held records (`src/gui/main_tabs/main_window_surface.py, in header_strip_reads_paper`). With Sim in front it reads the Simulator's fleet, and on every other tab the live fleet. No paper figure appears on either.
+The header strip stays on screen with Paper in front, because no tab hides it (`src/gui/main_tabs/main_window_surface.py, in ISOLATED_TABS`). While Paper is in front the strip reads the Paper Trader's figures: the four money columns from the paper ledger, the three tranche budgets from the held records' saved tranches, EXCHANGES from the seated venues, and the counter cards from the held records (`src/gui/main_tabs/main_window_surface.py, in header_strip_reads_paper`). With Sim in front it reads the Simulator's fleet, and on every other tab the live fleet. No paper figure appears on either.
 
 The tab's aggregate is Live's arithmetic over the held records, with the ledger's four money figures laid over the four money keys (`src/paper/fleet_source.py, in strip_aggregate`). Before a run the four money keys read zero, so the four money columns read an em dash, as Live's read with no bot. The strip repaints when the window redraws, as [the header strip](../06-trading-tab.md#the-header-strip) states.
 

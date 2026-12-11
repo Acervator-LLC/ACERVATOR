@@ -372,12 +372,13 @@ class IdempotencyLayer:
             held.intent.decision for held in self.unanswered_sends(bot_id, symbol, side)
         ]
 
-    def unanswered_buy_units(self, bot_id: str, symbol: str) -> float:
-        """The units the ``unanswered_sends`` buys of ``bot_id`` on ``symbol`` may have
-        put at the venue, the largest of ``UnansweredSend.sizes`` per ``coid``."""
+    def unanswered_units(self, bot_id: str, symbol: str, side: str) -> float:
+        """The units the ``unanswered_sends`` of ``bot_id`` on ``symbol`` and ``side`` may
+        have moved at the venue, the largest of ``UnansweredSend.sizes`` per ``coid``.
+        """
         return sum(
             max((size for size, _price in held.sizes), default=0.0)
-            for held in self.unanswered_sends(bot_id, symbol, "buy")
+            for held in self.unanswered_sends(bot_id, symbol, side)
         )
 
     def _enforce_size_limit(self) -> None:
