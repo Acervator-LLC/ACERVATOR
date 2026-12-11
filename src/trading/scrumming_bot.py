@@ -2163,6 +2163,7 @@ class ScrummingBot(
             fill_empty_intervals,
             history_candles,
         )
+        from .indicators.zscore import chart_turns
 
         ta_tf = self.config.ta_timeframe or "1h"
         timeframe_ms = TIMEFRAME_SECONDS.get(ta_tf, TIMEFRAME_SECONDS["1h"]) * MS_PER_S
@@ -2232,7 +2233,11 @@ class ScrummingBot(
         self._reading_key = key
         try:
             self._last_summary = self._voting_engine.compute_all(
-                read, ta_tf, symbol=self.config.symbol, history=history
+                read,
+                ta_tf,
+                symbol=self.config.symbol,
+                history=history,
+                turns=chart_turns(self.config.exchange_id, self.config.symbol, ta_tf),
             )
         except Exception as exc:
             logger.warning(
@@ -4845,6 +4850,7 @@ class ScrummingBot(
             fill_empty_intervals,
             history_candles,
         )
+        from .indicators.zscore import chart_turns
 
         try:
             rows = list(
@@ -4876,7 +4882,12 @@ class ScrummingBot(
             history = fill_empty_intervals(
                 history_candles(rows), seconds * MS_PER_S, READ_CANDLES
             )
-            summary = engine.compute_all(parsed, tf, history=history)
+            summary = engine.compute_all(
+                parsed,
+                tf,
+                history=history,
+                turns=chart_turns(self.config.exchange_id, self.config.symbol, tf),
+            )
         except Exception as exc:
             self._bus.emit(
                 "bot.log",
@@ -4963,6 +4974,7 @@ class ScrummingBot(
                 fill_empty_intervals,
                 history_candles,
             )
+            from .indicators.zscore import chart_turns
 
             rows = list(
                 await self._get_ohlcv(self.config.symbol, tf, limit=READ_CANDLES) or []
@@ -4977,7 +4989,10 @@ class ScrummingBot(
                 history = fill_empty_intervals(
                     history_candles(rows), seconds * MS_PER_S, READ_CANDLES
                 )
-                regime = regime_of(engine.compute_all(parsed, tf, history=history))
+                turns = chart_turns(self.config.exchange_id, self.config.symbol, tf)
+                regime = regime_of(
+                    engine.compute_all(parsed, tf, history=history, turns=turns)
+                )
             else:
                 self._bus.emit(
                     "bot.log",

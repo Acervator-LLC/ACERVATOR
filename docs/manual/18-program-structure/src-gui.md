@@ -756,7 +756,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 104.
+Imported by 3. Imports 106.
 
 ```mermaid
 flowchart LR
@@ -857,6 +857,8 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_gui_main_window_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_main_window_py --> n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"]
+    n_src_gui_main_window_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_gui_main_window_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_gui_main_window_py --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
     n_src_gui_main_window_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_gui_main_window_py --> n_src_trading_market_inspector_py["src/trading/market_inspector.py"]
@@ -946,7 +948,7 @@ flowchart LR
     n_src_gui_native_chart_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_native_chart_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_native_chart_py --> n_src_trading___init___py["src/trading/__init__.py"]
-    n_src_gui_native_chart_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_gui_native_chart_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_native_chart_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 

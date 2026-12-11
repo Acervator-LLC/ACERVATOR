@@ -214,6 +214,8 @@ ADX, Supertrend, Z-Score, KER and RSI each answer the series through one method,
 
 ADX answers +DI, -DI and ADX. Supertrend answers its line, its side and the ATR under it. Z-Score answers a bar with the smoothed score, the two projected prices and the window figures. KER answers the ratio, RSI answers Wilder's RSI, and Slingshot answers a bar with the squeeze state, the release, the snapback and the momentum.
 
+A bot's chart hands the Z-Score the turns that chart remembers, the memory the bot's vote reads, so on the same candles the chart draws at its newest candle the zone the vote reads (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab.fetch_chart_data`). A call's chart and a Nuclear Mode chart hand it none (`src/gui/native_chart.py, in ChartPainter.set_turns`).
+
 The overlay registry holds fourteen overlays: the twelve Voting Panel indicators in the panel's own order, then the Z-Score algo point and BB Bullseye. A new overlay is one entry in the registry and one draw method, and nothing else lists them (`src/gui/native_chart.py, in CHART_OVERLAYS`).
 
 | Toggle | Pane | What it paints |

@@ -2311,21 +2311,21 @@ if _HAS_QT:
                 if pool is None:
                     return None
                 timeframe = getattr(bot.config, "ta_timeframe", "1h") or "1h"
-                raw = pool.get_candles(
-                    getattr(bot.config, "exchange_id", ""),
-                    getattr(bot.config, "symbol", ""),
-                    timeframe,
-                )
+                venue = getattr(bot.config, "exchange_id", "")
+                symbol = getattr(bot.config, "symbol", "")
+                raw = pool.get_candles(venue, symbol, timeframe)
                 candles = self._ivp_pool_vote_candles(bot, raw)
                 if len(candles) < MIN_CANDLES_FOR_TA:
                     return None
                 from ..trading.candle_feed import READ_CANDLES
+                from ..trading.indicators.zscore import chart_turns
 
                 return VotingEngine().compute_all(
                     candles,
                     timeframe,
-                    symbol=getattr(bot.config, "symbol", ""),
+                    symbol=symbol,
                     history=self._ivp_pool_vote_candles(bot, raw, READ_CANDLES),
+                    turns=chart_turns(venue, symbol, timeframe).copy(),
                 )
             except Exception as exc:
                 logger.debug("IVP: pool-side voting compute unavailable: %s", exc)

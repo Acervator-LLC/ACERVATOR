@@ -473,9 +473,13 @@ class PhantomTape:
     """One phantom timeframe's candles, rolled from the walk's own rows
     through the registry's ``_rollup``: the completed buckets rolled once, the
     bucket holding the walk's candle rolled from its rows up to that candle on
-    each read, so no later row reaches a window."""
+    each read, so no later row reaches a window; ``turns`` holds the Z-Score
+    turns its reads remember."""
 
     def __init__(self, rows: Sequence[Sequence[float]], timeframe: str, factor: int):
+        from ..trading.indicators.zscore import ChartTurns
+
+        self.turns = ChartTurns()
         self.timeframe = str(timeframe)
         self.factor = int(factor)
         self.bucket_ms = _TF_SECONDS[self.timeframe] * 1000
@@ -525,6 +529,7 @@ class PhantomTape:
             candles_from_raw(window),
             self.timeframe,
             history=history_candles(self.window(index, READ_CANDLES)),
+            turns=self.turns,
         )
 
 
@@ -1756,7 +1761,9 @@ def walk(
     emit_stats(emitter, opening)
     run_id = emitter.run_id if emitter is not None else ""
     from ..trading.candle_feed import READ_CANDLES
+    from ..trading.indicators.zscore import ChartTurns
 
+    turns = ChartTurns()
     for index in range(MIN_CANDLES - 1, len(candles), max(int(step), 1)):
         if stop is not None and stop():
             halted = True
@@ -1769,6 +1776,7 @@ def walk(
             timeframe,
             symbol=bot.symbol,
             history=list(candles[max(0, index + 1 - READ_CANDLES) : index + 1]),
+            turns=turns,
         )
         htf_name, htf_detail = higher_tf_bias(tapes, index, phantom_engine)
         bias_counts[str(htf_name)] = bias_counts.get(str(htf_name), 0) + 1

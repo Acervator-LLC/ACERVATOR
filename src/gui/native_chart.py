@@ -83,6 +83,7 @@ from src.gui.tooltips import set_description
 from src.trading.ta_engine import (
     ADXIndicator,
     BollingerBands,
+    ChartTurns,
     IchimokuCloud,
     KaufmanERIndicator,
     MACD,
@@ -93,8 +94,23 @@ from src.trading.ta_engine import (
     VortexIndicator,
     ZScoreIndicator,
 )
+from src.trading.ta_engine import Candle as IndicatorCandle
 
 logger = logging.getLogger("acervator.gui")
+
+
+def zscore_bars(candles: list[Candle], turns: Optional[ChartTurns]) -> list:
+    """``ZScoreIndicator.lines`` of ``candles``, each ``time`` in seconds read in the milliseconds ``turns`` keeps."""
+    from src.trading.band_touch import MS_PER_S
+
+    stamped = [
+        IndicatorCandle(
+            one.time * MS_PER_S, one.open, one.high, one.low, one.close, one.volume
+        )
+        for one in candles
+    ]
+    return ZScoreIndicator().lines(stamped, turns)
+
 
 # Fraction of one grid step the last price tick may overshoot by and still draw.
 GRID_TICK_TOLERANCE = 1e-9
@@ -884,6 +900,7 @@ if _HAS_QT:
             self._landing_strip: Optional[dict] = None
             self._symbol = symbol
             self._candles: list[Candle] = []
+            self._turns: Optional[ChartTurns] = None
             self._refused_candles = 0
             self._markers: list[TradeMarker] = []
             self._positions: list[PositionMarker] = []
@@ -959,6 +976,10 @@ if _HAS_QT:
             self._symbol = value
             self._repaint()
 
+        def set_turns(self, turns: Optional[ChartTurns]) -> None:
+            """Hold ``turns``, the chart's remembered Z-Score turns, for the next ``set_candles`` alone."""
+            self._turns = turns
+
         def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
             """Take the candles `admit_candles` keeps and recompute their series.
 
@@ -966,6 +987,7 @@ if _HAS_QT:
             ``refused`` is what a caller already dropped before calling, which
             `candle_count_text` adds to the candles `admit_candles` refuses here.
             """
+            turns, self._turns = self._turns, None
             self._candles, dropped_here = admit_candles(candles)
             self._refused_candles = int(refused) + dropped_here
             self._error_text = ""
@@ -973,7 +995,7 @@ if _HAS_QT:
                 self._status_text = candle_count_text(
                     len(self._candles), self._refused_candles
                 )
-                self._compute_indicators()
+                self._compute_indicators(turns)
                 shown = [one for one in self.legend_entries() if one["on"]]
                 _pin_emit(
                     DRAWN_PIN,
@@ -1116,9 +1138,9 @@ if _HAS_QT:
                     return self.overlay_colour(one)
             return self.TEXT_DIM
 
-        def _compute_indicators(self):
+        def _compute_indicators(self, turns: Optional[ChartTurns] = None):
             """Fill every ``_<key>_data`` series from the engine classes' own
-            ``bands`` and ``lines``, one entry per candle.
+            ``bands`` and ``lines``, one entry per candle, the Z-Score's beside ``turns``.
 
             A ``None`` entry marks a candle with no value, and every draw
             method skips it.
@@ -1149,9 +1171,7 @@ if _HAS_QT:
                 None if (ln is None or bull is None) else (ln, bull, a)
                 for ln, bull, a in zip(st_line, st_side, st_atr)
             ]
-            from src.trading.candle_feed import READ_CANDLES
-
-            self._zscore_data = ZScoreIndicator().lines(candles, READ_CANDLES)
+            self._zscore_data = zscore_bars(candles, turns)
             self._ker_data = KaufmanERIndicator().lines(candles)
             self._rsi_data = RSIIndicator().lines(candles)
 
