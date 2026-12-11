@@ -190,6 +190,8 @@ class PaperTradingTab(QWidget):
         self._asset_class = class_filter_surface.active()
         self._ledger = PaperLedger()
         self._figures: dict = {}
+        #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
+        self._zone_counts: dict = {}
         self._states: dict = {}
         self._runner: Optional[PaperRunner] = None
         self._fills: list[PaperTrade] = []
@@ -233,8 +235,16 @@ class PaperTradingTab(QWidget):
 
     def aggregate(self) -> dict:
         """The header strip's figures, ``strip_aggregate`` over the held fleet
-        and the ledger figures the runner last posted through ``run_figures``."""
-        return strip_aggregate(self._fleet_source.bots(), self._figures)
+        and the ledger figures the runner last posted through ``run_figures``,
+        with ``zone_figures`` of ``_zone_counts``."""
+        from ...trading.container.aggregation import zone_figures
+        from ...trading.zone_phase import counted_symbols
+
+        zone = counted_symbols(self._fleet_source.statuses(), self._zone_counts)
+        return {
+            **strip_aggregate(self._fleet_source.bots(), self._figures),
+            **zone_figures(zone),
+        }
 
     def figures(self) -> dict:
         """The ledger figures the runner last posted, empty before a run."""
@@ -409,9 +419,11 @@ class PaperTradingTab(QWidget):
         moves it through ``PaperBotManager.stop`` with the run's ended line and
         redraws at once, and every other snapshot arms ``_stats_redraw_timer``
         so the rows redraw once per ``STATS_REDRAW_MS``. A snapshot for a
-        record no longer held is dropped.
+        record no longer held is dropped. Its ``zone_count`` is held in
+        ``_zone_counts``.
         """
         bot_id = str(getattr(snapshot, "bot_id", ""))
+        self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
         try:
             self._fleet_source.write_stats(
                 bot_id, snapshot.stats, snapshot.scrumming_state
@@ -435,12 +447,11 @@ class PaperTradingTab(QWidget):
             self._stats_redraw_timer.start()
 
     def _redraw_stats(self) -> None:
-        """Redraw every venue's rows through ``refresh_bots``, refresh the
-        state map the runner reads; the header strip
-        reads the same records on the window's own tick."""
+        """Redraw the rows through ``refresh_bots`` and the Timing row through ``_show_timing``, after ``_refresh_states``."""
         self._stats_redraw_timer.stop()
         self._refresh_states()
         self.refresh_bots()
+        self._show_timing(self._indicator_panel.selected_bot_id)
 
     def _read_states(self) -> dict:
         """The state per held ``bot_id`` as of the last ``_refresh_states``,
@@ -943,15 +954,18 @@ class PaperTradingTab(QWidget):
         self.refresh_votes()
 
     def refresh_bots(self) -> int:
-        """Hand every seated venue its rows from ``PaperFleetSource.statuses``
-        and answer how many rows were handed out."""
+        """Hand every seated venue its rows from ``PaperFleetSource.statuses``,
+        each with its ``_zone_counts`` entry through ``with_counts``, and answer
+        how many rows were handed out."""
+        from ...trading.zone_phase import with_counts
+
         handed = 0
         for store in (self._crypto_exchange_tabs, self._stock_exchange_tabs):
             for eid, tab in list(store.items()):
                 statuses = class_filter_surface.bots_of_class(
                     self._fleet_source.statuses(eid), self._asset_class
                 )
-                tab.update_bots(statuses)
+                tab.update_bots(with_counts(statuses, self._zone_counts))
                 handed += len(statuses)
         return handed
 
@@ -1001,12 +1015,22 @@ class PaperTradingTab(QWidget):
         panel.update_currency_rates(tab_surface.rate_snapshot(statuses))
         return self._feed_votes(panel.selected_bot_id)
 
+    def _show_timing(self, bot_id: str) -> dict:
+        """Draw ``bot_id``'s Timing row from ``zone_state_for`` and the ZONE count ``bot_count`` holds."""
+        from ...trading.zone_phase import bot_count
+
+        return self._indicator_panel.show_timing(
+            bot_id,
+            tab_surface.zone_state_for(self.run(), bot_id),
+            bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+        )
+
     def _feed_votes(self, bot_id: str = "") -> dict:
         """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel
         through ``show_no_data`` with its cause."""
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
-        panel.show_timing(chosen, tab_surface.zone_state_for(self.run(), chosen))
+        self._show_timing(chosen)
         if not chosen:
             panel.show_no_data(cause=tab_surface.NO_SELECTION_CAUSE)
             return {"cause": tab_surface.NO_SELECTION_CAUSE}

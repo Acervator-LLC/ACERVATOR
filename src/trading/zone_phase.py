@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, fields, is_dataclass, replace
+from dataclasses import asdict, dataclass, fields, is_dataclass
 from typing import Any, Optional
 
 from ..exchange.idempotency import decision_purpose
@@ -21,6 +21,7 @@ from .vote_boost import (
     SCRUM_SIDE,
     ZONE_OUTSIDE,
     ZONE_TRADE_NOW,
+    ZONE_UNDER_INTERVAL,
     ZONE_WAITING,
     MeterAnchor,
 )
@@ -291,21 +292,48 @@ class ZoneCount:
 def next_zone_count(
     held: ZoneCount, read: Any, sent_side: str, fresh: ZonePhase
 ) -> ZoneCount:
-    """``held`` after ``read``: TRADE NOW on ``sent_side``, WAITING while ``fresh`` reads Zone Travel; a read with no price keeps ``held``."""
+    """``held`` after ``read``: TRADE NOW on ``sent_side``, WAITING while ``fresh`` reads Zone Travel, else OUTSIDE; ``keeps_count`` reads keep ``held``."""
     if sent_side in (SCRUM_SIDE, FOLD_SIDE):
-        return ZoneCount(ZONE_TRADE_NOW, sent_side, fresh.phase, read, fresh)
+        shown = fresh if fresh.phase else held.figures or fresh
+        return ZoneCount(ZONE_TRADE_NOW, sent_side, shown.phase, read, shown)
     if held.count == ZONE_TRADE_NOW:
-        kept = ZONE_WAITING if held.phase == PHASE_TRAVEL else ZONE_OUTSIDE
-        held = replace(held, count=kept)
-    if read is held.read or figure(state_figures(read), "price") <= 0.0:
+        held = ZoneCount(read=held.read)
+    if read is held.read or keeps_count(held, read):
         return held
     if fresh.phase == PHASE_TRAVEL:
         return ZoneCount(ZONE_WAITING, fresh.side, fresh.phase, read, fresh)
     return ZoneCount(ZONE_OUTSIDE, "", fresh.phase, read, fresh)
 
 
+def keeps_count(held: ZoneCount, read: Any) -> bool:
+    """True for a priceless ``read``, or a WAITING ``held`` whose ``read`` is under the Scrumming Interval in the zone."""
+    taken = state_figures(read)
+    if figure(taken, "price") <= 0.0:
+        return True
+    under = taken.get("reason") == ZONE_UNDER_INTERVAL
+    return held.count == ZONE_WAITING and under and taken.get("in_zone") is True
+
+
+#: The bot state ``running_count`` passes a ZONE count through for.
+RUNNING_STATE = "running"
+
+
+def running_count(state: Any, counted: Optional[ZoneCount]) -> Optional[ZoneCount]:
+    """``counted`` while ``state`` reads running, else None, so a bot that is not running holds no ZONE count."""
+    return counted if state == RUNNING_STATE else None
+
+
+def fill_sent_side(filled: Any) -> str:
+    """``sent_side`` of a Paper or Sim read: the ``SCRUM_SIDE`` or ``FOLD_SIDE`` its ``filled`` trade names, or "" with no fill."""
+    side = str(getattr(filled, "side", "") or "").lower()
+    return side if side in (SCRUM_SIDE, FOLD_SIDE) else ""
+
+
 #: The bot status key that carries ``count_fields``.
 ZONE_COUNT_KEY = "zone_count"
+
+#: The bot status ``mode`` of a bot the ZONE counts read.
+SCRUMMING_MODE = "scrumming"
 
 
 def count_fields(counted: Optional[ZoneCount]) -> Optional[dict]:
@@ -313,6 +341,40 @@ def count_fields(counted: Optional[ZoneCount]) -> Optional[dict]:
     if counted is None:
         return None
     return {"count": counted.count, "side": counted.side, "phase": counted.phase}
+
+
+def status_count(status: dict, counts: dict) -> Optional[ZoneCount]:
+    """``running_count`` of the ``counts`` entry under ``status``'s ``bot_id``, for a Scrumming bot; else None."""
+    if status.get("mode") != SCRUMMING_MODE:
+        return None
+    return running_count(status.get("state"), counts.get(str(status.get("bot_id", ""))))
+
+
+def with_counts(statuses: list, counts: dict) -> list:
+    """Each of ``statuses`` with ``count_fields`` of its ``status_count`` under ``ZONE_COUNT_KEY``."""
+    return [
+        {**status, ZONE_COUNT_KEY: count_fields(status_count(status, counts))}
+        for status in statuses
+    ]
+
+
+def bot_count(statuses: list, counts: dict, bot_id: Any) -> Optional[ZoneCount]:
+    """``status_count`` of the one of ``statuses`` whose ``bot_id`` is ``bot_id``, else None."""
+    wanted = str(bot_id or "")
+    for status in statuses:
+        if str(status.get("bot_id", "")) == wanted:
+            return status_count(status, counts)
+    return None
+
+
+def counted_symbols(statuses: list, counts: dict) -> list:
+    """The ``(symbol, ZoneCount)`` of each of ``statuses`` with a ``status_count``, in list order."""
+    pairs = []
+    for status in statuses:
+        held = status_count(status, counts)
+        if held is not None:
+            pairs.append((str(status.get("symbol", "")), held))
+    return pairs
 
 
 def sent_side(bot: Any) -> str:

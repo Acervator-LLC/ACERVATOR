@@ -1310,8 +1310,6 @@ def refused_fire(
     return FIRE_PATH_MANUAL_NOOP, fitted(tip, *risk)
 
 
-#: The bot status ``state`` of a bot the header's ZONE counts read.
-RUNNING_STATE = "running"
 #: Each solid Fire path's tooltip, and what a press on it does when ``manual_fire_verdict`` acts.
 TRADE_NOW_TIPS = {
     FIRE_PATH_SCRUM_SOLID: (
@@ -1326,14 +1324,12 @@ TRADE_NOW_TIPS = {
 
 
 def trade_now_path(status: Any) -> str:
-    """The solid Fire path of the side a running bot's ``zone_phase.count_fields`` counts in Trade Now, else ""."""
+    """The solid Fire path of the side a bot's ``zone_phase.count_fields`` counts in Trade Now, else ""."""
     from ...trading.vote_boost import FOLD_SIDE, SCRUM_SIDE, ZONE_TRADE_NOW
     from ...trading.zone_phase import ZONE_COUNT_KEY
 
     counted = status.get(ZONE_COUNT_KEY)
-    if status.get("state") != RUNNING_STATE or not isinstance(counted, dict):
-        return EMPTY_TEXT
-    if counted.get("count") != ZONE_TRADE_NOW:
+    if not isinstance(counted, dict) or counted.get("count") != ZONE_TRADE_NOW:
         return EMPTY_TEXT
     solid = {SCRUM_SIDE: FIRE_PATH_SCRUM_SOLID, FOLD_SIDE: FIRE_PATH_FOLD_SOLID}
     return solid.get(str(counted.get("side") or EMPTY_TEXT), EMPTY_TEXT)

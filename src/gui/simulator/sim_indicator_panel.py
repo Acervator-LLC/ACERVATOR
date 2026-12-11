@@ -901,9 +901,9 @@ if _HAS_QT:
             """The layout of the header's title part, where ``SimTradingTab`` seats its flip button."""
             return self._header.part("title")
 
-        def show_timing(self, bot_id: str, state) -> dict:
-            """Hold ``state``, the zone state ``bot_id``'s walk stored, and draw the Timing row for the selected bot."""
-            self._timing = ivp.timing_reading(bot_id, state)
+        def show_timing(self, bot_id: str, state, count=None) -> dict:
+            """Hold ``state``, ``bot_id``'s walk zone state, and its ZONE ``count``, and draw the selected bot's Timing row."""
+            self._timing = ivp.timing_reading(bot_id, state, None, count)
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:

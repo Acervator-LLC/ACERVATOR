@@ -504,8 +504,10 @@ TIMING_OUTSIDE_TOOLTIP = (
 )
 TIMING_NO_READING_TOOLTIP = "No zone reading for this bot yet."
 
-#: The zone states whose words say an order goes out; ``counted_state`` shows them only on a Trade Now count.
-SENDING_STATES = (zone.ZONE_TRADE_NOW, zone.ZONE_LATE_TURN)
+#: Zone states of a read whose gate chain fired, worded trade now by ``counted_state`` only on a Trade Now count.
+FIRED_STATES = (zone.ZONE_FIRED, zone.ZONE_LATE_TURN)
+#: The states ``counted_state`` gives a Trade Now count, whose words say an order went out.
+TRADE_NOW_STATES = (zone.ZONE_TRADE_NOW, zone.ZONE_LATE_TURN)
 #: The hold ``counted_state`` names when the gate chain fired and no order to re-zero went out.
 UNSENT_HOLD = "unsent"
 #: The row's short name and the tooltip's full name of each holding gate ``timing_payload`` names.
@@ -551,6 +553,9 @@ def timing_words(held: dict) -> tuple[str, str]:
     phase = phases.state_figures(held.get("phase"))
     name = str(phase.get("phase", EMPTY_TEXT))
     if name not in TIMING_PHASE_WORDS:
+        sent = timing_outcome(held)
+        if sent is not None and str(held.get("state", EMPTY_TEXT)) in TRADE_NOW_STATES:
+            return sent
         reason = str(held.get("reason", zone.ZONE_NOT_READ))
         return TIMING_OUTSIDE_TEXT.get(reason, (reason, reason))
     side = str(phase.get("side", EMPTY_TEXT))
@@ -568,15 +573,18 @@ def timing_words(held: dict) -> tuple[str, str]:
 
 
 def counted_state(fields: dict, count: Any) -> dict:
-    """The ``state`` and ``hold`` that make ``fields`` agree with ``count``, a ``zone_phase.ZoneCount``, else nothing."""
+    """The ``state`` and ``hold`` the Timing row draws for ``fields`` under ``count``, a ``zone_phase.ZoneCount`` or None."""
     state = str(fields.get("state", EMPTY_TEXT))
-    trade_now = str(getattr(count, "count", EMPTY_TEXT)) == zone.ZONE_TRADE_NOW
-    if trade_now and state not in SENDING_STATES:
-        return {"state": zone.ZONE_TRADE_NOW, "hold": EMPTY_TEXT}
-    if not trade_now and state in SENDING_STATES:
+    counted = str(getattr(count, "count", EMPTY_TEXT))
+    if counted == zone.ZONE_TRADE_NOW:
+        late = state == zone.ZONE_LATE_TURN
+        sent = zone.ZONE_LATE_TURN if late else zone.ZONE_TRADE_NOW
+        return {"state": sent, "hold": EMPTY_TEXT}
+    if state in FIRED_STATES and count is None:
+        return {"state": zone.ZONE_OUTSIDE, "hold": EMPTY_TEXT}
+    if state in FIRED_STATES:
         return {"state": zone.ZONE_HELD, "hold": UNSENT_HOLD}
-    outside = str(getattr(count, "count", EMPTY_TEXT)) == zone.ZONE_OUTSIDE
-    if outside and state == zone.ZONE_WAITING:
+    if counted == zone.ZONE_OUTSIDE and state == zone.ZONE_WAITING:
         return {"state": zone.ZONE_OUTSIDE}
     return {}
 
@@ -584,7 +592,7 @@ def counted_state(fields: dict, count: Any) -> dict:
 def timing_reading(
     bot_id: Any, state: Any, phase: Any = None, count: Any = None
 ) -> Optional[dict]:
-    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id``, ``phase`` and ``counted_state`` of ``count``; None with no state."""
+    """``state``, a ``vote_boost.ZoneState`` or its fields, with ``bot_id``, the phase ``count`` stands on, and ``counted_state``; None with no state."""
     if is_dataclass(state) and not isinstance(state, type):
         fields = asdict(state)
     elif isinstance(state, dict):
@@ -593,13 +601,11 @@ def timing_reading(
         return None
     fields["bot_id"] = str(bot_id or EMPTY_TEXT)
     found = phases.state_zone_phase(state) if phase is None else phase
-    if count is not None and not phases.state_figures(found).get("phase"):
-        held = getattr(count, "figures", None)
-        if held is not None and getattr(count, "count", None) != zone.ZONE_OUTSIDE:
-            found = held
+    held = getattr(count, "figures", None)
+    if held is not None:
+        found = held
     fields["phase"] = phases.state_figures(found)
-    if count is not None:
-        fields.update(counted_state(fields, count))
+    fields.update(counted_state(fields, count))
     return fields
 
 
