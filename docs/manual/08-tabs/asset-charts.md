@@ -38,7 +38,6 @@ The tab holds one chart. Both builds answer the calls below. The Qt tab answers 
 | `set_ata_source` | Takes the callable that lists the markets ATA-SMP has called |
 | `set_ata_call_source` | Takes the callable that answers one called market's chart |
 | `set_theme` | Repaints the chart, its boxes and its labels in one theme |
-| `log_trade` | Records one fill for the chart's glyphs |
 | `push_synthetic_candles` | Draws one Nuclear Mode scenario on the Live list, with no fetch |
 
 An Extractor bot, and a symbol that holds a wildcard, stay off the Live list. The dashboard pass calls `update_charts` on each fleet refresh, and every two seconds while no fleet refresh lands (`src/gui/main_window.py, in MainWindow._setup_refresh_timer`).
@@ -118,7 +117,7 @@ Three record types carry everything drawn over the candles.
 | Record | Draws |
 | ------ | ----- |
 | `Candle` | One open, high, low, close and volume bar |
-| `TradeMarker` | One fill, drawn as a glyph |
+| `TradeMarker` | One fill, drawn as its hermetic character |
 | `PositionMarker` | A position, with an icon for its visibility mode |
 
 The position record carries the visibility mode. An invisible position draws a filled diamond, and a position on the venue's order book draws an open square with a dot (`src/gui/native_chart.py, in ChartPainter._draw_positions`).
@@ -143,7 +142,6 @@ The setters name what they place.
 | Setter | Places |
 | ------ | ------ |
 | `set_candles` | The candle series |
-| `add_marker` | One executed fill |
 | `set_trade_history_markers` | The fills on record |
 | `set_positions` | The positions, invisible and on the order book |
 | `set_landing_strip` | The landing strip band |
@@ -200,7 +198,7 @@ def wheel_turned(
 
 The readout holds six candle rows: the open, the high, the low, the close, the change and the volume. One row per fill on that candle follows them (`src/gui/main_tabs/native_chart_surface.py, in readout_lines`).
 
-Every image answer carries the geometry of the last paint: the pane rect, the price scale, the candle column, the window, and each visible candle's time label and readout rows in the theme's colours (`src/gui/native_chart.py, in ChartPainter.geometry_payload`). The page draws the dotted crosshair, both badges and the readout box on a canvas over the image, at the positions the painter uses (`src/gui/web/trade_charts_tab.js, in drawCrosshair`).
+Every image answer carries the geometry of the last paint: the pane rect, the price scale, the candle column, the window, each visible candle's time label and readout rows in the theme's colours, and a picture of each mark those rows name (`src/gui/native_chart.py, in ChartPainter.geometry_payload`). The page draws the solid crosshair, both badges and the readout box on a canvas over the image, at the positions the painter uses (`src/gui/web/trade_charts_tab.js, in drawCrosshair`).
 
 The page writes what it drew on the chart host: the crosshair's x and y, its candle and the readout. A pointer leave clears the canvas and those attributes. The price badge is the one text the page formats itself, from the price bands the painter's price format reads (`src/gui/main_tabs/native_chart_surface.py, in PRICE_FORMAT_BANDS`).
 
@@ -213,6 +211,8 @@ The chart computes no series of its own. It asks the engine's indicator classes 
 ADX, Supertrend, Z-Score, KER and RSI each answer the series through one method, and each vote reads that same method. Slingshot's series reads the rows its vote reads. A line on the chart and a vote in the Voting Panel are one arithmetic (`src/trading/indicators/adx.py, in ADXIndicator.lines`).
 
 ADX answers +DI, -DI and ADX. Supertrend answers its line, its side and the ATR under it. Z-Score answers a bar with the smoothed score, the two projected prices and the window figures. KER answers the ratio, RSI answers Wilder's RSI, and Slingshot answers a bar with the squeeze state, the release, the snapback and the momentum.
+
+A bot's chart hands the Z-Score the turns that chart remembers, the memory the bot's vote reads, so on the same candles the chart draws at its newest candle the zone the vote reads (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab.fetch_chart_data`). A call's chart and a Nuclear Mode chart hand it none (`src/gui/native_chart.py, in ChartPainter.set_turns`).
 
 The overlay registry holds fourteen overlays: the twelve Voting Panel indicators in the panel's own order, then the Z-Score algo point and BB Bullseye. A new overlay is one entry in the registry and one draw method, and nothing else lists them (`src/gui/native_chart.py, in CHART_OVERLAYS`).
 
@@ -230,7 +230,7 @@ The overlay registry holds fourteen overlays: the twelve Voting Panel indicators
 | ZSc | sub-pane | The smoothed Z-Score (144) on a symmetric scale of at least 3, with +2 and -2 ruled |
 | KER | sub-pane | The Kaufman Efficiency Ratio (10) on 0..1 |
 | RSI | sub-pane | Wilder's RSI (14) on 0..100, with 30 and 70 ruled |
-| ZPt | price | The resistance and support prices the reversals project, dashed |
+| ZPt | price | The resistance and support prices the reversals project |
 | BBull | price | The ±0.5% and ±0.2% envelopes on the upper and lower Bollinger bands |
 
 The sub-panes sit under the volume strip in registry order: Vortex, MACD, Stoch RSI, ADX, Z-Score, KER and RSI. A sub-pane draws only while its overlay is on and its series holds values.
@@ -305,6 +305,8 @@ Every stroke pen's width is its logical width scaled to whole device pixels, nev
 
 Axis rules draw aliased, one device pixel wide, on coordinates snapped to the centre of a device pixel: the grid, the pane separators, the ruled levels, the reference lines and the MACD zero line. Bars draw aliased on whole device pixels: the volume bars and the MACD histogram. A wick is a share of one candle column, never under one device pixel, and a candle border is one device pixel.
 
+Every line on the chart draws solid: the grid, the last price, the Target Balance lines, the indicator lines, the strip's edges, the position line and the crosshair. No pen dots or dashes a line in either build (`src/gui/native_chart.py, in ChartPainter.paint_to`).
+
 The image the React page shows holds the display's pixels: its width in device pixels is the slot's width times the device pixel ratio (`src/gui/native_chart.py, in paint_image`).
 
 The header symbol is set in the design system's UI family at the card-title size, bold. The OHLC row is set in the mono family at the small size, bold. The value field, the axes, the tags and the caption are set in the mono family at the caption size (`src/gui/native_chart.py, in caption_font`).
@@ -349,23 +351,25 @@ def _apply_tokens(self, tokens) -> int:
 
 ## Trade events on the chart
 
-The chart draws each trade event of the market on screen as a glyph, in both builds. The events are the History tab's rows for that symbol, then each bus fill since launch the venue has not answered for (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_history`). A called market on the ATA-SMP list and every venue image carry no glyph. The chart reads no Fold Tranche.
+The chart marks each trade the History tab holds for the market on screen with its hermetic character, in both builds (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_history`). A trade the History does not hold draws no mark. A called market on the ATA-SMP list and every venue image carry no mark. The chart reads no Fold Tranche.
 
-The History tab holds the venue's fills, the time of its last fetch and whether a fetch is in flight; see [the History tab](history.md). The window builds it after the Charts tab, so the Charts tab reads it at each pass under the name the window gives it (`src/gui/main_tabs/trade_charts_tab_surface.py, in history_state`). The Charts tab never calls a venue. A History row with no buy or sell side, or with no positive price or stamp, gives no glyph (`src/gui/main_tabs/trade_charts_tab_surface.py, in history_fills`).
+Each History row is a venue fill, or the part of a bot's booked piece that no venue fill covers yet; see [the History tab](history.md). The window builds the History after the Charts tab, so the Charts tab reads it at each pass under the name the window gives it. Each read first has the History take in the rows its store gained, so a fill a bot books marks on the next pass with the History tab closed (`src/gui/main_tabs/trade_charts_tab_surface.py, in followed_state`). The Charts tab never calls a venue. A History row with no buy or sell side, or with no positive price or stamp, gives no mark (`src/gui/main_tabs/trade_charts_tab_surface.py, in history_fills`).
 
 When the History has never fetched and no fetch is in flight, the Charts tab asks it to refresh once, the same call the window makes when the History tab opens. The Charts tab also listens once for the History's refresh, so landed rows redraw the market on screen before the next pass (`src/gui/main_tabs/trade_charts_tab_surface.py, in history_never_fetched`).
 
-Each tab records every fill the bus carries (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._on_trade_filled`). A venue fill names a bus fill when both carry the same venue id, or when their prices match and their stamps lie within 60 seconds of each other (`src/gui/main_tabs/trade_charts_tab_surface.py, in merged_fills`). A bus fill carries no venue id, so every join is by stamp and price. A fill the venue answers as several rows at several prices keeps its bus glyph beside them until the next launch.
+No tab marks a fill from the bus. A bot's fill marks once the History holds it: first as the bot's booked piece, then as the venue's fill when the venue answers for it.
 
 The React tab hands the History's rows and fetch stamp to its model, and the model puts the fills on the chart before the bot's own annotations (`src/gui/react_charts_tab.py, in ChartsTabReact._read_history`).
 
-A fill draws as one of two hermetic characters, from one definition the Simulator's playback also reads. A sell draws U+1F761, ALCHEMICAL SYMBOL FOR DISSOLVE. A buy draws U+1F75F, ALCHEMICAL SYMBOL FOR PRECIPITATE: a substance that leaves solution and re-forms solid, which is what a fold does. The alchemical block carries no COAGULATE character.
+A fill draws as one of two hermetic characters. A sell draws U+1F761, ALCHEMICAL SYMBOL FOR DISSOLVE. A buy draws U+1F75F, ALCHEMICAL SYMBOL FOR PRECIPITATE: a substance that leaves solution and re-forms solid, which is what a fold does. The alchemical block carries no COAGULATE character.
 
-The character sits on the candle whose interval holds the fill's stamp. It is one candle column wide and a twentieth of the price pane tall, set in the symbol family, which names Segoe UI Symbol first, in its role's marker colour.
+One function draws every mark: on the Charts tab in both builds, in its readout and on the Simulator's playback chart (`src/gui/native_chart.py, in paint_mark`). It fills the character's outline, taken from the symbol family, which names Segoe UI Symbol first, so nothing clips the character. The mark sits on the candle whose interval holds the fill's stamp, in its role's marker colour.
 
-Every glyph draws first. Each fill's tag names its role and its price, and a History row's role is SCRUM for a sell and FOLD for a buy. The tag draws at the right of its glyph, or at the left when the right would cross the price scale. A tag that would cross a glyph or a tag already drawn is left out, and the glyph count does not move (`src/gui/native_chart.py, in ChartPainter._tag_place`).
+A mark's ink is a twentieth of the price pane tall. Its width is the character's own: a scrum's mark is half as wide as it is tall, and a fold's mark is 1.7 times as wide. A mark that would cross the edge of the price pane moves inside it, so it draws whole.
 
-The crosshair's readout names every fill on the candle under the pointer. Each fill row carries a down triangle for a sell or an up triangle for a buy, then the tag's text in the marker's colour (`src/gui/main_tabs/native_chart_surface.py, in fill_row`). The page's canvas draws the same rows, because it reads them off the image's geometry.
+No mark carries a written tag on the chart. The readout names each fill's role and price, and the bot's tags sit in the price scale.
+
+The crosshair's readout names every fill on the candle under the pointer. Each fill row opens with the fill's mark at the readout's text size, then its role and its price in the marker's colour (`src/gui/main_tabs/native_chart_surface.py, in fill_row`). The page's canvas draws the same rows from the image's geometry, and it draws each mark from the picture the painter made of it (`src/gui/native_chart.py, in mark_image_uri`).
 
 `src/gui/main_tabs/native_chart_surface.py, in MARK_GLYPHS`
 
@@ -402,9 +406,9 @@ FETCH_LIMIT = 300
 
 ## Bot annotations
 
-The Live list draws the shown bot's annotations: the Target Balance lines, the landing strip, the fire glow and the position (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._decorate_current`). Each carries a tag at the right edge: a badge filled in the line's colour, with the theme's ground colour for text.
+The Live list draws the shown bot's annotations: the Target Balance lines, the landing strip, the fire glow and the position (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._decorate_current`). Each carries a tag inside the price scale: a badge filled in the line's colour over the chart's ground, with the theme's ground colour for text. The tags stack in price order so that none covers another, and a tag too wide for the scale takes two lines (`src/gui/native_chart.py, in ChartPainter._draw_scale_tags`).
 
-The target line and the ceiling line are dashed and read TARGET and CEILING with their prices. Each price is a dollar figure over the units held and the quote rate: the anchor for the target, and the cycle-open target plus the whole cycle cap for the ceiling (`src/gui/main_tabs/trade_charts_tab_surface.py, in target_balance_lines`).
+The target line and the ceiling line are solid, and their tags read TARGET and CEILING with their prices. Each price is a dollar figure over the units held and the quote rate: the anchor for the target, and the cycle-open target plus the whole cycle cap for the ceiling (`src/gui/main_tabs/trade_charts_tab_surface.py, in target_balance_lines`).
 
 The landing strip is a band between the side's Bollinger band and its tolerance edge, over the strip's candles at the bot's own timeframe. Its tag names the side and the candle count. It draws from the bot's own proximity reading (`src/gui/main_tabs/trade_charts_tab_surface.py, in landing_strip`).
 

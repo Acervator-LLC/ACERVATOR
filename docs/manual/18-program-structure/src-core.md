@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 145. Imports 0.
+Imported by 144. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -56,7 +56,6 @@ flowchart LR
     n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"] --> n_src_core___init___py
     n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"] --> n_src_core___init___py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_core___init___py
-    n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_core___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_core___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_core___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_core___init___py
@@ -270,7 +269,7 @@ flowchart LR
 
 ### src/core/emit_contracts.py
 
-Imported by 14. Imports 1.
+Imported by 13. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -279,7 +278,6 @@ flowchart LR
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_core_emit_contracts_py
     n_src_core_notifications_py["src/core/notifications.py"] --> n_src_core_emit_contracts_py
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_core_emit_contracts_py
-    n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_core_emit_contracts_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_emit_contracts_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core_emit_contracts_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_core_emit_contracts_py
@@ -317,7 +315,7 @@ flowchart LR
 
 ### src/core/event_bus.py
 
-Imported by 22. Imports 0.
+Imported by 20. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -332,10 +330,8 @@ flowchart LR
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_core_event_bus_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_core_event_bus_py
     n_src_gui_react_bot_swarm_tab_py["src/gui/react_bot_swarm_tab.py"] --> n_src_core_event_bus_py
-    n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_core_event_bus_py
     n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"] --> n_src_core_event_bus_py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_core_event_bus_py
-    n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_core_event_bus_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_event_bus_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_core_event_bus_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_core_event_bus_py

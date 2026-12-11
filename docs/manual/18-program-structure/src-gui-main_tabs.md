@@ -1594,7 +1594,7 @@ flowchart LR
 
 ### src/gui/main_tabs/simulator_tab_surface.py
 
-Imported by 11. Imports 31.
+Imported by 11. Imports 32.
 
 ```mermaid
 flowchart LR
@@ -1634,6 +1634,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
@@ -1864,8 +1865,6 @@ flowchart LR
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_gui_main_tabs_trade_charts_tab_surface_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui_main_tabs_trade_charts_tab_surface_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_core_emit_contracts_py["src/core/emit_contracts.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"]
@@ -1873,6 +1872,8 @@ flowchart LR
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_gui_main_tabs_trade_charts_tab_surface_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
 ```
 
 ### src/gui/main_tabs/trading_tab.py

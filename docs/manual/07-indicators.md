@@ -266,7 +266,7 @@ ZSc - Z Score - https://www.tradingview.com/script/KSMvIkvh-Z-Score-Predictive-Z
 
 Our current indicator is the basic or classic Z Score indicator but this will be upgraded. But, as before, we are after more data to confirm reversals.
 
-Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above (`src/trading/indicators/zscore.py, in ZScoreIndicator`). It smooths the score by volume, remembers where the smoothed score turned, and votes on the close against the zone prices those turns project (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
+Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above, and votes on the close against the zone prices its turns project (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). Each chart remembers the newest 25 turns of the volume-smoothed score on each side, from read to read and through a restart (`src/trading/indicators/zscore.py, in ChartTurns`).
 
 The cell prints the smoothed z-value, signed, to one decimal, not a percentage (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`). Past a zone price the close votes strong and contrarian, bearish above and bullish below, with more confidence the farther past it is (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
 
@@ -724,7 +724,26 @@ Projected Price = Mean + (Target Z * Standard Deviation)
 
 The same page names the noise reduction: the raw score is smoothed by a volume weighted average (`src/trading/indicators/zscore.py, in _vwma`). Turning points are found in that smoothed series, kept only when they reach the threshold, and the last of each side, up to the Lookback Depth, are averaged into the two levels (`src/trading/indicators/zscore.py, in _ReversalLevels`).
 
-The page marks a signal when the price enters a zone, so the vote reads the close against the two zone prices (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). A turn stays remembered while it sits inside the 300 candles one read holds, so the chart draws at each candle the zone prices a read ending there votes against (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
+The page marks a signal when the price enters a zone, so the vote reads the close against the two zone prices (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
+
+Each chart here, one venue, one market and one timeframe, keeps its newest 25 turns a side from one read to the next, as the page's script remembers its most recent reversals, up to the Lookback Depth, over every bar of its chart (`src/trading/indicators/zscore.py, in ChartTurns`). A turn is held once, by the time of its candle, and a read's own finding replaces what the memory held at that time (`src/trading/indicators/zscore.py, in ChartTurns.take`).
+
+A turn found against the forming candle counts on that read, and the memory keeps it once that candle closes, as the script keeps a bar's data only when the bar closes (`src/trading/indicators/zscore.py, in _ReversalLevels.settled`). The bot's votes, its phantoms' and an Extractor's add the turns they keep to one memory for each chart, and the Charts tab draws from that memory (`src/trading/indicators/zscore.py, in chart_turns`).
+
+A bot's save holds the turns of its market, and its restore joins them back (`src/trading/scrumming/state_io.py, in StateSerializerMixin`). Paper keeps each run's turns for that run (`src/paper/paper_run.py, in PaperRun`).
+
+The Simulator builds a walk's turns from its tape (`src/simulator/back_test.py, in walk`). Its panel finds the turns of the whole tablet once for each tablet (`src/gui/main_tabs/simulator_tab_surface.py, in tablet_turns`).
+
+The chart draws at each candle the zone prices of the turns up to that candle and the chart's memory before them (`src/gui/native_chart.py, in zscore_bars`).
+
+`src/trading/indicators/zscore.py, in ChartTurns.take`
+
+```python
+def take(self, read: SettledTurns) -> None:
+    """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of the turns held."""
+    self.peaks = _newest(_unjudged(self.peaks, read) + read.peaks, self.depth)
+    self.troughs = _newest(_unjudged(self.troughs, read) + read.troughs, self.depth)
+```
 
 **The settings.** The page's own input list gives each setting a default, and the code takes each one (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). The Z-Score reads all 300, and every other voter reads the newest 100 (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
 
@@ -797,7 +816,7 @@ One number is read one way here. The vote tests it, the overbought and oversold 
 
 ## Departures from the published maths
 
-**Functional.** One departure from the published maths remains in the twelve: the Z-Score remembers only the turns inside one read of 300 candles, where its page remembers its last 25 turns over the whole chart (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`). The cause is the read size: a bot's candle read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
+**Functional.** One departure from the published method remains in the twelve, in the turns the Z-Score holds and not in its maths: the page's chart reads every bar it loads, while a chart here holds only the turns its reads have found, from its first read of 300 candles on (`src/trading/indicators/zscore.py, in ChartTurns`). Candles that no read held, such as a stretch longer than one read while a bot stood stopped, hold turns that no chart keeps (`src/trading/indicators/zscore.py, in ChartTurns.take`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
 
 Each indicator publishes the numbers it computed, uncut. A display rounds a figure where it draws it. The panel's hover text prints three decimals, and the bot log line prints four (`src/trading/scrumming/snapshots.py, in _panel_line`). Each ATA-SMP sentence prints its own width (`src/trading/ata_spm.py, in READINGS`).
 

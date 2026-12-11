@@ -317,7 +317,7 @@ flowchart LR
 
 ### src/gui/widgets/trade_charts_tab.py
 
-Imported by 3. Imports 13.
+Imported by 3. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -327,7 +327,6 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_widgets_trade_charts_tab_py
     n_src_gui_widgets_trade_charts_tab_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_widgets_trade_charts_tab_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
@@ -338,6 +337,9 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_gui_widgets_trade_charts_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
+    n_src_gui_widgets_trade_charts_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_widgets_trade_charts_tab_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_gui_widgets_trade_charts_tab_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
 ```
 
 ### src/gui/widgets/zone_timing_row.py

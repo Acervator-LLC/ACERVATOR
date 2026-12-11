@@ -26,7 +26,6 @@ from src.gui.main_tabs.native_chart_surface import (
     CONTROL_HEIGHT_PX,
     CROSSHAIR_TIME_FORMAT,
     DEFAULT_STATUS_TEXT,
-    FILL_TAG_FORMAT,
     FMT_GROUPED_DECIMALS,
     FOLD_SIDE,
     HEADER_SEPARATOR,
@@ -39,7 +38,7 @@ from src.gui.main_tabs.native_chart_surface import (
     MARK_GLYPH_FAMILY,
     MARK_GLYPHS,
     MARK_HEIGHT_FRACTION,
-    MARK_WIDTH_RATIO,
+    MARK_SIDES,
     PANEL_SOURCE_FIELD,
     POSITION_INVISIBLE_KEY,
     PRICE_FORMAT_BANDS,
@@ -65,7 +64,6 @@ from src.gui.main_tabs.native_chart_surface import (
     candle_count_text,
     clamp_y_zoom,
     device_pen_width,
-    fill_label,
     effective_visible_count,
     effective_visible_start,
     fmt_price,
@@ -83,6 +81,7 @@ from src.gui.tooltips import set_description
 from src.trading.ta_engine import (
     ADXIndicator,
     BollingerBands,
+    ChartTurns,
     IchimokuCloud,
     KaufmanERIndicator,
     MACD,
@@ -93,8 +92,23 @@ from src.trading.ta_engine import (
     VortexIndicator,
     ZScoreIndicator,
 )
+from src.trading.ta_engine import Candle as IndicatorCandle
 
 logger = logging.getLogger("acervator.gui")
+
+
+def zscore_bars(candles: list[Candle], turns: Optional[ChartTurns]) -> list:
+    """``ZScoreIndicator.lines`` of ``candles``, each ``time`` in seconds read in the milliseconds ``turns`` keeps."""
+    from src.trading.band_touch import MS_PER_S
+
+    stamped = [
+        IndicatorCandle(
+            one.time * MS_PER_S, one.open, one.high, one.low, one.close, one.volume
+        )
+        for one in candles
+    ]
+    return ZScoreIndicator().lines(stamped, turns)
+
 
 # Fraction of one grid step the last price tick may overshoot by and still draw.
 GRID_TICK_TOLERANCE = 1e-9
@@ -222,6 +236,7 @@ try:
     from PySide6.QtCore import Qt, QRectF, QPointF, Signal
     from PySide6.QtGui import (
         QPainter,
+        QPainterPath,
         QPen,
         QBrush,
         QColor,
@@ -598,6 +613,90 @@ if _HAS_QT:
         """The mono font the OHLC row is set in."""
         return design_font(ds.FONT_FAMILY_MONO, OHLC_FONT_PX, bold=True)
 
+    #: The em size ``mark_path`` outlines a mark's character at, and the outlines made.
+    MARK_PATH_EM_PX = 100
+    _MARK_PATHS: dict = {}
+
+    def mark_path(side: str) -> QPainterPath:
+        """``side``'s ``MARK_GLYPHS`` character outlined at ``MARK_PATH_EM_PX``, its ink box centred on the origin."""
+        if side not in _MARK_PATHS:
+            path = QPainterPath()
+            path.addText(
+                0,
+                0,
+                design_font(MARK_GLYPH_FAMILY, MARK_PATH_EM_PX),
+                MARK_GLYPHS[side]["name"],
+            )
+            _MARK_PATHS[side] = path.translated(-path.boundingRect().center())
+        return _MARK_PATHS[side]
+
+    def mark_width(side: str, height_px: float) -> float:
+        """The ink width ``paint_mark`` gives ``side``'s character at ``height_px`` tall; 0.0 when the outline holds no ink."""
+        ink = mark_path(side).boundingRect()
+        return ink.width() * height_px / ink.height() if ink.height() > 0 else 0.0
+
+    def paint_mark(
+        p: QPainter,
+        centre_x: float,
+        centre_y: float,
+        side: str,
+        colour: QColor,
+        height_px: float,
+        bounds: Optional[QRectF] = None,
+    ) -> QRectF:
+        """Fill ``side``'s ``mark_path`` in ``colour``, ink ``height_px`` tall, centred on the point, kept inside ``bounds``; answer the ink box."""
+        width = mark_width(side, height_px)
+        box = QRectF(centre_x - width / 2, centre_y - height_px / 2, width, height_px)
+        if bounds is not None:
+            box.moveLeft(min(max(box.left(), bounds.left()), bounds.right() - width))
+            box.moveTop(min(max(box.top(), bounds.top()), bounds.bottom() - height_px))
+        if width <= 0:
+            return box
+        path = mark_path(side)
+        scale = height_px / path.boundingRect().height()
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.translate(box.center())
+        p.scale(scale, scale)
+        p.fillPath(path, QBrush(colour))
+        p.restore()
+        return box
+
+    #: The ink height ``mark_image_uri`` paints a mark at, its clear edge, and the PNGs made.
+    MARK_IMAGE_PX = 64
+    MARK_IMAGE_EDGE_PX = 2
+    PNG_DATA_URI_PREFIX = "data:image/png;base64,"
+    _MARK_IMAGES: dict = {}
+
+    def mark_image_uri(side: str, colour: QColor) -> dict:
+        """``paint_mark`` of ``side`` in ``colour`` as a PNG data URI, with the image's height and width over its ink height."""
+        import base64
+
+        from PySide6.QtCore import QBuffer, QIODevice
+        from PySide6.QtGui import QImageWriter
+
+        height = MARK_IMAGE_PX + 2 * MARK_IMAGE_EDGE_PX
+        width = int(mark_width(side, MARK_IMAGE_PX)) + 1 + 2 * MARK_IMAGE_EDGE_PX
+        key = (side, colour.rgba())
+        if key not in _MARK_IMAGES:
+            image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(Qt.transparent)
+            painter = QPainter(image)
+            paint_mark(painter, width / 2, height / 2, side, colour, MARK_IMAGE_PX)
+            painter.end()
+            buffer = QBuffer()
+            buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            QImageWriter(buffer, b"png").write(image)
+            _MARK_IMAGES[key] = PNG_DATA_URI_PREFIX + base64.b64encode(
+                bytes(buffer.data().data())
+            ).decode("ascii")
+            buffer.close()
+        return {
+            "uri": _MARK_IMAGES[key],
+            "height_share": height / MARK_IMAGE_PX,
+            "width_share": width / MARK_IMAGE_PX,
+        }
+
     def theme_in_force():
         """The ``ThemeTokens`` the windows were last painted in, as ``applied_tokens`` answers.
 
@@ -641,6 +740,7 @@ if _HAS_QT:
         sub_axis_label: object = None
         paint_oscillator: object = None
         strip_folded: bool = False
+        scale_tags: Optional[list] = None
 
     class ChartPainter:
         """The chart's drawing state and ``paint_to``, with no window behind it.
@@ -730,7 +830,6 @@ if _HAS_QT:
         TAG_TEXT: QColor
         STRIP_FILL: QColor
         STRIP_EDGE: QColor
-        FILL_TAG_SURFACE: QColor
 
         #: Each painted colour, as the theme field it reads and its alpha byte.
         PALETTE_ROLES: dict[str, tuple[str, int]] = {
@@ -738,7 +837,6 @@ if _HAS_QT:
             "TAG_TEXT": ("chart_bg_top", 255),
             "STRIP_FILL": ("chart_band", 40),
             "STRIP_EDGE": ("chart_band", 210),
-            "FILL_TAG_SURFACE": ("chart_bg_top", 215),
             "BG_TOP": ("chart_bg_top", 255),
             "BG_BOT": ("chart_bg_bottom", 255),
             "GRID_MAJOR": ("chart_grid", 255),
@@ -884,6 +982,7 @@ if _HAS_QT:
             self._landing_strip: Optional[dict] = None
             self._symbol = symbol
             self._candles: list[Candle] = []
+            self._turns: Optional[ChartTurns] = None
             self._refused_candles = 0
             self._markers: list[TradeMarker] = []
             self._positions: list[PositionMarker] = []
@@ -959,6 +1058,10 @@ if _HAS_QT:
             self._symbol = value
             self._repaint()
 
+        def set_turns(self, turns: Optional[ChartTurns]) -> None:
+            """Hold ``turns``, the chart's remembered Z-Score turns, for the next ``set_candles`` alone."""
+            self._turns = turns
+
         def set_candles(self, candles: list[Candle], refused: int = 0) -> None:
             """Take the candles `admit_candles` keeps and recompute their series.
 
@@ -966,6 +1069,7 @@ if _HAS_QT:
             ``refused`` is what a caller already dropped before calling, which
             `candle_count_text` adds to the candles `admit_candles` refuses here.
             """
+            turns, self._turns = self._turns, None
             self._candles, dropped_here = admit_candles(candles)
             self._refused_candles = int(refused) + dropped_here
             self._error_text = ""
@@ -973,7 +1077,7 @@ if _HAS_QT:
                 self._status_text = candle_count_text(
                     len(self._candles), self._refused_candles
                 )
-                self._compute_indicators()
+                self._compute_indicators(turns)
                 shown = [one for one in self.legend_entries() if one["on"]]
                 _pin_emit(
                     DRAWN_PIN,
@@ -1116,9 +1220,9 @@ if _HAS_QT:
                     return self.overlay_colour(one)
             return self.TEXT_DIM
 
-        def _compute_indicators(self):
+        def _compute_indicators(self, turns: Optional[ChartTurns] = None):
             """Fill every ``_<key>_data`` series from the engine classes' own
-            ``bands`` and ``lines``, one entry per candle.
+            ``bands`` and ``lines``, one entry per candle, the Z-Score's beside ``turns``.
 
             A ``None`` entry marks a candle with no value, and every draw
             method skips it.
@@ -1149,9 +1253,7 @@ if _HAS_QT:
                 None if (ln is None or bull is None) else (ln, bull, a)
                 for ln, bull, a in zip(st_line, st_side, st_atr)
             ]
-            from src.trading.candle_feed import READ_CANDLES
-
-            self._zscore_data = ZScoreIndicator().lines(candles, READ_CANDLES)
+            self._zscore_data = zscore_bars(candles, turns)
             self._ker_data = KaufmanERIndicator().lines(candles)
             self._rsi_data = RSIIndicator().lines(candles)
 
@@ -1339,10 +1441,6 @@ if _HAS_QT:
                 "lines": len(entries),
             }
 
-        def add_marker(self, marker: TradeMarker) -> None:
-            self._markers.append(marker)
-            self._repaint()
-
         def set_trade_history_markers(self, trades: list[dict]) -> None:
             """Replace ``_markers`` with one ``TradeMarker`` per trade dict.
 
@@ -1395,7 +1493,7 @@ if _HAS_QT:
             self, anchor_price: Optional[float], ceiling_price: Optional[float]
         ) -> None:
             """Set ``_tb_anchor_price`` and ``_tb_ceiling_price``, the
-            two dashed lines on the price pane.
+            two solid lines on the price pane.
 
             ``TradeChartsTab.update_charts`` divides the USD anchor and
             ceiling by holdings and the quote rate; ``None`` hides that
@@ -1696,18 +1794,25 @@ if _HAS_QT:
                 return held
             start = int(held["visible_start"])
             count = int(held["visible_count"])
-            held["candles"] = [
-                {
-                    "time_label": gmt_label(one.time, CROSSHAIR_TIME_FORMAT),
-                    "lines": [
-                        [label, text, css_colour(getattr(self, role))]
-                        for label, text, role in readout_lines(
-                            one, self._fills_on_candle.get(start + at, ())
+            marks: dict = {}
+            held["candles"] = []
+            for at, one in enumerate(self._candles[start : start + count], start):
+                lines = []
+                for label, text, role in readout_lines(
+                    one, self._fills_on_candle.get(at, ())
+                ):
+                    colour = getattr(self, role)
+                    lines.append([label, text, css_colour(colour)])
+                    if label in MARK_SIDES:
+                        marks[f"{label} {css_colour(colour)}"] = mark_image_uri(
+                            MARK_SIDES[label], colour
                         )
-                    ],
-                }
-                for at, one in enumerate(self._candles[start : start + count], start)
-            ]
+                held["candles"].append(
+                    {
+                        "time_label": gmt_label(one.time, CROSSHAIR_TIME_FORMAT),
+                        "lines": lines,
+                    }
+                )
             held["price_bands"] = [list(band) for band in PRICE_FORMAT_BANDS]
             held["grouped_decimals"] = FMT_GROUPED_DECIMALS
             held["crosshair_colour"] = css_colour(self.CROSSHAIR_COLOR)
@@ -1717,6 +1822,7 @@ if _HAS_QT:
             held["text_dim"] = css_colour(self.TEXT_DIM)
             held["font_family"] = ds.FONT_FAMILY_MONO
             held["font_px"] = CAPTION_FONT_PX
+            held["mark_images"] = marks
             held["pin_every_ms"] = int(CROSSHAIR_PIN_EVERY_S * 1000)
             held["resize_grip_px"] = int(self._resize_grip_h)
             return held
@@ -1890,7 +1996,7 @@ if _HAS_QT:
                     if price_top <= y <= price_bot:
                         is_major = round((g - g0) / grid_step) % 2 == 0
                         gc = self.GRID_MAJOR if is_major else self.GRID_MINOR
-                        p.setPen(QPen(gc, px, Qt.DotLine))
+                        p.setPen(QPen(gc, px))
                         p.drawLine(QPointF(ML, snap(y)), QPointF(w - MR, snap(y)))
                         p.setPen(QPen(self.TEXT_LIGHT))
                         p.setFont(font_sm)
@@ -1909,7 +2015,7 @@ if _HAS_QT:
                     tx = i2x(ti) + cw / 2
                     if tx < ML or tx > w - MR:
                         continue
-                    p.setPen(QPen(self.GRID_MINOR, px, Qt.DotLine))
+                    p.setPen(QPen(self.GRID_MINOR, px))
                     p.drawLine(
                         QPointF(snap(tx), price_top), QPointF(snap(tx), time_axis_y)
                     )
@@ -1931,7 +2037,9 @@ if _HAS_QT:
             p.drawLine(QPointF(ML, snap(price_bot)), QPointF(w - MR, snap(price_bot)))
             p.setRenderHint(QPainter.Antialiasing, True)
 
-            self._draw_positions(p, w, ML, MR, price_top, price_h, p2y, font_sm)
+            # Each price-pane tag is held here and drawn by _draw_scale_tags.
+            scale_tags: list = []
+            self._draw_positions(p, w, ML, MR, price_top, price_h, p2y, scale_tags)
 
             # Every candle body is Heikin-Ashi, never the raw OHLC.
             ha_candles = []
@@ -2023,24 +2131,16 @@ if _HAS_QT:
             if self._candles:
                 last_close = self._candles[-1].close
                 yp = p2y(last_close)
-                p.setPen(QPen(self.PRICE_LINE_COLOR, px, Qt.DashLine))
+                p.setPen(QPen(self.PRICE_LINE_COLOR, px))
                 p.drawLine(QPointF(ML, snap(yp)), QPointF(w - MR, snap(yp)))
-                self._right_tag(
-                    p,
-                    w,
-                    yp,
-                    self._fmt_price(last_close),
-                    self.PRICE_LINE_COLOR,
-                    font_sm,
+                scale_tags.append(
+                    (yp, self._fmt_price(last_close), self.PRICE_LINE_COLOR)
                 )
 
             if n > 0:
 
-                def _draw_line_series(data, color, width=LINE_WIDTH_PX, dashed=False):
-                    pen = QPen(color, pen_w(width))
-                    if dashed:
-                        pen.setStyle(Qt.DashLine)
-                    p.setPen(pen)
+                def _draw_line_series(data, color, width=LINE_WIDTH_PX):
+                    p.setPen(QPen(color, pen_w(width)))
                     prev = None
                     for i, val in enumerate(data):
                         if val is None:
@@ -2075,13 +2175,14 @@ if _HAS_QT:
                     snap=snap,
                     px=px,
                     strip_folded=strip_folded,
+                    scale_tags=scale_tags,
                 )
                 for overlay in overlays_on(self, PRICE_PANE):
                     getattr(self, overlay.draw)(ctx)
 
                 drawn_counts["strip"] = self._draw_landing_strip(ctx, snap)
 
-                # Both Target Balance lines are dashed, tagged at the right edge in their colour.
+                # Both Target Balance lines are solid, each tagged in the price scale in its colour.
                 for tb_price, tb_colour, tb_format in (
                     (self._tb_anchor_price, self.TB_ANCHOR, TARGET_TAG_FORMAT),
                     (self._tb_ceiling_price, self.TB_CEILING, CEILING_TAG_FORMAT),
@@ -2091,15 +2192,14 @@ if _HAS_QT:
                     ty = p2y(float(tb_price))
                     if not price_top <= ty <= price_bot:
                         continue
-                    p.setPen(QPen(tb_colour, pen_w(LINE_WIDTH_PX), Qt.DashLine))
+                    p.setPen(QPen(tb_colour, pen_w(LINE_WIDTH_PX)))
                     p.drawLine(QPointF(ML, snap(ty)), QPointF(w - MR, snap(ty)))
-                    self._right_tag(
-                        p,
-                        w,
-                        ty,
-                        tb_format.format(price=self._fmt_price(float(tb_price))),
-                        tb_colour,
-                        font_sm,
+                    scale_tags.append(
+                        (
+                            ty,
+                            tb_format.format(price=self._fmt_price(float(tb_price))),
+                            tb_colour,
+                        )
                     )
                     drawn_counts["target"] += 1
 
@@ -2135,7 +2235,7 @@ if _HAS_QT:
                         if glow_tag == SCRUM_ARMED_TAG
                         else glow_bot - TAG_H_PX
                     )
-                    self._right_tag(p, w, tag_y, glow_tag, glow_colour, font_sm)
+                    scale_tags.append((tag_y, glow_tag, glow_colour))
                     drawn_counts["glow"] += 1
 
                 def _paint_sub_grid(top: float, bot: float, label: str) -> float:
@@ -2154,13 +2254,12 @@ if _HAS_QT:
                     p.drawText(int(ML + 6), int(top + 11), label)
                     return min(top + SUB_PANE_LABEL_PX, bot)
 
-                def _rule_line(y: float, colour=None, dashed: bool = True) -> None:
+                def _rule_line(y: float, colour=None) -> None:
                     """One ruled level across the pane at ``y``: one device pixel, aliased, snapped."""
-                    pen = QPen(colour if colour is not None else self.GRID_MINOR, px)
-                    if dashed:
-                        pen.setStyle(Qt.DashLine)
                     p.setRenderHint(QPainter.Antialiasing, False)
-                    p.setPen(pen)
+                    p.setPen(
+                        QPen(colour if colour is not None else self.GRID_MINOR, px)
+                    )
                     p.drawLine(QPointF(ML, snap(y)), QPointF(w - MR, snap(y)))
                     p.setRenderHint(QPainter.Antialiasing, True)
 
@@ -2237,14 +2336,10 @@ if _HAS_QT:
             t_first = visible_candles[0].time
             t_end = visible_candles[-1].time + interval
             times = [c.time for c in visible_candles]
-            mark_w = cw * MARK_WIDTH_RATIO
             mark_h = price_h * MARK_HEIGHT_FRACTION
+            mark_bounds = QRectF(ML, price_top, chart_w, price_h)
             fills_in_window = 0
-            fill_tags: list = []
-            placed: list = []
             self._fills_on_candle.clear()
-            # Every glyph draws first; a tag is placed against the glyphs and
-            # the tags already drawn, and is left out where it would cross one.
             for m in self._markers:
                 if m.time < t_first:
                     self._fills_before_window += 1
@@ -2259,48 +2354,18 @@ if _HAS_QT:
                     self._fills_off_price += 1
                     continue
                 fills_in_window += 1
-                mx = i2x(idx) + cw / 2
                 is_buy = m.side == "buy"
-                glyph = MARK_GLYPHS[FOLD_SIDE if is_buy else SCRUM_SIDE]
-                tc = type_colors.get(m.label, default_buy if is_buy else default_sell)
-                p.setFont(design_font(MARK_GLYPH_FAMILY, max(1, int(round(mark_h)))))
-                p.setPen(QPen(tc))
-                p.setBrush(Qt.NoBrush)
-                p.drawText(
-                    QRectF(mx - mark_w / 2, my - mark_h / 2, mark_w, mark_h),
-                    Qt.AlignCenter,
-                    glyph["name"],
+                paint_mark(
+                    p,
+                    i2x(idx) + cw / 2,
+                    my,
+                    FOLD_SIDE if is_buy else SCRUM_SIDE,
+                    type_colors.get(m.label, default_buy if is_buy else default_sell),
+                    mark_h,
+                    mark_bounds,
                 )
                 drawn_counts["fills"] += 1
-                placed.append((m, mx, my, tc))
-            obstacles = [
-                [mx - mark_w / 2, my - mark_h / 2, mark_w, mark_h]
-                for _m, mx, my, _tc in placed
-            ]
-            p.setFont(font_sm)
-            for m, mx, my, tc in placed:
-                text = FILL_TAG_FORMAT.format(
-                    label=fill_label(m), price=self._fmt_price(m.price)
-                )
-                tw = fm.horizontalAdvance(text) + TAG_PAD_PX * 2
-                tag = self._tag_place(
-                    mx + mark_w / 2 + TAG_PAD_PX,
-                    mx - mark_w / 2 - TAG_PAD_PX - tw,
-                    my - TAG_H_PX / 2,
-                    tw,
-                    obstacles,
-                    w - MR,
-                )
-                if tag is None:
-                    continue
-                rect = [tag.x(), tag.y(), tag.width(), tag.height()]
-                fill_tags.append(rect)
-                obstacles.append(rect)
-                p.setBrush(QBrush(self.FILL_TAG_SURFACE))
-                p.setPen(QPen(tc, px))
-                p.drawRoundedRect(tag, 2, 2)
-                p.setPen(QPen(tc))
-                p.drawText(tag, Qt.AlignCenter, text)
+            self._draw_scale_tags(p, w, scale_tags, font_sm, price_top, price_bot)
 
             if show_volume and max_vol > 0:
                 p.setPen(QPen(self.TEXT_DIM))
@@ -2336,7 +2401,6 @@ if _HAS_QT:
                     {"key": overlay.key, "top": float(sp_top), "bot": float(sp_bot)}
                     for overlay, sp_top, sp_bot in sub_layout
                 ],
-                "fill_tags": [[float(v) for v in one] for one in fill_tags],
             }
             self._readout = []
             self._readout_candle = None
@@ -2344,7 +2408,7 @@ if _HAS_QT:
                 mx, my = self._mouse_x, self._mouse_y
                 if ML <= mx <= w - MR and price_top <= my <= time_axis_y:
                     p.setRenderHint(QPainter.Antialiasing, False)
-                    p.setPen(QPen(self.CROSSHAIR_COLOR, px, Qt.DotLine))
+                    p.setPen(QPen(self.CROSSHAIR_COLOR, px))
                     p.drawLine(
                         QPointF(snap(mx), price_top), QPointF(snap(mx), time_axis_y)
                     )
@@ -2391,7 +2455,12 @@ if _HAS_QT:
                         line_h = 14
                         pad = 8
                         label_w = max(
-                            fm.horizontalAdvance(lbl) for lbl, _v, _c in lines
+                            (
+                                mark_width(MARK_SIDES[lbl], CAPTION_FONT_PX)
+                                if lbl in MARK_SIDES
+                                else fm.horizontalAdvance(lbl)
+                            )
+                            for lbl, _v, _c in lines
                         )
                         value_x = 6 + label_w + 12
                         tip_w = 0
@@ -2416,8 +2485,21 @@ if _HAS_QT:
                         p.setFont(font_sm)
                         for li, (lbl, val, col) in enumerate(lines):
                             y_line = ty + pad + (li + 1) * line_h - 3
-                            p.setPen(QPen(self.TEXT_DIM))
-                            p.drawText(tx + pad + 6, int(y_line), lbl)
+                            if lbl in MARK_SIDES:
+                                paint_mark(
+                                    p,
+                                    tx
+                                    + pad
+                                    + 6
+                                    + mark_width(MARK_SIDES[lbl], CAPTION_FONT_PX) / 2,
+                                    y_line - line_h / 2 + 3,
+                                    MARK_SIDES[lbl],
+                                    col,
+                                    CAPTION_FONT_PX,
+                                )
+                            else:
+                                p.setPen(QPen(self.TEXT_DIM))
+                                p.drawText(tx + pad + 6, int(y_line), lbl)
                             p.setPen(QPen(col))
                             p.drawText(tx + pad + value_x, int(y_line), val)
 
@@ -2541,37 +2623,47 @@ if _HAS_QT:
             )
             return gaps[len(gaps) // 2] if gaps else DEFAULT_CANDLE_SECONDS
 
-        def _tag_clear(self, rect: QRectF, drawn: list, scale_x: float) -> bool:
-            """Whether ``rect`` lies inside the pane left of ``scale_x`` and crosses
-            none of the ``drawn`` glyph and tag rects (``[x, y, w, h]`` each)."""
-            if rect.x() < 0 or rect.x() + rect.width() > scale_x:
-                return False
-            for x, y, width, height in drawn:
-                if (
-                    rect.x() < x + width
-                    and x < rect.x() + rect.width()
-                    and rect.y() < y + height
-                    and y < rect.y() + rect.height()
-                ):
-                    return False
-            return True
-
-        def _tag_place(
+        def _draw_scale_tags(
             self,
-            right_x: float,
-            left_x: float,
-            y: float,
-            width: float,
-            drawn: list,
-            scale_x: float,
-        ) -> Optional[QRectF]:
-            """The rect a fill tag draws in: ``TAG_H_PX`` tall at ``right_x`` when
-            ``_tag_clear``, else at ``left_x`` when clear, else None and no tag."""
-            for x in (right_x, left_x):
-                rect = QRectF(x, y, width, TAG_H_PX)
-                if self._tag_clear(rect, drawn, scale_x):
-                    return rect
-            return None
+            p: QPainter,
+            w: int,
+            tags: list,
+            font: QFont,
+            top_px: float,
+            bottom_px: float,
+        ) -> None:
+            """Draw each ``(y, text, colour)`` of ``tags`` on a ``BG_TOP`` ground inside the price scale, stacked between ``top_px`` and ``bottom_px``."""
+            metrics = QFontMetrics(font)
+            room_px = CHART_RIGHT_MARGIN_PX - 2 * TAG_INSET_PX
+            laid = []
+            for y_px, text, colour in sorted(tags, key=lambda one: one[0]):
+                lines = [text]
+                if metrics.horizontalAdvance(text) + 2 * TAG_PAD_PX > room_px:
+                    lines = text.rsplit(" ", 1)
+                tall_px = TAG_H_PX * len(lines)
+                laid.append([y_px - tall_px / 2, tall_px, lines, colour])
+            floor_px = top_px
+            for one in laid:
+                one[0] = max(one[0], floor_px)
+                floor_px = one[0] + one[1]
+            ceiling_px = bottom_px
+            for one in reversed(laid):
+                one[0] = min(one[0], ceiling_px - one[1])
+                ceiling_px = one[0]
+            p.setFont(font)
+            for tag_top_px, tall_px, lines, colour in laid:
+                rect = QRectF(
+                    w - CHART_RIGHT_MARGIN_PX + TAG_INSET_PX,
+                    tag_top_px,
+                    room_px,
+                    tall_px,
+                )
+                p.setPen(Qt.NoPen)
+                for fill in (self.BG_TOP, colour):
+                    p.setBrush(QBrush(fill))
+                    p.drawRoundedRect(rect, 2, 2)
+                p.setPen(QPen(self.TAG_TEXT))
+                p.drawText(rect, Qt.AlignCenter, "\n".join(lines))
 
         def _right_tag(
             self,
@@ -2581,23 +2673,11 @@ if _HAS_QT:
             text: str,
             colour: QColor,
             font: QFont,
-            right_edge_px: Optional[float] = None,
         ) -> QRectF:
-            """Draw ``text`` on a badge filled with ``colour`` at the right edge, centred on ``y``.
-
-            The badge starts in the price scale and grows leftwards over the
-            pane when the text is wider than the scale; the text is ``TAG_TEXT``.
-            A caller naming ``right_edge_px`` ends the badge there instead,
-            which keeps it off the price scale's own label.
-            """
+            """Draw ``text`` in ``TAG_TEXT`` on a badge filled with ``colour``, starting in the price scale, centred on ``y``."""
             metrics = QFontMetrics(font)
             width = metrics.horizontalAdvance(text) + TAG_PAD_PX * 2
-            if right_edge_px is None:
-                x = min(
-                    w - CHART_RIGHT_MARGIN_PX + TAG_INSET_PX, w - width - TAG_INSET_PX
-                )
-            else:
-                x = right_edge_px - width - TAG_INSET_PX
+            x = min(w - CHART_RIGHT_MARGIN_PX + TAG_INSET_PX, w - width - TAG_INSET_PX)
             rect = QRectF(x, y - TAG_H_PX / 2, width, TAG_H_PX)
             p.setBrush(QBrush(colour))
             p.setPen(Qt.NoPen)
@@ -2631,7 +2711,7 @@ if _HAS_QT:
             return None
 
         def _draw_landing_strip(self, ctx, snap) -> int:
-            """Paint the landing strip band over its candles and tag it; 1 when drawn, else 0."""
+            """Paint the landing strip band over its candles and add its tag to ``ctx.scale_tags``; 1 when drawn, else 0."""
             bounds = self._strip_bounds()
             if bounds is None:
                 return 0
@@ -2656,19 +2736,19 @@ if _HAS_QT:
             p.setBrush(QBrush(self.STRIP_FILL))
             p.setPen(Qt.NoPen)
             p.drawRect(QRectF(x_left, y_top, x_right - x_left, y_bot - y_top))
-            p.setPen(QPen(self.STRIP_EDGE, ctx.pen_w(LINE_WIDTH_PX), Qt.DashLine))
+            p.setPen(QPen(self.STRIP_EDGE, ctx.pen_w(LINE_WIDTH_PX)))
             p.drawLine(QPointF(x_left, snap(y_top)), QPointF(x_right, snap(y_top)))
             p.drawLine(QPointF(x_left, snap(y_bot)), QPointF(x_right, snap(y_bot)))
-            self._right_tag(
-                p,
-                ctx.w,
-                (y_top + y_bot) / 2,
-                STRIP_TAG_FORMAT.format(
-                    side=str(strip.get("side", "")), candles=candles
-                ),
-                self.STRIP_EDGE,
-                ctx.font_sm,
-            )
+            if ctx.scale_tags is not None:
+                ctx.scale_tags.append(
+                    (
+                        (y_top + y_bot) / 2,
+                        STRIP_TAG_FORMAT.format(
+                            side=str(strip.get("side", "")), candles=candles
+                        ),
+                        self.STRIP_EDGE,
+                    )
+                )
             return 1
 
         def _draw_bollinger(self, ctx) -> None:
@@ -2697,9 +2777,9 @@ if _HAS_QT:
                 uppers = [b[0] if b else None for b in bb_visible]
                 middles = [b[1] if b else None for b in bb_visible]
                 lowers = [b[2] if b else None for b in bb_visible]
-                _draw_line_series(uppers, self.BAND_LINE, 1.2, False)
-                _draw_line_series(middles, self.BAND_MID, 0.8, True)
-                _draw_line_series(lowers, self.BAND_LINE, 1.2, False)
+                _draw_line_series(uppers, self.BAND_LINE, 1.2)
+                _draw_line_series(middles, self.BAND_MID, 0.8)
+                _draw_line_series(lowers, self.BAND_LINE, 1.2)
 
             # The kumo is the band between Span A and Span B, both shifted +26.
 
@@ -2919,12 +2999,12 @@ if _HAS_QT:
             bear_line = [
                 one[0] if (one is not None and not one[1]) else None for one in visible
             ]
-            ctx.draw_line_series(bull_line, self.ST_BULL, 1.4, False)
-            ctx.draw_line_series(bear_line, self.ST_BEAR, 1.4, False)
+            ctx.draw_line_series(bull_line, self.ST_BULL, 1.4)
+            ctx.draw_line_series(bear_line, self.ST_BEAR, 1.4)
 
         def _draw_zscore_point(self, ctx) -> None:
             """Paint the Z-Score algo point: ``resistance_price`` and
-            ``support_price`` from each ``ZScoreBar``, dashed, in ``ZSCORE_ZONE``."""
+            ``support_price`` from each ``ZScoreBar``, in ``ZSCORE_ZONE``."""
             visible = self._zscore_data[ctx.v_start : ctx.v_end]
             if not visible:
                 return
@@ -2932,11 +3012,11 @@ if _HAS_QT:
                 None if one is None else one.resistance_price for one in visible
             ]
             support = [None if one is None else one.support_price for one in visible]
-            ctx.draw_line_series(resistance, self.ZSCORE_ZONE, 1.0, True)
-            ctx.draw_line_series(support, self.ZSCORE_ZONE, 1.0, True)
+            ctx.draw_line_series(resistance, self.ZSCORE_ZONE, 1.0)
+            ctx.draw_line_series(support, self.ZSCORE_ZONE, 1.0)
 
         def _rule_bands(self, ctx, top: float, bot: float, bands, scale) -> None:
-            """Rule one dashed ``GRID_MINOR`` line per value of ``bands`` on ``scale``
+            """Rule one ``GRID_MINOR`` line per value of ``bands`` on ``scale``
             through ``ctx.rule_line``, between the plot's ``top`` and ``bot``."""
             vmin, vmax = scale
             span = (vmax - vmin) or 1e-9
@@ -3172,14 +3252,9 @@ if _HAS_QT:
             pane_top_px: int,
             pane_height_px: int,
             p2y,
-            font,
+            tags: list,
         ):
-            """Draw one line, one icon and one label per entry in ``_positions``.
-
-            A position whose price maps outside the price pane is skipped. The
-            label's badge ends at the pane's right edge, where the price scale
-            begins, so the scale's own label stays readable under it.
-            """
+            """Draw one line and one icon per ``_positions`` entry inside the price pane, and add its tag to ``tags``."""
             if not self._positions:
                 return
 
@@ -3199,7 +3274,6 @@ if _HAS_QT:
                 pen = QPen(
                     QColor(line_color.red(), line_color.green(), line_color.blue(), 50),
                     pen_px,
-                    Qt.DashDotLine,
                 )
                 p.setPen(pen)
                 p.drawLine(
@@ -3244,14 +3318,12 @@ if _HAS_QT:
                     p.setPen(Qt.NoPen)
                     p.drawEllipse(QPointF(icon_x + icon_size * 1.5, icon_y), 2, 2)
 
-                self._right_tag(
-                    p,
-                    w,
-                    price_y_px,
-                    POSITION_TAG_FORMAT.format(price=self._fmt_price(pos.price)),
-                    color,
-                    font,
-                    w - right_margin_px,
+                tags.append(
+                    (
+                        price_y_px,
+                        POSITION_TAG_FORMAT.format(price=self._fmt_price(pos.price)),
+                        color,
+                    )
                 )
 
         def _draw_call(self, ctx, h: int) -> None:
@@ -3301,7 +3373,7 @@ if _HAS_QT:
             x = ctx.i2x(ctx.n - 1) + ctx.cw / 2
             p = ctx.p
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(colour, ctx.pen_w(1.0), Qt.DashLine))
+            p.setPen(QPen(colour, ctx.pen_w(1.0)))
             p.drawLine(
                 QPointF(ctx.snap(x), ctx.price_top), QPointF(ctx.snap(x), ctx.price_bot)
             )
@@ -3399,7 +3471,7 @@ if _HAS_QT:
             when every fill it was fed landed on a candle.
 
             A market whose fills are older than the fetched candles draws no
-            glyph, so the count says so rather than leaving the chart blank.
+            mark, so the count says so rather than leaving the chart blank.
             """
             counted = (
                 (self._fills_before_window, FILLS_OLDER_HEADER_FORMAT),

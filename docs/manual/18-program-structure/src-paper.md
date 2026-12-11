@@ -189,7 +189,7 @@ flowchart LR
 
 ### src/paper/paper_run.py
 
-Imported by 3. Imports 29.
+Imported by 3. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -220,6 +220,7 @@ flowchart LR
     n_src_paper_paper_run_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_paper_paper_run_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_paper_paper_run_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
+    n_src_paper_paper_run_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_paper_paper_run_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_paper_paper_run_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_paper_paper_run_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]

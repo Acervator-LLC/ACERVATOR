@@ -1,7 +1,8 @@
-"""The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Total against Spendable.
+"""The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Fold Tranche Budget against Spendable.
 
 ``bot_tranche_budget`` adds the dollars one bot's tranches mark, and ``fleet_tranche_budget`` adds the bots' answers.
-``spendable_check`` reads a ``TrancheBudget.total_usd`` against Spendable to the cent.
+``spendable_check`` reads a ``TrancheBudget.fold_usd`` against Spendable to the cent.
+``oldest_over_spendable`` names the oldest Fold Tranches to remove while ``spendable_check`` reads the rest over Spendable.
 """
 
 from __future__ import annotations
@@ -158,16 +159,16 @@ def whole_cents(usd: float) -> int:
     return int(Decimal(f"{usd:.2f}") * 100)
 
 
-def spendable_check(total_usd: Any, spendable_usd: Any) -> str:
-    """``OVER_SPENDABLE`` where ``total_usd`` passes ``spendable_usd`` in ``whole_cents``, else ``WITHIN_SPENDABLE``.
+def spendable_check(budget_usd: Any, spendable_usd: Any) -> str:
+    """``OVER_SPENDABLE`` where the Fold Tranche Budget ``budget_usd`` passes ``spendable_usd`` in ``whole_cents``, else ``WITHIN_SPENDABLE``.
 
     ``SPENDABLE_UNREAD`` where ``as_finite_float`` refuses either figure.
     """
-    total = as_finite_float(total_usd)
+    budget = as_finite_float(budget_usd)
     cash = as_finite_float(spendable_usd)
-    if total is None or cash is None:
+    if budget is None or cash is None:
         return SPENDABLE_UNREAD
-    if whole_cents(total) > whole_cents(cash):
+    if whole_cents(budget) > whole_cents(cash):
         return OVER_SPENDABLE
     return WITHIN_SPENDABLE
 
@@ -175,3 +176,102 @@ def spendable_check(total_usd: Any, spendable_usd: Any) -> str:
 def budget_text(usd: Optional[float]) -> str:
     """``usd`` in ``BUDGET_FORMAT``, or ``UNREAD_TEXT`` where it is None."""
     return UNREAD_TEXT if usd is None else BUDGET_FORMAT.format(usd=usd)
+
+
+@dataclass(frozen=True)
+class HeldFold:
+    """One Fold Tranche ``record`` of ``owner``, its dollars ``usd`` and stamp ``created_s``, each None where unread."""
+
+    owner: Any
+    record: dict
+    usd: Optional[float]
+    created_s: Optional[float]
+
+
+def held_folds(owner: Any, tranches: Any, quote_to_usd: Any) -> list[HeldFold]:
+    """A ``HeldFold`` per Fold Tranche dict in ``tranches``, its ``usd`` read by ``tranche_budget`` at ``quote_to_usd``."""
+    from .scrumming.sizing import FOLD_AGE_KEY
+
+    held = []
+    for one in tranches or ():
+        if not isinstance(one, dict):
+            continue
+        stamp = as_finite_float(one.get(FOLD_AGE_KEY))
+        held.append(
+            HeldFold(
+                owner,
+                one,
+                tranche_budget([one], (), quote_to_usd).fold_usd,
+                stamp if stamp is not None and stamp > 0.0 else None,
+            )
+        )
+    return held
+
+
+def oldest_over_spendable(
+    held: list[HeldFold], spendable_usd: Any
+) -> Optional[list[HeldFold]]:
+    """The ``held`` to remove, undated then oldest ``created_s`` first, while ``spendable_check`` reads the rest over ``spendable_usd``; None where unread or below zero."""
+    cash = as_finite_float(spendable_usd)
+    dollars = [one.usd for one in held]
+    if cash is None or cash < 0.0 or any(one is None for one in dollars):
+        return None
+    figures = [float(one or 0.0) for one in dollars]
+    order = sorted(
+        range(len(held)),
+        key=lambda i: (held[i].created_s is not None, held[i].created_s or 0.0, i),
+    )
+    kept = set(range(len(held)))
+    gone = []
+    for index in order:
+        if spendable_check(math.fsum(figures[i] for i in kept), cash) != OVER_SPENDABLE:
+            break
+        kept.discard(index)
+        gone.append(held[index])
+    return gone
+
+
+def age_text(record: dict, field: str, now: float) -> str:
+    """Days from ``record``'s ``field`` stamp to ``now``, or ``no age`` without a positive finite stamp."""
+    stamp = as_finite_float(record.get(field))
+    if stamp is None or stamp <= 0:
+        return "no age"
+    return f"{(now - stamp) / 86400.0:.2f} days old"
+
+
+def over_spendable_line(
+    budget_usd: float,
+    spendable_usd: float,
+    removed: list,
+    kept: int,
+    now: float,
+    left_out: int = 0,
+) -> str:
+    """The bot log line naming ``removed`` Fold Tranches, ``budget_usd`` over ``spendable_usd``, with ``kept`` left queued and ``left_out`` bots with an open buy order named."""
+    from .scrumming.sizing import FOLD_AGE_KEY
+
+    usd = math.fsum(
+        as_finite_float(one.get(FOLD_DOLLARS_KEY)) or 0.0 for one in removed
+    )
+    detail = "; ".join(
+        f"ref ${as_finite_float(one.get('ref')) or 0.0:.8f}, "
+        f"{as_finite_float(one.get('units')) or 0.0:.8f} units, "
+        f"${as_finite_float(one.get(FOLD_DOLLARS_KEY)) or 0.0:.4f}, "
+        f"{age_text(one, FOLD_AGE_KEY, now)}"
+        for one in removed
+    )
+    resting = (
+        f" It leaves out the Fold Tranches of {left_out} bot(s) with an open buy order "
+        f"on the venue, until that buy books."
+        if left_out
+        else ""
+    )
+    return (
+        f"FOLD TRANCHE BUDGET OVER SPENDABLE: the Fold Tranche Budget "
+        f"{budget_text(budget_usd)} is over Spendable {budget_text(spendable_usd)}, so "
+        f"the oldest Fold Tranches are removed first until it fits.{resting} This bot removed "
+        f"{len(removed)} Fold Tranche(s) holding ${usd:.4f}, the wire credits on them "
+        f"included: [{detail}]. {kept} Fold Tranche(s) kept. These are counted as "
+        f"DISCARDED, never as closed. No order was placed or cancelled; holdings, cost "
+        f"basis and target balance are unchanged."
+    )

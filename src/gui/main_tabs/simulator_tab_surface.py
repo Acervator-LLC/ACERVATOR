@@ -42,10 +42,8 @@ from ..theme_engine import NIGREDO_FRACTION, toward_black
 from . import indicator_panel_surface as ivp
 from .bot_status_table_surface import COLUMN_LABELS, FIXED_WIDTHS
 from .native_chart_surface import (
-    MARK_GLYPH_FAMILY,
     MARK_GLYPHS,
     MARK_HEIGHT_FRACTION,
-    MARK_WIDTH_RATIO,
 )
 
 logger = logging.getLogger("acervator.gui")
@@ -665,12 +663,35 @@ def tablet_for(source: TabletSource, exchange_id: str, asset: str, timeframe: st
     return max(found, key=lambda entry: (entry.last_ts_ms, tablet_key(entry)))
 
 
+#: How many tablets ``tablet_turns`` keeps the settled turns of.
+TABLET_TURNS_HELD = 16
+
+#: The ``ChartTurns`` each tablet settles, by its timeframe, length and two end timestamps.
+_TABLET_TURNS: dict[tuple, Any] = {}
+
+
+def tablet_turns(history: Sequence[Sequence[float]], timeframe: str) -> Any:
+    """A copy of the ``ChartTurns`` that reading every row of ``history`` settles, read once a tablet."""
+    from ...trading.candle_feed import history_candles
+    from ...trading.indicators.zscore import ChartTurns, ZScoreIndicator
+
+    key = (str(timeframe), len(history), float(history[0][0]), float(history[-1][0]))
+    held = _TABLET_TURNS.get(key)
+    if held is None:
+        held = ChartTurns()
+        ZScoreIndicator().compute(history_candles(history), str(timeframe), held)
+        if len(_TABLET_TURNS) >= TABLET_TURNS_HELD:
+            _TABLET_TURNS.clear()
+        _TABLET_TURNS[key] = held
+    return held.copy()
+
+
 def multi_tf_summary(
     candles: Sequence[Sequence[float]],
     timeframe: str,
     history: Sequence[Sequence[float]] = (),
 ) -> dict:
-    """The ``weights_in_force`` vote on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history``, keyed by ``timeframe`` with each signal's ``details``.
+    """The ``weights_in_force`` vote on ``candles``, a ``reads_history`` voter reading the newest ``READ_CANDLES`` rows of ``history`` beside its ``tablet_turns``, keyed by ``timeframe`` with each signal's ``details``.
 
     An empty dict comes back when ``candles_from_raw`` or ``compute_all`` raises.
     """
@@ -681,8 +702,9 @@ def multi_tf_summary(
 
         parsed = candles_from_raw([list(row) for row in candles])
         held = history_candles(history[-READ_CANDLES:]) if history else None
+        turns = tablet_turns(history, timeframe) if history else None
         summary = VotingEngine(weights=weights_in_force()).compute_all(
-            parsed, timeframe, history=held
+            parsed, timeframe, history=held, turns=turns
         )
     except Exception as exc:  # noqa: BLE001 - a bad tablet draws the empty state
         logger.warning("Simulator: the voting engine refused the tablet: %s", exc)
@@ -771,10 +793,7 @@ def playback_payload(
         "marks": marks,
         "mark_count": len(marks),
         "fills": len(fills),
-        "glyphs": {side: dict(glyph) for side, glyph in MARK_GLYPHS.items()},
-        "mark_width_ratio": MARK_WIDTH_RATIO,
         "mark_height_fraction": MARK_HEIGHT_FRACTION,
-        "mark_glyph_family": MARK_GLYPH_FAMILY,
     }
 
 

@@ -9,8 +9,8 @@ the colours belong to ``src/gui/native_chart.py`` and are not described here.
 ``TradeChartsTabModel`` holds the tab's state. ``update_charts`` rebuilds the
 asset list for one pass of bot statuses. ``step`` and ``pick`` change the
 asset on screen. ``on_timeframe_changed`` re-arms its fetch.
-``fetch_chart_data`` refetches it. ``log_trade`` records a trade for chart
-markup. ``push_synthetic_candles`` injects a Nuclear Mode scenario.
+``fetch_chart_data`` refetches it. ``feed_history`` marks the History's fills
+for the asset on screen. ``push_synthetic_candles`` injects a Nuclear Mode scenario.
 
 ``PanelSink`` is a plain stand-in for ``ChartPanel`` and its chart: it
 records every call the tab makes and the arguments it makes them with.
@@ -33,10 +33,8 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import datetime
 from typing import Any, Optional
 
-from ...core.emit_contracts import FillShapeError, read_settled_fill
 from .native_chart_surface import ARROW_GLYPH_FAMILY, ARROW_GLYPH_PX, CAPTION_PX
 from .native_chart_surface import CONTROL_FONT_FAMILY, CONTROL_FONT_PX
 from .native_chart_surface import CONTROL_HEIGHT_PX, TOGGLE_BOX_PX
@@ -211,14 +209,13 @@ FOLD_ROLE = "FOLD"
 SELL_SIDE = "sell"
 BUY_SIDE = "buy"
 SIDE_ROLES = {SELL_SIDE: SCRUM_ROLE, BUY_SIDE: FOLD_ROLE}
-FILL_MATCH_WINDOW_S = 60
-FILL_MATCH_PRICE = 1e-9
 
 # The History tab, as the window names it and as its rows and its fetch read.
 HISTORY_TAB_ATTRIBUTE = "_history_tab"
 HISTORY_ROWS_ATTRIBUTE = "_all_trades"
 HISTORY_FETCHED_ATTRIBUTE = "_last_fetched_ts"
 HISTORY_IN_FLIGHT_ATTRIBUTE = "_fetch_in_flight"
+HISTORY_FOLLOW_METHOD = "follow_store"
 HISTORY_TIMESTAMP_KEY = "timestamp"
 NEVER_FETCHED_TS = 0.0
 
@@ -233,8 +230,6 @@ SCRUM_ARMED_KEY = "scrum_armed"
 FOLD_ARMED_KEY = "fold_armed"
 SCRUM_BLOCKERS_KEY = "scrum_blockers"
 FOLD_BLOCKERS_KEY = "fold_blockers"
-
-TIMESTAMP_KEY = "timestamp"
 
 CANDLE_TIME_KEY = "time"
 CANDLE_OPEN_KEY = "open"
@@ -317,7 +312,6 @@ FETCH_RAISED = "fetch.raised"
 FETCH_LEFT = "fetch.left"
 FETCH_EMIT_REFRESHED = "fetch.emit_refreshed"
 FETCH_EMIT_FRESH = "fetch.emit_fresh"
-LOG_TRADE = "log_trade"
 NUCLEAR_PANEL_CREATED = "nuclear.panel_created"
 NUCLEAR_PANEL_KEPT = "nuclear.panel_kept"
 NUCLEAR_CANDLES_SET = "nuclear.candles_set"
@@ -358,7 +352,6 @@ CALL_NAMES = (
     FETCH_LEFT,
     FETCH_EMIT_REFRESHED,
     FETCH_EMIT_FRESH,
-    LOG_TRADE,
     NUCLEAR_PANEL_CREATED,
     NUCLEAR_PANEL_KEPT,
     NUCLEAR_CANDLES_SET,
@@ -492,6 +485,17 @@ def history_state(history: Any) -> dict:
     }
 
 
+def followed_state(history: Any) -> dict:
+    """``history_state`` after the History's ``follow_store`` lands the rows a fill added to its store."""
+    import contextlib
+
+    follow = getattr(history, HISTORY_FOLLOW_METHOD, None)
+    if callable(follow):
+        with contextlib.suppress(Exception):
+            follow()
+    return history_state(history)
+
+
 def history_never_fetched(state: dict) -> bool:
     """True when the History has never landed a fetch and none is in flight: the one time the Charts tab asks."""
     return state["fetched_ts"] == NEVER_FETCHED_TS and not state["in_flight"]
@@ -526,55 +530,6 @@ def history_fills(rows: Any, symbol: Any) -> list:
             }
         )
     return found
-
-
-def fill_record(stamp: Any, data: Any, symbol: Any) -> Optional[dict]:
-    """A ``FILL_TOPIC`` announcement as the row ``log_trade`` records, or None when
-    ``read_settled_fill`` refuses it or its price is not above zero.
-
-    The side is lowered, and the fill's ``type`` becomes the upper-case role.
-    """
-    try:
-        fill = read_settled_fill(data)
-    except FillShapeError as exc:
-        logger.warning("chart glyph refused a fill announcement: %s", exc)
-        return None
-    if fill.price <= 0:
-        return None
-    return {
-        BOT_ID_KEY: fill.bot_id,
-        SYMBOL_KEY: str(symbol or fill.symbol),
-        FILL_TS_KEY: int(float(stamp or 0)),
-        FILL_SIDE_KEY: fill.side.lower(),
-        FILL_PRICE_KEY: float(fill.price),
-        FILL_ROLE_KEY: fill.type.upper(),
-    }
-
-
-def merged_fills(venue: Any, logged: Any) -> list:
-    """``venue`` fills, then each ``logged`` fill no venue fill names.
-
-    A venue fill names a logged fill when both carry the same venue id, or
-    when their prices sit within ``FILL_MATCH_PRICE`` and their stamps
-    within ``FILL_MATCH_WINDOW_S`` of each other.
-    """
-    kept = [dict(one) for one in venue]
-    for fill in logged:
-        fill_id = str(fill.get(FILL_ID_KEY, "") or "")
-        price = float(fill.get(FILL_PRICE_KEY, 0) or 0)
-        stamp = int(fill.get(FILL_TS_KEY, 0) or 0)
-        named = any(
-            (fill_id and str(one.get(FILL_ID_KEY, "") or "") == fill_id)
-            or (
-                abs(float(one.get(FILL_PRICE_KEY, 0) or 0) - price) <= FILL_MATCH_PRICE
-                and abs(int(one.get(FILL_TS_KEY, 0) or 0) - stamp)
-                <= FILL_MATCH_WINDOW_S
-            )
-            for one in venue
-        )
-        if not named:
-            kept.append(dict(fill))
-    return kept
 
 
 def bot_readings(bot: Any) -> dict:
@@ -675,9 +630,9 @@ class PanelSink:
     """One chart panel, as the calls the tab makes on it.
 
     Holds what the shipped ``ChartPanel`` and its ``CandlestickChart``
-    hold after those calls: the symbol, the header text, the candles, the
-    error line, the source attribution, the markers, the two overlay
-    prices and the glow. ``timeframe`` is the combo reading the fetch
+    hold after those calls: the symbol, the header text, the candles and
+    the Z-Score turns drawn beside them, the error line, the source
+    attribution, the markers, the two overlay prices and the glow. ``timeframe`` is the combo reading the fetch
     uses, which ``set_chart_timeframe`` does not move.
     """
 
@@ -687,6 +642,7 @@ class PanelSink:
         self.timeframe = COMBO_TIMEFRAME
         self.chart_timeframe = ""
         self.candles: list = []
+        self.turns: Any = None
         self.error_text = ""
         self.source = ""
         self.markers: list = []
@@ -751,9 +707,10 @@ class PanelSink:
         self.label = text
         self.calls.append(["chart._symbol", text])
 
-    def set_candles(self, candles: Any) -> None:
-        """Replace the candles, which clears any error line."""
+    def set_candles(self, candles: Any, turns: Any = None) -> None:
+        """Replace the candles and the Z-Score ``turns`` drawn beside them, which clears any error line."""
         self.candles = [list(one) for one in candles]
+        self.turns = turns
         self.error_text = ""
         self.chart_repaints += 1
         self.calls.append(["chart.set_candles", len(self.candles)])
@@ -771,7 +728,7 @@ class PanelSink:
         self.calls.append(["set_source", source])
 
     def set_markers(self, trades: Any) -> None:
-        """Replace the trade event markers: the History's fills and the bus fills."""
+        """Replace the trade event markers with the History's fills."""
         self.markers = [dict(one) for one in trades]
         self.chart_repaints += 1
         self.calls.append(["chart.set_trade_history_markers", len(self.markers)])
@@ -1048,7 +1005,6 @@ class TradeChartsTabModel:
         self.list_mode = LIST_LIVE
         self.followed = ""
         self.dropped: list = []
-        self.trade_log: list = []
         self.history_rows: list = []
         self.history_fetched_ts: float = NEVER_FETCHED_TS
         self.logs: list = []
@@ -1491,8 +1447,7 @@ class TradeChartsTabModel:
         self.history_fetched_ts = float(fetched_ts or NEVER_FETCHED_TS)
 
     def feed_history(self) -> None:
-        """Put the shown market's trade events on the chart: the History's fills for
-        its symbol, then each bus fill since launch the venue has not answered for.
+        """Put the shown market's trade events on the chart: the History's fills for its symbol.
 
         A called market on the ATA-SMP list gets none, as ``_draw_call`` clears them.
         """
@@ -1501,13 +1456,9 @@ class TradeChartsTabModel:
         symbol = self.current().get(SYMBOL_KEY, DEFAULT_SYMBOL)
         if not symbol:
             return
-        venue = history_fills(self.history_rows, symbol)
-        logged = [one for one in self.trade_log if one.get(SYMBOL_KEY) == symbol]
-        fills = merged_fills(venue, logged)
+        fills = history_fills(self.history_rows, symbol)
         self.panel.set_markers(fills)
-        self.calls.append(
-            [UPDATE_HISTORY_READ, symbol, len(venue), len(logged), len(fills)]
-        )
+        self.calls.append([UPDATE_HISTORY_READ, symbol, len(fills)])
 
     def _feed_shown(self) -> None:
         """Put the shown bot's strip, position, target lines and glow on the chart."""
@@ -1665,6 +1616,8 @@ class TradeChartsTabModel:
             self._emit_freshness(now, exchange_connectors)
             return None
 
+        from ...trading.indicators.zscore import chart_turns
+
         started = self._tick()
         elapsed: Optional[float] = None
         outcome = OUTCOME_RAISED
@@ -1682,7 +1635,14 @@ class TradeChartsTabModel:
                 self._emit_freshness(now, exchange_connectors)
                 return None
             if rows:
-                self.panel.set_candles(candle_rows(rows))
+                self.panel.set_candles(
+                    candle_rows(rows),
+                    chart_turns(
+                        record.get(EXCHANGE_ID_KEY, DEFAULT_EXCHANGE_ID),
+                        symbol,
+                        timeframe,
+                    ),
+                )
                 self.panel.set_source(answered)
                 outcome = OUTCOME_CANDLES
                 self.calls.append([FETCH_CANDLES, bot_id, returned, source])
@@ -1758,18 +1718,6 @@ class TradeChartsTabModel:
             )
         )
         self.calls.append([FETCH_EMIT_FRESH, stale, never])
-
-    def log_trade(self, trade: dict, stamp: Any = None) -> None:
-        """Record one trade for chart markup, stamped with the time it arrived."""
-        recorded = {
-            TIMESTAMP_KEY: datetime.now().isoformat() if stamp is None else stamp,
-            **trade,
-        }
-        self.trade_log.append(recorded)
-        self.calls.append(
-            [LOG_TRADE, recorded.get(BOT_ID_KEY), recorded.get(SYMBOL_KEY)]
-        )
-        return None
 
     def push_synthetic_candles(
         self,
@@ -1883,7 +1831,6 @@ def build_view_model(
     connectors: Optional[dict] = None,
     timeframe_change: Optional[str] = None,
     fetch_now: bool = False,
-    trades: Optional[list] = None,
     synthetic: Optional[list] = None,
     step_by: Optional[int] = None,
     pick_at: Optional[int] = None,
@@ -1896,8 +1843,6 @@ def build_view_model(
     """
     import asyncio
 
-    for trade in trades or []:
-        model.log_trade(trade[0], trade[1] if len(trade) > 1 else None)
     if statuses is not None:
         model.update_charts(statuses, exchange_connectors=connectors)
     if toggle_list:
@@ -1943,7 +1888,6 @@ def build_view_model(
         },
         "lists": list_values(model),
         "dropped": list(model.dropped),
-        "trade_log": [dict(one) for one in model.trade_log],
         "logs": [list(one) for one in model.logs],
         "signals": [one.as_values() for one in model.signals],
         "signal_names": list(SIGNAL_NAMES),
@@ -2017,7 +1961,6 @@ def build_view_model(
             "last_fetch": LAST_FETCH_KEY,
             "exchange_id": EXCHANGE_ID_KEY,
             "synthetic": SYNTHETIC_KEY,
-            "timestamp": TIMESTAMP_KEY,
             "scrum_armed": SCRUM_ARMED_KEY,
             "fold_armed": FOLD_ARMED_KEY,
             "scrum_blockers": SCRUM_BLOCKERS_KEY,
@@ -2093,9 +2036,8 @@ def view_model(params: dict) -> dict:
     """Bridge handler for ``trade_charts_tab.state``.
 
     Reads ``reset``, ``bots``, ``answers``, ``now``, ``ticks``, ``statuses``,
-    ``connectors``, ``timeframe_change``, ``fetch``, ``trades``,
-    ``synthetic``, ``step_by``, ``pick_at`` and ``toggle_list`` from the
-    request parameters. The tab's panels persist between calls because the
+    ``connectors``, ``timeframe_change``, ``fetch``, ``synthetic``,
+    ``step_by``, ``pick_at`` and ``toggle_list`` from the request parameters. The tab's panels persist between calls because the
     tab does; ``reset`` is what a fresh paint sends.
     """
     global PANE_MODEL
@@ -2121,7 +2063,6 @@ def view_model(params: dict) -> dict:
         params.get("connectors"),
         params.get("timeframe_change"),
         params.get("fetch", False),
-        params.get("trades"),
         params.get("synthetic"),
         params.get("step_by"),
         params.get("pick_at"),

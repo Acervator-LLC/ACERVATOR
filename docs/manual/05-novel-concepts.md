@@ -434,7 +434,7 @@ Now: built, and off on every bot until its Accumulation Shadow box is ticked. A 
 
 A shadow is a tranche kind, not a second bot. The switch is one tick box on a live Scrumming bot's Settings tab. Paper and the Simulator open no shadow, so their tabs do not draw the box (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`).
 
-The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at most once an hour, every voter but the Z-Score reading the newest 100 (`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading only marks a Fold Tranche and places no order. A vote reads bullish only when three indicators agree, because that reading sells.
+The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at most once an hour, every voter but the Z-Score reading the newest 100 and the Z-Score also reading the turns that timeframe's chart remembers (`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading only marks a Fold Tranche and places no order. A vote reads bullish only when three indicators agree, because that reading sells.
 
 `src/trading/scrumming/shadow.py, in regime_of`
 
@@ -610,7 +610,7 @@ The box after the Clear states the dollars it discarded, read the same way, so a
 
 Each Fold Tranches tab draws three budgets from the bot's tranches. The Fold Tranche Budget adds the dollars each Fold Tranche marks, the wire credits fed into it included. The Stack Tranche Budget adds each pending Stack Tranche's open units at its own price. The Total Tranche Budget adds the two. Each budget is in dollars at the bot's quote rate, and the stored Wire Credits count in none of them (`src/trading/tranche_budget.py, in bot_tranche_budget`).
 
-The last budget row compares the Total Tranche Budget with Spendable, the cash the exchanges report, to the cent. It reads Within at or under Spendable, Over in red above it, and a dash while either figure is not read (`src/trading/tranche_budget.py, in spendable_check`). A Paper or Simulator bot's check reads that tab's SPENDABLE. The header strip draws the fleet's three budgets as one segment, and TOTAL TRANCHE BUDGET draws red while it is over that cash, as [the header strip](06-trading-tab.md#the-header-strip) states.
+The last budget row compares the Fold Tranche Budget with Spendable, the cash the exchanges report, to the cent, through the same check the fit below reads. It reads Within at or under Spendable, Over in red above it, and a dash while either figure is not read (`src/trading/tranche_budget.py, in spendable_check`). A Paper or Simulator bot's check reads that tab's SPENDABLE. The header strip draws the fleet's three budgets as one segment, and FOLD TRANCHES draws red while it is over that cash, as [the header strip](06-trading-tab.md#the-header-strip) states.
 
 No code resets the lifetime counters but the Clear Lifetime Counters control on each Fold Tranches tab (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_lifetime_tranche_counters`). A merge lowers the opened count, as the Lifetime tranches opened tooltip states. The cycle close ratio is the closed count over the opened count less the discarded count. Where a merge pushes the closed count past that, the cell draws a dash with the two counts beside it, never a share above one hundred percent.
 
@@ -667,6 +667,28 @@ def rung_is_pending(record: dict) -> bool:
     """Does `record` read `pending` as its `status`; a filled or cancelled rung
     marks no units."""
     return str(record.get(STACK_STATUS_KEY, "")) == STACK_STATUS_PENDING
+```
+
+#### The Fold Tranche Budget within Spendable
+
+The Fold Tranche Budget of the whole fleet never stays over Spendable. At each fleet read of an exchange's account, the fleet's oldest Fold Tranches are removed first, one at a time, until the dollars the rest mark fit Spendable to the cent (`src/trading/container/aggregation.py, in FleetAggregationMixin.fit_fold_budget`). Those dollars are the ones the Fold Tranche Budget adds, wire credits included. A Fold Tranche with no date counts as the oldest. While any Fold Tranche's dollars cannot be read, or Spendable reads below zero, nothing is removed.
+
+A sale's Fold Tranche carries the dollars the sale leaves after the fee and the wires, and the same fill adds those dollars to the cash. So a new Fold Tranche alone never takes the budget past Spendable. The budget passes Spendable when a buy spends the cash and pays no Fold Tranche, whether this bot or another bot on the account sends it. While an order of this platform has ended since the account last answered, the fit waits for the next read, because that answer does not yet count the fill's cash (`src/exchange/data_pool.py, in MarketDataPool.answers_current`).
+
+An open buy order on the venue keeps its cash in Spendable, because the venue counts the cash it holds for the order. The venue can fill that order before its bot books the fill and pays the Fold Tranches it reaches. So while a bot has an open buy order, the fit leaves that bot's Fold Tranches out, and no other bot's Fold Tranche is removed in their place (`src/trading/bot_container.py, in BotContainer.holds_resting_buy`). The line of a removal in that time names how many bots it left out.
+
+Each removal writes FOLD TRANCHE BUDGET OVER SPENDABLE in its bot's log. The line names the price, units, dollars and age of each Fold Tranche removed, and the removal counts as discarded, never as closed (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.retire_tranches_over_spendable`). No order is placed or cancelled. Holdings, cost basis and the Target Balance keep their figures. The Fold Tranches a restart restores meet the first read the same way.
+
+Paper removes the oldest Fold Tranches of its fleet after each bot's check, against Paper Spendable. While Paper Spendable reads below zero, Paper removes none and writes FOLD TRANCHE BUDGET FIT HELD once. A Simulator walk holds one bot. After each fill it removes that bot's oldest Fold Tranches, against the cash the walk holds under Back Test, or against the sum of the run's Target Balances under Portfolio Battery (`src/simulator/back_test.py, in walk_spendable_usd`).
+
+`src/trading/tranche_budget.py, in oldest_over_spendable`
+
+```python
+for index in order:
+    if spendable_check(math.fsum(figures[i] for i in kept), cash) != OVER_SPENDABLE:
+        break
+    kept.discard(index)
+    gone.append(held[index])
 ```
 
 ## 12 - Technical Analysis Indicator Confidence Tiers

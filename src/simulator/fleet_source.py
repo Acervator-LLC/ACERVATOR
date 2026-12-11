@@ -55,6 +55,7 @@ from ..trading.container.config import (
     LANDING_STRIP_BOOST_PCT_DEFAULT,
     POSITION_CEILING_MULTIPLE_DEFAULT,
     PROXIMITY_BOOST_PCT_DEFAULT,
+    STACK_MODE_DEFAULT,
     TARGET_GROWTH_PCT_DEFAULT,
     BotMode,
     BotState,
@@ -203,7 +204,7 @@ class SimBot:
     scrum_defer_to_htf: bool = True
     fold_require_ta_bearish: bool = True
     fold_defer_to_htf: bool = True
-    stack_mode: bool = False
+    stack_mode: bool = STACK_MODE_DEFAULT
     mode: str = SCRUMMING_MODE
     state: str = ""
     current_price: float = 0.0
@@ -400,8 +401,6 @@ def _sim_bot_from_record(
             scrum_mode = None
     proximity_pct = as_finite_float(config.get("proximity_boost_pct"))
     strip_pct = as_finite_float(config.get("landing_strip_boost_pct"))
-    from ..trading.container.config import STACK_MODE_DEFAULT
-
     return SimBot(
         bot_id=str(bot_id),
         symbol=symbol,

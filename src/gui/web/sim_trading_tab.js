@@ -44,12 +44,13 @@
   var CANDLE_COUNT = "candle_count";
   var MARKS = "marks";
   var MARK_COUNT = "mark_count";
-  var GLYPHS = "glyphs";
-  var GLYPH_NAME = "name";
   var MARK_HEIGHT_FRACTION = "mark_height_fraction";
-  var MARK_GLYPH_FAMILY = "mark_glyph_family";
+  // Each side's image `paint_mark` painted: its data URI, and its height over the character's.
+  var MARK_IMAGES = "mark_images";
+  var IMAGE_URI = "uri";
+  var IMAGE_HEIGHT_SHARE = "height_share";
+  var IMAGE_WIDTH_SHARE = "width_share";
   var FIGURES = "figures";
-  var SCRUM_SIDE = "scrum";
   var NAME = "name";
 
   var DECLARED_FIELDS = [
@@ -237,11 +238,22 @@
   var LINE_TAG = "line";
   var RECT_TAG = "rect";
   var GROUP_TAG = "g";
-  var TEXT_TAG = "text";
+  var IMG_TAG = "img";
   var NONE_FILL = "none";
-  // A mark's character centres on the fill's own point, across and down.
-  var MIDDLE_ANCHOR = "middle";
-  var CENTRAL_BASELINE = "central";
+  // A mark's image centres on the fill's own point, across and down.
+  var CENTRE_ON_POINT = "translate(-50%, -50%)";
+  var NO_POINTER = "none";
+  var ABSOLUTE = "absolute";
+  var RELATIVE = "relative";
+  var HUNDRED = 100;
+  var SHARE_PLACES = 3;
+  // These build the clamp text `keptInside` writes, in the size container's height units, holding each mark inside the window.
+  var SIZE_CONTAINER = "size";
+  var CONTAINER_HEIGHT = "cqh";
+  var CLAMP_OPEN = "clamp(";
+  var FULL_LESS_OPEN = "calc(100% - ";
+  var LIST_GAP = ", ";
+  var HALF = 0.5;
   // The unit square the surface's points and shapes are scaled from.
   var VIEW_BOX = "0 0 1000 1000";
   var PRESERVE_NONE = "none";
@@ -1318,47 +1330,60 @@
     );
   }
 
-  // One mark per fill on a window candle: the surface's glyph character set at
-  // the pane's mark height in the mark family, at the candle's x and the
-  // price's y.
-  function playbackMarks(model, colours) {
-    var glyphs = objectField(model, GLYPHS);
-    var markHeight = UNIT * Number(model[MARK_HEIGHT_FRACTION] || 0);
-    var family = text(model[MARK_GLYPH_FAMILY]);
+  // A share of the frame, 0 to 1, as a CSS percentage.
+  function percentOf(share) {
+    return (share * HUNDRED).toFixed(SHARE_PLACES) + PERCENT;
+  }
+
+  // A share of the mark layer's height as a CSS length.
+  function heightLength(share) {
+    return (share * HUNDRED).toFixed(SHARE_PLACES) + CONTAINER_HEIGHT;
+  }
+
+  // The point at `share` of the layer, held `room` of its height in from both edges.
+  function keptInside(share, room) {
+    var edge = heightLength(room);
+    return CLAMP_OPEN + edge + LIST_GAP + percentOf(share) + LIST_GAP + FULL_LESS_OPEN + edge + CLOSE + CLOSE;
+  }
+
+  // `playbackMarks` places the image `paint_mark` painted for each fill, centred on its candle and price, whole inside the window.
+  function playbackMarks(model) {
+    var images = objectField(model, MARK_IMAGES);
+    var markHeight = Number(model[MARK_HEIGHT_FRACTION] || 0);
     return listField(model, MARKS).map(function (mark, index) {
-      var glyph = objectField(glyphs, text(mark.side));
-      var centreX = Number(mark.x) * UNIT;
-      var centreY = Number(mark.y) * UNIT;
-      var colour = text(mark.side) === SCRUM_SIDE ? colours.mark_scrum : colours.mark_fold;
+      var image = objectField(images, text(mark.side));
+      var tall = markHeight * Number(image[IMAGE_HEIGHT_SHARE] || 0);
+      var wide = markHeight * Number(image[IMAGE_WIDTH_SHARE] || 0);
       var markProps = {
         key: MARKS + String(index),
-        x: centreX.toFixed(3),
-        y: centreY.toFixed(3),
-        fill: colour,
-        stroke: NONE_FILL,
-        fontFamily: family,
-        fontSize: markHeight.toFixed(3),
-        textAnchor: MIDDLE_ANCHOR,
-        dominantBaseline: CENTRAL_BASELINE
+        src: text(image[IMAGE_URI]),
+        alt: text(mark.glyph),
+        style: {
+          position: ABSOLUTE,
+          left: keptInside(Number(mark.x), wide * HALF),
+          top: keptInside(Number(mark.y), tall * HALF),
+          height: heightLength(tall),
+          transform: CENTRE_ON_POINT,
+          pointerEvents: NO_POINTER
+        }
       };
       markProps[PART_ATTR] = PLAYBACK_MARK_PART;
       markProps[SIDE_ATTR] = text(mark.side);
       markProps[GLYPH_ATTR] = text(mark.glyph);
       markProps[PRICE_ATTR] = String(mark.price);
       markProps[CANDLE_INDEX_ATTR] = String(mark.index);
-      return element(TEXT_TAG, markProps, text(glyph[GLYPH_NAME]));
+      return element(IMG_TAG, markProps);
     });
   }
 
-  // The Stone Tablet playback window: one wick and one body per candle
-  // shape, coloured up or down off the payload, then one polygon per mark.
+  // `PlaybackWindow` draws one wick and body per candle shape, coloured up or down, then one image per mark.
   function PlaybackWindow(props) {
     var model = props.model;
     var colours = props.colours;
     var shapes = listField(model, CANDLES);
     var bodyWidth = shapes.length > 0 ? (UNIT / shapes.length) * CANDLE_GAP_RATIO : 1;
     var windowProps = {
-      style: { flex: AUTO, minHeight: ZERO, width: FULL, background: colours.ground },
+      style: { position: ABSOLUTE, left: ZERO, top: ZERO, width: FULL, height: FULL, background: colours.ground },
       viewBox: VIEW_BOX,
       preserveAspectRatio: PRESERVE_NONE
     };
@@ -1367,37 +1392,52 @@
     windowProps[ARIA_LABEL] = PLAYBACK_VIEW_PART;
     windowProps[CANDLE_COUNT_ATTR] = String(model[CANDLE_COUNT] || 0);
     windowProps[MARK_COUNT_ATTR] = String(model[MARK_COUNT] || 0);
+    var frameProps = {
+      style: { position: RELATIVE, flex: AUTO, minHeight: ZERO, width: FULL }
+    };
+    var candleShapes = shapes.map(function (shape, index) {
+      var colour = shape.up ? colours.up : colours.down;
+      var x = shape.x * UNIT;
+      var top = shape.body_top * UNIT;
+      var bottom = shape.body_bottom * UNIT;
+      var groupProps = { key: CANDLES + String(index) };
+      groupProps[UP_ATTR] = String(shape.up);
+      return element(
+        GROUP_TAG,
+        groupProps,
+        element(LINE_TAG, {
+          x1: x,
+          x2: x,
+          y1: shape.wick_top * UNIT,
+          y2: shape.wick_bottom * UNIT,
+          stroke: colour,
+          strokeWidth: WICK_WIDTH
+        }),
+        element(RECT_TAG, {
+          x: x - bodyWidth / 2,
+          y: top,
+          width: bodyWidth,
+          height: Math.max(bottom - top, 1),
+          fill: colour
+        })
+      );
+    });
+    var layerProps = {
+      style: {
+        position: ABSOLUTE,
+        left: ZERO,
+        top: ZERO,
+        width: FULL,
+        height: FULL,
+        containerType: SIZE_CONTAINER,
+        pointerEvents: NO_POINTER
+      }
+    };
     return element(
-      SVG_TAG,
-      windowProps,
-      shapes.map(function (shape, index) {
-        var colour = shape.up ? colours.up : colours.down;
-        var x = shape.x * UNIT;
-        var top = shape.body_top * UNIT;
-        var bottom = shape.body_bottom * UNIT;
-        var groupProps = { key: CANDLES + String(index) };
-        groupProps[UP_ATTR] = String(shape.up);
-        return element(
-          GROUP_TAG,
-          groupProps,
-          element(LINE_TAG, {
-            x1: x,
-            x2: x,
-            y1: shape.wick_top * UNIT,
-            y2: shape.wick_bottom * UNIT,
-            stroke: colour,
-            strokeWidth: WICK_WIDTH
-          }),
-          element(RECT_TAG, {
-            x: x - bodyWidth / 2,
-            y: top,
-            width: bodyWidth,
-            height: Math.max(bottom - top, 1),
-            fill: colour
-          })
-        );
-      }),
-      playbackMarks(model, colours)
+      DIV_TAG,
+      frameProps,
+      element(SVG_TAG, windowProps, candleShapes),
+      element(DIV_TAG, layerProps, playbackMarks(model))
     );
   }
 
