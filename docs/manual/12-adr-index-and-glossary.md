@@ -60,10 +60,9 @@ not repeated here.
   [05-novel-concepts.md](05-novel-concepts.md) holds the concept, and
   `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin` keeps
   the queue.
-- **Merge** — a sale's dollars join a part-spent Fold Tranche, and one sale's
-  many lots join into one Fold Tranche, with no dollar lost
-  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._top_up_remnant_fold_tranches`,
-  `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`).
+- **Merge** — one sale's many lots join into one Fold Tranche, with no dollar
+  lost
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`).
 - **Combine** — two queued Fold Tranches within a tenth of a percent in price
   become one
   (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`).
