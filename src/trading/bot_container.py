@@ -184,6 +184,14 @@ def farthest_from_market(orders: list[dict], side: str) -> Optional[dict]:
     return max(orders, key=priced) if side == "sell" else min(orders, key=priced)
 
 
+def booker_keywords(method: Callable[..., Any]) -> Optional[frozenset]:
+    """The parameter names ``method`` takes, None where it takes ``**`` keywords."""
+    held = inspect.signature(method).parameters.values()
+    if any(one.kind is inspect.Parameter.VAR_KEYWORD for one in held):
+        return None
+    return frozenset(one.name for one in held)
+
+
 __all__ = [
     "DESPAWN_MAX_DAYS",
     "DESPAWN_PREVIEW_WINDOWS",
@@ -1307,11 +1315,9 @@ class BotContainer:
         context: Optional[dict],
         sources: Optional[list] = None,
     ):
-        """Call the method ``booker`` names with ``units``, ``price``, ``asked``,
-        ``first`` and ``context``, and return what it returns.
+        """Call the method ``booker`` names with ``units``, ``price``, ``asked``, ``first`` and the ``context`` keys ``booker_keywords`` takes, and return what it returns.
 
-        An empty ``booker`` books nothing, and ``sources`` reaches the method only when
-        it is not None.
+        An empty ``booker`` books nothing, ``sources`` reaches the method only when it is not None, and each dropped ``context`` key writes one bot log line.
         """
         if not booker:
             return None
@@ -1324,6 +1330,20 @@ class BotContainer:
         kwargs = dict(context or {})
         if sources is not None:
             kwargs["sources"] = sources
+        taken = booker_keywords(method)
+        dropped = [] if taken is None else sorted(set(kwargs) - taken)
+        for name in dropped:
+            kwargs.pop(name)
+        if dropped:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"BOOKING KEYS DROPPED: {booker} takes no "
+                    f"{', '.join(dropped)}, so this order's booking passes "
+                    f"them no further."
+                ),
+            )
         result = method(units, price, asked, first, **kwargs)
         if inspect.isawaitable(result):
             result = await result

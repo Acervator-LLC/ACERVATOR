@@ -488,7 +488,7 @@ In development.
 
 The term tranche emerged in Acervator as the concept of placing soft boundaries around where an opposing trade 1) can initially happen in terms of price level, 2) denote the amount of the position expected to be transacted once the price thresholds are met or exceeded, 3) allows wire credits to be fed into Fold Tranches (Buys) and Extractor Tranche profits to be distributed across Stack Tranches (Scrums / Sells) for additional accumulation and profit optimization. For the sake of clarity, Fold Tranches spawn after a Scrum (Sell) occurs; Stack Tranches spawn after a Fold (Buy) occurs; and Extractor Tranches spawn when an Extractor Bot finds a favorable Alternate Currency entry on its chosen timeframe and these tranches remain until the acquired Alternate Currency stack is sold by either the Extractor Bot (Sibling) or its corresponding Scrumming Bot (Parent). All Tranches will persist under a bot’s Details > Tranches Tab.
 
-Now: a sale queues Fold Tranches at its own price, carrying its own dollars and the units it sold (`src/trading/scrumming/sizing.py, in fold_tranche_records`). On a Stack Mode bot every filled buy, not a fold alone, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, or writes one bot log line that names why it opens none (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
+Now: a sale queues Fold Tranches at its own price, carrying its own dollars and the units it sold, less the units of a partially filled Fold Tranche's chunk it sells at or past the MOTD + BBEx transit, whose dollars go back to that Fold Tranche (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`). On a Stack Mode bot every filled buy, not a fold alone, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, or writes one bot log line that names why it opens none (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`).
 
 #### What a tranche holds and decides
 
@@ -524,8 +524,6 @@ Two Fold Tranches within a tenth of a percent of each other in price combine, an
 
 The queue sorts the Fold Tranches by sale price, highest first, and drops one whose price or unit count is not a finite number. Wire credits ride on the Fold Tranche, which is the provenance the entry names.
 
-A Fold Tranche a cycle leaves unfilled or part filled persists, and the next sale opens no new one on its side. A fold writes on each Fold Tranche it leaves that it left it, and the next sale grows the one with the highest sale price by that sale's profit against the fold (`src/trading/scrumming/sizing.py, in left_cycle_profit_usd`). The dollars that profit added sit apart from the Fold Tranche's own sale dollars (`src/trading/scrumming/sizing.py, in tranche_sale_usd`).
-
 `src/trading/scrumming/sizing.py, in fold_tranche_records`
 
 ```python
@@ -539,6 +537,20 @@ record = {
     EVENT_UNITS_KEY: units_budget,
     EVENT_USD_KEY: usd_budget,
 }
+```
+
+#### How a partially filled Fold Tranche grows
+
+A Fold Tranche that no fold has paid grows past its sale's dollars only by Wire Credits. A Live fold that pays part of a Fold Tranche and leaves it queued writes that chunk on it: the dollars the fold paid, the units they bought, the units the chunk restored, the fold's price and its MOTD + BBEx transit. The transit is the fold's price plus the Minimum Opposing Trade Distance, with its BB Extension at the band the bot last read (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._note_filled_part`). Paper and the Simulator pay each Fold Tranche they reach whole, so none there is partially filled.
+
+Each later sale sells the oldest chunks first. The units it sells of a chunk at or past that chunk's transit send their share of the sale's dollars, after the fee and the wires, back to the originating Fold Tranche with the units the chunk restored. The dollars above what the fold paid for those units count as that Fold Tranche's cycle profit (`src/trading/scrumming/sizing.py, in route_filled_parts`). A chunk sold under its transit sends nothing back, and the sale's own Fold Tranche keeps those units. The sale's own Fold Tranche carries the rest of its dollars and units, so a sale that sells only chunk units at or past their transit queues none of its own. The cycle profit sits apart from the Fold Tranche's own sale dollars, and a later fold that pays the Fold Tranche counts it in its Surplus, so Max Target Growth % caps the Surplus after that profit, as [the Trading Parameters rows](06-trading-tab.md#trading-parameters) state.
+
+`src/trading/scrumming/sizing.py, in route_filled_parts`
+
+```python
+reached = transit is not None and 0.0 < transit <= at and rate > 0.0
+usd = take * rate if reached else 0.0
+profit = max(0.0, usd - part_usd)
 ```
 
 #### Stack Tranches
@@ -673,7 +685,7 @@ def rung_is_pending(record: dict) -> bool:
 
 The Fold Tranche Budget of the whole fleet never stays over Spendable. At each fleet read of an exchange's account, the fleet's oldest Fold Tranches are removed first, one at a time, until the dollars the rest mark fit Spendable to the cent (`src/trading/container/aggregation.py, in FleetAggregationMixin.fit_fold_budget`). Those dollars are the ones the Fold Tranche Budget adds, wire credits included. A Fold Tranche with no date counts as the oldest. While any Fold Tranche's dollars cannot be read, or Spendable reads below zero, nothing is removed.
 
-A sale's Fold Tranche carries the dollars the sale leaves after the fee and the wires, and the same fill adds those dollars to the cash. So a new Fold Tranche alone never takes the budget past Spendable. The budget passes Spendable when a buy spends the cash and pays no Fold Tranche, whether this bot or another bot on the account sends it. While an order of this platform has ended since the account last answered, the fit waits for the next read, because that answer does not yet count the fill's cash (`src/exchange/data_pool.py, in MarketDataPool.answers_current`).
+A sale's dollars after the fee and the wires go to its own Fold Tranche, or back to the partially filled Fold Tranche whose chunk it sells at or past the transit, and the same fill adds those dollars to the cash. So a sale alone never takes the budget past Spendable. The budget passes Spendable when a buy spends the cash and pays no Fold Tranche, whether this bot or another bot on the account sends it. While an order of this platform has ended since the account last answered, the fit waits for the next read, because that answer does not yet count the fill's cash (`src/exchange/data_pool.py, in MarketDataPool.answers_current`).
 
 An open buy order on the venue keeps its cash in Spendable, because the venue counts the cash it holds for the order. The venue can fill that order before its bot books the fill and pays the Fold Tranches it reaches. So while a bot has an open buy order, the fit leaves that bot's Fold Tranches out, and no other bot's Fold Tranche is removed in their place (`src/trading/bot_container.py, in BotContainer.holds_resting_buy`). The line of a removal in that time names how many bots it left out.
 
@@ -776,7 +788,7 @@ def fold_rebuy_factor_from_pct(otd_pct: float) -> float:
 
 #### The units a Fold Tranche restores
 
-A Fold Tranche can take money from more than one sale. When a sale's money moves into an older part-spent Fold Tranche instead of opening a new one, the Fold Tranche keeps the price its own sale sold at, and the dollars-per-unit rate across every sale that fed it is held apart as its blend rate (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._top_up_remnant_fold_tranches`). The blend rate is read only by the checks that hold a Fold Tranche's dollars against its sale, and by the top-up that writes it.
+A Fold Tranche can take money from more than one sale: a later sale sends a chunk's dollars back to it, and two Fold Tranches within a tenth of a percent combine. A chunk sent back leaves its sale price unchanged, and the dollars the chunk's profit added sit apart from its own sale dollars. Where a saved Fold Tranche carries a blend rate, the checks that hold its dollars against its sale read that rate in place of its sale price, and no path writes one (`src/trading/scrumming/sizing.py, in tranche_sale_rate`).
 
 A fold's extra is the units it bought less the units the Fold Tranche's sale sold. The sell fee does not count as extra, and a cycle that ends with fewer units books no gain.
 
