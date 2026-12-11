@@ -45,11 +45,6 @@ from ...core.settings import AppSettings
 from ...exchange.api_load_monitor import DEFAULT_SAFETY_PCT
 from ...trading.ta_engine import DEFAULT_WEIGHTS
 from .. import design_system as ds
-from ..theme_engine import (
-    TOOLTIP_FONT_SIZE_PX,
-    TOOLTIP_MAX_WIDTH_PX,
-    TOOLTIP_PADDING_PX,
-)
 from . import asset_class_surface
 from . import bot_visualizer_surface
 from . import console_tab_surface
@@ -790,13 +785,6 @@ ABBREVIATION_TOOLTIPS = (
     ("PAUSED", "Bot is suspended. Open orders remain but no new trades."),
     ("COOLDOWN", "Bot hit max errors and is waiting before retrying."),
     ("Exch", "Exchange - cryptocurrency trading platform"),
-)
-
-TOOLTIP_STYLE = (
-    f"\nQToolTip {{ max-width: {TOOLTIP_MAX_WIDTH_PX}px; "
-    f"font-size: {TOOLTIP_FONT_SIZE_PX}px; padding: {TOOLTIP_PADDING_PX}px; "
-    f"background: {ds.SURFACE_CONTROL}; color: {ds.TEXT_HIGH}; border: "
-    f"1px solid {ds.MAIN_TOOLTIP_BORDER}; }}"
 )
 
 

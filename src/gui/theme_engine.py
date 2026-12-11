@@ -10,7 +10,8 @@ pair meets WCAG 2.2 AA contrast, and a changed hex value needs a fresh audit.
 ``stored_accent`` reads the operator's accent field, ``accent_refusal`` measures it
 against the theme's ground, and ``accented`` puts an accepted one over a theme's own
 ``accent_primary``. ``applied_tokens`` answers which ``ThemeTokens`` ``apply_theme``
-last painted, and ``ThemeManager.current`` returns that same answer.
+or ``apply_to_windows`` last painted, and ``ThemeManager.current`` returns that
+same answer.
 
 ``TOOLTIP_MAX_WIDTH_PX``, ``TOOLTIP_FONT_SIZE_PX``, ``TOOLTIP_PADDING_PX`` and
 ``TOOLTIP_DELAY_MS`` are the one declaration every ``QToolTip`` rule reads.
@@ -358,7 +359,7 @@ DEFAULT_THEME_NAME = CYBERPUNK_DARK.name
 def stored_theme(name: object) -> str:
     """Return ``name`` when ``THEMES`` holds it, else ``DEFAULT_THEME_NAME``.
 
-    ``ThemeManager.apply_theme`` raises for a name the table lacks, so the
+    ``ThemeManager.get_theme`` raises for a name the table lacks, so the
     store reads in ``main`` and in the main window pass through here.
     """
     return name if isinstance(name, str) and name in THEMES else DEFAULT_THEME_NAME
@@ -368,11 +369,11 @@ _applied_name = DEFAULT_THEME_NAME
 
 
 def applied_theme() -> str:
-    """Return the theme name ``ThemeManager.apply_theme`` last painted.
+    """Return the theme name ``ThemeManager._take`` last recorded.
 
-    ``main`` applies ``stored_theme`` before the window is built and the Theme
-    menu applies every switch after it, so ``applied_theme`` answers the theme
-    the application is painted in now.
+    ``main`` paints ``stored_theme`` with ``apply_theme`` before the window is
+    built and ``apply_to_windows`` paints every switch after it, so
+    ``applied_theme`` answers the theme the windows are painted in now.
     """
     return _applied_name
 
@@ -381,13 +382,24 @@ _applied_tokens: ThemeTokens = THEMES[DEFAULT_THEME_NAME]
 
 
 def applied_tokens() -> ThemeTokens:
-    """Return the ``ThemeTokens`` ``ThemeManager.apply_theme`` last painted.
+    """Return the ``ThemeTokens`` ``ThemeManager._take`` last recorded.
 
     Every site that paints from the application's theme reads this one answer,
     including ``ThemeManager.current``, so a second manager and a rebuild from
     ``applied_theme`` cannot hold different accents.
     """
     return _applied_tokens
+
+
+_painted_sheet = ""
+
+
+def window_sheet(own: str, held: str) -> str:
+    """Return the ``applied_tokens`` sheet for a window holding ``own``, or ``own`` when it is not ``held`` or ``_painted_sheet``."""
+    sheet = generate_qss(_applied_tokens)
+    if (own or held) == sheet or own not in ("", held, _painted_sheet):
+        return own
+    return sheet
 
 
 #: ``AppSettings.accent_color``, the value that leaves a theme's own
@@ -952,20 +964,36 @@ class ThemeManager:
         """Generate QSS for the named theme, with ``accent`` over its own."""
         return generate_qss(accented(self.get_theme(name), accent))
 
-    def apply_theme(
-        self, name: str, app: object, accent: object = THEME_ACCENT
-    ) -> None:
-        """
-        Apply a theme to a QApplication instance.
-        *app* should be a ``QApplication`` — we accept ``object`` to avoid
-        importing Qt at module level. ``accent`` paints over the theme's
-        ``accent_primary`` when ``stored_accent`` accepts it.
-        """
+    def _take(self, name: str, accent: object) -> str:
+        """Record theme ``name`` with ``accent`` as ``applied_tokens`` and return its ``generate_qss`` sheet."""
         global _applied_name, _applied_tokens
         _applied_tokens = accented(self.get_theme(name), accent)
         _applied_name = _applied_tokens.name
+        return generate_qss(_applied_tokens)
+
+    def apply_theme(
+        self, name: str, app: object, accent: object = THEME_ACCENT
+    ) -> None:
+        """Paint theme ``name`` with ``accent`` as the sheet of ``app``, the application ``main`` builds."""
+        sheet = self._take(name, accent)
         if hasattr(app, "setStyleSheet"):
-            app.setStyleSheet(generate_qss(_applied_tokens))
+            app.setStyleSheet(sheet)
+
+    def apply_to_windows(
+        self, name: str, windows: list, held: str, accent: object = THEME_ACCENT
+    ) -> int:
+        """Paint theme ``name`` with ``accent`` on each of ``windows`` as ``window_sheet`` answers under ``held``; return how many changed."""
+        global _painted_sheet
+        sheet = self._take(name, accent)
+        changed = 0
+        for window in windows:
+            own = window.styleSheet()
+            wanted = window_sheet(own, held)
+            if wanted != own:
+                window.setStyleSheet(wanted)
+                changed += 1
+        _painted_sheet = sheet
+        return changed
 
     @property
     def current(self) -> ThemeTokens:
