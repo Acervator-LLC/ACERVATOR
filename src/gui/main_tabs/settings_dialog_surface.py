@@ -40,9 +40,11 @@ from typing import Any, Optional
 
 from ...core.encryption import looks_like_pem, unescape_pem_newlines, vault_phrase
 from ...core.price_age import PRICE_AGE_SETTING, limit_range_s
+from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...core.settings import (
     CREDENTIAL_FIELDS,
+    LOCAL_CURRENCY_SETTING,
     AIMonitorSettings,
     AppSettings,
     ExchangeConfig,
@@ -66,6 +68,12 @@ PRICE_AGE_RANGE = limit_range_s()
 
 #: The price age box's opening figure and its fallback, declared once by the store.
 PRICE_AGE_LIMIT_DEFAULT = int(getattr(AppSettings(), PRICE_AGE_SETTING))
+
+#: The Local Currency box's codes: every ``FIAT_CURRENCY_CODES`` code, in name order.
+LOCAL_CURRENCY_ITEMS = tuple(sorted(FIAT_CURRENCY_CODES))
+
+#: The Local Currency box's opening code and its fallback, declared once by the store.
+LOCAL_CURRENCY_DEFAULT = str(getattr(AppSettings(), LOCAL_CURRENCY_SETTING))
 
 METHOD = "settings_dialog.state"
 
@@ -140,7 +148,7 @@ NO_PAGE_SHOWN = "no"
 NO_VENUE_PRESSED = "none"
 
 TAB_TOOLTIPS = {
-    USER_TAB: "Your user name and the Fleet Lock password.",
+    USER_TAB: "Your user name, your local currency and the Fleet Lock password.",
     EXCHANGE_TAB: "Add, test and remove exchange keys, and see each venue's state.",
     TRADING_TAB: (
         "Starting choices for each new bot: target and order visibility; "
@@ -907,6 +915,7 @@ FIRST_INDEX = 0
 #: without also being loaded.
 PERSISTED_ROWS = (
     ("username", "username", EMPTY_TEXT),
+    (LOCAL_CURRENCY_SETTING, "local_currency", LOCAL_CURRENCY_DEFAULT),
     ("default_target_balance", "default_balance", 200.0),
     ("bot_visibility", "visibility", "orderbook"),
     (PRICE_AGE_SETTING, "price_age_limit", PRICE_AGE_LIMIT_DEFAULT),
@@ -1081,6 +1090,19 @@ CONTROL_SPECS: tuple[dict, ...] = (
             "change re-encrypts them."
         ),
         "kind": LINE,
+    },
+    {
+        "tab": USER_TAB,
+        "group": None,
+        "label": "Local Currency:",
+        "name": "local_currency",
+        "tooltip": (
+            "The currency the header's local total starts at. A press on the total "
+            "steps through the others the scans find."
+        ),
+        "kind": COMBO_TEXT,
+        "items": LOCAL_CURRENCY_ITEMS,
+        "current_text": LOCAL_CURRENCY_DEFAULT,
     },
     *fleet_lock_specs(),
     {
@@ -1898,7 +1920,10 @@ FLEET_LOCK_LAYOUT = (
 )
 
 LAYOUT = {
-    USER_TAB: (FORM, ((CONTROL, "username"), FLEET_LOCK_LAYOUT)),
+    USER_TAB: (
+        FORM,
+        ((CONTROL, "username"), (CONTROL, "local_currency"), FLEET_LOCK_LAYOUT),
+    ),
     EXCHANGE_TAB: (
         COLUMN,
         (

@@ -370,6 +370,10 @@ if _HAS_QT:
             form = QFormLayout(w)
             self._username = QLineEdit()
             form.addRow("Username:", self._username)
+            spec = sds.spec_for("local_currency")
+            self._local_currency = QComboBox()
+            self._local_currency.addItems(list(spec["items"]))
+            form.addRow(spec["label"], self._local_currency)
             form.addRow(self._create_fleet_lock_group(w))
             return w
 
@@ -1915,8 +1919,10 @@ if _HAS_QT:
             can be written without also being loaded.
             """
             from src.core.price_age import PRICE_AGE_SETTING, is_usable_limit
+            from src.core.settings import LOCAL_CURRENCY_SETTING
             from src.gui.main_tabs.settings_dialog_surface import (
                 ACCENT_DEFAULT,
+                LOCAL_CURRENCY_DEFAULT,
                 LOCK_CANDLE_DEFAULT,
                 PHANTOM_ENABLE_DEFAULT,
                 PHANTOM_TIMEFRAME_DEFAULT,
@@ -1930,6 +1936,12 @@ if _HAS_QT:
                     lambda: self._username.text().strip(),
                     self._username.setText,
                     "",
+                ),
+                (
+                    LOCAL_CURRENCY_SETTING,
+                    self._local_currency.currentText,
+                    _ItemWriter(self._local_currency, self._show_text),
+                    LOCAL_CURRENCY_DEFAULT,
                 ),
                 (
                     "default_target_balance",

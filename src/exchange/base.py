@@ -389,11 +389,12 @@ class SpotPosition:
 
 
 class SpotPositions(dict):
-    """``SpotPosition`` rows by asset, as ``get_spot_positions`` returns them, and ``read_s``, the ``time.time`` the venue answered them."""
+    """``SpotPosition`` rows by asset, as ``get_spot_positions`` returns them, ``read_s``, the ``time.time`` the venue answered them, and ``cash``, its fiat cash rows by code."""
 
-    def __init__(self, rows: dict, read_s: float) -> None:
+    def __init__(self, rows: dict, read_s: float, cash: Optional[dict] = None) -> None:
         super().__init__(rows)
         self.read_s = read_s
+        self.cash = dict(cash or {})
 
 
 class OrderHeld(Exception):

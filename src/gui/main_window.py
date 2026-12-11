@@ -1583,7 +1583,11 @@ if _HAS_QT:
             # One builder for both hosts: the React strip reads the same
             # `profits_payload` over the bridge.
             self._spendable_widget.update_profits(
-                header_strip_surface.profits_payload(agg, statuses)
+                header_strip_surface.profits_payload(
+                    agg,
+                    statuses,
+                    header_strip_surface.settings_currency(self._settings),
+                )
             )
 
         def _strip_cell_text(self, model: dict, raw) -> str:

@@ -5,7 +5,8 @@
 ``refresh_privacy_dots`` calls ``SpendableProfitsWidget`` answers and writes
 them into ``SpendableProfitsModel``. Each column's dot is
 ``privacy_dot_surface.PrivacyDotModel``, so a press on the page runs the same
-registry flip the Qt dot runs.
+registry flip the Qt dot runs. A press on the local total runs
+``SpendableProfitsModel.step_local``, as the Qt line does.
 """
 
 from __future__ import annotations
@@ -140,6 +141,18 @@ def press_field(payload: str) -> Any:
     return params.get("field_id") if isinstance(params, dict) else None
 
 
+def pressed_line(payload: str) -> Any:
+    """The line key a ``CALL_PREFIX`` console line names under ``surface.PRESS_PARAM`` of ``surface.METHOD``, or None."""
+    try:
+        asked = json.loads(payload)
+    except ValueError:
+        return None
+    if not isinstance(asked, dict) or asked.get("method") != surface.METHOD:
+        return None
+    params = asked.get("params")
+    return params.get(surface.PRESS_PARAM) if isinstance(params, dict) else None
+
+
 if _HAS_QT and _HAS_WEBENGINE:
 
     class SpendableProfitsPage(QWebEnginePage):
@@ -151,10 +164,12 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._owner = owner
 
         def javaScriptConsoleMessage(self, level, message, line, source) -> None:
-            """Hand a dot press to the owner and drop every other line."""
+            """Hand a dot press, else a line press, to the owner and drop every other line."""
             del level, line, source
             if message.startswith(CALL_PREFIX):
-                self._owner.dot_pressed(press_field(message[len(CALL_PREFIX) :]))
+                asked = message[len(CALL_PREFIX) :]
+                if not self._owner.dot_pressed(press_field(asked)):
+                    self._owner.line_pressed(pressed_line(asked))
 
     class SpendableProfitsReact(QFrame):
         """The KPI columns and their dots, drawn by React.
@@ -168,7 +183,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._setup_ui()
 
         def sizeHint(self) -> "QSize":
-            """The money strip's least width, ``spendable_natural_w``, which the page cannot report."""
+            """The money strip's natural width, ``spendable_natural_w``, which the page cannot report."""
             return QSize(header.spendable_natural_w(), STRIP_HEIGHT_PX)
 
         def _setup_ui(self) -> None:
@@ -230,6 +245,14 @@ if _HAS_QT and _HAS_WEBENGINE:
             if held is None:
                 return False
             held.clicked()
+            self._push()
+            return True
+
+        def line_pressed(self, key: Any) -> bool:
+            """Step the local total where the page names ``header.LOCAL_TOTAL_KEY``, and redraw. False for any other line."""
+            if key != header.LOCAL_TOTAL_KEY:
+                return False
+            self._model.step_local()
             self._push()
             return True
 

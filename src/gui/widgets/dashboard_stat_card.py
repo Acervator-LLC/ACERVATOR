@@ -300,10 +300,14 @@ if _HAS_QT:
             return max(self.caption_w(), figure)
 
         def least_w(self) -> int:
-            """The least width this line's text needs: its caption, and a money figure at ``VALUE_FONT_MIN_PX``."""
+            """The least width this line's text needs: its caption, and a money figure at ``VALUE_FONT_MIN_PX``, never under ``money_cell_w``."""
             if not self._money:
                 return self.box_w()
-            return max(self.caption_w(), money_cell_w(VALUE_FONT_MIN_PX))
+            return max(
+                self.caption_w(),
+                money_cell_w(VALUE_FONT_MIN_PX),
+                self._value.advanceAt(VALUE_FONT_MIN_PX),
+            )
 
         def draw(self) -> None:
             """Draw ``_raw_value``, through ``mask_or`` once a field is attached, then ``text_changed``."""

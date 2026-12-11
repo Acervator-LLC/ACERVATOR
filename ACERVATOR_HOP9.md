@@ -941,16 +941,18 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   QUINT field with no balance and no dot sits right of it. With Paper or Sim in
   front both read a dash, because the strip
   gets no fleet rows there (`src/gui/main_window.py, in MainWindow._fleet_rows`).
-  Rows 14, 18, 20 and 28 are built: the money strip reads SPENDABLE, LOCKED and
-  MATURE in one column under one dot, then AMMO, QUINT, FOLD TRANCHES with STACK
-  TRANCHES and TOTAL TRANCHE BUDGET under one dot, and P/L across the last two
-  columns, six columns of equal width where no caption needs more
-  (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). P/L 1 HOUR,
-  1 DAY, 1 WEEK and 1 MONTH read each exchange's portfolio breakdown, the
-  stored trade record and the Stone Tablet closes, and P/L TOTAL reads the
-  breakdown with each asset counted once, from one request a minute at most
-  (`src/trading/pnl_periods.py, in venue_pnl`). The sixth P/L place is empty
-  (`src/gui/main_tabs/header_strip_surface.py, in PNL_EMPTY_KEY`). EXCH
+  Rows 14, 16, 18, 20, 21 and 28 are built: the money strip reads SPENDABLE,
+  LOCKED and MATURE in one column under one dot, then AMMO, QUINT, FOLD
+  TRANCHES with STACK TRANCHES and TOTAL TRANCHE BUDGET under one dot, then the
+  two coin totals and the local total under one dot, and P/L across the last
+  two columns, seven columns of equal width where no caption needs more
+  (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). The local total
+  starts at the Local Currency on the Settings User page, and each press steps
+  through the fiat currencies the portfolio scans find
+  (`src/gui/main_tabs/header_strip_surface.py, in local_cycle`). P/L 1 HOUR,
+  1 DAY, 1 WEEK, 1 MONTH, 1 YEAR and YTD read each exchange's portfolio
+  breakdown, the stored trade record and the Stone Tablet closes, from one
+  request a minute at most (`src/trading/pnl_periods.py, in venue_pnl`). EXCH
   draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
   under one dot, and the sixth segment is empty
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the

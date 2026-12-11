@@ -218,12 +218,7 @@ def _compose_table_target_denom_cell(
 
         _rates = get_currency_monitor().snapshot()
         _scout = get_scout()
-        if _quote == "BTC":
-            _quote_usd = float(_rates.btc_usd or 0)
-        elif _quote == "ETH":
-            _quote_usd = float(_rates.eth_usd or 0)
-        else:
-            _quote_usd = 0.0
+        _quote_usd = _rates.usd_of(_quote)
         if _quote_usd <= 0:
             return ("pending", _neutral)
         _pair = _scout.get_pair(_base, _quote, exchange_id=(exchange_id or None))

@@ -42,8 +42,9 @@ TOP_ROW_STRETCH = [1, 1]
 ### The floor both halves share
 
 Both halves carry one floor, the wider of two widths. The first holds the money
-strip's six columns, each at the room its widest figure needs at 14 pixels
-(`src/gui/main_tabs/header_strip_surface.py, in spendable_natural_w`). The
+strip's seven columns, each at the room its widest figure needs at 10 pixels,
+the size a figure shrinks to before it loses a digit
+(`src/gui/main_tabs/header_strip_surface.py, in spendable_min_w`). The
 second holds the grey panel's segments with the square beside them. The grey
 panel's half is the wider, so it sets the floor, and the two halves stay equal at
 every window wide enough to hold them.
@@ -51,10 +52,13 @@ every window wide enough to hold them.
 The window opens no narrower than the wider of its own floor, 1400 pixels, and
 the floor the whole row needs (`src/gui/main_window.py, in window_min_w_px`).
 
+Each money figure draws at the largest size from 14 pixels down that keeps it
+whole in its column (`src/gui/widgets/fitted_label.py, in FittedLabel._fitted_for`).
+
 `src/gui/main_tabs/header_strip_surface.py, in half_floor_w`
 
 ```python
-return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+return max(spendable_min_w(), slot_min_w(COUNTERS_SLOT))
 ```
 
 ### One geometry in both builds
@@ -73,24 +77,25 @@ on whole pixels, each edge rounded half up
 
 ## The money strip
 
-Six columns fill the left half, divided by thin vertical rules
+Seven columns fill the left half, divided by thin vertical rules
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). Left to right:
 SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in the
 second, then QUINT, then FOLD TRANCHES, STACK TRANCHES and TOTAL TRANCHE BUDGET,
-then P/L in two columns at the far right
+then TOTAL A15, TOTAL A14 and the total in the local currency, then P/L in two
+columns at the far right
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`).
 
 The first P/L column holds P/L 1 HOUR, P/L 1 DAY and P/L 1 WEEK, and the second
-holds P/L 1 MONTH and P/L TOTAL over an empty third place
-(`src/gui/main_tabs/header_strip_surface.py, in PNL_EMPTY_KEY`).
+holds P/L 1 MONTH, P/L 1 YEAR and P/L YTD
+(`src/gui/main_tabs/header_strip_surface.py, in PNL_WINDOW_LINES`).
 
-The six columns share the strip's width equally, and a column whose caption, or
+The seven columns share the strip's width equally, and a column whose caption, or
 amount at its smallest size, needs more room than its share takes it from the
 others, so every caption draws whole on one line
 (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). QUINT is drawn
 inactive and reads no balance.
 
-The five P/L figures read each exchange's portfolio breakdown and the stored
+The six P/L figures read each exchange's portfolio breakdown and the stored
 trade record (`src/trading/pnl_periods.py, in venue_pnl`). No column draws the
 realised figure each bot derives from its fills
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_LINES`).
@@ -127,18 +132,67 @@ if amount is None:
 return f"{MONEY_PREFIX}{amount:{MONEY_FORMAT}}"
 ```
 
+### The totals
+
+The totals column adds SPENDABLE and LOCKED as the strip draws them, at the same
+read (`src/gui/main_tabs/header_strip_surface.py, in account_total`). While
+either figure has no reading, each total draws a dash and its mouse-over names
+the figure (`src/gui/main_tabs/header_strip_surface.py, in NO_TOTAL_WORDS`).
+
+TOTAL A15 and TOTAL A14 divide that sum by the rate the bot list's Target column
+for that coin divides by
+(`src/gui/main_tabs/header_strip_surface.py, in coin_total_cell`). On Paper and
+Sim that rate comes from the fleet's own row of that coin
+(`src/gui/paper/paper_bot_status_table_surface.py, in fleet_coin_rates`).
+
+The third line starts at the Local Currency of the Settings User page
+(`src/gui/main_tabs/header_strip_surface.py, in settings_currency`). Each press
+steps to the next fiat currency the portfolio scans find, in name order, and the
+last steps back to the first
+(`src/gui/main_tabs/header_strip_surface.py, in stepped_local`).
+
+The dollar needs no rate, and every other currency divides by the dollar rate
+the scan's cash row gives, its value over its units
+(`src/gui/main_tabs/header_strip_surface.py, in local_rate`). A currency no scan
+holds draws a dash, and the mouse-over says why
+(`src/gui/main_tabs/header_strip_surface.py, in NOT_FOUND_CAUSE`).
+
+The mouse-over names the dollars, the rate of a currency other than the dollar,
+and the currency the next press shows
+(`src/gui/main_tabs/header_strip_surface.py, in local_total_cell`). A Save that
+changes the Local Currency starts the line again at it, in both builds
+(`src/gui/main_tabs/spendable_profits_surface.py, in SpendableProfitsModel.update_profits`).
+
+Paper and Sim read no portfolio scan, so a press keeps the Settings currency, and
+a currency other than the dollar draws a dash there
+(`src/gui/main_tabs/header_strip_surface.py, in NO_SCAN_CAUSE`).
+
+`src/gui/main_tabs/header_strip_surface.py, in local_cycle`
+
+```python
+first = str(data.get(SETTINGS_CURRENCY_KEY) or LOCAL_CURRENCY_DEFAULT)
+figure = data.get(FIAT_RATES_KEY)
+found = figure.get("rates") if isinstance(figure, dict) else None
+codes = {str(code) for code in found} if isinstance(found, dict) else set()
+return (first, *sorted(codes - {first}))
+```
+
 ## The venue's figures and the bot's own
 
 The venue's portfolio breakdown answers five figures per open spot position:
 the cost basis, the average entry price, the unrealised profit, the units and
 their dollar value
-(`src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`). Each
+(`src/exchange/ccxt_connector.py, in CCXTConnector._add_spot_row`). Each
 bot's refresh reads the cost basis and the average entry price and holds them as
 its own
 (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`).
 
+A cash row whose code names a fiat currency is kept beside the positions, read
+the same way, and every other cash row is left out
+(`src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`).
+
 Each bot's unrealised profit is written from the same breakdown answer the
-header's P/L TOTAL reads, at the same read
+header's P/L windows read, at the same read
 (`src/trading/pnl_periods.py, in write_bot_unrealised`).
 
 The breakdown carries no lifetime realised figure for a spot position. So each
@@ -151,11 +205,15 @@ Realised P/L on its Status tab
 
 ```python
 for uuid in await self._portfolio_uuids():
+    await self._rate_limit()
     rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
-    ...
-        basis = float(row.get("cost_basis", 0) or 0)
-        balance = float(row.get("total_balance_crypto", 0) or 0)
-        value = float(row.get("total_balance_fiat", 0) or 0)
+    answered += 1
+    for row in rows or []:
+        ...
+        if not row.get("is_cash"):
+            self._add_spot_row(positions, asset, row)
+        elif asset.upper() in FIAT_CURRENCY_CODES:
+            self._add_spot_row(cash, asset.upper(), row)
 ```
 
 ### The basis check
@@ -241,21 +299,20 @@ if _complete:
 
 ### The fleet's P/L figures
 
-P/L TOTAL adds each exchange's own unrealised figure for each asset the fleet
-trades, read once from that exchange's newest breakdown answer, so two bots on
-one asset count it once (`src/trading/pnl_periods.py, in venue_pnl`). The four
-P/L windows read each asset's units and dollar value from the same answer
-(`src/trading/pnl_periods.py, in asset_window`).
+The six P/L windows read each asset the fleet trades once, from each exchange's
+newest breakdown answer, so two bots on one asset count it once
+(`src/trading/pnl_periods.py, in venue_pnl`). Each asset gives its units and its
+dollar value (`src/trading/pnl_periods.py, in asset_window`).
 
-`src/trading/pnl_periods.py, in venue_pnl`
+Each window starts its own length back from the answer, and P/L YTD starts at 1
+April (`src/trading/pnl_periods.py, in window_starts`).
+
+`src/trading/pnl_periods.py, in window_starts`
 
 ```python
-for asset in markets:
-    held = positions.get(asset)
-    figure = as_finite_float(getattr(held, "unrealized_pnl_usd", 0.0)) or 0.0
-    unrealised[asset] = figure
-...
-total = round(sum(unrealised.values()), 4)
+starts = {name: at_s - length for name, length in WINDOWS}
+starts[YTD_WINDOW] = year_start_s()
+return starts
 ```
 
 ### Mature
@@ -372,7 +429,7 @@ if column["field_id"]:
 
 ### Dots that mask a group
 
-Every dot in the row, the money strip's five included, sits on the seventh row
+Every dot in the row, the money strip's six included, sits on the seventh row
 of its panel, under its segment's text
 (`src/gui/main_tabs/header_strip_surface.py, in DOT_ROW`). One dot serves
 Scrummed, Folded and Accumulated. The registry holds those three field ids as
@@ -381,8 +438,11 @@ between them loads masked. Spendable, Locked and Mature share one dot the same
 way, and so do Exchanges, Bots and Errors.
 
 The two P/L segments each carry a dot on one field, so a press on either masks
-or shows all five P/L figures, and both dots repaint together
+or shows all six P/L figures, and both dots repaint together
 (`src/gui/widgets/spendable_profits.py, in SpendableProfitsWidget._on_privacy_toggle`).
+
+The totals segment's dot masks or shows its three figures together
+(`src/core/privacy_mask_registry.py, in KPI_FIELD_IDS`).
 
 `src/core/privacy_mask_registry.py, in PrivacyMaskRegistry.is_masked`
 
