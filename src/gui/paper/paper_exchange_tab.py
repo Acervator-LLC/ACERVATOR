@@ -185,12 +185,13 @@ if _HAS_QT:
                 cmd_bar.addWidget(btn)
                 self._cmd_buttons[cmd] = btn
             layout.addLayout(cmd_bar)
-            QApplication.instance().installEventFilter(self)
+            for table in (self._bot_table, self._extractor_table):
+                table.installEventFilter(self)
 
         def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt name
             """Redraw the command bar's labels whenever the Shift key moves.
 
-            The filter sits on the application, so the key reaches the bar
+            The filter sits on both bot tables, so the key reaches the bar
             while the focus is on a bot table.
             """
             kind = event.type()

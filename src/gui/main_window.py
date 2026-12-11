@@ -1268,26 +1268,6 @@ if _HAS_QT:
 
         def _setup_tooltips(self) -> None:
             """Build `_abbreviation_tooltips` and rescan widgets every 5000 ms."""
-            from PySide6.QtWidgets import QApplication
-
-            from .theme_engine import (
-                TOOLTIP_FONT_SIZE_PX,
-                TOOLTIP_MAX_WIDTH_PX,
-                TOOLTIP_PADDING_PX,
-            )
-
-            app = QApplication.instance()
-            if app:
-                current = app.styleSheet() or ""
-                app.setStyleSheet(
-                    current + "\nQToolTip { "
-                    f"max-width: {TOOLTIP_MAX_WIDTH_PX}px; "
-                    f"font-size: {TOOLTIP_FONT_SIZE_PX}px; "
-                    f"padding: {TOOLTIP_PADDING_PX}px; "
-                    f"background: {ds.SURFACE_CONTROL}; color: {ds.TEXT_HIGH}; border: "
-                    f"1px solid {ds.MAIN_TOOLTIP_BORDER}; }}"
-                )
-
             self._abbreviation_tooltips = {
                 "P/L": "Profit / Loss - net gain or loss from closed trades",
                 "P&L": "Profit and Loss - same as P/L",
@@ -5823,6 +5803,8 @@ if _HAS_QT:
             self._settings.set("theme", name)
 
         def _switch_theme(self, name: str, accent: object = None) -> None:
+            from PySide6.QtWidgets import QApplication
+
             from .react_history_panel import repaint_pages
             from .theme_engine import (
                 THEMES,
@@ -5831,6 +5813,7 @@ if _HAS_QT:
                 stored_accent,
                 stored_theme,
             )
+            from .theme_watch import watch_windows
 
             tm = ThemeManager()
             taken = stored_accent(accent)
@@ -5843,23 +5826,25 @@ if _HAS_QT:
             refusal = accent_refusal(THEMES[stored_theme(name)], taken)
             if refusal:
                 self._status_log.log(refusal, "warning")
-            app = self.parent()
-            if app is None:
-                from PySide6.QtWidgets import QApplication
-
-                app = QApplication.instance()
-            if app:
-                tm.apply_theme(name, app, taken)
-                swarm = getattr(self, "_bot_viz", None)
-                if hasattr(swarm, "set_app_theme"):
-                    swarm.set_app_theme(name)
-                painted = repaint_pages(self, name)
-                self._charts_tab.set_theme(tm.current)
+            app = QApplication.instance()
+            if isinstance(app, QApplication):
+                windows = [
+                    one
+                    for one in QApplication.topLevelWidgets()
+                    if one.parentWidget() is None
+                ]
+                if tm.apply_to_windows(name, windows, app.styleSheet(), taken):
+                    watch_windows(app)
+                    swarm = getattr(self, "_bot_viz", None)
+                    if hasattr(swarm, "set_app_theme"):
+                        swarm.set_app_theme(name)
+                    painted = repaint_pages(self, name)
+                    self._charts_tab.set_theme(tm.current)
+                    self._status_log.log(f"Theme switched to {name}.", "info")
+                    self._status_log.log(
+                        f"{painted} React pages repainted in {name}.", "info"
+                    )
                 self._remember_theme(name)
-                self._status_log.log(f"Theme switched to {name}.", "info")
-                self._status_log.log(
-                    f"{painted} React pages repainted in {name}.", "info"
-                )
 
         def _show_about(self) -> None:
             QMessageBox.about(self, ABOUT_TITLE, about_text())

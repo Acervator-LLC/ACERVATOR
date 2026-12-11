@@ -615,7 +615,7 @@ if _HAS_QT:
         return design_font(ds.FONT_FAMILY_MONO, OHLC_FONT_PX, bold=True)
 
     def theme_in_force():
-        """The ``ThemeTokens`` ``ThemeManager.apply_theme`` last painted.
+        """The ``ThemeTokens`` the windows were last painted in, as ``applied_tokens`` answers.
 
         ``applied_tokens`` carries an accepted accent; ``DEFAULT_THEME_TOKENS``
         carries ``CYBERPUNK_DARK``'s own.
