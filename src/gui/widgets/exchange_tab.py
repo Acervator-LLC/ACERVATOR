@@ -278,7 +278,9 @@ if _HAS_QT:
                 self._cmd_bar.addWidget(btn)
                 self._cmd_buttons[cmd] = btn
             layout.addLayout(self._cmd_bar)
-            QApplication.instance().installEventFilter(self)
+            self._watched_window: QWidget | None = None
+            for table in (self._bot_table, self._extractor_table):
+                table.installEventFilter(self)
             QApplication.instance().aboutToQuit.connect(self.stop_feeds)
 
         @staticmethod
@@ -321,9 +323,20 @@ if _HAS_QT:
             self._place_to_edges()
 
         def showEvent(self, event) -> None:
-            """Run ``_place_to_edges`` once the page is laid out on show."""
+            """Run ``_watch_window``, then ``_place_to_edges`` once the page is laid out on show."""
             super().showEvent(event)
+            self._watch_window()
             self._place_to_edges()
+
+        def _watch_window(self) -> None:
+            """Move ``eventFilter`` onto the window holding the tab, off the one ``_watched_window`` names."""
+            window = self.window()
+            if window is self or window is self._watched_window:
+                return
+            if self._watched_window is not None:
+                self._watched_window.removeEventFilter(self)
+            window.installEventFilter(self)
+            self._watched_window = window
 
         def _place_to_edges(self) -> None:
             """Fit the lists, the command bar and the add buttons to ``venue_layout`` of ``_tab_edges``."""
@@ -424,7 +437,7 @@ if _HAS_QT:
             return self._bot_table.highlight_bot(bot_id)
 
         def stop_feeds(self) -> None:
-            """Halt ``_news_ticker`` and ``_pull_rate_timer``.
+            """Halt ``_news_ticker`` and ``_pull_rate_timer``, and take ``eventFilter`` off ``_watched_window``.
 
             A tab taken off the bar keeps both running otherwise, because the
             tab widget stays a child of the layer's stack.
@@ -435,11 +448,9 @@ if _HAS_QT:
             timer = getattr(self, "_pull_rate_timer", None)
             if timer is not None:
                 timer.stop()
-            # The filter sits on the application, so a tab that keeps it after
-            # teardown takes every later key press into a freed widget.
-            app = QApplication.instance()
-            if app is not None:
-                app.removeEventFilter(self)
+            if self._watched_window is not None:
+                self._watched_window.removeEventFilter(self)
+                self._watched_window = None
 
         def closeEvent(self, event) -> None:  # noqa: N802 - Qt name
             """Reach ``stop_feeds`` when the tab itself is closed.
@@ -527,9 +538,10 @@ if _HAS_QT:
             """Redraw the command bar on a Shift key move, and halt the feeds
             when the window holding the tab closes.
 
-            The filter sits on the application, so the key reaches the bar while
-            the focus is on a bot table, and the window's own close reaches
-            ``stop_feeds`` where Qt sends the tab no close of its own.
+            The filter sits on both bot tables and on ``_watched_window``, so the
+            key reaches the bar while the focus is on a bot table, and the
+            window's own close reaches ``stop_feeds`` where Qt sends the tab no
+            close of its own.
             """
             kind = event.type()
             if kind in (QEvent.KeyPress, QEvent.KeyRelease):
