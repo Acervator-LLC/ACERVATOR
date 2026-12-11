@@ -117,14 +117,30 @@ reads.
 The menu row and the status bar, the Theme menu and the API load pill among
 them, are on
 [06-trading-tab.md](06-trading-tab.md#the-menu-row-and-the-status-bar). A Theme
-press also repaints the Swarm tab, the Charts tab and every React page already
-open.
+press that changes the theme or the accent also repaints the Swarm tab, the
+Charts tab and every React page already open. A press on the theme the window
+already wears repaints nothing (`src/gui/theme_engine.py, in ThemeManager.apply_to_windows`).
+
+The press paints each window with no parent and leaves the application's sheet
+as launch set it. Dialogs, menus and mouse-over boxes opened from a window take
+its theme. From the first such press on, a window built later with no parent
+takes the theme before it is first drawn (`src/gui/theme_watch.py, in ThemeWatch`).
 
 `src/gui/main_window.py, in MainWindow._switch_theme`
 
 ```python
-painted = repaint_pages(self, name)
-self._charts_tab.set_theme(tm.current)
+windows = [
+    one
+    for one in QApplication.topLevelWidgets()
+    if one.parentWidget() is None
+]
+if tm.apply_to_windows(name, windows, app.styleSheet(), taken):
+    watch_windows(app)
+    swarm = getattr(self, "_bot_viz", None)
+    if hasattr(swarm, "set_app_theme"):
+        swarm.set_app_theme(name)
+    painted = repaint_pages(self, name)
+    self._charts_tab.set_theme(tm.current)
 self._remember_theme(name)
 ```
 
