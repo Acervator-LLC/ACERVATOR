@@ -377,12 +377,7 @@ class AssetInfo:
 
 @dataclass
 class SpotPosition:
-    """One open spot position as the venue reports it.
-
-    ``ExchangeInterface.get_spot_positions`` returns these keyed by ``asset``;
-    ``cost_basis_usd``, ``avg_entry_price``, ``unrealized_pnl_usd`` and
-    ``value_usd`` are the venue's own figures, never derived here.
-    """
+    """One open spot position as the venue reports it: ``cost_basis_usd``, ``avg_entry_price``, ``unrealized_pnl_usd`` and ``value_usd`` are the venue's own."""
 
     asset: str
     cost_basis_usd: float

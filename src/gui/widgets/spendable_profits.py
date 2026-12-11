@@ -78,10 +78,7 @@ if _HAS_QT:
             return rooms, centres, rooms[-1][1]
 
         def update_profits(self, data: dict) -> None:
-            """Draw every line from one payload through ``kpi_cells``, then keep that payload.
-
-            Each figure takes its cell's skin and its cell's tooltip.
-            """
+            """Draw every line from one payload through ``kpi_cells``, each figure in its cell's skin and tooltip, then keep that payload."""
             kept = dict(data) if isinstance(data, dict) else {}
             cells = kpi_cells(kept)
             for key, line in self._stats.items():

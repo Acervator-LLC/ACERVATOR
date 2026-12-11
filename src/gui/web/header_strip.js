@@ -579,8 +579,8 @@
     return widths;
   }
 
-  // kpiPlaces answers each money strip column's (left, right), in the strip's
-  // own pixels, at `kpiWidths` of its text room, one rule apart.
+  // kpiPlaces answers each money strip column's (left, right) in pixels, at
+  // `kpiWidths` of its text room.
   function kpiPlaces(panelWidth, grid, needs) {
     var count = Math.max(gridNumber(grid, GRID_KPI_COLUMNS), 1);
     var inset = gridNumber(grid, GRID_INSET);

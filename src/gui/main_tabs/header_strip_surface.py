@@ -1374,10 +1374,7 @@ def kpi_widths(room: Any, needs: list) -> list:
 
 
 def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
-    """Each ``KPI_COLUMNS`` column's (left, right) in the strip's pixels, at ``kpi_widths`` of its text room, one ``SEGMENT_RULE_PX`` apart.
-
-    With no ``needs`` the columns share the text room equally.
-    """
+    """Each ``KPI_COLUMNS`` column's (left, right) in pixels, at ``kpi_widths`` of its text room, equal shares with no ``needs``."""
     count = len(KPI_COLUMNS)
     room = float(panel_w) - 2 * PANEL_TEXT_INSET_PX - (count - 1) * SEGMENT_RULE_PX
     widths = kpi_widths(room, list(needs) if needs is not None else [0.0] * count)
@@ -1827,10 +1824,7 @@ def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
 
 
 def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
-    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``.
-
-    ``AMMO_SIDES`` lines read ``AMMO_READ_KEY``, ``RENDER_PNL`` lines their ``NOTES_KEY`` note, and two renders read nothing.
-    """
+    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``."""
     data = profits if isinstance(profits, dict) else {}
     raw = data.get(line["source_key"])
     kind = line["render"]
