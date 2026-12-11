@@ -80,7 +80,7 @@ Target Balance - The initial value of the position to be taken or controlled by 
 
 Target Delta - The amount by which a position value has drifted from the Target Balance. The Target Delta is denoted by the Ammo column under the Scrumming Bot list of the Trading Tab. This is the amount of value that will be fired during the appropriate market conditions.
 
-Now: a scrum and every fold the gate chain arms trade the whole Target Delta once it is past the Scrumming Interval, only the Position Ceiling taper sizes a fold down, and no queued Fold Tranche changes that size, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). On a market that trades only whole units, each trades the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states, and a fold the taper leaves under one whole unit holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+Now: a scrum and every fold the gate chain arms trade the whole Target Delta once it is past the Scrumming Interval, only the Position Ceiling taper and, while Hedge Rebalance Active is ticked, the hedge budget below the bot's average entry price size a fold down, and no queued Fold Tranche changes that size, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). On a market that trades only whole units, each trades the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states, and a fold the taper leaves under one whole unit holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
@@ -294,11 +294,11 @@ Now: no Wire Inflow Stack row or config field exists, and incoming wire credits 
 
 Hedge Rebalance Active - Determines if Current Price drifting below Initial Entry Price will have a limited amount of funds that can be used to keep re-zeroing the Target Delta at key bearish thresholds or areas of possible reversal.
 
-Now: while ticked, the hedge reads no entry price and buys from 1% under target, past the interval or with a tranche queued, with band position under 0.40 and no bullish vote, and New Trading Rule 1 holds it while the candle is green. A hedge buy the venue holds open writes HEDGE PLACED, and while this bot has any open buy order the hedge sends none and writes HEDGE HELD (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A bot that owes its first buy waits for the first-buy read, which clears at or past the live lower band whatever the vote reads, as [The first buy](05-novel-concepts.md#the-first-buy) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
+Now: while ticked, each buy this bot books below its average entry price takes its dollars off the hedge budget, each sale it books adds its dollars back up to the Hedge Balance, and once the budget reads $0.01 or less no fold or hedge buy of this bot's own goes out, the fold's gate row naming hedge-budget-spent(fold) (`src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`). The hedge buy reads the same average entry price and buys only below it, from 1% under target, with band position under 0.40 and no bullish vote, and New Trading Rule 1 holds it while the candle is green (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A hedge buy the venue holds open writes HEDGE PLACED, and while this bot has any open buy order the hedge sends none and writes HEDGE HELD (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). With the box clear, the budget is frozen and only the venue's free cash limits a fold (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._buy_exceeds_free_cash`). A bot that owes its first buy waits for the first-buy read, which clears at or past the live lower band whatever the vote reads, as [The first buy](05-novel-concepts.md#the-first-buy) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._first_buy_read`).
 
 Hedge Balance - Sets a limit on the amount of additional liquidity a given bot is allowed to absorb when Current Price drifts below Initial Entry Price.
 
-Now: Hedge Balance caps a dollar reserve apart from Target Balance, and each hedge buy spends up to half of it, which leaves the reserve when the fill books, not when the order goes out (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A hedge or an entry holds its dollars on the in-flight ledger until its send ends, so a second buyer cannot pass on them, and every venue call of a hedge buy waits its turn in the venue's call queue, which a full queue does not refuse (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
+Now: Hedge Balance caps the hedge budget, and a lower Hedge Balance lowers a budget above it (`src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_balance_live`). A restart restores the budget and the average entry price the bot saved, the budget held at or under the Hedge Balance (`src/trading/scrumming/state_io.py, in StateSerializerMixin.import_scrumming_state`). Below the average entry price one fold spends at most the budget left (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). Each hedge buy spends up to half of the budget, which leaves the budget when the fill books, not when the order goes out (`src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish`). A Manual Fire or Fold Tranche Fire press is never held or shrunk by the budget, and its buy below the average entry price still takes its dollars off (`src/trading/scrumming_bot.py, in ScrummingBot._announce_fill`). The average entry price is the unit-weighted buy price of this bot's lots, read again only when a trade books and saved with the bot; the Status tab's Avg Entry (exchange) is the venue's figure for the whole account, which no trade reads (`src/trading/scrumming/sizing.py, in average_entry_price`). A hedge or an entry holds its dollars on the in-flight ledger until its send ends, so a second buyer cannot pass on them, and every venue call of a hedge buy waits its turn in the venue's call queue, which a full queue does not refuse (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`).
 
 ![The Circuit Breakers group.](p21-i0.png)
 
@@ -999,7 +999,7 @@ for left_out in range(len(units), -1, -1):
 
 The holdings audit and the start-up read hold a reading that the fill of an open order explains before the order read reports it, so the order read books that fill once (`src/trading/scrumming/reconciliation.py, in open_orders_explain`). They also hold a reading that differs from the booked units while a fill on the coin is less than 300 seconds old (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`).
 
-A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
+A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own and no unanswered send of another bot explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
 
@@ -1012,6 +1012,22 @@ if not self._venue_hold_since:
 if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
     return ""
 ```
+
+Where other bots hold the same coin at the same venue, the holdings audit and the start-up read compare the book with this bot's share of the balance, not with the whole of it (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._venue_share`). The share is a range. Its least takes off the units the other bots there hold and the buys they sent with no answer yet, and its most adds back every unit their unanswered sends may have moved.
+
+A book above the most adopts the shortfall, and a book below the least claims the surplus. The first bot to audit adopts a shortfall that no order explains, as the first bot to audit claims such a surplus. A book inside the range stays as booked, so a buy or a sale another bot sent with no answer yet stays for that bot's own audit to book. Bots on another venue never count (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._claimable_exchange_units`).
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`
+
+```python
+_drift_down = share.most <= internal_units
+venue_units = share.most if _drift_down else share.least
+drift_units = venue_units - internal_units
+```
+
+The start-up read sets the holdings to the most of that share, up to the book. Where that sits below the book, the next tick runs the holdings audit before it decides (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._pull_exchange_state`).
+
+A bot that has never traded takes as its opening position the units its own venue holds past the other bots there (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`).
 
 When the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before its Stack Tranches open, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and names the ones it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
@@ -1219,7 +1235,11 @@ Each order takes its own id, so the venue cannot hand back an order it has alrea
 
 A fold or a Fold Tranche's Fire names the Fold Tranches it pays, and an earlier order that comes back pays them by units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._settle_lost_order`). Another bot's audit leaves the units of an unanswered buy alone (`src/trading/container/aggregation.py, in FleetAggregationMixin.sum_sibling_tracked_units`).
 
+Another bot's audit takes no shortfall that an unanswered sale of this bot may explain, so this bot's own audit books that sale (`src/trading/container/aggregation.py, in FleetAggregationMixin.sibling_unanswered_units`).
+
 A send that may have reached the venue and brought no order back writes ORDER LOST to the system log and the bot's log, naming its decision and id. An audit that reads units past the book while that id is held, and books none of them as that order, writes LOST ORDER UNMATCHED. The id's end writes LOST ORDER ENDED once, naming whether the venue answered a retry or the holdings audit booked it, and how many audits met it unmatched first (`src/exchange/idempotency.py, in UnansweredSend.ended_line`). Where the venue answered after one or more of those audits, the answer may hold units an audit already adopted, and the next audit takes them out (`src/trading/bot_container.py, in BotContainer._audit_next_tick`).
+
+The fill a lost order books writes LOST ORDER SCRUM FILLED for a sale and LOST ORDER FOLD FILLED for a buy, each naming the holdings audit as what booked it, where a Manual Fire press writes MANUAL FIRE (`src/trading/scrumming/execution.py, in fill_booker`).
 
 The venue's answer to that id first takes back what those audits moved on their own while it was held, up to the units the order filled, so the order books once at the venue's price. A buy's units leave the reconciliation lots those audits wrote, newest first, a sale's units go back to every lot, and the log writes LOST ORDER ANSWERED with the units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._return_audit_adoption`). The holdings audit books a lost order only as the venue's own record of it, read by its id. Where the venue reads an order only by its own id, as Coinbase does, the audit finds it by its id among that market's orders since the send. It books the order at its fill price and with the fee the venue charged. Where that record cannot be read or found, is still open, or moved other units, the audit books nothing as that order, and the id stays held (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lost_order_read`).
 
@@ -1231,7 +1251,7 @@ A refused trade names its cause in four places: the Fire button's mouse-over, Tr
 REFUSED_BLOCKER_FORMAT = "{label}({cause})"
 ```
 
-A scrum or a fold the gate chain arms that sends no order writes one gate row, and its blocker names why. A fold's blocker reads below_interval(fold), fold-no-deficit, position-ceiling(fold-taper), the open order that holds it, or fold-buy-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`). A scrum's blocker reads below-minimum(scrum), the open order that holds it, or scrum-sale-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
+A scrum or a fold the gate chain arms that sends no order writes one gate row, and its blocker names why. A fold's blocker reads below_interval(fold), fold-no-deficit, position-ceiling(fold-taper), hedge-budget-spent(fold), the open order that holds it, or fold-buy-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`). A scrum's blocker reads below-minimum(scrum), the open order that holds it, or scrum-sale-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
 
 An open order this bot sent holds a scrum or a fold when the units it leaves the trade are none, or fewer than the venue's minimum order. The blocker then names that order: its id, its side, its unfilled units and its price. A scrum or a fold that an open order the bot did not send refuses names that order in the same words (`src/trading/gate_vocabulary.py, in open_order_hold`).
 
@@ -1458,9 +1478,7 @@ STAGE_DEFAULT_COLOR = ds.ERROR
 
 The tick evaluates every gate on every pass, many times inside one candle, so each refusal line and each state line asks one guard before it writes. The guard answers yes on the first call for a reason, on a candle other than the one the last call saw, and when no candle is known. It also answers yes once the price moves a tenth of a percent from the price the last call carried (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._refusal_is_new`).
 
-Two lines take a different bound. `FOLD HOLD (Position Ceiling)` keeps a counter of its own and writes once every sixty passes, and `HEDGE REBALANCE` follows an action that happens once.
-
-The guard holds only the line. The gate refuses on the same inputs at the same threshold, so a bot that sits in a refusal stays visible: each new candle writes the line once more, and a price move inside a candle writes it on the next pass. Two lines take a different bound. FOLD HOLD (Position Ceiling) keeps a counter of its own and writes once every sixty passes, and HEDGE REBALANCE follows an action that happens once.
+The guard holds only the line. The gate refuses on the same inputs at the same threshold, so a bot that sits in a refusal stays visible: each new candle writes the line once more, and a price move inside a candle writes it on the next pass. Three lines take a different bound. FOLD HOLD (Position Ceiling) keeps a counter of its own and writes once every sixty passes, and HEDGE REBALANCE and HEDGE BUDGET each follow an action that happens once, a booked fill (`src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`).
 
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._refusal_is_new`
 
@@ -1740,8 +1758,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 
 | Row | What it does and what it reads |
 | --- | --- |
-| Hedge Rebalance Active (on) | Lets the reserve buy into a gap under target. Apply fills the reserve on tick and freezes it on untick. Reads `hedge_rebalance_active`. `src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_rebalance_active_live` |
-| Hedge Balance ($0 to $999,999,999, $200) | Sets the reserve ceiling. Apply leaves the current reserve alone. Reads `hedge_balance`. `src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_balance_live` |
+| Hedge Rebalance Active (on) | Turns the hedge budget on: buys below the bot's average entry price spend it, sales refill it, and a spent budget holds the bot's own folds and hedge buys. Apply fills the budget on tick and freezes it on untick. Reads `hedge_rebalance_active`. `src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_rebalance_active_live` |
+| Hedge Balance ($0 to $999,999,999, $200) | Sets the hedge budget's ceiling. Apply lowers a budget above the new figure to it and leaves a lower budget alone. Reads `hedge_balance`. `src/trading/scrumming_bot.py, in ScrummingBot.set_hedge_balance_live` |
 
 ### Circuit Breakers rows
 

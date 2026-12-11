@@ -468,7 +468,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   open order's fill explains before the order read books it, and one that differs
   while a fill is under 300 s old (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._adoption_hold`). The step-zero answers are comment
-  7597265930.
+  7597265930. Where other bots hold the coin at that venue, the audit and the
+  start-up read compare the book with this bot's share of the balance, and a send
+  another bot has no answer for yet stays for that bot to book
+  (`src/trading/scrumming/reconciliation.py, in
+  ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
+  comment 7601952494.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
@@ -681,6 +686,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   each bot a batch makes takes the Target Balance as its Hedge Balance, with
   hedging on while the box is checked and off while it is clear
   (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+  Row 79 is built: with hedging on, each buy a bot books below its average
+  entry price takes its dollars off the hedge budget, each sale puts its
+  dollars back up to the Hedge Balance, and a spent budget holds the bot's own
+  folds and hedge buys
+  (`src/trading/scrumming_bot.py, in ScrummingBot._book_hedge_budget`). The
+  average entry price is the unit-weighted buy price of the bot's own lots,
+  read when a trade books and saved with the bot
+  (`src/trading/scrumming/sizing.py, in average_entry_price`).
   Rows 66 and 67 are built: the vote reads 300 candles of the TA timeframe, the
   newest 100 for every voter but the Z-Score, each
   interval with no trade filled at the close before it, and the newest price

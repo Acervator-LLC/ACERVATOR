@@ -202,6 +202,7 @@ class StateSerializerMixin:
     _fold_tranches: list[dict]
     _shadow_tranches: list[dict]
     _hedge_bal: float
+    _entry_price: float
     _hedge_trades: int
     _hyst_armed_fold_side: bool
     _hyst_armed_scrum_side: bool
@@ -280,6 +281,7 @@ class StateSerializerMixin:
             "dist_accumulator": dist_units(self._dist_sets),
             "dist_sets": [dict(one) for one in self._dist_sets],
             "hedge_bal": float(self._hedge_bal),
+            "entry_price": float(self._entry_price),
             "hedge_trades": admitted_counter(
                 self._hedge_trades, "_hedge_trades", self.bot_id
             ),
@@ -648,7 +650,10 @@ class StateSerializerMixin:
                 )
         self._dist_sets = dist_sets_from_saved(data.get("dist_sets"))
         self._release_unpriced_dist(data)
-        self._hedge_bal = float(data.get("hedge_bal", self._hedge_bal))
+        self._hedge_bal = min(
+            float(data.get("hedge_bal", self._hedge_bal)),
+            float(self.config.hedge_balance),
+        )
         self._hedge_trades = admitted_counter(
             data.get("hedge_trades", self._hedge_trades), "hedge_trades", self.bot_id
         )
@@ -668,6 +673,14 @@ class StateSerializerMixin:
         lots_raw = data.get("main_lots", [])
         if isinstance(lots_raw, list):
             self._main_lots = [dict(lot) for lot in lots_raw if isinstance(lot, dict)]
+        from .sizing import average_entry_price
+
+        _entry_saved = as_finite_float(data.get("entry_price"))
+        self._entry_price = (
+            float(_entry_saved)
+            if _entry_saved is not None and _entry_saved > 0.0
+            else average_entry_price(self._main_lots)
+        )
         tranches_raw = data.get("fold_tranches", [])
         # Counted here, applied below once _tranches_malformed_dropped has
         # been read out of data.

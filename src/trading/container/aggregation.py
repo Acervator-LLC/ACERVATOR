@@ -269,52 +269,17 @@ class FleetAggregationMixin:
             ", ".join(unreadable_totals),
         )
 
-    def has_sibling_target_bots(self, bot_id: str, target_asset: str) -> bool:
-        """Return True if any OTHER registered bot has the same target
-        asset, whatever its base currency.
-
-        `ScrummingBot._tick_initialise` asks this to decide whether
-        ``exchange.get_balance(target_asset).total`` is this bot's own
-        holdings (one bot, trust it) or a pool shared with other bots
-        (multi-base, distrust it and use ``_main_lots`` as the
-        authoritative record of what THIS bot bought).
-
-        Paused and idle bots count: restarting one must not surprise a
-        running bot that had been reading the whole balance as its own.
-        """
-        target_norm = (target_asset or "").upper()
-        for other_id, other_bot in self._bots.items():
-            if other_id == bot_id:
-                continue
-            try:
-                other_target = (other_bot.config.target_asset or "").upper()
-            except Exception as _read_exc:
-                logger.warning(
-                    "Sibling check for %s skipped bot %s: its coin "
-                    "setting could not be read (%s). That bot is not "
-                    "counted as sharing %s.",
-                    bot_id,
-                    other_id,
-                    _read_exc,
-                    target_norm or "the coin",
-                )
-                continue
-            if other_target == target_norm and target_norm:
-                return True
-        return False
-
     def sum_sibling_tracked_units(
-        self, bot_id: str, target_asset: str, exchange_id: Optional[str] = None
+        self, bot_id: str, target_asset: str, exchange_id: str
     ) -> float:
-        """Sum the ``_main_lots`` and ``_shadow_tranches`` units tracked by every
-        other bot with the same target_asset, and the units of its unanswered buys, on
-        ``exchange_id`` alone where one is named, excluding the caller.
+        """Sum the ``_main_lots`` and ``_shadow_tranches`` units of every other bot on
+        ``target_asset`` at ``exchange_id``, with the units of its unanswered buys.
 
-        Reconciliation in multi-base mode holds that this bot's
-        ``_current_holdings`` never exceeds
-        ``exchange_total - sum_sibling_tracked_units``. When it does,
-        another bot has lost track of some of its inventory.
+        ``ReconciliationEngineMixin._claimable_exchange_units`` takes it off a balance
+        reading of that venue, a paused bot's units included.
         """
+        from ..scrumming.sizing import SIDE_BUY
+
         target_norm = (target_asset or "").upper()
         total = 0.0
         for other_id, other_bot in self._bots.items():
@@ -323,7 +288,7 @@ class FleetAggregationMixin:
             try:
                 if (other_bot.config.target_asset or "").upper() != target_norm:
                     continue
-                if exchange_id not in (None, other_bot.config.exchange_id):
+                if other_bot.config.exchange_id != exchange_id:
                     continue
             except Exception as _read_exc:
                 logger.warning(
@@ -341,8 +306,8 @@ class FleetAggregationMixin:
                 held = getattr(other_bot, "_shadow_tranches", []) or []
                 for lot in (*lots, *held):
                     total += float(lot.get("units", 0) or 0)
-                total += get_idempotency_layer().unanswered_buy_units(
-                    other_id, other_bot.config.symbol
+                total += get_idempotency_layer().unanswered_units(
+                    other_id, other_bot.config.symbol, SIDE_BUY
                 )
             except Exception as _lot_exc:
                 # Units added before the raise stay in the running total.
@@ -359,11 +324,31 @@ class FleetAggregationMixin:
                 continue
         return total
 
+    def sibling_unanswered_units(
+        self, bot_id: str, target_asset: str, exchange_id: str
+    ) -> float:
+        """The units every other bot's ``IdempotencyLayer.unanswered_units`` on ``target_asset`` at ``exchange_id`` may have moved, buys and sales together.
+
+        A bot whose settings cannot be read raises, so no unanswered sale drops out of the total.
+        """
+        from ..scrumming.sizing import SIDE_BUY, SIDE_SELL
+
+        target_norm = (target_asset or "").upper()
+        layer = get_idempotency_layer()
+        return math.fsum(
+            layer.unanswered_units(other_id, other_bot.config.symbol, side)
+            for other_id, other_bot in self._bots.items()
+            if other_id != bot_id
+            and (other_bot.config.target_asset or "").upper() == target_norm
+            and other_bot.config.exchange_id == exchange_id
+            for side in (SIDE_BUY, SIDE_SELL)
+        )
+
     def sibling_fill_moves(
         self,
         bot_id: str,
         target_asset: str,
-        exchange_id: Optional[str],
+        exchange_id: str,
         moment_s: float,
     ) -> tuple[list, float, float]:
         """Every other bot's ``_uncounted_fills`` on ``target_asset`` at ``exchange_id`` as ``(booked_s, units)``, and the units of its open sales and buys."""
@@ -380,7 +365,7 @@ class FleetAggregationMixin:
             try:
                 if (other_bot.config.target_asset or "").upper() != target_norm:
                     continue
-                if exchange_id not in (None, other_bot.config.exchange_id):
+                if other_bot.config.exchange_id != exchange_id:
                     continue
                 kept = kept_uncounted_fills(
                     getattr(other_bot, "_uncounted_fills", ()), moment_s
