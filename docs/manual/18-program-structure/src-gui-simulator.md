@@ -476,7 +476,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 47.
+Imported by 1. Imports 48.
 
 ```mermaid
 flowchart LR
@@ -497,6 +497,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_main_tabs_status_log_surface_py["src/gui/main_tabs/status_log_surface.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"]

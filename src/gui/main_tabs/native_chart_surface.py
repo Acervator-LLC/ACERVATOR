@@ -405,7 +405,7 @@ READOUT_FILL_ROLES = {
 }
 READOUT_ROLE_BUY = "MARKER_BUY"
 READOUT_ROLE_SELL = "MARKER_SELL"
-#: The one-character label of a fill row: the sell glyph and the buy glyph.
+#: The sell and buy characters ``status_log_surface`` marks a log line's side with.
 READOUT_SELL_GLYPH = "▼"
 READOUT_BUY_GLYPH = "▲"
 #: The text a fill's tag and its readout row carry: the role and the price.
@@ -506,9 +506,9 @@ MARK_GLYPHS = {
     SCRUM_SIDE: {"name": DISSOLVE_GLYPH},
     FOLD_SIDE: {"name": REFORM_GLYPH},
 }
-#: A mark's width as a share of one candle column, its height as a share of the
-#: pane's height, and the family its character is set in.
-MARK_WIDTH_RATIO = 1.0
+#: The ``MARK_GLYPHS`` key each mark character names.
+MARK_SIDES = {glyph["name"]: side for side, glyph in MARK_GLYPHS.items()}
+#: A mark's height as a share of the pane's height, and the family its character is set in.
 MARK_HEIGHT_FRACTION = 0.05
 MARK_GLYPH_FAMILY = ds.FONT_FAMILY_GLYPH
 
@@ -819,7 +819,6 @@ METRICS = {
     "indicator_style_format": INDICATOR_STYLE_FORMAT,
     "indicator_toggles": INDICATOR_TOGGLES,
     "mark_glyphs": MARK_GLYPHS,
-    "mark_width_ratio": MARK_WIDTH_RATIO,
     "mark_height_fraction": MARK_HEIGHT_FRACTION,
     "mark_glyph_family": MARK_GLYPH_FAMILY,
     "candle_border_width_px": CANDLE_BORDER_WIDTH_PX,
@@ -1533,10 +1532,10 @@ def fill_role(fill: FillLike) -> str:
 
 
 def fill_row(fill: FillLike) -> list[str]:
-    """One readout row for ``fill``: the side's glyph, the tag's text and its role."""
+    """One readout row for ``fill``: its ``MARK_GLYPHS`` character, its role and price, and its theme role."""
     is_buy = str(fill.side).lower() == FILL_BUY_SIDE
     return [
-        READOUT_BUY_GLYPH if is_buy else READOUT_SELL_GLYPH,
+        MARK_GLYPHS[FOLD_SIDE if is_buy else SCRUM_SIDE]["name"],
         FILL_TAG_FORMAT.format(label=fill_label(fill), price=fmt_price(fill.price)),
         fill_role(fill),
     ]

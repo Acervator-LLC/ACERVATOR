@@ -47,7 +47,6 @@
   var SHOWN_SYMBOL = "shown_symbol";
   var FOLLOWED = "followed";
   var DROPPED = "dropped";
-  var TRADE_LOG = "trade_log";
   var LOGS = "logs";
   var SIGNALS = "signals";
   var SIGNAL_NAMES = "signal_names";
@@ -120,8 +119,7 @@
     SIGNAL_SETTINGS,
     THROTTLED_SIGNALS,
     TIMERS,
-    TIMER_DELAYS,
-    TRADE_LOG
+    TIMER_DELAYS
   ];
 
   var MARGINS = "margins_px";
@@ -227,6 +225,11 @@
   var GEOMETRY_TEXT_DIM = "text_dim";
   var GEOMETRY_FONT_FAMILY = "font_family";
   var GEOMETRY_FONT_PX = "font_px";
+  // Each readout mark `mark_image_uri` painted, keyed by its character and colour.
+  var GEOMETRY_MARK_IMAGES = "mark_images";
+  var MARK_IMAGE_URI = "uri";
+  var MARK_IMAGE_HEIGHT_SHARE = "height_share";
+  var MARK_KEY_JOIN = " ";
   var GEOMETRY_PIN_EVERY_MS = "pin_every_ms";
   var GEOMETRY_HEIGHT = "height";
   var GEOMETRY_RESIZE_GRIP = "resize_grip_px";
@@ -236,7 +239,6 @@
   var GRIP_CURSOR = "ns-resize";
 
   // The crosshair's pixel rules, as `paint_to` draws them.
-  var CROSSHAIR_DASH = [1, 2];
   var PRICE_BADGE_PAD_PX = 12;
   var PRICE_BADGE_HEIGHT_PX = 18;
   var PRICE_BADGE_LIFT_PX = 9;
@@ -306,6 +308,8 @@
   var ROW = "row";
   var AUTO = "auto";
   var HIDDEN = "hidden";
+  // The chart mount keeps its scrollbar's room, so the image width it asks never changes with it.
+  var STABLE_GUTTER = "stable";
   var FLEX_NONE = "none";
   var RELATIVE = "relative";
   var ABSOLUTE = "absolute";
@@ -836,6 +840,7 @@
         minHeight: ZERO_PX,
         overflowX: HIDDEN,
         overflowY: AUTO,
+        scrollbarGutter: STABLE_GUTTER,
         display: FLEX,
         flexDirection: COLUMN
       }
@@ -1551,10 +1556,6 @@
     return list(DROPPED);
   }
 
-  function tradeLog() {
-    return list(TRADE_LOG);
-  }
-
   function logs() {
     return list(LOGS);
   }
@@ -1728,6 +1729,48 @@
     context.closePath();
   }
 
+  // The key `geometry_payload` files a readout row's mark image under.
+  function markKey(line) {
+    return line[ZERO] + MARK_KEY_JOIN + line[2];
+  }
+
+  // The loaded mark image for a readout row, or null while none is loaded.
+  function readoutMark(marks, line) {
+    var mark = marks[markKey(line)];
+    return mark && mark.image.complete && mark.image.naturalHeight > ZERO ? mark : null;
+  }
+
+  // A mark image drawn with `inkPx` of ink: its height, width, clear edge and ink width.
+  function markBox(mark, inkPx) {
+    var boxHeight = inkPx * mark.share;
+    var boxWidth = (boxHeight * mark.image.naturalWidth) / mark.image.naturalHeight;
+    var edge = (boxHeight - inkPx) / 2;
+    return { height: boxHeight, width: boxWidth, edge: edge, ink: boxWidth - edge * 2 };
+  }
+
+  // `loadMarks` keeps one image per geometry mark while its URI holds, and a load redraws the readout under the pointer.
+  function loadMarks(into, geometry) {
+    var held = into.acervatorMarks || {};
+    var loaded = {};
+    var marks = objectField(geometry, GEOMETRY_MARK_IMAGES);
+    Object.keys(marks).forEach(function (key) {
+      var mark = objectField(marks, key);
+      var uri = text(mark[MARK_IMAGE_URI]) || "";
+      var image = owns(held, key) && held[key].uri === uri ? held[key].image : new Image();
+      if (image.src !== uri) {
+        image.onload = function () {
+          var pointer = into.acervatorPointer;
+          if (pointer) {
+            drawCrosshair(into, pointer.x, pointer.y);
+          }
+        };
+        image.src = uri;
+      }
+      loaded[key] = { image: image, uri: uri, share: Number(mark[MARK_IMAGE_HEIGHT_SHARE]) || ONE };
+    });
+    return loaded;
+  }
+
   // The crosshair, the price badge, the time badge and the readout at the
   // pointer's x and y, drawn as `paint_to` draws them, from the geometry the
   // last image carried; nothing is asked of the tab.
@@ -1764,14 +1807,12 @@
     context.font = font;
     context.lineWidth = ONE;
     context.strokeStyle = crosshair;
-    context.setLineDash(CROSSHAIR_DASH);
     context.beginPath();
     context.moveTo(x, priceTop);
     context.lineTo(x, timeAxisY);
     context.moveTo(left, y);
     context.lineTo(right, y);
     context.stroke();
-    context.setLineDash([]);
     context.textBaseline = "alphabetic";
     if (priceTop <= y && y <= priceBot) {
       var price =
@@ -1816,9 +1857,15 @@
       context.textAlign = "left";
     }
     var lines = listField(candle, GEOMETRY_LINES);
+    var markPx = Number(geometry[GEOMETRY_FONT_PX]);
+    var marks = into.acervatorMarks || {};
     var labelW = ZERO;
     lines.forEach(function (line) {
-      labelW = Math.max(labelW, context.measureText(line[ZERO]).width);
+      var mark = readoutMark(marks, line);
+      labelW = Math.max(
+        labelW,
+        mark ? markBox(mark, markPx).ink : context.measureText(line[ZERO]).width
+      );
     });
     var valueX = TOOLTIP_LABEL_INSET_PX + labelW + TOOLTIP_VALUE_GAP_PX;
     var tipW = ZERO;
@@ -1839,10 +1886,19 @@
     roundedRect(context, tx, ty, TOOLTIP_STRIPE_WIDTH_PX, tipH, TOOLTIP_STRIPE_RADIUS_PX);
     context.fillStyle = accent;
     context.fill();
+    var labelX = tx + TOOLTIP_PAD_PX + TOOLTIP_LABEL_INSET_PX;
     lines.forEach(function (line, at) {
       var baseline = ty + TOOLTIP_PAD_PX + (at + ONE) * TOOLTIP_LINE_HEIGHT_PX - TOOLTIP_BASELINE_LIFT_PX;
-      context.fillStyle = geometry[GEOMETRY_TEXT_DIM];
-      context.fillText(line[ZERO], tx + TOOLTIP_PAD_PX + TOOLTIP_LABEL_INSET_PX, baseline);
+      var mark = readoutMark(marks, line);
+      if (mark) {
+        var box = markBox(mark, markPx);
+        var middle = baseline - TOOLTIP_LINE_HEIGHT_PX / 2 + TOOLTIP_BASELINE_LIFT_PX;
+        context.imageSmoothingQuality = "high";
+        context.drawImage(mark.image, labelX - box.edge, middle - box.height / 2, box.width, box.height);
+      } else if (!owns(marks, markKey(line))) {
+        context.fillStyle = geometry[GEOMETRY_TEXT_DIM];
+        context.fillText(line[ZERO], labelX, baseline);
+      }
       context.fillStyle = line[2];
       context.fillText(line[ONE], tx + TOOLTIP_PAD_PX + valueX, baseline);
     });
@@ -2025,6 +2081,7 @@
     into.removeAttribute(FAULT_ATTR);
     var geometry = answer[IMAGE_GEOMETRY];
     into.acervatorGeometry = isPlainObject(geometry) ? geometry : null;
+    into.acervatorMarks = loadMarks(into, geometry);
     fitOverlay(into, answer);
     if (isPlainObject(geometry)) {
       into.setAttribute(VIEW_START_ATTR, text(geometry[GEOMETRY_VISIBLE_START]));
@@ -2166,7 +2223,6 @@
     throttledSignals: throttledSignals,
     outcomes: outcomes,
     dropped: dropped,
-    tradeLog: tradeLog,
     logs: logs,
     callNames: callNames,
     calls: calls,

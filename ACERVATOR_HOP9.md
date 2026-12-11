@@ -1032,6 +1032,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Target (`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`). The
   bot wizard's Whole-Unit Market notes show it in both builds. Real-money trading
   on a market still waits on row 10 for that market (`gh issue view 571`).
+- **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
+  marks the chart with its hermetic character, its ink a twentieth of the price
+  pane tall and never clipped. One function draws every mark, in both builds,
+  the readout and the Simulator's chart (`src/gui/native_chart.py, in
+  paint_mark`). No line on the chart dots or dashes, no mark carries a written
+  tag, and the bot's tags sit in the price scale (`src/gui/native_chart.py, in
+  ChartPainter._draw_scale_tags`). The other open rows follow the body's Build
+  order (`gh issue view 55`).
 - The rest of the queue: read each body.
 
 ---

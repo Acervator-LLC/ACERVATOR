@@ -5,7 +5,6 @@ from __future__ import annotations
 import contextlib
 import logging
 import time as _time
-from datetime import datetime
 
 from .. import design_system as ds
 from ..main_tabs.native_chart_surface import (
@@ -21,19 +20,15 @@ from ..main_tabs.trade_charts_tab_surface import (
     FETCH_LIMIT,
     FETCH_THROTTLE_S,
     bot_timeframe,
-    fill_record,
+    followed_state,
     header_label,
     history_fills,
     history_never_fetched,
     history_of,
     history_state,
     landing_strip,
-    merged_fills,
     position_reading,
 )
-
-#: The bus topic every fill of every bot crosses; ``_on_trade_filled`` records it.
-FILLED_TOPIC = "trade.filled"
 
 #: The pin ``_follow_current`` writes when a called market's chart draws:
 #: the overlays the painter shows against the call's.
@@ -166,7 +161,6 @@ if _HAS_QT:
             self._live_timeframe = ""
             self._list_mode = LIST_LIVE
             self._followed = ""
-            self._trade_log: list[dict] = []
             self._history_asked = False
             self._history_connected = False
 
@@ -246,10 +240,6 @@ if _HAS_QT:
             self._fetcher = ChartDataFetcher()
             self._refresh_selector()
 
-            from src.core.event_bus import get_event_bus
-
-            get_event_bus().subscribe(FILLED_TOPIC, self._on_trade_filled)
-
         @property
         def panel(self):
             """The one ChartPanel every asset is drawn in."""
@@ -258,28 +248,6 @@ if _HAS_QT:
         def set_theme(self, tokens) -> None:
             """Repaint the chart, its boxes and its labels in ``tokens``."""
             self._panel.set_theme(tokens)
-
-        def _symbol_of(self, bot_id: str) -> str:
-            """The symbol the tab lists for ``bot_id``, empty for a bot it does not list."""
-            for entry in self._entries:
-                if entry.get("bot_id") == bot_id:
-                    return str(entry.get("symbol", "") or "")
-            return ""
-
-        def _on_trade_filled(self, event) -> None:
-            """Record one ``trade.filled`` bus event through ``log_trade``.
-
-            The next ``update_charts`` tick draws it as a glyph on its candle.
-            """
-            data = getattr(event, "data", None)
-            if not isinstance(data, dict):
-                return
-            bot_id = str(data.get("bot_id", "") or "")
-            recorded = fill_record(
-                getattr(event, "timestamp", 0.0), data, self._symbol_of(bot_id)
-            )
-            if recorded is not None:
-                self.log_trade(recorded)
 
         def _history(self):
             """The window's History tab, or None before the window built one."""
@@ -292,13 +260,12 @@ if _HAS_QT:
             self._panel.chart.update()
 
         def _draw_history(self) -> None:
-            """Put the shown market's trade events on the chart: the History's fills
-            for its symbol, then each bus fill since launch the venue has not
-            answered for.
+            """Put the fills the History holds for the shown market's symbol on the chart.
 
             A History that has never fetched is asked to ``refresh`` once, the
             call the window makes on activation; ``history_refreshed`` is
-            connected once so the landing redraws without waiting for the tick.
+            connected once so the landing redraws without waiting for the tick;
+            ``followed_state`` lands the rows a fill added to the History's store.
             A called market on the ATA-SMP list gets none.
             """
             if self._showing_ata():
@@ -307,7 +274,6 @@ if _HAS_QT:
             if not symbol:
                 return
             history = self._history()
-            state = history_state(history)
             if history is not None and not self._history_connected:
                 with contextlib.suppress(Exception):
                     history.history_refreshed.connect(self._on_history_refreshed)
@@ -315,14 +281,15 @@ if _HAS_QT:
             if (
                 history is not None
                 and not self._history_asked
-                and history_never_fetched(state)
+                and history_never_fetched(history_state(history))
             ):
                 self._history_asked = True
                 with contextlib.suppress(Exception):
                     history.refresh()
-            venue = history_fills(state["rows"], symbol)
-            logged = [one for one in self._trade_log if one.get("symbol") == symbol]
-            self._panel.chart.set_trade_history_markers(merged_fills(venue, logged))
+            state = followed_state(history)
+            self._panel.chart.set_trade_history_markers(
+                history_fills(state["rows"], symbol)
+            )
 
         @property
         def entries(self) -> list:
@@ -955,12 +922,6 @@ if _HAS_QT:
                         "shown": self.shown,
                     },
                 )
-
-        def log_trade(self, trade_data: dict) -> None:
-            """Record a trade for chart markup."""
-            self._trade_log.append(
-                {"timestamp": datetime.now().isoformat(), **trade_data}
-            )
 
         def push_synthetic_candles(
             self,

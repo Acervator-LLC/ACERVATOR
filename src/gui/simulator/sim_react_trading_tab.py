@@ -2509,6 +2509,23 @@ if _HAS_WEBENGINE:
             self._choices = choices
             return self._feed_replay()
 
+        @staticmethod
+        def _playback_mark_images() -> dict:
+            """``mark_image_uri`` of each ``back_test`` side in its ``replay_colours`` mark colour, keyed by side."""
+            from PySide6.QtGui import QColor
+
+            from ..native_chart import mark_image_uri
+
+            colours = sim.replay_colours()
+            return {
+                back_test.SCRUM: mark_image_uri(
+                    back_test.SCRUM, QColor(colours["mark_scrum"])
+                ),
+                back_test.FOLD: mark_image_uri(
+                    back_test.FOLD, QColor(colours["mark_fold"])
+                ),
+            }
+
         def _feed_replay(self) -> dict:
             """Build ``replay_feed`` for the chosen key, the run's fills marked
             on the playback and the figures beside it, push it as the tab's
@@ -2526,13 +2543,11 @@ if _HAS_WEBENGINE:
                 selected_bot_id=str(self._panel.selected_bot_id or ""),
             )
             self._replay = feed
-            self.show_tab(
-                {
-                    tab_surface.REPLAY_PARAM: tab_surface.replay_model(
-                        feed, self._choices, self.retrieval_running()
-                    )
-                }
+            model = tab_surface.replay_model(
+                feed, self._choices, self.retrieval_running()
             )
+            model["playback"]["mark_images"] = self._playback_mark_images()
+            self.show_tab({tab_surface.REPLAY_PARAM: model})
             pushed = dict(self._state.replay or {})
             _pin_emit(
                 tab_surface.MARKS_DRAWN_SIGNAL,

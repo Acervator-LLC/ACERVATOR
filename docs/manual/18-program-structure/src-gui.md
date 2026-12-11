@@ -928,12 +928,14 @@ flowchart LR
 
 ### src/gui/native_chart.py
 
-Imported by 4. Imports 13.
+Imported by 6. Imports 13.
 
 ```mermaid
 flowchart LR
     n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_gui_native_chart_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_native_chart_py
+    n_src_gui_simulator_tab_py["src/gui/simulator_tab.py"] --> n_src_gui_native_chart_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_gui_native_chart_py
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_gui_native_chart_py
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_gui_native_chart_py
@@ -1095,7 +1097,7 @@ flowchart LR
 
 ### src/gui/react_charts_tab.py
 
-Imported by 1. Imports 14.
+Imported by 1. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -1104,7 +1106,6 @@ flowchart LR
     n_src_gui_react_charts_tab_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_react_charts_tab_py --> n_src__variant_py["src/_variant.py"]
     n_src_gui_react_charts_tab_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_gui_react_charts_tab_py --> n_src_core_event_bus_py["src/core/event_bus.py"]
     n_src_gui_react_charts_tab_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
     n_src_gui_react_charts_tab_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_react_charts_tab_py --> n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
@@ -1480,7 +1481,7 @@ flowchart LR
 
 ### src/gui/simulator_tab.py
 
-Imported by 1. Imports 7.
+Imported by 1. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -1491,6 +1492,7 @@ flowchart LR
     n_src_gui_simulator_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_simulator_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_simulator_tab_py --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
+    n_src_gui_simulator_tab_py --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_gui_simulator_tab_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_tab_py --> n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"]
 ```

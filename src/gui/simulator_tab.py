@@ -15,8 +15,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 from ..simulator.tablet_source import TabletSource
 from . import design_system as ds
 from .main_tabs import simulator_tab_surface as surface
+from .native_chart import paint_mark
 
 logger = logging.getLogger("acervator.gui")
 
@@ -155,7 +156,7 @@ class LineView(QWidget):
 
 class PlaybackView(QWidget):
     """The Stone Tablet playback window: one candle per surface shape, then
-    one ``MARK_GLYPHS`` glyph per mark at its candle's x and its price's y."""
+    one ``paint_mark`` character per mark at its candle's x and its price's y."""
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         """Start with no candles and the surface's empty payload."""
@@ -202,49 +203,36 @@ class PlaybackView(QWidget):
                 max(int(bottom - top), 1),
                 colour,
             )
-        self._draw_marks(painter, colours, column_px, width, height)
+        self._draw_marks(painter, colours, width, height)
         painter.end()
 
     def _draw_marks(
         self,
         painter: QPainter,
         colours: dict,
-        column_px: float,
         width: float,
         height: float,
     ) -> None:
-        """Draw each payload mark as its ``MARK_GLYPHS`` character, ``mark_scrum``
-        or ``mark_fold`` coloured, ``mark_width_ratio`` of ``column_px`` wide
-        and ``mark_height_fraction`` of ``height`` tall."""
-        glyphs = self._payload.get("glyphs") or {}
-        mark_w = column_px * float(
-            self._payload.get("mark_width_ratio", surface.MARK_WIDTH_RATIO)
-        )
+        """Draw each payload mark through ``paint_mark`` inside the widget, ``mark_height_fraction`` of ``height`` tall, ``mark_scrum`` or ``mark_fold`` coloured."""
         mark_h = height * float(
             self._payload.get("mark_height_fraction", surface.MARK_HEIGHT_FRACTION)
         )
-        family = str(self._payload.get("mark_glyph_family", surface.MARK_GLYPH_FAMILY))
-        font = QFont()
-        font.setFamilies([one.strip().strip("'\"") for one in family.split(",")])
-        font.setPixelSize(max(1, int(round(mark_h))))
-        painter.setFont(font)
+        bounds = self.rect().toRectF()
         for mark in self._payload.get("marks") or []:
-            glyph = glyphs.get(mark["side"])
-            if glyph is None or mark.get("y") is None:
+            if mark["side"] not in surface.MARK_GLYPHS or mark.get("y") is None:
                 continue
-            centre_x = float(mark["x"]) * width
-            centre_y = float(mark["y"]) * height
-            colour = _colour(
-                colours["mark_scrum"]
-                if mark["side"] == surface.back_test.SCRUM
-                else colours["mark_fold"]
-            )
-            painter.setPen(QPen(colour))
-            painter.setBrush(Qt.NoBrush)
-            painter.drawText(
-                QRectF(centre_x - mark_w / 2, centre_y - mark_h / 2, mark_w, mark_h),
-                Qt.AlignCenter,
-                glyph["name"],
+            paint_mark(
+                painter,
+                float(mark["x"]) * width,
+                float(mark["y"]) * height,
+                mark["side"],
+                _colour(
+                    colours["mark_scrum"]
+                    if mark["side"] == surface.back_test.SCRUM
+                    else colours["mark_fold"]
+                ),
+                mark_h,
+                bounds,
             )
 
 
