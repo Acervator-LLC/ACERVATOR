@@ -247,8 +247,7 @@
   var RELATIVE = "relative";
   var HUNDRED = 100;
   var SHARE_PLACES = 3;
-  // The mark layer is a size container, so a mark's height and its edge room
-  // read in its height units and every mark stays whole inside the window.
+  // These build the clamp text `keptInside` writes, in the size container's height units, holding each mark inside the window.
   var SIZE_CONTAINER = "size";
   var CONTAINER_HEIGHT = "cqh";
   var CLAMP_OPEN = "clamp(";
@@ -1347,9 +1346,7 @@
     return CLAMP_OPEN + edge + LIST_GAP + percentOf(share) + LIST_GAP + FULL_LESS_OPEN + edge + CLOSE + CLOSE;
   }
 
-  // One mark per fill on a window candle: the image `paint_mark` painted for
-  // its side, centred on the candle's x and the price's y and moved inside the
-  // window at its edges, the window's mark height tall, so it never stretches.
+  // `playbackMarks` places the image `paint_mark` painted for each fill, centred on its candle and price, whole inside the window.
   function playbackMarks(model) {
     var images = objectField(model, MARK_IMAGES);
     var markHeight = Number(model[MARK_HEIGHT_FRACTION] || 0);
@@ -1379,8 +1376,7 @@
     });
   }
 
-  // The Stone Tablet playback window: one wick and one body per candle
-  // shape, coloured up or down off the payload, then one image per mark.
+  // `PlaybackWindow` draws one wick and body per candle shape, coloured up or down, then one image per mark.
   function PlaybackWindow(props) {
     var model = props.model;
     var colours = props.colours;

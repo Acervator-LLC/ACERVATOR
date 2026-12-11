@@ -1748,8 +1748,7 @@
     return { height: boxHeight, width: boxWidth, edge: edge, ink: boxWidth - edge * 2 };
   }
 
-  // One image per mark the geometry carries, kept while its URI holds; a load
-  // redraws the readout under a pointer that is still over the chart.
+  // `loadMarks` keeps one image per geometry mark while its URI holds, and a load redraws the readout under the pointer.
   function loadMarks(into, geometry) {
     var held = into.acervatorMarks || {};
     var loaded = {};
