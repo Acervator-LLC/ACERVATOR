@@ -56,6 +56,10 @@ if _HAS_QT:
             """The pixel size the text draws at where the width allows it."""
             return self._declared_px
 
+        def advanceAt(self, size_px) -> int:
+            """The width the whole text draws at ``size_px``, the room ``_draw`` fits it to before shortening it."""
+            return self._advance_at(size_px)
+
         def boundsAt(self, size_px) -> int:
             """The width ``QLabel.sizeHint`` reads for the whole text at ``size_px``: its bounding box."""
             box = self._metrics_at(size_px).boundingRect(

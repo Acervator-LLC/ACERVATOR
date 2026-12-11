@@ -1,4 +1,4 @@
-"""The header's five P/L figures from each exchange's portfolio breakdown, the stored trade record and ``PriceHistory``."""
+"""The header's six P/L figures and its fiat rates from each exchange's portfolio breakdown, the stored trade record and ``PriceHistory``."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from ..exchange.history_store import DUST_UNITS, get_store
+from ..exchange.history_store import DUST_UNITS, get_store, year_start_s
 from .ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from .container.config import DOLLAR_PEGGED_CURRENCIES, as_finite_float
 from .market_cycles import MS_PER_S, tablet_marks, tablet_paths
@@ -30,23 +30,30 @@ HOUR_S = float(MINUTES_PER_HOUR * SECONDS_PER_MINUTE)
 DAY_S = 24 * HOUR_S
 WEEK_S = 7 * DAY_S
 MONTH_S = 30 * DAY_S
+YEAR_S = 365 * DAY_S
 
-#: Each window the header reads P/L over, by name and length, in drawing order.
+#: Each window the header reads P/L over, by name and length back from the answer, in drawing order.
 WINDOWS: tuple[tuple[str, float], ...] = (
     ("hour", HOUR_S),
     ("day", DAY_S),
     ("week", WEEK_S),
     ("month", MONTH_S),
+    ("year", YEAR_S),
 )
 
-#: The aggregate key each window's dollar figure is published under.
-WINDOW_KEYS = {name: f"pnl_{name}" for name, _length in WINDOWS}
+#: The window from ``year_start_s`` to the answer, drawn after ``WINDOWS``.
+YTD_WINDOW = "ytd"
 
-#: The aggregate key every exchange's unrealised figure adds into.
-TOTAL_KEY = "total_unrealized_exchange"
+#: The aggregate key each window's dollar figure is published under, in drawing order.
+WINDOW_KEYS = {
+    name: f"pnl_{name}" for name in (*(one for one, _length in WINDOWS), YTD_WINDOW)
+}
 
-#: The aggregate key holding each figure's note, by ``WINDOW_KEYS`` value and ``TOTAL_KEY``.
+#: The aggregate key holding each figure's note, by ``WINDOW_KEYS`` value.
 NOTES_KEY = "pnl_notes"
+
+#: The aggregate key the breakdowns' fiat cash rows publish ``fleet_fiat`` under.
+FIAT_RATES_KEY = "fiat_rates"
 
 #: The note keys: a window's start, an exchange that gave no breakdown, and the gaps by reason.
 SINCE_NOTE = "since_s"
@@ -68,7 +75,7 @@ MARK_LEAD_S = 2 * STEP_S
 #: How far back ``PriceSeries`` keeps every answer before keeping one per ``STEP_S``.
 FULL_GRAIN_S = HOUR_S + MARK_LEAD_S
 
-#: The oldest mark ``PriceHistory`` keeps: the month window, its lead and one step.
+#: The oldest mark ``PriceHistory`` keeps whole: the month window, its lead and one step.
 KEPT_S = MONTH_S + MARK_LEAD_S + STEP_S
 
 #: A bot's ``unrealised_pnl`` while its exchange gave no breakdown; the Status tab hides its row at this figure.
@@ -87,14 +94,14 @@ class WindowFigure:
 
 @dataclass(frozen=True)
 class VenuePnl:
-    """One exchange's total, each asset's ``unrealised`` figure and ``windows`` at its answer ``at_s``, none while ``unread``."""
+    """One exchange's ``windows`` at its answer ``at_s``, each asset's ``unrealised`` figure and each fiat cash row's dollar rate in ``fiat``, none while ``unread``."""
 
     exchange_id: str
     at_s: float = 0.0
-    total_usd: Optional[float] = None
     windows: dict = field(default_factory=dict)
     unread: bool = False
     unrealised: dict = field(default_factory=dict)
+    fiat: dict = field(default_factory=dict)
 
 
 class PriceSeries:
@@ -135,33 +142,60 @@ class PriceSeries:
 
 @dataclass(frozen=True)
 class TabletPrices:
-    """One asset's tablet closes inside ``KEPT_S`` by candle open, and when its newest candle closes."""
+    """One asset's tablet closes by candle open: each ``anchor_opens`` candle, then every candle inside ``KEPT_S``, and when its newest candle closes."""
 
     file_marks: tuple = ()
     opens_s: tuple = ()
     closes: tuple = ()
     covered_until_s: float = 0.0
+    anchor_opens: tuple = ()
+
+
+def anchor_opens(starts: Iterable[float], now_s: float) -> tuple:
+    """The open in milliseconds of the candle each of ``starts`` older than ``KEPT_S`` takes its close from, in time order."""
+    oldest_s = now_s - KEPT_S
+    opens = {
+        int((math.floor(start / STEP_S) * STEP_S - STEP_S) * MS_PER_S)
+        for start in starts
+        if start < oldest_s
+    }
+    return tuple(sorted(opens))
 
 
 def tablet_prices(
-    root: Path, market: tuple[str, str], now_s: float, held: TabletPrices
+    root: Path,
+    market: tuple[str, str],
+    now_s: float,
+    held: TabletPrices,
+    anchors_ms: tuple = (),
 ) -> TabletPrices:
-    """``market``'s ``TabletPrices`` from its tablet files under ``root``, or ``held`` while ``tablet_marks`` is unchanged."""
+    """``market``'s ``TabletPrices`` from its tablet files under ``root``, each of ``anchors_ms`` met by a row within ``MARK_LEAD_S`` before it.
+
+    ``held`` stands while ``tablet_marks`` and ``anchors_ms`` are both unchanged.
+    """
     paths = tablet_paths(root, market, now_s)
     marks = tablet_marks(paths)
-    if marks == held.file_marks:
+    if marks == held.file_marks and tuple(anchors_ms) == held.anchor_opens:
         return held
     with root_lock(root):
         files = [read_tablet_file(path) for path in paths if path.exists()]
     stored = [row for one in files if one is not None for row in one.rows]
+    stamps = [row_stamp(row) for row in stored]
     oldest_ms = (now_s - KEPT_S - STEP_S) * MS_PER_S
-    kept = [row for row in stored if row_stamp(row) >= oldest_ms]
-    rows = json.loads(b"[" + b",".join(kept) + b"]") if kept else []
+    kept = [row for row, stamp in zip(stored, stamps) if stamp >= oldest_ms]
+    lead_ms = MARK_LEAD_S * MS_PER_S
+    anchored: dict = {}
+    for open_ms in anchors_ms:
+        index = bisect.bisect_right(stamps, open_ms)
+        if index and open_ms - stamps[index - 1] <= lead_ms:
+            if stamps[index - 1] < oldest_ms:
+                anchored[stamps[index - 1]] = stored[index - 1]
+    picked = [anchored[stamp] for stamp in sorted(anchored)] + kept
+    rows = json.loads(b"[" + b",".join(picked) + b"]") if picked else []
     opens = tuple(float(row[0]) / MS_PER_S for row in rows)
     closes = tuple(float(row[4]) for row in rows)
-    newest_ms = row_stamp(stored[-1]) if stored else None
-    covered = 0.0 if newest_ms is None else (newest_ms + STEP_5M_MS) / MS_PER_S
-    return TabletPrices(marks, opens, closes, covered)
+    covered = 0.0 if not stamps else (stamps[-1] + STEP_5M_MS) / MS_PER_S
+    return TabletPrices(marks, opens, closes, covered, tuple(anchors_ms))
 
 
 class PriceHistory:
@@ -184,13 +218,17 @@ class PriceHistory:
                 self._answers.setdefault(key, PriceSeries()).add(at_s, value / units)
 
     def read_tablets(
-        self, root: Path, markets: Iterable[tuple[str, str]], now_s: float
+        self,
+        root: Path,
+        markets: Iterable[tuple[str, str]],
+        now_s: float,
+        anchors_ms: tuple = (),
     ) -> None:
-        """Hold ``tablet_prices`` of each (exchange id, asset) in ``markets`` for ``mark_at``."""
+        """Hold ``tablet_prices`` of each (exchange id, asset) in ``markets``, with ``anchors_ms``, for ``mark_at``."""
         for market in markets:
             with self._lock:
                 held = self._tablets.get(market, TabletPrices())
-            read = tablet_prices(root, market, now_s, held)
+            read = tablet_prices(root, market, now_s, held, anchors_ms)
             with self._lock:
                 self._tablets[market] = read
 
@@ -208,7 +246,7 @@ class PriceHistory:
     def mark_at(
         self, exchange_id: str, asset: str, at_s: float
     ) -> Optional[tuple[float, float]]:
-        """The newest (time, dollar price) at or before ``at_s`` within ``MARK_LEAD_S``, from a tablet close or an answer."""
+        """The newest (time, dollar price) at or before ``at_s`` within ``MARK_LEAD_S``: an answer, or a tablet close at its candle's end."""
         key = (str(exchange_id), str(asset).upper())
         with self._lock:
             tablet = self._tablets.get(key)
@@ -219,7 +257,9 @@ class PriceHistory:
             boundary = math.floor(at_s / STEP_S) * STEP_S
             index = bisect.bisect_right(tablet.opens_s, boundary - STEP_S)
             if index > 0:
-                found.append((boundary, tablet.closes[index - 1]))
+                found.append(
+                    (tablet.opens_s[index - 1] + STEP_S, tablet.closes[index - 1])
+                )
         if not found:
             return None
         newest = max(found)
@@ -280,6 +320,13 @@ def asset_window(
     return value_now - units_then * mark[1] + dollars, ""
 
 
+def window_starts(at_s: float) -> dict:
+    """Each ``WINDOW_KEYS`` window's nominal start for an answer at ``at_s``: its ``WINDOWS`` length back, and ``year_start_s`` for ``YTD_WINDOW``."""
+    starts = {name: at_s - length for name, length in WINDOWS}
+    starts[YTD_WINDOW] = year_start_s()
+    return starts
+
+
 def venue_window(
     exchange_id: str,
     positions: dict,
@@ -287,16 +334,16 @@ def venue_window(
     rows: list,
     whole: Callable[[str, float], bool],
     prices: PriceHistory,
-    length: float,
+    start_s: float,
 ) -> WindowFigure:
-    """One window of ``length`` seconds over ``markets``, each asset the fleet trades with its symbols, to the answer's ``read_s``."""
+    """One window from its nominal ``start_s`` to the answer's ``read_s``, over ``markets``, each asset the fleet trades with its symbols."""
     at_s = float(getattr(positions, "read_s", 0.0) or time.time())
     usd = 0.0
     missing: list = []
     starts = []
     for asset, symbols in markets.items():
-        mark = prices.mark_at(exchange_id, asset, at_s - length)
-        since_s = mark[0] if mark is not None else at_s - length
+        mark = prices.mark_at(exchange_id, asset, start_s)
+        since_s = mark[0] if mark is not None else start_s
         starts.append(since_s)
         held = [row for row in rows if row["symbol"] in symbols]
         if any(not whole(symbol, since_s) for symbol in symbols):
@@ -314,8 +361,22 @@ def venue_window(
             missing.append((why, asset))
             continue
         usd += figure
-    since = min(starts, default=at_s - length)
+    since = min(starts, default=start_s)
     return WindowFigure(None if missing else round(usd, 4), since, at_s, tuple(missing))
+
+
+def fiat_rates(cash: dict) -> dict:
+    """Each fiat cash row's dollar rate, its ``value_usd`` over its ``balance`` as ``SpotPosition`` reads them; None where either is not above zero."""
+    rates: dict = {}
+    for code, held in cash.items():
+        units = as_finite_float(getattr(held, "balance", None))
+        value = as_finite_float(getattr(held, "value_usd", None))
+        readable = units is not None and value is not None
+        if readable and units > DUST_UNITS and value > 0:
+            rates[str(code).upper()] = value / units
+        else:
+            rates[str(code).upper()] = None
+    return rates
 
 
 def venue_pnl(
@@ -326,7 +387,7 @@ def venue_pnl(
     whole: Callable[[str, float], bool],
     prices: PriceHistory,
 ) -> VenuePnl:
-    """``exchange_id``'s ``unrealized_pnl_usd`` total over ``markets`` and each ``WINDOWS`` entry's ``venue_window``, unread with no ``positions``."""
+    """``exchange_id``'s ``unrealized_pnl_usd`` by asset over ``markets``, each ``window_starts`` window's ``venue_window`` and ``fiat_rates``; unread with no ``positions``."""
     if positions is None:
         return VenuePnl(exchange_id, unread=True)
     unrealised = {}
@@ -334,13 +395,14 @@ def venue_pnl(
         held = positions.get(asset)
         figure = as_finite_float(getattr(held, "unrealized_pnl_usd", 0.0)) or 0.0
         unrealised[asset] = figure
-    windows = {
-        name: venue_window(exchange_id, positions, markets, rows, whole, prices, length)
-        for name, length in WINDOWS
-    }
     at_s = float(getattr(positions, "read_s", 0.0) or time.time())
-    total = round(sum(unrealised.values()), 4)
-    return VenuePnl(exchange_id, at_s, total, windows, unrealised=unrealised)
+    windows = {
+        name: venue_window(exchange_id, positions, markets, rows, whole, prices, start)
+        for name, start in window_starts(at_s).items()
+    }
+    cash = getattr(positions, "cash", None)
+    fiat = fiat_rates(cash if isinstance(cash, dict) else {})
+    return VenuePnl(exchange_id, at_s, windows, unrealised=unrealised, fiat=fiat)
 
 
 def write_bot_unrealised(bots: Iterable[Any], reading: VenuePnl) -> None:
@@ -354,24 +416,31 @@ def write_bot_unrealised(bots: Iterable[Any], reading: VenuePnl) -> None:
         bot.stats.unrealised_pnl = float(figure)
 
 
+def fleet_fiat(readings: list, unread: list) -> dict:
+    """The ``FIAT_RATES_KEY`` figure: each fiat code the read exchanges' scans hold, with the first dollar rate one reads, and ``unread``."""
+    rates: dict = {}
+    for one in readings:
+        for code, rate in sorted(one.fiat.items()):
+            if rates.get(code) is None:
+                rates[code] = rate
+    return {"rates": rates, "unread": list(unread)}
+
+
 def fleet_figures(readings: dict, venues: Iterable[str]) -> dict:
-    """``TOTAL_KEY``, each ``WINDOW_KEYS`` figure and ``NOTES_KEY`` over ``venues``; a figure any exchange leaves unread is None."""
+    """Each ``WINDOW_KEYS`` figure, ``NOTES_KEY`` and ``FIAT_RATES_KEY`` over ``venues``; a window any exchange leaves unread is None."""
     held = [
         readings.get(one) or VenuePnl(one, unread=True) for one in sorted(set(venues))
     ]
     unread = sorted(one.exchange_id for one in held if one.unread)
+    figures: dict = {FIAT_RATES_KEY: fleet_fiat(held, unread)}
     notes: dict = {}
     if unread or not held:
-        figures: dict = {TOTAL_KEY: None, **dict.fromkeys(WINDOW_KEYS.values())}
+        figures.update(dict.fromkeys(WINDOW_KEYS.values()))
         if unread:
-            notes = dict.fromkeys(
-                [TOTAL_KEY, *WINDOW_KEYS.values()], {UNREAD_NOTE: unread}
-            )
+            notes = dict.fromkeys(WINDOW_KEYS.values(), {UNREAD_NOTE: unread})
         figures[NOTES_KEY] = notes
         return figures
-    figures = {TOTAL_KEY: round(sum(one.total_usd or 0.0 for one in held), 4)}
-    for name, _length in WINDOWS:
-        key = WINDOW_KEYS[name]
+    for name, key in WINDOW_KEYS.items():
         parts = [one.windows[name] for one in held]
         gaps: dict = {}
         for part in parts:
@@ -444,9 +513,13 @@ class PnlReader:
     def _reading(
         self, exchange_id: str, answer: Optional[dict], markets: dict, now_s: float
     ) -> VenuePnl:
-        """``venue_pnl`` from the tablets and each market's ``HistoryStore.market_history``, held while none of its inputs moved."""
+        """``venue_pnl`` from the tablets and each market's ``HistoryStore.market_history`` from the oldest ``window_starts`` start, held while none of its inputs moved."""
+        starts = window_starts(float(getattr(answer, "read_s", 0.0) or now_s))
         self.prices.read_tablets(
-            self._root, [(exchange_id, asset) for asset in markets], now_s
+            self._root,
+            [(exchange_id, asset) for asset in markets],
+            now_s,
+            anchor_opens(starts.values(), now_s),
         )
         store = get_store()
         inputs = (
@@ -458,11 +531,12 @@ class PnlReader:
         held = self._held.get(exchange_id)
         if held is not None and held[0] == inputs:
             return held[1]
+        first_s = min(starts.values()) - MARK_LEAD_S - STEP_S
         rows = [
             row
             for symbols in markets.values()
             for symbol in symbols
-            for row in store.market_history(exchange_id, symbol, now_s - KEPT_S)
+            for row in store.market_history(exchange_id, symbol, first_s)
         ]
         reading = venue_pnl(
             exchange_id,
@@ -492,7 +566,7 @@ class PnlReader:
         if reading.unread:
             logger.warning(
                 "P/L figures of %s: the exchange gave no portfolio breakdown, so the "
-                "five P/L figures draw a dash.",
+                "six P/L figures draw a dash.",
                 reading.exchange_id,
             )
             return

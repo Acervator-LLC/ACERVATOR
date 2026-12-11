@@ -1,7 +1,7 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
 """Per-field-id privacy mask state.
 
-``ALL_FIELD_IDS`` names the 23 screen fields ``mask_or`` may replace with
+``ALL_FIELD_IDS`` names the 25 screen fields ``mask_or`` may replace with
 ``****``; a field_id outside it comes back unmasked. ``set_masked`` and
 ``set_all`` write the ``privacy_mask`` key of ``settings_path``, and
 ``reload_from_disk`` copies it back. ``get_privacy_mask_registry`` returns the
@@ -35,6 +35,7 @@ KPI_FIELD_IDS = (
     "kpi.exch",
     "kpi.ammo",
     "kpi.tranches",
+    "kpi.totals",
     "kpi.pnl",
 )
 
@@ -90,9 +91,9 @@ def mask_group(field_id: str) -> tuple[str, ...]:
 
 
 PRIVACY_FIELD_IDS = ALL_FIELD_IDS
-if len(ALL_FIELD_IDS) != 24:
+if len(ALL_FIELD_IDS) != 25:
     raise RuntimeError(
-        "The registry covers exactly 24 fields. "
+        "The registry covers exactly 25 fields. "
         "Update the spec and the tests before changing this count."
     )
 
@@ -175,7 +176,7 @@ class PrivacyMaskRegistry:
                 self._persist_unlocked()
 
     def known_field_ids(self) -> tuple[str, ...]:
-        """The 23 ids in ``ALL_FIELD_IDS``.
+        """The 25 ids in ``ALL_FIELD_IDS``.
 
         An id added by ``set_masked`` is not among them.
         """

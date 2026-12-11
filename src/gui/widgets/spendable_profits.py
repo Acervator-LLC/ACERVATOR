@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 
 from ..main_tabs.header_strip_surface import (
-    kpi_cells,
     kpi_places,
     pixel_rooms,
     strip_lines,
@@ -15,6 +14,7 @@ from ..main_tabs.spendable_profits_surface import (
     COLUMNS,
     FRAME_STYLE,
     MONEY_KEYS,
+    SpendableProfitsModel,
 )
 
 logger = logging.getLogger("acervator.gui")
@@ -42,11 +42,11 @@ if _HAS_QT:
             self._setup_ui()
 
         def _setup_ui(self) -> None:
-            """Build the frame, one ``StatSegment`` per ``COLUMNS`` entry, its lines and its dot."""
+            """Build the frame, one ``StatSegment`` per ``COLUMNS`` entry, its lines and its dot; a line marked ``press`` steps the local total."""
             self.setAccessibleName(ACCESSIBLE_NAME)
             self.setStyleSheet(FRAME_STYLE)
-            # A dot toggle re-renders from this last data, not the next tick.
-            self._last_data: dict = {}
+            # A dot toggle and a press re-render from this model's payload, not the next tick.
+            self._model = SpendableProfitsModel()
             self._stats: dict = {}
             self._privacy_dots: list = []
             for column in COLUMNS:
@@ -62,6 +62,9 @@ if _HAS_QT:
                     set_description(line.caption(), held["label_tooltip"])
                     set_description(line.figure(), held["label_tooltip"])
                     line.figure().set_skin(held["initial_skin"])
+                    if held["press"]:
+                        line.set_clickable(True)
+                        line.clicked.connect(self._step_local)
                     self._stats[key] = line
                 if column["field_id"]:
                     self._privacy_dots.append(
@@ -78,15 +81,26 @@ if _HAS_QT:
             return rooms, centres, rooms[-1][1]
 
         def update_profits(self, data: dict) -> None:
-            """Draw every line from one payload through ``kpi_cells``, each figure in its cell's skin and tooltip, then keep that payload."""
-            kept = dict(data) if isinstance(data, dict) else {}
-            cells = kpi_cells(kept)
+            """Render one payload through ``SpendableProfitsModel.update_profits``, then ``_draw_cells``."""
+            self._model.update_profits(data)
+            self._draw_cells()
+
+        def _draw_cells(self) -> None:
+            """Draw each line from the model's cells: its figure in its skin and tooltip, and the caption a cell names."""
             for key, line in self._stats.items():
-                cell = cells[key]
+                cell = self._model.cells[key]
+                label = cell.get("label")
+                if label:
+                    line.caption().setText(str(label))
+                    line.setAccessibleName(str(label))
                 line.figure().set_skin(cell["skin"])
                 set_description(line.figure(), cell["tooltip"])
                 line.set_value(cell["text"])
-            self._last_data = kept
+
+        def _step_local(self) -> None:
+            """A press on the local total: ``SpendableProfitsModel.step_local``, then ``_draw_cells``."""
+            self._model.step_local()
+            self._draw_cells()
 
         def _on_privacy_toggle(self) -> None:
             """``refresh_privacy_dots``, so a second dot on the toggled field and the kept payload both show at once."""
@@ -105,5 +119,5 @@ if _HAS_QT:
                         d.field_id(),
                         dot_exc,
                     )
-            if self._last_data:
-                self.update_profits(self._last_data)
+            if self._model.last_data:
+                self.update_profits(self._model.last_data)

@@ -4386,9 +4386,41 @@ class CCXTConnector(ExchangeInterface):
             ]
         return self._portfolio_ids
 
+    @staticmethod
+    def _add_spot_row(rows_by_asset: dict, asset: str, row: dict) -> None:
+        """Hold one breakdown ``row`` under ``asset`` in ``rows_by_asset`` as a ``SpotPosition``, adding to the row a second portfolio already holds."""
+        from .base import SpotPosition
+
+        basis = float(row.get("cost_basis", 0) or 0)
+        balance = float(row.get("total_balance_crypto", 0) or 0)
+        value = float(row.get("total_balance_fiat", 0) or 0)
+        unrealized = float(row.get("unrealized_pnl", 0) or 0)
+        avg = float(row.get("average_entry_price", 0) or 0)
+        held = rows_by_asset.get(asset)
+        if held is None:
+            rows_by_asset[asset] = SpotPosition(
+                asset=asset,
+                cost_basis_usd=basis,
+                avg_entry_price=avg,
+                unrealized_pnl_usd=unrealized,
+                balance=balance,
+                value_usd=value,
+                raw=dict(row),
+            )
+            return
+        held.cost_basis_usd += basis
+        held.unrealized_pnl_usd += unrealized
+        held.balance += balance
+        held.value_usd += value
+        if held.balance > 0:
+            held.avg_entry_price = held.cost_basis_usd / held.balance
+
     async def get_spot_positions(self) -> Optional[dict]:
-        """``SpotPositions`` from each portfolio's ``fetch_portfolio_details``, held ``SPOT_POSITIONS_CACHE_SEC``; None on a raise or no answer."""
-        from .base import SpotPosition, SpotPositions
+        """``SpotPositions`` from each portfolio's ``fetch_portfolio_details``, held ``SPOT_POSITIONS_CACHE_SEC``; None on a raise or no answer.
+
+        A cash row whose code ``FIAT_CURRENCY_CODES`` names goes into ``SpotPositions.cash``; every other cash row is left out.
+        """
+        from .base import SpotPositions
 
         self._ensure_connected()
         if not hasattr(self._ex, "fetch_portfolios") or not hasattr(
@@ -4400,40 +4432,20 @@ class CCXTConnector(ExchangeInterface):
             return cached[1]
         try:
             positions: dict = {}
+            cash: dict = {}
             answered = 0
             for uuid in await self._portfolio_uuids():
                 await self._rate_limit()
                 rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
                 answered += 1
                 for row in rows or []:
-                    if row.get("is_cash"):
-                        continue
                     asset = str(row.get("currency", "") or "")
                     if not asset:
                         continue
-                    basis = float(row.get("cost_basis", 0) or 0)
-                    balance = float(row.get("total_balance_crypto", 0) or 0)
-                    value = float(row.get("total_balance_fiat", 0) or 0)
-                    unrealized = float(row.get("unrealized_pnl", 0) or 0)
-                    avg = float(row.get("average_entry_price", 0) or 0)
-                    held = positions.get(asset)
-                    if held is None:
-                        positions[asset] = SpotPosition(
-                            asset=asset,
-                            cost_basis_usd=basis,
-                            avg_entry_price=avg,
-                            unrealized_pnl_usd=unrealized,
-                            balance=balance,
-                            value_usd=value,
-                            raw=dict(row),
-                        )
-                        continue
-                    held.cost_basis_usd += basis
-                    held.unrealized_pnl_usd += unrealized
-                    held.balance += balance
-                    held.value_usd += value
-                    if held.balance > 0:
-                        held.avg_entry_price = held.cost_basis_usd / held.balance
+                    if not row.get("is_cash"):
+                        self._add_spot_row(positions, asset, row)
+                    elif asset.upper() in FIAT_CURRENCY_CODES:
+                        self._add_spot_row(cash, asset.upper(), row)
         except Exception as exc:
             self._portfolio_ids = None
             logger.warning(
@@ -4444,7 +4456,7 @@ class CCXTConnector(ExchangeInterface):
             return None
         if answered == 0:
             return None
-        answer = SpotPositions(positions, time.time())
+        answer = SpotPositions(positions, time.time(), cash)
         self._spot_positions_cache = (answer.read_s, answer)
         return answer
 

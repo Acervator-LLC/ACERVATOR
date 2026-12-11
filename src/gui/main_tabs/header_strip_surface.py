@@ -11,6 +11,8 @@ from ...core.privacy_mask_registry import (
     get_privacy_mask_registry,
     mask_or,
 )
+from ...core.settings import LOCAL_CURRENCY_SETTING, AppSettings
+from ...exchange.currency_rate_monitor import COIN_RATES_KEY, NO_RATE_CAUSE
 from ...exchange.history_store import TRADES_FILLS_WORDS, YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
@@ -27,12 +29,13 @@ from ...trading.container.config import (
 )
 from ...trading.market_cycles import mean_cycle_s
 from ...trading.pnl_periods import (
+    FIAT_RATES_KEY,
     MISSING_NOTE,
     NOTES_KEY,
     SINCE_NOTE,
-    TOTAL_KEY,
     UNREAD_NOTE,
     WINDOW_KEYS,
+    YTD_WINDOW,
 )
 from ...trading.target_bands import ammo_target, fleet_ammo
 from ...trading.tranche_budget import (
@@ -55,6 +58,196 @@ from . import (
 )
 from .bot_status_table_surface import ammo_reading
 from .indicator_panel_surface import selector_labels
+from .table_cells_surface import DENOM_QUOTES, QUOTE_USD, held_figure_text, units_text
+
+#: Each coin total's ``KPI_LINES`` key, by the coin the bot list's Target column divides by.
+COIN_TOTAL_KEYS = {code: f"total_{code.lower()}" for code in DENOM_QUOTES}
+
+#: The ``KPI_LINES`` key of the total in the local currency, the one line a press steps.
+LOCAL_TOTAL_KEY = "total_local"
+
+#: Each total's caption, naming the coin or the currency it is drawn in.
+TOTAL_CAPTION = "TOTAL {code}"
+
+#: The local currency ``settings_currency`` answers where the store holds no usable one.
+LOCAL_CURRENCY_DEFAULT = AppSettings().local_currency
+
+#: The local total's figure format, two places with a thousands mark; its caption names the currency.
+LOCAL_FORMAT = ",.2f"
+
+#: The payload fields ``profits_payload`` fills: SPENDABLE plus LOCKED, why it holds none, and the Settings currency.
+ACCOUNT_TOTAL_KEY = "account_total"
+ACCOUNT_TOTAL_CAUSE_KEY = "account_total_cause"
+SETTINGS_CURRENCY_KEY = "settings_currency"
+
+COIN_TOTAL_TOOLTIP = (
+    "SPENDABLE plus LOCKED, in {code} at the rate the bot list's Target {code} "
+    "column divides by."
+)
+LOCAL_TOTAL_TOOLTIP = (
+    "SPENDABLE plus LOCKED in the local currency. A press steps to the next "
+    "currency the portfolio scans find."
+)
+
+#: A total's mouse-over while SPENDABLE or LOCKED draws no figure, and the two causes.
+NO_TOTAL_WORDS = "No total: {cause}."
+NO_SPENDABLE_CAUSE = "SPENDABLE has no reading"
+NO_LOCKED_CAUSE = "LOCKED has no reading"
+
+#: A coin total's mouse-over over its figure, beside a held rate, and while its rate is missing.
+COIN_TOTAL_WORDS = "{dollars} at {rate} to one {code}, from {source}."
+HELD_RATE_WORDS = "The rate is the last read before the feed stopped."
+NO_COIN_RATE_WORDS = "No {code} rate: {cause}."
+NO_RATE_FIGURE_CAUSE = "this fleet reports no coin rates"
+
+#: The local total's mouse-over over its figure, and each cause while its rate is missing.
+LOCAL_TOTAL_WORDS = (
+    "{dollars} at {rate} dollars to one {code}, from the portfolio scan."
+)
+DOLLAR_TOTAL_WORDS = "{dollars}, SPENDABLE plus LOCKED, in dollars."
+NO_SCAN_CAUSE = "this fleet reads no portfolio scan"
+NOT_FOUND_CAUSE = "no portfolio scan holds {code}"
+NO_BALANCE_CAUSE = "the scan holds no {code} balance to read one from"
+UNREAD_SCAN_CAUSE = "{venues} gave no portfolio breakdown"
+
+#: What the local total's mouse-over ends on: the code a press shows next, or that none is found.
+NEXT_WORDS = "Press for {code}."
+ALONE_WORDS = "No other fiat currency found by the portfolio scans."
+
+#: The rate the local total's mouse-over draws, four places.
+RATE_FORMAT = ",.4f"
+
+
+def account_total(spendable: Any, locked: Any) -> tuple:
+    """SPENDABLE plus LOCKED as the strip draws them and an empty cause, or None and ``NO_SPENDABLE_CAUSE`` or ``NO_LOCKED_CAUSE``."""
+    cash = money_amount(spendable)
+    if cash is None:
+        return None, NO_SPENDABLE_CAUSE
+    held = money_amount(locked)
+    if held is None:
+        return None, NO_LOCKED_CAUSE
+    return cash + held, ""
+
+
+def coin_total_cell(code: str, data: dict, field_id: Any) -> dict:
+    """``code``'s total: ``ACCOUNT_TOTAL_KEY`` over its ``COIN_RATES_KEY`` rate in ``units_text``, marked by ``held_figure_text``; else the dash and why."""
+    total = money_amount(data.get(ACCOUNT_TOTAL_KEY))
+    if total is None:
+        cause = data.get(ACCOUNT_TOTAL_CAUSE_KEY) or NO_SPENDABLE_CAUSE
+        return skinned(
+            EMPTY_TEXT, VALUE_SKIN_DEFAULT, NO_TOTAL_WORDS.format(cause=cause)
+        )
+    figure = data.get(COIN_RATES_KEY)
+    if not isinstance(figure, dict):
+        words = NO_COIN_RATE_WORDS.format(code=code, cause=NO_RATE_FIGURE_CAUSE)
+        return skinned(EMPTY_TEXT, VALUE_SKIN_DEFAULT, words)
+    rates = figure.get("rates") if isinstance(figure.get("rates"), dict) else {}
+    rate = money_amount(rates.get(code))
+    if rate is None or rate <= 0:
+        cause = str(figure.get("cause") or NO_RATE_CAUSE)
+        words = NO_COIN_RATE_WORDS.format(code=code, cause=cause)
+        return skinned(EMPTY_TEXT, VALUE_SKIN_DEFAULT, words)
+    held = figure.get("held") is True
+    words = COIN_TOTAL_WORDS.format(
+        dollars=mask_or(money_text(total), field_id),
+        rate=money_text(rate),
+        code=code,
+        source=str(figure.get("source") or NO_RATE_CAUSE),
+    )
+    if held:
+        words = f"{words} {HELD_RATE_WORDS}"
+    coin_units = total / rate
+    text = held_figure_text(units_text(coin_units), held)
+    return skinned(mask_or(text, field_id), VALUE_SKIN_DEFAULT, words)
+
+
+def settings_currency(settings: Any) -> str:
+    """The ``LOCAL_CURRENCY_SETTING`` code ``settings`` holds, upper-cased, or ``LOCAL_CURRENCY_DEFAULT`` where it holds no ``FIAT_CURRENCY_CODES`` code."""
+    from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES
+
+    reader = getattr(settings, "get", None)
+    held = (
+        reader(LOCAL_CURRENCY_SETTING, LOCAL_CURRENCY_DEFAULT)
+        if callable(reader)
+        else ""
+    )
+    code = str(held or "").strip().upper()
+    return code if code in FIAT_CURRENCY_CODES else LOCAL_CURRENCY_DEFAULT
+
+
+def local_cycle(data: dict) -> tuple:
+    """The local total's codes in press order: ``SETTINGS_CURRENCY_KEY``, then each other code the ``FIAT_RATES_KEY`` scans hold, in name order."""
+    first = str(data.get(SETTINGS_CURRENCY_KEY) or LOCAL_CURRENCY_DEFAULT)
+    figure = data.get(FIAT_RATES_KEY)
+    found = figure.get("rates") if isinstance(figure, dict) else None
+    codes = {str(code) for code in found} if isinstance(found, dict) else set()
+    return (first, *sorted(codes - {first}))
+
+
+def shown_local(data: dict, shown: Any) -> str:
+    """``shown`` where ``local_cycle`` holds it, else the cycle's first code, the Settings currency."""
+    cycle = local_cycle(data)
+    return shown if shown in cycle else cycle[0]
+
+
+def stepped_local(data: dict, shown: Any) -> str:
+    """The code a press on the local total shows next: the one after ``shown_local`` in ``local_cycle``, the first after the last."""
+    cycle = local_cycle(data)
+    at = cycle.index(shown_local(data, shown))
+    return cycle[(at + 1) % len(cycle)]
+
+
+def local_rate(data: dict, code: str) -> tuple:
+    """The dollars one ``code`` is worth and an empty cause, or None and why: ``QUOTE_USD`` is 1.0, and every other code reads ``FIAT_RATES_KEY``."""
+    if code == QUOTE_USD:
+        return 1.0, ""
+    figure = data.get(FIAT_RATES_KEY)
+    if not isinstance(figure, dict):
+        return None, NO_SCAN_CAUSE
+    rates = figure.get("rates") if isinstance(figure.get("rates"), dict) else {}
+    if code in rates:
+        rate = money_amount(rates.get(code))
+        if rate is None or rate <= 0:
+            return None, NO_BALANCE_CAUSE.format(code=code)
+        return rate, ""
+    unread = [str(one).capitalize() for one in figure.get("unread") or ()]
+    if unread:
+        return None, UNREAD_SCAN_CAUSE.format(venues=", ".join(unread))
+    return None, NOT_FOUND_CAUSE.format(code=code)
+
+
+def local_total_cell(data: dict, shown: Any, field_id: Any) -> dict:
+    """The total in ``shown_local``'s currency with that caption: ``ACCOUNT_TOTAL_KEY`` over ``local_rate``, else the dash and why, then the code a press shows next."""
+    code = shown_local(data, shown)
+    after = (
+        NEXT_WORDS.format(code=stepped_local(data, code))
+        if len(local_cycle(data)) > 1
+        else ALONE_WORDS
+    )
+    total = money_amount(data.get(ACCOUNT_TOTAL_KEY))
+    rate, cause = local_rate(data, code)
+    if total is None:
+        why = NO_TOTAL_WORDS.format(
+            cause=data.get(ACCOUNT_TOTAL_CAUSE_KEY) or NO_SPENDABLE_CAUSE
+        )
+        cell = skinned(EMPTY_TEXT, VALUE_SKIN_DEFAULT, f"{why} {after}")
+    elif rate is None:
+        why = NO_COIN_RATE_WORDS.format(code=code, cause=cause)
+        cell = skinned(EMPTY_TEXT, VALUE_SKIN_DEFAULT, f"{why} {after}")
+    else:
+        dollars = mask_or(money_text(total), field_id)
+        words = (
+            DOLLAR_TOTAL_WORDS.format(dollars=dollars)
+            if code == QUOTE_USD
+            else LOCAL_TOTAL_WORDS.format(
+                dollars=dollars, rate=f"{rate:{RATE_FORMAT}}", code=code
+            )
+        )
+        local_amount = total / rate
+        text = mask_or(f"{local_amount:{LOCAL_FORMAT}}", field_id)
+        cell = skinned(text, VALUE_SKIN_DEFAULT, f"{words} {after}")
+    return {**cell, "label": TOTAL_CAPTION.format(code=code), "shown": code}
+
 
 METHOD = "header.strip"
 
@@ -269,7 +462,8 @@ RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
 RENDER_TRANCHE_FOLD = "tranche_fold"
-RENDER_EMPTY = "empty"
+RENDER_COIN_TOTAL = "coin_total"
+RENDER_LOCAL_TOTAL = "local_total"
 
 #: What the central layout leaves either side of the top row.
 CENTRAL_SIDE_MARGIN_PX = 6
@@ -514,30 +708,21 @@ QUINT_TOOLTIP = (
 #: Every P/L figure's format: signed, to the cent.
 PNL_FORMAT = "+,.2f"
 
-PNL_TOOLTIP = (
-    "Unrealised profit and loss on each asset the fleet trades, counted once, as "
-    "the exchange reports it."
-)
-
 #: One P/L window's mouse-over, naming the span it covers.
 PNL_WINDOW_TOOLTIP = (
-    "The fleet's P/L over the last {window}: value change plus sales, less "
-    "purchases and fees, from the exchange."
+    "The fleet's P/L {window}: value change plus sales, less purchases and fees, "
+    "from the exchange."
 )
 
-#: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names.
+#: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names, in drawing order.
 PNL_WINDOW_LINES = (
-    ("hour", "P/L 1 HOUR", "hour"),
-    ("day", "P/L 1 DAY", "24 hours"),
-    ("week", "P/L 1 WEEK", "7 days"),
-    ("month", "P/L 1 MONTH", "30 days"),
+    ("hour", "P/L 1 HOUR", "over the last hour"),
+    ("day", "P/L 1 DAY", "over the last 24 hours"),
+    ("week", "P/L 1 WEEK", "over the last 7 days"),
+    ("month", "P/L 1 MONTH", "over the last 30 days"),
+    ("year", "P/L 1 YEAR", "over the last 365 days"),
+    (YTD_WINDOW, "P/L YTD", "since " + YEAR_START_WORDS),
 )
-
-#: The payload field ``profits_payload`` fills with ``TOTAL_KEY``'s figure.
-UNREALISED_PAYLOAD_KEY = "unrealised"
-
-#: The second P/L column's third place, which draws nothing.
-PNL_EMPTY_KEY = "pnl_empty"
 
 ACCUMULATED_LABEL = "ACCUMULATED"
 ACCUMULATED_TOOLTIP = (
@@ -564,12 +749,13 @@ OVER_SPENDABLE_TOOLTIP = (
 
 
 def kpi_line(spec: dict) -> dict:
-    """One ``KPI_LINES`` entry: ``spec`` from ``EMPTY_TEXT``, with the style sheets its two colours draw."""
+    """One ``KPI_LINES`` entry: ``spec`` from ``EMPTY_TEXT``, with the style sheets its two colours draw and whether a press steps it."""
     return {
         **spec,
         "initial_text": spec.get("initial_text", EMPTY_TEXT),
         "label_style": caption_style(spec["caption_colour"]),
         "initial_style": value_style(spec["initial_skin"]),
+        "press": spec.get("press", False) is True,
     }
 
 
@@ -598,25 +784,6 @@ KPI_LINES = tuple(
             }
             for name, label, span in PNL_WINDOW_LINES
         ),
-        {
-            "key": "pnl",
-            "label": "P/L TOTAL",
-            "caption_colour": ds.CARD_METRIC_LABEL,
-            "label_tooltip": PNL_TOOLTIP,
-            "initial_skin": VALUE_SKIN_DEFAULT,
-            "source_key": UNREALISED_PAYLOAD_KEY,
-            "render": RENDER_PNL,
-        },
-        {
-            "key": PNL_EMPTY_KEY,
-            "label": "",
-            "caption_colour": ds.CARD_METRIC_LABEL,
-            "label_tooltip": "",
-            "initial_skin": VALUE_SKIN_DEFAULT,
-            "initial_text": "",
-            "source_key": "",
-            "render": RENDER_EMPTY,
-        },
         {
             "key": "locked",
             "label": "LOCKED",
@@ -698,6 +865,29 @@ KPI_LINES = tuple(
             "source_key": TRANCHE_TOTAL_KEY,
             "render": RENDER_MONEY,
         },
+        *(
+            {
+                "key": key,
+                "label": TOTAL_CAPTION.format(code=code),
+                "caption_colour": ds.CARD_METRIC_LABEL,
+                "label_tooltip": COIN_TOTAL_TOOLTIP.format(code=code),
+                "initial_skin": VALUE_SKIN_DEFAULT,
+                "source_key": ACCOUNT_TOTAL_KEY,
+                "render": RENDER_COIN_TOTAL,
+                "coin": code,
+            }
+            for code, key in COIN_TOTAL_KEYS.items()
+        ),
+        {
+            "key": LOCAL_TOTAL_KEY,
+            "label": TOTAL_CAPTION.format(code=LOCAL_CURRENCY_DEFAULT),
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": LOCAL_TOTAL_TOOLTIP,
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "source_key": ACCOUNT_TOTAL_KEY,
+            "render": RENDER_LOCAL_TOTAL,
+            "press": True,
+        },
     )
 )
 
@@ -720,14 +910,19 @@ KPI_COLUMNS = (
         "lines": (TRANCHE_FOLD_KEY, TRANCHE_STACK_KEY, TRANCHE_TOTAL_KEY),
     },
     {
+        "key": "totals",
+        "field_id": "kpi.totals",
+        "lines": (*COIN_TOTAL_KEYS.values(), LOCAL_TOTAL_KEY),
+    },
+    {
         "key": "pnl_hour_day_week",
         "field_id": "kpi.pnl",
         "lines": (WINDOW_KEYS["hour"], WINDOW_KEYS["day"], WINDOW_KEYS["week"]),
     },
     {
-        "key": "pnl_month_total",
+        "key": "pnl_month_year_ytd",
         "field_id": "kpi.pnl",
-        "lines": (WINDOW_KEYS["month"], "pnl", PNL_EMPTY_KEY),
+        "lines": (WINDOW_KEYS["month"], WINDOW_KEYS["year"], WINDOW_KEYS[YTD_WINDOW]),
     },
 )
 
@@ -1304,8 +1499,6 @@ def slot_floor_w(slot: Any) -> int:
     return slot_min_w(name)
 
 
-# OVERTAKEN, quoted whole: "The sum of every ``slot_min_w``, plus the
-# ``TOP_ROW`` gap between two of them."
 def top_row_min_w() -> int:
     """The narrowest the header top row draws at, holding every slot.
 
@@ -1823,8 +2016,10 @@ def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
     return skinned(text, VALUE_SKIN_DEFAULT, "")
 
 
-def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
-    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``."""
+def kpi_cell(
+    line: dict, field_id: Any, profits: Optional[dict], shown: Any = None
+) -> dict:
+    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``; ``shown`` is the local total's currency."""
     data = profits if isinstance(profits, dict) else {}
     raw = data.get(line["source_key"])
     kind = line["render"]
@@ -1832,6 +2027,10 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
     if kind == RENDER_TRANCHE_FOLD:
         return tranche_fold_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
+    if kind == RENDER_COIN_TOTAL:
+        return coin_total_cell(str(line["coin"]), data, field_id)
+    if kind == RENDER_LOCAL_TOTAL:
+        return local_total_cell(data, shown, field_id)
     if kind == RENDER_AMMO_TOTAL:
         return ammo_total_cell(
             raw, data.get(AMMO_READ_KEY), data.get(AMMO_MAJORITY_KEY), field_id
@@ -1847,17 +2046,15 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
             VALUE_SKIN_DEFAULT,
             pnl_note_text(note, is_masked(field_id)),
         )
-    if kind == RENDER_EMPTY:
-        return skinned("", VALUE_SKIN_DEFAULT, "")
     return skinned(mask_or(money_text(raw), field_id), VALUE_SKIN_DEFAULT, "")
 
 
-def kpi_cells(profits: Optional[dict]) -> dict:
-    """Every ``KPI_COLUMNS`` line's ``kpi_cell`` for one payload, an empty tooltip filled with the line's ``label_tooltip``."""
+def kpi_cells(profits: Optional[dict], shown: Any = None) -> dict:
+    """Every ``KPI_COLUMNS`` line's ``kpi_cell`` for one payload, the local total in ``shown``, an empty tooltip filled with the line's ``label_tooltip``."""
     cells = {}
     for column in KPI_COLUMNS:
         for line in strip_lines(column):
-            cell = kpi_cell(line, column["field_id"], profits)
+            cell = kpi_cell(line, column["field_id"], profits, shown)
             cells[line["key"]] = {
                 **cell,
                 "tooltip": cell["tooltip"] or line["label_tooltip"],
@@ -1947,16 +2144,10 @@ def exchange_amount(stats: Optional[dict], key: str) -> Any:
     return money_amount(aggregate_amount(data, key))
 
 
-def unrealised_amount(stats: Optional[dict]) -> Any:
-    """``exchange_amount`` of ``TOTAL_KEY``, the fleet's unrealised profit and loss, or ``None`` while it is no reading."""
-    return exchange_amount(stats, TOTAL_KEY)
-
-
 def pnl_notes(stats: Optional[dict]) -> dict:
-    """The fleet's ``NOTES_KEY`` notes by P/L line ``source_key``, ``TOTAL_KEY``'s under ``UNREALISED_PAYLOAD_KEY``, ``ABSENT_NOTE`` for each window key ``stats`` lacks."""
+    """The fleet's ``NOTES_KEY`` notes by P/L line ``source_key``, ``ABSENT_NOTE`` for each window key ``stats`` lacks."""
     held = aggregate_amount(stats, NOTES_KEY)
     notes = dict(held) if isinstance(held, dict) else {}
-    notes[UNREALISED_PAYLOAD_KEY] = notes.pop(TOTAL_KEY, None)
     data = stats if isinstance(stats, dict) else {}
     for key in WINDOW_KEYS.values():
         if key not in data:
@@ -1999,8 +2190,12 @@ def tranche_check(stats: dict) -> str:
     )
 
 
-def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
-    """The payload the spendable panel receives for one snapshot.
+def profits_payload(
+    stats: Optional[dict],
+    statuses: Any = None,
+    settings_code: Any = LOCAL_CURRENCY_DEFAULT,
+) -> dict:
+    """The payload the spendable panel receives for one snapshot, ``settings_code`` the local total's first currency.
 
     ``money_amount`` and ``whole_count`` admit each figure on its own, so an
     unreadable ``wallet_cash_usd`` reaches ``spendable_cell`` alone and
@@ -2012,18 +2207,20 @@ def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
     wallet_cash = money_amount(cash_published)
     position_value = money_amount(locked_published)
     known = (wallet_cash or 0.0) > 0 or (position_value or 0.0) > 0
+    spendable = cash_published if known else None
+    locked = locked_published if known else None
+    total, cause = account_total(spendable, locked)
     column = ammo_figures(data, statuses)
     held = column if column is not None else {}
     return {
-        SPENDABLE_PAYLOAD_KEY: cash_published if known else None,
+        SPENDABLE_PAYLOAD_KEY: spendable,
         **{
             key: aggregate_amount(data, source)
             for key, source in TRANCHE_SOURCES.items()
         },
         TRANCHE_CHECK_KEY: tranche_check(data),
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
-        "locked": locked_published if known else None,
-        UNREALISED_PAYLOAD_KEY: unrealised_amount(data),
+        "locked": locked,
         **{key: aggregate_amount(data, key) for key in WINDOW_KEYS.values()},
         NOTES_KEY: pnl_notes(data),
         "mature": exchange_amount(data, "total_mature_exchange"),
@@ -2032,6 +2229,11 @@ def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
         AMMO_BUYERS_KEY: held.get(AMMO_BUYERS_KEY),
         AMMO_SELLERS_KEY: held.get(AMMO_SELLERS_KEY),
         AMMO_MAJORITY_KEY: held.get(AMMO_MAJORITY_KEY, ""),
+        ACCOUNT_TOTAL_KEY: total,
+        ACCOUNT_TOTAL_CAUSE_KEY: cause,
+        COIN_RATES_KEY: aggregate_amount(data, COIN_RATES_KEY),
+        FIAT_RATES_KEY: aggregate_amount(data, FIAT_RATES_KEY),
+        SETTINGS_CURRENCY_KEY: str(settings_code or LOCAL_CURRENCY_DEFAULT),
     }
 
 
@@ -2099,6 +2301,7 @@ def build_view_model(
     statuses: Any = None,
     seen_trade_time: Any = None,
     selected_bot_id: Any = "",
+    settings_code: Any = LOCAL_CURRENCY_DEFAULT,
 ) -> dict:
     """Return the whole strip state as one serialisable dict.
 
@@ -2107,7 +2310,9 @@ def build_view_model(
     `src.gui.color_alpha.css_colours`, so the renderer receives the share
     a browser reads and no style sheet is written out twice.
     """
-    payload = profits_payload(stats, statuses) if profits is None else profits
+    payload = (
+        profits_payload(stats, statuses, settings_code) if profits is None else profits
+    )
     cells = kpi_cells(payload)
     now = time.time()
     values = counter_cells(
@@ -2180,6 +2385,7 @@ def view_model(params: dict) -> dict:
         profits=params.get("profits"),
         statuses=params.get(STATUSES_PARAM),
         selected_bot_id=params.get(SELECTED_BOT_PARAM, ""),
+        settings_code=params.get(SETTINGS_CURRENCY_KEY) or LOCAL_CURRENCY_DEFAULT,
     )
 
 
@@ -2222,11 +2428,16 @@ def configured_exchange_count(live: Any) -> Optional[int]:
 def live_view_model(params: dict, live: Any) -> dict:
     """Answer ``header.strip`` with the fleet the running program holds.
 
-    ``fleet_aggregate`` fills ``STATS_PARAM`` and ``configured_exchange_count``
-    fills ``EXCHANGE_COUNT_PARAM`` when the request names neither, so the shell
-    draws the same figures the Qt strip draws. Neither figure is derived here.
+    ``fleet_aggregate`` fills ``STATS_PARAM``, ``configured_exchange_count``
+    fills ``EXCHANGE_COUNT_PARAM`` and ``settings_currency`` fills
+    ``SETTINGS_CURRENCY_KEY`` when the request names none, so the shell draws
+    the same figures the Qt strip draws. No figure is derived here.
     """
     asked = dict(params or {})
+    if asked.get(SETTINGS_CURRENCY_KEY) is None:
+        asked[SETTINGS_CURRENCY_KEY] = settings_currency(
+            getattr(live, "settings_manager", None)
+        )
     if asked.get(STATS_PARAM) is None:
         aggregate = fleet_aggregate(live)
         if aggregate is not None:

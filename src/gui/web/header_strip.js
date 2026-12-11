@@ -699,7 +699,8 @@
   }
 
   // segmentBox answers one segment node's widest caption, its text box with a
-  // money figure at `money_w`, and its least box with one at `money_min_w`.
+  // money figure at `money_w`, and its least box with one at `money_min_w`
+  // or at the width the figure draws at `value_font_min_px`, the wider.
   function segmentBox(segment, grid) {
     var caption = 0;
     var box = 0;
@@ -709,10 +710,14 @@
     });
     partNodes(segment, LINE_VALUE_PART).forEach(function (node) {
       var money = node.getAttribute(MONEY_ATTR) === "true";
+      if (money) {
+        node.style.fontSize = String(gridNumber(grid, GRID_VALUE_MIN_PX)) + PX;
+        least = Math.max(least, gridNumber(grid, GRID_MONEY_MIN_W), naturalWidth(node));
+      }
       node.style.fontSize = String(gridNumber(grid, GRID_VALUE_PX)) + PX;
       var drawn = naturalWidth(node);
       box = Math.max(box, money ? gridNumber(grid, GRID_MONEY_W) : drawn);
-      least = Math.max(least, money ? gridNumber(grid, GRID_MONEY_MIN_W) : drawn);
+      least = money ? least : Math.max(least, drawn);
     });
     return {
       caption: caption,

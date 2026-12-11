@@ -104,6 +104,9 @@ DEFAULT_ENABLE_PHANTOMS = True
 #: every bot wizard and ``TimeframeCoordinator`` read this one name.
 DEFAULT_LOCK_CANDLE_COUNT = 2
 
+#: The ``AppSettings`` field the header's local total starts its currency at.
+LOCAL_CURRENCY_SETTING = "local_currency"
+
 
 @dataclass
 class AppSettings:
@@ -117,6 +120,9 @@ class AppSettings:
     schema_version: int = 1
 
     username: str = ""
+    # The fiat code the header's local total starts at;
+    # header_strip_surface.settings_currency reads it.
+    local_currency: str = "USD"
     # main.py rewrites this with the running build's version at startup.
     app_version: str = ""
 

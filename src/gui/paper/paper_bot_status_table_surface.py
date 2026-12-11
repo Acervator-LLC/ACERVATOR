@@ -55,6 +55,17 @@ def usd_rates(statuses: list) -> dict:
     return found
 
 
+def fleet_coin_rates(statuses: list) -> dict:
+    """The ``COIN_RATES_KEY`` figure of ``usd_rates`` over ``statuses``, the rates the Paper Target cells divide by."""
+    from ...exchange.currency_rate_monitor import (
+        FLEET_ROWS_SOURCE,
+        NO_ROW_CAUSE,
+        coin_rates,
+    )
+
+    return coin_rates(usd_rates(statuses), source=FLEET_ROWS_SOURCE, cause=NO_ROW_CAUSE)
+
+
 def paper_target_denom_cell(
     quote_currency: str, base_asset: str, target_usd: float, rates: dict
 ) -> tuple:
