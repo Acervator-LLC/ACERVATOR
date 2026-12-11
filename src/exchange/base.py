@@ -377,19 +377,23 @@ class AssetInfo:
 
 @dataclass
 class SpotPosition:
-    """One open spot position as the venue reports it.
-
-    ``ExchangeInterface.get_spot_positions`` returns these keyed by ``asset``;
-    ``cost_basis_usd``, ``avg_entry_price`` and ``unrealized_pnl_usd`` are the
-    venue's own figures, never derived here.
-    """
+    """One open spot position as the venue reports it: ``cost_basis_usd``, ``avg_entry_price``, ``unrealized_pnl_usd`` and ``value_usd`` are the venue's own."""
 
     asset: str
     cost_basis_usd: float
     avg_entry_price: float
     unrealized_pnl_usd: float
     balance: float = 0.0
+    value_usd: float = 0.0
     raw: dict = field(default_factory=dict)
+
+
+class SpotPositions(dict):
+    """``SpotPosition`` rows by asset, as ``get_spot_positions`` returns them, and ``read_s``, the ``time.time`` the venue answered them."""
+
+    def __init__(self, rows: dict, read_s: float) -> None:
+        super().__init__(rows)
+        self.read_s = read_s
 
 
 class OrderHeld(Exception):

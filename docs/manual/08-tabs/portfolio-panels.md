@@ -42,7 +42,8 @@ TOP_ROW_STRETCH = [1, 1]
 ### The floor both halves share
 
 Both halves carry one floor, the wider of two widths. The first holds the money
-strip's five columns, each at the room its widest figure needs at 14 pixels. The
+strip's six columns, each at the room its widest figure needs at 14 pixels
+(`src/gui/main_tabs/header_strip_surface.py, in spendable_natural_w`). The
 second holds the grey panel's segments with the square beside them. The grey
 panel's half is the wider, so it sets the floor, and the two halves stay equal at
 every window wide enough to hold them.
@@ -60,7 +61,9 @@ return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the minimum width the React page sets on the same slot, and the
-surface serves that number to both.
+surface serves that number to both. Both builds put the money strip's columns
+on whole pixels, each edge rounded half up
+(`src/gui/web/header_strip.js, in kpiPlacer`).
 
 `src/gui/main_tabs/header_strip_surface.py, in width_budget`
 
@@ -70,20 +73,33 @@ surface serves that number to both.
 
 ## The money strip
 
-Five columns fill the left half, divided by thin vertical rules
+Six columns fill the left half, divided by thin vertical rules
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`). Left to right:
 SPENDABLE, LOCKED and MATURE in the first, AMMO TOTAL, BUYERS and SELLERS in the
 second, then QUINT, then FOLD TRANCHES, STACK TRANCHES and TOTAL TRANCHE BUDGET,
-then P/L. The five columns share the strip's width equally, and a column whose
-caption, or amount at its smallest size, needs more room than its share takes it
-from the others, so every caption draws whole on one line
+then P/L in two columns at the far right
+(`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`).
+
+The first P/L column holds P/L 1 HOUR, P/L 1 DAY and P/L 1 WEEK, and the second
+holds P/L 1 MONTH and P/L TOTAL over an empty third place
+(`src/gui/main_tabs/header_strip_surface.py, in PNL_EMPTY_KEY`).
+
+The six columns share the strip's width equally, and a column whose caption, or
+amount at its smallest size, needs more room than its share takes it from the
+others, so every caption draws whole on one line
 (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). QUINT is drawn
-inactive and reads no balance. P/L carries the unrealised figure the exchange
-answers. The strip draws no realised figure.
+inactive and reads no balance.
+
+The five P/L figures read each exchange's portfolio breakdown and the stored
+trade record (`src/trading/pnl_periods.py, in venue_pnl`). No column draws the
+realised figure each bot derives from its fills
+(`src/gui/main_tabs/header_strip_surface.py, in KPI_LINES`).
 
 Both builds draw one column per entry of that list.
 [06-trading-tab.md](../06-trading-tab.md#the-header-strip) lists what each cell
-reads.
+reads. A figure whose cell has no mouse-over of its own takes its caption's
+description, in both builds
+(`src/gui/main_tabs/header_strip_surface.py, in kpi_cells`).
 
 `src/gui/main_tabs/spendable_profits_surface.py, in COLUMNS`
 
@@ -94,9 +110,13 @@ COLUMNS = header.KPI_COLUMNS
 ### A figure with nothing behind it
 
 A value the payload leaves out draws an em dash rather than a zero, so "no
-reading" and "a reading of nothing" stay apart. MATURE and P/L come from the
-venue. While the venue has answered for no bot, both draw the em dash
+reading" and "a reading of nothing" stay apart. MATURE comes from the venue,
+and it draws the em dash while the venue has answered for no bot
 (`src/gui/main_tabs/header_strip_surface.py, in exchange_amount`).
+
+Each P/L figure draws the em dash while an exchange of the fleet gives no
+portfolio breakdown, and a window draws it while a market's fills or the price
+at its start are not held (`src/trading/pnl_periods.py, in fleet_figures`).
 
 `src/gui/main_tabs/header_strip_surface.py, in money_text`
 
@@ -109,11 +129,20 @@ return f"{MONEY_PREFIX}{amount:{MONEY_FORMAT}}"
 
 ## The venue's figures and the bot's own
 
-The venue's portfolio breakdown answers three figures per open spot position:
-the cost basis, the average entry price and the unrealised profit. Each bot
-reads those three from the venue on every refresh and holds them as its own. The
-breakdown carries no lifetime realised figure for a spot position. So each bot
-derives its realised figure from every fill the venue holds for its symbol,
+The venue's portfolio breakdown answers five figures per open spot position:
+the cost basis, the average entry price, the unrealised profit, the units and
+their dollar value
+(`src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`). Each
+bot's refresh reads the cost basis and the average entry price and holds them as
+its own
+(`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`).
+
+Each bot's unrealised profit is written from the same breakdown answer the
+header's P/L TOTAL reads, at the same read
+(`src/trading/pnl_periods.py, in write_bot_unrealised`).
+
+The breakdown carries no lifetime realised figure for a spot position. So each
+bot derives its realised figure from every fill the venue holds for its symbol,
 matched first in, first out. The bot's Details window draws that figure as
 Realised P/L on its Status tab
 (`src/gui/main_tabs/live_status_tab_surface.py, in REALISED_ATTRIBUTE`).
@@ -121,9 +150,12 @@ Realised P/L on its Status tab
 `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`
 
 ```python
-portfolios = await self._call_sync(self._ex.fetch_portfolios)
-rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
-basis = float(row.get("cost_basis", 0) or 0)
+for uuid in await self._portfolio_uuids():
+    rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
+    ...
+        basis = float(row.get("cost_basis", 0) or 0)
+        balance = float(row.get("total_balance_crypto", 0) or 0)
+        value = float(row.get("total_balance_fiat", 0) or 0)
 ```
 
 ### The basis check
@@ -205,6 +237,25 @@ if _complete:
     self.stats.realized_pnl_exchange = self.stats.realised_pnl = float(
         _ph.realized_pnl_usd
     )
+```
+
+### The fleet's P/L figures
+
+P/L TOTAL adds each exchange's own unrealised figure for each asset the fleet
+trades, read once from that exchange's newest breakdown answer, so two bots on
+one asset count it once (`src/trading/pnl_periods.py, in venue_pnl`). The four
+P/L windows read each asset's units and dollar value from the same answer
+(`src/trading/pnl_periods.py, in asset_window`).
+
+`src/trading/pnl_periods.py, in venue_pnl`
+
+```python
+for asset in markets:
+    held = positions.get(asset)
+    figure = as_finite_float(getattr(held, "unrealized_pnl_usd", 0.0)) or 0.0
+    unrealised[asset] = figure
+...
+total = round(sum(unrealised.values()), 4)
 ```
 
 ### Mature
@@ -321,12 +372,17 @@ if column["field_id"]:
 
 ### Dots that mask a group
 
-Every dot in the row, the money strip's four included, sits on the seventh row
-of its panel, under its segment's text. One dot serves Scrummed, Folded and
-Accumulated. The registry holds those three field ids as one group, so a press
-masks or shows all three, and a saved state that differs between them loads
-masked. Spendable, Locked and Mature share one dot the same way, and so do
-Exchanges, Bots and Errors.
+Every dot in the row, the money strip's five included, sits on the seventh row
+of its panel, under its segment's text
+(`src/gui/main_tabs/header_strip_surface.py, in DOT_ROW`). One dot serves
+Scrummed, Folded and Accumulated. The registry holds those three field ids as
+one group, so a press masks or shows all three, and a saved state that differs
+between them loads masked. Spendable, Locked and Mature share one dot the same
+way, and so do Exchanges, Bots and Errors.
+
+The two P/L segments each carry a dot on one field, so a press on either masks
+or shows all five P/L figures, and both dots repaint together
+(`src/gui/widgets/spendable_profits.py, in SpendableProfitsWidget._on_privacy_toggle`).
 
 `src/core/privacy_mask_registry.py, in PrivacyMaskRegistry.is_masked`
 

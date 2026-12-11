@@ -4,7 +4,7 @@ Reference. One chart for each of the 30 Python modules in `src/exchange/`, read 
 
 ### src/exchange/__init__.py
 
-Imported by 109. Imports 0.
+Imported by 110. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -103,6 +103,7 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_exchange___init___py
     n_src_trading_logo_library_py["src/trading/logo_library.py"] --> n_src_exchange___init___py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_exchange___init___py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange___init___py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_exchange___init___py
@@ -272,7 +273,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 26. Imports 27.
+Imported by 27. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -298,6 +299,7 @@ flowchart LR
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_exchange_ccxt_connector_py
     n_src_simulator_portfolios_py["src/simulator/portfolios.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_ccxt_connector_py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_ccxt_connector_py
@@ -550,7 +552,7 @@ flowchart LR
 
 ### src/exchange/history_store.py
 
-Imported by 14. Imports 4.
+Imported by 15. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -568,6 +570,7 @@ flowchart LR
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_exchange_history_store_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_store_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_store_py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange_history_store_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_history_store_py
     n_src_exchange_history_store_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_store_py --> n_src_core___init___py["src/core/__init__.py"]

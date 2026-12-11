@@ -882,7 +882,7 @@ flowchart LR
 
 ### src/gui/main_tabs/header_strip_surface.py
 
-Imported by 10. Imports 27.
+Imported by 10. Imports 28.
 
 ```mermaid
 flowchart LR
@@ -920,6 +920,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_target_bands_py["src/trading/target_bands.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]

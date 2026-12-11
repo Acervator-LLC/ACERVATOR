@@ -37,18 +37,18 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 14 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 45 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 46 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 94 scripts |
 
-The pages draw 457 Python modules and 94 scripts.
+The pages draw 458 Python modules and 94 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 66 Modules
+### Group 1, 67 Modules
 
 ```mermaid
 flowchart LR
@@ -151,6 +151,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_live_monitor_py["src/trading/live_monitor.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
@@ -167,6 +168,7 @@ flowchart LR
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
@@ -215,6 +217,12 @@ flowchart LR
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"] --> n_src_trading_scrumming_capital_reservation_mixin_py["src/trading/scrumming/capital_reservation_mixin.py"]
     n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"] --> n_src_trading_scrumming_circuit_breakers_py["src/trading/scrumming/circuit_breakers.py"]
     n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"] --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]

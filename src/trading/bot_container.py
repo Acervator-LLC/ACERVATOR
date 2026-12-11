@@ -2786,6 +2786,11 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._data_pool = None  # one MarketDataPool shared by every bot
         self._ticker_refresh_task = None
         self._ticker_refresh_stop = False
+        from .pnl_periods import PnlReader
+        from .stone_tablets.storage import STONE_TABLETS_DIR
+
+        self._pnl_reader = PnlReader(STONE_TABLETS_DIR)
+        self._pnl_readings: dict = {}
         self._live_monitor = None  # AI feedback loop (LiveMonitor)
         self._connector = None  # CcxtConnector — set via set_connector()
         # Bot ids already registered on a connector object, keyed by that object.
@@ -3137,14 +3142,40 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                 )
             await asyncio.sleep(look_s)
 
+    async def _read_pnl(self, exch_id: str) -> None:
+        """Each ``BLOCK_S``, ``PnlReader.read`` of ``exch_id`` into ``_pnl_readings`` and ``write_bot_unrealised``, unread where it raises."""
+        from ..exchange.fleet_clock import BLOCK_S
+        from .pnl_periods import VenuePnl, write_bot_unrealised
+
+        while not self._ticker_refresh_stop:
+            connector = self._connectors_by_exchange().get(exch_id)
+            if connector is None:
+                self._pnl_readings.pop(exch_id, None)
+                return
+            bots = list(self._bots.values())
+            try:
+                reading = await self._pnl_reader.read(connector, exch_id, bots)
+            except Exception as exc:
+                reading = VenuePnl(exch_id, unread=True)
+                logger.warning(
+                    "P/L figures of %s not read (%s: %s); the five P/L figures draw a dash.",
+                    exch_id,
+                    type(exc).__name__,
+                    exc,
+                )
+            self._pnl_readings[exch_id] = reading
+            write_bot_unrealised(bots, reading)
+            await asyncio.sleep(BLOCK_S)
+
     async def _ticker_refresh_loop(self) -> None:
-        """Keep one ``_refresh_exchange`` task and one ``_walk_exchange_fills`` task for
+        """Keep one ``_refresh_exchange``, ``_walk_exchange_fills`` and ``_read_pnl`` task for
         each exchange of the fleet, looking once per fleet-clock block."""
         from ..exchange.fleet_clock import BLOCK_S
 
         logger.info("Bulk market refresher started (every %.1fs block)", BLOCK_S)
         lanes: dict[str, asyncio.Task] = {}
         rounds: dict[str, asyncio.Task] = {}
+        figures: dict[str, asyncio.Task] = {}
         async with asyncio.TaskGroup() as group:
             while not self._ticker_refresh_stop:
                 try:
@@ -3159,6 +3190,11 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                         if walk is None or walk.done():
                             rounds[exch_id] = group.create_task(
                                 self._walk_exchange_fills(exch_id)
+                            )
+                        read = figures.get(exch_id)
+                        if read is None or read.done():
+                            figures[exch_id] = group.create_task(
+                                self._read_pnl(exch_id)
                             )
                 except Exception as exc:
                     logger.warning("Market refresher scan failed: %s", exc)

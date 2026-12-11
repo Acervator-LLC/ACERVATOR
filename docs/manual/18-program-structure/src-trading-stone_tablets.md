@@ -4,7 +4,7 @@ Reference. One chart for each of the 7 Python modules in `src/trading/stone_tabl
 
 ### src/trading/stone_tablets/__init__.py
 
-Imported by 19. Imports 1.
+Imported by 21. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -24,7 +24,9 @@ flowchart LR
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"] --> n_src_trading_stone_tablets___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_stone_tablets___init___py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_stone_tablets___init___py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets___init___py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_stone_tablets___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_trading_stone_tablets___init___py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_stone_tablets___init___py
     n_unreached_trading_stone_tablets_ra_import_py["unreached/trading/stone_tablets/ra_import.py"] --> n_src_trading_stone_tablets___init___py
@@ -53,7 +55,7 @@ flowchart LR
 
 ### src/trading/stone_tablets/fetcher.py
 
-Imported by 6. Imports 6. Run by 1.
+Imported by 7. Imports 6. Run by 1.
 
 ```mermaid
 flowchart LR
@@ -63,6 +65,7 @@ flowchart LR
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_stone_tablets_fetcher_py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets_fetcher_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_fetcher_py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_stone_tablets_fetcher_py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_fetcher_py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_fetcher_py
     n_src_trading_stone_tablets_fetcher_py --> n_src___init___py["src/__init__.py"]
@@ -112,7 +115,7 @@ flowchart LR
 
 ### src/trading/stone_tablets/registry.py
 
-Imported by 11. Imports 3.
+Imported by 12. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -125,6 +128,7 @@ flowchart LR
     n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_registry_py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_registry_py
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_registry_py
@@ -135,7 +139,7 @@ flowchart LR
 
 ### src/trading/stone_tablets/storage.py
 
-Imported by 12. Imports 3.
+Imported by 14. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -146,7 +150,9 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"] --> n_src_trading_stone_tablets_storage_py
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_storage_py
+    n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_trading_stone_tablets_storage_py
