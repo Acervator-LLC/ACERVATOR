@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -564,11 +564,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   the Target, under Max Target Growth %
   (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
   adds to the Target Delta the growth its Surplus books.
-  Row 14 is done as well. A Fold or Stack Tranche that a cycle leaves unfilled or
-  part filled persists, and the next sale or buy that would open one on its side
-  opens none and grows it by that cycle's profit instead
-  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
-  and `src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
+  Row 14 is done as well. A Fold Tranche a fold leaves partially filled persists.
+  The dollars of a chunk a sale sells at or past the MOTD + BBEx transit go back
+  to the originating Fold Tranche, their profit counted as its cycle profit, and
+  the sale's other dollars queue its own Fold Tranche
+  (`src/trading/scrumming/sizing.py, in route_filled_parts`). So a Fold Tranche
+  grows past its sale's dollars only by Wire Credits or by its chunk's profit,
+  and Max Growth Per Cycle (Max Target Growth %) caps the Surplus after that
+  profit; that is row 33's growth clause. A Stack Tranche a sale leaves unfilled persists, and the next buy
+  that would open one opens none and grows it by that cycle's profit instead
+  (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
   standing Stack Tranche grows in its own size in either visibility.
   Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
   Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,

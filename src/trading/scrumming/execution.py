@@ -392,7 +392,7 @@ class ExecutionEngineMixin:
     _stack_tranches: list[dict]
     _standing_surplus_usd: float
     _target_balance: Any
-    _top_up_remnant_fold_tranches: Callable[..., Any]
+    _note_filled_part: Callable[..., None]
     _trade_room_units: Callable[..., float]
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
@@ -2100,7 +2100,7 @@ class ExecutionEngineMixin:
         for _record in _manual_records:
             _record["operator_initiated"] = operator_initiated
         _manual_records = self._queue_sale_tranches(
-            _manual_records, fill_usd, fill_amount
+            _manual_records, fill_usd, fill_amount, fill_price
         )
         self._tranches_created_lifetime += len(_manual_records)
         new_tranches_count = len(_manual_records)
@@ -2124,13 +2124,6 @@ class ExecutionEngineMixin:
         if not operator_initiated:
             self._mark_shadow_rows(_manual_tranche_count_before)
 
-        _bb_last = getattr(self, "_last_bb", None)
-        _merged_n, _ = self._top_up_remnant_fold_tranches(
-            _manual_tranche_count_before,
-            float(getattr(_bb_last, "lower", 0.0) or 0.0),
-            float(getattr(_bb_last, "upper", 0.0) or 0.0),
-        )
-        new_tranches_count -= _merged_n
         _combined_n, _ = self._combine_fold_tranches_within_distance()
         new_tranches_count = max(0, new_tranches_count - _combined_n)
 
@@ -2261,12 +2254,11 @@ class ExecutionEngineMixin:
                 }
             )
             _share = min(1.0, fill_amount / asked) if asked > 0 else 1.0
+            _plan_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
             _paid_usd, _paid_units, _paid_ids, _discharged = self._pay_reached_tranches(
-                plan, _share
+                plan, _share, fill_price, _plan_fee_pct
             )
-            self._queue_payment = QueuePayment(
-                _paid_ids, _paid_units, self._buy_fee_pct(fill_price, fee_pct)
-            )
+            self._queue_payment = QueuePayment(_paid_ids, _paid_units, _plan_fee_pct)
             _rezero_units = fill_amount * rezero_share
         _gain_usd = tranche_surplus_usd(
             _paid_usd, _rezero_units, fill_price, self._queue_payment.fee_pct
@@ -2383,19 +2375,11 @@ class ExecutionEngineMixin:
         queued_before: Optional[float] = None,
         paid_events: Optional[list] = None,
     ) -> tuple[float, int]:
-        """Take ``fill_amount`` units off the queue in ``_fold_discharge_order``, each a
-        lot at its tranche's ``initial_buy_price`` and the rest one at ``fill_price``, and
-        answer the dollars it took at each ``tranche_restore_price`` and how many ended.
+        """Take ``fill_amount`` units off ``_fold_discharge_order``, each a lot at its tranche's ``initial_buy_price``, and answer the dollars each ``tranche_restore_price`` and ``held_cycle_profit`` share pays, and how many ended.
 
-        The fee is ``_buy_fee_pct`` of ``fee_pct``.
-        With ``floor``, a tranche whose ``tranche_rebuy_price`` sits under ``fill_price``
-        stays unpaid. A tranche pays its units from its own sale dollars, and one that
-        ends returns its wire credit to the pool. A tranche ``queued_by`` refuses at
-        ``queued_before`` stays unpaid, and ``paid_events`` holds the pay to the tranches
-        naming them, whose credit the units take a share of where ``order_spent_credit``
-        reads it spent. ``_queue_payment`` keeps the event ids paid, their units and the fee.
+        A tranche past ``floor``, ``queued_before`` or ``paid_events`` stays unpaid; one that stays writes ``_note_filled_part``, one that ends returns its wire credit, and ``_queue_payment`` keeps the ids, units and ``_buy_fee_pct``.
         """
-        from .sizing import record_event_ids, scale_cycle_profit
+        from .sizing import held_cycle_profit, record_event_ids, scale_cycle_profit
 
         buy_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
         if not self._fold_tranches:
@@ -2432,7 +2416,8 @@ class ExecutionEngineMixin:
             take = min(t_units, remaining)
             if take <= 1e-12:
                 continue
-            paid_usd += take * (tranche_restore_price(t) or 0.0)
+            restore_usd = take * (tranche_restore_price(t) or 0.0)
+            paid_usd += restore_usd + held_cycle_profit(t) * take / t_units
             paid.append(t)
             restored_units += take
             self._main_lots.append(
@@ -2453,6 +2438,8 @@ class ExecutionEngineMixin:
             remaining -= take
             if t["units"] <= 1e-12:
                 consumed.append(t)
+            else:
+                self._note_filled_part(t, restore_usd, take, fill_price, buy_fee_pct)
 
         for t in consumed:
             self._return_wire_credits_to_pool(t)
@@ -2500,7 +2487,7 @@ class ExecutionEngineMixin:
         """
         payment = self._queue_payment
         self._queue_payment = NO_QUEUE_PAYMENT
-        self._note_fold_left(fill_amount, fill_price, payment.fee_pct)
+        self._note_fold_left(fill_amount, fill_price)
         _growth_applied = self._apply_fold_target_growth(
             gain_usd,
             source=str(source or label),

@@ -30,15 +30,11 @@ from ..stack_math import (
 from .sizing import (
     FOLD_AGE_KEY,
     STACK_AGE_KEY,
-    combined_event_reference,
-    combined_wire_share,
     eligible_fold_tranches,
     held_wire_usd,
     merge_fold_tranches_within_distance,
-    merge_wire_credit_records,
     scale_wire_credits,
     settle_fold_plan,
-    tranche_sale_rate,
     tranche_sale_usd,
     tranche_wire_usd,
     tranches_beyond_held_total,
@@ -60,17 +56,42 @@ def clearable_fold_tranches(tranches: Any) -> list:
     return [one for one in (tranches or []) if not is_shadow(one)]
 
 
-class FoldTrancheAccountingMixin:
-    """Open, bound, top up, discharge, remove and count fold tranches.
+def filled_part_line(sale: Any, price: float) -> str:
+    """The bot log line of one ``route_filled_parts`` answer ``sale`` for a sale at ``price``."""
+    ref = as_finite_float(sale.tranche.get("ref")) or 0.0
+    held = as_finite_float(sale.tranche.get("usd")) or 0.0
+    if sale.reached:
+        return (
+            f"FILLED PART BACK TO ITS FOLD TRANCHE: this sale at ${price:.8f} sold "
+            f"{sale.units:.8f} units of the part a fold at ${sale.fold_price:.8f} "
+            f"filled, at or past its ${sale.transit:.8f} transit. ${sale.usd:.4f} of "
+            f"the sale's dollars go back to the Fold Tranche at ${ref:.8f}, "
+            f"${sale.profit:.4f} of them profit, and it now holds ${held:.4f}."
+        )
+    reach = (
+        "whose transit price cannot be read"
+        if sale.transit is None
+        else f"under its ${sale.transit:.8f} transit"
+    )
+    return (
+        f"FILLED PART SOLD SHORT OF ITS TRANSIT: this sale at ${price:.8f} sold "
+        f"{sale.units:.8f} units of the part a fold at ${sale.fold_price:.8f} "
+        f"filled, {reach}, so the Fold Tranche at ${ref:.8f} does not grow and this "
+        f"sale's own Fold Tranche keeps them."
+    )
 
-    Every write here lands on the tranche book or a counter derived from
-    it; nothing on this mixin reaches the exchange.
+
+class FoldTrancheAccountingMixin:
+    """Open, bound, discharge, remove and count ``_fold_tranches``, and send a filled part back through ``_queue_sale_tranches``.
+
+    No method of ``FoldTrancheAccountingMixin`` reaches the exchange.
     """
 
     # Annotation only: ScrummingBot supplies each name at runtime and no
     # attribute is created here.
     _bus: Any
     _fold_tranches: list[dict]
+    _last_bb: Any
     _last_trend_bull_candles: int
     _main_lots: list[dict]
     _return_wire_credits_to_pool: Callable[..., float]
@@ -85,19 +106,18 @@ class FoldTrancheAccountingMixin:
     _tranches_malformed_dropped: int
     bot_id: Any
     config: Any
+    opposing_distance_settings: Callable[[], DistanceSettings]
     order_hold_reason: Callable[[], str]
     stats: Any
 
-    def _note_fold_left(
-        self, units: float, price: float, fee_pct: Optional[float]
-    ) -> None:
-        """Write ``note_left_by`` of this fold piece's ``units`` at ``price`` and ``fee_pct`` on each unmarked Fold Tranche still queued."""
+    def _note_fold_left(self, units: float, price: float) -> None:
+        """Write ``note_left_by`` of this fold piece's ``units`` at ``price`` on each unmarked Fold Tranche still queued."""
         from .sizing import note_left_by
 
         order = self._settled_order_id()
         for one in self._fold_tranches:
             if not is_shadow(one):
-                note_left_by(one, order, units, units * price, fee_pct)
+                note_left_by(one, order, units, units * price)
 
     def _note_sale_left(self, units: float, proceeds_usd: float) -> None:
         """Write ``note_left_by`` of this sale piece's ``units`` and ``proceeds_usd`` on each Stack Tranche ``tranche_stands`` reads standing."""
@@ -109,47 +129,28 @@ class FoldTrancheAccountingMixin:
                 note_left_by(rung, order, units, proceeds_usd)
 
     def _queue_sale_tranches(
-        self, records: list, proceeds_usd: float, sold_units: float
+        self, records: list, proceeds_usd: float, sold_units: float, price: float
     ) -> list:
-        """Queue ``records``, or, where ``open_left_by`` reads a fold that left Fold Tranches, grow the highest-``ref`` one by ``left_cycle_profit_usd``; answer the records queued."""
-        from .sizing import (
-            CYCLE_PROFIT_KEY,
-            held_cycle_profit,
-            left_by_price,
-            left_cycle_profit_usd,
-            open_left_by,
-        )
+        """Send each filled part this sale sells back through ``route_filled_parts``, queue ``records`` less those units, and answer what queued."""
+        from .sizing import route_filled_parts
 
-        order = self._settled_order_id()
-        left = [
-            (one, held)
-            for one in self._fold_tranches
-            if not is_shadow(one) and (held := open_left_by(one, order)) is not None
-        ]
-        if not left:
-            self._fold_tranches.extend(records)
-            return list(records)
-        grown, mark = max(
-            left, key=lambda pair: as_finite_float(pair[0].get("ref")) or 0.0
-        )
-        profit = left_cycle_profit_usd(proceeds_usd, sold_units, mark)
-        grown["usd"] = (as_finite_float(grown.get("usd")) or 0.0) + profit
-        grown[CYCLE_PROFIT_KEY] = held_cycle_profit(grown) + profit
-        for _one, held in left:
-            held["closed_by"] = order
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(
-                f"CYCLE SPAWNING PROTECTION: this sale queues no Fold Tranche, because "
-                f"a fold left {len(left)} Fold Tranche(s) unfilled or part filled. The "
-                f"one at ${as_finite_float(grown.get('ref')) or 0.0:.8f} grows by "
-                f"${profit:.4f}, this sale's profit against that fold's "
-                f"${left_by_price(mark):.8f}. The sale's other dollars stay out of the "
-                f"queue."
-            ),
-        )
-        return []
+        covered = math.fsum(as_finite_float(one.get("units")) or 0.0 for one in records)
+        rate = proceeds_usd / sold_units if sold_units > 0.0 else 0.0
+        sales = route_filled_parts(self._fold_tranches, covered, rate, price)
+        routed = math.fsum(one.units for one in sales if one.reached)
+        kept_share = (covered - routed) / covered if covered > 0.0 else 0.0
+        queued = []
+        for record in records:
+            record["usd"] = (as_finite_float(record.get("usd")) or 0.0) * kept_share
+            record["units"] = (as_finite_float(record.get("units")) or 0.0) * kept_share
+            if record["units"] > 1e-12:
+                queued.append(record)
+        for one in sales:
+            self._bus.emit(
+                "bot.log", bot_id=self.bot_id, message=filled_part_line(one, price)
+            )
+        self._fold_tranches.extend(queued)
+        return queued
 
     def _fold_eligible_tranches(
         self, ticker_last: float, distance: DistanceSettings, band: Any = None
@@ -211,31 +212,26 @@ class FoldTrancheAccountingMixin:
         self._fold_tranches = [t for t in self._fold_tranches if (t.get("ref", 0) > 0)]
         return _dropped
 
-    def _settle_fold_plan(self, plan: list) -> tuple[int, int]:
-        """Take from each source tranche what the plan says.
+    def _settle_fold_plan(
+        self, plan: list, fill_price: float, fee_pct: Optional[float]
+    ) -> tuple[int, int]:
+        """Take from each ``plan`` source what it says, remove a drained one by identity, and write ``_note_filled_part`` on one that stays at ``fill_price``.
 
-        Each source gives up the USD and units the plan took from it. A
-        source drained to nothing is removed BY IDENTITY, so two records
-        holding identical numbers cannot retire together. A source
-        with a balance left stays, keeping the ``initial_buy_price`` and
-        ``ref`` it came in with, and is tagged ``fold_partial_spent``.
-
-        The fold-back path in ``tick_phases`` adds what this removes to
-        ``_tranches_closed_lifetime``. A source that left the queue returns
-        the wire credit the plan did not spend to the pool.
-
-        Args:
-          plan: ``(source tranche, usd taken, units taken)`` triples,
-            as ``_pay_reached_tranches`` builds them.
-
-        Returns:
-          (records removed from the queue, records drained to nothing).
+        A source that leaves returns its unspent wire credit through ``_return_wire_credits_to_pool``; answer the records removed and the records drained.
         """
+        sale_before = {id(src): tranche_sale_usd(src) for src, _usd, _units in plan}
         self._fold_tranches, removed, spent = settle_fold_plan(
             self._fold_tranches, plan
         )
-        for source, _usd, _units in plan:
+        for source, _usd, units in plan:
             if any(one is source for one in self._fold_tranches):
+                self._note_filled_part(
+                    source,
+                    sale_before[id(source)] - tranche_sale_usd(source),
+                    units,
+                    fill_price,
+                    fee_pct,
+                )
                 continue
             recorded = tranche_wire_usd(source)
             left = float(source.get("usd", 0.0) or 0.0)
@@ -244,105 +240,38 @@ class FoldTrancheAccountingMixin:
             self._return_wire_credits_to_pool(source)
         return removed, spent
 
-    def _top_up_remnant_fold_tranches(
-        self, first_new_index: int, bb_lower: float, bb_upper: float
-    ) -> tuple[int, float]:
-        """Move a sell's new tranche money into a part-spent tranche.
+    def _note_filled_part(
+        self,
+        tranche: dict,
+        sale_usd: float,
+        restored_units: float,
+        price: float,
+        fee_pct: Optional[float],
+    ) -> None:
+        """Write ``note_filled_part`` on an unmarked ``tranche``, its transit ``opposing_sale_price`` of ``price`` at the distance at ``_last_bb``."""
+        from ..otd_math import DistanceSettingUnreadable, opposing_sale_price
+        from .sizing import note_filled_part
 
-        A candidate must match on ``initial_buy_price`` and sit inside
-        this tick's Bollinger band; ``ref`` is a fill price, so requiring
-        a ``ref`` match too would make this dead code. The survivor keeps
-        the ``ref`` its own scrum sold at, the one price its fold
-        distance is measured from, and takes a ``blend_rate`` holding the
-        usd-weighted rate across both sales for ``tranche_sale_rate``; a
-        top-up at the survivor's own rate sets no ``blend_rate``.
-
-        Args:
-          first_new_index: index in ``_fold_tranches`` where this
-            sell's own tranches start. Records before it are the
-            candidates; records from it on are the new money.
-          bb_lower: lower Bollinger band this tick. 0.0 when the tick
-            had no BB reading.
-          bb_upper: upper Bollinger band this tick.
-
-        Returns:
-          (tranches merged away, USD moved).
-        """
-        if not (bb_upper > bb_lower > 0.0):
-            return 0, 0.0
-        if first_new_index <= 0:
-            return 0, 0.0
-        _candidates = [
-            _t for _t in self._fold_tranches[:first_new_index] if not is_shadow(_t)
-        ]
-        _fresh = [
-            _t for _t in self._fold_tranches[first_new_index:] if not is_shadow(_t)
-        ]
-        _merged_away: set[int] = set()
-        _merged_n = 0
-        _merged_usd = 0.0
-        for _new_t in _fresh:
-            _new_usd = float(_new_t.get("usd", 0) or 0)
-            _new_units = float(_new_t.get("units", 0) or 0)
-            _new_ref = float(_new_t.get("ref", 0) or 0)
-            if _new_usd <= 0.0 or _new_units <= 0.0 or _new_ref <= 0.0:
-                continue
-            _new_ibp = float(_new_t.get("initial_buy_price", 0.0) or 0.0)
-            _best = None
-            _best_ref = 0.0
-            for _cand in _candidates:
-                if not _cand.get("fold_partial_spent"):
-                    continue
-                if float(_cand.get("usd", 0) or 0) <= 0.0:
-                    continue
-                if float(_cand.get("initial_buy_price", 0.0) or 0.0) != _new_ibp:
-                    continue
-                _c_ref = float(_cand.get("ref", 0) or 0)
-                if not (bb_lower <= _c_ref <= bb_upper):
-                    continue
-                if _best is None or _c_ref < _best_ref:
-                    _best = _cand
-                    _best_ref = _c_ref
-            if _best is None:
-                continue
-            _b_usd = float(_best.get("usd", 0) or 0)
-            _b_rate = tranche_sale_rate(_best)
-            _new_rate = tranche_sale_rate(_new_t)
-            _best.update(combined_wire_share(_best, _new_t))
-            merge_wire_credit_records(_best, _new_t)
-            _best["usd"] = _b_usd + _new_usd
-            _best["units"] = float(_best.get("units", 0) or 0) + _new_units
-            if _new_rate != _b_rate:
-                # Re-deriving an unchanged rate lands an ULP away and moves
-                # the `ticker.last <= ref x factor` comparison at its bound.
-                _units_at_sale = (_b_usd / _b_rate) + (_new_usd / _new_rate)
-                _best["blend_rate"] = _best["usd"] / _units_at_sale
-            # The survivor now holds two sales' money and names both events.
-            _best.update(combined_event_reference(_best, _new_t))
-            _merged_away.add(id(_new_t))
-            _merged_n += 1
-            _merged_usd += _new_usd
-        if not _merged_away:
-            return 0, 0.0
-        self._fold_tranches = [
-            t for t in self._fold_tranches if id(t) not in _merged_away
-        ]
-        self._tranches_created_lifetime = max(
-            0, int(self._tranches_created_lifetime) - _merged_n
+        if is_shadow(tranche):
+            return
+        transit: Optional[float]
+        try:
+            distance = self.opposing_distance_settings()
+            transit = opposing_sale_price(
+                price, distance.distance_at_band(self._last_bb)
+            )
+        except DistanceSettingUnreadable:
+            transit = None
+        note_filled_part(
+            tranche,
+            self._settled_order_id(),
+            sale_usd,
+            restored_units,
+            price,
+            fee_pct,
+            transit,
+            time.time(),
         )
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(
-                f"FOLD TOP-UP: ${_merged_usd:.4f} from this sell "
-                f"went INTO {_merged_n} part-spent tranche(s) "
-                f"instead of opening new ones — same "
-                f"initial_buy_price, lowest ref inside the BB "
-                f"range ${bb_lower:.8f}..${bb_upper:.8f}. "
-                f"{len(self._fold_tranches)} tranche(s) open."
-            ),
-        )
-        return _merged_n, _merged_usd
 
     def _combine_fold_tranches_within_distance(self) -> tuple[int, float]:
         """Combine every standing pair whose ``ref`` prices sit inside the

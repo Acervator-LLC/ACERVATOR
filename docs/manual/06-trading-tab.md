@@ -217,7 +217,7 @@ TA Timeframe - This is the timeframe at which the bot operates and denotes the p
 
 Target Balance - This is the intended starting and locked value for the investment position that the Scrumming Bot is controlling.
 
-Now: Target Balance is the starting value and the anchor, only Surplus grows the live Target above it, and Apply Changes can move both (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`). A Fold Tranche's Fire buys with that tranche's own sale dollars, so it leaves Surplus only when it fills under its order price by more than the fee, and a Manual Fire buy pays the Fold Tranches its price reaches, a marked one among them, and adds to its order the growth their Surplus books (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+Now: Target Balance is the starting value and the anchor, only Surplus grows the live Target above it, and Apply Changes can move both (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`). A Fold Tranche's Fire buys with that tranche's own sale dollars, so it leaves Surplus only when it fills under its order price by more than the fee or the tranche holds a chunk's profit a sale sent back, and a Manual Fire buy pays the Fold Tranches its price reaches, a marked one among them, and adds to its order the growth their Surplus books (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
 
 Max Entry Price - If the new bot does not detect the requisite amount (as dictated by Target Balance) of the Target Asset, this price threshold sets a limit at which it will attempt to perform the initiating Fold.
 
@@ -235,7 +235,7 @@ Max Target Growth % - This determines the maximum amount of growth the Target Ba
 
 Now: this figure caps only the Surplus that grows the Target in one cycle, and Surplus past the cap waits as standing surplus until a cycle with room adds it (`src/trading/scrumming/sizing.py, in target_growth_applied`). A cycle ends at a plain scrum fill or at the opposite band extreme, and only a fold spends wire credits (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._book_scrum_fill`).
 
-A Fold Tranche a fold leaves unfilled or part filled stays queued, and the next sale grows it by that sale's profit against the fold instead of queuing a new one, as [How a Fold Tranche is built](05-novel-concepts.md#how-a-fold-tranche-is-built) states. A later fold that reaches it counts that profit in its Surplus (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`).
+A Fold Tranche a fold leaves partially filled stays queued. A later sale that sells the chunk at or past its MOTD + BBEx transit sends the chunk's dollars back to that Fold Tranche, and their profit grows it, as [How a partially filled Fold Tranche grows](05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) states. A later fold or Fire that pays that Fold Tranche counts the profit in its Surplus, so this figure caps that Surplus after the chunk's profit (`src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth`).
 
 `src/trading/scrumming/sizing.py, in target_growth_applied`
 
