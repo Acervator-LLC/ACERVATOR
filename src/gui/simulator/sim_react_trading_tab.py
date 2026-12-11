@@ -1021,8 +1021,10 @@ if _HAS_WEBENGINE:
             self._replay: dict = {}
             self._choices: list = []
             self._fills: list[SimTrade] = []
-            #: ``walk_zone_states`` of the last finished run, by ``bot_id``.
+            #: Each bot's newest ``BotStatsSnapshot.zone_state``, by ``bot_id``.
             self._zone_states: dict = {}
+            #: Each bot's newest ``BotStatsSnapshot.zone_count``, by ``bot_id``.
+            self._zone_counts: dict = {}
             self._battery_outcome: Any = None
             self._bot_manager = SimBotManager(self._fleet_source)
             self._theme = theme
@@ -1172,8 +1174,15 @@ if _HAS_WEBENGINE:
 
         def aggregate(self) -> dict:
             """The header strip's figures, ``fleet_aggregate`` over the held
-            fleet in the tab's ``mode``."""
-            return sim.fleet_aggregate(self._fleet_source, self.mode())
+            fleet in the tab's ``mode``, with ``zone_figures`` of ``_zone_counts``."""
+            from ...trading.container.aggregation import zone_figures
+            from ...trading.zone_phase import counted_symbols
+
+            zone = counted_symbols(self._fleet_source.statuses(), self._zone_counts)
+            return {
+                **sim.fleet_aggregate(self._fleet_source, self.mode()),
+                **zone_figures(zone),
+            }
 
         def api_log(self) -> SimApiLog:
             """The tab's own API log; every entry it accepts reaches the pane,
@@ -1881,8 +1890,6 @@ if _HAS_WEBENGINE:
             if outcome is None:
                 self._refresh_replay(follow_run=True)
                 return
-            self._zone_states = tab_surface.walk_zone_states(outcome)
-            self._feed_votes()
             for line in outcome.lines:
                 self.log(line, "info")
             if outcome.report is not None:
@@ -1940,8 +1947,13 @@ if _HAS_WEBENGINE:
             walk's ended line, and every other snapshot arms
             ``_stats_redraw_timer`` so the rows push once per
             ``STATS_REDRAW_MS``. A snapshot for a record no longer held is
-            dropped."""
+            dropped. Its ``zone_count`` and ``zone_state`` are held in
+            ``_zone_counts`` and ``_zone_states``."""
             bot_id = str(getattr(snapshot, "bot_id", ""))
+            self._zone_counts[bot_id] = getattr(snapshot, "zone_count", None)
+            state = getattr(snapshot, "zone_state", None)
+            if state is not None:
+                self._zone_states[bot_id] = state
             try:
                 self._fleet_source.write_stats(
                     bot_id, snapshot.stats, snapshot.scrumming_state
@@ -1965,12 +1977,12 @@ if _HAS_WEBENGINE:
                 self._stats_redraw_timer.start()
 
         def _redraw_stats(self) -> None:
-            """Push every venue's rows to the page through ``refresh_bots``
-            and clear the dirty mark; the strip reads the same records on the
-            window's tick."""
+            """Push the rows through ``refresh_bots`` and the selected bot's ``_timing_reading``, clearing ``_stats_dirty``."""
             self._stats_dirty = False
             self._stats_redraw_timer.stop()
             self.refresh_bots()
+            self._panel.set_timing(self._timing_reading(self._panel.selected_bot_id))
+            self.show_votes(panel_payload(self._panel))
 
         def _push_pending_log(self) -> bool:
             """Push every line painted since the last push through ``log_payload``."""
@@ -2061,14 +2073,17 @@ if _HAS_WEBENGINE:
             self.show_tab({})
 
         def refresh_bots(self) -> int:
-            """Hand every seated venue its rows from ``FleetSource.statuses`` and
-            push the fleet to the page; answers how many rows were handed out."""
+            """Hand every seated venue its rows from ``FleetSource.statuses``, each
+            with its ``_zone_counts`` entry through ``with_counts``, and push the
+            fleet to the page; answers how many rows were handed out."""
+            from ...trading.zone_phase import with_counts
+
             handed = 0
             for eid, venue in list(self._venues.items()):
                 statuses = class_filter_surface.bots_of_class(
                     self._fleet_source.statuses(eid), self._asset_class
                 )
-                venue.update_bots(statuses)
+                venue.update_bots(with_counts(statuses, self._zone_counts))
                 handed += len(statuses)
             self._venue_published()
             return handed
@@ -2104,16 +2119,23 @@ if _HAS_WEBENGINE:
             self._follow_bot_tablet()
             return chosen
 
+        def _timing_reading(self, bot_id: str) -> Optional[dict]:
+            """``bot_id``'s Timing row reading from its ``_zone_states`` entry and the ZONE count ``bot_count`` holds."""
+            from ...trading.zone_phase import bot_count
+
+            return indicator_panel_surface.timing_reading(
+                bot_id,
+                self._zone_states.get(bot_id),
+                None,
+                bot_count(self._fleet_source.statuses(), self._zone_counts, bot_id),
+            )
+
         def _feed_votes(self, bot_id: str = "") -> dict:
             """Apply ``ivp_feed`` for ``bot_id``, or the selected bot, to the panel
             model, step the bars ``settled_frames`` times as Live's push does,
             and push the payload through ``show_votes``."""
             chosen = str(bot_id or self._panel.selected_bot_id or "")
-            self._panel.set_timing(
-                indicator_panel_surface.timing_reading(
-                    chosen, self._zone_states.get(chosen)
-                )
-            )
+            self._panel.set_timing(self._timing_reading(chosen))
             if not chosen:
                 feed = {"cause": "no_selection", "detail": {}, "reason": ""}
             else:

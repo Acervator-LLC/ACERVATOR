@@ -477,7 +477,7 @@ flowchart LR
 
 ### src/gui/paper/paper_react_trading_tab.py
 
-Imported by 1. Imports 34.
+Imported by 1. Imports 38.
 
 ```mermaid
 flowchart LR
@@ -517,6 +517,10 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/gui/paper/paper_settings_tab.py
@@ -593,7 +597,7 @@ flowchart LR
 
 ### src/gui/paper/paper_trading_tab.py
 
-Imported by 1. Imports 34.
+Imported by 1. Imports 38.
 
 ```mermaid
 flowchart LR
@@ -633,6 +637,10 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_paper_paper_run_py["src/paper/paper_run.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/gui/paper/paper_trading_tab_surface.py

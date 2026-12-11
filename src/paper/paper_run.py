@@ -928,6 +928,8 @@ class PaperRun:
     refusals: dict[str, str] = field(default_factory=dict)
     #: The newest ``PaperTick.zone_state`` for each bot, by ``bot_id``.
     zone_states: dict[str, vote_boost.ZoneState] = field(default_factory=dict)
+    #: Each bot's ``zone_phase.ZoneCount`` after its newest Paper tick, by ``bot_id``.
+    zone_counts: dict[str, Any] = field(default_factory=dict)
     ticks_made: int = 0
     #: The ``MarketRules`` recorded for each bot's market, by ``bot_id``, read
     #: once at ``start`` and handed to every ``tick``.
@@ -1029,9 +1031,22 @@ def start(bots: Sequence[PaperBot], rule: str) -> PaperRun:
 
 
 def record(run: PaperRun, bot: PaperBot, seen: PaperTick) -> None:
-    """File ``seen`` on ``run`` and append its row to the paper log."""
+    """File ``seen`` on ``run``, its ``zone_phase.next_zone_count`` among it, and append its row to the paper log."""
+    from ..trading.zone_phase import (
+        ZoneCount,
+        fill_sent_side,
+        next_zone_count,
+        state_zone_phase,
+    )
+
     run.ticks.append(seen)
     run.zone_states[bot.bot_id] = seen.zone_state
+    run.zone_counts[bot.bot_id] = next_zone_count(
+        run.zone_counts.get(bot.bot_id) or ZoneCount(),
+        seen.zone_state,
+        fill_sent_side(seen.filled),
+        state_zone_phase(seen.zone_state),
+    )
     price = seen.last or seen.price
     if price > 0.0:
         run.last_price[bot.bot_id] = price
@@ -1361,6 +1376,7 @@ class PaperRunner:
             len(self._run.ticks),
             event,
             state=state,
+            zone_count=self._run.zone_counts.get(bot.bot_id),
         )
         self._on_stats(snapshot)
         return snapshot

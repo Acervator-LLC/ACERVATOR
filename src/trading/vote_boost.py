@@ -419,6 +419,7 @@ def read_zone(
 ZONE_OUTSIDE: str = "outside"
 ZONE_WAITING: str = "waiting"
 ZONE_TRADE_NOW: str = "trade now"
+ZONE_FIRED: str = "fired"
 ZONE_LATE_TURN: str = "late turn"
 ZONE_HELD: str = "held"
 
@@ -512,7 +513,7 @@ def zone_state(
         return read
     fired, blocked = scrum if side == SCRUM_SIDE else fold
     if fired:
-        state = ZONE_LATE_TURN if side == late_side else ZONE_TRADE_NOW
+        state = ZONE_LATE_TURN if side == late_side else ZONE_FIRED
         return replace(read, state=state, reason="")
     deeper = zone.scrum_deeper if side == SCRUM_SIDE else zone.fold_deeper
     gap = max(0.0, read.confidence - timing.bar) if deeper else 0.0

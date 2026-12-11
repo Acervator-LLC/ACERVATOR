@@ -476,7 +476,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_react_trading_tab.py
 
-Imported by 1. Imports 48.
+Imported by 1. Imports 51.
 
 ```mermaid
 flowchart LR
@@ -528,8 +528,11 @@ flowchart LR
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
+    n_src_gui_simulator_sim_react_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/gui/simulator/sim_settings_tab.py
@@ -606,7 +609,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab.py
 
-Imported by 1. Imports 46.
+Imported by 1. Imports 49.
 
 ```mermaid
 flowchart LR
@@ -656,8 +659,11 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"]
+    n_src_gui_simulator_sim_trading_tab_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/gui/simulator/sim_trading_tab_surface.py

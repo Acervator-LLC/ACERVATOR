@@ -4,7 +4,7 @@ Reference. One chart for each of the 45 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 122. Imports 0.
+Imported by 124. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -66,8 +66,10 @@ flowchart LR
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_trading___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_trading___init___py
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_trading___init___py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_trading___init___py
     n_src_gui_paper_paper_settings_tab_py["src/gui/paper/paper_settings_tab.py"] --> n_src_trading___init___py
     n_src_gui_paper_paper_stack_tranches_tab_py["src/gui/paper/paper_stack_tranches_tab.py"] --> n_src_trading___init___py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_trading___init___py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_trading___init___py
     n_src_gui_react_market_inspector_tab_py["src/gui/react_market_inspector_tab.py"] --> n_src_trading___init___py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_trading___init___py
@@ -1188,7 +1190,7 @@ flowchart LR
 
 ### src/trading/zone_phase.py
 
-Imported by 7. Imports 8.
+Imported by 12. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -1197,6 +1199,11 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_zone_phase_py
     n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"] --> n_src_trading_zone_phase_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_zone_phase_py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_trading_zone_phase_py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_trading_zone_phase_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_trading_zone_phase_py
+    n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_zone_phase_py
+    n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_zone_phase_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_zone_phase_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_zone_phase_py
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_zone_phase_py

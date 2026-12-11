@@ -891,9 +891,9 @@ if _HAS_QT:
                 logger.debug("privacy dot refresh raised: %s", _dot_exc)
             self._apply_privacy_mask()
 
-        def show_timing(self, bot_id: str, state) -> dict:
-            """Hold ``state``, the zone state ``bot_id``'s Paper tick stored, and draw the Timing row for the selected bot."""
-            self._timing = ivp.timing_reading(bot_id, state)
+        def show_timing(self, bot_id: str, state, count=None) -> dict:
+            """Hold ``state``, ``bot_id``'s newest Paper zone state, and its ZONE ``count``, and draw the selected bot's Timing row."""
+            self._timing = ivp.timing_reading(bot_id, state, None, count)
             return self._draw_timing()
 
         def _draw_timing(self) -> dict:
