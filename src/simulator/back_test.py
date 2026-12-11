@@ -384,7 +384,8 @@ class BotStatsSnapshot:
     """What one walk wrote at one moment, in the two shapes the held record
     holds: ``stats`` in ``BotStats``'s keys and ``scrumming_state`` in the
     keys ``SimBotView`` reads; ``state`` is the mark the walk's start and end
-    carry, empty on a tick or a fill."""
+    carry, empty on a tick or a fill, ``zone_count`` the step's
+    ``zone_phase.ZoneCount`` and ``zone_state`` its ``vote_boost.ZoneState``."""
 
     bot_id: str
     symbol: str
@@ -395,6 +396,8 @@ class BotStatsSnapshot:
     state: str
     stats: dict
     scrumming_state: dict
+    zone_count: Any = None
+    zone_state: Any = None
 
 
 #: The seam a walk's ``BotStatsSnapshot`` reaches a host through.
@@ -409,12 +412,15 @@ def stats_snapshot(
     tick: int,
     event: str,
     state: str = "",
+    zone_count: Any = None,
+    zone_state: Any = None,
 ) -> BotStatsSnapshot:
     """The ``BotStatsSnapshot`` of ``position`` at ``price``: the tick figures
     Live's tick writes (``current_price``, ``position_value``,
     ``unrealised_pnl``), the fill figures Live's fills write (the trade
-    counts, the scrummed and folded sums, ``trade_volume``), and the
-    ``scrumming_state`` keys the record holds, the lists copied."""
+    counts, the scrummed and folded sums, ``trade_volume``), the
+    ``scrumming_state`` keys the record holds, the lists copied,
+    ``zone_count`` and ``zone_state``."""
     stats = {
         "current_price": float(price),
         "position_value": position.value_usd(price),
@@ -457,6 +463,8 @@ def stats_snapshot(
         state=str(state),
         stats=stats,
         scrumming_state=scrumming_state,
+        zone_count=zone_count,
+        zone_state=zone_state,
     )
 
 
@@ -660,8 +668,6 @@ class BotResult:
     evaluations_expected: int = 0
     #: The seconds ``walk`` alone took.
     walk_seconds: float = 0.0
-    #: The ``vote_boost.ZoneState`` the walk's last step acted on, None before a step.
-    zone_state: Any = None
 
     @property
     def seconds_per_thousand(self) -> float:
@@ -1808,8 +1814,15 @@ def walk(
     run_id = emitter.run_id if emitter is not None else ""
     from ..trading.candle_feed import READ_CANDLES
     from ..trading.indicators.zscore import ChartTurns
+    from ..trading.zone_phase import (
+        ZoneCount,
+        fill_sent_side,
+        next_zone_count,
+        state_zone_phase,
+    )
 
     turns = ChartTurns()
+    zone_count = ZoneCount()
     for index in range(MIN_CANDLES - 1, len(candles), max(int(step), 1)):
         if stop is not None and stop():
             halted = True
@@ -1918,6 +1931,9 @@ def walk(
                 logger.info("%s: %s", bot.bot_id, line)
                 if emitter is not None:
                     emitter.bot_line(bot.bot_id, line, stamp)
+        zone_count = next_zone_count(
+            zone_count, last_state, fill_sent_side(filled), state_zone_phase(last_state)
+        )
         snapshot = stats_snapshot(
             bot,
             position,
@@ -1925,6 +1941,8 @@ def walk(
             stamp,
             ticks,
             SNAPSHOT_FILL if filled is not None else SNAPSHOT_TICK,
+            zone_count=zone_count,
+            zone_state=last_state,
         )
         emit_stats(emitter, snapshot)
         pin_htf_bias(
@@ -1984,7 +2002,6 @@ def walk(
             "refused": dict(refused),
             "bias_counts": bias_counts,
         },
-        zone_state=last_state,
     )
 
 

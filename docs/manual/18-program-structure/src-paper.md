@@ -189,7 +189,7 @@ flowchart LR
 
 ### src/paper/paper_run.py
 
-Imported by 3. Imports 30.
+Imported by 3. Imports 31.
 
 ```mermaid
 flowchart LR
@@ -227,6 +227,7 @@ flowchart LR
     n_src_paper_paper_run_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_paper_paper_run_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_paper_paper_run_py --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
+    n_src_paper_paper_run_py --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
 ```
 
 ### src/paper/paper_wire.py

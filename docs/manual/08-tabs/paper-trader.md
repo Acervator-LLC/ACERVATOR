@@ -110,7 +110,9 @@ The panel holds its title, the Bot selector and its privacy dot, the currency ra
 
 The panel draws no votes. For the selected bot it names why: no bot selected, the bot not running, a bot error, no price yet, or too few candles (`src/gui/paper/paper_trading_tab_surface.py, in ivp_feed`).
 
-The Timing row beside the title names the phase in the strategy's terms, as Live's does, and shows one bar filled to its printed percent. It reads the state the selected bot's newest Paper tick acted on (`src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`).
+The Timing row beside the title names the phase in the strategy's terms, as Live's does, and shows one bar filled to its printed percent. It reads the state the selected bot's newest Paper tick acted on (`src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`). Its trade now words and its phase follow the ZONE count that tick carries, as the header and the solid Fire button do (`src/trading/zone_phase.py, in bot_count`).
+
+The row redraws with the bot rows after each Paper tick, so the selected bot's Timing row follows the run with no press on a bot, in both builds (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._redraw_stats`, `src/gui/paper/paper_react_trading_tab.py, in PaperTradingTabReact._redraw_stats`).
 
 The row measures from the bot's previous Paper trade. A Paper tick arms no Minimum Opposing Trade Distance and takes no late turn, so MOTD + BBEx turns green once the Scrumming Interval passes. A touch of the band, the forming candle's wick included, fires or holds as Live's touch does, and the row reads the band and the price its zone test read (`src/simulator/back_test.py, in tape_meter`).
 
@@ -678,6 +680,8 @@ LEDGER_TO_AGGREGATE = (
     ("mature_profit_usd", "total_mature_exchange"),
 )
 ```
+
+With Paper in front, TRADE NOW, WAITING and OUTSIDE count the run's running Scrumming bots, each by the ZONE count its newest Paper tick carries, as Live's figures count. A bot's Fire button glows solid on the same count (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab.aggregate`).
 
 ### BUYERS and SELLERS with Paper in front
 
