@@ -26,6 +26,14 @@ from ...trading.container.config import (
     as_whole_count,
 )
 from ...trading.market_cycles import mean_cycle_s
+from ...trading.pnl_periods import (
+    MISSING_NOTE,
+    NOTES_KEY,
+    SINCE_NOTE,
+    TOTAL_KEY,
+    UNREAD_NOTE,
+    WINDOW_KEYS,
+)
 from ...trading.target_bands import ammo_target, fleet_ammo
 from ...trading.tranche_budget import (
     FOLD_BUDGET_KEY,
@@ -261,6 +269,7 @@ RENDER_AMMO_TOTAL = "ammo_total"
 RENDER_INACTIVE = "inactive"
 RENDER_PNL = "pnl"
 RENDER_TRANCHE_FOLD = "tranche_fold"
+RENDER_EMPTY = "empty"
 
 #: What the central layout leaves either side of the top row.
 CENTRAL_SIDE_MARGIN_PX = 6
@@ -502,13 +511,33 @@ QUINT_TOOLTIP = (
     "the Quint chain and its token are live."
 )
 
-#: The P/L card's format: the venue's unrealised figure, signed, to the cent.
+#: Every P/L figure's format: signed, to the cent.
 PNL_FORMAT = "+,.2f"
 
 PNL_TOOLTIP = (
-    "Unrealised profit and loss across every bot's open position, as the "
-    "exchange reports it."
+    "Unrealised profit and loss on each asset the fleet trades, counted once, as "
+    "the exchange reports it."
 )
+
+#: One P/L window's mouse-over, naming the span it covers.
+PNL_WINDOW_TOOLTIP = (
+    "The fleet's P/L over the last {window}: value change plus sales, less "
+    "purchases and fees, from the exchange."
+)
+
+#: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names.
+PNL_WINDOW_LINES = (
+    ("hour", "P/L 1 HOUR", "hour"),
+    ("day", "P/L 1 DAY", "24 hours"),
+    ("week", "P/L 1 WEEK", "7 days"),
+    ("month", "P/L 1 MONTH", "30 days"),
+)
+
+#: The payload field ``profits_payload`` fills with ``TOTAL_KEY``'s figure.
+UNREALISED_PAYLOAD_KEY = "unrealised"
+
+#: The second P/L column's third place, which draws nothing.
+PNL_EMPTY_KEY = "pnl_empty"
 
 ACCUMULATED_LABEL = "ACCUMULATED"
 ACCUMULATED_TOOLTIP = (
@@ -520,8 +549,8 @@ FOLD_TRANCHES_LABEL = "FOLD TRANCHES"
 STACK_TRANCHES_LABEL = "STACK TRANCHES"
 TOTAL_TRANCHE_BUDGET_LABEL = "TOTAL TRANCHE BUDGET"
 FOLD_TRANCHES_TOOLTIP = (
-    "The Fold Tranche Budget: the dollars every bot's open Fold Tranches mark, "
-    "added together. It draws red while it is over SPENDABLE."
+    "The Fold Tranche Budget: dollars every bot's open Fold Tranches mark, added "
+    "together, drawn red while over SPENDABLE."
 )
 STACK_TRANCHES_TOOLTIP = (
     "The Stack Tranche Budget: each pending Stack Tranche's open units at its "
@@ -538,7 +567,7 @@ def kpi_line(spec: dict) -> dict:
     """One ``KPI_LINES`` entry: ``spec`` from ``EMPTY_TEXT``, with the style sheets its two colours draw."""
     return {
         **spec,
-        "initial_text": EMPTY_TEXT,
+        "initial_text": spec.get("initial_text", EMPTY_TEXT),
         "label_style": caption_style(spec["caption_colour"]),
         "initial_style": value_style(spec["initial_skin"]),
     }
@@ -557,14 +586,36 @@ KPI_LINES = tuple(
             "source_key": SPENDABLE_PAYLOAD_KEY,
             "render": RENDER_SPENDABLE,
         },
+        *(
+            {
+                "key": WINDOW_KEYS[name],
+                "label": label,
+                "caption_colour": ds.CARD_METRIC_LABEL,
+                "label_tooltip": PNL_WINDOW_TOOLTIP.format(window=span),
+                "initial_skin": VALUE_SKIN_DEFAULT,
+                "source_key": WINDOW_KEYS[name],
+                "render": RENDER_PNL,
+            }
+            for name, label, span in PNL_WINDOW_LINES
+        ),
         {
             "key": "pnl",
-            "label": "P/L",
+            "label": "P/L TOTAL",
             "caption_colour": ds.CARD_METRIC_LABEL,
             "label_tooltip": PNL_TOOLTIP,
             "initial_skin": VALUE_SKIN_DEFAULT,
-            "source_key": "unrealised",
+            "source_key": UNREALISED_PAYLOAD_KEY,
             "render": RENDER_PNL,
+        },
+        {
+            "key": PNL_EMPTY_KEY,
+            "label": "",
+            "caption_colour": ds.CARD_METRIC_LABEL,
+            "label_tooltip": "",
+            "initial_skin": VALUE_SKIN_DEFAULT,
+            "initial_text": "",
+            "source_key": "",
+            "render": RENDER_EMPTY,
         },
         {
             "key": "locked",
@@ -668,7 +719,16 @@ KPI_COLUMNS = (
         "field_id": "kpi.tranches",
         "lines": (TRANCHE_FOLD_KEY, TRANCHE_STACK_KEY, TRANCHE_TOTAL_KEY),
     },
-    {"key": "pnl", "field_id": "kpi.pnl", "lines": ("pnl",)},
+    {
+        "key": "pnl_hour_day_week",
+        "field_id": "kpi.pnl",
+        "lines": (WINDOW_KEYS["hour"], WINDOW_KEYS["day"], WINDOW_KEYS["week"]),
+    },
+    {
+        "key": "pnl_month_total",
+        "field_id": "kpi.pnl",
+        "lines": (WINDOW_KEYS["month"], "pnl", PNL_EMPTY_KEY),
+    },
 )
 
 
@@ -1047,20 +1107,9 @@ TOP_ROW = {
     "child_stretch": TOP_ROW_STRETCH,
 }
 
-PROFITS_SOURCE_KEYS = (
-    "wallet_cash_usd",
-    "wallet_cash_by_exchange",
-    "crypto_position_value_usd",
-    "total_unrealized_exchange",
-    "total_mature_exchange",
-    "bots_with_fresh_exchange_data",
-) + AMMO_KEYS
-
 #: `get_aggregate_stats` counts the bots the venue has answered for. At zero
 #: neither exchange figure is a reading, so both columns stay absent.
 EXCHANGE_FRESHNESS_KEY = "bots_with_fresh_exchange_data"
-
-STATS_KEYS = tuple(card["source_key"] for card in COUNTER_CARDS) + PROFITS_SOURCE_KEYS
 
 DOT_STYLE = (
     "PrivacyDot { "
@@ -1325,10 +1374,7 @@ def kpi_widths(room: Any, needs: list) -> list:
 
 
 def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
-    """Each ``KPI_COLUMNS`` column's (left, right) and each rule's centre in the strip's pixels, at ``kpi_widths`` of its text room.
-
-    With no ``needs`` the columns share the text room equally.
-    """
+    """Each ``KPI_COLUMNS`` column's (left, right) in pixels, at ``kpi_widths`` of its text room, equal shares with no ``needs``."""
     count = len(KPI_COLUMNS)
     room = float(panel_w) - 2 * PANEL_TEXT_INSET_PX - (count - 1) * SEGMENT_RULE_PX
     widths = kpi_widths(room, list(needs) if needs is not None else [0.0] * count)
@@ -1337,10 +1383,7 @@ def kpi_places(panel_w: Any, needs: Optional[list] = None) -> dict:
     for width in widths:
         lefts.append(left)
         left += width + SEGMENT_RULE_PX
-    return {
-        "columns": [(at, at + width) for at, width in zip(lefts, widths)],
-        "rules": [at - SEGMENT_RULE_PX / 2 for at in lefts[1:]],
-    }
+    return {"columns": [(at, at + width) for at, width in zip(lefts, widths)]}
 
 
 def counter_anchors(panel_w: Any) -> list:
@@ -1540,6 +1583,68 @@ def pnl_text(value: Any) -> str:
     return f"{MONEY_PREFIX}{amount:{PNL_FORMAT}}"
 
 
+#: A P/L mouse-over for an exchange that gave no breakdown.
+PNL_UNREAD_WORDS = "No reading: {venues} gave no portfolio breakdown."
+
+#: The note ``pnl_notes`` gives a P/L window the fleet aggregate holds no key for.
+ABSENT_NOTE = "absent"
+
+#: A P/L window's mouse-over for a fleet that publishes no window, as Paper and Sim do.
+PNL_ABSENT_WORDS = "This fleet reports no P/L by window, so nothing is shown for it."
+
+#: A P/L mouse-over for a window's start, on this computer's clock.
+PNL_SINCE_FORMAT = "Since %d %b %H:%M."
+
+#: The words a P/L mouse-over opens a window's gaps with.
+PNL_MISSING_OPEN = "No reading:"
+
+
+def pnl_gaps_text(gaps: dict, masked: bool) -> str:
+    """``PNL_MISSING_OPEN`` and each reason with its assets, within ``DESCRIPTION_WORD_LIMIT``; masked, a count stands for the assets."""
+    from ...exchange.history_read_contract import counted
+
+    left = DESCRIPTION_WORD_LIMIT - words_in(PNL_MISSING_OPEN)
+    parts = []
+    for why in sorted(gaps):
+        assets = sorted({str(one) for one in gaps[why] or ()})
+        names = [counted(len(assets), "asset")] if masked else assets
+        opening = words_in(why) + 1
+        if opening + 1 > left:
+            break
+        left -= opening
+        shown: list = []
+        for at, name in enumerate(names):
+            room = left - (0 if at == len(names) - 1 else 1)
+            if words_in(name) > room:
+                break
+            shown.append(name)
+            left -= words_in(name)
+        if len(shown) < len(names):
+            shown.append(f"+{len(names) - len(shown)}")
+            left -= 1
+        parts.append(f"{why} for {', '.join(shown)}")
+    return f"{PNL_MISSING_OPEN} {'; '.join(parts)}." if parts else PNL_MISSING_OPEN
+
+
+def pnl_note_text(note: Any, masked: bool) -> str:
+    """One P/L figure's mouse-over from its ``NOTES_KEY`` note: its start, the exchanges unread, ``PNL_ABSENT_WORDS`` or ``pnl_gaps_text``."""
+    held = note if isinstance(note, dict) else {}
+    if ABSENT_NOTE in held:
+        return PNL_ABSENT_WORDS
+    if SINCE_NOTE in held:
+        stamp = as_finite_float(held[SINCE_NOTE])
+        return (
+            ""
+            if stamp is None
+            else datetime.fromtimestamp(stamp).strftime(PNL_SINCE_FORMAT)
+        )
+    if UNREAD_NOTE in held:
+        venues = [str(one).capitalize() for one in held[UNREAD_NOTE] or ()]
+        return PNL_UNREAD_WORDS.format(venues=", ".join(venues))
+    gaps = held.get(MISSING_NOTE)
+    return pnl_gaps_text(gaps, masked) if isinstance(gaps, dict) and gaps else ""
+
+
 def skinned(text: Any, skin: Any, tooltip: Any) -> dict:
     """One money strip cell: ``text`` in ``skin``, the ``value_style`` a page draws, and ``tooltip``."""
     return {
@@ -1719,10 +1824,7 @@ def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
 
 
 def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
-    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``.
-
-    ``AMMO_SIDES`` lines read ``AMMO_READ_KEY`` beside their figure, and ``RENDER_INACTIVE`` reads nothing.
-    """
+    """One ``KPI_LINES`` cell's text, skin and tooltip by its own ``render``, masked under ``field_id``."""
     data = profits if isinstance(profits, dict) else {}
     raw = data.get(line["source_key"])
     kind = line["render"]
@@ -1739,20 +1841,28 @@ def kpi_cell(line: dict, field_id: Any, profits: Optional[dict]) -> dict:
     if kind == RENDER_INACTIVE:
         return skinned(EMPTY_TEXT, VALUE_SKIN_INACTIVE, QUINT_TOOLTIP)
     if kind == RENDER_PNL:
-        return skinned(mask_or(pnl_text(raw), field_id), VALUE_SKIN_DEFAULT, "")
+        note = (data.get(NOTES_KEY) or {}).get(line["source_key"])
+        return skinned(
+            mask_or(pnl_text(raw), field_id),
+            VALUE_SKIN_DEFAULT,
+            pnl_note_text(note, is_masked(field_id)),
+        )
+    if kind == RENDER_EMPTY:
+        return skinned("", VALUE_SKIN_DEFAULT, "")
     return skinned(mask_or(money_text(raw), field_id), VALUE_SKIN_DEFAULT, "")
 
 
 def kpi_cells(profits: Optional[dict]) -> dict:
-    """Every ``KPI_LINES`` cell the money strip shows for one payload, each masked under its column's field.
-
-    Walked from ``KPI_COLUMNS``, so every line the strip draws carries a cell.
-    """
-    return {
-        line["key"]: kpi_cell(line, column["field_id"], profits)
-        for column in KPI_COLUMNS
-        for line in strip_lines(column)
-    }
+    """Every ``KPI_COLUMNS`` line's ``kpi_cell`` for one payload, an empty tooltip filled with the line's ``label_tooltip``."""
+    cells = {}
+    for column in KPI_COLUMNS:
+        for line in strip_lines(column):
+            cell = kpi_cell(line, column["field_id"], profits)
+            cells[line["key"]] = {
+                **cell,
+                "tooltip": cell["tooltip"] or line["label_tooltip"],
+            }
+    return cells
 
 
 def strip_column_views(cells: dict) -> list:
@@ -1838,12 +1948,20 @@ def exchange_amount(stats: Optional[dict], key: str) -> Any:
 
 
 def unrealised_amount(stats: Optional[dict]) -> Any:
-    """The fleet's unrealised profit and loss, or ``None`` while it is no reading.
+    """``exchange_amount`` of ``TOTAL_KEY``, the fleet's unrealised profit and loss, or ``None`` while it is no reading."""
+    return exchange_amount(stats, TOTAL_KEY)
 
-    ``reconciliation`` writes each bot's ``unrealised_pnl`` from the venue, and
-    ``exchange_amount`` answers ``None`` while the venue has answered for no bot.
-    """
-    return exchange_amount(stats, "total_unrealized_exchange")
+
+def pnl_notes(stats: Optional[dict]) -> dict:
+    """The fleet's ``NOTES_KEY`` notes by P/L line ``source_key``, ``TOTAL_KEY``'s under ``UNREALISED_PAYLOAD_KEY``, ``ABSENT_NOTE`` for each window key ``stats`` lacks."""
+    held = aggregate_amount(stats, NOTES_KEY)
+    notes = dict(held) if isinstance(held, dict) else {}
+    notes[UNREALISED_PAYLOAD_KEY] = notes.pop(TOTAL_KEY, None)
+    data = stats if isinstance(stats, dict) else {}
+    for key in WINDOW_KEYS.values():
+        if key not in data:
+            notes[key] = {ABSENT_NOTE: True}
+    return notes
 
 
 def sector_ammo(statuses: Any, sector: Any = None) -> Optional[dict]:
@@ -1905,7 +2023,9 @@ def profits_payload(stats: Optional[dict], statuses: Any = None) -> dict:
         TRANCHE_CHECK_KEY: tranche_check(data),
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
         "locked": locked_published if known else None,
-        "unrealised": unrealised_amount(data),
+        UNREALISED_PAYLOAD_KEY: unrealised_amount(data),
+        **{key: aggregate_amount(data, key) for key in WINDOW_KEYS.values()},
+        NOTES_KEY: pnl_notes(data),
         "mature": exchange_amount(data, "total_mature_exchange"),
         AMMO_READ_KEY: column is not None,
         AMMO_TOTAL_KEY: held.get(AMMO_TOTAL_KEY),

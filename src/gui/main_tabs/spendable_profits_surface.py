@@ -100,14 +100,8 @@ _DOT_FIELDS = (
     "cursor_shape",
 )
 
-#: How ``header.kpi_cell`` renders one line, named per line so no cell is
-#: drawn from its position; ``header.KPI_LINES`` declares each line's own.
-RENDER_SPENDABLE = header.RENDER_SPENDABLE
-RENDER_MONEY = header.RENDER_MONEY
-RENDER_BUYERS = header.RENDER_BUYERS
-RENDER_SELLERS = header.RENDER_SELLERS
-RENDER_INACTIVE = header.RENDER_INACTIVE
-RENDER_PNL = header.RENDER_PNL
+#: The two ``header.kpi_cell`` renders whose lines draw no money.
+UNPRICED_RENDERS = (header.RENDER_INACTIVE, header.RENDER_EMPTY)
 
 #: The strip's columns, ``header.KPI_COLUMNS``: each names its lines and the
 #: field its one dot masks, and QUINT names none.
@@ -119,9 +113,9 @@ LINES_BY_KEY = {line["key"]: line for line in header.KPI_LINES}
 COLUMN_ORDER = tuple(column["key"] for column in COLUMNS)
 FIELD_ID_BY_KEY = {column["key"]: column["field_id"] for column in COLUMNS}
 
-#: Every line drawing money, which shrinks to fit before it shortens; QUINT's dash keeps its declared size.
+#: Every line drawing money, which shrinks to fit before it shortens; QUINT's dash and the empty place keep their size.
 MONEY_KEYS = tuple(
-    line["key"] for line in header.KPI_LINES if line["render"] != RENDER_INACTIVE
+    line["key"] for line in header.KPI_LINES if line["render"] not in UNPRICED_RENDERS
 )
 
 #: The payload key the SPENDABLE amount reads, which names the call it earns.
@@ -201,9 +195,11 @@ def spendable_branch(value: Any) -> str:
 
 
 def initial_cells() -> dict:
-    """Every line as the strip is built, before any payload arrives."""
+    """Every line as the strip is built, before any payload arrives, its tooltip the line's ``label_tooltip``."""
     return {
-        line["key"]: header.skinned(line["initial_text"], line["initial_skin"], "")
+        line["key"]: header.skinned(
+            line["initial_text"], line["initial_skin"], line["label_tooltip"]
+        )
         for line in header.KPI_LINES
     }
 

@@ -505,7 +505,7 @@ Each call the pill counts feeds one figure or one decision, and it runs only whe
 | The rate strip | The two rates of the strip and the Target-denom cells | Each 60 seconds at most | `src/exchange/currency_rate_monitor.py, in DEFAULT_REFRESH_SECONDS` |
 | A bot's YTD windows | The YTD trade count and the YTD dollars | Each hour, when the hourly walk is due | `src/trading/scrumming/reconciliation.py, in ytd_walk_cause` |
 | A bot's open orders | The counts of open buy and sell orders, which this read and every other read of the venue's open orders on the bot's market set from the venue's list | Each 300 seconds for each bot | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC` |
-| The spot positions | Unrealised P/L and the venue's basis | Each 60 seconds at most | `src/exchange/ccxt_connector.py, in SPOT_POSITIONS_CACHE_SEC` |
+| The spot positions | The header's five P/L figures, each bot's Unrealised P/L and the venue's basis | Each 60 seconds at most, one request for each portfolio once the first read has listed them | `src/trading/pnl_periods.py, in PnlReader._answer` |
 | The pairs scout | The two Target columns and the Target rows of the Detail window | After a rest of 10 seconds, or of twice the time its answers took | `src/exchange/market_pairs_scout.py, in MarketPairsScout._read` |
 | The Market Inspector | The 24 hour volumes, and a scan | Each 15 minutes, and a scan on a press | `src/exchange/market_inspector_fetcher.py, in DEFAULT_MIN_REFRESH_S` |
 | The market list | The market rules | Once for each connect: Start, Restart, or a key check in Settings | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
@@ -632,7 +632,9 @@ if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
 | FOLD TRANCHES | Every bot's Fold Tranche Budget, added: the dollars each Fold Tranche marks, the wire credits fed into it included, at the bot's quote rate. It draws red while it is over the cash SPENDABLE reads, to the cent, and its mouse-over then says so. At each read of that cash, the fleet's oldest Fold Tranches are removed until this figure fits it, as [The Fold Tranche Budget within Spendable](05-novel-concepts.md#the-fold-tranche-budget-within-spendable) states. `src/trading/tranche_budget.py, in fleet_tranche_budget`, `src/gui/main_tabs/header_strip_surface.py, in tranche_check` |
 | STACK TRANCHES | Every bot's Stack Tranche Budget, added: each pending Stack Tranche's open units at its own price. `src/trading/tranche_budget.py, in stack_tranche_dollars` |
 | TOTAL TRANCHE BUDGET | FOLD TRANCHES plus STACK TRANCHES, under one dot with them, shown and never drawn red. The stored Wire Credits count in none of the three. `src/trading/tranche_budget.py, in budget_figures` |
-| P/L | Unrealised profit and loss, signed, as the exchange reports it. `src/gui/main_tabs/header_strip_surface.py, in unrealised_amount` |
+| P/L 1 HOUR, P/L 1 DAY, P/L 1 WEEK, P/L 1 MONTH | The fleet's profit or loss over the last hour, 24 hours, 7 days and 30 days, signed, in the panel's plain text colour (`src/trading/pnl_periods.py, in venue_window`). For each asset it is the value now, less the units held at the window's start at that moment's price, plus the window's sales less its purchases and fees (`src/trading/pnl_periods.py, in asset_window`). The mouse-over names the window's start on this computer's clock (`src/gui/main_tabs/header_strip_surface.py, in pnl_note_text`). A dash while a market's fills or the price at the window's start is not held, and the mouse-over names the asset (`src/trading/pnl_periods.py, in fleet_figures`). |
+| P/L TOTAL | Unrealised profit and loss, signed, as each exchange's portfolio breakdown reports it, with each asset the fleet trades counted once (`src/trading/pnl_periods.py, in venue_pnl`). A dash while an exchange of the fleet gives no breakdown, and the mouse-over names that exchange (`src/trading/pnl_periods.py, in fleet_figures`). |
+| The empty place | The third place of P/L's second segment draws nothing (`src/gui/main_tabs/header_strip_surface.py, in PNL_EMPTY_KEY`). |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | TRADE NOW | Running Scrumming bots whose order to re-zero the Target Delta the venue answered on their newest read, a late turn and a Manual Fire press among them. Their Fire buttons glow solid and their Timing row reads trade now. `src/trading/zone_phase.py, in next_zone_count` |
@@ -666,6 +668,23 @@ for at in larger_first[: max(left, 0)]:
 ```
 
 AMMO TOTAL counts its colour in bots, never in dollars, so a bot inside its parking band, 0.1% of its Target, counts on its side here, while its own Ammo cell in the bot list draws grey (`src/gui/main_tabs/header_strip_surface.py, in majority_side`).
+
+The five P/L figures read one portfolio breakdown from each exchange, asked once a minute at most, and one request answers every asset's units, dollar value and unrealised figure (`src/trading/pnl_periods.py, in PnlReader._answer`). The connector lists the portfolios at the first read and keeps the list, so each later read is one request (`src/exchange/ccxt_connector.py, in CCXTConnector._portfolio_uuids`).
+
+A window starts at the newest price held at or before its nominal start, and never more than 10 minutes before it (`src/trading/pnl_periods.py, in MARK_LEAD_S`). That price is a Stone Tablet close, or an earlier breakdown answer's value over its units (`src/trading/pnl_periods.py, in PriceHistory.mark_at`).
+
+The units held at a window's start are the units now, less the units the stored trade record shows bought inside the window, plus the units it shows sold (`src/trading/pnl_periods.py, in window_flows`). A window whose fills sold more units than the exchange holds draws a dash (`src/trading/pnl_periods.py, in asset_window`).
+
+`src/trading/pnl_periods.py, in asset_window`
+
+```python
+bought, dollars = window_flows(rows, since_s, until_s)
+units_then = units_now - bought
+...
+return value_now - units_then * mark[1] + dollars, ""
+```
+
+Each P/L segment carries a dot, and both dots name one field, so a press on either hides all five P/L figures (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`).
 
 In the grey panel, a segment narrower than its text pushes the next rule out by the least distance. Each caption and figure keeps its place where its segment still holds it, and where it does not, it moves sideways by the least distance that keeps it inside. Where the panel is too narrow for every segment's least width, the segments with room to spare give it back, the rightmost first, so every caption keeps its whole width on one line and no segment left of the spare room moves. A money segment's least width counts its figure at 10 pixels, the size it draws at before it loses a digit. The panel never draws narrower than the widest caption of each segment needs in the face the window draws them in, and before a window exists, or on a machine with no installed font, that floor reads the captions in DejaVu Serif Bold (`src/gui/main_tabs/header_strip_surface.py, in counters_floor_w`). The Trades segment widens to the right as far as its captions need, and BOTS and ERRORS shift right beside it. In the money strip, each rule between two columns takes 18 pixels (`src/gui/main_tabs/header_strip_surface.py, in kpi_places`).
 

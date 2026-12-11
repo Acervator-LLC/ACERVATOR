@@ -2357,6 +2357,7 @@ class CCXTConnector(ExchangeInterface):
 
         self._markets_cache: list[AssetInfo] | None = None
         self._spot_positions_cache: tuple[float, dict] | None = None
+        self._portfolio_ids: list[str] | None = None
         self._open_orders_call = SharedCall()
         self._last_request_time: float = 0.0
         self._min_request_interval: float = 0.1
@@ -4375,15 +4376,19 @@ class CCXTConnector(ExchangeInterface):
                 continue
         return result
 
-    async def get_spot_positions(self) -> Optional[dict]:
-        """The venue's open spot positions keyed by asset, from ccxt ``fetch_portfolio_details``.
+    async def _portfolio_uuids(self) -> list[str]:
+        """Each portfolio id ``fetch_portfolios`` answers, asked until a list holds one, then held in ``_portfolio_ids``."""
+        if not self._portfolio_ids:
+            await self._rate_limit()
+            portfolios = await self._call_sync(self._ex.fetch_portfolios)
+            self._portfolio_ids = [
+                str(entry.get("id")) for entry in portfolios or [] if entry.get("id")
+            ]
+        return self._portfolio_ids
 
-        None when the ccxt exchange has no ``fetch_portfolios``, when a call
-        raises, or when no portfolio answers; a positive answer is held for
-        ``SPOT_POSITIONS_CACHE_SEC``. Positions for one asset across several
-        portfolios sum, and ``avg_entry_price`` is that sum's cost over balance.
-        """
-        from .base import SpotPosition
+    async def get_spot_positions(self) -> Optional[dict]:
+        """``SpotPositions`` from each portfolio's ``fetch_portfolio_details``, held ``SPOT_POSITIONS_CACHE_SEC``; None on a raise or no answer."""
+        from .base import SpotPosition, SpotPositions
 
         self._ensure_connected()
         if not hasattr(self._ex, "fetch_portfolios") or not hasattr(
@@ -4394,14 +4399,9 @@ class CCXTConnector(ExchangeInterface):
         if cached is not None and time.time() - cached[0] < SPOT_POSITIONS_CACHE_SEC:
             return cached[1]
         try:
-            await self._rate_limit()
-            portfolios = await self._call_sync(self._ex.fetch_portfolios)
             positions: dict = {}
             answered = 0
-            for entry in portfolios or []:
-                uuid = str(entry.get("id", "") or "")
-                if not uuid:
-                    continue
+            for uuid in await self._portfolio_uuids():
                 await self._rate_limit()
                 rows = await self._call_sync(self._ex.fetch_portfolio_details, uuid)
                 answered += 1
@@ -4413,6 +4413,7 @@ class CCXTConnector(ExchangeInterface):
                         continue
                     basis = float(row.get("cost_basis", 0) or 0)
                     balance = float(row.get("total_balance_crypto", 0) or 0)
+                    value = float(row.get("total_balance_fiat", 0) or 0)
                     unrealized = float(row.get("unrealized_pnl", 0) or 0)
                     avg = float(row.get("average_entry_price", 0) or 0)
                     held = positions.get(asset)
@@ -4423,15 +4424,18 @@ class CCXTConnector(ExchangeInterface):
                             avg_entry_price=avg,
                             unrealized_pnl_usd=unrealized,
                             balance=balance,
+                            value_usd=value,
                             raw=dict(row),
                         )
                         continue
                     held.cost_basis_usd += basis
                     held.unrealized_pnl_usd += unrealized
                     held.balance += balance
+                    held.value_usd += value
                     if held.balance > 0:
                         held.avg_entry_price = held.cost_basis_usd / held.balance
         except Exception as exc:
+            self._portfolio_ids = None
             logger.warning(
                 "get_spot_positions: %s portfolio breakdown failed: %s",
                 self._exchange_id,
@@ -4440,8 +4444,9 @@ class CCXTConnector(ExchangeInterface):
             return None
         if answered == 0:
             return None
-        self._spot_positions_cache = (time.time(), positions)
-        return positions
+        answer = SpotPositions(positions, time.time())
+        self._spot_positions_cache = (answer.read_s, answer)
+        return answer
 
     def _sector_products(self) -> dict[str, dict]:
         """Every market record this venue serves an extra asset class under.
