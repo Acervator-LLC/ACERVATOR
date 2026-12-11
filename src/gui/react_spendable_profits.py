@@ -183,7 +183,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             self._setup_ui()
 
         def sizeHint(self) -> "QSize":
-            """The money strip's least width, ``spendable_natural_w``, which the page cannot report."""
+            """The money strip's natural width, ``spendable_natural_w``, which the page cannot report."""
             return QSize(header.spendable_natural_w(), STRIP_HEIGHT_PX)
 
         def _setup_ui(self) -> None:

@@ -42,22 +42,23 @@ TOP_ROW_STRETCH = [1, 1]
 ### The floor both halves share
 
 Both halves carry one floor, the wider of two widths. The first holds the money
-strip's seven columns, each at the room its widest figure needs at 14 pixels
-(`src/gui/main_tabs/header_strip_surface.py, in spendable_natural_w`). The
-second holds the grey panel's segments with the square beside them. The money
-strip's half is the wider, 776 pixels against the grey half's 690 in the
-machine's own fonts, so it sets the floor, and the two halves stay equal at every
-window wide enough to hold them
-(`src/gui/main_tabs/header_strip_surface.py, in half_floor_w`).
+strip's seven columns, each at the room its widest figure needs at 10 pixels,
+the size a figure shrinks to before it loses a digit
+(`src/gui/main_tabs/header_strip_surface.py, in spendable_min_w`). The
+second holds the grey panel's segments with the square beside them. The grey
+panel's half is the wider, so it sets the floor, and the two halves stay equal at
+every window wide enough to hold them.
 
 The window opens no narrower than the wider of its own floor, 1400 pixels, and
-the floor the whole row needs, which is now 1568 pixels
-(`src/gui/main_window.py, in window_min_w_px`).
+the floor the whole row needs (`src/gui/main_window.py, in window_min_w_px`).
+
+Each money figure draws at the largest size from 14 pixels down that keeps it
+whole in its column (`src/gui/widgets/fitted_label.py, in FittedLabel._fitted_for`).
 
 `src/gui/main_tabs/header_strip_surface.py, in half_floor_w`
 
 ```python
-return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+return max(spendable_min_w(), slot_min_w(COUNTERS_SLOT))
 ```
 
 ### One geometry in both builds

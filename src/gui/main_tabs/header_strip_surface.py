@@ -1487,8 +1487,8 @@ def slot_min_w(slot: Any) -> int:
 
 
 def half_floor_w() -> int:
-    """The floor both ``TOP_ROW_ORDER`` halves share: the wider of ``spendable_natural_w`` and the ``COUNTERS_SLOT`` half's ``slot_min_w``."""
-    return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
+    """The floor both ``TOP_ROW_ORDER`` halves share: the wider of ``spendable_min_w`` and the ``COUNTERS_SLOT`` half's ``slot_min_w``."""
+    return max(spendable_min_w(), slot_min_w(COUNTERS_SLOT))
 
 
 def slot_floor_w(slot: Any) -> int:
@@ -1542,8 +1542,8 @@ def anchor_room(row_w: Any) -> float:
 
 
 def anchor_span_w(row_w: Any) -> float:
-    """The room ``counter_anchors`` leaves the money strip: half the ``anchor_room``, never under ``spendable_natural_w``."""
-    return max(float(spendable_natural_w()), anchor_room(row_w) / 2)
+    """The room ``counter_anchors`` leaves the money strip: half the ``anchor_room``, never under ``spendable_min_w``."""
+    return max(float(spendable_min_w()), anchor_room(row_w) / 2)
 
 
 def kpi_widths(room: Any, needs: list) -> list:
@@ -1676,7 +1676,7 @@ def panel_grid() -> dict:
         "gap_px": TOP_ROW_SPACING_PX,
         "group_side_px": asset_class_surface.group_side_px(),
         "kpi_columns": len(KPI_COLUMNS),
-        "kpi_natural_w": spendable_natural_w(),
+        "kpi_least_w": spendable_min_w(),
         "spendable_floor_w": slot_floor_w(SPENDABLE_SLOT),
         "counter_segments": len(COUNTER_SEGMENTS),
         "money_w": KPI_COLUMN_W,

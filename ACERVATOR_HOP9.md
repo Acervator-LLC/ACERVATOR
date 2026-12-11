@@ -956,7 +956,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
   under one dot, and the sixth segment is empty
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the
-  ERRORS line opens the Error Log, and the narrowest window is 1568 pixels
+  ERRORS line opens the Error Log, and the narrowest window is 1400 pixels
   under the machine's own font.
   Row 25 is built, and it overtakes rows 10 and 24: a cycle is three points
   of a zig-zag of the bot's 5-minute candles that touch its Bollinger Bands,

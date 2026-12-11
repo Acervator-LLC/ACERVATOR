@@ -81,7 +81,7 @@
   var GRID_GAP = "gap_px";
   var GRID_GROUP_SIDE = "group_side_px";
   var GRID_KPI_COLUMNS = "kpi_columns";
-  var GRID_KPI_NATURAL = "kpi_natural_w";
+  var GRID_KPI_LEAST = "kpi_least_w";
   var GRID_SPENDABLE_FLOOR = "spendable_floor_w";
   var GRID_SEGMENTS = "counter_segments";
   var GRID_MONEY_W = "money_w";
@@ -537,9 +537,9 @@
   }
 
   // anchorSpan answers the room counterAnchors leaves the money strip: half
-  // the anchor room, never under the strip's natural width.
+  // the anchor room, never under the strip's least width.
   function anchorSpan(rowWidth, grid) {
-    return Math.max(gridNumber(grid, GRID_KPI_NATURAL), anchorRoom(rowWidth, grid) / 2);
+    return Math.max(gridNumber(grid, GRID_KPI_LEAST), anchorRoom(rowWidth, grid) / 2);
   }
 
   function halfWidth(rowWidth, grid) {
