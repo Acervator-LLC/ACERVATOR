@@ -617,7 +617,7 @@ flowchart LR
 
 ### src/core/settings.py
 
-Imported by 23. Imports 3.
+Imported by 24. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -627,6 +627,7 @@ flowchart LR
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_core_settings_py
     n_src_gui_live_settings_phantom_bots_tab_py["src/gui/live_settings/phantom_bots_tab.py"] --> n_src_core_settings_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_core_settings_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_core_settings_py
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_core_settings_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_core_settings_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_core_settings_py

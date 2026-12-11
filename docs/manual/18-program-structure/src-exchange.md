@@ -4,7 +4,7 @@ Reference. One chart for each of the 30 Python modules in `src/exchange/`, read 
 
 ### src/exchange/__init__.py
 
-Imported by 110. Imports 0.
+Imported by 112. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -41,11 +41,13 @@ flowchart LR
     n_src_gui_main_tabs_preflight_check_surface_py["src/gui/main_tabs/preflight_check_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_react_history_panel_surface_py["src/gui/main_tabs/react_history_panel_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange___init___py
+    n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"] --> n_src_exchange___init___py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_exchange___init___py
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_exchange___init___py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_exchange___init___py
@@ -273,7 +275,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 27. Imports 27.
+Imported by 28. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -287,6 +289,7 @@ flowchart LR
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_exchange_ccxt_connector_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_init_wizard_surface_py["src/gui/main_tabs/init_wizard_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_live_bot_window_surface_py["src/gui/main_tabs/live_bot_window_surface.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_main_tabs_preflight_check_surface_py["src/gui/main_tabs/preflight_check_surface.py"] --> n_src_exchange_ccxt_connector_py
@@ -393,17 +396,23 @@ flowchart LR
 
 ### src/exchange/currency_rate_monitor.py
 
-Imported by 6. Imports 3.
+Imported by 12. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_gui_live_settings_settings_tab_py["src/gui/live_settings/settings_tab.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_gui_table_cells_py["src/gui/table_cells.py"] --> n_src_exchange_currency_rate_monitor_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_currency_rate_monitor_py
     n_src_exchange_currency_rate_monitor_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_currency_rate_monitor_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_exchange_currency_rate_monitor_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]

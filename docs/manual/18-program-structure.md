@@ -48,7 +48,7 @@ The pages draw 458 Python modules and 94 scripts.
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 67 Modules
+### Group 1, 68 Modules
 
 ```mermaid
 flowchart LR
@@ -81,6 +81,8 @@ flowchart LR
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
+    n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core_price_age_py["src/core/price_age.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
@@ -165,6 +167,7 @@ flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_registry_py["src/trading/container/registry.py"]
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
