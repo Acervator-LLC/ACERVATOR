@@ -962,7 +962,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   on the read on which the venue answers its order to re-zero, and a bot in
   Zone Travel stays in WAITING until price leaves the zone or falls back
   inside its MOTD + BBEx price (`src/trading/zone_phase.py, in
-  next_zone_count`). The header, the Fire button's solid glow in both builds
+  next_zone_count`). The read after an order to re-zero starts in OUTSIDE, a
+  bot that is not running holds no count, and Paper ticks and Sim steps keep
+  the same count from their fills (`src/trading/zone_phase.py, in
+  fill_sent_side`). The header, the Fire button's solid glow in both builds
   and the Timing row read that one count
   (`src/gui/main_tabs/bot_status_table_surface.py, in armed_fire`), and each
   count's mouse-over lists its bots by phase
