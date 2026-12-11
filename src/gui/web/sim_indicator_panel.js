@@ -857,7 +857,8 @@
     if (selectorLeft < left || local.right_x > spot.width + number(head[ANCHOR_SLACK_PX], 0)) {
       return null;
     }
-    var timingRight = Math.max(left, selectorLeft - gap);
+    var spare = Math.max(0, selectorLeft - left - spot.title - share - 2 * gap);
+    var timingRight = Math.max(left, selectorLeft - gap - spare / count);
     var timingLeft = Math.min(timingRight, Math.max(left + spot.title + gap, timingRight - share));
     return {
       title: [left, Math.max(left, timingLeft - gap)],
@@ -1114,9 +1115,9 @@
   }
 
   // The rows the body shows, over which it is cut off rather than scrolled.
-  function slackHeight(table) {
+  function bodyHeight(table) {
     return (
-      number(table.slack_rows, ALPHA_FLOOR) *
+      number(table.shown_rows, ALPHA_FLOOR) *
         number(table.row_height_px, ALPHA_FLOOR) +
       number(table.slack_px, ALPHA_FLOOR)
     );
@@ -1158,11 +1159,11 @@
         })
       )
     );
-    // Qt fixes the table to its header plus slack_rows, so the body keeps
-    // that height whether it holds one row or more.
+    // Qt sizes the table to its header and its shown_rows, so the bar
+    // graph under it takes the room of a row the table does not show.
     var bodyStyle = {
       display: BLOCK,
-      height: length(slackHeight(table)),
+      height: length(bodyHeight(table)),
       overflow: HIDDEN
     };
     var rowStyle = rowBox(model);
