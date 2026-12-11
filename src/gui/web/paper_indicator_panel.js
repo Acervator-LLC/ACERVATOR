@@ -1106,8 +1106,7 @@
         })
       )
     );
-    // Qt sizes the table to its header and its shown_rows, so the bar
-    // graph under it takes the room of a row the table does not show.
+    // Qt sizes the table to its header and shown_rows, and the bar graph takes the rest.
     var bodyStyle = {
       display: BLOCK,
       height: length(bodyHeight(table)),
