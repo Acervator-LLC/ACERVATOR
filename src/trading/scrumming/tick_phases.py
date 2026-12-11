@@ -254,7 +254,6 @@ class TickPhaseMixin:
     _queue_sale_tranches: Callable[..., list]
     _return_shadows_to_lots: Callable[..., float]
     _shadow_take: Callable[..., float]
-    _top_up_remnant_fold_tranches: Callable[..., Any]
     _trade_room_units: Callable[..., float]
     _tranches_closed_lifetime: int
     _tranches_created_lifetime: int
@@ -1933,7 +1932,6 @@ class TickPhaseMixin:
         self,
         ticker: Any,
         summary: Any,
-        bb_result: Any,
         delta: float,
         delta_pct: float,
         current_value: float,
@@ -2093,8 +2091,6 @@ class TickPhaseMixin:
                 "conf_floor": float(_eff_conf_floor),
                 "position_boost": float(position_boost),
                 "bb_pos": float(bb_pos),
-                "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
-                "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
             },
         )
         if sell_fill is None or sell_fill <= 0:
@@ -2121,8 +2117,6 @@ class TickPhaseMixin:
         conf_floor: float,
         position_boost: float,
         bb_pos: float,
-        bb_lower: float,
-        bb_upper: float,
     ) -> None:
         """Queue one settled piece of a scrum sale as fold tranches and announce it as a
         ``SCRUM`` fill.
@@ -2177,7 +2171,7 @@ class TickPhaseMixin:
             _scrum_wire_share,
         )
         _scrum_records = self._queue_sale_tranches(
-            _scrum_records, scrum_usd, _sold_units
+            _scrum_records, scrum_usd, _sold_units, sell_fill
         )
         _queued_usd = math.fsum(float(r["usd"]) for r in _scrum_records)
         self._tranches_created_lifetime += len(_scrum_records)
@@ -2208,10 +2202,7 @@ class TickPhaseMixin:
         ):
             self._absorb_pending_wire_credits_into(_first_new_tranche)
 
-        self._top_up_remnant_fold_tranches(_tranche_count_before, bb_lower, bb_upper)
         self._combine_fold_tranches_within_distance()
-
-        # Ordered after the top-up because wire USD carries no units.
         self._land_pending_wire_credits()
 
         self._fold_queue_ref_price = sell_fill
@@ -2541,8 +2532,10 @@ class TickPhaseMixin:
             for one in reached
         ]
 
-    def _pay_reached_tranches(self, plan: list, share: float) -> tuple:
-        """Settle ``share`` of each ``plan`` Fold Tranche still queued; answer the dollars, units, event ids and count settled."""
+    def _pay_reached_tranches(
+        self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
+    ) -> tuple:
+        """Settle ``share`` of each ``plan`` Fold Tranche still queued by a fill at ``fill_price`` and ``fee_pct``; answer the dollars, units, event ids and count settled."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)
@@ -2552,7 +2545,7 @@ class TickPhaseMixin:
             if src is not None
         ]
         events = record_event_ids([src for src, _usd, _units in settle])
-        removed, _drained = self._settle_fold_plan(settle)
+        removed, _drained = self._settle_fold_plan(settle, fill_price, fee_pct)
         self._tranches_closed_lifetime += removed
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
@@ -2684,13 +2677,13 @@ class TickPhaseMixin:
                 "read_price": intended,
             }
         )
+        fee_pct = self._fold_fee_pct(fill_price)
         paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
-            plan or [], share
+            plan or [], share, fill_price, fee_pct
         )
-        self._note_fold_left(bought_units, fill_price, self._fold_fee_pct(fill_price))
+        self._note_fold_left(bought_units, fill_price)
         growth = None
         if paid_count:
-            fee_pct = self._fold_fee_pct(fill_price)
             growth = self._apply_fold_target_growth(
                 tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
                 source=ARMED_FOLD_SOURCE,
@@ -2847,7 +2840,9 @@ class TickPhaseMixin:
                 ),
             )
         _pre_remove = len(self._fold_tranches)
-        _removed, _n_spent = self._settle_fold_plan(_fold_plan)
+        _removed, _n_spent = self._settle_fold_plan(
+            _fold_plan, buy_fill, self._fold_fee_pct(buy_fill)
+        )
         if _removed > 0:
             self._tranches_closed_lifetime += _removed
         if _removed != _n_spent:
@@ -2863,7 +2858,7 @@ class TickPhaseMixin:
             )
         if not self._fold_tranches:
             self._fold_queue_ref_price = 0.0
-        self._note_fold_left(buy_asset, buy_fill, self._fold_fee_pct(buy_fill))
+        self._note_fold_left(buy_asset, buy_fill)
 
         _new_surplus_usd = max(0.0, accum_profit * float(self._quote_to_usd or 1.0))
 
@@ -3001,7 +2996,7 @@ class TickPhaseMixin:
         self._dist_sets.append(record)
 
     async def _tick_distribute(
-        self, ticker: Any, summary: Any, bb_result: Any, is_bullish: bool
+        self, ticker: Any, summary: Any, is_bullish: bool
     ) -> None:
         """Sell each set of ``_dist_sets`` at or above its ``dist_floor_price``, and
         re-queue the proceeds for fold."""
@@ -3064,8 +3059,6 @@ class TickPhaseMixin:
                 booking={
                     "dist_asset": float(dist_asset),
                     "intended": float(ticker.last),
-                    "bb_lower": float(getattr(bb_result, "lower", 0.0) or 0.0),
-                    "bb_upper": float(getattr(bb_result, "upper", 0.0) or 0.0),
                     "fold_price_cap": max(
                         float(one[DIST_FOLD_PRICE_KEY]) for one in clearing
                     ),
@@ -3156,8 +3149,6 @@ class TickPhaseMixin:
         *,
         dist_asset: float,
         intended: float,
-        bb_lower: float,
-        bb_upper: float,
         fold_price_cap: float = 0.0,
     ) -> None:
         """Book one settled piece of a distribution sale, queueing its proceeds for
@@ -3210,7 +3201,7 @@ class TickPhaseMixin:
                 _dist_event_ts,
             )
             _dist_records = self._queue_sale_tranches(
-                _dist_records, dist_usd, _sold_units
+                _dist_records, dist_usd, _sold_units, dist_fill
             )
             self._tranches_created_lifetime += len(_dist_records)
             _dist_opened = record_event_ids(_dist_records)
@@ -3229,11 +3220,7 @@ class TickPhaseMixin:
                     ),
                 )
             self._bound_new_fold_tranches(_dist_tranche_count_before)
-            self._top_up_remnant_fold_tranches(
-                _dist_tranche_count_before, bb_lower, bb_upper
-            )
             self._combine_fold_tranches_within_distance()
-            # Ordered after the top-up because wire USD carries no units.
             self._land_pending_wire_credits()
             self._fold_queue_ref_price = dist_fill
             self._bus.emit(

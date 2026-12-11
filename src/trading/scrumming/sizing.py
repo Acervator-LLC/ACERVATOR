@@ -3154,14 +3154,7 @@ def estimated_fee_usd(notional_usd: float, fee_pct: float) -> float:
 
 
 def tranche_sale_rate(record: dict) -> float:
-    """The dollars-per-unit rate a tranche's ``usd`` sold at.
-
-    ``ref`` is the price of the scrum that spawned ``record`` and the only
-    price its fold distance is measured from, while a record topped up from a
-    later sale also carries ``blend_rate``, the usd-weighted rate across every
-    sale that fed it, and ``blend_rate`` is what turns those dollars back into
-    units; 0.0 answers a ``record`` carrying neither.
-    """
+    """The dollars-per-unit rate a tranche's ``usd`` sold at: its saved ``blend_rate``, else its ``ref``, else 0.0."""
     blended = float(record.get("blend_rate", 0) or 0)
     if blended > 0:
         return blended
@@ -3405,14 +3398,14 @@ def tranche_wire_usd(record: dict) -> float:
 
 
 CYCLE_PROFIT_KEY = "cycle_profit_usd"
-"""The dollars of a Fold Tranche's ``usd`` that ``left_cycle_profit_usd`` of later sales added."""
+"""The dollars of a Fold Tranche's ``usd`` that ``route_filled_parts`` sent back as its filled parts' profit."""
 
 CYCLE_PROFIT_UNITS_KEY = "cycle_profit_units"
 """The units of a Stack Tranche's ``size`` that a later buy's cycle profit added."""
 
 LEFT_BY_KEY = "left_by"
-"""The opposing trade that left a tranche unfilled or part filled: its ``order``, ``units``,
-``usd`` and ``fee_pct``, and ``closed_by``, the order that grew the tranche."""
+"""The opposing trade that left a tranche unfilled or part filled: its ``order``, ``units``
+and ``usd``, and ``closed_by``, the order that grew the tranche."""
 
 
 def held_cycle_profit(record: dict, key: str = CYCLE_PROFIT_KEY) -> float:
@@ -3428,9 +3421,7 @@ def scale_cycle_profit(record: dict, kept: float) -> None:
         record[CYCLE_PROFIT_KEY] = held * max(0.0, kept)
 
 
-def note_left_by(
-    record: dict, order: str, units: float, usd: float, fee_pct: Optional[float] = None
-) -> None:
+def note_left_by(record: dict, order: str, units: float, usd: float) -> None:
     """Write on ``record`` that the trade ``order`` of ``units`` for ``usd`` left it standing, adding to an open ``LEFT_BY_KEY`` of that ``order``."""
     held = record.get(LEFT_BY_KEY)
     if (
@@ -3445,7 +3436,6 @@ def note_left_by(
         "order": order,
         "units": float(units),
         "usd": float(usd),
-        "fee_pct": fee_pct,
         "closed_by": None,
     }
 
@@ -3471,18 +3461,126 @@ def tranche_stands(record: dict) -> bool:
     )
 
 
-def left_by_price(left: dict) -> float:
-    """The price of the trade a ``LEFT_BY_KEY`` record names, its ``usd`` over its ``units``, 0.0 with no units."""
-    units = as_finite_float(left.get("units")) or 0.0
-    usd = as_finite_float(left.get("usd")) or 0.0
-    return usd / units if units > 0.0 else 0.0
+FILLED_PARTS_KEY = "filled_parts"
+"""The parts of a Fold Tranche that folds paid while it stayed queued, each one ``note_filled_part`` writes."""
 
 
-def left_cycle_profit_usd(proceeds_usd: float, sold_units: float, left: dict) -> float:
-    """``sale_surplus_usd`` of a sale of ``sold_units`` for ``proceeds_usd`` bought back at the price and fee of the fold ``left`` names."""
-    return sale_surplus_usd(
-        proceeds_usd, sold_units, left_by_price(left), left.get("fee_pct")
+def note_filled_part(
+    record: dict,
+    order: str,
+    sale_usd: float,
+    restored_units: float,
+    price: float,
+    fee_pct: Optional[float],
+    transit: Optional[float],
+    moment: float,
+) -> None:
+    """Add to ``record``'s ``FILLED_PARTS_KEY`` what a fold of ``order`` at ``price`` paid: ``sale_usd``, the units it buys, ``restored_units``."""
+    paid = as_finite_float(sale_usd)
+    took = as_finite_float(restored_units)
+    at = as_finite_float(price)
+    if paid is None or took is None or at is None or paid <= 0.0 or at <= 0.0:
+        return
+    bought = units_bought_after_fee(paid, at, as_finite_float(fee_pct) or 0.0)
+    parts = record.get(FILLED_PARTS_KEY)
+    if not isinstance(parts, list):
+        parts = record[FILLED_PARTS_KEY] = []
+    for part in parts:
+        if isinstance(part, dict) and part.get("order") == order:
+            part["usd"] = (as_finite_float(part.get("usd")) or 0.0) + paid
+            part["units"] = (as_finite_float(part.get("units")) or 0.0) + bought
+            part["restored"] = (as_finite_float(part.get("restored")) or 0.0) + max(
+                0.0, took
+            )
+            return
+    parts.append(
+        {
+            "order": order,
+            "usd": paid,
+            "units": bought,
+            "restored": max(0.0, took),
+            "price": at,
+            "transit": as_finite_float(transit),
+            "ts": as_finite_float(moment),
+        }
     )
+
+
+@dataclass(frozen=True)
+class FilledPartSale:
+    """The ``units`` of one ``tranche``'s filled part a sale sold, the ``usd`` and ``profit`` sent back where ``reached``."""
+
+    tranche: dict
+    units: float
+    usd: float
+    profit: float
+    fold_price: float
+    transit: Optional[float]
+    reached: bool
+
+
+def route_filled_parts(
+    tranches: list, sold_units: float, sale_rate: float, price: float
+) -> list:
+    """Sell ``sold_units`` at ``price`` from ``tranches``' open ``FILLED_PARTS_KEY`` parts, oldest first; a reached ``transit`` sends ``sale_rate`` dollars back."""
+    left = as_finite_float(sold_units)
+    rate = as_finite_float(sale_rate)
+    at = as_finite_float(price)
+    if left is None or rate is None or at is None or left <= UNITS_DUST:
+        return []
+    held = [
+        (as_finite_float(part.get("ts")) or 0.0, index, tranche, part)
+        for index, tranche in enumerate(tranches)
+        if isinstance(tranche, dict) and not is_shadow(tranche)
+        for part in (tranche.get(FILLED_PARTS_KEY) or [])
+        if isinstance(part, dict)
+        and (as_finite_float(part.get("units")) or 0.0) > UNITS_DUST
+    ]
+    sales: list = []
+    for _stamp, _index, tranche, part in sorted(held, key=lambda one: one[:2]):
+        if left <= UNITS_DUST:
+            break
+        part_units = as_finite_float(part.get("units")) or 0.0
+        take = min(left, part_units)
+        part_share = take / part_units
+        part_usd = (as_finite_float(part.get("usd")) or 0.0) * part_share
+        restored = (as_finite_float(part.get("restored")) or 0.0) * part_share
+        transit = as_finite_float(part.get("transit"))
+        reached = transit is not None and 0.0 < transit <= at and rate > 0.0
+        usd = take * rate if reached else 0.0
+        profit = max(0.0, usd - part_usd)
+        if reached:
+            tranche["usd"] = (as_finite_float(tranche.get("usd")) or 0.0) + usd
+            tranche["units"] = (as_finite_float(tranche.get("units")) or 0.0) + restored
+            if profit > 0.0:
+                tranche[CYCLE_PROFIT_KEY] = held_cycle_profit(tranche) + profit
+        part["units"] = part_units - take
+        part["usd"] = (as_finite_float(part.get("usd")) or 0.0) - part_usd
+        part["restored"] = (as_finite_float(part.get("restored")) or 0.0) - restored
+        left -= take
+        sales.append(
+            FilledPartSale(
+                tranche,
+                take,
+                usd,
+                profit,
+                as_finite_float(part.get("price")) or 0.0,
+                transit,
+                reached,
+            )
+        )
+    for _stamp, _index, tranche, _part in held:
+        kept = [
+            one
+            for one in (tranche.get(FILLED_PARTS_KEY) or [])
+            if isinstance(one, dict)
+            and (as_finite_float(one.get("units")) or 0.0) > UNITS_DUST
+        ]
+        if kept:
+            tranche[FILLED_PARTS_KEY] = kept
+        else:
+            tranche.pop(FILLED_PARTS_KEY, None)
+    return sales
 
 
 def tranche_sale_usd(record: dict) -> float:
@@ -4155,10 +4253,10 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
 
     A survivor keeps the lower ``ref``, sums ``usd``, ``units`` and
     ``held_cycle_profit``, takes the units-weighted ``initial_buy_price``, keeps a
-    ``LEFT_BY_KEY`` either record holds, and carries ``combined_event_reference``,
-    ``combined_wire_share`` and both records' wire credits through
-    ``merge_wire_credit_records``; an ``is_shadow`` record neither combines nor takes
-    one in."""
+    ``LEFT_BY_KEY`` either record holds and both records' ``FILLED_PARTS_KEY`` parts,
+    and carries ``combined_event_reference``, ``combined_wire_share`` and both records'
+    wire credits through ``merge_wire_credit_records``; an ``is_shadow`` record neither
+    combines nor takes one in."""
     from ..stack_math import within_merge_distance
 
     kept: list = []
@@ -4206,6 +4304,12 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
         left = target.get(LEFT_BY_KEY) or record.get(LEFT_BY_KEY)
         if left:
             target[LEFT_BY_KEY] = left
+        parts = [
+            *(target.get(FILLED_PARTS_KEY) or []),
+            *(record.get(FILLED_PARTS_KEY) or []),
+        ]
+        if parts:
+            target[FILLED_PARTS_KEY] = parts
         target["usd"] = target_usd + usd
         target["units"] = total_units
         target["ref"] = min(target_ref, ref)
@@ -4279,8 +4383,6 @@ def settle_fold_plan(tranches: list, plan: list) -> tuple[list, int, int]:
             scale_cycle_profit(src, src["usd"] / held_usd)
         if src["usd"] <= 1e-9 or src["units"] <= 1e-12:
             spent.add(id(src))
-        else:
-            src["fold_partial_spent"] = True
     kept = [t for t in tranches if id(t) not in spent]
     return kept, pre_remove - len(kept), len(spent)
 

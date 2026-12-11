@@ -464,15 +464,9 @@ def configure_tranche_row_numbers(table: QTableWidget) -> None:
 
 
 def _fold_tranche_source_label(tranche: dict) -> str:
-    """Name the action that created this fold tranche.
+    """Name the action that created this fold tranche from its `operator_initiated` key: truthy a manual scrum from `ExecutionEngineMixin._execute_manual_rebalance`, present and falsy an autonomous rebalance, absent an ordinary scrum or a DIST re-fold.
 
-    Reads the stored `operator_initiated` key: truthy is a manual scrum
-    from `ExecutionEngineMixin._execute_manual_rebalance`; present but
-    falsy is an autonomous rebalance (Wire Stack or Max Cartridge Fire);
-    absent is the ordinary scrum cycle or a DIST re-fold, neither of
-    which writes the key. A merge into an older part-spent tranche keeps
-    that tranche's own value, so a manual scrum merged into an
-    autonomous remnant reads as the remnant's provenance afterward.
+    A fold tranche `merge_fold_tranches_within_distance` combines into an earlier one keeps that one's `operator_initiated` value.
     """
     if tranche.get("operator_initiated"):
         return FOLD_SOURCE_MANUAL_SCRUM
