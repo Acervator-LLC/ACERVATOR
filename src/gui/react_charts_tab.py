@@ -539,6 +539,7 @@ if _HAS_WEBENGINE:
             if panel.candles is not self._fed_candles:
                 self._fed_candles = panel.candles
                 read = [native_chart_surface.row_prices(row) for row in panel.candles]
+                painter.set_turns(panel.turns)
                 painter.set_candles(
                     [Candle(*one) for one in read if one is not None],
                     refused=sum(1 for one in read if one is None),

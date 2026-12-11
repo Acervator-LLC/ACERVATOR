@@ -1168,6 +1168,7 @@ class TickPhaseMixin:
                 fill_empty_intervals,
                 history_candles,
             )
+            from ..indicators.zscore import chart_turns
             from ..phantom_balance import TIMEFRAME_SECONDS
 
             timeframe = self.config.ta_timeframe or "1h"
@@ -1206,7 +1207,13 @@ class TickPhaseMixin:
                 self._forming_open,
             )
             summary = self._voting_engine.compute_all(
-                parsed, timeframe, symbol=self.config.symbol, history=history
+                parsed,
+                timeframe,
+                symbol=self.config.symbol,
+                history=history,
+                turns=chart_turns(
+                    self.config.exchange_id, self.config.symbol, timeframe
+                ),
             )
         except Exception as exc:
             return FirstBuyRead(
