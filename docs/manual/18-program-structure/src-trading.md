@@ -4,7 +4,7 @@ Reference. One chart for each of the 45 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 121. Imports 0.
+Imported by 122. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -85,6 +85,7 @@ flowchart LR
     n_src_gui_trade_calculator_dialog_py["src/gui/trade_calculator_dialog.py"] --> n_src_trading___init___py
     n_src_gui_visualizer_growth_stage_py["src/gui/visualizer/growth_stage.py"] --> n_src_trading___init___py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_trading___init___py
+    n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading___init___py
     n_src_paper_fake_balance_py["src/paper/fake_balance.py"] --> n_src_trading___init___py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading___init___py
     n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_trading___init___py
@@ -337,12 +338,13 @@ flowchart LR
 
 ### src/trading/band_touch.py
 
-Imported by 9. Imports 7.
+Imported by 10. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_band_touch_py
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_band_touch_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_band_touch_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_band_touch_py
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_band_touch_py
@@ -466,7 +468,7 @@ flowchart LR
 
 ### src/trading/candle_feed.py
 
-Imported by 14. Imports 4.
+Imported by 13. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -474,7 +476,6 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_candle_feed_py
-    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_candle_feed_py
     n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_trading_candle_feed_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_candle_feed_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_candle_feed_py
@@ -522,7 +523,7 @@ flowchart LR
 
 ### src/trading/extractor_bot.py
 
-Imported by 4. Imports 17.
+Imported by 4. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -543,6 +544,8 @@ flowchart LR
     n_src_trading_extractor_bot_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
+    n_src_trading_extractor_bot_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_extractor_bot_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_trading_extractor_bot_py --> n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"]
@@ -753,7 +756,7 @@ flowchart LR
 
 ### src/trading/phantom_balance.py
 
-Imported by 15. Imports 13.
+Imported by 15. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -785,6 +788,8 @@ flowchart LR
     n_src_trading_phantom_balance_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_phantom_balance_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_phantom_balance_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_src_trading_phantom_balance_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_phantom_balance_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_phantom_balance_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 
@@ -810,7 +815,7 @@ flowchart LR
 
 ### src/trading/scrumming_bot.py
 
-Imported by 9. Imports 44.
+Imported by 9. Imports 45.
 
 ```mermaid
 flowchart LR
@@ -853,6 +858,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
+    n_src_trading_scrumming_bot_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_scrumming_bot_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
@@ -1014,7 +1020,7 @@ flowchart LR
 
 ### src/trading/ta_signal_provider.py
 
-Imported by 2. Imports 3.
+Imported by 2. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -1023,6 +1029,8 @@ flowchart LR
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_ta_signal_provider_py
     n_src_trading_ta_signal_provider_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_ta_signal_provider_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_trading_ta_signal_provider_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]
+    n_src_trading_ta_signal_provider_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_ta_signal_provider_py --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
 ```
 

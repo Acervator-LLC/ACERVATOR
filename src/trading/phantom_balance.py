@@ -346,6 +346,7 @@ class PhantomBot:
             fill_empty_intervals,
             history_candles,
         )
+        from .indicators.zscore import chart_turns
 
         raw = await self.read_candles(self.symbol, self.timeframe, READ_CANDLES)
         step_ms = self.candle_seconds * MS_PER_S
@@ -356,8 +357,12 @@ class PhantomBot:
             return
 
         history = fill_empty_intervals(history_candles(raw), step_ms, READ_CANDLES)
+        venue = self.settings.exchange_id if self.settings is not None else ""
         summary = self.voting_engine.compute_all(
-            candles, self.timeframe, history=history
+            candles,
+            self.timeframe,
+            history=history,
+            turns=chart_turns(venue, self.symbol, self.timeframe),
         )
         self.last_summary = summary
         self.last_gates = None

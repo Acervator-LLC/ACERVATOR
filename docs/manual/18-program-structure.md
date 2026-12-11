@@ -111,7 +111,7 @@ flowchart LR
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"]
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
-    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]

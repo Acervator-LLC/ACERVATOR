@@ -434,7 +434,7 @@ Now: built, and off on every bot until its Accumulation Shadow box is ticked. A 
 
 A shadow is a tranche kind, not a second bot. The switch is one tick box on a live Scrumming bot's Settings tab. Paper and the Simulator open no shadow, so their tabs do not draw the box (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._add_shadow_row`).
 
-The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at most once an hour, every voter but the Z-Score reading the newest 100 (`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading only marks a Fold Tranche and places no order. A vote reads bullish only when three indicators agree, because that reading sells.
+The regime is a vote on 300 candles of the bot's Detonation Timeframe, read at most once an hour, every voter but the Z-Score reading the newest 100 and the Z-Score also reading the turns that timeframe's chart remembers (`src/trading/scrumming_bot.py, in ScrummingBot._read_shadow_regime`). A vote that leans bearish reads bearish, because that reading only marks a Fold Tranche and places no order. A vote reads bullish only when three indicators agree, because that reading sells.
 
 `src/trading/scrumming/shadow.py, in regime_of`
 

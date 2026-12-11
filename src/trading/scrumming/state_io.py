@@ -186,7 +186,8 @@ class StateSerializerMixin:
 
     ``export_scrumming_state`` omits unit holdings; ``import_scrumming_state``
     writes back ``_main_lots``, ``_fold_tranches``, the set-points and the
-    lifetime counters, then clears ``_initialised``.
+    lifetime counters, joins the market's ``zscore_turns``, then clears
+    ``_initialised``.
     """
 
     # Supplied by ScrummingBot at runtime; annotations only, no attribute
@@ -237,11 +238,15 @@ class StateSerializerMixin:
         ``BotContainer.get_full_state`` stores the result under the
         ``scrumming_state`` key.
         """
+        from ..indicators.zscore import saved_market_turns
         from ..tranche_budget import fold_tranche_dollars
 
         return {
             "target_balance": float(self._target_balance),
             "anchor_target_balance": float(self._anchor_target_balance),
+            "zscore_turns": saved_market_turns(
+                self.config.exchange_id, self.config.symbol
+            ),
             "standing_surplus_usd": float(
                 getattr(self, "_standing_surplus_usd", 0.0) or 0.0
             ),
@@ -479,6 +484,11 @@ class StateSerializerMixin:
         if not isinstance(data, dict):
             return
 
+        from ..indicators.zscore import restore_market_turns
+
+        restore_market_turns(
+            self.config.exchange_id, self.config.symbol, data.get("zscore_turns")
+        )
         self._shadow_tranches = shadow_rows_from_saved(data.get("shadow_tranches"))
 
         # _anchor_target_balance is restored first; the ceiling check below

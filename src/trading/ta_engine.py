@@ -108,7 +108,7 @@ from .indicators.vortex import (
     VortexIndicator,
 )
 from .indicators.w_bottom import detect_w_bottom
-from .indicators.zscore import ZScoreIndicator
+from .indicators.zscore import ChartTurns, ZScoreIndicator
 
 __all__ = [
     "_ema",
@@ -124,6 +124,7 @@ __all__ = [
     "BollingerBands",
     "Candle",
     "CandleDomainError",
+    "ChartTurns",
     "DEFAULT_WEIGHTS",
     "FVGIndicator",
     "FVG_BEAR_BOOST",
@@ -363,9 +364,11 @@ class VotingEngine:
         timeframe: str = "1h",
         symbol: Optional[str] = None,
         history: Optional[list[Candle]] = None,
+        turns: Optional[ChartTurns] = None,
     ) -> VotingSummary:
         """Run each indicator on *candles*, one whose ``reads_history`` is True on *history* when given, and aggregate into a VotingSummary.
 
+        One whose ``remembers_turns`` is True also reads and keeps *turns*.
         Every indicator abstains rather than raising when its candles are too
         short for its own formula, so a short tape returns a summary with no
         voters instead of an error.
@@ -375,7 +378,11 @@ class VotingEngine:
         signals: list[Signal] = []
         for ind in self._indicators:
             reads_history = history is not None and getattr(ind, "reads_history", False)
-            sig = ind.compute(history if reads_history else candles, timeframe)
+            held = history if reads_history else candles
+            if getattr(ind, "remembers_turns", False):
+                sig = ind.compute(held, timeframe, turns)
+            else:
+                sig = ind.compute(held, timeframe)
             signals.append(sig)
         _dur_elapsed = time.monotonic() - _dur_t0
 

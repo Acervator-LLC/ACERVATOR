@@ -786,8 +786,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). Each read
   asks the venue for 300 candles in one request; the Z-Score reads all 300 and
   every other voter the newest 100 (`src/trading/candle_feed.py, in READ_CANDLES`).
-  A turn stays remembered while it sits inside one read, so the chart and the
-  vote hold one set of turns (`src/trading/indicators/zscore.py, in _ReversalLevels.levels`).
+  Row 89 is built: each chart, one venue, market and timeframe, keeps its
+  newest 25 turns a side from read to read, each once by its candle's time
+  (`src/trading/indicators/zscore.py, in ChartTurns`). Every Live read of one
+  chart and the Charts tab read one memory, a bot's save holds its market's
+  turns (`src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`),
+  Paper keeps them for its run and the Simulator builds them from its tape.
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

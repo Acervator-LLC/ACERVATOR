@@ -784,11 +784,13 @@ def tick(
     engine: Any = None,
     rules: Optional[MarketRules] = None,
     wires: Any = None,
+    turns: Any = None,
 ) -> PaperTick:
     """Evaluate the shipped chains against ``book``'s last trade over the
     newest bar of ``candles`` and fill what latched at ``book``'s
     ``best_bid`` or ``best_ask``, ``engine`` the ``VotingEngine`` the window
-    is voted by; a refusal arms nothing.
+    is voted by, its Z-Score beside the ``ChartTurns`` ``turns``; a refusal
+    arms nothing.
 
     ``reset_growth_cycle`` reads the bar's band position before the context is
     built, as the Simulator's walk reads it, so the growth cycle and the gates
@@ -827,6 +829,7 @@ def tick(
         bot.ta_timeframe,
         symbol=bot.symbol,
         history=list(candles[-READ_CANDLES:]),
+        turns=turns,
     )
     close = float(window[-1].close)
     stamp = int(window[-1].timestamp)
@@ -929,6 +932,8 @@ class PaperRun:
     #: The ``MarketRules`` recorded for each bot's market, by ``bot_id``, read
     #: once at ``start`` and handed to every ``tick``.
     market_rules: dict[str, MarketRules] = field(default_factory=dict)
+    #: The ``ChartTurns`` each ``tick`` joins, by ``(symbol, timeframe)``.
+    turns: dict[tuple[str, str], Any] = field(default_factory=dict)
 
     @property
     def running(self) -> bool:
@@ -1282,11 +1287,15 @@ class PaperRunner:
         opened reaches the tranches it already holds.
         """
         from ..exchange.api_logger import asked_because
+        from ..trading.indicators.zscore import ChartTurns
 
         feeds = f"the full check of {bot.symbol}: its gates and its fill price"
         with asked_because(feeds, because):
             book = self._exchange.ticker(bot.symbol)
             candles = candles_for(self._exchange, bot)
+        turns = self._run.turns.setdefault(
+            (bot.symbol, str(bot.ta_timeframe or "")), ChartTurns()
+        )
         balance = self._run.balances.get(bot.bot_id)
         market = self._run.market_rules.get(bot.bot_id)
         opened = False
@@ -1309,6 +1318,7 @@ class PaperRunner:
             self._engine,
             market,
             self._wires,
+            turns,
         )
         record(self._run, bot, seen)
         self.fit_fold_budget()

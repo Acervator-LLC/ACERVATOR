@@ -204,6 +204,7 @@ class ExtractorBot(BotContainer):
         self._ta_provider = TASignalProvider(
             self._get_ohlcv,
             timeframe=self._timeframe,
+            venue=config.exchange_id,
         )
 
         self._cycle_extracted_total: float = 0.0  # this session
@@ -1723,9 +1724,16 @@ class ExtractorBot(BotContainer):
 
     def export_state(self) -> dict:
         """Serialize the Extractor's runtime state for save/restore."""
+        from .indicators.zscore import saved_market_turns
+
+        pairs = sorted({*self._watch_list, *self._positions})
+        turns = {
+            pair: saved_market_turns(self.config.exchange_id, pair) for pair in pairs
+        }
         return {
             "version": 1,
             "mode": "extractor",
+            "zscore_turns": {pair: held for pair, held in turns.items() if held},
             "chunk_size_usd": self._chunk_size_usd,
             # On-disk key of _usd_per_base_rate; kept so saved state restores.
             "chunk_to_base_rate": self._usd_per_base_rate,
@@ -1766,6 +1774,11 @@ class ExtractorBot(BotContainer):
         """
         if not isinstance(state, dict):
             return
+        from .indicators.zscore import restore_market_turns
+
+        saved_turns = state.get("zscore_turns")
+        for pair, held in saved_turns.items() if isinstance(saved_turns, dict) else ():
+            restore_market_turns(self.config.exchange_id, str(pair), held)
         self._chunk_size_usd = float(state.get("chunk_size_usd", self._chunk_size_usd))
         self._usd_per_base_rate = float(
             state.get("chunk_to_base_rate", self._usd_per_base_rate)

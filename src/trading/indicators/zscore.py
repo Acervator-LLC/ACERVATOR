@@ -2,11 +2,13 @@
 
 ``ZScoreIndicator.lines`` answers one ``ZScoreBar`` per candle;
 ``ZScoreIndicator.compute`` reads the last two into the Signal.
+``ChartTurns`` holds the turns one chart remembers from read to read.
 """
 
 from __future__ import annotations
 
-from typing import NamedTuple, Optional
+import math
+from typing import NamedTuple, Optional, Sequence
 
 from .types import (
     SignalDirection,
@@ -21,6 +23,9 @@ VWMA_LENGTH = 20
 LOOKBACK_DEPTH = 25
 REVERSAL_THRESHOLD = 1.5
 PIVOT_BARS = 1
+
+#: One turn: its candle's timestamp and the smoothed z it turned at.
+Turn = tuple[float, float]
 
 
 class ZScoreBar(NamedTuple):
@@ -77,48 +82,195 @@ def _vwma(values: list, volumes: list, period: int) -> Optional[float]:
     return weighted / volume
 
 
+def _newest(turns: Sequence[Turn], depth: int) -> tuple[Turn, ...]:
+    """The newest ``depth`` of ``turns`` by timestamp, oldest first, the first ``Turn`` at each timestamp kept."""
+    if depth <= 0:
+        return ()
+    held: dict[float, float] = {}
+    for at, z in turns:
+        held.setdefault(at, z)
+    return tuple(sorted(held.items()))[-depth:]
+
+
+def _saved_turns(rows: object, depth: int) -> tuple[Turn, ...]:
+    """``_newest`` of the ``[timestamp, z]`` lists in ``rows`` whose two values are finite numbers."""
+    kept = [
+        (float(row[0]), float(row[1]))
+        for row in (rows if isinstance(rows, list) else ())
+        if isinstance(row, list)
+        and len(row) == 2
+        and all(type(one) in (int, float) and math.isfinite(one) for one in row)
+    ]
+    return _newest(kept, depth)
+
+
+class SettledTurns(NamedTuple):
+    """The timestamps one read judged with every neighbour older than its ``newest`` candle, and the turns among them."""
+
+    judged: frozenset
+    peaks: tuple
+    troughs: tuple
+    newest: float
+
+
+class ChartTurns:
+    """The newest ``depth`` ``peaks`` and ``troughs`` of one chart's smoothed score, oldest first."""
+
+    def __init__(
+        self,
+        peaks: Sequence[Turn] = (),
+        troughs: Sequence[Turn] = (),
+        depth: int = LOOKBACK_DEPTH,
+    ) -> None:
+        self.depth = depth
+        self.peaks = _newest(peaks, depth)
+        self.troughs = _newest(troughs, depth)
+
+    def copy(self) -> ChartTurns:
+        """A ``ChartTurns`` holding these ``peaks`` and ``troughs``, for a read that keeps none."""
+        return ChartTurns(self.peaks, self.troughs, self.depth)
+
+    def saved(self) -> dict:
+        """``peaks`` and ``troughs`` as ``[timestamp, z]`` lists, the shape ``from_saved`` reads."""
+        return {
+            "peaks": [list(turn) for turn in self.peaks],
+            "troughs": [list(turn) for turn in self.troughs],
+        }
+
+    @classmethod
+    def from_saved(cls, saved: object, depth: int = LOOKBACK_DEPTH) -> ChartTurns:
+        """The ``ChartTurns`` a ``saved`` dict holds, each pair ``_saved_turns`` refuses left out."""
+        held = saved if isinstance(saved, dict) else {}
+        return cls(
+            _saved_turns(held.get("peaks"), depth),
+            _saved_turns(held.get("troughs"), depth),
+            depth,
+        )
+
+    def join(self, other: ChartTurns) -> None:
+        """Hold the newest ``depth`` of these turns and ``other``'s, a timestamp held here kept."""
+        self.peaks = _newest(self.peaks + other.peaks, self.depth)
+        self.troughs = _newest(self.troughs + other.troughs, self.depth)
+
+    def take(self, read: SettledTurns) -> None:
+        """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of the turns held."""
+        self.peaks = _newest(_unjudged(self.peaks, read) + read.peaks, self.depth)
+        self.troughs = _newest(_unjudged(self.troughs, read) + read.troughs, self.depth)
+
+
+def _unjudged(turns: tuple, read: SettledTurns) -> tuple:
+    """The ``turns`` at no timestamp ``read`` judged, each older than ``read.newest``."""
+    return tuple(
+        turn for turn in turns if turn[0] not in read.judged and turn[0] < read.newest
+    )
+
+
+#: Every Live read's ``ChartTurns``, by ``(venue, symbol, timeframe)``.
+_LIVE_TURNS: dict[tuple[str, str, str], ChartTurns] = {}
+
+
+def chart_turns(venue: str, symbol: str, timeframe: str) -> ChartTurns:
+    """The ``ChartTurns`` every Live read of ``symbol`` on ``venue`` at ``timeframe`` joins."""
+    key = (str(venue), str(symbol), str(timeframe))
+    held = _LIVE_TURNS.get(key)
+    if held is None:
+        held = _LIVE_TURNS.setdefault(key, ChartTurns())
+    return held
+
+
+def saved_market_turns(venue: str, symbol: str) -> dict:
+    """``ChartTurns.saved`` of each timeframe ``chart_turns`` holds a turn for, on ``venue`` and ``symbol``."""
+    return {
+        timeframe: turns.saved()
+        for (held_venue, held_symbol, timeframe), turns in list(_LIVE_TURNS.items())
+        if held_venue == str(venue)
+        and held_symbol == str(symbol)
+        and (turns.peaks or turns.troughs)
+    }
+
+
+def restore_market_turns(venue: str, symbol: str, saved: object) -> None:
+    """``ChartTurns.join`` each timeframe ``saved`` names into ``chart_turns`` of ``venue`` and ``symbol``."""
+    for timeframe, held in saved.items() if isinstance(saved, dict) else ():
+        chart_turns(venue, symbol, str(timeframe)).join(ChartTurns.from_saved(held))
+
+
 class _ReversalLevels:
-    """The ``peaks`` and ``troughs`` of a z ``series``, judged as ``push`` grows it.
+    """The ``peaks`` and ``troughs`` of a z ``series``, each at its candle's
+    timestamp, judged as ``push`` grows it beside the ``remembered`` turns.
 
     A peak is above the ``bars`` readings each side and at or past
     ``threshold``; a trough is below them and at or past ``-threshold``;
     a window holding a None reading is not judged.
     """
 
-    def __init__(self, bars: int, threshold: float, depth: int, reach: Optional[int]):
+    def __init__(
+        self,
+        bars: int,
+        threshold: float,
+        depth: int,
+        remembered: Optional[ChartTurns],
+    ):
         self.bars = bars
         self.threshold = threshold
         self.depth = depth
-        self.reach = reach
+        self.remembered = remembered if remembered is not None else ChartTurns()
         self.series: list = []
+        self.stamps: list = []
+        self.judged: dict = {}
+        self.horizon = -math.inf
         self.peaks: list = []
         self.troughs: list = []
 
-    def push(self, value: Optional[float]) -> None:
-        """Append ``value``, then judge the reading ``bars`` behind it."""
+    def push(self, value: Optional[float], stamp: float) -> None:
+        """Append ``value`` at candle ``stamp``, then judge the reading ``bars`` behind it."""
         series = self.series
         series.append(value)
+        self.stamps.append(stamp)
         bars = self.bars
         i = len(series) - 1 - bars
+        self.horizon = self.stamps[max(i, 0)]
         if i < bars or None in series[i - bars : i + 1 + bars]:
             return
         judged = series[i]
+        at = self.stamps[i]
+        self.judged[at] = stamp
         neighbours = series[i - bars : i] + series[i + 1 : i + 1 + bars]
         if judged >= self.threshold and all(judged > other for other in neighbours):
-            self.peaks.append((i, judged))
+            self.peaks.append((at, judged))
         elif judged <= -self.threshold and all(judged < other for other in neighbours):
-            self.troughs.append((i, judged))
+            self.troughs.append((at, judged))
+
+    def held(self, found: list, remembered: tuple) -> tuple[Turn, ...]:
+        """The newest ``depth`` of ``found`` and the ``remembered`` turns to ``horizon`` that ``judged`` lacks."""
+        kept = [
+            turn
+            for turn in remembered
+            if turn[0] <= self.horizon and turn[0] not in self.judged
+        ]
+        return _newest(kept + found[-self.depth :], self.depth)
 
     def levels(self) -> tuple:
-        """Mean of the last ``depth`` peaks and troughs within ``reach`` readings of the newest, and how many each held."""
-        oldest = 0 if self.reach is None else len(self.series) - 1 - self.reach
-        held_peaks = [z for at, z in self.peaks if at >= oldest][-self.depth :]
-        held_troughs = [z for at, z in self.troughs if at >= oldest][-self.depth :]
+        """Mean of the ``held`` peaks and troughs, and how many each held."""
+        held_peaks = [z for _at, z in self.held(self.peaks, self.remembered.peaks)]
+        held_troughs = [
+            z for _at, z in self.held(self.troughs, self.remembered.troughs)
+        ]
         return (
             sum(held_peaks) / len(held_peaks) if held_peaks else None,
             sum(held_troughs) / len(held_troughs) if held_troughs else None,
             len(held_peaks),
             len(held_troughs),
+        )
+
+    def settled(self, newest: float) -> SettledTurns:
+        """The ``SettledTurns`` of the readings judged with every neighbour older than ``newest``."""
+        judged = frozenset(at for at, right in self.judged.items() if right < newest)
+        return SettledTurns(
+            judged,
+            tuple(turn for turn in self.peaks if turn[0] in judged),
+            tuple(turn for turn in self.troughs if turn[0] in judged),
+            newest,
         )
 
 
@@ -133,6 +285,7 @@ class ZScoreIndicator:
     """
 
     reads_history = True
+    remembers_turns = True
 
     def __init__(
         self,
@@ -161,15 +314,21 @@ class ZScoreIndicator:
             abstained=True,
         )
 
-    def lines(self, candles: list, read_candles: Optional[int] = None) -> _Line:
+    def lines(self, candles: list, turns: Optional[ChartTurns] = None) -> _Line:
         """One ``ZScoreBar`` per candle, for a chart to draw the score and its algo point.
 
         Each bar's ``z_raw`` is ``_window_zscore`` over the ``period`` closes
         ending there, ``z`` is ``_vwma`` over the last ``smoothing_period``
         readings, and ``resistance_price`` and ``support_price`` project
         ``_ReversalLevels`` of ``z`` back through that bar's ``sma`` and ``std``,
-        from the turns a ``read_candles`` read ending at that bar holds, or every turn when None.
+        from the turns ``candles`` holds to that bar and the ``turns`` before them.
         """
+        return self._read(candles, turns)[0]
+
+    def _read(
+        self, candles: list, turns: Optional[ChartTurns]
+    ) -> tuple[_Line, SettledTurns]:
+        """``lines`` of ``candles`` beside ``turns``, and the ``SettledTurns`` of the read."""
         closes = [c.close for c in candles]
         end = len(candles)
         out: _Line = [None] * end
@@ -178,13 +337,8 @@ class ZScoreIndicator:
         # window answers None instead of rounding `deviation` to ULPs.
         z_series: list = []
         z_volumes: list = []
-        reach = None
-        if read_candles is not None:
-            reach = (
-                read_candles - self.period + 1 - self.smoothing_period - self.pivot_bars
-            )
         reversals = _ReversalLevels(
-            self.pivot_bars, self.reversal_threshold, self.lookback_depth, reach
+            self.pivot_bars, self.reversal_threshold, self.lookback_depth, turns
         )
         for i in range(self.period - 1, end):
             found = _window_zscore(closes[i - self.period + 1 : i + 1], closes[i])
@@ -202,7 +356,7 @@ class ZScoreIndicator:
             # and `reversals` judges no turn on that reading.
             smoothed = _vwma(z_series, z_volumes, self.smoothing_period)
             z = z_raw if smoothed is None else smoothed
-            reversals.push(smoothed)
+            reversals.push(smoothed, candles[i].timestamp)
 
             peak_z, trough_z, peaks_held, troughs_held = reversals.levels()
             target_z_high = self.reversal_threshold if peak_z is None else peak_z
@@ -220,13 +374,18 @@ class ZScoreIndicator:
                 troughs_held=troughs_held,
                 z_volume_weighted=smoothed is not None,
             )
-        return out
+        newest = candles[-1].timestamp if candles else -math.inf
+        return out, reversals.settled(newest)
 
-    def compute(self, candles: list, timeframe: str = "1h") -> Signal:
+    def compute(
+        self, candles: list, timeframe: str = "1h", turns: Optional[ChartTurns] = None
+    ) -> Signal:
         if len(candles) < self.period + 1:
             return self._abstain(timeframe)
 
-        bars = self.lines(candles)
+        bars, read = self._read(candles, turns)
+        if turns is not None:
+            turns.take(read)
         last = bars[-1]
         if last is None:
             return self._abstain(timeframe)
