@@ -630,9 +630,9 @@ class PanelSink:
     """One chart panel, as the calls the tab makes on it.
 
     Holds what the shipped ``ChartPanel`` and its ``CandlestickChart``
-    hold after those calls: the symbol, the header text, the candles, the
-    error line, the source attribution, the markers, the two overlay
-    prices and the glow. ``timeframe`` is the combo reading the fetch
+    hold after those calls: the symbol, the header text, the candles and
+    the Z-Score turns drawn beside them, the error line, the source
+    attribution, the markers, the two overlay prices and the glow. ``timeframe`` is the combo reading the fetch
     uses, which ``set_chart_timeframe`` does not move.
     """
 
@@ -642,6 +642,7 @@ class PanelSink:
         self.timeframe = COMBO_TIMEFRAME
         self.chart_timeframe = ""
         self.candles: list = []
+        self.turns: Any = None
         self.error_text = ""
         self.source = ""
         self.markers: list = []
@@ -706,9 +707,10 @@ class PanelSink:
         self.label = text
         self.calls.append(["chart._symbol", text])
 
-    def set_candles(self, candles: Any) -> None:
-        """Replace the candles, which clears any error line."""
+    def set_candles(self, candles: Any, turns: Any = None) -> None:
+        """Replace the candles and the Z-Score ``turns`` drawn beside them, which clears any error line."""
         self.candles = [list(one) for one in candles]
+        self.turns = turns
         self.error_text = ""
         self.chart_repaints += 1
         self.calls.append(["chart.set_candles", len(self.candles)])
@@ -1614,6 +1616,8 @@ class TradeChartsTabModel:
             self._emit_freshness(now, exchange_connectors)
             return None
 
+        from ...trading.indicators.zscore import chart_turns
+
         started = self._tick()
         elapsed: Optional[float] = None
         outcome = OUTCOME_RAISED
@@ -1631,7 +1635,14 @@ class TradeChartsTabModel:
                 self._emit_freshness(now, exchange_connectors)
                 return None
             if rows:
-                self.panel.set_candles(candle_rows(rows))
+                self.panel.set_candles(
+                    candle_rows(rows),
+                    chart_turns(
+                        record.get(EXCHANGE_ID_KEY, DEFAULT_EXCHANGE_ID),
+                        symbol,
+                        timeframe,
+                    ),
+                )
                 self.panel.set_source(answered)
                 outcome = OUTCOME_CANDLES
                 self.calls.append([FETCH_CANDLES, bot_id, returned, source])

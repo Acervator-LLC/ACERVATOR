@@ -799,6 +799,7 @@ if _HAS_QT:
             answer ``_still_shows`` refuses draws nothing.
             """
             from ..native_chart import Candle
+            from ...trading.indicators.zscore import chart_turns
 
             now = _time.time()
             entry = self.current_entry()
@@ -835,6 +836,9 @@ if _HAS_QT:
                     self._emit_freshness(now)
                     return
                 if raw:
+                    self._panel.chart.set_turns(
+                        chart_turns(entry.get("exchange_id", ""), symbol, timeframe)
+                    )
                     self._panel.chart.set_candles(
                         [
                             Candle(

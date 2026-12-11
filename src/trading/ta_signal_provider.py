@@ -74,9 +74,9 @@ class TASnapshot:
 class TASignalProvider:
     """``TASignalProvider`` reads candles through one ``read_candles``.
 
-    ``evaluate`` recomputes from candles on every call and keeps no per-symbol
-    state. ``confidence_threshold`` reaches ``VotingEngine`` and filters
-    nothing in ``evaluate``.
+    ``evaluate`` recomputes from candles on every call, its Z-Score joining
+    ``chart_turns`` of each symbol on ``venue``. ``confidence_threshold``
+    reaches ``VotingEngine`` and filters nothing in ``evaluate``.
     """
 
     def __init__(
@@ -84,6 +84,7 @@ class TASignalProvider:
         read_candles: CandleRead,
         *,
         timeframe: str = "1h",
+        venue: str = "",
         weights: Optional[dict[str, float]] = None,
         confidence_threshold: float = 0.3,
         bb_proximity_tolerance_pct: float = 1.0,
@@ -92,6 +93,7 @@ class TASignalProvider:
     ) -> None:
         self._read_candles = read_candles
         self._timeframe = timeframe
+        self._venue = str(venue)
         self._voting_engine = VotingEngine(
             confidence_threshold=confidence_threshold,
             weights=weights,
@@ -116,6 +118,7 @@ class TASignalProvider:
         than ``min_candles_for_signal`` candles came back.
         """
         from .candle_feed import READ_CANDLES, history_candles
+        from .indicators.zscore import chart_turns
 
         try:
             raw = await self._read_candles(
@@ -146,7 +149,10 @@ class TASignalProvider:
 
         try:
             summary = self._voting_engine.compute_all(
-                candles, self._timeframe, history=history_candles(raw)
+                candles,
+                self._timeframe,
+                history=history_candles(raw),
+                turns=chart_turns(self._venue, symbol, self._timeframe),
             )
         except Exception as exc:
             logger.debug(
