@@ -2,6 +2,7 @@
 
 ``bot_tranche_budget`` adds the dollars one bot's tranches mark, and ``fleet_tranche_budget`` adds the bots' answers.
 ``spendable_check`` reads a ``TrancheBudget.total_usd`` against Spendable to the cent.
+``oldest_over_spendable`` names the oldest Fold Tranches to remove until the Fold side fits Spendable.
 """
 
 from __future__ import annotations
@@ -175,3 +176,91 @@ def spendable_check(total_usd: Any, spendable_usd: Any) -> str:
 def budget_text(usd: Optional[float]) -> str:
     """``usd`` in ``BUDGET_FORMAT``, or ``UNREAD_TEXT`` where it is None."""
     return UNREAD_TEXT if usd is None else BUDGET_FORMAT.format(usd=usd)
+
+
+@dataclass(frozen=True)
+class HeldFold:
+    """One Fold Tranche ``record`` of ``owner``, its dollars ``usd`` and stamp ``created_s``, each None where unread."""
+
+    owner: Any
+    record: dict
+    usd: Optional[float]
+    created_s: Optional[float]
+
+
+def held_folds(owner: Any, tranches: Any, quote_to_usd: Any) -> list[HeldFold]:
+    """A ``HeldFold`` per Fold Tranche dict in ``tranches``, its ``usd`` read by ``tranche_budget`` at ``quote_to_usd``."""
+    from .scrumming.sizing import FOLD_AGE_KEY
+
+    held = []
+    for one in tranches or ():
+        if not isinstance(one, dict):
+            continue
+        stamp = as_finite_float(one.get(FOLD_AGE_KEY))
+        held.append(
+            HeldFold(
+                owner,
+                one,
+                tranche_budget([one], (), quote_to_usd).fold_usd,
+                stamp if stamp is not None and stamp > 0.0 else None,
+            )
+        )
+    return held
+
+
+def oldest_over_spendable(
+    held: list[HeldFold], spendable_usd: Any
+) -> Optional[list[HeldFold]]:
+    """The ``held`` to remove, undated then oldest ``created_s`` first, until the rest fits ``spendable_usd`` in ``whole_cents``; None where unread."""
+    cash = as_finite_float(spendable_usd)
+    dollars = [one.usd for one in held]
+    if cash is None or any(one is None for one in dollars):
+        return None
+    figures = [float(one or 0.0) for one in dollars]
+    order = sorted(
+        range(len(held)),
+        key=lambda i: (held[i].created_s is not None, held[i].created_s or 0.0, i),
+    )
+    kept = set(range(len(held)))
+    gone = []
+    for index in order:
+        if whole_cents(math.fsum(figures[i] for i in kept)) <= whole_cents(cash):
+            break
+        kept.discard(index)
+        gone.append(held[index])
+    return gone
+
+
+def age_text(record: dict, field: str, now: float) -> str:
+    """Days from ``record``'s ``field`` stamp to ``now``, or ``no age`` without a positive finite stamp."""
+    stamp = as_finite_float(record.get(field))
+    if stamp is None or stamp <= 0:
+        return "no age"
+    return f"{(now - stamp) / 86400.0:.2f} days old"
+
+
+def over_spendable_line(
+    budget_usd: float, spendable_usd: float, removed: list, kept: int, now: float
+) -> str:
+    """The bot log line naming ``removed`` Fold Tranches, ``budget_usd`` over ``spendable_usd``, with ``kept`` left queued."""
+    from .scrumming.sizing import FOLD_AGE_KEY
+
+    usd = math.fsum(
+        as_finite_float(one.get(FOLD_DOLLARS_KEY)) or 0.0 for one in removed
+    )
+    detail = "; ".join(
+        f"ref ${as_finite_float(one.get('ref')) or 0.0:.8f}, "
+        f"{as_finite_float(one.get('units')) or 0.0:.8f} units, "
+        f"${as_finite_float(one.get(FOLD_DOLLARS_KEY)) or 0.0:.4f}, "
+        f"{age_text(one, FOLD_AGE_KEY, now)}"
+        for one in removed
+    )
+    return (
+        f"FOLD TRANCHE BUDGET OVER SPENDABLE: the Fold Tranche Budget "
+        f"{budget_text(budget_usd)} is over Spendable {budget_text(spendable_usd)}, so "
+        f"the oldest Fold Tranches are removed first until it fits. This bot removed "
+        f"{len(removed)} Fold Tranche(s) holding ${usd:.4f}, the wire credits on them "
+        f"included: [{detail}]. {kept} Fold Tranche(s) kept. These are counted as "
+        f"DISCARDED, never as closed. No order was placed or cancelled; holdings, cost "
+        f"basis and target balance are unchanged."
+    )

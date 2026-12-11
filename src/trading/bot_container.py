@@ -3002,11 +3002,29 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                 out[exch_id] = conn
         return out
 
+    async def read_market_block(self, connector: Any, exch_id: str) -> None:
+        """Read ``exch_id``'s prices and due account over ``connector``, then run ``fit_fold_budget``."""
+        pool = self._data_pool
+        for refresh in (pool.refresh_all_tickers, pool.refresh_all_balances):
+            try:
+                await refresh(connector, exch_id)
+            except Exception as exc:
+                kind = type(exc).__name__
+                logger.warning("Market refresh of %s failed: %s", exch_id, kind)
+        try:
+            self.fit_fold_budget()
+        except Exception as exc:
+            logger.warning(
+                "Fold Tranche Budget fit after the %s read raised %s: %s",
+                exch_id,
+                type(exc).__name__,
+                exc,
+            )
+
     async def _refresh_exchange(self, exch_id: str) -> None:
-        """At each fleet-clock block, read ``exch_id``'s shared prices and the account read
-        ``account_due_at`` names a cause for, land the block on ``venue_clock``, wait up to
-        ``SETTLE_SHARE`` of a block for every bot's check of it, then emit
-        ``FLEET_REFRESHED_TOPIC``; a slowed ``SharedReads`` skips blocks."""
+        """At each fleet-clock block, ``read_market_block`` of ``exch_id``, land the block on
+        ``venue_clock``, wait up to ``SETTLE_SHARE`` of a block for every bot's check of it,
+        then emit ``FLEET_REFRESHED_TOPIC``; a slowed ``SharedReads`` skips blocks."""
         from ..exchange.fleet_clock import (
             BLOCK_S,
             FLEET_REFRESHED_TOPIC,
@@ -3029,12 +3047,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
                     return
                 block_s = block_start(time.time())
                 reads.open_read()
-                for refresh in (pool.refresh_all_tickers, pool.refresh_all_balances):
-                    try:
-                        await refresh(connector, exch_id)
-                    except Exception as exc:
-                        kind = type(exc).__name__
-                        logger.warning("Market refresh of %s failed: %s", exch_id, kind)
+                await self.read_market_block(connector, exch_id)
                 blocks = max(1, math.ceil(reads.period_s() / BLOCK_S - 1e-9))
                 rest = reads.rest_s()
                 wake = block_s + blocks * BLOCK_S

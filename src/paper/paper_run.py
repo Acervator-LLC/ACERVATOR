@@ -1244,11 +1244,27 @@ class PaperRunner:
         with asked_because(feeds, because):
             return self._exchange.prices(symbols)
 
+    def fit_fold_budget(self) -> int:
+        """``back_test.fit_fold_budget`` of the balances against Paper Spendable, each line on the paper log."""
+        from ..simulator.back_test import fit_fold_budget as fit
+
+        rates = {one.bot_id: float(one.quote_to_usd or 1.0) for one in self._run.bots}
+        lines = fit(
+            self._run.balances,
+            self._run.figures().get("spendable_usd"),
+            rates,
+            self._clock.now(),
+        )
+        for bot_id, line in lines.items():
+            logger.info("%s: %s", bot_id, line)
+        return len(lines)
+
     def work(self, bot: PaperBot, because: str) -> PaperTick:
         """One full check of ``bot``: the adapter's ``ticker`` and
         ``candles`` read on this thread for the cause ``because`` names, the
         balance opened at the read's ``last`` on the first, ``tick`` over them,
-        ``record`` on the run, ``on_trade`` on a fill and ``on_tick`` after.
+        ``record`` on the run, ``fit_fold_budget`` of the fleet, ``on_trade`` on a
+        fill and ``on_tick`` after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot
@@ -1288,6 +1304,7 @@ class PaperRunner:
             self._wires,
         )
         record(self._run, bot, seen)
+        self.fit_fold_budget()
         priced = seen.last or seen.price
         if opened:
             self.post_stats(bot, held, priced, seen, SNAPSHOT_START, RUNNING_STATE)

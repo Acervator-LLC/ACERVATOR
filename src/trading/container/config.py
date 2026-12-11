@@ -1239,9 +1239,7 @@ def bot_config_kwargs(mode, collected: dict, *, exchange_id: str = "") -> dict:
             else 200.0
         ),
     )
-    # An absent bulk_trading is the retired Grid checkbox, so False rather
-    # than STACK_MODE_DEFAULT.
-    kwargs.setdefault("stack_mode", collected.get("bulk_trading", False))
+    kwargs.setdefault("stack_mode", collected.get("bulk_trading", STACK_MODE_DEFAULT))
     return kwargs
 
 
