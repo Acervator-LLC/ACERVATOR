@@ -813,20 +813,25 @@
     return segments.length;
   }
 
-  // kpiPlacer answers `placeSegments` the money strip's columns, each column's
-  // least `segmentBox` its need, so every caption keeps its one line.
+  // kpiPlacer answers `placeSegments` the money strip's columns at each least
+  // `segmentBox`, edges rounded half up as `pixel_rooms` rounds Qt's.
   function kpiPlacer(grid) {
     return function (width, segments) {
       var needs = (segments || []).map(function (segment) {
         return segmentBox(segment, grid).least;
       });
-      var placed = kpiPlaces(width, grid, needs);
+      var half = gridNumber(grid, GRID_RULE) / 2;
+      var rooms = kpiPlaces(width, grid, needs).columns.map(function (one) {
+        return [Math.floor(one[0] + 0.5), Math.floor(one[1] + 0.5)];
+      });
       return {
-        rooms: placed.columns,
-        centres: placed.columns.map(function (one) {
+        rooms: rooms,
+        centres: rooms.map(function (one) {
           return (one[0] + one[1]) / 2;
         }),
-        rules: placed.rules
+        rules: rooms.slice(1).map(function (one) {
+          return one[0] - half;
+        })
       };
     };
   }

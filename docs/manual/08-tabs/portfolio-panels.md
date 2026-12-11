@@ -61,7 +61,9 @@ return max(spendable_natural_w(), slot_min_w(COUNTERS_SLOT))
 
 Both builds draw the row at the same geometry. The floor the Qt row sets on a
 widget is the minimum width the React page sets on the same slot, and the
-surface serves that number to both.
+surface serves that number to both. Both builds put the money strip's columns
+on whole pixels, each edge rounded half up
+(`src/gui/web/header_strip.js, in kpiPlacer`).
 
 `src/gui/main_tabs/header_strip_surface.py, in width_budget`
 
