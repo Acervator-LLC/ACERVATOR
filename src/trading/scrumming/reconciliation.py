@@ -68,6 +68,25 @@ class FillMoves:
     open_bought: float = 0.0
 
 
+@dataclass(frozen=True)
+class VenueShare:
+    """One balance ``reading`` of a coin at a venue, the ``siblings`` units the other bots there track, and the ``moving`` units their unanswered sends may have moved."""
+
+    reading: float
+    siblings: float
+    moving: float
+
+    @property
+    def least(self) -> float:
+        """The units of ``reading`` past ``siblings``, the fewest that are this bot's."""
+        return max(0.0, self.reading - self.siblings)
+
+    @property
+    def most(self) -> float:
+        """The units of ``reading`` past ``siblings`` with ``moving`` added back, the most that can be this bot's."""
+        return max(0.0, self.reading - self.siblings + self.moving)
+
+
 def kept_uncounted_fills(fills: Any, moment_s: float) -> list[dict]:
     """The ``fills`` with finite non-zero ``units`` booked under ``FILL_COUNT_WAIT_S`` before ``moment_s``."""
     kept: list[dict] = []
@@ -948,13 +967,15 @@ class ReconciliationEngineMixin:
             await self._pull_exchange_state()
 
     async def _pull_exchange_state(self) -> None:
-        """One-shot live pull of exchange state after the connector attaches.
+        """One-shot live pull of exchange state after the connector attaches, which sets
+        ``_current_holdings`` to ``VenueShare.most`` up to the lot total, sets
+        ``stats.current_price`` and ``stats.position_value``, and calls
+        ``_bootstrap_adopt_from_exchange``.
 
-        Sets ``_current_holdings``, ``stats.current_price`` and
-        ``stats.position_value``, calls ``_bootstrap_adopt_from_exchange``,
-        and logs every exception without raising. ``HeldOrderUnread`` leaves
-        ``_current_holdings`` and the lots as they were, and ``_adoption_hold``
-        sets ``_current_holdings`` to the lot total.
+        ``HeldOrderUnread`` leaves ``_current_holdings`` and the lots as they were,
+        ``_adoption_hold`` sets ``_current_holdings`` to the lot total, holdings below
+        the lot total call ``_audit_next_tick``, and every exception is logged without
+        raising.
         """
         from ..bot_container import HeldOrderUnread
 
@@ -1023,11 +1044,15 @@ class ReconciliationEngineMixin:
                 )
                 self._audit_next_tick()
             elif _units >= 0 and not _unread:
+                _share = self._venue_share(max(0.0, _units))
+                _venue = max(0.0, _units) if _share is None else _share.most
                 self._current_holdings = (
-                    min(max(0.0, _units), _tracked_units_bootstrap)
+                    min(_venue, _tracked_units_bootstrap)
                     if _tracked_units_bootstrap > 0
                     else 0.0
                 )
+                if self._current_holdings < _tracked_units_bootstrap:
+                    self._audit_next_tick()
                 self._bootstrap_adopt_from_exchange(
                     max(0.0, _units),
                     _tracked_units_bootstrap,
@@ -1142,28 +1167,23 @@ class ReconciliationEngineMixin:
             per_lot.append(_units)
         return per_lot, None
 
-    def _claimable_exchange_units(
-        self, exchange_units: float, exchange_id: str | None = None
-    ) -> tuple[float, float]:
-        """``(claimable, sibling_tracked)`` for this asset.
+    def _claimable_exchange_units(self, exchange_units: float) -> tuple[float, float]:
+        """``(claimable, sibling_tracked)``: ``exchange_units`` less ``sum_sibling_tracked_units`` at ``config.exchange_id``, and that total.
 
-        ``claimable`` is ``exchange_units`` less
-        ``sum_sibling_tracked_units`` for ``exchange_id``, every venue at None; an
-        unreadable total becomes ``inf``, which drives ``claimable`` negative and
-        claims nothing.
+        A total that raises or is not finite becomes ``inf``, which drives ``claimable`` negative and claims nothing.
         """
         _sib_units = 0.0
         _mgr = getattr(self, "_bot_manager", None)
         if _mgr is not None:
             try:
-                _sib_units = max(
-                    0.0,
-                    float(
-                        _mgr.sum_sibling_tracked_units(
-                            self.bot_id, self.config.target_asset, exchange_id
-                        )
-                    ),
+                _sib_units = float(
+                    _mgr.sum_sibling_tracked_units(
+                        self.bot_id, self.config.target_asset, self.config.exchange_id
+                    )
                 )
+                if not math.isfinite(_sib_units):
+                    raise ValueError(f"the total reads {_sib_units}")
+                _sib_units = max(0.0, _sib_units)
             except Exception as _sib_exc:
                 logger.warning(
                     "Bot %s claimable units: sibling total unreadable "
@@ -1173,6 +1193,32 @@ class ReconciliationEngineMixin:
                 )
                 _sib_units = float("inf")
         return (exchange_units - _sib_units, _sib_units)
+
+    def _venue_share(self, exchange_units: float) -> Optional[VenueShare]:
+        """The ``VenueShare`` of ``exchange_units`` at ``config.exchange_id``, or None where ``_claimable_exchange_units`` or ``sibling_unanswered_units`` cannot read the other bots."""
+        _claimable, siblings = self._claimable_exchange_units(exchange_units)
+        if not math.isfinite(siblings):
+            return None
+        moving = 0.0
+        manager = getattr(self, "_bot_manager", None)
+        if manager is not None:
+            try:
+                moving = float(
+                    manager.sibling_unanswered_units(
+                        self.bot_id, self.config.target_asset, self.config.exchange_id
+                    )
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Bot %s venue share: the other bots' unanswered sends could not "
+                    "be read (%s)",
+                    self.bot_id,
+                    exc,
+                )
+                return None
+        if not math.isfinite(moving):
+            return None
+        return VenueShare(exchange_units, siblings, max(0.0, moving))
 
     def _store_audited_venue_units(self, claimable_units: float) -> float:
         """Assign ``_audited_venue_units`` from one claimable figure and return it.
@@ -1260,9 +1306,7 @@ class ReconciliationEngineMixin:
         if not moves.fills or not math.isfinite(units):
             return units
         own = self._booked_units()
-        _claimable, siblings = self._claimable_exchange_units(
-            units, self.config.exchange_id
-        )
+        _claimable, siblings = self._claimable_exchange_units(units)
         left_out = fills_left_out(
             units, own + siblings, moves, own * AUDIT_TOLERANCE_PCT / 100.0
         )
@@ -1332,9 +1376,7 @@ class ReconciliationEngineMixin:
     def _adoption_hold(self, reading: float, internal: float) -> str:
         """Why the audit keeps ``internal`` against the venue's ``reading`` instead of adopting it, or an empty string."""
         tolerance = internal * AUDIT_TOLERANCE_PCT / 100.0
-        _claimable, siblings = self._claimable_exchange_units(
-            reading, self.config.exchange_id
-        )
+        _claimable, siblings = self._claimable_exchange_units(reading)
         if abs(reading - siblings - internal) <= tolerance:
             self._venue_hold_since = 0.0
             return ""
@@ -1987,54 +2029,59 @@ class ReconciliationEngineMixin:
 
     def _adopt_drift_down(
         self,
-        exchange_units: float,
+        share: VenueShare,
         lot_each: list[float],
         scalar_units: float,
         reason: str,
         lot_price: tuple[float, str],
     ) -> None:
-        """Set ``_current_holdings`` and the ``_main_lots`` total to ``exchange_units``.
+        """Set ``_current_holdings`` and the ``_main_lots`` total to ``share.most``.
 
-        A lot book above it scales every lot by the ratio; one below it books
-        the gap through ``_book_reconciliation_lot`` under the
-        ``_claimable_exchange_units`` ceiling at what ``_lot_price`` answered.
+        A lot book above it scales every lot by the ratio; one below it books the gap
+        up to ``share.least`` through ``_book_reconciliation_lot`` at what
+        ``_lot_price`` answered.
         """
         _asset = self.config.target_asset
+        _venue = share.most
         _lots_before = sum(lot_each)
         _short_why = ""
         _basis, _no_basis = lot_price
-        if _lots_before > exchange_units:
-            _ratio = exchange_units / _lots_before
+        if _lots_before > _venue:
+            _ratio = _venue / _lots_before
             for _lot, _units in zip(self._main_lots, lot_each, strict=True):
                 _lot["units"] = _units * _ratio
             self._main_lots = [l for l in self._main_lots if l["units"] > 1e-12]
-        elif exchange_units - _lots_before > 1e-9:
-            _claimable, _sib_units = self._claimable_exchange_units(exchange_units)
-            _adopt = min(exchange_units, _claimable)
+        elif _venue - _lots_before > 1e-9:
             _written = (
-                self._book_reconciliation_lot(_adopt, _lots_before, _basis)
-                if _adopt - _lots_before > 1e-9
+                self._book_reconciliation_lot(share.least, _lots_before, _basis)
+                if share.least - _lots_before > 1e-9
                 else None
             )
-            if _adopt - _lots_before > 1e-9 and _written is None:
+            if share.least - _lots_before > 1e-9 and _written is None:
                 _short_why = f"no usable price to book it at ({_no_basis})"
-            elif exchange_units - _adopt > 1e-9:
+            elif _venue - share.least > 1e-9:
                 _short_why = (
-                    f"sibling bots hold {_sib_units:.8f} {_asset} on this exchange"
+                    f"other bots' sends of {share.moving:.8f} {_asset} on this "
+                    f"exchange have no answer yet"
                 )
-        self._current_holdings = exchange_units
+        self._current_holdings = _venue
         _lots_after = sum(
             float(_lot.get("units", 0.0) or 0.0) for _lot in self._main_lots
         )
         _message = (
             f"DRIFT DOWN ({reason}): adopted the exchange balance of "
-            f"{exchange_units:.8f} {_asset}. Lots {_lots_before:.8f} -> "
+            f"{_venue:.8f} {_asset}. Lots {_lots_before:.8f} -> "
             f"{_lots_after:.8f}, holdings {scalar_units:.8f} -> "
-            f"{exchange_units:.8f}."
+            f"{_venue:.8f}."
         )
+        if share.siblings > 1e-9:
+            _message += (
+                f" The exchange holds {share.reading:.8f}, and the other bots on it "
+                f"track {share.siblings:.8f}."
+            )
         if _short_why:
             _message += (
-                f" The lot book stays {exchange_units - _lots_after:.8f} short: "
+                f" The lot book stays {_venue - _lots_after:.8f} short: "
                 f"{_short_why}. Retrying next cycle."
             )
         self._bus.emit("bot.log", bot_id=self.bot_id, message=_message)
@@ -2045,7 +2092,7 @@ class ReconciliationEngineMixin:
             _lots_before,
             _lots_after,
             scalar_units,
-            exchange_units,
+            _venue,
             f"; lot book short: {_short_why}" if _short_why else "",
         )
 
@@ -2066,16 +2113,17 @@ class ReconciliationEngineMixin:
             return await self._audit_holdings(reason)
 
     async def _audit_holdings(self, reason: str) -> bool:
-        """Compare ``_current_holdings`` and the ``_main_lots`` total against the
-        venue, and on drift down ``_adopt_drift_down`` sets both to the venue.
+        """Compare ``_current_holdings`` and the ``_main_lots`` total against this bot's
+        ``_venue_share`` of the venue, and on drift down ``_adopt_drift_down`` sets both
+        to ``VenueShare.most``.
 
         ``reason`` tags every log line with ``periodic`` or ``post_failure``,
         and the return is True once the comparison completes, False when a send of
         this bot is in flight, when ``HeldOrderUnread`` leaves a held order unbooked,
         when the balance fetch raises, when ``Balance.absent``
         marks the currency missing from the response, when
-        ``_reconcilable_lot_book`` or ``_reconcilable_units`` refuses an input, or
-        when ``_adoption_hold`` keeps the booked units against the reading.
+        ``_reconcilable_lot_book``, ``_reconcilable_units`` or ``_venue_share`` refuses
+        an input, or when ``_adoption_hold`` keeps the booked units against the reading.
         """
         from ..bot_container import HeldOrderUnread
 
@@ -2159,22 +2207,31 @@ class ReconciliationEngineMixin:
             return False
         exchange_units, _scalar_units, _lot_units = _readings
         self._record_audited_venue_units(exchange_units)
+        share = self._venue_share(exchange_units)
+        if share is None:
+            self._emit_reconcile_refused(
+                reason,
+                f"the {self.config.target_asset} the other bots on this exchange "
+                f"hold could not be read",
+            )
+            return False
         internal_units = _lot_units if _lot_units > _scalar_units else _scalar_units
 
-        drift_units = exchange_units - internal_units
+        _drift_down = share.most <= internal_units
+        venue_units = share.most if _drift_down else share.least
+        drift_units = venue_units - internal_units
         if internal_units > 0:
             drift_pct = abs(drift_units) / internal_units * 100.0
-        elif exchange_units > 0:
+        elif venue_units > 0:
             drift_pct = float("inf")
         else:
             drift_pct = 0.0
 
         _tolerance_units = abs(internal_units) * AUDIT_TOLERANCE_PCT / 100.0
-        _drift_down = exchange_units <= internal_units
         _widest_units = (
-            max(abs(exchange_units - _lot_units), abs(exchange_units - _scalar_units))
+            max(abs(venue_units - _lot_units), abs(venue_units - _scalar_units))
             if _drift_down
-            else abs(drift_units)
+            else max(0.0, drift_units)
         )
 
         if _widest_units <= _tolerance_units or (_drift_down and _widest_units <= 1e-9):
@@ -2184,7 +2241,7 @@ class ReconciliationEngineMixin:
                 self.bot_id,
                 reason,
                 internal_units,
-                exchange_units,
+                venue_units,
                 drift_units,
                 drift_pct,
             )
@@ -2196,8 +2253,14 @@ class ReconciliationEngineMixin:
             bot_id=self.bot_id,
             message=(
                 f"BALANCE DRIFT ({reason}): internal={internal_units:.6f} "
-                f"exchange={exchange_units:.6f} "
+                f"exchange={venue_units:.6f} "
                 f"drift={drift_units:+.6f} ({drift_pct:.2f}%)."
+                + (
+                    f" The exchange holds {exchange_units:.6f}, and the other bots "
+                    f"on it track {share.siblings:.6f}."
+                    if share.siblings > 1e-9
+                    else ""
+                )
             ),
         )
         # Observation only; each branch below logs what it did.
@@ -2207,14 +2270,14 @@ class ReconciliationEngineMixin:
             self.bot_id,
             reason,
             internal_units,
-            exchange_units,
+            venue_units,
             drift_units,
             drift_pct,
         )
 
         if _drift_down:
             if await self._settle_lost_order(
-                SIDE_SELL, internal_units - exchange_units, exchange_units
+                SIDE_SELL, internal_units - venue_units, exchange_units
             ):
                 return True
             _hold = self._adoption_hold(exchange_units, internal_units)
@@ -2222,130 +2285,90 @@ class ReconciliationEngineMixin:
                 self._emit_adoption_held(reason, _hold, internal_units, exchange_units)
                 return False
             _lot_px = (0.0, "")
-            if exchange_units - _lot_units > 1e-9:
+            if share.least - _lot_units > 1e-9:
                 _lot_px = await self._lot_price()
                 if self._book_moved(_lot_each):
                     return False
-            self._adopt_drift_down(
-                exchange_units, _lot_each, _scalar_units, reason, _lot_px
-            )
+            self._adopt_drift_down(share, _lot_each, _scalar_units, reason, _lot_px)
             self._note_audit_adoption(_lot_units)
             self._venue_hold_since = 0.0
-        else:
-
-            _surplus = max(0.0, exchange_units - internal_units)
-            if _surplus > 1e-9:
-                _claimable, _sib_units = self._claimable_exchange_units(exchange_units)
-                _adopt = min(exchange_units, _claimable)
-                # Measured from _lot_units; internal_units is
-                # max(scalar, book) and would write a short lot.
-                _gain = _adopt - _lot_units
-                _basis, _no_basis = 0.0, ""
-                if _gain > 1e-9:
-                    if await self._settle_lost_order(SIDE_BUY, _gain, exchange_units):
-                        return True
-                    _hold = self._adoption_hold(exchange_units, internal_units)
-                    if _hold:
-                        self._emit_adoption_held(
-                            reason, _hold, internal_units, exchange_units
-                        )
-                        return False
-                    _basis, _no_basis = await self._lot_price()
-                    if self._book_moved(_lot_each):
-                        return False
-
-                # _book_reconciliation_lot returns the units it wrote;
-                # both branches below read that, not _basis.
-                _written = (
-                    self._book_reconciliation_lot(_adopt, _lot_units, _basis)
-                    if _gain > 1e-9
-                    else None
+            return True
+        if drift_units <= 1e-9:
+            return True
+        # Measured from _lot_units; internal_units is
+        # max(scalar, book) and would write a short lot.
+        _gain = venue_units - _lot_units
+        if await self._settle_lost_order(SIDE_BUY, _gain, exchange_units):
+            return True
+        _hold = self._adoption_hold(exchange_units, internal_units)
+        if _hold:
+            self._emit_adoption_held(reason, _hold, internal_units, exchange_units)
+            return False
+        _basis, _no_basis = await self._lot_price()
+        if self._book_moved(_lot_each):
+            return False
+        # _book_reconciliation_lot returns the units it wrote; the
+        # DRIFT UP line reads that, not _basis.
+        _written = self._book_reconciliation_lot(venue_units, _lot_units, _basis)
+        if _written is None:
+            # A lot at a zero basis reads as unlimited profit
+            # against every price and can arm a sell.
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"DRIFT UP ({reason}): {_gain:.8f} "
+                    f"{self.config.target_asset} on exchange is "
+                    f"this bot's, but there is no usable price "
+                    f"to book it at (internal={internal_units:.8f} "
+                    f"exchange={exchange_units:.8f}). ADOPTION "
+                    f"DEFERRED — {_no_basis}, and a lot booked without a "
+                    f"real basis claims unlimited profit against "
+                    f"every price. Retrying next cycle."
+                ),
+            )
+            logger.warning(
+                "Bot %s drift UP (%s): adoption of %.8f deferred — %s",
+                self.bot_id,
+                reason,
+                _gain,
+                _no_basis,
+            )
+            return True
+        # Booked at this pass's price and flagged
+        # reconciled_to_exchange; no fill is invented.
+        self._note_audit_adoption(_lot_units)
+        self._venue_hold_since = 0.0
+        _adopt = self._current_holdings
+        _foreign = max(0.0, exchange_units - _adopt)
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"DRIFT UP ({reason}): adopted the exchange "
+                f"balance. internal={internal_units:.8f} -> "
+                f"{_adopt:.8f} {self.config.target_asset} "
+                f"(exchange={exchange_units:.8f}). Booked "
+                f"{_written:.8f} units as a reconciliation lot "
+                f"at ${_basis:.8f}. "
+                + (
+                    f"{_foreign:.8f} units left unclaimed "
+                    f"(siblings {share.siblings:.8f})."
+                    if _foreign > 1e-9
+                    else "No units on this asset are spoken for elsewhere."
                 )
-                if _written is not None:
-                    # Booked at this pass's price and flagged
-                    # reconciled_to_exchange; no fill is invented.
-                    self._note_audit_adoption(_lot_units)
-                    self._venue_hold_since = 0.0
-                    _gain = _written
-                    _adopt = self._current_holdings
-                    _foreign = max(0.0, exchange_units - _adopt)
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"DRIFT UP ({reason}): adopted the exchange "
-                            f"balance. internal={internal_units:.8f} -> "
-                            f"{_adopt:.8f} {self.config.target_asset} "
-                            f"(exchange={exchange_units:.8f}). Booked "
-                            f"{_gain:.8f} units as a reconciliation lot "
-                            f"at ${_basis:.8f}. "
-                            + (
-                                f"{_foreign:.8f} units left unclaimed "
-                                f"(siblings {_sib_units:.8f})."
-                                if _foreign > 1e-9
-                                else "No units on this asset are spoken for "
-                                "elsewhere."
-                            )
-                        ),
-                    )
-                    logger.info(
-                        "Bot %s drift UP (%s): adopted %.8f (was %.8f, "
-                        "exchange %.8f, siblings %.8f)",
-                        self.bot_id,
-                        reason,
-                        _adopt,
-                        internal_units,
-                        exchange_units,
-                        _sib_units,
-                    )
-                elif _gain > 1e-9:
-                    # A lot at a zero basis reads as unlimited profit
-                    # against every price and can arm a sell.
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"DRIFT UP ({reason}): {_gain:.8f} "
-                            f"{self.config.target_asset} on exchange is "
-                            f"this bot's, but there is no usable price "
-                            f"to book it at (internal={internal_units:.8f} "
-                            f"exchange={exchange_units:.8f}). ADOPTION "
-                            f"DEFERRED — {_no_basis}, and a lot booked without a "
-                            f"real basis claims unlimited profit against "
-                            f"every price. Retrying next cycle."
-                        ),
-                    )
-                    logger.warning(
-                        "Bot %s drift UP (%s): adoption of %.8f deferred — %s",
-                        self.bot_id,
-                        reason,
-                        _gain,
-                        _no_basis,
-                    )
-                else:
-                    # The whole surplus is attributed to other bots,
-                    # so nothing is claimed.
-                    self._bus.emit(
-                        "bot.log",
-                        bot_id=self.bot_id,
-                        message=(
-                            f"DRIFT UP ({reason}): {_surplus:.8f} "
-                            f"{self.config.target_asset} on exchange is "
-                            f"not this bot's (internal="
-                            f"{internal_units:.8f} exchange="
-                            f"{exchange_units:.8f}). Sibling bots "
-                            f"{_sib_units:.8f}. Preserving internal "
-                            f"state."
-                        ),
-                    )
-                    logger.info(
-                        "Bot %s drift UP (%s): surplus=%.8f fully "
-                        "attributed elsewhere — preserved internal=%.8f",
-                        self.bot_id,
-                        reason,
-                        _surplus,
-                        internal_units,
-                    )
+            ),
+        )
+        logger.info(
+            "Bot %s drift UP (%s): adopted %.8f (was %.8f, "
+            "exchange %.8f, siblings %.8f)",
+            self.bot_id,
+            reason,
+            _adopt,
+            internal_units,
+            exchange_units,
+            share.siblings,
+        )
         return True
 
 

@@ -999,7 +999,7 @@ for left_out in range(len(units), -1, -1):
 
 The holdings audit and the start-up read hold a reading that the fill of an open order explains before the order read reports it, so the order read books that fill once (`src/trading/scrumming/reconciliation.py, in open_orders_explain`). They also hold a reading that differs from the booked units while a fill on the coin is less than 300 seconds old (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`).
 
-A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
+A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own and no unanswered send of another bot explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
 
@@ -1012,6 +1012,22 @@ if not self._venue_hold_since:
 if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
     return ""
 ```
+
+Where other bots hold the same coin at the same venue, the holdings audit and the start-up read compare the book with this bot's share of the balance, not with the whole of it (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._venue_share`). The share is a range. Its least takes off the units the other bots there hold and the buys they sent with no answer yet, and its most adds back every unit their unanswered sends may have moved.
+
+A book above the most adopts the shortfall, and a book below the least claims the surplus. The first bot to audit adopts a shortfall that no order explains, as the first bot to audit claims such a surplus. A book inside the range stays as booked, so a buy or a sale another bot sent with no answer yet stays for that bot's own audit to book. Bots on another venue never count (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._claimable_exchange_units`).
+
+`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`
+
+```python
+_drift_down = share.most <= internal_units
+venue_units = share.most if _drift_down else share.least
+drift_units = venue_units - internal_units
+```
+
+The start-up read sets the holdings to the most of that share, up to the book. Where that sits below the book, the next tick runs the holdings audit before it decides (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._pull_exchange_state`).
+
+A bot that has never traded takes as its opening position the units its own venue holds past the other bots there (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`).
 
 When the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before its Stack Tranches open, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and names the ones it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
 
@@ -1219,7 +1235,11 @@ Each order takes its own id, so the venue cannot hand back an order it has alrea
 
 A fold or a Fold Tranche's Fire names the Fold Tranches it pays, and an earlier order that comes back pays them by units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._settle_lost_order`). Another bot's audit leaves the units of an unanswered buy alone (`src/trading/container/aggregation.py, in FleetAggregationMixin.sum_sibling_tracked_units`).
 
+Another bot's audit takes no shortfall that an unanswered sale of this bot may explain, so this bot's own audit books that sale (`src/trading/container/aggregation.py, in FleetAggregationMixin.sibling_unanswered_units`).
+
 A send that may have reached the venue and brought no order back writes ORDER LOST to the system log and the bot's log, naming its decision and id. An audit that reads units past the book while that id is held, and books none of them as that order, writes LOST ORDER UNMATCHED. The id's end writes LOST ORDER ENDED once, naming whether the venue answered a retry or the holdings audit booked it, and how many audits met it unmatched first (`src/exchange/idempotency.py, in UnansweredSend.ended_line`). Where the venue answered after one or more of those audits, the answer may hold units an audit already adopted, and the next audit takes them out (`src/trading/bot_container.py, in BotContainer._audit_next_tick`).
+
+The fill a lost order books writes LOST ORDER SCRUM FILLED for a sale and LOST ORDER FOLD FILLED for a buy, each naming the holdings audit as what booked it, where a Manual Fire press writes MANUAL FIRE (`src/trading/scrumming/execution.py, in fill_booker`).
 
 The venue's answer to that id first takes back what those audits moved on their own while it was held, up to the units the order filled, so the order books once at the venue's price. A buy's units leave the reconciliation lots those audits wrote, newest first, a sale's units go back to every lot, and the log writes LOST ORDER ANSWERED with the units (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._return_audit_adoption`). The holdings audit books a lost order only as the venue's own record of it, read by its id. Where the venue reads an order only by its own id, as Coinbase does, the audit finds it by its id among that market's orders since the send. It books the order at its fill price and with the fee the venue charged. Where that record cannot be read or found, is still open, or moved other units, the audit books nothing as that order, and the id stays held (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lost_order_read`).
 
