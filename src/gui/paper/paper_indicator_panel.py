@@ -892,7 +892,7 @@ if _HAS_QT:
             self._apply_privacy_mask()
 
         def show_timing(self, bot_id: str, state, count=None) -> dict:
-            """Hold ``state``, the zone state ``bot_id``'s Paper tick stored, with its ZONE ``count``, and draw the Timing row for the selected bot."""
+            """Hold ``state``, ``bot_id``'s newest Paper zone state, and its ZONE ``count``, and draw the selected bot's Timing row."""
             self._timing = ivp.timing_reading(bot_id, state, None, count)
             return self._draw_timing()
 

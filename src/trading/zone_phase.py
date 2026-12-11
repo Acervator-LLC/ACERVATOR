@@ -306,7 +306,7 @@ def next_zone_count(
 
 
 def keeps_count(held: ZoneCount, read: Any) -> bool:
-    """True for a ``read`` with no price, and for a WAITING ``held`` whose ``read`` sits under the Scrumming Interval inside the zone."""
+    """True for a priceless ``read``, or a WAITING ``held`` whose ``read`` is under the Scrumming Interval in the zone."""
     taken = state_figures(read)
     if figure(taken, "price") <= 0.0:
         return True

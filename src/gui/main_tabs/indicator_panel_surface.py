@@ -504,7 +504,7 @@ TIMING_OUTSIDE_TOOLTIP = (
 )
 TIMING_NO_READING_TOOLTIP = "No zone reading for this bot yet."
 
-#: The zone states of a read whose gate chain fired; ``counted_state`` words them trade now only on a Trade Now count.
+#: Zone states of a read whose gate chain fired, worded trade now by ``counted_state`` only on a Trade Now count.
 FIRED_STATES = (zone.ZONE_FIRED, zone.ZONE_LATE_TURN)
 #: The states ``counted_state`` gives a Trade Now count, whose words say an order went out.
 TRADE_NOW_STATES = (zone.ZONE_TRADE_NOW, zone.ZONE_LATE_TURN)
