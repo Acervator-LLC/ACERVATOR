@@ -351,9 +351,13 @@ Five archetypes, one per domain:
   vulture and semgrep, each normalised into one `Finding` schema.
 - `docs_archetype.py` — Markdown through proselint and vale, plus a structural
   check for one H1, no repeated heading text, and a mode signal in the opening
-  500 characters.
+  500 characters. It proofreads each page: spelling against the project
+  vocabulary, a first-person page that calls its author he, a run-on sentence,
+  two clauses joined with no comma, and a pronoun with no clear noun.
 - `gui_archetype.py` — PySide6 widget source through a static AST pass, ruff and
-  bandit. It rejects a colour read back from `styleSheet()`.
+  bandit, and screen JavaScript, CSS and HTML through eslint, stylelint and
+  html-validate. It rejects a colour read back from `styleSheet()`, and two
+  sibling windows or panels of one kind drawn in different styles.
 - `ta_archetype.py` — indicator source against its published formula, under rule
   ids TA000 through TA011.
 - `watchdog_archetype.py` — the out-of-process crash watchdog, checking that
@@ -567,6 +571,7 @@ dev_harness/harness/rules/
     delegated_canon.py       a canon run handed to a spawned agent
     hallucination.py         dead path, dead subsystem, absent import, bad citation
     numeric_guard.py         an open numeric type guard
+    proofread.py             the proofreading of a markdown page
     restore_set.py           a restore that stores a choice it never tests
     scaffolding.py           a placeholder or a stub shipped as finished work
     slop.py                  duplicate handling, oversized functions and files
