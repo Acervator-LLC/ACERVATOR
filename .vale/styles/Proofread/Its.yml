@@ -1,0 +1,13 @@
+---
+extends: substitution
+message: "Use '%s' instead of '%s'."
+level: error
+swap:
+  its a: it's a
+  its an: it's an
+  its the: it's the
+  Its a: It's a
+  Its an: It's an
+  Its the: It's the
+  it's own: its own
+  It's own: Its own

@@ -1,25 +1,5 @@
-"""DocsArchetype — Markdown / prose documentation-quality archetype.
-
-Design (in one paragraph):
-  Subprocess-invokes proselint (Python-native prose linter installed
-  here). Parses proselint's JSON output into normalized Finding
-  objects. If Vale is on PATH, invokes Vale too (Vale is the industry
-  standard but requires manual install on Windows). Also does a light
-  structural check: presence of an H1 heading, presence of the
-  Diataxis-mode signal (any of "Tutorial", "How-to", "Reference",
-  "Explanation") near the top.
-
-  Why proselint + Vale-if-available: prose linting is fundamentally
-  rule-based; both tools ship curated rule sets grounded in style
-  guides (Google, Microsoft, Chicago Manual of Style, alex). We
-  invoke them and report; we do NOT re-implement their rule sets.
-
-  FALSIFICATION: this design is wrong if (a) proselint fails to run
-  (report will show `missing` or `error`), (b) the JSON format of
-  proselint's output changes, (c) the structural check misidentifies
-  legitimate docs as mode-less, (d) it fails to distinguish the
-  ground-truth good/bad fixture pair.
-"""
+"""DocsArchetype reads markdown through proselint, vale, jscpd and its own
+structure, story, cover, credential and `proofread` rules."""
 
 # ruff: noqa: S603
 from __future__ import annotations
@@ -46,6 +26,7 @@ from dev_harness.harness.report import (
     refuse_silent_failure,
     scan_rule_modules,
 )
+from dev_harness.harness.rules import proofread
 
 __all__ = ["ArchetypeReport", "DocsArchetype", "Finding", "main"]
 
@@ -66,9 +47,19 @@ def _normalize_proselint_severity(check: str) -> str:
 # House-style families, scored low whatever level vale gave them.
 _VALE_STYLE_FAMILIES = ("write-good.",)
 
+# Proofreading checks: high once a check's count over docs/ reads zero, else medium.
+_VALE_PROOFREAD_SEVERITY = {
+    "Vale.Spelling": "medium",
+    "write-good.Illusions": "medium",
+    "Proofread.Its": "high",
+}
+
 
 def _normalize_vale_severity(check: str, level: str) -> str:
-    """Return low for a `_VALE_STYLE_FAMILIES` check and medium at most for any other."""
+    """Return the `_VALE_PROOFREAD_SEVERITY` of `check`, low for a style family,
+    else medium at most."""
+    if check in _VALE_PROOFREAD_SEVERITY:
+        return _VALE_PROOFREAD_SEVERITY[check]
     if check.startswith(_VALE_STYLE_FAMILIES):
         return "low"
     return {"error": "medium", "warning": "medium", "suggestion": "low"}.get(
@@ -148,22 +139,9 @@ _QUOTE_RE = re.compile(r"^\s{0,3}>")
 _HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
-def _strip_markdown_code(text: str) -> str:
-    """Blank out code so prose linters never see it.
-
-    proselint has no markdown model: it lints a fenced Python block and an
-    inline `` `like_this` `` span as English. That is where essentially
-    every typography false positive in this repo came from.
-
-    Line COUNT and line NUMBERS are preserved exactly — code lines become
-    empty strings rather than being removed — so every reported line
-    number still points at the right source line.
-
-    Splits on "\\n" rather than using ``str.splitlines``: splitlines does
-    not round-trip through ``"\\n".join`` when the final line is blanked
-    and the input has no trailing newline, which silently dropped the last
-    line and broke the line-number guarantee this function exists to make.
-    """
+def _strip_markdown_code(text: str, inline: str = " ") -> str:
+    """Return `text` with each `_FENCE_RE` block line blanked and each
+    `_INLINE_CODE_RE` span turned to `inline`, line count kept."""
     out: list[str] = []
     in_fence = False
     for line in text.split("\n"):
@@ -171,7 +149,7 @@ def _strip_markdown_code(text: str) -> str:
             in_fence = not in_fence
             out.append("")
             continue
-        out.append("" if in_fence else _INLINE_CODE_RE.sub(" ", line))
+        out.append("" if in_fence else _INLINE_CODE_RE.sub(inline, line))
     return "\n".join(out)
 
 
@@ -181,15 +159,20 @@ def _blank_quotes(text: str) -> str:
     `_QUOTE_RE` matches the line, so no proselint or vale finding lands on a
     quotation.
     """
-    return "\n".join(
-        "" if _QUOTE_RE.match(line) else line for line in text.split("\n")
+    return "\n".join("" if _QUOTE_RE.match(line) else line for line in text.split("\n"))
+
+
+def _prose_text(text: str, code: str = "") -> str:
+    """Return `text` with blockquotes and `proofread.blank_non_prose` regions
+    blanked, and code turned to `code`."""
+    inline = f" {code} " if code else " "
+    return proofread.blank_non_prose(
+        _blank_quotes(_strip_markdown_code(text, inline)), code
     )
 
 
 class DocsArchetype:
-    """Documentation-quality archetype. Invokes proselint (installed),
-    and Vale if on PATH. Also does a light structural check for
-    Diataxis-mode signal and H1 heading."""
+    """Runs each of `tools` over a markdown target and returns one `ArchetypeReport`."""
 
     name = "documentation_quality"
     version = "1.4"
@@ -203,6 +186,7 @@ class DocsArchetype:
         "updates",
         "cover",
         "credentials",
+        "proofread",
     )
     calibration_name = "docs"
 
@@ -245,6 +229,7 @@ class DocsArchetype:
                 ("updates", partial(self._run_updates, files)),
                 ("cover", partial(self._run_cover, files)),
                 ("credentials", partial(self._run_credentials, files)),
+                ("proofread", partial(self._run_proofread, files)),
             ]
         if pdfs:
             runners.append(("contents", partial(self._run_contents, pdfs)))
@@ -316,6 +301,19 @@ class DocsArchetype:
             f"{_CREDENTIAL_VALUE_CHARS} characters, or if it carries a word "
             "_CREDENTIAL_PLACEHOLDER matches; in each case the rule reports "
             "nothing and its silence is not a pass."
+        )
+        parts.append(
+            "(i) DOC015 to DOC019 are wrong if proofread.sentences ends a "
+            "sentence where no full stop ends it or joins two sentences, if a "
+            "he-word's person is named before the sentence ahead of it, or if a "
+            "clause after a conjunction opens on a subject proofread does not "
+            "read; in each case the rule reports nothing and its silence is not "
+            "a pass."
+        )
+        parts.append(
+            "(j) a Vale.Spelling finding is wrong if its word is a product term "
+            "the Acervator vocabulary under .vale/styles/config/vocabularies/ "
+            "does not yet hold."
         )
         return " ".join(parts)
 
@@ -575,17 +573,11 @@ class DocsArchetype:
 
     @staticmethod
     def _blanked_copy(source: Path) -> Optional[Path]:
-        """Return a temporary copy of `source` with its code and quotes blanked.
-
-        `_strip_markdown_code` and `_blank_quotes` keep the line count, so a
-        proselint or vale line still resolves against `source`, and None means
-        the caller lints `source` itself.
-        """
+        """Return a temporary copy of `source` holding only its prose, or None when
+        `tempfile` cannot write one."""
         try:
-            text = _blank_quotes(
-                _strip_markdown_code(
-                    source.read_text(encoding="utf-8", errors="replace")
-                )
+            text = proofread.blank_quoted(
+                _prose_text(source.read_text(encoding="utf-8", errors="replace"))
             )
             handle, name = tempfile.mkstemp(suffix=".md", prefix="docs_archetype_")
             os.close(handle)
@@ -647,11 +639,55 @@ class DocsArchetype:
                 )
         return findings, "ok"
 
+    @staticmethod
+    def _vale_suggestions(vale_bin: str, alert: dict) -> list[str]:
+        """Return the `vale fix` spellings for `alert` that tie for the highest
+        `difflib` ratio against its word."""
+        import difflib
+
+        proc = subprocess.run(
+            [vale_bin, "fix", json.dumps(alert)],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+        refuse_silent_failure(proc, "vale fix")
+        word = alert.get("Match", "").lower()
+        ratios = {
+            spelling: difflib.SequenceMatcher(None, word, spelling.lower()).ratio()
+            for spelling in json.loads(proc.stdout).get("suggestions") or []
+        }
+        best = max(ratios.values(), default=0.0)
+        return sorted(s for s, ratio in ratios.items() if ratio == best)
+
+    def _vale_correction(
+        self, vale_bin: str, alert: dict, cache: dict[str, list[str]]
+    ) -> list[str]:
+        """Return the corrections the `Action` of `alert` gives, empty when it
+        gives none."""
+        action = alert.get("Action") or {}
+        params = action.get("Params") or []
+        match = alert.get("Match", "")
+        if action.get("Name") == "replace" and params:
+            return [params[0]]
+        if action.get("Name") == "edit" and params[:1] == ["truncate"]:
+            return [match.split(params[1])[0]] if len(params) > 1 else []
+        if action.get("Name") == "suggest":
+            if match not in cache:
+                cache[match] = self._vale_suggestions(vale_bin, alert)
+            return cache[match]
+        return []
+
     def _run_vale(self, files: list[Path]) -> tuple[list[Finding], str]:
         vale_bin = shutil.which("vale")
         if vale_bin is None:
             raise FileNotFoundError("vale not on PATH")
         findings: list[Finding] = []
+        suggestions: dict[str, list[str]] = {}
         for f in files:
             tmp = self._blanked_copy(f)
             target = tmp or f
@@ -681,6 +717,11 @@ class DocsArchetype:
                 for alert in alerts:
                     check = alert.get("Check", "unknown")
                     level = alert.get("Severity", "warning").lower()
+                    message = alert.get("Message", "")
+                    corrections = self._vale_correction(vale_bin, alert, suggestions)
+                    if corrections:
+                        quoted = " or ".join(f"'{c}'" for c in corrections)
+                        message = f"{message} Correction: {quoted}."
                     findings.append(
                         Finding(
                             tool="vale",
@@ -688,15 +729,30 @@ class DocsArchetype:
                             file=str(f),
                             line=alert.get("Line", 0),
                             rule_id=check,
-                            message=alert.get("Message", ""),
+                            message=message,
                         )
                     )
         return findings, "ok"
 
     @staticmethod
-    def _run_jscpd(
-        target: Path, files: list[Path]
-    ) -> tuple[list[Finding], str]:
+    def _run_proofread(files: list[Path]) -> tuple[list[Finding], str]:
+        """Run `proofread.scan` over each of `files`, its code read as
+        `proofread.CODE_WORD`."""
+        findings = [
+            finding
+            for f in files
+            for finding in proofread.scan(
+                f,
+                _prose_text(
+                    f.read_text(encoding="utf-8", errors="replace"),
+                    proofread.CODE_WORD,
+                ),
+            )
+        ]
+        return findings, "ok"
+
+    @staticmethod
+    def _run_jscpd(target: Path, files: list[Path]) -> tuple[list[Finding], str]:
         """Report the passages `files` repeat on another page.
 
         `duplication_scope` widens the run to the first-level directory
@@ -831,7 +887,8 @@ def main(argv: list[str] | None = None) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print("usage: python -m dev_harness.harness.docs_archetype <path>")
         print(
-            "       reviews Markdown/text docs with proselint (+ vale if installed) + structure check"
+            "       reviews Markdown/text docs with proselint, vale, jscpd"
+            " and the archetype's own rules"
         )
         print("       jscpd reports a passage repeated on another page")
         return 2
