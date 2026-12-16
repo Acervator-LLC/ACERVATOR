@@ -929,7 +929,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   timer_cell`), from the fleet figures
   (`src/trading/container/aggregation.py, in local_day_start_s`). Rows 5 and 6
   are built: ZONE counts the running Scrumming bots
-  (`src/trading/container/aggregation.py, in FleetAggregationMixin._add_zone_reading`),
+  (`src/trading/container/aggregation.py, in FleetAggregationMixin._zone_reading`),
   and CYCLES counts each bot's market cycles
   (`src/trading/market_cycles.py, in cycle_spans`); the third caption reads
   CYCLE TIME, and the grey panel never draws narrower than its captions need
@@ -997,7 +997,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   built: TRADES / FILLS PER DAY and TOTAL TRADES / FILLS read the stored trade
   record, each market once, so a restart keeps both, and while a market has had
   no whole read since launch the figure ends in + (`src/exchange/history_store.py,
-  in HistoryStore.fleet_counts`). Row 26 is built: every caption over a trades
+  in HistoryStore.market_orders`). Row 26 is built: every caption over a trades
   and fills figure reads Trades / Fills from one name
   (`src/exchange/history_store.py, in TRADES_FILLS_WORDS`): the header, the bot
   list, the Status tab and the Swarm card, whose trades line shrinks to stay on
@@ -1011,7 +1011,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/market_cycles.py, in CycleReader.read_bot`). Row 30 is built:
   the money panel's corners take the theme's `radius_md`, the corner the grey
   panel's frame rule draws, in both builds and every theme
-  (`src/gui/main_tabs/header_strip_surface.py, in panel_corner_style`).
+  (`src/gui/main_tabs/header_strip_surface.py, in panel_corner_style`). Row 15
+  is built: a press on any grey panel line but ERRORS opens one Exchanges
+  window in both builds. Each exchange row adds its bots' rows, each bot row
+  opens to its executed orders from the stored trade record, and the window
+  draws from the aggregate the panel draws, at the same refresh
+  (`src/gui/main_tabs/venue_tree.py, in VenueTreeMixin._show_venue_tree`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE
