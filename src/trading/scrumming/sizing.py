@@ -4436,16 +4436,16 @@ def tranche_surplus_usd(
 
 
 ARMED_FOLD_SOURCE = "ARMED_FOLD"
-"""The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
+"""The ``TargetGrowth.source`` of a fold whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it reached."""
 
 TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
 """The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
 
 MANUAL_FIRE_SOURCE = "MANUAL_FIRE_SURPLUS"
-"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it paid."""
 
 EARLIER_ORDER_SOURCE = "EARLIER_ORDER_SURPLUS"
-"""The ``TargetGrowth.source`` of an earlier order whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+"""The ``TargetGrowth.source`` of an earlier order whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it paid."""
 
 SURPLUS_GROWTH_SOURCES = (
     ARMED_FOLD_SOURCE,
@@ -4453,7 +4453,7 @@ SURPLUS_GROWTH_SOURCES = (
     MANUAL_FIRE_SOURCE,
     EARLIER_ORDER_SOURCE,
 )
-"""The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
+"""The ``TargetGrowth.source`` names whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd``."""
 
 GROWTH_DUST_USD = 1e-9
 """The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""
@@ -4488,6 +4488,45 @@ def target_growth_applied(
     available = surplus + standing
     applied = min(available, room)
     return applied, max(0.0, available - applied)
+
+
+def vwap_figure(value: Any) -> Optional[float]:
+    """``value`` as a VWAP: a finite figure above zero, else None."""
+    figure = as_finite_float(value)
+    return figure if figure is not None and figure > 0.0 else None
+
+
+def below_vwap(threshold: Any, vwap: Any) -> bool:
+    """True where ``threshold`` and ``vwap_figure`` of ``vwap`` are finite figures above zero and ``threshold`` sits under ``vwap``."""
+    held = as_finite_float(threshold)
+    line = vwap_figure(vwap)
+    return held is not None and line is not None and 0.0 < held < line
+
+
+def surplus_share_below_vwap(paid: Sequence[tuple[Any, float]], vwap: Any) -> float:
+    """The dollars of ``paid`` ``(threshold, usd)`` pairs ``below_vwap`` over all ``paid`` dollars: their share of one fill's Surplus."""
+    total = math.fsum(max(0.0, as_finite_float(usd) or 0.0) for _t, usd in paid)
+    if total <= 0.0:
+        return 0.0
+    below = math.fsum(
+        max(0.0, as_finite_float(usd) or 0.0)
+        for threshold, usd in paid
+        if below_vwap(threshold, vwap)
+    )
+    return min(1.0, below / total)
+
+
+def wire_landing_shares(thresholds: Sequence[Any], vwap: Any) -> list[float]:
+    """Even shares of one Wire Credit over ``thresholds``, each share not ``below_vwap`` moved to the highest ``below_vwap`` one."""
+    count = len(thresholds)
+    below = [at for at, one in enumerate(thresholds) if below_vwap(one, vwap)]
+    shares = [0.0] * count
+    if not below:
+        return shares
+    top = max(below, key=lambda at: float(thresholds[at]))
+    for at in range(count):
+        shares[at if at in below else top] += 1.0 / count
+    return shares
 
 
 def record_event_ids(records: Sequence) -> tuple[str, ...]:
@@ -4763,7 +4802,11 @@ __all__ = [
     "target_delta_pct",
     "target_delta_usd",
     "record_event_ids",
+    "below_vwap",
+    "surplus_share_below_vwap",
     "target_growth_applied",
+    "vwap_figure",
+    "wire_landing_shares",
     "tolerance_units",
     "trade_trigger_usd",
     "tradeable_answer",

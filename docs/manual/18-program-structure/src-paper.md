@@ -25,7 +25,7 @@ flowchart LR
 
 ### src/paper/fake_balance.py
 
-Imported by 4. Imports 4.
+Imported by 4. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -35,6 +35,7 @@ flowchart LR
     n_src_paper_paper_log_py["src/paper/paper_log.py"] --> n_src_paper_fake_balance_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_paper_fake_balance_py
     n_src_paper_fake_balance_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_fake_balance_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_paper_fake_balance_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_paper_fake_balance_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_paper_fake_balance_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
@@ -117,7 +118,7 @@ flowchart LR
 
 ### src/paper/paper_bot_view.py
 
-Imported by 3. Imports 7.
+Imported by 3. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -127,6 +128,8 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_paper_paper_bot_view_py
     n_src_paper_paper_bot_view_py --> n_src_paper_fleet_source_py["src/paper/fleet_source.py"]
     n_src_paper_paper_bot_view_py --> n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"]
+    n_src_paper_paper_bot_view_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
+    n_src_paper_paper_bot_view_py --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_paper_paper_bot_view_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_paper_paper_bot_view_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_paper_paper_bot_view_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -232,7 +235,7 @@ flowchart LR
 
 ### src/paper/paper_wire.py
 
-Imported by 2. Imports 2.
+Imported by 2. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -240,5 +243,7 @@ flowchart LR
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_paper_paper_wire_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_paper_paper_wire_py
     n_src_paper_paper_wire_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_paper_wire_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_paper_paper_wire_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_paper_paper_wire_py --> n_src_trading_smart_wire_py["src/trading/smart_wire.py"]
 ```

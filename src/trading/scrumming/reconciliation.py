@@ -146,6 +146,7 @@ class ReconciliationEngineMixin:
     _fill_history: Any
     _get_balance: Callable[..., Any]
     _get_ticker: Callable[..., Any]
+    _land_pending_wire_credits: Callable[..., float]
     _main_lots: list[dict]
     _open_order_units: Callable[..., float]
     _order_asked_units: Callable[..., float]
@@ -197,6 +198,9 @@ class ReconciliationEngineMixin:
 
     # True while the last walk wrote average entry and cost basis from the fill history.
     _basis_from_history: bool = False
+
+    # True once refresh_exchange_position_health wrote stats.avg_entry_exchange in this run.
+    _vwap_read: bool = False
 
     # The newest open-order read's orders on config.symbol, order id to "buy" or "sell".
     _open_order_sides: Optional[dict] = None
@@ -301,6 +305,14 @@ class ReconciliationEngineMixin:
         )
         return _closer
 
+    def venue_vwap(self) -> Optional[float]:
+        """``vwap_figure`` of ``stats.avg_entry_exchange`` once ``_vwap_read`` is True, else None."""
+        from .sizing import vwap_figure
+
+        if not self._vwap_read:
+            return None
+        return vwap_figure(getattr(self.stats, "avg_entry_exchange", None))
+
     async def refresh_exchange_position_health(self, force: bool = False) -> bool:
         """Refresh the exchange-pulled fields on ``stats``.
 
@@ -383,12 +395,15 @@ class ReconciliationEngineMixin:
                     self.stats.cost_basis_total_exchange = float(
                         _ph.cost_basis_total_usd
                     )
+                    self._vwap_read = True
                 self._basis_from_history = _complete
             else:
                 self.stats.avg_entry_exchange = float(_venue.avg_entry_price)
                 self.stats.cost_basis_total_exchange = float(_venue.cost_basis_usd)
+                self._vwap_read = True
                 self._basis_from_history = False
                 self._log_basis_check(_venue.cost_basis_usd, _ph)
+            self._land_pending_wire_credits()
             if _walks:
                 try:
                     if (

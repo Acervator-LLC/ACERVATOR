@@ -194,6 +194,16 @@ class PaperBotView:
             float(target_growth_pct(self.config) or 0.0),
         )
 
+    def venue_vwap(self) -> Optional[float]:
+        """``vwap_figure`` of the run's ``RUN_VWAP_KEY`` in ``scrumming_state``, else of the record's ``stats.avg_entry_exchange``."""
+        from ..simulator.back_test import RUN_VWAP_KEY
+        from ..trading.scrumming.sizing import vwap_figure
+
+        saved = self.record.get("scrumming_state")
+        if isinstance(saved, dict) and RUN_VWAP_KEY in saved:
+            return vwap_figure(saved[RUN_VWAP_KEY])
+        return vwap_figure(getattr(self.stats, "avg_entry_exchange", None))
+
     def fleet_spendable_usd(self) -> Optional[float]:
         """Spendable as ``_spendable`` answers it through ``as_finite_float``, None where the window was given no reader."""
         return as_finite_float(self._spendable()) if callable(self._spendable) else None

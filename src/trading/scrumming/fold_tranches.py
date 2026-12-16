@@ -560,10 +560,9 @@ class FoldTrancheAccountingMixin:
             if report["pending_wire_credits"] > 1e-9:
                 _warn = (
                     f" WARNING: ${report['pending_wire_credits']:.4f} "
-                    f"of pending wire credits remain parked, and "
-                    f"clearing has OPENED the absorb window — the "
-                    f"next scrum will dump all of it into a single "
-                    f"tranche."
+                    f"of pending wire credits remain parked in the "
+                    f"bucket. They land on the next Fold Tranche whose "
+                    f"Min rebuy $ sits below the venue VWAP."
                 )
             self._bus.emit(
                 "bot.log",
@@ -883,9 +882,9 @@ class FoldTrancheAccountingMixin:
         if not self._fold_tranches and _parked > 1e-9:
             _warn = (
                 f" WARNING: ${_parked:.4f} of pending wire credits "
-                f"remain parked and the fold queue is now empty, "
-                f"which has OPENED the absorb window — the next "
-                f"scrum will dump all of it into a single tranche."
+                f"remain parked and the fold queue is now empty. They "
+                f"land on the next Fold Tranche whose Min rebuy $ sits "
+                f"below the venue VWAP."
             )
         _skipped = ""
         if report["stack_kept_live_order"]:
