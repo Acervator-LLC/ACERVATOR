@@ -168,6 +168,37 @@ concept reaches, by two methods that do not rest on each other, posts the list
 on the issue, and changes every site that breaks the ruling. A row is marked
 built only after its property is driven at every site on that list.
 
+## The manual page and the current code, and which one wins
+
+Operator, 2026-12-15 (#1836 comment 7745161158): *"Asynchronicities between the
+platform's current state and the Manual should be determine by which was updated
+most recently and we should also be grounding to current code (analyzing its
+state, documenting it, performing work, and then document again to record the
+update) while resolving such conflicts should they arise."*
+
+Measured the same day: the Stack Tranche window draws Surplus, Cap room and Wire
+Credits columns. Section 11 of `docs/manual/05-novel-concepts.md` feeds wire
+credits to Fold Tranches and distributes Extractor Tranche profits across Stack
+Tranches. The window was built without that page.
+
+Every unit that works on an area of the platform takes five steps:
+
+```
+1  read     the manual page for the area, and the current code for it
+2  record   what each states, in the step-zero comment, code as `path, in symbol`
+3  decide   where the two disagree, the one changed most recently wins:
+            git blame --date=iso on the page's sentence, against
+            git log -1 --format=%cI -L :<symbol>:<path> on the code
+4  work     build against the reading step 3 chose
+5  record   update the page so it states what the code now does
+```
+
+A brief names the manual page for its area. A unit that finds no page for its
+area says so in step 2, with the search that found none. A sentence of his that
+loses to newer code stays on the page, and the line under it beginning Now:
+states the code; a sentence of his newer than the code is the specification the
+code is built to.
+
 ## Falsification
 
 This skill is wrong if a unit needs a rule that exists in no skill, no issue and
