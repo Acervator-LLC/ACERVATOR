@@ -778,23 +778,23 @@ The History scan counts no cycles. Its scrum and fold pairs, with their profitab
 
 ### The Exchanges window
 
-A press on any figure of the counters panel but ERRORS opens the Exchanges window. A press while it is open brings it to the front, so one window exists (`src/gui/main_tabs/venue_tree.py, in VenueTreeMixin._show_venue_tree`). It shows the live fleet, also with Sim or Paper in front, and its title reads Exchanges (Live).
+A press on any figure of the counters panel but ERRORS opens the Exchanges window. A press while the window shows brings it to the front, so only one window exists (`src/gui/main_tabs/venue_tree.py, in VenueTreeMixin._show_venue_tree`). It shows the live fleet, also with Sim or Paper in front, and its title reads Exchanges (Live).
 
 The window is one table. Each row takes the Fold Tranche table's ground, text colour, border and row height (`src/gui/main_tabs/venue_tree_surface.py, in STYLE`). Its columns are the panel's fifteen figures in the panel's order, then API LOAD and FUNDS.
 
 Each exchange tab of the active class has one row. Each other exchange a bot trades on follows, and its EXCHANGES cell reads 0. A press on an exchange row's arrow shows one row for each bot on that exchange. An Other orders row follows where the trade record holds orders on that exchange that no bot there holds. A lone exchange opens with its rows shown (`src/gui/main_tabs/venue_tree_surface.py, in build_view_model`).
 
-A bot row shows the panel's figures for that bot alone. An exchange row adds up the rows under it, and the exchange rows add up to the panel. Dollars, counts, trades, fills and errors add. CYCLE TIME is the mean of all their cycles, and TRADING TIMER counts from the newest fill among them. The panel's CYCLE TIME follows the selected bot, and that bot's row shows the same figure. The panel and every row read one function, from one aggregate (`src/trading/container/aggregation.py, in figure_sums`).
+A bot row shows the panel's figures for that bot alone. An exchange row adds up the rows under it, and the exchange rows add up to the panel. Dollars, counts, trades, fills and errors add. CYCLE TIME is the mean of all their cycles, and TRADING TIMER counts from the newest fill among them. The panel's CYCLE TIME follows the selected bot, and that bot's row shows the same figure. The panel and every row read one function, from the same fleet figures (`src/trading/container/aggregation.py, in figure_sums`).
 
-Each dollar figure draws whole cents. A row first takes the whole cents of its own figure. Then the cents still needed to reach the total above it go one at a time to the rows with the most of a cent left. So the rows add up to their total to the cent, and a row can draw one cent from its own figure (`src/gui/main_tabs/venue_tree_surface.py, in cent_shares`).
+Each dollar figure draws whole cents. A row first takes the whole cents of its own figure. The cents still missing from the total above go one at a time to the rows with the most of a cent left. The rows then add up to their total to the cent. A row can therefore differ by one cent from its own figure (`src/gui/main_tabs/venue_tree_surface.py, in cent_shares`).
 
-API LOAD shows the status bar's API reading for that exchange, in the same colour (`src/gui/main_tabs/main_window_surface.py, in api_load_text`). FUNDS shows the exchange's cash, available plus held, as SPENDABLE's mouse-over line for that exchange shows it (`src/gui/main_tabs/header_strip_surface.py, in exchange_cash_text`). An exchange with no cash answer shows a dash.
+API LOAD shows the status bar's API reading for that exchange, in the same colour (`src/gui/main_tabs/main_window_surface.py, in api_load_text`). FUNDS shows the exchange's cash, available plus held, as the line for that exchange in the SPENDABLE mouse-over shows it (`src/gui/main_tabs/header_strip_surface.py, in exchange_cash_text`). An exchange with no cash answer shows a dash.
 
-A press on a bot row's arrow lists the bot's executed orders from the trade record History reads, newest first. Each line shows the time of its last fill in UTC, the side, the size, the average price, the fee and the fills. A bot with no order since 1 April shows No executed order since 1 April. [The orders the Exchanges window lists](08-tabs/history.md#the-orders-the-exchanges-window-lists) says which bot holds each order.
+A press on a bot row's arrow lists the bot's executed orders from the trade record History reads, newest first. Each line shows the time of its last fill in UTC, the side, the size, the average price, the fee and the fills. A bot with no order from 1 April on shows the words No executed order since 1 April. [The orders the Exchanges window lists](08-tabs/history.md#the-orders-the-exchanges-window-lists) says which bot holds each order.
 
-The window redraws at each refresh of the header, from the aggregate the panel draws (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). Its TRADING TIMER cells move each second with the panel's. It opens as wide as its columns and tall enough for its column header and ten exchange rows, inside the screen (`src/gui/venue_tree_window.py, in VenueTreeWindow._fit`).
+The window redraws at each refresh of the header, from the figures the panel draws (`src/gui/main_window.py, in MainWindow._refresh_header_strip`). Its TRADING TIMER cells move each second with the panel's. It opens as wide as its columns and tall enough for its column header and ten exchange rows, inside the screen (`src/gui/venue_tree_window.py, in VenueTreeWindow._fit`).
 
-A privacy dot that hides a panel figure hides that column. SPENDABLE's dot hides FUNDS, the bot list's dots hide the bot names, and the Trades segment's dot hides the order lines (`src/gui/main_tabs/venue_tree_surface.py, in mask_marks`).
+A privacy dot that hides a panel figure hides that column. The SPENDABLE dot hides FUNDS, the bot list's dots hide the bot names, and the Trades segment's dot hides the order lines (`src/gui/main_tabs/venue_tree_surface.py, in mask_marks`).
 
 `src/gui/main_tabs/venue_tree_surface.py, in build_view_model`
 

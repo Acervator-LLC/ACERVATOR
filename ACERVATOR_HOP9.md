@@ -1013,9 +1013,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   panel's frame rule draws, in both builds and every theme
   (`src/gui/main_tabs/header_strip_surface.py, in panel_corner_style`). Row 15
   is built: a press on any grey panel line but ERRORS opens one Exchanges
-  window in both builds. Each exchange row adds its bots' rows, each bot row
-  opens to its executed orders from the stored trade record, and the window
-  draws from the aggregate the panel draws, at the same refresh
+  window in both builds. Each exchange row adds its bots' rows. Each bot row
+  opens to its executed orders from the stored trade record. The window draws
+  from the figures the panel draws, at the same refresh
   (`src/gui/main_tabs/venue_tree.py, in VenueTreeMixin._show_venue_tree`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens

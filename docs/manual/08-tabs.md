@@ -612,10 +612,10 @@ strip draws (`src/gui/main_tabs/header_strip_surface.py, in live_view_model`).
 
 Under the React build one web view draws the Exchanges window from the view
 model the Qt window draws (`src/gui/react_venue_tree.py, in VenueTreeReactWindow`).
-A press on a row's arrow reaches the window through the page's console line, and
-the window draws again with that row open or closed
-(`src/gui/react_venue_tree.py, in toggled_row`). The window takes its size from
-the drawn table: its width, and its column header plus ten exchange rows.
+A press on a row's arrow reaches the window through the page's console line
+(`src/gui/react_venue_tree.py, in toggled_row`). The window then draws again
+with that row open or closed. The window takes its size from the drawn table:
+its width, and its column header plus ten exchange rows.
 
 `src/gui/react_venue_tree.py, in fitted_size`
 
