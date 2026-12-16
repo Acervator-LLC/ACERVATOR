@@ -1,10 +1,4 @@
-"""Smart Wire routing and wire-credit provenance for ScrummingBot.
-
-Routes each wire's share of a scrum or manual sale's Profit to downstream bots
-in whole cents, carrying the rest on the wire, applies incoming wire USD to the
-fold queue (or parks it when no tranches are open), and keeps per-tranche
-wire-credit provenance bounded.
-"""
+"""Smart Wire routing and wire-credit provenance for ScrummingBot."""
 
 from __future__ import annotations
 
@@ -479,25 +473,7 @@ class WireRoutingMixin(_Host):
         return float(left)
 
     def apply_wire_income(self, usd: float, source: str, ref: str = "") -> dict:
-        """Apply incoming Smart Wire USD to this bot's fold queue.
-
-        Semantic (two cases):
-
-        1. `_fold_tranches` non-empty: distribute `usd` EVENLY across
-           all existing tranches. Each tranche's `usd` grows by
-           `usd / len(tranches)`. Each tranche gains a `wire_credits`
-           provenance entry naming the source bot + ref.
-
-        2. `_fold_tranches` empty: park the USD in `_pending_wire_credits`
-           with a ledger entry. The bucket drains at the next fold-tranche
-           build on any of the three build loops, and on state restore --
-           see `_land_pending_wire_credits`. On the SCRUM loop with a queue
-           that was empty, the whole pool goes to the first new tranche and
-           its initial `usd` = scrum_usd + pending.
-
-        Non-blocking: caller ignores return value in happy path. Rejects
-        invalid USD with {"applied": False, "reason": ...}.
-        """
+        """Land Smart Wire ``usd`` through ``_spread_wire_usd_over_fold_queue``, else park it through ``_park_wire_credits``; refuse ``usd`` not above zero."""
         try:
             u = float(usd)
         except (TypeError, ValueError):
@@ -511,65 +487,55 @@ class WireRoutingMixin(_Host):
 
         credit = {"ts": _t.time(), "source": src, "usd": u, "ref": rf}
 
-        if self._fold_tranches:
-            from ..tranche_budget import bot_tranche_budget, budget_text
-
-            # Case 1 — even distribution across existing tranches
-            share = self._spread_wire_usd_over_fold_queue(u, [credit])
+        credited = self._spread_wire_usd_over_fold_queue(u, [credit])
+        if credited:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
-                message=(
-                    f"WIRE INCOME: +${u:.4f} from {src} distributed "
-                    f"evenly across {len(self._fold_tranches)} "
-                    f"tranche(s) (${share:.4f}/tranche). Fold Tranche Budget "
-                    f"now {budget_text(bot_tranche_budget(self).fold_usd)}."
-                ),
+                message=f"WIRE INCOME: +${u:.4f} from {src} {self._landed_text(credited)}",
                 kind=LINE_KIND_WIRE_FLOW,
             )
             logger.info(
-                "Bot %s wire income %.4f from %s → %d tranches",
+                "Bot %s wire income %.4f from %s landed on %d tranches",
                 self.bot_id,
                 u,
                 src,
-                len(self._fold_tranches),
+                credited,
             )
             return {
                 "applied": True,
                 "mode": "distributed",
-                "tranches_credited": len(self._fold_tranches),
-                "per_tranche_usd": share,
+                "tranches_credited": credited,
             }
 
-        # Case 2 — no tranches yet; park in pending
-        self._pending_wire_credits += u
-        self._pending_wire_ledger.append(credit)
+        reason = self._wire_wait_reason()
+        pool = self._park_wire_credits(u, [credit])
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
             message=(
-                f"WIRE INCOME PENDING: +${u:.4f} from {src} parked "
-                f"(no open tranches). Pending total "
-                f"${self._pending_wire_credits:.4f}. Lands in the "
-                f"fold queue when the next sell opens a tranche."
+                f"WIRE INCOME PENDING: +${u:.4f} from {src} waits in the bucket, "
+                f"because {reason}. Pending total ${pool:.4f}. It lands on the "
+                f"next Fold Tranche whose Min rebuy $ sits below the venue VWAP."
             ),
             kind=LINE_KIND_WIRE_FLOW,
         )
         logger.info(
-            "Bot %s wire income %.4f from %s → pending " "(no tranches)",
+            "Bot %s wire income %.4f from %s parked: %s",
             self.bot_id,
             u,
             src,
+            reason,
         )
         return {
             "applied": True,
             "mode": "pending",
-            "pending_total": self._pending_wire_credits,
+            "pending_total": pool,
             "ledger_size": len(self._pending_wire_ledger),
         }
 
     def take_back_wire_carry(self, usd: float, target_id: str) -> float:
-        """Load ``usd`` that this bot's removed wire to ``target_id`` carried onto the fold queue, or park it, as wire credit."""
+        """Land ``usd`` that this bot's removed wire to ``target_id`` carried through ``_spread_wire_usd_over_fold_queue``, else park it, as wire credit."""
         import time as _t
 
         amount = float(usd)
@@ -579,17 +545,16 @@ class WireRoutingMixin(_Host):
             "usd": amount,
             "ref": f"carried on the wire to {target_id}",
         }
-        if self._fold_tranches:
-            from ..tranche_budget import bot_tranche_budget, budget_text
-
-            self._spread_wire_usd_over_fold_queue(amount, [credit])
-            place = (
-                "Fold Tranche Budget now "
-                f"{budget_text(bot_tranche_budget(self).fold_usd)}."
-            )
+        credited = self._spread_wire_usd_over_fold_queue(amount, [credit])
+        if credited:
+            place = f"It {self._landed_text(credited)}"
         else:
-            self._park_wire_credits(amount, [credit])
-            place = f"Pending total ${self._pending_wire_credits:.4f}."
+            reason = self._wire_wait_reason()
+            pool = self._park_wire_credits(amount, [credit])
+            place = (
+                f"It waits in the bucket, because {reason}. Pending total "
+                f"${pool:.4f}."
+            )
         self._wire_line(
             WIRE_CARRY_RETURNED_FORMAT.format(
                 target=_short_id(target_id), usd=amount, place=place
@@ -597,93 +562,93 @@ class WireRoutingMixin(_Host):
         )
         return amount
 
-    def _spread_wire_usd_over_fold_queue(self, usd: float, entries: list) -> float:
-        """Add `usd` evenly to every standing fold tranche.
+    def _wire_wait_reason(self) -> str:
+        """Why a Wire Credit waits in the bucket: no open Fold Tranche, no ``venue_vwap``, or no ``_fold_threshold`` under it."""
+        if not self._fold_tranches:
+            return "no Fold Tranche is open"
+        vwap = self.venue_vwap()
+        if vwap is None:
+            return "no venue VWAP is read in this run"
+        return (
+            f"no open Fold Tranche's Min rebuy $ sits below the venue VWAP "
+            f"${vwap:.8f}"
+        )
 
-        Each tranche's `usd` grows by `usd / len(tranches)` and gains one
-        `wire_credits` entry per element of `entries`, each entry's own
-        `usd` divided by the same count.
+    def _spread_wire_usd_over_fold_queue(self, usd: float, entries: list) -> int:
+        """Land ``usd`` and ``entries`` on open Fold Tranches by ``wire_landing_shares`` at ``venue_vwap``; answer how many it credited."""
+        from .sizing import wire_landing_shares
 
-        Returns the per-tranche share, or 0.0 when the fold queue holds
-        no tranche.
-        """
         tranches = self._fold_tranches
-        if not tranches:
-            return 0.0
-        n = len(tranches)
-        share = float(usd) / n
-        for t in tranches:
-            t["usd"] = float(t.get("usd", 0) or 0) + share
+        shares = wire_landing_shares(
+            [self._fold_threshold(one) for one in tranches], self.venue_vwap()
+        )
+        credited = 0
+        for tranche, part in zip(tranches, shares, strict=True):
+            if part <= 0.0:
+                continue
+            tranche["usd"] = float(tranche.get("usd", 0) or 0) + float(usd) * part
             self._add_wire_credits(
-                t,
+                tranche,
                 [
                     {
                         "ts": e.get("ts"),
                         "source": e.get("source", "?"),
-                        "usd": float(e.get("usd", 0.0) or 0.0) / n,
+                        "usd": float(e.get("usd", 0.0) or 0.0) * part,
                         "ref": e.get("ref", ""),
                     }
                     for e in entries
                 ],
             )
-        return share
+            credited += 1
+        return credited
+
+    def _landed_text(self, credited: int) -> str:
+        """Where ``credited`` Fold Tranches of the open queue took one Wire Credit, against ``venue_vwap``."""
+        from ..tranche_budget import bot_tranche_budget, budget_text
+
+        flowed = len(self._fold_tranches) - credited
+        down = (
+            f" The share of the {flowed} at or above it flowed down to the "
+            f"highest one below it."
+            if flowed > 0
+            else ""
+        )
+        return (
+            f"landed on {credited} Fold Tranche(s) below the venue VWAP "
+            f"${self.venue_vwap() or 0.0:.8f}.{down} Fold Tranche Budget now "
+            f"{budget_text(bot_tranche_budget(self).fold_usd)}."
+        )
 
     def _land_pending_wire_credits(self) -> float:
-        """Move the parked pool into a fold queue that now holds tranches.
-
-        `_pending_wire_credits` is the bucket `apply_wire_income`
-        case 2 fills when the fold queue is empty.
-        Case 1 distributes evenly the moment a tranche exists, so a
-        parked pool standing beside an open tranche is money that missed
-        its destination.
-
-        Three build loops create fold tranches -- the SCRUM sell, the
-        DIST sell and `_execute_manual_rebalance`. Only the SCRUM loop
-        drained the bucket, and only when the queue was empty before it,
-        so a DIST or manual sell that opened the first tranche stranded
-        the pool until the queue emptied again and a SCRUM fired.
-
-        Called after every build loop and on state restore. Distribution
-        is `_spread_wire_usd_over_fold_queue`, the same routine case 1
-        uses, so wire USD reaches the same place whether it arrives with
-        tranches standing or lands afterwards.
-
-        Returns the landed amount. Returns 0.0 when the pool is empty or
-        the fold queue holds no tranche.
-        """
+        """Land ``_pending_wire_credits`` and its ledger through ``_spread_wire_usd_over_fold_queue``; answer the dollars landed, 0.0 while they stay."""
         pending = float(getattr(self, "_pending_wire_credits", 0.0) or 0.0)
-        tranches = getattr(self, "_fold_tranches", None) or []
-        if pending <= 0.0 or not tranches:
+        if pending <= 0.0 or not (getattr(self, "_fold_tranches", None) or []):
             return 0.0
 
-        n = len(tranches)
         ledger = list(getattr(self, "_pending_wire_ledger", []) or [])
-        share = self._spread_wire_usd_over_fold_queue(pending, ledger)
+        credited = self._spread_wire_usd_over_fold_queue(pending, ledger)
+        if not credited:
+            return 0.0
         self._pending_wire_credits = 0.0
         self._pending_wire_ledger = []
-
-        from ..tranche_budget import bot_tranche_budget, budget_text
 
         try:
             self._bus.emit(
                 "bot.log",
                 bot_id=self.bot_id,
                 message=(
-                    f"WIRE LANDED: ${pending:.4f} of parked credit spread "
-                    f"across {n} standing tranche(s) "
-                    f"(${share:.4f}/tranche). Fold Tranche Budget now "
-                    f"{budget_text(bot_tranche_budget(self).fold_usd)}. "
-                    "Pending cleared."
+                    f"WIRE LANDED: ${pending:.4f} of parked credit "
+                    f"{self._landed_text(credited)} Pending cleared."
                 ),
             )
         except Exception as exc:  # noqa: BLE001 - operator log only
             logger.debug("_land_pending_wire_credits: log emit failed: %s", exc)
 
         logger.info(
-            "Bot %s landed %.4f pending wire credits across %d tranches",
+            "Bot %s landed %.4f pending wire credits on %d tranches",
             self.bot_id,
             pending,
-            n,
+            credited,
         )
         return pending
 
@@ -718,7 +683,7 @@ class WireRoutingMixin(_Host):
                 f"tranche sold at ${float(tranche.get('ref', 0.0) or 0.0):.8f} "
                 f"went back to the pool, because that tranche's own sale "
                 f"dollars are spent. Pool now ${pool:.4f}; it lands on the "
-                f"next tranche a sale opens."
+                f"next Fold Tranche whose Min rebuy $ sits below the venue VWAP."
             ),
             kind=LINE_KIND_WIRE_FLOW,
         )
@@ -751,39 +716,6 @@ class WireRoutingMixin(_Host):
         for t in getattr(self, "_fold_tranches", None) or []:
             rolled += _roll_wire_credit_overflow(t)
         return rolled
-
-    def _absorb_pending_wire_credits_into(self, new_tranche: dict) -> float:
-        """Merge `_pending_wire_credits` into a freshly-formed tranche.
-
-        Called from `_execute_sell` at the tranche-append site. If the
-        pending bucket has usd > 0, the new tranche's `usd` grows by that
-        amount, the bucket clears, and the ledger entries become this
-        tranche's `wire_credits` provenance.
-
-        Returns the absorbed amount (for logging).
-        """
-        pending = float(self._pending_wire_credits or 0.0)
-        if pending <= 0:
-            return 0.0
-        new_tranche["usd"] = float(new_tranche.get("usd", 0) or 0) + pending
-        self._add_wire_credits(new_tranche, list(self._pending_wire_ledger))
-        self._pending_wire_credits = 0.0
-        self._pending_wire_ledger = []
-        self._bus.emit(
-            "bot.log",
-            bot_id=self.bot_id,
-            message=(
-                f"WIRE ABSORB: ${pending:.4f} pending wire credits "
-                f"absorbed into new tranche (usd now "
-                f"${new_tranche['usd']:.4f}). Pending cleared."
-            ),
-        )
-        logger.info(
-            "Bot %s absorbed %.4f pending wire credits into new tranche",
-            self.bot_id,
-            pending,
-        )
-        return pending
 
     def clear_pending_wire_credits(self, reason: str = "operator") -> dict:
         """Discard this bot's parked wire credits, so none is fed into a Fold Tranche. Trades nothing.

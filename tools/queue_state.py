@@ -196,7 +196,7 @@ PROBES: list[tuple[int, str, list[tuple[str, str]], str]] = [
         [
             ("per-bot credit pool", "_pending_wire_credits"),
             ("credit ledger", "pending_wire_ledger"),
-            ("absorb into tranche", "_absorb_pending_wire_credits_into"),
+            ("land onto tranches", "_land_pending_wire_credits"),
             ("despawn setting", "tranche_despawn_days"),
         ],
         "the pool is a per-bot scalar so the pool cannot be orphaned; the open question is ABSORBED value on despawn",
