@@ -164,6 +164,14 @@ PROJECTED_EXTRACTOR_TOOLTIP = (
     "No figure: an Extractor Tranche is the Extractor's position, priced in "
     "another pair."
 )
+PROJECTED_NO_VWAP = (
+    "No growth: no venue VWAP is read, so this Fold Tranche's Surplus grows no "
+    "Target."
+)
+PROJECTED_ABOVE_VWAP_FORMAT = (
+    "No growth: Min rebuy ${threshold:.8f} sits at or above the venue VWAP "
+    "${vwap:.8f}, so this Fold Tranche's Surplus grows no Target."
+)
 
 VENUE_FEE_ATTRIBUTE = "highest_venue_fee_pct"
 QUOTE_RATE_ATTRIBUTE = "_quote_to_usd"
@@ -171,17 +179,19 @@ QUOTE_RATE_ATTRIBUTE = "_quote_to_usd"
 
 @dataclass(frozen=True)
 class ProjectionReading:
-    """The ``distance``, ``room_usd`` and ``quote_to_usd`` one draw prices rows at, or its ``reason``."""
+    """The ``distance``, ``room_usd``, ``quote_to_usd``, venue ``vwap`` and ``band`` one draw prices rows at, or its ``reason``."""
 
     distance: Optional[DistanceSettings] = None
     room_usd: float = 0.0
     quote_to_usd: float = 1.0
     reason: str = ""
+    vwap: Optional[float] = None
+    band: Any = None
 
 
 @dataclass(frozen=True)
 class Projection:
-    """One row's Projected Accumulation ``figure`` in tokens and the shown figures it is worked from, or its ``reason``."""
+    """One row's Projected Accumulation ``figure``, the shown figures it is worked from, its ``reason``, or its ``held`` text."""
 
     figure: Optional[float] = None
     sale_price: float = 0.0
@@ -195,6 +205,7 @@ class Projection:
     gain: float = 0.0
     room: float = 0.0
     reason: str = ""
+    held: str = ""
 
 
 def bot_distance(bot: Any) -> tuple:
@@ -211,8 +222,16 @@ def bot_distance(bot: Any) -> tuple:
         return None, PROJECTED_NO_SETTINGS
 
 
+def bot_vwap(bot: Any) -> Optional[float]:
+    """``vwap_figure`` of ``bot.venue_vwap()`` where ``bot`` answers one, else None."""
+    from ...trading.scrumming.sizing import vwap_figure
+
+    reader = getattr(bot, "venue_vwap", None)
+    return vwap_figure(reader()) if callable(reader) else None
+
+
 def projection_reading(bot: Any) -> ProjectionReading:
-    """``bot_distance`` and ``fold_cap_remaining_usd`` of ``cycle_growth_cap_usd`` and ``_fold_cycle_cap_consumed``."""
+    """``bot_distance``, ``fold_cap_remaining_usd`` of ``cycle_growth_cap_usd`` and ``_fold_cycle_cap_consumed``, ``bot_vwap`` and ``_last_bb``."""
     distance, reason = bot_distance(bot)
     if distance is None:
         return ProjectionReading(reason=reason)
@@ -223,7 +242,13 @@ def projection_reading(bot: Any) -> ProjectionReading:
     quote = finite_number(getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0) or 1.0)
     if quote is None or quote <= 0.0:
         return ProjectionReading(reason=PROJECTED_QUOTE_UNREAD)
-    return ProjectionReading(distance, fold_cap_remaining_usd(cap, spent), quote)
+    return ProjectionReading(
+        distance,
+        fold_cap_remaining_usd(cap, spent),
+        quote,
+        vwap=bot_vwap(bot),
+        band=getattr(bot, "_last_bb", None),
+    )
 
 
 def rezero_distance_pct(reading: ProjectionReading) -> float:
@@ -276,7 +301,11 @@ def held_projection(
 def fold_projected_accumulation(
     tranche: dict, reading: ProjectionReading
 ) -> Projection:
-    """``held_projection`` of ``tranche_surplus_usd`` of ``tranche`` at its ``rezero_rebuy_price``, the price the bot re-zeros at."""
+    """``held_projection`` of ``tranche_surplus_usd`` at ``rezero_rebuy_price``, held at zero unless ``tranche_rebuy_price`` is ``below_vwap``."""
+    from dataclasses import replace
+
+    from ...trading.scrumming.sizing import below_vwap, tranche_rebuy_price
+
     if reading.distance is None:
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
     dollars = finite_number(tranche.get(USD_KEY))
@@ -291,14 +320,24 @@ def fold_projected_accumulation(
     price = shown_price(rezero_rebuy_price(tranche, reading))
     restored = units_at_scrum(tranche)
     surplus = tranche_surplus_usd(dollars, restored, price, reading.distance.fee_pct)
-    return held_projection(reading, [dollars, restored, ref], price, surplus)
+    projection = held_projection(reading, [dollars, restored, ref], price, surplus)
+    threshold = tranche_rebuy_price(tranche, reading.distance, reading.band)
+    if projection.figure is None or below_vwap(threshold, reading.vwap):
+        return projection
+    held = (
+        PROJECTED_NO_VWAP
+        if reading.vwap is None
+        else PROJECTED_ABOVE_VWAP_FORMAT.format(threshold=threshold, vwap=reading.vwap)
+    )
+    return replace(projection, figure=0.0, held=held)
 
 
 def projection_cells(projection: Projection, tooltip_format: str) -> list:
-    """``[text, tooltip]`` for the ``PROJECTION_COLUMNS`` cells of ``projection``, or a dash and its reason in each."""
+    """``[text, tooltip]`` for the ``PROJECTION_COLUMNS`` cells of ``projection``, its ``held`` text first, or a dash and its reason in each."""
     if projection.figure is None:
         return [[NO_VALUE_TEXT, projection.reason] for _name in PROJECTION_COLUMNS]
-    tooltip = tooltip_format.format(
+    held = f"{projection.held} " if projection.held else ""
+    tooltip = held + tooltip_format.format(
         sale=projection.sale_price,
         price=projection.price,
         dollars=projection.dollars,
@@ -838,9 +877,9 @@ CLEAR_FOLD_BODY_NOTE = (
 CANNOT_BE_UNDONE = "This cannot be undone."
 CLEAR_FOLD_PARKED_WARNING_FORMAT = (
     "WARNING — this bot also has {parked} in "
-    "pending wire credits. Clearing opens the absorb "
-    "window, and the next SCRUM will move that entire "
-    "amount into a SINGLE tranche."
+    "pending wire credits. Clearing leaves them in the "
+    "bucket, and they land on the next Fold Tranche whose "
+    "Min rebuy $ sits below the venue VWAP."
 )
 CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of {usd}."
 CLEAR_FOLD_NOW_OPEN_FORMAT = "This bot now holds {count} open fold tranche(s)."
@@ -1905,12 +1944,7 @@ def clear_fold_figures(bot: Any) -> list:
 
 
 def parked_credit_stands(credit: Optional[float]) -> bool:
-    """True where a parked credit stands, a credit `finite_number` refused
-    included.
-
-    Keeps the Clear Wire control live and the absorb-window warning drawn on
-    a refused figure, so an unreadable credit never removes either.
-    """
+    """True for a ``credit`` above ``WIRE_CREDIT_FLOOR_USD``, or one ``finite_number`` refused as None."""
     return credit is None or credit > WIRE_CREDIT_FLOOR_USD
 
 

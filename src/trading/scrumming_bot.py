@@ -133,6 +133,59 @@ from .scrumming.sizing import (
 logger = logging.getLogger("acervator.scrumming")
 
 
+def vwap_growth_line(
+    paid: Sequence[tuple[Optional[float], float]],
+    vwap: Optional[float],
+    surplus_usd: float,
+    standing_usd: float,
+) -> str:
+    """The ``bot.log`` line of what ``paid`` pairs ``below_vwap`` grow of ``surplus_usd``, empty while nothing is held."""
+    from .scrumming.sizing import below_vwap
+
+    below = sorted(
+        (float(threshold), float(usd))
+        for threshold, usd in paid
+        if threshold is not None and below_vwap(threshold, vwap)
+    )
+    if paid and len(below) == len(paid):
+        return ""
+    if surplus_usd <= GROWTH_DUST_USD and standing_usd <= GROWTH_DUST_USD:
+        return ""
+    held = (
+        f"the ${surplus_usd:.4f} Surplus grows no Target and the "
+        f"${standing_usd:.4f} standing surplus waits"
+    )
+    if not paid:
+        return f"TARGET GROWTH HELD: this fill paid no Fold Tranche, so {held}."
+    if vwap is None:
+        return (
+            f"TARGET GROWTH HELD: no venue VWAP is read in this run, so for the "
+            f"{len(paid)} Fold Tranche(s) this fill paid {held}."
+        )
+    others = ", ".join(
+        "unread" if threshold is None else f"${float(threshold):.8f}"
+        for threshold, _usd in paid
+        if threshold is None or not below_vwap(threshold, vwap)
+    )
+    if not below:
+        return (
+            f"TARGET GROWTH HELD: none of the {len(paid)} Fold Tranche(s) this fill "
+            f"paid sits below the venue VWAP ${vwap:.8f} (Min rebuy {others}), "
+            f"so {held}."
+        )
+    paid_usd = math.fsum(max(0.0, float(usd)) for _threshold, usd in paid)
+    below_usd = math.fsum(usd for _threshold, usd in below)
+    return (
+        f"TARGET GROWTH BELOW VWAP: {len(below)} of the {len(paid)} Fold Tranche(s) "
+        f"this fill paid sit below the venue VWAP ${vwap:.8f} (Min rebuy "
+        f"{', '.join(f'${one:.8f}' for one, _usd in below)}, lowest first). Their "
+        f"${below_usd:.4f} of the ${paid_usd:.4f} paid hold "
+        f"${surplus_usd * below_usd / paid_usd if paid_usd > 0.0 else 0.0:.4f} of "
+        f"the ${surplus_usd:.4f} Surplus, and the other {len(paid) - len(below)} "
+        f"grow nothing (Min rebuy {others})."
+    )
+
+
 class GrowthApplied(float):
     """The USD one ``_apply_fold_target_growth`` call applied, holding its ``TargetGrowth`` as ``record``."""
 
@@ -1024,6 +1077,55 @@ class ScrummingBot(
             )
         return GrowthApplied(applied, growth)
 
+    def _fold_threshold(self, tranche: Optional[dict]) -> Optional[float]:
+        """``tranche_rebuy_price`` of ``tranche`` at ``opposing_distance_settings`` and ``_last_bb``; None for no tranche or an unreadable distance setting."""
+        from .scrumming.sizing import tranche_rebuy_price
+
+        if tranche is None:
+            return None
+        try:
+            distance = self.opposing_distance_settings()
+        except DistanceSettingUnreadable:
+            return None
+        return tranche_rebuy_price(tranche, distance, self._last_bb)
+
+    def _apply_surplus_growth(
+        self,
+        surplus: float,
+        paid: Sequence[tuple[Optional[float], float]],
+        source: str,
+        *,
+        units_bought: float = 0.0,
+        units_at_scrum: float = 0.0,
+        fill_price: float = 0.0,
+        fee_pct: Optional[float] = None,
+        wire_share_pct: float = WIRE_ABSENT_PCT,
+    ) -> GrowthApplied:
+        """``_apply_fold_target_growth`` of the ``surplus_share_below_vwap`` of ``surplus`` that the ``paid`` ``(threshold, usd)`` pairs hold at ``venue_vwap``, after one ``vwap_growth_line``."""
+        from .scrumming.sizing import surplus_share_below_vwap
+
+        vwap = self.venue_vwap()
+        line = vwap_growth_line(
+            paid,
+            vwap,
+            surplus * float(self._quote_to_usd or 1.0),
+            float(getattr(self, "_standing_surplus_usd", 0.0) or 0.0),
+        )
+        if line:
+            self._emit_growth_line(line)
+        share = surplus_share_below_vwap(paid, vwap)
+        if share <= 0.0:
+            return GrowthApplied(0.0, None)
+        return self._apply_fold_target_growth(
+            surplus * share,
+            source,
+            units_bought=units_bought,
+            units_at_scrum=units_at_scrum,
+            fill_price=fill_price,
+            fee_pct=fee_pct,
+            wire_share_pct=wire_share_pct,
+        )
+
     def _emit_growth_line(self, message: str) -> None:
         """Send ``message`` on ``bot.log`` for this bot, and log a bus that raises."""
         try:
@@ -1043,9 +1145,10 @@ class ScrummingBot(
         price: float,
         fee_pct: Optional[float] = None,
     ) -> float:
-        """What ``_apply_fold_target_growth`` would add for ``tranche_surplus_usd`` of ``plan`` past ``rezero_units`` at ``price``, moving no money."""
+        """What ``_apply_surplus_growth`` would add for ``tranche_surplus_usd`` of ``plan`` past ``rezero_units`` at ``price``, moving no money."""
         from .scrumming.sizing import (
             fold_cap_remaining_usd,
+            surplus_share_below_vwap,
             target_growth_applied,
             tranche_surplus_usd,
         )
@@ -1065,7 +1168,18 @@ class ScrummingBot(
             return 0.0
         if price <= 0 or rezero_units <= 0:
             return 0.0
-        _surplus = tranche_surplus_usd(
+        _share = surplus_share_below_vwap(
+            [
+                (self._fold_threshold(source), float(entry["usd"]))
+                for source, entry in zip(
+                    self._planned_fold_sources(plan, None), plan, strict=True
+                )
+            ],
+            self.venue_vwap(),
+        )
+        if _share <= 0.0:
+            return 0.0
+        _surplus = _share * tranche_surplus_usd(
             math.fsum(float(entry["usd"]) for entry in plan),
             rezero_units,
             price,
@@ -1875,10 +1989,16 @@ class ScrummingBot(
         _mf_profit = tranche_surplus_usd(
             _cost + _mf_routed, rebought_units, float(fill_price), _mf_fee
         )
+        _mf_paid = (
+            [(self._fold_threshold(tranche), _cost + _mf_routed)]
+            if tranche is not None
+            else []
+        )
         try:
-            _mf_growth = self._apply_fold_target_growth(
+            _mf_growth = self._apply_surplus_growth(
                 _mf_profit,
-                source=TRANCHE_FIRE_SOURCE,
+                _mf_paid,
+                TRANCHE_FIRE_SOURCE,
                 units_bought=rebought_units,
                 units_at_scrum=_mf_units,
                 fill_price=float(fill_price),

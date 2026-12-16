@@ -52,6 +52,21 @@ class PositionHealth:
     open_lot_basis_usd: float = 0.0  # sum of qty × price over the buys FIFO left open
 
 
+def avg_entry_after(
+    qty: float, avg_entry: float, side: OrderSide, amount: float, price: float
+) -> tuple[float, float]:
+    """``(qty, avg_entry)`` after ``amount`` at ``price`` on ``side``; a SELL keeps ``avg_entry`` and resets both at zero."""
+    if side == OrderSide.BUY:
+        held = qty + amount
+        if held > 0:
+            avg_entry = (qty * avg_entry + amount * price) / held
+        return held, avg_entry
+    held = qty - amount
+    if held < 1e-12:
+        return 0.0, 0.0
+    return held, avg_entry
+
+
 def compute_position_health(
     trades: list, asset: Optional[str] = None
 ) -> PositionHealth:
@@ -94,21 +109,11 @@ def compute_position_health(
         if last_ts is None or (t.timestamp and t.timestamp > last_ts):
             last_ts = t.timestamp
 
+        if t.side in (OrderSide.BUY, OrderSide.SELL):
+            qty, avg_entry = avg_entry_after(qty, avg_entry, t.side, t.amount, t.price)
         if t.side == OrderSide.BUY:
-            # Update running weighted-avg entry
-            new_qty = qty + t.amount
-            if new_qty > 0:
-                avg_entry = (qty * avg_entry + t.amount * t.price) / new_qty
-            qty = new_qty
-            # Add to FIFO queue for realized-pnl matching
             buy_queue.append([t.amount, t.price])
         elif t.side == OrderSide.SELL:
-            # Reduce qty; avg_entry unchanged (Coinbase semantic)
-            qty -= t.amount
-            if qty < 1e-12:
-                qty = 0.0
-                avg_entry = 0.0  # position closed; reset avg
-            # FIFO-match to compute realized P/L
             sell_remaining = t.amount
             while sell_remaining > 1e-12 and buy_queue:
                 buy_lot = buy_queue[0]
