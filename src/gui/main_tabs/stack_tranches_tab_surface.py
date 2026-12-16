@@ -1,7 +1,7 @@
 """The Stack Tranches tab, without Qt.
 
 ``StackTranchesTabModel.build`` fills the summary rows, the two clear
-buttons and the detail lines, while ``refresh``,
+buttons and the ``stack_table`` rows, while ``refresh``,
 ``settle_after_clear``, ``clear_tranches`` and
 ``clear_lifetime_counters`` run the paths the two buttons run.
 ``BotConfig``, ``BotSource``, ``TabHost`` and ``StateSaver`` stand in
@@ -25,46 +25,72 @@ from ...trading.scrumming.sizing import (
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from .fold_tranches_tab_surface import (
+    FOLD_TRANCHE_BG_HEX,
+    NO_CELL_COLOR,
+    PROJECTED_COLUMN_HEADER,
     PROJECTED_NO_SETTINGS,
     PROJECTION_COLUMNS,
-    WIRE_COLUMN_HEADER,
+    REZERO_COLUMN_HEADER,
+    STATUS_COLUMN_HEADER,
+    TRANCHE_ROW_BORDER_PX,
+    TRANCHE_ROW_HEIGHT_PX,
     Projection,
     ProjectionReading,
     held_projection,
     projection_cells,
     projection_reading,
     rezero_distance_pct,
+    row_border_hex,
     shown_price,
-    wire_cell,
 )
 
-PROJECTED_HEADER_TOOLTIP = (
-    "Projected Accumulation: tokens the Surplus buys at Re-zero $ after the buy "
-    "fee, held to the Cap room."
-)
 PROJECTED_STACK_TOOLTIP_FORMAT = (
-    "Sale nets ${dollars:,.4f}. Surplus ${surplus:,.4f} buys {gain:,.8f} at "
-    "Re-zero ${price:.8f}, {fee:g}% fee; Cap room ${room_usd:,.4f} buys {room:,.8f}."
+    "Sale nets ${dollars:,.4f}. Re-zero ${price:.8f}, {fee:g}% fee, leaves "
+    "${surplus:,.4f}, buying {gain:,.8f}; Max Growth Per Cycle leaves "
+    "${room_usd:,.4f}, buying {room:,.8f}."
 )
-PROJECTED_CANCELLED = "No figure: this rung is cancelled and sells nothing."
-PROJECTED_NO_SIZE = "No figure: this rung holds no readable size."
-PROJECTED_NO_RUNG_PRICE = "No figure: this rung holds no readable price."
+PROJECTED_CANCELLED = "No figure: this Stack Tranche is cancelled and sells nothing."
+PROJECTED_NO_SIZE = "No figure: this Stack Tranche holds no readable size."
+PROJECTED_NO_STACK_PRICE = "No figure: this Stack Tranche holds no readable price."
 PROJECTED_SHADOW_ROW_TOOLTIP = (
     "No figure: a Shadow Tranche holds its units, and no sale may sell them."
 )
 
+STACK_PROJECTION_COLUMNS = (PROJECTED_COLUMN_HEADER, REZERO_COLUMN_HEADER)
 STACK_COLUMNS = (
     "#",
     "Target Price",
     "Size",
     "Mode",
-    "Status",
+    STATUS_COLUMN_HEADER,
     "Fill Price",
     "Age",
-    *PROJECTION_COLUMNS,
-    WIRE_COLUMN_HEADER,
+    *STACK_PROJECTION_COLUMNS,
 )
-COLUMN_JOIN = " | "
+STACK_COLUMN_TOOLTIPS = (
+    "This Stack Tranche's place on the ladder its buy opened.",
+    "Price this Stack Tranche sells at.",
+    "This Stack Tranche's size in units, with the units of any order joined to it.",
+    (
+        "VISIBLE if the bot traded in Order Book visibility as this Stack Tranche "
+        "opened; INVISIBLE if Internal."
+    ),
+    (
+        "pending until a sale spends it, then filled; cancelled once a read cancels "
+        "it. A Shadow Tranche reads holding."
+    ),
+    "Price the sale that filled this Stack Tranche was booked at.",
+    "Time since this Stack Tranche opened.",
+    (
+        "Tokens this sale gains buying its units again at Re-zero $, after both fees, "
+        "held to Max Growth Per Cycle."
+    ),
+    (
+        "Price the sale's dollars buy its units again at: the sale price less the "
+        "distance the bot re-zeros at."
+    ),
+)
+STATUS_COLUMN_INDEX = STACK_COLUMNS.index(STATUS_COLUMN_HEADER)
 CELL_INDEX_FORMAT = "{value}"
 CELL_PRICE_FORMAT = "${value:.8f}"
 CELL_SIZE_FORMAT = "{value:.6f}"
@@ -90,7 +116,7 @@ def stack_projected_accumulation(rung: dict, reading: ProjectionReading) -> Proj
         return Projection(reason=PROJECTED_NO_SIZE)
     sale = rung_sale_price(rung)
     if sale is None or sale <= 0.0:
-        return Projection(reason=PROJECTED_NO_RUNG_PRICE)
+        return Projection(reason=PROJECTED_NO_STACK_PRICE)
     fee = reading.distance.fee_pct
     gross = priced_usd(size, sale)
     dollars = sale_proceeds_usd(gross, estimated_fee_usd(gross, fee))
@@ -100,10 +126,11 @@ def stack_projected_accumulation(rung: dict, reading: ProjectionReading) -> Proj
 
 
 def stack_projection_cells(rung: dict, reading: ProjectionReading) -> list:
-    """``projection_cells`` of ``stack_projected_accumulation`` of one Stack Tranche."""
-    return projection_cells(
+    """The ``STACK_PROJECTION_COLUMNS`` pairs of ``projection_cells`` of one Stack Tranche's ``stack_projected_accumulation``."""
+    cells = projection_cells(
         stack_projected_accumulation(rung, reading), PROJECTED_STACK_TOOLTIP_FORMAT
     )
+    return [cells[PROJECTION_COLUMNS.index(name)] for name in STACK_PROJECTION_COLUMNS]
 
 
 def stack_row_cells(rung: dict, now_ts: float, projection: list) -> list:
@@ -127,7 +154,6 @@ def stack_row_cells(rung: dict, now_ts: float, projection: list) -> list:
             else NO_VALUE
         ),
         *[text for text, _tip in projection],
-        wire_cell(rung),
     ]
 
 
@@ -167,59 +193,55 @@ def shadow_row_cells(bot: Any, now_ts: float) -> list:
                     if created is not None and created > 0
                     else NO_VALUE
                 ),
-                *[NO_VALUE for _name in PROJECTION_COLUMNS],
-                NO_VALUE,
+                *[NO_VALUE for _name in STACK_PROJECTION_COLUMNS],
             ]
         )
     return cells
 
 
-def centred_lines(rows: list) -> list:
-    """``STACK_COLUMNS`` and each of ``rows`` as one line, each field centred in a column as wide as its widest text."""
-    widths = [max(len(text) for text in column) for column in zip(STACK_COLUMNS, *rows)]
-    return [
-        COLUMN_JOIN.join(text.center(width) for text, width in zip(line, widths))
-        for line in (STACK_COLUMNS, *rows)
-    ]
+def status_colour(rung: dict) -> Optional[str]:
+    """The ``STATUS_COLOURS`` entry of ``rung``'s ``STATUS_KEY``, else ``NO_CELL_COLOR``."""
+    return STATUS_COLOURS.get(str(rung.get(STATUS_KEY, STATUS_UNKNOWN)), NO_CELL_COLOR)
 
 
-def detail_style(rung: dict) -> str:
-    """The style one Stack Tranche's line is drawn in, by its ``STATUS_KEY``."""
-    status = str(rung.get(STATUS_KEY, STATUS_UNKNOWN))
-    if status == STATUS_FILLED:
-        return ROW_BASE_STYLE + ROW_FILLED_STYLE
-    if status == STATUS_CANCELLED:
-        return ROW_BASE_STYLE + ROW_CANCELLED_STYLE
-    return ROW_BASE_STYLE + ROW_PLAIN_STYLE
+def row_marks(tooltip: str, colour: Optional[str]) -> tuple:
+    """One row's cell tooltips, ``tooltip`` in each ``STACK_PROJECTION_COLUMNS`` cell, and cell colours, ``colour`` at ``STATUS_COLUMN_INDEX``."""
+    tooltips = tuple(
+        tooltip if name in STACK_PROJECTION_COLUMNS else None for name in STACK_COLUMNS
+    )
+    colours = tuple(
+        colour if at == STATUS_COLUMN_INDEX else NO_CELL_COLOR
+        for at in range(len(STACK_COLUMNS))
+    )
+    return tooltips, colours
 
 
 @dataclass(frozen=True)
-class StackDetail:
-    """The Stack table one draw shows: its ``header`` and ``rows`` as centred lines, with each row's ``tooltips`` and ``styles``."""
+class StackTable:
+    """The Stack table one draw shows: its ``rows`` of ``STACK_COLUMNS`` texts, with each cell's ``tooltips`` and ``colours``."""
 
-    header: str
     rows: tuple
     tooltips: tuple
-    styles: tuple
+    colours: tuple
 
 
-def stack_detail(bot: Any, tranches: list, now_ts: float) -> StackDetail:
-    """``centred_lines`` of each Stack Tranche's ``stack_row_cells`` and each ``shadow_row_cells`` row, at one ``projection_reading`` of ``bot``."""
+def stack_table(bot: Any, tranches: list, now_ts: float) -> StackTable:
+    """Each Stack Tranche's ``stack_row_cells`` and each ``shadow_row_cells`` row, at one ``projection_reading`` of ``bot``."""
     reading = projection_reading(bot)
     rows: list = []
-    tooltips: list = []
-    styles: list = []
+    marks: list = []
     for rung in tranches:
         projection = stack_projection_cells(rung, reading)
-        rows.append(stack_row_cells(rung, now_ts, projection))
-        tooltips.append(projection[0][1])
-        styles.append(detail_style(rung))
+        rows.append(tuple(stack_row_cells(rung, now_ts, projection)))
+        marks.append(row_marks(projection[0][1], status_colour(rung)))
     for cells in shadow_row_cells(bot, now_ts):
-        rows.append(cells)
-        tooltips.append(PROJECTED_SHADOW_ROW_TOOLTIP)
-        styles.append(ROW_BASE_STYLE + ROW_PLAIN_STYLE)
-    lines = centred_lines(rows)
-    return StackDetail(lines[0], tuple(lines[1:]), tuple(tooltips), tuple(styles))
+        rows.append(tuple(cells))
+        marks.append(row_marks(PROJECTED_SHADOW_ROW_TOOLTIP, NO_CELL_COLOR))
+    return StackTable(
+        tuple(rows),
+        tuple(tips for tips, _colours in marks),
+        tuple(colours for _tips, colours in marks),
+    )
 
 
 METHOD = "stack_tranches_tab.state"
@@ -244,6 +266,12 @@ STATUS_PENDING = "pending"
 STATUS_FILLED = "filled"
 STATUS_CANCELLED = "cancelled"
 STATUS_UNKNOWN = "unknown"
+
+# On FOLD_TRANCHE_BG_HEX: SUCCESS reads 8.65:1, EXTRACTOR_TRANCHE_BORDER 6.63:1, ERROR 3.27:1.
+STATUS_COLOURS = {
+    STATUS_FILLED: ds.SUCCESS,
+    STATUS_CANCELLED: ds.EXTRACTOR_TRANCHE_BORDER,
+}
 
 SIZE_KEY = "size"
 INDEX_KEY = "index"
@@ -325,16 +353,6 @@ EMPTY_STYLE = f"color: {ds.CARD_METRIC_LABEL}; padding: 12px;"
 EMPTY_WORD_WRAP = True
 
 DETAIL_GROUP_TITLE_FORMAT = "Tranches ({count})"
-MONOSPACE_FAMILY = "Consolas, 'Courier New', monospace"
-HEADER_STYLE = (
-    f"font-family: {MONOSPACE_FAMILY}; font-weight: bold; "
-    f"color: {ds.TEXT_INFO_SOFT}; padding: 2px;"
-)
-
-ROW_BASE_STYLE = f"font-family: {MONOSPACE_FAMILY}; padding: 1px;"
-ROW_FILLED_STYLE = f" color: {ds.SUCCESS};"
-ROW_CANCELLED_STYLE = f" color: {ds.ERROR};"
-ROW_PLAIN_STYLE = ""
 
 FILL_FORMAT = "${value:.8f}"
 
@@ -822,10 +840,9 @@ class TabState:
         self.clear_button_enabled = False
         self.counters_button_text = COUNTERS_BUTTON_PLAIN_TEXT
         self.counters_button_enabled = False
-        self.detail_header = COLUMN_JOIN.join(STACK_COLUMNS)
-        self.detail_rows: list = []
-        self.detail_styles: list = []
-        self.detail_tooltips: list = []
+        self.table_rows: list = []
+        self.table_tooltips: list = []
+        self.table_colours: list = []
         self.detail_title = DETAIL_GROUP_TITLE_FORMAT.format(count=0)
         self.empty_shown = False
         self.detail_shown = False
@@ -966,11 +983,10 @@ class StackTranchesTabModel:
         self.state.detail_title = DETAIL_GROUP_TITLE_FORMAT.format(
             count=len(tranches) + len(shadow_lines)
         )
-        detail = stack_detail(self.bot, tranches, now_ts)
-        self.state.detail_header = detail.header
-        self.state.detail_rows = list(detail.rows)
-        self.state.detail_styles = list(detail.styles)
-        self.state.detail_tooltips = list(detail.tooltips)
+        table = stack_table(self.bot, tranches, now_ts)
+        self.state.table_rows = [list(row) for row in table.rows]
+        self.state.table_tooltips = [list(row) for row in table.tooltips]
+        self.state.table_colours = [list(row) for row in table.colours]
         return self
 
     def _add_row(self, label: str, value: str, style: str = RATIO_NO_STYLE) -> None:
@@ -1296,7 +1312,6 @@ def payload_formats() -> dict:
         "clear_button_counted": CLEAR_BUTTON_COUNTED_FORMAT,
         "counters_button_counted": COUNTERS_BUTTON_COUNTED_FORMAT,
         "detail_group_title": DETAIL_GROUP_TITLE_FORMAT,
-        "column_join": COLUMN_JOIN,
         "index": CELL_INDEX_FORMAT,
         "price": CELL_PRICE_FORMAT,
         "size": CELL_SIZE_FORMAT,
@@ -1331,11 +1346,6 @@ def payload_styles() -> dict:
         "ratio_none": RATIO_NO_STYLE,
         "danger_button": DANGER_BUTTON_STYLE,
         "empty": EMPTY_STYLE,
-        "header": HEADER_STYLE,
-        "row_base": ROW_BASE_STYLE,
-        "row_filled": ROW_FILLED_STYLE,
-        "row_cancelled": ROW_CANCELLED_STYLE,
-        "row_plain": ROW_PLAIN_STYLE,
     }
 
 
@@ -1482,17 +1492,24 @@ def build_view_model(model: StackTranchesTabModel) -> dict:
             "style_sheet": EMPTY_STYLE,
             "word_wrap": EMPTY_WORD_WRAP,
         },
-        "detail": {
+        "table": {
             "shown": model.state.detail_shown,
             "title": model.state.detail_title,
-            "header_text": model.state.detail_header,
-            "header_tooltip": PROJECTED_HEADER_TOOLTIP,
-            "header_style": HEADER_STYLE,
-            "rows": list(model.state.detail_rows),
-            "row_tooltips": list(model.state.detail_tooltips),
-            "row_styles": list(model.state.detail_styles),
-            "row_count": len(model.state.detail_rows),
+            "columns": list(STACK_COLUMNS),
+            "column_count": len(STACK_COLUMNS),
+            "column_tooltips": list(STACK_COLUMN_TOOLTIPS),
+            "rows": [list(row) for row in model.state.table_rows],
+            "cell_tooltips": [list(row) for row in model.state.table_tooltips],
+            "row_colors": [list(row) for row in model.state.table_colours],
+            "row_backgrounds": [FOLD_TRANCHE_BG_HEX for _row in model.state.table_rows],
+            "row_borders": [
+                row_border_hex(FOLD_TRANCHE_BG_HEX) for _row in model.state.table_rows
+            ],
+            "row_height_px": TRANCHE_ROW_HEIGHT_PX,
+            "row_count": len(model.state.table_rows),
         },
+        "border_px": TRANCHE_ROW_BORDER_PX,
+        "no_cell_color": NO_CELL_COLOR,
         "labels": payload_labels(),
         "texts": payload_texts(),
         "titles": payload_titles(),
