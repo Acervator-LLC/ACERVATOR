@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32 and 34 are done, and so is row 33's growth clause.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32, 34 and 35 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -560,10 +560,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   units (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`).
   Row 16 is done as well. A fold from the tick pays the unmarked Fold Tranches its
   price reaches, a Manual Fire buy pays those and the marked ones, a scrum spends
-  the pending Stack Tranches at or under its price, and only Surplus grows
-  the Target, under Max Target Growth %
-  (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`). A Manual Fire buy
-  adds to the Target Delta the growth its Surplus books.
+  the pending Stack Tranches at or under its price, and only the Surplus of the
+  Fold Tranches below the venue VWAP grows the Target, under Max Target Growth %
+  (`src/trading/scrumming/sizing.py, in surplus_share_below_vwap`). A Manual Fire
+  buy adds to the Target Delta the growth that Surplus books.
+  Row 35 is done as well. The VWAP is the venue's Avg Entry, read in each run
+  (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`).
+  Wire Credits land only on Fold Tranches below it, and a share above it flows
+  down to the highest one below. With none below, they wait in the bucket
+  (`src/trading/scrumming/sizing.py, in wire_landing_shares`). Paper and the
+  Simulator read their own fills' VWAP, and their tables read it from the record.
   Row 14 is done as well. A Fold Tranche a fold leaves partially filled persists.
   The dollars of a chunk a sale sells at or past the MOTD + BBEx transit go back
   to the originating Fold Tranche, their profit counted as its cycle profit, and
