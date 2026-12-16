@@ -1540,7 +1540,7 @@ flowchart LR
 
 ### src/gui/theme_engine.py
 
-Imported by 19. Imports 4.
+Imported by 20. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -1548,6 +1548,7 @@ flowchart LR
     n_main_py["main.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_audio_suite_surface_py["src/gui/main_tabs/audio_suite_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_charts_tab_py["src/gui/main_tabs/charts_tab.py"] --> n_src_gui_theme_engine_py
+    n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_tabs_theme_engine_surface_py["src/gui/main_tabs/theme_engine_surface.py"] --> n_src_gui_theme_engine_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_theme_engine_py

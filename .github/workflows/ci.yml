@@ -253,8 +253,10 @@ jobs:
       - name: Install vale (the prose analyzer docs_archetype requires)
         # vale is a Go binary, not pip-installable, and an absent required
         # analyzer makes the archetype report fail closed.
+        # 3.17.1 matches each .vale vocabulary entry as a whole word; 3.7.1
+        # matched any word that contains one.
         run: |
-          VALE_VERSION=3.7.1
+          VALE_VERSION=3.17.1
           curl -sSL -o /tmp/vale.tar.gz \
             "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
           sudo tar -xzf /tmp/vale.tar.gz -C /usr/local/bin vale
@@ -302,9 +304,8 @@ jobs:
             # screen under src/gui/ is Python and is also a screen, so it is read
             # by the coding archetype and by the GUI archetype. `case` globs
             # match across "/", so the branch covers every subdirectory.
-            # dev_harness/hooks/archetype_gate.py adds the GUI archetype to a
-            # written .py file too, deciding by the Qt widget base the file
-            # declares rather than by its directory.
+            # dev_harness/hooks/archetype_gate.py routes a written file alike,
+            # adding the GUI archetype to any .py declaring a Qt widget base.
             modules=
             blocking=1
             case "$path" in

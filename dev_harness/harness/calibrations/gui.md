@@ -21,7 +21,11 @@ Domain: PySide6 desktop widget code.
 
 ## What the mechanical tools already cover (do not duplicate)
 
-- **gui-static (AST)**: `GUI001` no accessible-name calls, `GUI002` missing class docstring, `GUI003` `setGeometry` without QLayout, `GUI004` interactive child widget without parent argument, `GUI005` interactive widget with no signal wired.
+- **gui-static (AST)**: `GUI001` no accessible-name calls, `GUI002` missing class docstring, `GUI003` `setGeometry` without QLayout, `GUI004` interactive child widget without parent argument, `GUI005` interactive widget with no signal wired, `GUI006` a colour assertion on a live widget with no pixel check, `GUI007` a segmented group that does not share its edges, `GUI008` a row's spare width parked on one slot, `GUI010` a column ground off the palette or one that does not carry its marks, `GUI011` a cell widget pinned to a size the row height does not give.
+- **gui-geometry**: `GUI009` a header slot that moves, leaves empty background or overflows against the reference row.
+- **gui-siblings**: `GUI012` two sibling windows of one kind that draw their records in different styles, one as lines of joined text beside a table or two tables that differ in widget, header, row height, selection or cell style, and two sibling panels in one row whose corner or border departs from the theme's panel rule.
+- **gui-js**: `GUIJS001` an unlabelled control, `GUIJS002` an inert control, `GUIJS003` a colour literal the design tokens serve, `GUIJS004` absolute positioning.
+- **cell_text_fit**: `CF001` a cell's drawn text wider than its column's room.
 - **ruff** (curated GUI-relevant subset): naming, docstrings, annotations, security via S-family (bandit-mirror).
 - **bandit**: security patterns including hardcoded passwords in widget modules.
 

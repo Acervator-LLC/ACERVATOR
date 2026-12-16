@@ -493,13 +493,28 @@ COUNTER_STRETCH = 1
 #: The window's own tuple, so a tab renamed there renames here too.
 ISOLATED_TABS = main_window_surface.ISOLATED_TABS
 
-#: The money strip's frame: its gradient and border, and no padding, so its rows fill it.
-SPENDABLE_STYLE = (
-    "SpendableProfitsWidget { "
-    "  background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
-    "    stop:0 rgba(0,40,30,200), stop:1 rgba(0,60,45,200)); "
-    "  border: 1px solid rgba(0,255,180,80); border-radius: 4px; padding: 0px; }"
+#: The money strip's skin: its gradient and border, and no padding, so its rows fill it.
+SPENDABLE_SKIN = (
+    "background: qlineargradient(x1:0, y1:0, x2:1, y2:0, "
+    "stop:0 rgba(0,40,30,200), stop:1 rgba(0,60,45,200)); "
+    "border: 1px solid rgba(0,255,180,80); padding: 0px;"
 )
+
+#: The Qt strip's sheet; the theme's ``QFrame[frameShape="6"]`` rule draws its corner.
+SPENDABLE_STYLE = f"SpendableProfitsWidget {{ {SPENDABLE_SKIN} }}"
+
+
+def panel_corner_style() -> str:
+    """Return the frame rule's ``border-radius``, ``applied_tokens().radius_md``."""
+    from ..theme_engine import applied_tokens
+
+    return f"border-radius: {applied_tokens().radius_md};"
+
+
+def spendable_page_style() -> str:
+    """Return the money page sheet: ``SPENDABLE_SKIN`` and ``panel_corner_style``."""
+    return f"SpendableProfitsWidget {{ {SPENDABLE_SKIN} {panel_corner_style()} }}"
+
 
 #: What the theme's ``QFrame[frameShape="6"]`` rule insets on each side of a
 #: StyledPanel: 12 px of padding and a 1 px border. The strip and every counter
