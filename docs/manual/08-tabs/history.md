@@ -479,7 +479,10 @@ check and each pair an Extractor reads. Each asks the store for the newest 300 c
 of one market on one timeframe. The store keeps one set for each exchange, market and
 timeframe, for one candle of that timeframe. While the set is that young, the store
 answers from it and asks the venue nothing. Once it is older, the first reader asks the
-venue once, and each other reader of that market and timeframe takes the new set.
+venue once, and each other reader of that market and timeframe takes the new set. After
+a stop, a read also asks the venue for the candles its chart's Z-Score has not judged.
+It asks from a free place in the venue's queue, and the store keeps none of them
+(`src/exchange/data_pool.py, in MarketDataPool.get_ohlcv_since`).
 
 `src/trading/bot_container.py, in BotContainer._get_ohlcv`
 

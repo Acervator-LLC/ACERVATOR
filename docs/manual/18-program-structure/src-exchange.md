@@ -4,7 +4,7 @@ Reference. One chart for each of the 30 Python modules in `src/exchange/`, read 
 
 ### src/exchange/__init__.py
 
-Imported by 112. Imports 0.
+Imported by 113. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -99,6 +99,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange___init___py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_exchange___init___py
     n_src_trading_buy_safety_py["src/trading/buy_safety.py"] --> n_src_exchange___init___py
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange___init___py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange___init___py
     n_src_trading_container_config_py["src/trading/container/config.py"] --> n_src_exchange___init___py
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_exchange___init___py
@@ -168,7 +169,7 @@ flowchart LR
 
 ### src/exchange/api_logger.py
 
-Imported by 37. Imports 4.
+Imported by 38. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -205,6 +206,7 @@ flowchart LR
     n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_exchange_api_logger_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_api_logger_py
     n_src_trading_buy_safety_py["src/trading/buy_safety.py"] --> n_src_exchange_api_logger_py
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange_api_logger_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_exchange_api_logger_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_api_logger_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_exchange_api_logger_py

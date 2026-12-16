@@ -399,17 +399,27 @@ class PaperExchange:
         return found
 
     def candles(
-        self, symbol: str, timeframe: str = "5m", count: int = WINDOW_CANDLES
+        self,
+        symbol: str,
+        timeframe: str = "5m",
+        count: int = WINDOW_CANDLES,
+        since_ms: Optional[int] = None,
     ) -> list[list[float]]:
         """The newest ``count`` bars of ``symbol`` at ``timeframe`` as
         ``[ts_ms, open, high, low, close, volume]`` rows oldest first, from the
         held ``CacheEntry`` while its ``can_serve`` holds, so the venue is asked
         once after each candle closes, else ``_weekly`` for ``WEEKLY_TIMEFRAME``
-        or one ``_read_candles``, asked for the cause ``CacheEntry.why_asked`` names."""
+        or one ``_read_candles``, asked for the cause ``CacheEntry.why_asked`` names.
+        With ``since_ms``, one ``_read_candles`` of ``count`` bars from it, held in no ``CacheEntry``.
+        """
         from ..exchange.api_logger import asked_because
 
         key = product_id_for(symbol)
         bars = max(1, min(int(count), MAX_CANDLES))
+        if since_ms is not None:
+            start_s = int(since_ms) // 1000
+            end_s = start_s + bar_seconds(timeframe) * (bars - 1)
+            return self._read_candles(symbol, key, timeframe, start_s, end_s, bars)
         with self._cache_lock:
             held = self._candles.get((key, timeframe))
         if held is not None and held.can_serve(bars):

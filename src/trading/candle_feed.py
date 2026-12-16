@@ -1,12 +1,13 @@
-"""``fill_empty_intervals`` fills the intervals a candle answer skips, ``CandleRepairs`` reads past a bad candle, and ``FeedRead`` names what one candle fetch answered."""
+"""``fill_empty_intervals`` fills the intervals a candle answer skips, ``CandleRepairs`` reads past a bad candle, ``FeedRead`` names what one candle fetch answered, and ``StopRead`` reads the candles a stop left."""
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from .indicators.types import (
     Candle,
@@ -14,7 +15,13 @@ from .indicators.types import (
     candle_from_row,
     candle_without_volume,
 )
+from .indicators.zscore import ChartTurns, ZScoreIndicator
 from .ta_engine import MIN_CANDLES_FOR_TA
+
+if TYPE_CHECKING:
+    from .bot_container import CandleRead
+
+logger = logging.getLogger("acervator.candle_feed")
 
 VOTE_CANDLES: int = 100
 """Intervals of its TA timeframe every voter but the Z-Score reads, the newest of a read."""
@@ -42,6 +49,35 @@ BAD_CANDLE_LEFT_OUT_FORMAT: str = (
     "this copy again, and a new copy from the venue takes its place."
 )
 """The line ``BadCandle.line`` writes for a candle whose prices do not read."""
+
+STOP_FEEDS_FORMAT: str = "the {timeframe} Z-Score turns of {symbol}"
+"""What a ``StopRead`` ask feeds, as ``asked_because`` names it."""
+
+STOP_BECAUSE_FORMAT: str = "no read has judged its candles since {judged} UTC"
+"""Why a ``StopRead`` asks now, as ``asked_because`` names it."""
+
+STOP_UNREAD_FORMAT: str = (
+    "Z-SCORE TURNS UNREAD: the {timeframe} Z-Score of {symbol} holds no turn of the "
+    "candles from {first} to {last} UTC, between its last read and this one, because {cause}."
+)
+"""The line ``StopRead.finish`` writes where the venue served fewer candles than a stop missed."""
+
+STOP_UNSERVED_FORMAT: str = (
+    "the venue served no candle from {since} UTC to {served} UTC"
+)
+"""The ``STOP_UNREAD_FORMAT`` cause where the venue answered with no candle that old."""
+
+STOP_FAILED_FORMAT: str = (
+    "the venue's answer to the ask from {since} UTC raised {error}"
+)
+"""The ``STOP_UNREAD_FORMAT`` cause where an ask raised."""
+
+
+def _utc_minute(at_ms: float) -> str:
+    """``at_ms`` as the UTC date and minute a log line names."""
+    from .band_touch import MS_PER_S
+
+    return time.strftime("%Y-%m-%d %H:%M", time.gmtime(at_ms / MS_PER_S))
 
 
 def no_trade_candle(prior: Candle, timestamp: float) -> Candle:
@@ -86,11 +122,7 @@ class BadCandle:
 
     def line(self, frame: str) -> str:
         """The Trading Gate Activity line that names this candle on ``frame`` by its open time."""
-        from .band_touch import MS_PER_S
-
-        at = "an unknown time"
-        if self.at_ms is not None:
-            at = time.strftime("%Y-%m-%d %H:%M", time.gmtime(self.at_ms / MS_PER_S))
+        at = "an unknown time" if self.at_ms is None else _utc_minute(self.at_ms)
         template = BAD_CANDLE_KEPT_FORMAT if self.kept else BAD_CANDLE_LEFT_OUT_FORMAT
         return template.format(frame=frame, at=at, reason=self.reason)
 
@@ -175,6 +207,169 @@ class CandleRepairs:
 def history_candles(raw: Sequence[Sequence[object]]) -> list[Candle]:
     """Every usable candle of ``raw`` as a fresh ``CandleRepairs`` reads it, writing no line, for a ``reads_history`` voter."""
     return CandleRepairs().read(list(raw or []))[0]
+
+
+class StopRead:
+    """The venue asks for the candles ``turns`` has not judged before ``history``, newest block first."""
+
+    def __init__(
+        self, turns: ChartTurns, history: Sequence[Candle], frame_ms: float
+    ) -> None:
+        self.turns = turns
+        self.history = list(history)
+        self.frame_ms = float(frame_ms)
+        self.indicator = ZScoreIndicator()
+        span = (
+            turns.unread(
+                self.history[0].timestamp,
+                self.frame_ms,
+                self.indicator.first_judged_bar,
+            )
+            if self.history
+            else None
+        )
+        self.since, self.block_end = span if span is not None else (math.inf, math.inf)
+        self.cursor = self._block_start()
+        self.ended = span is None
+        self.rows: list[list] = []
+        self.block_rows: list[list] = []
+        self.full = False
+        self.error = ""
+
+    def _block_start(self) -> float:
+        """Start of the block ending at ``block_end``: ``READ_CANDLES`` intervals back, or ``since``."""
+        return max(self.since, self.block_end - READ_CANDLES * self.frame_ms)
+
+    def limit(self) -> int:
+        """Intervals from ``cursor`` to ``block_end``, the count the next ask names."""
+        return max(1, math.ceil((self.block_end - self.cursor) / self.frame_ms))
+
+    def ask(self) -> Optional[int]:
+        """Epoch milliseconds the next ask starts at, None once ``ended``."""
+        return None if self.ended else int(self.cursor)
+
+    def cause(self, timeframe: str, symbol: str) -> tuple[str, str]:
+        """``STOP_FEEDS_FORMAT`` and ``STOP_BECAUSE_FORMAT`` for ``asked_because`` to name each ask."""
+        return (
+            STOP_FEEDS_FORMAT.format(timeframe=timeframe, symbol=symbol),
+            STOP_BECAUSE_FORMAT.format(judged=_utc_minute(self.turns.judged_to)),
+        )
+
+    def answer(self, rows: Sequence[Sequence[object]]) -> None:
+        """Keep the ``rows`` inside the block asked, then ask on in it, step one block older, or end."""
+        asked_to = self.cursor + self.limit() * self.frame_ms
+        stamps = [at for at in map(_row_open_ms, rows) if at is not None]
+        held: dict[float, list] = {}
+        for row in rows:
+            at = _row_open_ms(row)
+            if at is not None and self.cursor <= at < self.block_end:
+                held[at] = list(row)
+        if held:
+            self.block_rows.extend(held[at] for at in sorted(held))
+            newest = max(held)
+            if newest + self.frame_ms < self.block_end:
+                self.cursor = newest + self.frame_ms
+                return
+        elif stamps and min(stamps) > asked_to:
+            self._close_block()
+            self.ended = True
+            return
+        self._next_block()
+
+    def fail(self, exc: BaseException) -> None:
+        """End on an ask that raised ``exc``, keeping the rows served before it."""
+        self._close_block()
+        self.error = f"{type(exc).__name__}: {exc}"
+        self.ended = True
+
+    def _close_block(self) -> None:
+        """Move ``block_rows`` ahead of ``rows``, the block being older than every row kept."""
+        self.rows = self.block_rows + self.rows
+        self.block_rows = []
+
+    def _next_block(self) -> None:
+        """Close the block; end at ``since`` or once ``full``, else step to the block before it."""
+        self._close_block()
+        start = self._block_start()
+        if start <= self.since:
+            self.ended = True
+            return
+        found = self.indicator.settled_turns(self.candles())
+        depth = self.turns.depth
+        self.full = len(found.peaks) >= depth and len(found.troughs) >= depth
+        if self.full:
+            self.ended = True
+            return
+        self.block_end = start
+        self.cursor = self._block_start()
+
+    def candles(self) -> list[Candle]:
+        """``history`` led by every candle the asks kept, each empty interval between them filled."""
+        served = history_candles(self.rows)
+        if not served or not self.history:
+            return list(self.history)
+        first = self.history[0]
+        count = int((first.timestamp - served[0].timestamp) // self.frame_ms) + 1
+        lead = fill_empty_intervals(served + [first], self.frame_ms, count)[:-1]
+        return lead + self.history
+
+    def unread_line(self, timeframe: str, symbol: str) -> str:
+        """``STOP_UNREAD_FORMAT`` for the candles after ``turns.judged_to`` no read judges, empty when none."""
+        if not math.isfinite(self.since) or self.full:
+            return ""
+        served = _row_open_ms(self.rows[0]) if self.rows else None
+        served_ms = self.history[0].timestamp if served is None else served
+        if served_ms <= self.since:
+            return ""
+        if self.error:
+            cause = STOP_FAILED_FORMAT.format(
+                since=_utc_minute(self.since), error=self.error
+            )
+        else:
+            cause = STOP_UNSERVED_FORMAT.format(
+                since=_utc_minute(self.since), served=_utc_minute(served_ms)
+            )
+        lead = self.indicator.first_judged_bar
+        return STOP_UNREAD_FORMAT.format(
+            timeframe=timeframe,
+            symbol=symbol,
+            first=_utc_minute(self.turns.judged_to + self.frame_ms),
+            last=_utc_minute(served_ms + (lead - 1) * self.frame_ms),
+            cause=cause,
+        )
+
+    def finish(self, timeframe: str, symbol: str) -> list[Candle]:
+        """``candles``, once ``unread_line`` has gone to the log where it names a span."""
+        line = self.unread_line(timeframe, symbol)
+        if line:
+            logger.warning(line)
+        return self.candles()
+
+
+async def stop_history(
+    read: CandleRead,
+    symbol: str,
+    timeframe: str,
+    history: Sequence[Candle],
+    turns: ChartTurns,
+) -> list[Candle]:
+    """``history`` led by the candles a stop left that ``turns`` has not judged, asked through ``read``."""
+    from ..exchange.api_logger import asked_because
+    from .band_touch import MS_PER_S
+    from .phantom_balance import TIMEFRAME_SECONDS
+
+    stop = StopRead(turns, history, TIMEFRAME_SECONDS.get(timeframe, 0) * MS_PER_S)
+    if stop.ask() is None:
+        return stop.candles()
+    with asked_because(*stop.cause(timeframe, symbol)):
+        while (since := stop.ask()) is not None:
+            try:
+                rows = await read(symbol, timeframe, stop.limit(), since=since)
+            except Exception as exc:
+                stop.fail(exc)
+            else:
+                stop.answer(rows or [])
+    return stop.finish(timeframe, symbol)
 
 
 @dataclass(frozen=True)

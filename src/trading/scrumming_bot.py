@@ -2165,6 +2165,7 @@ class ScrummingBot(
         so the vote, the zone, the band touch and New Trading Rule 1 read one candle.
         ``_reading_key`` skips the compute while the copy and the price stand,
         and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
+        ``stop_history`` leads the Z-Score's candles with those a stop left unjudged.
         """
         from .band_touch import MS_PER_S, held_open, held_reach, vote_candles
         from .candle_feed import (
@@ -2173,6 +2174,7 @@ class ScrummingBot(
             FeedRead,
             fill_empty_intervals,
             history_candles,
+            stop_history,
         )
         from .indicators.zscore import chart_turns
 
@@ -2243,16 +2245,18 @@ class ScrummingBot(
             return True
         self._reading_key = key
         try:
+            turns = chart_turns(self.config.exchange_id, self.config.symbol, ta_tf)
+            history = await stop_history(self._get_ohlcv, symbol, ta_tf, history, turns)
             self._last_summary = self._voting_engine.compute_all(
                 read,
                 ta_tf,
                 symbol=self.config.symbol,
                 history=history,
-                turns=chart_turns(self.config.exchange_id, self.config.symbol, ta_tf),
+                turns=turns,
             )
         except Exception as exc:
             logger.warning(
-                "Bot %s voting compute raised %s: %s",
+                "Bot %s stop_history or voting compute raised %s: %s",
                 self.bot_id,
                 type(exc).__name__,
                 exc,
@@ -4859,6 +4863,7 @@ class ScrummingBot(
             VOTE_CANDLES,
             fill_empty_intervals,
             history_candles,
+            stop_history,
         )
         from .indicators.zscore import chart_turns
 
@@ -4892,12 +4897,11 @@ class ScrummingBot(
             history = fill_empty_intervals(
                 history_candles(rows), seconds * MS_PER_S, READ_CANDLES
             )
-            summary = engine.compute_all(
-                parsed,
-                tf,
-                history=history,
-                turns=chart_turns(self.config.exchange_id, self.config.symbol, tf),
+            turns = chart_turns(self.config.exchange_id, self.config.symbol, tf)
+            history = await stop_history(
+                self._get_ohlcv, self.config.symbol, tf, history, turns
             )
+            summary = engine.compute_all(parsed, tf, history=history, turns=turns)
         except Exception as exc:
             self._bus.emit(
                 "bot.log",
@@ -4983,6 +4987,7 @@ class ScrummingBot(
                 VOTE_CANDLES,
                 fill_empty_intervals,
                 history_candles,
+                stop_history,
             )
             from .indicators.zscore import chart_turns
 
@@ -5000,6 +5005,9 @@ class ScrummingBot(
                     history_candles(rows), seconds * MS_PER_S, READ_CANDLES
                 )
                 turns = chart_turns(self.config.exchange_id, self.config.symbol, tf)
+                history = await stop_history(
+                    self._get_ohlcv, self.config.symbol, tf, history, turns
+                )
                 regime = regime_of(
                     engine.compute_all(parsed, tf, history=history, turns=turns)
                 )

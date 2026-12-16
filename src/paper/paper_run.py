@@ -789,8 +789,8 @@ def tick(
     """Evaluate the shipped chains against ``book``'s last trade over the
     newest bar of ``candles`` and fill what latched at ``book``'s
     ``best_bid`` or ``best_ask``, ``engine`` the ``VotingEngine`` the window
-    is voted by, its Z-Score beside the ``ChartTurns`` ``turns``; a refusal
-    arms nothing.
+    is voted by, its Z-Score reading every row of ``candles`` beside the
+    ``ChartTurns`` ``turns``; a refusal arms nothing.
 
     ``reset_growth_cycle`` reads the bar's band position before the context is
     built, as the Simulator's walk reads it, so the growth cycle and the gates
@@ -819,8 +819,6 @@ def tick(
             ask=ask,
             last=last or close,
         )
-    from ..trading.candle_feed import READ_CANDLES
-
     window = list(candles[-WINDOW_CANDLES:])
     reading = bb_reading(window, bot)
     voter = engine if engine is not None else VotingEngine()
@@ -828,7 +826,7 @@ def tick(
         window,
         bot.ta_timeframe,
         symbol=bot.symbol,
-        history=list(candles[-READ_CANDLES:]),
+        history=list(candles),
         turns=turns,
     )
     close = float(window[-1].close)
@@ -1286,12 +1284,35 @@ class PaperRunner:
             logger.info("%s: %s", bot_id, line)
         return len(lines)
 
+    def stop_candles(self, bot: PaperBot, candles: list[Any], turns: Any) -> list[Any]:
+        """``candles`` led by the candles a stop left that ``turns`` has not judged, asked from ``_exchange`` through ``StopRead``."""
+        from ..exchange.api_logger import asked_because
+        from ..trading.band_touch import MS_PER_S
+        from ..trading.candle_feed import StopRead
+        from ..trading.phantom_balance import TIMEFRAME_SECONDS
+
+        timeframe = str(bot.ta_timeframe or "")
+        stop = StopRead(turns, candles, TIMEFRAME_SECONDS.get(timeframe, 0) * MS_PER_S)
+        if stop.ask() is None:
+            return stop.candles()
+        with asked_because(*stop.cause(timeframe, bot.symbol)):
+            while (since := stop.ask()) is not None:
+                try:
+                    rows = self._exchange.candles(
+                        bot.symbol, timeframe, stop.limit(), since_ms=since
+                    )
+                except Exception as exc:
+                    stop.fail(exc)
+                else:
+                    stop.answer(rows or [])
+        return stop.finish(timeframe, bot.symbol)
+
     def work(self, bot: PaperBot, because: str) -> PaperTick:
         """One full check of ``bot``: the adapter's ``ticker`` and
-        ``candles`` read on this thread for the cause ``because`` names, the
-        balance opened at the read's ``last`` on the first, ``tick`` over them,
-        ``record`` on the run, ``fit_fold_budget`` of the fleet, ``on_trade`` on a
-        fill and ``on_tick`` after.
+        ``candles`` read on this thread for the cause ``because`` names, led by
+        ``stop_candles``, the balance opened at the read's ``last`` on the first,
+        ``tick`` over them, ``record`` on the run, ``fit_fold_budget`` of the fleet,
+        ``on_trade`` on a fill and ``on_tick`` after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot
@@ -1311,6 +1332,7 @@ class PaperRunner:
         turns = self._run.turns.setdefault(
             (bot.symbol, str(bot.ta_timeframe or "")), ChartTurns()
         )
+        candles = self.stop_candles(bot, candles, turns)
         balance = self._run.balances.get(bot.bot_id)
         market = self._run.market_rules.get(bot.bot_id)
         opened = False

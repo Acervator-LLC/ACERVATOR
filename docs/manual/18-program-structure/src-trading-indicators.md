@@ -398,7 +398,7 @@ flowchart LR
 
 ### src/trading/indicators/zscore.py
 
-Imported by 15. Imports 2.
+Imported by 16. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -410,6 +410,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading_indicators_zscore_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_zscore_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_zscore_py
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"] --> n_src_trading_indicators_zscore_py

@@ -114,48 +114,73 @@ class SettledTurns(NamedTuple):
 
 
 class ChartTurns:
-    """The newest ``depth`` ``peaks`` and ``troughs`` of one chart's smoothed score, oldest first."""
+    """The newest ``depth`` ``peaks`` and ``troughs`` of one chart's smoothed score, oldest first, and ``judged_to``, the newest judged candle's timestamp."""
 
     def __init__(
         self,
         peaks: Sequence[Turn] = (),
         troughs: Sequence[Turn] = (),
         depth: int = LOOKBACK_DEPTH,
+        judged_to: Optional[float] = None,
     ) -> None:
         self.depth = depth
         self.peaks = _newest(peaks, depth)
         self.troughs = _newest(troughs, depth)
+        newest = max((at for at, _z in self.peaks + self.troughs), default=-math.inf)
+        self.judged_to = newest if judged_to is None else max(judged_to, newest)
 
     def copy(self) -> ChartTurns:
-        """A ``ChartTurns`` holding these ``peaks`` and ``troughs``, for a read that keeps none."""
-        return ChartTurns(self.peaks, self.troughs, self.depth)
+        """A ``ChartTurns`` holding these ``peaks``, ``troughs`` and ``judged_to``, for a read that keeps none."""
+        return ChartTurns(self.peaks, self.troughs, self.depth, self.judged_to)
 
     def saved(self) -> dict:
-        """``peaks`` and ``troughs`` as ``[timestamp, z]`` lists, the shape ``from_saved`` reads."""
-        return {
+        """``peaks`` and ``troughs`` as ``[timestamp, z]`` lists, and a finite ``judged_to``, the shape ``from_saved`` reads."""
+        held: dict = {
             "peaks": [list(turn) for turn in self.peaks],
             "troughs": [list(turn) for turn in self.troughs],
         }
+        if math.isfinite(self.judged_to):
+            held["judged_to"] = self.judged_to
+        return held
 
     @classmethod
     def from_saved(cls, saved: object, depth: int = LOOKBACK_DEPTH) -> ChartTurns:
-        """The ``ChartTurns`` a ``saved`` dict holds, each pair ``_saved_turns`` refuses left out."""
+        """The ``ChartTurns`` a ``saved`` dict holds, less what ``_saved_turns`` refuses and any ``judged_to`` that is not finite."""
         held = saved if isinstance(saved, dict) else {}
+        stamp = held.get("judged_to")
         return cls(
             _saved_turns(held.get("peaks"), depth),
             _saved_turns(held.get("troughs"), depth),
             depth,
+            (
+                float(stamp)
+                if type(stamp) in (int, float) and math.isfinite(stamp)
+                else None
+            ),
         )
 
     def join(self, other: ChartTurns) -> None:
-        """Hold the newest ``depth`` of these turns and ``other``'s, a timestamp held here kept."""
+        """Hold the newest ``depth`` of these turns and ``other``'s, a timestamp held here kept, and the later ``judged_to``."""
         self.peaks = _newest(self.peaks + other.peaks, self.depth)
         self.troughs = _newest(self.troughs + other.troughs, self.depth)
+        self.judged_to = max(self.judged_to, other.judged_to)
 
     def take(self, read: SettledTurns) -> None:
-        """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of the turns held."""
+        """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of those held; ``judged_to`` reaches ``read.judged``."""
         self.peaks = _newest(_unjudged(self.peaks, read) + read.peaks, self.depth)
         self.troughs = _newest(_unjudged(self.troughs, read) + read.troughs, self.depth)
+        self.judged_to = max(self.judged_to, max(read.judged, default=-math.inf))
+
+    def unread(
+        self, first_ms: float, frame_ms: float, lead: int
+    ) -> Optional[tuple[float, float]]:
+        """Timestamps from ``lead`` candles before the one after ``judged_to`` to ``first_ms``, or None when ``first_ms`` is no later."""
+        if not (
+            math.isfinite(self.judged_to) and math.isfinite(first_ms) and frame_ms > 0
+        ):
+            return None
+        since = self.judged_to + frame_ms * (1 - lead)
+        return (since, first_ms) if since < first_ms else None
 
 
 def _unjudged(turns: tuple, read: SettledTurns) -> tuple:
@@ -179,13 +204,13 @@ def chart_turns(venue: str, symbol: str, timeframe: str) -> ChartTurns:
 
 
 def saved_market_turns(venue: str, symbol: str) -> dict:
-    """``ChartTurns.saved`` of each timeframe ``chart_turns`` holds a turn for, on ``venue`` and ``symbol``."""
+    """``ChartTurns.saved`` of each timeframe ``chart_turns`` holds a finite ``judged_to`` for, on ``venue`` and ``symbol``."""
     return {
         timeframe: turns.saved()
         for (held_venue, held_symbol, timeframe), turns in list(_LIVE_TURNS.items())
         if held_venue == str(venue)
         and held_symbol == str(symbol)
-        and (turns.peaks or turns.troughs)
+        and math.isfinite(turns.judged_to)
     }
 
 
@@ -302,6 +327,15 @@ class ZScoreIndicator:
         self.lookback_depth = lookback_depth
         self.reversal_threshold = reversal_threshold
         self.pivot_bars = pivot_bars
+
+    @property
+    def first_judged_bar(self) -> int:
+        """Position, from 0, of the first candle of a read that ``_ReversalLevels`` can judge."""
+        return self.period - 1 + self.smoothing_period - 1 + self.pivot_bars
+
+    def settled_turns(self, candles: list) -> SettledTurns:
+        """The ``SettledTurns`` one read of ``candles`` finds, keeping nothing."""
+        return self._read(candles, None)[1]
 
     def _abstain(self, timeframe: str) -> Signal:
         """The Signal ``compute`` returns with no z it can divide for."""
