@@ -279,7 +279,7 @@ flowchart LR
 
 ### src/gui/main_tabs/bot_live_settings_surface.py
 
-Imported by 9. Imports 9.
+Imported by 9. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -301,7 +301,6 @@ flowchart LR
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
     n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"]
-    n_src_gui_main_tabs_bot_live_settings_surface_py --> n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"]
 ```
 
 ### src/gui/main_tabs/bot_node_surface.py
@@ -825,7 +824,7 @@ flowchart LR
 
 ### src/gui/main_tabs/fold_tranches_tab_surface.py
 
-Imported by 16. Imports 10.
+Imported by 19. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -835,6 +834,7 @@ flowchart LR
     n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
+    n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_main_tabs_fold_chrome_surface_py["src/gui/main_tabs/fold_chrome_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_main_tabs_fold_tokens_surface_py["src/gui/main_tabs/fold_tokens_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
@@ -842,10 +842,12 @@ flowchart LR
     n_src_gui_paper_paper_bot_swarm_tab_py["src/gui/paper/paper_bot_swarm_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_paper_paper_fold_tranches_tab_surface_py["src/gui/paper/paper_fold_tranches_tab_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
+    n_src_gui_paper_paper_stack_tranches_tab_py["src/gui/paper/paper_stack_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_simulator_sim_bot_swarm_tab_py["src/gui/simulator/sim_bot_swarm_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_simulator_sim_fold_tranches_tab_surface_py["src/gui/simulator/sim_fold_tranches_tab_surface.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
+    n_src_gui_simulator_sim_stack_tranches_tab_py["src/gui/simulator/sim_stack_tranches_tab.py"] --> n_src_gui_main_tabs_fold_tranches_tab_surface_py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -1702,14 +1704,13 @@ flowchart LR
 
 ### src/gui/main_tabs/stack_tranches_tab_surface.py
 
-Imported by 7. Imports 13.
+Imported by 6. Imports 13.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"]
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py
     n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py
-    n_src_gui_main_tabs_bot_live_settings_surface_py["src/gui/main_tabs/bot_live_settings_surface.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py
     n_src_gui_paper_paper_stack_tranches_tab_py["src/gui/paper/paper_stack_tranches_tab.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py
     n_src_gui_paper_paper_stack_tranches_tab_surface_py["src/gui/paper/paper_stack_tranches_tab_surface.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py
     n_src_gui_simulator_sim_stack_tranches_tab_py["src/gui/simulator/sim_stack_tranches_tab.py"] --> n_src_gui_main_tabs_stack_tranches_tab_surface_py

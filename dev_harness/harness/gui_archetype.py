@@ -2738,28 +2738,17 @@ _SIBLING_WINDOWS: tuple[tuple[str, ...], ...] = (
     (
         "src/gui/live_settings/fold_tranches_tab.py",
         "src/gui/live_settings/stack_tranches_tab.py",
-        "src/gui/main_tabs/stack_tranches_tab_surface.py",
     ),
     (
         "src/gui/paper/paper_fold_tranches_tab.py",
         "src/gui/paper/paper_stack_tranches_tab.py",
-        "src/gui/main_tabs/stack_tranches_tab_surface.py",
     ),
     (
         "src/gui/simulator/sim_fold_tranches_tab.py",
         "src/gui/simulator/sim_stack_tranches_tab.py",
-        "src/gui/main_tabs/stack_tranches_tab_surface.py",
     ),
-    (
-        "src/gui/web/fold_tranches_tab.js",
-        "src/gui/web/stack_tranches_tab.js",
-        "src/gui/main_tabs/stack_tranches_tab_surface.py",
-    ),
-    (
-        "src/gui/web/sim_fold_tranches_tab.js",
-        "src/gui/web/sim_stack_tranches_tab.js",
-        "src/gui/main_tabs/stack_tranches_tab_surface.py",
-    ),
+    ("src/gui/web/fold_tranches_tab.js", "src/gui/web/stack_tranches_tab.js"),
+    ("src/gui/web/sim_fold_tranches_tab.js", "src/gui/web/sim_stack_tranches_tab.js"),
     (
         "src/gui/live_settings/bot_swarm_tab.py::out_tbl",
         "src/gui/live_settings/bot_swarm_tab.py::in_tbl",

@@ -458,6 +458,7 @@ flowchart LR
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_gui_bot_live_settings_py["src/gui/bot_live_settings.py"]
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"]
     n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_gui_bot_live_settings_py["src/gui/bot_live_settings.py"]
+    n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"] --> n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"]
 ```
 
 ### Group 6, 3 Modules
