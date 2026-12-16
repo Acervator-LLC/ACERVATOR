@@ -183,7 +183,8 @@ DELIBERATE LIMITS
 FALSIFICATION
 =============
 This gate is wrong if:
-  (a) A .py file with a Qt widget base skips the GUI archetype.
+  (a) A .py file with a Qt widget base, a .py file under src/gui/, or a
+      .js, .mjs, .cjs, .css or .html file skips the GUI archetype.
   (b) A write that adds no high finding is denied.
   (c) A write that adds a high finding is allowed.
   (d) Any path returns a non-zero exit code.
@@ -192,6 +193,7 @@ This gate is wrong if:
   (f) A trailing space, a MultiEdit, or a directory name makes a write
       skip measurement.
 """
+
 from __future__ import annotations
 
 import ast
@@ -209,6 +211,7 @@ from pathlib import Path
 
 with contextlib.suppress(AttributeError, ValueError):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 
 def _find_repo() -> Path:
     """Locate the repository root.
@@ -248,6 +251,7 @@ def _repo_for(target: Path) -> Path:
             if (cand / "dev_harness").is_dir():
                 return cand
     return REPO
+
 
 # Measured 2026-08-10: coding_archetype on the largest trade file took
 # 47.0s, 46.7s and 49.1s over three samples. The old 30s limit meant the
@@ -356,12 +360,31 @@ _YAML_SUFFIXES = (".yml", ".yaml")
 # injects. Acervator_win.spec and Acervator_mac.spec decide what a build ships.
 _SPEC_SUFFIXES = (".spec",)
 
-_QT_BASES = frozenset({
-    "QWidget", "QDialog", "QMainWindow", "QFrame",
-    "QPushButton", "QLineEdit", "QTextEdit", "QLabel",
-    "QCheckBox", "QRadioButton", "QComboBox", "QGroupBox",
-    "QScrollArea", "QDockWidget", "QTabWidget",
-})
+# gui_archetype grades these, as the archetypes job in ci.yml routes them.
+_WEB_SUFFIXES = (".js", ".mjs", ".cjs", ".css", ".html")
+
+# A .py file under this folder of its own tree is a screen, as ci.yml routes it.
+_SCREEN_TREE = "src/gui/"
+
+_QT_BASES = frozenset(
+    {
+        "QWidget",
+        "QDialog",
+        "QMainWindow",
+        "QFrame",
+        "QPushButton",
+        "QLineEdit",
+        "QTextEdit",
+        "QLabel",
+        "QCheckBox",
+        "QRadioButton",
+        "QComboBox",
+        "QGroupBox",
+        "QScrollArea",
+        "QDockWidget",
+        "QTabWidget",
+    }
+)
 
 
 def _read_text(path: Path) -> str:
@@ -395,12 +418,37 @@ def _src_has_qwidget_class(source: str, path: Path) -> bool:
     return False
 
 
+def _in_screen_tree(path: Path) -> bool:
+    """Report whether `path` sits under `_SCREEN_TREE` of the tree `_repo_for` finds."""
+    with contextlib.suppress(OSError, RuntimeError, ValueError):
+        relative = path.resolve().relative_to(_repo_for(path)).as_posix()
+        return relative.startswith(_SCREEN_TREE)
+    return False
+
+
 # Names that mark a file as carrying technical-analysis maths or a
 # chart. Used to add the TA archetype on top of the others.
 _TA_MARKERS = (
-    "indicator", "rsi", "macd", "bollinger", "adx", "vwap", "candle",
-    "ohlc", "vortex", "ichimoku", "stochastic", "supertrend", "zscore",
-    "atr", "ema", "sma", "wilder", "slingshot", "voting", "chart",
+    "indicator",
+    "rsi",
+    "macd",
+    "bollinger",
+    "adx",
+    "vwap",
+    "candle",
+    "ohlc",
+    "vortex",
+    "ichimoku",
+    "stochastic",
+    "supertrend",
+    "zscore",
+    "atr",
+    "ema",
+    "sma",
+    "wilder",
+    "slingshot",
+    "voting",
+    "chart",
 )
 
 
@@ -448,17 +496,15 @@ def _pick_archetypes(path: Path, source: str) -> list:
     if suffix in _PY_SUFFIXES:
         # Coding ALWAYS. A GUI file is still Python.
         mods.append("dev_harness.harness.coding_archetype")
-        if _src_has_qwidget_class(source, path):
+        if _src_has_qwidget_class(source, path) or _in_screen_tree(path):
             mods.append("dev_harness.harness.gui_archetype")
         if _looks_like_ta(path, source):
             mods.append("dev_harness.harness.ta_archetype")
     elif suffix in _MD_SUFFIXES:
         mods.append("dev_harness.harness.docs_archetype")
-    elif (
-        suffix in _SH_SUFFIXES
-        or suffix in _YAML_SUFFIXES
-        or suffix in _SPEC_SUFFIXES
-    ):
+    elif suffix in _WEB_SUFFIXES:
+        mods.append("dev_harness.harness.gui_archetype")
+    elif suffix in _SH_SUFFIXES or suffix in _YAML_SUFFIXES or suffix in _SPEC_SUFFIXES:
         mods.append("dev_harness.harness.coding_archetype")
     return mods
 
@@ -485,7 +531,8 @@ def _module_union(path: Path, pending: str) -> list:
 _SHADOW_MARKER = "_acv_shadow"
 _SHADOW_NONCE_CHARS = 12
 _SHADOW_RE = re.compile(
-    re.escape(_SHADOW_MARKER) + r"_[0-9a-f]{" + str(_SHADOW_NONCE_CHARS) + r"}")
+    re.escape(_SHADOW_MARKER) + r"_[0-9a-f]{" + str(_SHADOW_NONCE_CHARS) + r"}"
+)
 
 LEDGER_PATH = REPO / "_logs" / "archetype_gate_staging.json"
 
@@ -695,13 +742,17 @@ def _run_archetype(
     except subprocess.TimeoutExpired:
         return {"_error": f"archetype {module} timed out after {TIMEOUT_S}s"}
     except (OSError, ValueError) as e:
-        return {"_error": (
-            f"archetype {module} failed to start: {type(e).__name__}: {e}")}
+        return {
+            "_error": (f"archetype {module} failed to start: {type(e).__name__}: {e}")
+        }
     text = proc.stdout
     if not text.strip():
-        return {"_error": (
-            f"archetype {module} produced no output; "
-            f"stderr: {proc.stderr[:200]}")}
+        return {
+            "_error": (
+                f"archetype {module} produced no output; "
+                f"stderr: {proc.stderr[:200]}"
+            )
+        }
     if rewrite_to is not None:
         text = _swap_paths(text, target, rewrite_to)
     try:
@@ -771,8 +822,7 @@ def _stage(real: Path, content: str) -> tuple[Path, list, dict] | str:
         _sweep_directory(staged.parent, staged)
         # newline="" keeps the content's own endings; the default adds \r and
         # shellcheck then reports SC1017 on every line.
-        staged.write_text(
-            content, encoding="utf-8", errors="replace", newline="")
+        staged.write_text(content, encoding="utf-8", errors="replace", newline="")
     except OSError as exc:
         _cleanup_staging(staged, created, record)
         return f"cannot stage pending content: {exc}"
@@ -800,7 +850,8 @@ def _evaluate_content(
     try:
         for module in modules:
             reports[module] = _run_archetype(
-                module, staged, rewrite_to=real, deadline=deadline)
+                module, staged, rewrite_to=real, deadline=deadline
+            )
     finally:
         _cleanup_staging(staged, created, record)
     return reports
@@ -846,7 +897,8 @@ def _high_fingerprints(reports: dict) -> list:
     out: list = []
     for report in reports.values():
         out.extend(
-            _fingerprint(f) for f in report.get("findings", [])
+            _fingerprint(f)
+            for f in report.get("findings", [])
             if isinstance(f, dict) and f.get("severity") in _SEVERE
         )
     return sorted(out)
@@ -901,8 +953,8 @@ def _summarize(report: dict, module: str, target: Path) -> str:
     verdict_line = "[archetype-gate] " + (
         f"OK - {module} on {target.name}: passed=True "
         f"({total} findings, no high/critical)"
-        if passed else
-        f"FAIL - {module} on {target.name}: passed=False ({total} findings)"
+        if passed
+        else f"FAIL - {module} on {target.name}: passed=False ({total} findings)"
     )
     lines = [verdict_line]
     if by_sev:
@@ -917,10 +969,10 @@ def _summarize(report: dict, module: str, target: Path) -> str:
         lines.append(f"  tools errored: {', '.join(errored)}")
     if not passed:
         lines.append(
-            "  fix or explicitly acknowledge before self-reporting the task done.")
+            "  fix or explicitly acknowledge before self-reporting the task done."
+        )
         findings = report.get("findings", [])
-        highs = [f for f in findings
-                 if f.get("severity") in _SEVERE][:_DENY_LIST_CAP]
+        highs = [f for f in findings if f.get("severity") in _SEVERE][:_DENY_LIST_CAP]
         if highs:
             lines.append("  top findings:")
             lines.extend(
@@ -941,15 +993,21 @@ def _rel(path: Path) -> str:
 
 
 def _deny_reason(
-    path: Path, new: list, counts: tuple, module: str, missing: list,
+    path: Path,
+    new: list,
+    counts: tuple,
+    module: str,
+    missing: list,
 ) -> str:
     """Build the deny text. `counts` is (before_high, after_high)."""
     rel = _rel(path)
     before_n, after_n = counts
-    lines = [(
-        f"Archetype-gate DENY: this write introduces {len(new)} "
-        f"high/critical finding(s) that {rel} does not carry now."
-    )]
+    lines = [
+        (
+            f"Archetype-gate DENY: this write introduces {len(new)} "
+            f"high/critical finding(s) that {rel} does not carry now."
+        )
+    ]
     for fp in new[:_DENY_LIST_CAP]:
         tool, _, rest = fp.partition("|")
         rule, _, msg = rest.partition("|")
@@ -959,7 +1017,8 @@ def _deny_reason(
     lines.append(f"on disk: {before_n} high/critical. pending: {after_n}.")
     lines.append(
         "The gate blocks a RISE, not a level. Pre-existing findings do not "
-        "block; fix only what this write adds, then write again.")
+        "block; fix only what this write adds, then write again."
+    )
     lines.append(f"Full report: python -m {module} {rel}")
     if missing:
         lines.append(f"Reduced coverage this run: {', '.join(missing)}.")
@@ -1073,7 +1132,9 @@ def _reject(mode: str, reason: str) -> int:
 
 
 def _baseline_reports(
-    path: Path, modules: list, deadline: float | None,
+    path: Path,
+    modules: list,
+    deadline: float | None,
 ) -> dict | None:
     """Verdict for the bytes currently on disk. None when unreadable."""
     if not path.exists():
@@ -1100,7 +1161,8 @@ def _archetype_reason(path: Path, content: str, deadline: float) -> str:
             f"{_rel(path)}. {err}\n"
             "Work the harness did not evaluate is INVALID, so the write is "
             "held. Fix the harness, then write again:\n"
-            f"  python -m {modules[0]} {_rel(path)}")
+            f"  python -m {modules[0]} {_rel(path)}"
+        )
 
     after_fps = _high_fingerprints(after)
     if not after_fps:
@@ -1114,18 +1176,20 @@ def _archetype_reason(path: Path, content: str, deadline: float) -> str:
             f"{len(after_fps)} high/critical finding(s) and the on-disk "
             "baseline could not be measured, so a rise cannot be ruled out.\n"
             f"  {_first_error(before or {}) or 'baseline unreadable'}\n"
-            f"Run: python -m {modules[0]} {_rel(path)}")
+            f"Run: python -m {modules[0]} {_rel(path)}"
+        )
 
     before_fps = _high_fingerprints(before)
     new = _introduced(after_fps, before_fps)
     if not new:
         _debug_log(
             f"pre: allow {path.name} "
-            f"(high {len(before_fps)} -> {len(after_fps)}, none new)")
+            f"(high {len(before_fps)} -> {len(after_fps)}, none new)"
+        )
         return ""
     return _deny_reason(
-        path, new, (len(before_fps), len(after_fps)),
-        modules[0], _missing_tools(after))
+        path, new, (len(before_fps), len(after_fps)), modules[0], _missing_tools(after)
+    )
 
 
 def _run_pre(data: dict) -> int:
@@ -1135,19 +1199,22 @@ def _run_pre(data: dict) -> int:
         return _emit_deny(
             "Archetype-gate DENY: this tool call names no usable file_path, "
             "so the gate cannot tell which file it would change and cannot "
-            "grade it. Reissue the write with an explicit file path.")
+            "grade it. Reissue the write with an explicit file path."
+        )
     if _is_forbidden(path):
         return _emit_deny(
             f"Archetype-gate DENY: {path.name} sits in the runtime or "
             "credential area. The gate never opens those paths, so it cannot "
-            "grade this write. Write into the repository instead.")
+            "grade this write. Write into the repository instead."
+        )
     content = _pending_content(data, path)
     if content is None:
         return _emit_deny(
             f"Archetype-gate DENY: the gate cannot reconstruct what "
             f"{_rel(path)} would hold after this call, so it cannot grade it. "
             "For an Edit this usually means old_string is not in the file, "
-            "which would fail the edit anyway. Re-read the file and retry.")
+            "which would fail the edit anyway. Re-read the file and retry."
+        )
     deadline = time.monotonic() + PRE_BUDGET_S
     reason = _archetype_reason(path, content, deadline)
     return _emit_deny(reason) if reason else 0
@@ -1167,15 +1234,16 @@ def _run_post(data: dict) -> int:
         _debug_log(f"post: unowned {path.name} - no archetype for this suffix")
         return _emit_note(
             f"[archetype-gate] no owning archetype: {_rel(path)} - this file "
-            "type was NOT examined, which is not the same as clean")
+            "type was NOT examined, which is not the same as clean"
+        )
 
     deadline = time.monotonic() + POST_BUDGET_S
     parts = []
     for module in modules:
         _debug_log(f"post: running {module} on {path.name}")
         parts.append(
-            _summarize(_run_archetype(module, path, deadline=deadline),
-                       module, path))
+            _summarize(_run_archetype(module, path, deadline=deadline), module, path)
+        )
     if not parts:
         return 0
     summary = "\n".join(parts)
@@ -1186,18 +1254,26 @@ def _run_post(data: dict) -> int:
 def _classify(mode: str, name: object) -> int | None:
     """Handle a tool this gate does not grade. None means carry on."""
     if not isinstance(name, str) or not name:
-        return _reject(mode, (
-            "Archetype-gate DENY: this hook record carries no tool_name, so "
-            "the gate cannot tell what the call would do. Claude Code always "
-            "sends one, so this record did not come from a real tool call."))
+        return _reject(
+            mode,
+            (
+                "Archetype-gate DENY: this hook record carries no tool_name, so "
+                "the gate cannot tell what the call would do. Claude Code always "
+                "sends one, so this record did not come from a real tool call."
+            ),
+        )
     if name in _GRADED_TOOLS:
         return None
     if name in _REFUSED_TOOLS or _WIRING_RE.search(name):
-        return _reject(mode, (
-            f"Archetype-gate DENY: {name} reaches this gate through the "
-            "Write|Edit matcher, and the gate does not understand its payload "
-            "shape, so it cannot grade the result. Use Write, Edit or "
-            "MultiEdit, which the gate grades."))
+        return _reject(
+            mode,
+            (
+                f"Archetype-gate DENY: {name} reaches this gate through the "
+                "Write|Edit matcher, and the gate does not understand its payload "
+                "shape, so it cannot grade the result. Use Write, Edit or "
+                "MultiEdit, which the gate grades."
+            ),
+        )
     _debug_log(f"skipped: tool={name!r} (not an editing tool)")
     return 0
 
@@ -1212,18 +1288,26 @@ def main(argv: list | None = None) -> int:
     try:
         raw = sys.stdin.buffer.read().decode("utf-8", errors="replace")
     except (OSError, ValueError):
-        return _reject(mode, (
-            "Archetype-gate DENY: the gate could not read the hook record on "
-            "stdin, so it graded nothing. Work the harness did not evaluate "
-            "is INVALID. Bash is not wired to this hook, so repair "
-            ".claude/settings.json from Bash if this persists."))
+        return _reject(
+            mode,
+            (
+                "Archetype-gate DENY: the gate could not read the hook record on "
+                "stdin, so it graded nothing. Work the harness did not evaluate "
+                "is INVALID. Bash is not wired to this hook, so repair "
+                ".claude/settings.json from Bash if this persists."
+            ),
+        )
     data = _payload(raw)
     if data is None:
-        return _reject(mode, (
-            "Archetype-gate DENY: the hook record on stdin is not a JSON "
-            "object, so the gate cannot tell which file this call would "
-            "change. Claude Code always sends a JSON object, so this record "
-            "did not come from a real tool call."))
+        return _reject(
+            mode,
+            (
+                "Archetype-gate DENY: the hook record on stdin is not a JSON "
+                "object, so the gate cannot tell which file this call would "
+                "change. Claude Code always sends a JSON object, so this record "
+                "did not come from a real tool call."
+            ),
+        )
     handled = _classify(mode, data.get("tool_name"))
     if handled is not None:
         return handled
