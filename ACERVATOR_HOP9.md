@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 27, 28, 32, 34 and 35 are done, and so is row 33's growth clause.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34, 35 and 38 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -535,6 +535,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Accumulation where Original cost stood, and each Stack Tranche row shows it
   after Age, in both builds of the Live, Paper and Simulator windows
   (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fold_projected_accumulation`).
+  The Stack Tranche window draws its tranches in the Fold Tranche window's
+  table, with no Surplus, Cap room or Wire Credits column
+  (`src/gui/main_tabs/stack_tranches_tab_surface.py, in stack_table`).
   Only a buy opens Stack Tranches: a scrum sells the units above the Target as
   one sale and opens none
   (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).

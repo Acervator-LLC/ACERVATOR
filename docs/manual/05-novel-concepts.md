@@ -657,7 +657,7 @@ The ratio cell draws red under a half, amber under four fifths, green above, and
 
 The allotment cell draws red when the queue marks more units than the bot holds. A bot that scrums several times without folding holds the units of each sale in its queue and only the remainder in its position, so this ratio climbs on every scrum and falls on every fold. A ratio above one is therefore not by itself a Fold Tranche whose amount no sale produced; the alignment sweep on load reads that.
 
-Each row's Projected Accumulation, Surplus, Re-zero $, Cap room and Wire Credits fields, and the opening width of the Details window, are on [the window's other tabs](06-trading-tab.md#the-windows-other-tabs). In the Qt window the despawn preview line wraps, so the Fold Tranches tab fits a 1920 by 1080 display (`src/gui/live_settings/fold_chrome.py, in install_despawn_rows`).
+Each Fold Tranche row's Projected Accumulation, Surplus, Re-zero $, Cap room and Wire Credits fields, each Stack Tranche row's Projected Accumulation and Re-zero $ fields, and the opening width of the Details window, are on [the window's other tabs](06-trading-tab.md#the-windows-other-tabs). In the Qt window the despawn preview line wraps, so the Fold Tranches tab fits a 1920 by 1080 display (`src/gui/live_settings/fold_chrome.py, in install_despawn_rows`).
 
 `src/gui/main_tabs/fold_tranches_tab_surface.py, in cycle_close_ratio`
 

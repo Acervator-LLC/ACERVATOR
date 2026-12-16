@@ -9,7 +9,7 @@ Scripts here that hold an import line: 1.
 
 This page comes from the name reading in `tools/butterfly_charts.py, in script_edges`.
 It finds 285 global names that exactly one script defines.
-It draws 223 arrows, each from a script to the script that defines a name it uses.
+It draws 225 arrows, each from a script to the script that defines a name it uses.
 An arrow marked loads runs from a page, the shell's manifest or a Python module to a script it names.
 
 A second reading on 2026-11-30 parsed each script with espree 11.2.0 and kept only names written as identifiers. It found the same 285 names and 190 of the 223 arrows. Each of the other 33 starts from a script that holds the name in a string and reads the global object through that string.
@@ -1200,7 +1200,7 @@ flowchart LR
 
 ### src/gui/web/sim_stack_tranches_tab.js
 
-Loaded by 2. Used by 1. Uses 1.
+Loaded by 2. Used by 1. Uses 2.
 
 ```mermaid
 flowchart LR
@@ -1209,6 +1209,7 @@ flowchart LR
     n_src_gui_simulator_sim_react_bot_detail_py["src/gui/simulator/sim_react_bot_detail.py"] -->|loads| n_src_gui_web_sim_stack_tranches_tab_js
     n_src_gui_web_sim_bot_live_settings_js["src/gui/web/sim_bot_live_settings.js"] --> n_src_gui_web_sim_stack_tranches_tab_js
     n_src_gui_web_sim_stack_tranches_tab_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
+    n_src_gui_web_sim_stack_tranches_tab_js --> n_src_gui_web_table_cells_js["src/gui/web/table_cells.js"]
 ```
 
 ### src/gui/web/sim_status_log.js
@@ -1304,7 +1305,7 @@ flowchart LR
 
 ### src/gui/web/stack_tranches_tab.js
 
-Loaded by 4. Used by 1. Uses 1.
+Loaded by 4. Used by 1. Uses 2.
 
 ```mermaid
 flowchart LR
@@ -1315,6 +1316,7 @@ flowchart LR
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] -->|loads| n_src_gui_web_stack_tranches_tab_js
     n_src_gui_web_bot_live_settings_js["src/gui/web/bot_live_settings.js"] --> n_src_gui_web_stack_tranches_tab_js
     n_src_gui_web_stack_tranches_tab_js --> n_src_gui_web_header_strip_js["src/gui/web/header_strip.js"]
+    n_src_gui_web_stack_tranches_tab_js --> n_src_gui_web_table_cells_js["src/gui/web/table_cells.js"]
 ```
 
 ### src/gui/web/start_all_progress.js
@@ -1357,7 +1359,7 @@ flowchart LR
 
 ### src/gui/web/table_cells.js
 
-Loaded by 6. Used by 13. Uses 2.
+Loaded by 6. Used by 15. Uses 2.
 
 ```mermaid
 flowchart LR
@@ -1381,6 +1383,8 @@ flowchart LR
     n_src_gui_web_positions_held_js["src/gui/web/positions_held.js"] --> n_src_gui_web_table_cells_js
     n_src_gui_web_preflight_check_js["src/gui/web/preflight_check.js"] --> n_src_gui_web_table_cells_js
     n_src_gui_web_settings_dialog_js["src/gui/web/settings_dialog.js"] --> n_src_gui_web_table_cells_js
+    n_src_gui_web_sim_stack_tranches_tab_js["src/gui/web/sim_stack_tranches_tab.js"] --> n_src_gui_web_table_cells_js
+    n_src_gui_web_stack_tranches_tab_js["src/gui/web/stack_tranches_tab.js"] --> n_src_gui_web_table_cells_js
     n_src_gui_web_table_cells_js --> n_src_gui_web_design_tokens_js["src/gui/web/design_tokens.js"]
     n_src_gui_web_table_cells_js --> n_src_gui_web_theme_engine_js["src/gui/web/theme_engine.js"]
 ```
