@@ -1,15 +1,4 @@
-"""Smart wire profit routing between paper bots, forked over
-``src/simulator/sim_wire.py``.
-
-``PaperWireManager`` holds the wire topology and one ``PaperWireLedger`` per
-paper bot. ``distribute_sale_profit`` moves each wire's share of a bot's
-sale Profit into the target's standing fold tranches through
-``apply_wire_income``, and onto the target ledger's ``parked_usd`` when no
-``FakeBalance`` is attached for it, and ``land_parked_credits`` spreads a parked
-pool once the target's own scrum builds a tranche. ``compute_safe_outflow_pct``
-caps a share only when the attached source answers ``get_swos_inputs``, which a
-``FakeBalance`` does not.
-"""
+"""Smart wire profit routing between paper bots, forked over ``src/simulator/sim_wire.py``."""
 
 from __future__ import annotations
 
@@ -114,39 +103,40 @@ class PaperWireLedger:
         return self.mature_profit_total - self.mature_profit_allocated
 
 
-def spread_over_fold_queue(balance: Any, usd: float, credits: list) -> float:
-    """Add ``usd`` evenly to every standing tranche of ``balance`` and answer
-    the per-tranche share.
+def spread_over_fold_queue(balance: Any, usd: float, credits: list) -> int:
+    """Land ``usd`` and ``credits`` on ``balance``'s Fold Tranches by ``wire_landing_shares``; answer how many it credited."""
+    from ..trading.scrumming.sizing import tranche_rebuy_price, wire_landing_shares
 
-    Each tranche's ``usd`` grows by ``usd`` over the tranche count and gains one
-    ``wire_credits`` entry per element of ``credits``, each entry's own ``usd``
-    divided by the same count.
-    """
     tranches = getattr(balance, "fold_tranches", None) or []
-    if not tranches:
-        return 0.0
-    count = len(tranches)
-    share = float(usd) / count
-    for tranche in tranches:
-        tranche["usd"] = float(tranche.get("usd", 0) or 0) + share
+    distance = getattr(balance, "fold_distance", None)
+    shares = wire_landing_shares(
+        [
+            None if distance is None else tranche_rebuy_price(one, distance)
+            for one in tranches
+        ],
+        getattr(balance, "vwap", None),
+    )
+    credited = 0
+    for tranche, part in zip(tranches, shares, strict=True):
+        if part <= 0.0:
+            continue
+        tranche["usd"] = float(tranche.get("usd", 0) or 0) + float(usd) * part
         if credits:
             tranche.setdefault("wire_credits", []).extend(
                 {
                     "ts": one.get("ts"),
                     "source": one.get("source", "?"),
-                    "usd": float(one.get("usd", 0.0) or 0.0) / count,
+                    "usd": float(one.get("usd", 0.0) or 0.0) * part,
                     "ref": one.get("ref", ""),
                 }
                 for one in credits
             )
-    return share
+        credited += 1
+    return credited
 
 
 def apply_wire_income(balance: Any, usd: float, source: str, ref: str = "") -> dict:
-    """Spread ``usd`` over ``balance``'s standing fold tranches, join it to ``balance.cash_usd``, and answer whether it was applied.
-
-    A balance holding no tranche answers ``applied`` False, which ``PaperWireManager.distribute_sale_profit`` reads as the parked case.
-    """
+    """Land ``usd`` through ``spread_over_fold_queue`` into ``balance.cash_usd``; ``applied`` False, the parked case, while none lands."""
     try:
         amount = float(usd)
     except (TypeError, ValueError):
@@ -159,22 +149,22 @@ def apply_wire_income(balance: Any, usd: float, source: str, ref: str = "") -> d
         "usd": amount,
         "ref": str(ref or ""),
     }
-    tranches = getattr(balance, "fold_tranches", None) or []
-    if not tranches:
+    if not (getattr(balance, "fold_tranches", None) or []):
         return {"applied": False, "reason": "no standing fold tranche"}
-    share = spread_over_fold_queue(balance, amount, [credit])
+    credited = spread_over_fold_queue(balance, amount, [credit])
+    if not credited:
+        return {"applied": False, "reason": "no Fold Tranche below the VWAP"}
     balance.cash_usd = float(balance.cash_usd) + amount
     logger.info(
-        "paper wire income %.4f from %s spread over %d tranche(s)",
+        "paper wire income %.4f from %s landed on %d tranche(s)",
         amount,
         credit["source"],
-        len(tranches),
+        credited,
     )
     return {
         "applied": True,
         "placement": "tranche",
-        "tranches_credited": len(tranches),
-        "per_tranche_usd": share,
+        "tranches_credited": credited,
     }
 
 
@@ -656,30 +646,24 @@ class PaperWireManager:
         return accepted
 
     def land_parked_credits(self, bot_id: str, balance: Any) -> float:
-        """Spread ``bot_id``'s parked pool over ``balance``'s standing fold
-        tranches, add it to ``cash_usd``, and answer what landed.
-
-        Answers 0.0 while ``parked_usd`` is empty or the balance holds no
-        tranche.
-        """
+        """Land ``bot_id``'s parked pool through ``spread_over_fold_queue`` into ``cash_usd``; answer what landed, 0.0 while it stays."""
         ledger = self._ledgers.get(str(bot_id))
         if ledger is None or ledger.parked_usd <= 0.0:
             return 0.0
-        tranches = getattr(balance, "fold_tranches", None) or []
-        if not tranches:
+        if not (getattr(balance, "fold_tranches", None) or []):
             return 0.0
         landed = float(ledger.parked_usd)
-        share = spread_over_fold_queue(balance, landed, list(ledger.parked_credits))
+        credited = spread_over_fold_queue(balance, landed, list(ledger.parked_credits))
+        if not credited:
+            return 0.0
         balance.cash_usd = float(balance.cash_usd) + landed
         ledger.parked_usd = 0.0
         ledger.parked_credits = []
         logger.info(
-            "paper wire: landed $%.4f of parked credit on %s over %d tranche(s) "
-            "($%.4f each)",
+            "paper wire: landed $%.4f of parked credit on %s over %d tranche(s)",
             landed,
             bot_id,
-            len(tranches),
-            share,
+            credited,
         )
         return landed
 
@@ -702,8 +686,8 @@ class PaperWireManager:
             }
         )
         logger.info(
-            "paper wire: parked $%.4f from %s on %s; its next scrum lands it on "
-            "the tranche that scrum builds",
+            "paper wire: parked $%.4f from %s on %s; it lands on the next Fold "
+            "Tranche below the VWAP",
             float(usd),
             source_id,
             target_id,

@@ -253,6 +253,9 @@ def seconds_per_thousand(seconds: float, evaluations: int) -> float:
 #: emitter's bus; each host subscribes to it and writes the held record.
 STATS_TOPIC = "bot.stats"
 
+#: The ``scrumming_state`` key ``stats_snapshot`` writes a run's ``vwap`` under.
+RUN_VWAP_KEY = "vwap"
+
 #: The signals the walk emits through ``signal_contract``: the record's stats
 #: written on a fill and at the walk's end, and the higher-timeframe bias per
 #: candle, the latter admitted once per ``HTF_BIAS_PIN_EVERY_S`` per bot and on
@@ -355,6 +358,9 @@ class SimPosition:
     scrum_sells: int = 0
     growth_applied_usd: float = 0.0
     target_path: list = field(default_factory=list)
+    vwap_units: float = 0.0
+    vwap: float = 0.0
+    fold_distance: Optional[DistanceSettings] = None
 
     @property
     def tranches(self) -> int:
@@ -445,6 +451,7 @@ def stats_snapshot(
         "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
         "standing_surplus_usd": float(position.standing_surplus_usd),
+        RUN_VWAP_KEY: float(position.vwap),
         "target_grow_last_side": position.growth_side,
         "last_trade_price": float(position.last_trade_price),
         "last_trade_side": position.last_trade_side,
@@ -1307,10 +1314,7 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[SimTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, which ``booked_price`` moves onto ``MarketRules.price_increment``, from the highest-priced ``main_lots`` first and queue the proceeds net of ``estimated_fee_usd`` as one fold tranche per lot sold from, each carrying that lot's ``initial_buy_price``; nothing fills when ``position`` holds fewer units than the sell needs, or a whole-unit ``delta`` buys under one unit.
-
-    A ``wires`` manager takes each wire's share of the sale's Profit before the tranches queue, and ``land_wire_credits`` lands its parked credits on the tranches the sale builds.
-    """
+    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, then ``land_wire_credits``."""
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(ts_ms) / 1000.0):
         logger.info(
@@ -1358,6 +1362,7 @@ def apply_scrum(
     if wires is not None:
         proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     position.units -= units
+    book_vwap_fill(position, units, float(price), bought=False)
     position.cash_usd += proceeds
     settled = sale_settlement(proceeds, float(ts_ms) / 1000.0)
     if settled is not None:
@@ -1426,6 +1431,26 @@ def fold_taper(bot: SimBot, position: SimPosition) -> float:
     return fold_size_taper(ratio_to_ceiling(value, ceiling))
 
 
+def sim_fold_distance(bot: SimBot) -> DistanceSettings:
+    """The ``DistanceSettings`` a Simulator fold reaches a Fold Tranche at: no band travel."""
+    return DistanceSettings(
+        bot.scrumming_interval_pct,
+        bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT,
+        BAND_TRAVEL_OFF_PCT,
+    )
+
+
+def book_vwap_fill(position: Any, units: float, price: float, bought: bool) -> None:
+    """Move ``position.vwap_units`` and ``position.vwap`` by ``avg_entry_after`` of one fill, a buy where ``bought``."""
+    from ..exchange.base import OrderSide
+    from ..exchange.position_health import avg_entry_after
+
+    side = OrderSide.BUY if bought else OrderSide.SELL
+    position.vwap_units, position.vwap = avg_entry_after(
+        position.vwap_units, position.vwap, side, float(units), float(price)
+    )
+
+
 def paid_fold_plan(tranches: list, price: float, distance: DistanceSettings) -> list:
     """``(tranche, usd, units_at_scrum)`` for each Fold Tranche of ``tranches`` that ``eligible_fold_tranches`` reaches at ``price``, as ``TickPhaseMixin._reached_fold_plan`` names them."""
     return [
@@ -1435,6 +1460,13 @@ def paid_fold_plan(tranches: list, price: float, distance: DistanceSettings) -> 
         and units_at_scrum(one) > 0.0
         and float(one.get("usd", 0) or 0) > 0.0
     ]
+
+
+def paid_thresholds(plan: list, distance: DistanceSettings) -> list:
+    """``(tranche_rebuy_price, usd)`` of each ``paid_fold_plan`` entry, read before ``settle_fold_plan`` moves it."""
+    from ..trading.scrumming.sizing import tranche_rebuy_price
+
+    return [(tranche_rebuy_price(one, distance), float(usd)) for one, usd, _u in plan]
 
 
 def apply_fold(
@@ -1530,13 +1562,11 @@ def apply_fold(
     position.last_trade_price = float(price)
     position.last_trade_side = FOLD_SIDE_WORD
     position.main_lots.append({"units": units, "initial_buy_price": float(price)})
-    plan = paid_fold_plan(
-        position.fold_tranches,
-        float(price),
-        DistanceSettings(bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT),
-    )
+    distance = sim_fold_distance(bot)
+    plan = paid_fold_plan(position.fold_tranches, float(price), distance)
     scrum_price = plan_source_price(plan)
     paid_usd = sum(take_usd for _one, take_usd, _units in plan)
+    paid = paid_thresholds(plan, distance)
     position.fold_tranches, removed, _spent = settle_fold_plan(
         position.fold_tranches, plan
     )
@@ -1551,10 +1581,12 @@ def apply_fold(
             position,
             tranche_surplus_usd(paid_usd, units, float(price), fee_pct),
             int(ts_ms),
+            paid=paid,
         )
         if plan
         else 0.0
     )
+    book_vwap_fill(position, units, float(price), bought=True)
     return SimTrade(
         bot_id=bot.bot_id,
         symbol=bot.symbol,
@@ -1617,15 +1649,26 @@ def walk_spendable_usd(
 
 
 def grow_target(
-    bot: SimBot, position: SimPosition, surplus: float, ts_ms: int
+    bot: SimBot, position: SimPosition, surplus: float, ts_ms: int, *, paid: list
 ) -> float:
-    """Grow ``position.target_usd`` by ``surplus`` as ``_apply_fold_target_growth`` grows a live bot's, under ``cycle_growth_cap_usd``, the rest kept as standing surplus.
+    """Grow ``position.target_usd`` by ``surplus`` times ``surplus_share_below_vwap`` of ``paid`` at ``position.vwap``, under ``cycle_growth_cap_usd``."""
+    from ..trading.scrumming.sizing import surplus_share_below_vwap
 
-    Nothing moves with ``profit_folding_active`` off; the step is recorded on ``position.target_path``.
-    """
     if not bot.profit_folding_active:
         return 0.0
     standing_before = float(position.standing_surplus_usd)
+    share = surplus_share_below_vwap(paid, position.vwap)
+    if share <= 0.0:
+        if surplus > 1e-9 or standing_before > 1e-9:
+            logger.info(
+                "%s: TARGET GROWTH HELD: no Fold Tranche this fold paid sits below "
+                "the position's VWAP %.8f, so the %.4f Surplus grows no Target",
+                bot.bot_id,
+                float(position.vwap),
+                float(surplus),
+            )
+        return 0.0
+    surplus = surplus * share
     if surplus <= 1e-9 and standing_before <= 1e-9:
         return 0.0
     target_before = float(position.target_usd)
@@ -1693,14 +1736,18 @@ def opening_position(
         else 0.0
     )
     lots = [{"units": units, "initial_buy_price": float(price)}] if units > 0 else []
-    return SimPosition(
+    position = SimPosition(
         units=units,
         cash_usd=0.0,
         opening_price=float(price),
         main_lots=lots,
         target_usd=target_usd,
         anchor_target_usd=target_usd,
+        fold_distance=sim_fold_distance(bot),
     )
+    if units > 0:
+        book_vwap_fill(position, units, float(price), bought=True)
+    return position
 
 
 def weighting_line() -> str:
@@ -1884,6 +1931,8 @@ def walk(
                 on_refusal=note_refusal,
                 below_interval=context.below_interval,
             )
+            if filled is not None and wires is not None:
+                land_wire_credits(wires, bot.bot_id, position)
         if filled is not None:
             filled = replace(
                 filled,
@@ -2588,6 +2637,7 @@ __all__ = [
     "PhantomTape",
     "RATE_LINE_FORMAT",
     "RUNNING_STATE",
+    "RUN_VWAP_KEY",
     "SCRUM",
     "SHORT_TABLET",
     "SNAPSHOT_END",
@@ -2612,6 +2662,7 @@ __all__ = [
     "TradeSink",
     "apply_fold",
     "apply_scrum",
+    "book_vwap_fill",
     "bot_tape",
     "bot_timeframe",
     "cited_rule_for",
@@ -2633,6 +2684,7 @@ __all__ = [
     "no_tablet_line",
     "opening_position",
     "order_refusal_line",
+    "paid_thresholds",
     "phantom_tapes",
     "phantom_timeframes_for",
     "pin_htf_bias",
@@ -2646,6 +2698,7 @@ __all__ = [
     "seconds_per_thousand",
     "short_tablet_line",
     "signal_detail",
+    "sim_fold_distance",
     "sim_scrum_excess_usd",
     "stats_snapshot",
     "ta_direction",

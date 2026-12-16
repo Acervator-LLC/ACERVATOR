@@ -560,7 +560,7 @@ Each share writes one line to the Trading Gate Activity on the selling bot (`src
 - WIRE HELD names a sale that leaves no Profit, a target missing from the fleet or trading another wallet, or a share the outflow cap brings to zero.
 - WIRE OUT sums what left the bot across its wires and what it kept.
 
-A booking also writes one WIRE INCOME line on the receiving bot, or a WIRE INCOME PENDING line where it holds no Fold Tranche.
+A booking also writes one WIRE INCOME line on the receiving bot. Where no open Fold Tranche's Min rebuy $ sits below its venue VWAP, it writes a WIRE INCOME PENDING line that names why.
 
 Paper and the Simulator split a sale's Profit the same way, in whole cents with the rest carried (`src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit` and `src/simulator/sim_wire.py, in SimWireManager.distribute_sale_profit`).
 
@@ -690,7 +690,7 @@ PROVENANCE_GROUP_TITLE_QT = PROVENANCE_GROUP_TITLE.replace("&", "&&")
 
 ## Landing the profit
 
-An arriving credit spreads over the receiving bot's Fold Tranches, or waits in its pool, as [Provenance](../05-novel-concepts.md#provenance) states. Each arrival adds one detail entry to each Fold Tranche it reaches (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`). The bot bounds how many entries a Fold Tranche holds (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`).
+An arriving credit lands on the receiving bot's Fold Tranches below its venue VWAP, or waits in its pool, as [Provenance](../05-novel-concepts.md#provenance) states. Each arrival adds one detail entry to each Fold Tranche it lands on (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`). The bot bounds how many entries a Fold Tranche holds (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`).
 
 Credits waiting in the pool are routed income, never a Fold Tranche.
 

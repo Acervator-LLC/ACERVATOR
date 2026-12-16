@@ -897,7 +897,7 @@ their arithmetic.
 | Profit of a Scrum | `sale_profit_usd` | `src/trading/scrumming/sizing.py` |
 | Profit of a pair | `sale_surplus_usd` | `src/trading/scrumming/sizing.py` |
 
-A fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an earlier order the venue sends back grow the target by the Surplus of the Fold Tranches they pay. The line does not hold those tranches' dollars, so the window shows the recorded gain and names `tranche_surplus_usd` in the Engine function column. The window recomputes the gain only for a fold line recorded under the source auto, and no fold records that source (`src/trading/scrumming/sizing.py, in ARMED_FOLD_SOURCE`).
+A fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an earlier order the venue sends back each pay Fold Tranches. Each grows the target by the share of their Surplus that those below the venue VWAP hold. The line does not hold those tranches' dollars, so the window shows the recorded gain and names `tranche_surplus_usd` in the Engine function column. The window recomputes the gain only for a fold line recorded under the source auto, and no fold records that source (`src/trading/scrumming/sizing.py, in ARMED_FOLD_SOURCE`).
 
 `src/trading/trade_calculator.py, in fold_steps`
 
@@ -923,7 +923,7 @@ A fold from the tick, a Manual Fire buy, a Manual Tranche Fire and an earlier or
 `src/trading/trade_calculator.py, in OTHER_SOURCE_GAIN`
 
 ```python
-OTHER_SOURCE_GAIN = "a {source} gain sums each spent tranche's own dollars, which the line does not hold"
+OTHER_SOURCE_GAIN = "a {source} gain is the share of the spent tranches' Surplus that those below the venue VWAP hold, and the line holds no tranche's dollars"
 ```
 
 ## Filtering, paging, export

@@ -107,16 +107,7 @@ class PaperFoldTranchesTabMixin:
     _wrap_scrollable: Callable[..., Any]
 
     def _on_clear_fold_tranches(self: PaperBotDetailDialog) -> None:
-        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming.
-
-        No order is placed, and holdings, cost basis and target
-        balance are unchanged.
-
-        Clearing to zero tranches opens the absorb window, so the
-        next SCRUM parks its whole proceeds into one uncapped
-        tranche. The confirmation states that consequence before
-        the operator acts.
-        """
+        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming."""
         from PySide6.QtWidgets import QMessageBox
 
         bot = self._bot

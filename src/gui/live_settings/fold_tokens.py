@@ -218,12 +218,7 @@ def fold_parked_credit(bot: object) -> float | None:
 
 
 def fold_parked_credit_stands(credit: float | None) -> bool:
-    """True where a parked credit stands, a credit `fold_parked_credit`
-    refused included.
-
-    Keeps the Clear Wire control live and the absorb-window warning drawn on
-    a refused figure, so an unreadable credit never removes either.
-    """
+    """True for a ``credit`` above ``FOLD_WIRE_CREDIT_FLOOR_USD``, or one ``fold_parked_credit`` refused as None."""
     return credit is None or credit > FOLD_WIRE_CREDIT_FLOOR_USD
 
 
