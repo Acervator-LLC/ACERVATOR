@@ -1,8 +1,4 @@
-"""``cycle_health`` draws one window with no sibling: a summary as labelled lines.
-
-GUI012 passes this file: each ``QFormLayout`` row holds a caption and a value,
-so ``cycle_health`` draws no list of records.
-"""
+"""GUI012 passes ``cycle_health``: one caption and value per ``QFormLayout`` row."""
 
 from __future__ import annotations
 

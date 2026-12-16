@@ -1,8 +1,4 @@
-"""``MONEY_PANEL_STYLE`` and ``COUNTER_PANEL_STYLE`` style two sibling panels of one row.
-
-GUI012 refuses ``MONEY_PANEL_STYLE``: it sets a 4px corner of its own, where
-``COUNTER_PANEL_STYLE`` wears the theme's ``QFrame[frameShape="6"]`` rule.
-"""
+"""GUI012 refuses ``MONEY_PANEL_STYLE``: its 4px corner differs from the theme's 8px."""
 
 MONEY_PANEL_STYLE = (
     "MoneyPanel { border: 1px solid rgba(0,255,180,80); "

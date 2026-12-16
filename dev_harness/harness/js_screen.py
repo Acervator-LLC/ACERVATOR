@@ -5,9 +5,7 @@ strings, template literals, comments and regular expressions. `scan`
 resolves the `element(...)` calls those tokens describe into
 `ElementCall` values and returns a `RuleFinding` for each screen defect.
 `JsParseError` names a source `tokenize` could not finish, and
-`GUIArchetype` records it as an error. `table_parts`,
-`preformatted_line_functions` and `per_item_calls` read how a module draws
-a list of records, for the GUI012 rule in `gui_archetype`.
+`GUIArchetype` records it as an error.
 """
 
 from __future__ import annotations
@@ -573,11 +571,7 @@ _ITEM_CALLBACKS: frozenset[str] = frozenset({"forEach", "map"})
 
 @dataclass(frozen=True)
 class TablePart:
-    """One element call drawing a `TABLE_TAGS` tag, with its style and selection props.
-
-    `at` is the call's index in the comment-free token list, so a reader can
-    keep the parts one function draws.
-    """
+    """One element call drawing a `TABLE_TAGS` tag, its props and token index `at`."""
 
     tag: str
     line: int
@@ -587,7 +581,7 @@ class TablePart:
 
 
 def _body_span(code: list[Token], keyword: int) -> tuple[int, int] | None:
-    """The `(open_brace, close_brace)` span of the function whose `function` is `code[keyword]`."""
+    """The brace span of the body of the function whose keyword is `code[keyword]`."""
     for j in range(keyword + 1, min(keyword + 80, len(code))):
         if code[j].value == "{":
             end = _matching_brace(code, j)
@@ -596,10 +590,7 @@ def _body_span(code: list[Token], keyword: int) -> tuple[int, int] | None:
 
 
 def function_named(tokens: list[Token], name: str) -> tuple[int, int] | None:
-    """The span of `function <name>(...)`, as indices into the comment-free `tokens`.
-
-    `TablePart.at` and `per_item_calls` count in the same indices.
-    """
+    """The body span of `function <name>`, as indices into the comment-free `tokens`."""
     code = _code(tokens)
     for i in range(len(code) - 1):
         if code[i].kind != "name" or code[i].value != "function":
@@ -610,7 +601,7 @@ def function_named(tokens: list[Token], name: str) -> tuple[int, int] | None:
 
 
 def _value_text(run: list[Token], consts: dict[str, str]) -> str:
-    """A style value as text: a string, a number or a string constant, else `COMPUTED_VALUE`."""
+    """A style value as text: a string, number or constant, else `COMPUTED_VALUE`."""
     if len(run) == 1:
         token = run[0]
         if token.kind == "string":
@@ -623,7 +614,7 @@ def _value_text(run: list[Token], consts: dict[str, str]) -> str:
 
 
 def _statement_end(code: list[Token], start: int) -> int:
-    """The index of the `;` or closing bracket that ends the statement opened at `start`."""
+    """The index of the `;` or closing bracket ending the statement at `start`."""
     depth = 0
     for index in range(start, len(code)):
         token = code[index]
@@ -648,11 +639,7 @@ def _assigned_after(code: list[Token], at: int) -> bool:
 def object_bindings(
     code: list[Token], name: str, consts: dict[str, str]
 ) -> dict[str, list[Token]]:
-    """Each key the object variable `name` carries in `code`, with its value run.
-
-    Reads `var name = {...}`, `name.key = value` and `name[KEY] = value`,
-    where `KEY` resolves through `consts`; a later binding of a key wins.
-    """
+    """Each key `name` carries in `code`, with its value, by literal or assignment."""
     found: dict[str, list[Token]] = {}
     for i, token in enumerate(code):
         if token.kind != "name" or token.value != name:
@@ -689,7 +676,7 @@ def _bindings_at(
     run: list[Token],
     consts: dict[str, str],
 ) -> dict[str, list[Token]]:
-    """The keys of the object `run` names at `index`: a literal, or the nearest enclosing binding."""
+    """The keys of object `run` at `index`: its literal, or its nearest binding."""
     if run and run[0].value == "{":
         return object_keys(run)
     if len(run) != 1 or run[0].kind != "name":
@@ -706,7 +693,7 @@ def _bindings_at(
 
 
 def table_parts(tokens: list[Token]) -> list[TablePart]:
-    """Every element call drawing a `TABLE_TAGS` tag, with the style and selection props it is given."""
+    """Every `TABLE_TAGS` element call, with its style and selection props."""
     code = _code(tokens)
     consts = string_constants(code)
     factories = factory_names(code)
@@ -761,12 +748,7 @@ def _returned_call(
 
 
 def preformatted_line_functions(tokens: list[Token]) -> dict[str, int]:
-    """Each function that returns one line of text, by name, with that line's source line.
-
-    The function returns a `LINE_TAGS` element whose only child is text, not an
-    element, and whose style keeps `PRESERVED_SPACE`: the shape of one record's
-    cells joined into one padded line.
-    """
+    """Each function returning a `LINE_TAGS` text element keeping `PRESERVED_SPACE`."""
     code = _code(tokens)
     consts = string_constants(code)
     factories = factory_names(code)
@@ -817,10 +799,7 @@ def _item_callback_spans(code: list[Token]) -> list[tuple[int, int]]:
 def per_item_calls(
     tokens: list[Token], names: frozenset[str]
 ) -> list[tuple[str, int, int]]:
-    """Each element call drawing one of `names` once per item, as (name, line, token index).
-
-    A call counts when it sits inside a function handed to `.forEach(` or `.map(`.
-    """
+    """Each call drawing one of `names` in a `.forEach(` or `.map(` callback."""
     code = _code(tokens)
     factories = factory_names(code)
     callbacks = _item_callback_spans(code)

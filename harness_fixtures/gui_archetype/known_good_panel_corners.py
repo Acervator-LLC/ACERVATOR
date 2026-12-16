@@ -1,9 +1,4 @@
-"""``MONEY_PANEL_STYLE`` and ``COUNTER_PANEL_STYLE`` style two sibling panels of one row.
-
-GUI012 passes this file: ``MONEY_PANEL_STYLE`` reads ``ThemeTokens.radius_md``,
-``COUNTER_PANEL_STYLE`` wears the theme's panel rule, and their borders differ
-in colour alone.
-"""
+"""GUI012 passes ``MONEY_PANEL_STYLE``, whose corner reads ``ThemeTokens.radius_md``."""
 
 from src.gui.theme_engine import ThemeTokens
 

@@ -1,8 +1,4 @@
-"""``fold_window`` and ``stack_window`` draw two sibling windows of one kind.
-
-GUI012 refuses this file: ``stack_window`` draws each record as one ``QLabel``
-holding the line ``stack_lines`` joins, beside the table ``fold_window`` draws.
-"""
+"""GUI012 refuses ``stack_window``, one ``QLabel`` per record beside ``fold_window``."""
 
 from __future__ import annotations
 

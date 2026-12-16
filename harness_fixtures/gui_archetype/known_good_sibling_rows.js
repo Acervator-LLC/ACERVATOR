@@ -1,6 +1,5 @@
-// FoldTable and StackTable draw two sibling windows of one kind alike. GUI012
-// passes this file: StackTable draws its records as the table FoldTable draws,
-// and its summary through SummaryRow, a caption and a value on each line.
+// GUI012 passes StackTable: it draws FoldTable's table, and its summary through
+// SummaryRow, a caption and value per line.
 (function (global) {
   "use strict";
 

@@ -1,8 +1,4 @@
-"""``fold_window`` and ``stack_window`` draw two sibling tables of one kind.
-
-GUI012 refuses this file: ``stack_window`` shows its row header, sets taller
-rows and selects whole rows, where ``fold_window`` does none of these.
-"""
+"""GUI012 refuses ``stack_window``, whose header, rows and selection differ."""
 
 from __future__ import annotations
 

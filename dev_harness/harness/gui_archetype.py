@@ -2732,9 +2732,8 @@ _SIBLING_RULE = "GUI012"
 #: it that draws the member's records.
 _MEMBER_SCOPE = "::"
 
-#: Windows that list one kind of record side by side in one container, one
-#: group per container and build. A member is a path, or a path, `::` and the
-#: function, class or table target in that file that draws the records.
+#: Groups of sibling windows that list one kind of record, each member a path
+#: and an optional `_MEMBER_SCOPE` scope.
 _SIBLING_WINDOWS: tuple[tuple[str, ...], ...] = (
     (
         "src/gui/live_settings/fold_tranches_tab.py",
@@ -2823,16 +2822,22 @@ _SIBLING_WINDOWS: tuple[tuple[str, ...], ...] = (
     ),
 )
 
-#: Rows of sibling panels, one per build. Each panel is the path and the
-#: module-level name of the style sheet the panel wears.
+#: Rows of sibling panels, each a path and the `_sheet_path` name of the sheet
+#: it wears.
 _SIBLING_PANEL_ROWS: tuple[tuple[tuple[str, str], ...], ...] = (
     (
         ("src/gui/main_tabs/header_strip_surface.py", "SPENDABLE_STYLE"),
         ("src/gui/widgets/dashboard_stat_card.py", "SEGMENTED_STYLE"),
     ),
     (
-        ("src/gui/main_tabs/header_strip_surface.py", "SPENDABLE_STYLE"),
-        ("src/gui/main_tabs/dashboard_stat_card_surface.py", "FRAME_STYLE"),
+        (
+            "src/gui/main_tabs/spendable_profits_surface.py",
+            "build_view_model:frame.style_sheet",
+        ),
+        (
+            "src/gui/main_tabs/dashboard_stat_card_surface.py",
+            "build_segments_view_model:frame.style_sheet",
+        ),
     ),
     (
         (
@@ -2860,6 +2865,12 @@ _SIBLING_PANEL_ROWS: tuple[tuple[tuple[str, str], ...], ...] = (
 _THEME_FILE = "src/gui/theme_engine.py"
 _THEME_PANEL_SELECTOR = 'QFrame[frameShape="6"]'
 _THEME_TOKENS_CLASS = "ThemeTokens"
+
+#: Splits a `_sheet_path` name into a function and the dotted keys of the dict
+#: it returns.
+_SHEET_PATH = ":"
+
+_CORNER_PROPERTY = "border-radius"
 
 _ITEM_VIEWS: frozenset[str] = frozenset(
     {
@@ -2984,10 +2995,7 @@ _SETTINGS_SHOWN = 4
 
 
 class _RecordList:
-    """How one member draws its records: `shape` is a table or joined text, built at `line`.
-
-    `style` holds a table's settings, keyed by the part of its style each sets.
-    """
+    """How one member draws its records: its `shape`, `line` and table `style`."""
 
     def __init__(self, shape: str, line: int, style: dict[str, frozenset[str]]) -> None:
         self.shape = shape
@@ -3039,10 +3047,7 @@ def _module_file(path: Path, module: str, level: int) -> Path | None:
 
 
 def _imports_of(path: Path, tree: ast.AST) -> dict[str, tuple[Path, str]]:
-    """Each name `tree` imports from a file in this tree: the file, and the name in it.
-
-    The name is empty where the import binds a module.
-    """
+    """Each name `tree` imports from this tree, with its file and the name in it."""
     found: dict[str, tuple[Path, str]] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.ImportFrom):
@@ -3085,10 +3090,7 @@ def _callee(node: ast.AST) -> str:
 
 
 def _resolved_name(module: _Module, node: ast.expr) -> str | None:
-    """A name or a `module.NAME` attribute as its number, else as `<module stem>.<NAME>`.
-
-    None answers a `node` that names nothing `module` declares or imports.
-    """
+    """`node` as a number `module` binds, else `<stem>.<NAME>`, or None if unbound."""
     if isinstance(node, ast.Name):
         if node.id in module.numbers:
             return repr(module.numbers[node.id])
@@ -3109,7 +3111,7 @@ def _resolved_name(module: _Module, node: ast.expr) -> str | None:
 
 
 def _setting_text(node: ast.expr, module: _Module, built: dict[str, str]) -> str:
-    """One argument of a table call, written so two files that pass one value read alike."""
+    """One table call argument, written so two files passing one value read alike."""
     number = _as_number(node)
     if number is not None:
         return repr(number)
@@ -3148,10 +3150,7 @@ def _header_part(receiver: ast.expr, table: str, aliases: dict[str, str]) -> str
 
 
 def _setting_part(part: str, method: str, args: list[ast.expr]) -> str | None:
-    """The part of the style a call sets, or None when GUI012 does not compare it.
-
-    A header call naming one section sets that column alone, so it is skipped.
-    """
+    """The style part `method` sets on `part`, or None for a call GUI012 skips."""
     if part == _TABLE_ITSELF:
         return _TABLE_SETTINGS.get(method)
     if method == "setSectionResizeMode" and len(args) > 1:
@@ -3164,7 +3163,7 @@ def _setting_part(part: str, method: str, args: list[ast.expr]) -> str | None:
 def _helper_function(
     module: _Module, name: str
 ) -> tuple[_Module, ast.FunctionDef] | None:
-    """The function `name` names from `module`, in the module or where it imports it from."""
+    """The function `name` names in `module`, or in the file it imports `name` from."""
     for node in module.tree.body:
         if isinstance(node, ast.FunctionDef) and node.name == name:
             return module, node
@@ -3183,11 +3182,7 @@ def _helper_function(
 def _table_settings(
     module: _Module, scope: ast.AST, table: str, inline_helpers: bool = True
 ) -> dict[str, set[str]]:
-    """Every compared setting `scope` gives the table `table`, by the part of its style.
-
-    A function called with `table` as its first argument is read for what it
-    sets on its own first parameter, one call deep.
-    """
+    """Each `table` setting in `scope` by part, and in helpers it calls with `table`."""
     built: dict[str, str] = {}
     aliases: dict[str, str] = {}
     for node in ast.walk(scope):
@@ -3302,7 +3297,7 @@ def _enclosing_function(module: _Module, node: ast.AST) -> ast.AST:
 
 
 def _table_constructions(scope: ast.AST) -> list[tuple[str, str, ast.stmt]]:
-    """Each item view `scope` builds into a target: the target, the view class and the statement."""
+    """Each item view `scope` builds: its target, its class and its statement."""
     found: list[tuple[str, str, ast.stmt]] = []
     for node in ast.walk(scope):
         targets, value = _assignment_pairs(node)
@@ -3314,11 +3309,7 @@ def _table_constructions(scope: ast.AST) -> list[tuple[str, str, ast.stmt]]:
 
 
 def _joined_line(scope: ast.AST) -> int | None:
-    """The line where `scope` draws one record as one line of text, else None.
-
-    Two shapes count: a loop that adds one `QLabel` per item to a layout, and a
-    comprehension that joins each item into one string.
-    """
+    """The line of a `QLabel` per item, or a join per item, in `scope`, else None."""
     for node in ast.walk(scope):
         if isinstance(node, (ast.ListComp, ast.GeneratorExp)):
             elt = node.elt
@@ -3353,7 +3344,7 @@ def _joined_line(scope: ast.AST) -> int | None:
 
 
 def _python_record_list(module: _Module, scope: str) -> _RecordList | str | None:
-    """How `scope` in `module` draws its records, None for no list, or why it cannot be read."""
+    """How `scope` in `module` draws records, None for none, or the read error."""
     nodes: list[ast.AST] = [module.tree]
     if scope:
         cls = _class_named(module, scope)
@@ -3423,7 +3414,7 @@ def _javascript_table_style(
 
 
 def _javascript_record_list(source: str, scope: str) -> _RecordList | str | None:
-    """How `scope` in a renderer module draws its records, None for no list, or why it cannot be read."""
+    """How `scope` in `source` draws records, None for none, or the read error."""
     tokens = js_screen.tokenize(source)
     span = (0, len(tokens) + 1)
     if scope:
@@ -3447,7 +3438,7 @@ def _javascript_record_list(source: str, scope: str) -> _RecordList | str | None
 
 
 def _read_member(member: str) -> _RecordList | str | None:
-    """How a `_SIBLING_WINDOWS` member draws its records, None for no list, or why it cannot be read."""
+    """How `member` draws records, None for none, or the read error."""
     path = REPO_ROOT / _member_path(member)
     if path.suffix == ".js":
         try:
@@ -3586,7 +3577,7 @@ def _shifted(text: str, by: int) -> str:
 
 
 def _module_sheet(module: _Module, name: str) -> tuple[int, ast.expr] | None:
-    """The line and expression `name` binds at module scope, or a module function `name` returns last."""
+    """The line and value `name` binds in `module`, or that function's last return."""
     for node in module.tree.body:
         targets, value = _assignment_pairs(node)
         if value is not None and any(
@@ -3600,57 +3591,112 @@ def _module_sheet(module: _Module, name: str) -> tuple[int, ast.expr] | None:
     return None
 
 
+def _repo_relative(path: Path) -> str:
+    """`path` relative to `REPO_ROOT` in forward slashes, or whole when outside it."""
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _sheet_path(module: _Module, name: str) -> tuple[int, ast.expr] | None:
+    """The line and value `name` reads, through any `_SHEET_PATH` keys of a return."""
+    function, _mark, keys = name.partition(_SHEET_PATH)
+    held = _module_sheet(module, function)
+    for key in keys.split(".") if keys else []:
+        sheet = None if held is None else held[1]
+        if not isinstance(sheet, ast.Dict):
+            return None
+        held = next(
+            (
+                (value.lineno, value)
+                for found, value in zip(sheet.keys, sheet.values)
+                if isinstance(found, ast.Constant) and found.value == key
+            ),
+            None,
+        )
+    return held
+
+
+_Slot = tuple[ast.expr, _Module | None]
+
+_SheetSource = tuple[str, int, str]
+
+_PanelReading = tuple[_SheetSource, tuple[str, ...], tuple[str, str]]
+
+
 def _inline_sheet(
-    node: ast.expr, module: _Module | None, depth: int
-) -> tuple[str, list[ast.expr]] | None:
-    """The sheet a slot reads from `module`: the one `node` names, or one a no-argument call returns."""
+    node: ast.expr,
+    module: _Module | None,
+    depth: int,
+    origins: list[_SheetSource],
+) -> tuple[str, list[_Slot]] | None:
+    """The sheet `node` names or calls, with its corner's source added to `origins`."""
     if module is None or depth >= _SHEET_DEPTH:
         return None
-    name = node.id if isinstance(node, ast.Name) else ""
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.args:
-        name = node.func.id
-    held = _module_sheet(module, name) if name else None
-    return None if held is None else _sheet_slots(held[1], module, depth + 1)
+    named = node
+    if isinstance(node, ast.Call) and not node.args and not node.keywords:
+        named = node.func
+    held: _Module | None = module
+    name = ""
+    if isinstance(named, ast.Name):
+        name = named.id
+        source = module.imports.get(name)
+        if _module_sheet(module, name) is None and source is not None and source[1]:
+            held, name = _module(source[0]), source[1]
+    elif isinstance(named, ast.Attribute) and isinstance(named.value, ast.Name):
+        source = module.imports.get(named.value.id)
+        if source is not None and not source[1]:
+            held, name = _module(source[0]), named.attr
+    found = None if held is None or not name else _module_sheet(held, name)
+    if held is None or found is None:
+        return None
+    sheet = _sheet_slots(found[1], held, depth + 1, origins)
+    own = _sheet_slots(found[1])
+    if sheet is not None and own is not None:
+        if _CORNER_PROPERTY in _declarations(own[0]):
+            origins.append((_repo_relative(held.path), found[0], name))
+    return sheet
 
 
 def _sheet_slots(
-    node: ast.expr | None, module: _Module | None = None, depth: int = 0
-) -> tuple[str, list[ast.expr]] | None:
-    """A style sheet expression as text, each formatted value replaced by a numbered slot.
-
-    `_inline_sheet` reads a slot that names a sheet of `module` in place.
-    """
+    node: ast.expr | None,
+    module: _Module | None = None,
+    depth: int = 0,
+    origins: list[_SheetSource] | None = None,
+) -> tuple[str, list[_Slot]] | None:
+    """`node` as text, with a numbered slot per value `_inline_sheet` cannot read."""
+    found: list[_SheetSource] = [] if origins is None else origins
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value, []
     if isinstance(node, ast.JoinedStr):
         text = ""
-        slots: list[ast.expr] = []
+        slots: list[_Slot] = []
         for piece in node.values:
             if isinstance(piece, ast.Constant) and isinstance(piece.value, str):
                 text += piece.value
             elif isinstance(piece, ast.FormattedValue):
-                inner = _inline_sheet(piece.value, module, depth)
+                inner = _inline_sheet(piece.value, module, depth, found)
                 if inner is None:
                     text += f"{_SLOT_MARK}{len(slots)}{_SLOT_MARK}"
-                    slots.append(piece.value)
+                    slots.append((piece.value, module))
                 else:
                     text += _shifted(inner[0], len(slots))
                     slots.extend(inner[1])
         return text, slots
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
-        left = _sheet_slots(node.left, module, depth)
-        right = _sheet_slots(node.right, module, depth)
+        left = _sheet_slots(node.left, module, depth, found)
+        right = _sheet_slots(node.right, module, depth, found)
         if left is None or right is None:
             return None
         return left[0] + _shifted(right[0], len(left[1])), left[1] + right[1]
+    if isinstance(node, (ast.Name, ast.Attribute, ast.Call)):
+        return _inline_sheet(node, module, depth, found)
     return None
 
 
 def _declarations(text: str) -> dict[str, str]:
-    """Each property the first rule of a style sheet declares, with its value.
-
-    A sheet with no braces is read as one bare declaration list.
-    """
+    """Each property and value in `text`'s first rule, or in `text` with no braces."""
     opening = text.find("{")
     body = text if opening < 0 else text[opening + 1 : text.find("}", opening)]
     found: dict[str, str] = {}
@@ -3670,32 +3716,26 @@ def _declarations(text: str) -> dict[str, str]:
 
 
 def _slot_value(
-    slot: ast.expr,
-    module: _Module | None,
-    tokens: dict[str, tuple[str, ...]],
-    count: int,
+    slot: _Slot, tokens: dict[str, tuple[str, ...]], count: int
 ) -> tuple[str, ...]:
-    """What one formatted value of a sheet reads in each of `count` themes."""
+    """What one `slot`, read in its own module, gives in each of `count` themes."""
+    node, module = slot
     last = ""
-    if isinstance(slot, ast.Attribute):
-        last = slot.attr
-    elif isinstance(slot, ast.Name):
-        last = slot.id
+    if isinstance(node, ast.Attribute):
+        last = node.attr
+    elif isinstance(node, ast.Name):
+        last = node.id
     if last in tokens:
         return tokens[last]
-    resolved = None if module is None else _resolved_name(module, slot)
-    return (resolved or ast.unparse(slot),) * count
+    resolved = None if module is None else _resolved_name(module, node)
+    return (resolved or ast.unparse(node),) * count
 
 
 def _per_theme(
-    value: str,
-    slots: list[ast.expr],
-    module: _Module | None,
-    tokens: dict[str, tuple[str, ...]],
-    count: int,
+    value: str, slots: list[_Slot], tokens: dict[str, tuple[str, ...]], count: int
 ) -> tuple[str, ...]:
-    """A declared value, its slots filled in and its spaces collapsed, in each of `count` themes."""
-    values = [_slot_value(slot, module, tokens, count) for slot in slots]
+    """`value` with its slots filled and spaces collapsed, in each of `count` themes."""
+    values = [_slot_value(slot, tokens, count) for slot in slots]
     filled = []
     for theme in range(count):
         text = _SLOT_TEXT.sub(
@@ -3719,7 +3759,7 @@ def _border_of(declared: dict[str, str], fallback: tuple[str, str]) -> tuple[str
 
 
 def _panel_theme(errors: list[str]) -> _PanelTheme | None:
-    """The theme's panel rule, read from `_THEME_FILE`, or None after naming why in `errors`."""
+    """The theme's panel rule in `_THEME_FILE`, or None after naming why in `errors`."""
     module = _module(REPO_ROOT / _THEME_FILE)
     if module is None:
         errors.append(f"{_THEME_FILE} cannot be read or parsed")
@@ -3746,19 +3786,19 @@ def _panel_theme(errors: list[str]) -> _PanelTheme | None:
         for name, value in defaults.items()
     }
     for node in ast.walk(module.tree):
-        sheet = _sheet_slots(node) if isinstance(node, ast.expr) else None
+        if not isinstance(node, (ast.Constant, ast.JoinedStr, ast.BinOp)):
+            continue
+        sheet = _sheet_slots(node, module)
         if sheet is None or _THEME_PANEL_SELECTOR not in sheet[0]:
             continue
         rule = sheet[0][sheet[0].index(_THEME_PANEL_SELECTOR) :]
         declared = _declarations(rule)
-        if "border-radius" not in declared:
+        if _CORNER_PROPERTY not in declared:
             continue
-        corner = _per_theme(
-            declared.get("border-radius", ""), sheet[1], module, tokens, len(themes)
-        )
+        corner = _per_theme(declared[_CORNER_PROPERTY], sheet[1], tokens, len(themes))
         border = _border_of(
             {
-                key: _per_theme(value, sheet[1], None, tokens, 1)[0]
+                key: _per_theme(value, sheet[1], tokens, 1)[0]
                 for key, value in declared.items()
             },
             ("", ""),
@@ -3769,29 +3809,36 @@ def _panel_theme(errors: list[str]) -> _PanelTheme | None:
 
 
 def _panel_reading(
-    path: str, name: str, theme: _PanelTheme
-) -> tuple[int, tuple[str, ...], tuple[str, str]] | str:
-    """A panel's sheet line, its corner in each theme and its border, or why it cannot be read."""
+    path: str, name: str, theme: _PanelTheme, holders: frozenset[str]
+) -> _PanelReading | str:
+    """`name`'s corner source, corner per theme and border, or the read error."""
     module = _module(REPO_ROOT / path)
     if module is None:
         return f"{path} cannot be read or parsed"
-    held = _module_sheet(module, name)
+    held = _sheet_path(module, name)
     if held is None:
         return f"{path} declares no {name}"
-    sheet = _sheet_slots(held[1], module)
+    origins: list[_SheetSource] = []
+    sheet = _sheet_slots(held[1], module, 0, origins)
     if sheet is None:
         return f"{path} builds {name} in a form GUI012 does not read"
+    entry = (path, held[0], name)
+    own = _sheet_slots(held[1])
+    if own is not None and _CORNER_PROPERTY in _declarations(own[0]):
+        origins.insert(0, entry)
+    sources = list(dict.fromkeys(origins))
+    single = len(sources) == 1 and sources[0][0] in holders
     declared = _declarations(sheet[0])
     corner = theme.corner
-    if "border-radius" in declared:
+    if _CORNER_PROPERTY in declared:
         corner = _per_theme(
-            declared["border-radius"], sheet[1], module, theme.tokens, len(theme.corner)
+            declared[_CORNER_PROPERTY], sheet[1], theme.tokens, len(theme.corner)
         )
     filled = {
-        key: _per_theme(text, sheet[1], module, theme.tokens, 1)[0]
+        key: _per_theme(text, sheet[1], theme.tokens, 1)[0]
         for key, text in declared.items()
     }
-    return held[0], corner, _border_of(filled, theme.border)
+    return sources[0] if single else entry, corner, _border_of(filled, theme.border)
 
 
 def _shown(values: tuple[str, ...]) -> str:
@@ -3805,62 +3852,57 @@ def _shown(values: tuple[str, ...]) -> str:
 
 
 def _panel_findings(relative: str, path: Path, errors: list[str]) -> list[Finding]:
-    """GUI012 for the panels `_SIBLING_PANEL_ROWS` names in `relative`."""
-    rows = [
-        row for row in _SIBLING_PANEL_ROWS if any(one[0] == relative for one in row)
-    ]
-    if not rows:
-        return []
-    theme = _panel_theme(errors)
+    """GUI012 on each panel whose corner `relative` sets, across its folder's rows."""
+    holders = frozenset(one[0] for row in _SIBLING_PANEL_ROWS for one in row)
+    theme = _panel_theme(errors) if relative in holders else None
     if theme is None:
         return []
+    folder = relative.split("/", 1)[0]
     departures: dict[
-        tuple[int, str], tuple[tuple[str, ...], tuple[str, str], list[str]]
+        tuple[int, str], tuple[tuple[str, ...], tuple[str, str], list[str], list[str]]
     ] = {}
-    for row in rows:
-        drawn: list[
-            tuple[tuple[str, str], tuple[int, tuple[str, ...], tuple[str, str]]]
-        ] = []
-        for one in row:
-            reading = _panel_reading(one[0], one[1], theme)
-            if isinstance(reading, str):
-                errors.append(reading)
-            else:
-                drawn.append((one, reading))
-        if (
-            len(drawn) < len(row)
-            or len({(read[1], read[2]) for _one, read in drawn}) < 2
-        ):
+    for row in _SIBLING_PANEL_ROWS:
+        if all(one[0].split("/", 1)[0] != folder for one in row):
             continue
-        for (file, name), (line, corner, border) in drawn:
-            if file != relative or (corner, border) == (theme.corner, theme.border):
+        drawn: list[tuple[tuple[str, str], _PanelReading]] = []
+        for one in row:
+            reading = _panel_reading(one[0], one[1], theme, holders)
+            if not isinstance(reading, str):
+                drawn.append((one, reading))
+            elif any(other[0] == relative for other in row):
+                errors.append(reading)
+        if len(drawn) < len(row) or len({read[1:] for _one, read in drawn}) < 2:
+            continue
+        for one, (source, corner, border) in drawn:
+            if source[0] != relative or (corner, border) == (
+                theme.corner,
+                theme.border,
+            ):
                 continue
-            entry = departures.setdefault((line, name), (corner, border, []))
-            for other, _read in drawn:
-                shown = f"{other[0]}::{other[1]}"
-                if other != (file, name) and shown not in entry[2]:
-                    entry[2].append(shown)
+            entry = departures.setdefault(
+                (source[1], source[2]), (corner, border, [], [])
+            )
+            entry[2].append(_MEMBER_SCOPE.join(one))
+            entry[3].extend(
+                _MEMBER_SCOPE.join(other) for other, _read in drawn if other != one
+            )
     return [
         _sibling_finding(
             path,
             line,
-            f"{name} gives its panel a corner of {_shown(corner)} and a border of "
-            f"{' '.join(border)}, while the panels beside it in the same row, "
-            f"{', '.join(others)}, and the theme's {_THEME_PANEL_SELECTOR} rule draw "
-            f"a corner of {_shown(theme.corner)} and a border of "
-            f"{' '.join(theme.border)}. Read this panel's corner and border from the "
-            f"theme's token, so the row's panels match in every theme.",
+            f"{sheet} sets a corner of {_shown(corner)} and a border of "
+            f"{' '.join(border)} on {' and '.join(dict.fromkeys(worn))}, while "
+            f"{' and '.join(dict.fromkeys(others))} beside it and the theme's "
+            f"{_THEME_PANEL_SELECTOR} rule draw a corner of {_shown(theme.corner)} "
+            f"and a border of {' '.join(theme.border)}. Read the corner and border "
+            f"from the theme's token, so the row's panels match in every theme.",
         )
-        for (line, name), (corner, border, others) in departures.items()
+        for (line, sheet), (corner, border, worn, others) in departures.items()
     ]
 
 
 def scan_sibling_style(target: Path, report: ArchetypeReport) -> None:
-    """GUI012 — sibling windows of one kind draw one record style, and sibling panels share corners.
-
-    Records nothing when no group in `_SIBLING_WINDOWS` and no row in
-    `_SIBLING_PANEL_ROWS` names `target`, so `tool_availability` stays silent.
-    """
+    """GUI012 findings on `target`, into `report`, unless neither table names it."""
     try:
         relative = target.resolve().relative_to(REPO_ROOT).as_posix()
     except ValueError:

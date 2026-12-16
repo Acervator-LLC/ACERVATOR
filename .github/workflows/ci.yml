@@ -304,9 +304,8 @@ jobs:
             # screen under src/gui/ is Python and is also a screen, so it is read
             # by the coding archetype and by the GUI archetype. `case` globs
             # match across "/", so the branch covers every subdirectory.
-            # dev_harness/hooks/archetype_gate.py routes a written file the
-            # same way, and adds the GUI archetype to a .py file outside
-            # src/gui/ that declares a Qt widget base.
+            # dev_harness/hooks/archetype_gate.py routes a written file alike,
+            # adding the GUI archetype to any .py declaring a Qt widget base.
             modules=
             blocking=1
             case "$path" in

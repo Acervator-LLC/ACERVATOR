@@ -1,6 +1,5 @@
-// FoldTable and StackTable draw two sibling tables of one kind. GUI012 refuses
-// this file: StackTable aligns its header cells left, draws taller rows and
-// answers a press on a row, where FoldTable does none of these.
+// GUI012 refuses StackTable: it aligns header cells left, draws taller rows and
+// answers a row press, unlike FoldTable.
 (function (global) {
   "use strict";
 

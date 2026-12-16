@@ -1,6 +1,5 @@
-// FoldTable and StackRows draw two sibling windows of one kind. GUI012 refuses
-// this file: StackRows draws each record as one preformatted line through
-// StackRow, beside the table FoldTable draws.
+// GUI012 refuses StackRows: StackRow draws each record as one preformatted line,
+// beside the table FoldTable draws.
 (function (global) {
   "use strict";
 

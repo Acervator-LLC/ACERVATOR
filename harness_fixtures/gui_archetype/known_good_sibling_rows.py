@@ -1,9 +1,4 @@
-"""``fold_window`` and ``stack_window`` draw two sibling windows of one kind alike.
-
-GUI012 passes this file: ``stack_window`` draws its records in the table
-``style_like_fold`` gives, the settings ``fold_window`` writes out, and its
-``CYCLE_HEALTH`` summary as labelled lines.
-"""
+"""GUI012 passes ``stack_window``, drawn in the table ``style_like_fold`` gives."""
 
 from __future__ import annotations
 
