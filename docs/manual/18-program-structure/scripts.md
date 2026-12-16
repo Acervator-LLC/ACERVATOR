@@ -1,6 +1,6 @@
 # Structure Map of the Scripts
 
-Reference. One chart for each of the 94 scripts in `src/gui/web/`.
+Reference. One chart for each of the 95 scripts in `src/gui/web/`.
 A script calls another through a name that the other puts on the page's global object.
 No maintained call-graph tool reads such a call.
 jelly 0.13.0, run over these scripts on 2026-11-30, read 0 of them.
@@ -8,7 +8,7 @@ madge and dependency-cruiser read only import lines.
 Scripts here that hold an import line: 1.
 
 This page comes from the name reading in `tools/butterfly_charts.py, in script_edges`.
-It finds 285 global names that exactly one script defines.
+It finds 286 global names that exactly one script defines.
 It draws 223 arrows, each from a script to the script that defines a name it uses.
 An arrow marked loads runs from a page, the shell's manifest or a Python module to a script it names.
 
@@ -1482,7 +1482,7 @@ flowchart LR
 
 ### src/gui/web/vendor/react-dom.production.min.js
 
-Loaded by 28. Used by 0. Uses 0.
+Loaded by 29. Used by 0. Uses 0.
 
 ```mermaid
 flowchart LR
@@ -1512,6 +1512,7 @@ flowchart LR
     n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_react_system_status_tab_py["src/gui/react_system_status_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_simulator_sim_react_bot_detail_py["src/gui/simulator/sim_react_bot_detail.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_simulator_sim_react_bot_wizard_py["src/gui/simulator/sim_react_bot_wizard.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_dom_production_min_js
@@ -1519,7 +1520,7 @@ flowchart LR
 
 ### src/gui/web/vendor/react.production.min.js
 
-Loaded by 28. Used by 0. Uses 0.
+Loaded by 29. Used by 0. Uses 0.
 
 ```mermaid
 flowchart LR
@@ -1549,9 +1550,20 @@ flowchart LR
     n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_react_system_status_tab_py["src/gui/react_system_status_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_simulator_sim_react_bot_detail_py["src/gui/simulator/sim_react_bot_detail.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_simulator_sim_react_bot_wizard_py["src/gui/simulator/sim_react_bot_wizard.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] -->|loads| n_src_gui_web_vendor_react_production_min_js
+```
+
+### src/gui/web/venue_tree.js
+
+Loaded by 1. Used by 0. Uses 0.
+
+```mermaid
+flowchart LR
+    n_src_gui_web_venue_tree_js["src/gui/web/venue_tree.js"]
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"] -->|loads| n_src_gui_web_venue_tree_js
 ```
 
 ### src/gui/web/visualizer_themes.js

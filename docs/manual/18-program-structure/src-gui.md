@@ -1,10 +1,10 @@
 # Structure Map of src/gui
 
-Reference. One chart for each of the 65 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 67 Python modules in `src/gui/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/gui/__init__.py
 
-Imported by 144. Imports 0.
+Imported by 146. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -88,6 +88,8 @@ flowchart LR
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui___init___py
+    n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_gui___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_widgets_package_surface_py["src/gui/main_tabs/widgets_package_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_gui___init___py
@@ -351,7 +353,7 @@ flowchart LR
 
 ### src/gui/color_alpha.py
 
-Imported by 21. Imports 0.
+Imported by 22. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -375,6 +377,7 @@ flowchart LR
     n_src_gui_main_tabs_usb_auth_widget_surface_py["src/gui/main_tabs/usb_auth_widget_surface.py"] --> n_src_gui_color_alpha_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_color_alpha_py
     n_src_gui_react_alerts_tab_py["src/gui/react_alerts_tab.py"] --> n_src_gui_color_alpha_py
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"] --> n_src_gui_color_alpha_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_color_alpha_py
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"] --> n_src_gui_color_alpha_py
 ```
@@ -438,7 +441,7 @@ flowchart LR
 
 ### src/gui/design_system.py
 
-Imported by 109. Imports 1.
+Imported by 110. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -509,6 +512,7 @@ flowchart LR
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui_design_system_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_tabs_widgets_package_surface_py["src/gui/main_tabs/widgets_package_surface.py"] --> n_src_gui_design_system_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_design_system_py
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_gui_design_system_py
@@ -756,7 +760,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 106.
+Imported by 3. Imports 107.
 
 ```mermaid
 flowchart LR
@@ -817,6 +821,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_gui_main_tabs_system_status_tab_py["src/gui/main_tabs/system_status_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+    n_src_gui_main_window_py --> n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"]
     n_src_gui_main_window_py --> n_src_gui_paper___init___py["src/gui/paper/__init__.py"]
     n_src_gui_main_window_py --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_preflight_check_py["src/gui/preflight_check.py"]
@@ -1203,7 +1208,7 @@ flowchart LR
 
 ### src/gui/react_history_panel.py
 
-Imported by 32. Imports 5.
+Imported by 33. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -1233,6 +1238,7 @@ flowchart LR
     n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_react_system_status_tab_py["src/gui/react_system_status_tab.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"] --> n_src_gui_react_history_panel_py
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_simulator_sim_react_bot_detail_py["src/gui/simulator/sim_react_bot_detail.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_simulator_sim_react_bot_wizard_py["src/gui/simulator/sim_react_bot_wizard.py"] --> n_src_gui_react_history_panel_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_gui_react_history_panel_py
@@ -1392,6 +1398,20 @@ flowchart LR
     n_src_gui_react_trading_tab_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_react_trading_tab_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
     n_src_gui_react_trading_tab_py --> n_src_gui_react_main_window_py["src/gui/react_main_window.py"]
+```
+
+### src/gui/react_venue_tree.py
+
+Imported by 1. Imports 4.
+
+```mermaid
+flowchart LR
+    n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"]
+    n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_react_venue_tree_py
+    n_src_gui_react_venue_tree_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]
+    n_src_gui_react_venue_tree_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_react_venue_tree_py --> n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"]
+    n_src_gui_react_venue_tree_py --> n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"]
 ```
 
 ### src/gui/read_slot.py
@@ -1584,7 +1604,7 @@ flowchart LR
 
 ### src/gui/tooltips.py
 
-Imported by 71. Imports 2.
+Imported by 72. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -1649,6 +1669,7 @@ flowchart LR
     n_src_gui_simulator_sim_stack_tranches_tab_py["src/gui/simulator/sim_stack_tranches_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_tooltips_py
     n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"] --> n_src_gui_tooltips_py
+    n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"] --> n_src_gui_tooltips_py
     n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_gui_tooltips_py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_gui_tooltips_py
     n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"] --> n_src_gui_tooltips_py
@@ -1691,7 +1712,7 @@ flowchart LR
 
 ### src/gui/variant_surface.py
 
-Imported by 19. Imports 57.
+Imported by 20. Imports 59.
 
 ```mermaid
 flowchart LR
@@ -1710,6 +1731,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_py["src/gui/main_tabs/simulator_tab.py"] --> n_src_gui_variant_surface_py
     n_src_gui_main_tabs_system_status_tab_py["src/gui/main_tabs/system_status_tab.py"] --> n_src_gui_variant_surface_py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_variant_surface_py
+    n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_gui_variant_surface_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_variant_surface_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_gui_variant_surface_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_variant_surface_py
@@ -1758,6 +1780,7 @@ flowchart LR
     n_src_gui_variant_surface_py --> n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"]
     n_src_gui_variant_surface_py --> n_src_gui_react_system_status_tab_py["src/gui/react_system_status_tab.py"]
     n_src_gui_variant_surface_py --> n_src_gui_react_trading_tab_py["src/gui/react_trading_tab.py"]
+    n_src_gui_variant_surface_py --> n_src_gui_react_venue_tree_py["src/gui/react_venue_tree.py"]
     n_src_gui_variant_surface_py --> n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"]
     n_src_gui_variant_surface_py --> n_src_gui_simulator___init___py["src/gui/simulator/__init__.py"]
     n_src_gui_variant_surface_py --> n_src_gui_simulator_sim_bot_detail_py["src/gui/simulator/sim_bot_detail.py"]
@@ -1767,11 +1790,28 @@ flowchart LR
     n_src_gui_variant_surface_py --> n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"]
     n_src_gui_variant_surface_py --> n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"]
     n_src_gui_variant_surface_py --> n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"]
+    n_src_gui_variant_surface_py --> n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"]
     n_src_gui_variant_surface_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
     n_src_gui_variant_surface_py --> n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"]
     n_src_gui_variant_surface_py --> n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"]
     n_src_gui_variant_surface_py --> n_src_gui_widgets_spendable_profits_py["src/gui/widgets/spendable_profits.py"]
     n_src_gui_variant_surface_py --> n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"]
+```
+
+### src/gui/venue_tree_window.py
+
+Imported by 1. Imports 6.
+
+```mermaid
+flowchart LR
+    n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"]
+    n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_venue_tree_window_py
+    n_src_gui_venue_tree_window_py --> n_src_gui_live_settings___init___py["src/gui/live_settings/__init__.py"]
+    n_src_gui_venue_tree_window_py --> n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"]
+    n_src_gui_venue_tree_window_py --> n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"]
+    n_src_gui_venue_tree_window_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_venue_tree_window_py --> n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"]
+    n_src_gui_venue_tree_window_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
 ```
 
 ### src/gui/venue_wait.py

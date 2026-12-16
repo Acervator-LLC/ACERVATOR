@@ -4,7 +4,7 @@ Reference. One chart for each of the 12 Python modules in `src/gui/live_settings
 
 ### src/gui/live_settings/__init__.py
 
-Imported by 6. Imports 0.
+Imported by 7. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,7 @@ flowchart LR
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] --> n_src_gui_live_settings___init___py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui_live_settings___init___py
     n_src_gui_simulator_sim_settings_tab_py["src/gui/simulator/sim_settings_tab.py"] --> n_src_gui_live_settings___init___py
+    n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"] --> n_src_gui_live_settings___init___py
 ```
 
 ### src/gui/live_settings/bot_swarm_tab.py
@@ -52,7 +53,7 @@ flowchart LR
 
 ### src/gui/live_settings/fold_chrome.py
 
-Imported by 5. Imports 13.
+Imported by 6. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -62,6 +63,7 @@ flowchart LR
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_chrome_py
     n_src_gui_react_bot_live_settings_py["src/gui/react_bot_live_settings.py"] --> n_src_gui_live_settings_fold_chrome_py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_chrome_py
+    n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"] --> n_src_gui_live_settings_fold_chrome_py
     n_src_gui_live_settings_fold_chrome_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_gui_live_settings_fold_chrome_py --> n_src_core_signal_contract_py["src/core/signal_contract.py"]
@@ -79,7 +81,7 @@ flowchart LR
 
 ### src/gui/live_settings/fold_tokens.py
 
-Imported by 5. Imports 12.
+Imported by 6. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -89,6 +91,7 @@ flowchart LR
     n_src_gui_live_settings_fold_tranches_tab_py["src/gui/live_settings/fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_tokens_py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_tokens_py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_gui_live_settings_fold_tokens_py
+    n_src_gui_venue_tree_window_py["src/gui/venue_tree_window.py"] --> n_src_gui_live_settings_fold_tokens_py
     n_src_gui_live_settings_fold_tokens_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_live_settings_fold_tokens_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
