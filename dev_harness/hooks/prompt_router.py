@@ -379,7 +379,7 @@ _CATALOGUE_RULES = (
             r"tempfile|scratchpad|worktree|concurrent|subprocess)\b", re.I),
         (
             "C16, C62, C63, C64, C73, C76, C79, C80, C111, C117, C118, C122, "
-            "C126, C127, C131, C132, C135, C155, C156, C157"
+            "C126, C127, C131, C132, C135, C155, C156, C157, C161"
         ),
     ),
     (
