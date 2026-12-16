@@ -13,6 +13,8 @@ from ..main_tabs.bot_status_table_surface import (
     BUTTON_HEIGHT_PX,
     COLUMN_LABELS,
     COLUMN_TOOLTIPS,
+    DETAIL_STYLE,
+    DETAIL_TIP,
     FIRE_GLOWS,
     FIRE_LABELS,
     FIRE_MASK_FIELD,
@@ -114,7 +116,14 @@ try:
         QVBoxLayout,
         QWidget,
     )
-    from PySide6.QtCore import QSignalBlocker, QSize, Qt
+    from PySide6.QtCore import (
+        QModelIndex,
+        QPersistentModelIndex,
+        QRect,
+        QSignalBlocker,
+        QSize,
+        Qt,
+    )
     from PySide6.QtGui import (
         QColor,
         QFont,
@@ -179,6 +188,37 @@ if _HAS_QT:
             super().initStyleOption(option, index)
             option.decorationPosition = QStyleOptionViewItem.Top
 
+    class GridLineButtonDelegate(QStyledItemDelegate):
+        """Seats each ``indexWidget`` over its cell and the cell's right grid line.
+
+        Beside a cell with no ``indexWidget``, it covers the left grid line too.
+        """
+
+        def updateEditorGeometry(
+            self,
+            editor: QWidget,
+            option: QStyleOptionViewItem,
+            index: QModelIndex | QPersistentModelIndex,
+        ) -> None:
+            """Give ``editor`` the cell's ``option.rect``, widened onto the grid lines.
+
+            ``editor`` keeps its own height.
+            """
+            view = self.parent()
+            grid = 1 if view.showGrid() else 0
+            left = index.sibling(index.row(), index.column() - 1)
+            beside_widget = left.isValid() and view.indexWidget(left) is not None
+            reach_left = 0 if beside_widget else grid
+            rect = option.rect
+            editor.setGeometry(
+                QRect(
+                    rect.x() - reach_left,
+                    rect.y(),
+                    rect.width() + reach_left + grid,
+                    editor.height(),
+                )
+            )
+
     class ColumnHeaderCell(QWidget):
         """One column's label, wrapped as ``HEADER_LABEL_WRAP`` says, over the privacy dot that masks it.
 
@@ -193,6 +233,8 @@ if _HAS_QT:
             on_toggle=None,
             on_sort=None,
             column: int = NO_SORT_COLUMN,
+            *,
+            sortable: bool = False,
             parent=None,
         ):
             super().__init__(parent)
@@ -202,7 +244,7 @@ if _HAS_QT:
             self._on_sort = on_sort
             self._column = column
             self._pressed = False
-            if column in SORTABLE_COLUMNS:
+            if sortable:
                 self.setCursor(Qt.PointingHandCursor)
             box = QVBoxLayout(self)
             box.setContentsMargins(
@@ -454,6 +496,9 @@ if _HAS_QT:
             # Held on self: setItemDelegateForColumn does not take ownership.
             self._mark_delegate = CentredMarkDelegate(self)
             self.setItemDelegateForColumn(BOT_ID_COLUMN, self._mark_delegate)
+            self._button_cells = seat_buttons_on_grid(
+                self, scrum_surface.BUTTON_COLUMNS
+            )
 
             # Qt scrolls to its current item while autoScroll is on, which
             # takes the scroll bar away from the operator.
@@ -532,28 +577,19 @@ if _HAS_QT:
             The header item keeps the tooltip and gives up its text, so the
             section paints its ground and the cell paints the label.
             """
-            header = WrappedColumnHeader(self)
-            cells = []
-            for col, label in enumerate(self.COLUMNS):
-                item = QTableWidgetItem("")
-                set_description(item, self._header_tooltip(col))
-                self.setHorizontalHeaderItem(col, item)
-                cells.append(
-                    ColumnHeaderCell(
-                        label,
-                        self.PRIVACY_FIELD_BY_COL.get(col, ""),
-                        on_toggle=self._on_privacy_toggled,
-                        on_sort=self._on_header_sorted,
-                        column=col,
-                        parent=header,
-                    )
+            cells = [
+                ColumnHeaderCell(
+                    label,
+                    self.PRIVACY_FIELD_BY_COL.get(col, ""),
+                    on_toggle=self._on_privacy_toggled,
+                    on_sort=self._on_header_sorted,
+                    column=col,
+                    sortable=col in SORTABLE_COLUMNS,
                 )
-            self.setHorizontalHeader(header)
-            header.setSectionResizeMode(QHeaderView.Stretch)
-            for col, width in self.COLUMN_SPEC.fixed_widths.items():
-                header.setSectionResizeMode(col, QHeaderView.Fixed)
-                self.setColumnWidth(col, width)
-            header.build(cells)
+                for col, label in enumerate(self.COLUMNS)
+            ]
+            tips = [self._header_tooltip(col) for col in range(len(self.COLUMNS))]
+            header = install_wrapped_header(self, cells, tips)
             self._header = header
             header.sectionResized.connect(self._fit_resized_column)
             self._refresh_sort_marks()
@@ -942,10 +978,8 @@ if _HAS_QT:
 
             detail_btn = QPushButton("Detail")
             detail_btn.setFixedHeight(BUTTON_HEIGHT_PX)
-            detail_btn.setStyleSheet("font-size: 10px; padding: 1px 6px;")
-            set_description(
-                detail_btn, "View full bot status, configuration, and error details"
-            )
+            detail_btn.setStyleSheet(DETAIL_STYLE)
+            set_description(detail_btn, DETAIL_TIP)
             detail_btn.clicked.connect(lambda _checked, b=bid: self._on_detail(b))
             self.setCellWidget(row, 9, detail_btn)
 
@@ -997,3 +1031,32 @@ if _HAS_QT:
             if 0 <= row < len(self._bot_ids):
                 return self._bot_ids[row]
             return ""
+
+
+def install_wrapped_header(
+    table: ColumnarTableWidget, cells: list, tooltips: list
+) -> WrappedColumnHeader:
+    """Put ``cells`` on a ``WrappedColumnHeader`` of ``table`` and answer it.
+
+    Each section takes its ``tooltips`` entry, and ``COLUMN_SPEC`` sets the widths.
+    """
+    header = WrappedColumnHeader(table)
+    for column, tip in enumerate(tooltips):
+        item = QTableWidgetItem("")
+        set_description(item, tip)
+        table.setHorizontalHeaderItem(column, item)
+    table.setHorizontalHeader(header)
+    header.setSectionResizeMode(QHeaderView.Stretch)
+    for column, width in table.COLUMN_SPEC.fixed_widths.items():
+        header.setSectionResizeMode(column, QHeaderView.Fixed)
+        table.setColumnWidth(column, width)
+    header.build(cells)
+    return header
+
+
+def seat_buttons_on_grid(table: QTableWidget, columns: tuple) -> GridLineButtonDelegate:
+    """Give ``columns`` of ``table`` one ``GridLineButtonDelegate`` and answer it."""
+    delegate = GridLineButtonDelegate(table)
+    for column in columns:
+        table.setItemDelegateForColumn(column, delegate)
+    return delegate

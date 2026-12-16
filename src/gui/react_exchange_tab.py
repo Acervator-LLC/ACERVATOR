@@ -532,6 +532,20 @@ if _HAS_WEBENGINE:
             )
             self._publish()
 
+        def sort_extractor(self, column: object) -> None:
+            """Order the Extractor rows by ``column``, then publish the fleet again.
+
+            ``ExtractorBotTableModel.on_header_sorted`` sets the order.
+            """
+            extractor_surface.drive(
+                self._extractor,
+                {
+                    extractor_surface.ACTION_PARAM: extractor_surface.SORT_ACTION,
+                    extractor_surface.COLUMN_PARAM: column,
+                },
+            )
+            self._publish()
+
         def fire_bot(self, bot_id: Any) -> None:
             """Run Fire on one row through ``BotStatusTableModel.on_fire``."""
             scrum_surface.drive(self._scrum, {scrum_surface.FIRE_PARAM: bot_id})

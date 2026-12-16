@@ -188,6 +188,21 @@ button.acervator-exchange-tab:focus-visible {
   background: var(--SURFACE_3, var(--grid));
 }
 
+/* A logo's own cell drops its padding and line box, so a logo_size mark keeps
+ * the row at the height the surface set. */
+[data-part="scrum-table"] td[data-logo="true"],
+[data-part="extractor-table"] td[data-logo="true"] {
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 0;
+}
+
+/* A cell holding a link underlines its words. */
+[data-part="scrum-table"] td[data-underline="true"],
+[data-part="extractor-table"] td[data-underline="true"] {
+  text-decoration: underline;
+}
+
 /* The coin badge _get_coin_icon paints in the Symbol cell. The payload fills
  * the disc and sizes it, so no rule here may set its background. */
 [data-part="coin-icon"] {
@@ -209,6 +224,16 @@ button.acervator-exchange-tab:focus-visible {
   border: 1px solid var(--OUTLINE, var(--border));
   border-radius: 3px;
   padding: 2px 8px;
+}
+
+/* A Fire or Detail button fills its cell, so its own border draws the column's
+ * side lines, which the cell hides. */
+[data-part="scrum-table"] [data-part="fire-button"],
+[data-part="scrum-table"] [data-part="detail-button"],
+[data-part="extractor-table"] [data-part="fire-button"],
+[data-part="extractor-table"] [data-part="detail-button"] {
+  display: block;
+  width: 100%;
 }
 
 [data-part="fire-button"]:disabled,

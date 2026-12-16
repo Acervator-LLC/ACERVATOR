@@ -102,6 +102,20 @@
     "first_column",
     FIT_COLUMNS,
     "has_parent",
+    "header_cell_pad_px",
+    "header_dot_row_px",
+    "header_dot_style",
+    "header_label_style",
+    "header_label_wrap",
+    "header_sort_mark_box_px",
+    "header_sort_mark_style",
+    "headers",
+    "column_param",
+    "sort_action",
+    "sort_column",
+    "sort_descending",
+    "sort_kind_by_col",
+    "sortable_columns",
     ICON_COLUMN,
     ITEMS_PER_SELECTED_ROW,
     "liquid_tip_format",
@@ -157,6 +171,7 @@
     COLUMN_TOOLTIPS,
     POOL_COLORS,
     "skin",
+    "sort_kind_by_col",
     STATE_COLORS,
     "timers"
   ];
@@ -171,7 +186,9 @@
     "detail_calls",
     "detail_paths",
     ROWS,
+    "headers",
     "select_paths",
+    "sortable_columns",
     "status_keys",
     "stretch_columns",
     "text_columns",
@@ -537,27 +554,130 @@
     return global.React.createElement.apply(null, arguments);
   }
 
+  // The payload fields and CSS spellings the heading shares with bot_status_table.js.
+  var HEADERS = "headers";
+  var HEADER_LABEL_STYLE = "header_label_style";
+  var HEADER_LABEL_WRAP = "header_label_wrap";
+  var HEADER_DOT_STYLE = "header_dot_style";
+  var HEADER_DOT_ROW_PX = "header_dot_row_px";
+  var HEADER_CELL_PAD_PX = "header_cell_pad_px";
+  var HEADER_SORT_MARK_STYLE = "header_sort_mark_style";
+  var HEADER_SORT_MARK_BOX_PX = "header_sort_mark_box_px";
+  var SORT_ACTION_FIELD = "sort_action";
+  var SORTABLE = "sortable";
+  var SORT_MARK = "sort_mark";
+  var SORT_DIRECTION = "sort_direction";
+  var WRAP_WHITE_SPACE = "normal";
+  var WRAP_OVERFLOW = "break-word";
+  var BLOCK_DISPLAY = "block";
+  var CENTRE_ALIGN = "center";
+  var RIGHT_ALIGN = "right";
+  var HEADER_VERTICAL_ALIGN = "bottom";
+  var DOT_MARGIN = "0 auto";
+  var DOT_CURSOR = "pointer";
+  var RELATIVE_POSITION = "relative";
+  var ABSOLUTE_POSITION = "absolute";
+  var MARK_EDGE = "0";
+  var MARK_MAX_WIDTH = "100%";
+  var LABEL_TAG = "span";
+  var LABEL_KEY = "label";
+  var DOT_KEY = "dot";
+  var MARK_KEY = "mark";
+  var HEADER_LABEL_PART = "header-label";
+  var SORT_MARK_PART = "sort-mark";
+  var SORTABLE_ATTR = "data-sortable";
+  var SORT_DIRECTION_ATTR = "data-sort-direction";
+
+  function HeaderLabel(props) {
+    var model = props.model;
+    var style = styleOf(model[HEADER_LABEL_STYLE]);
+    if (model[HEADER_LABEL_WRAP]) {
+      style.whiteSpace = WRAP_WHITE_SPACE;
+      style.overflowWrap = WRAP_OVERFLOW;
+    }
+    style.display = BLOCK_DISPLAY;
+    style.textAlign = CENTRE_ALIGN;
+    var labelProps = { className: TABLE_CLASS, style: style };
+    labelProps[PART_ATTR] = HEADER_LABEL_PART;
+    return element(LABEL_TAG, labelProps, text(props.label));
+  }
+
+  // The dot row under each label stays empty: no Extractor column masks.
+  function HeaderDotRow(props) {
+    var model = props.model;
+    var style = styleOf(model[HEADER_DOT_STYLE]);
+    style.display = BLOCK_DISPLAY;
+    style.height = length(model[HEADER_DOT_ROW_PX]);
+    style.margin = DOT_MARGIN;
+    return element(LABEL_TAG, { className: TABLE_CLASS, style: style });
+  }
+
+  // The arrow marks which column the rows are ordered by, and which way.
+  function SortMark(props) {
+    var model = props.model;
+    var style = styleOf(model[HEADER_SORT_MARK_STYLE]);
+    style.position = ABSOLUTE_POSITION;
+    style.bottom = length(model[HEADER_CELL_PAD_PX]);
+    style.right = MARK_EDGE;
+    style.width = length(model[HEADER_SORT_MARK_BOX_PX]);
+    style.maxWidth = MARK_MAX_WIDTH;
+    style.height = length(model[HEADER_DOT_ROW_PX]);
+    style.lineHeight = length(model[HEADER_DOT_ROW_PX]);
+    style.textAlign = RIGHT_ALIGN;
+    var markProps = { className: TABLE_CLASS, style: style };
+    markProps[PART_ATTR] = SORT_MARK_PART;
+    return element(LABEL_TAG, markProps, text(props.mark));
+  }
+
+  // A press on one heading, which orders the rows by that column.
+  function sendSort(model, column) {
+    return dispatch(model, model[SORT_ACTION_FIELD], EMPTY, column);
+  }
+
   function HeaderCell(props) {
     var model = props.model;
     var column = props.column;
-    var style = { whiteSpace: NOWRAP, overflow: HIDDEN, textOverflow: ELLIPSIS };
+    var found = listField(model, HEADERS)[column];
+    var header = isPlainObject(found) ? found : {};
+    var sortable = Boolean(header[SORTABLE]);
+    var style = {};
     var width = fixedWidthOf(model, column);
     style.width = cssVariable(
       COLUMN_WIDTH_VAR + String(column),
       width === undefined ? AUTO : length(width)
     );
+    style.verticalAlign = HEADER_VERTICAL_ALIGN;
+    style.padding = length(model[HEADER_CELL_PAD_PX]);
+    style.position = RELATIVE_POSITION;
+    if (sortable) {
+      style.cursor = DOT_CURSOR;
+    }
     var headProps = {
       className: TABLE_CLASS,
       style: style,
-      title: label(objectField(model, COLUMN_TOOLTIPS)[String(column)])
+      title: label(header[TOOLTIP])
     };
     headProps[PART_ATTR] = HEADER_PART;
     headProps[COLUMN_ATTR] = text(column);
     headProps[ARIA_LABEL] = label(listField(model, COLUMN_LABELS)[column]);
+    headProps[SORTABLE_ATTR] = String(sortable);
+    headProps[SORT_DIRECTION_ATTR] = text(header[SORT_DIRECTION]);
+    if (sortable) {
+      headProps[ACTION_ATTR] = text(model[SORT_ACTION_FIELD]);
+      headProps.onClick = function () {
+        sendSort(model, column);
+      };
+    }
     return element(
       HEAD_CELL_TAG,
       headProps,
-      text(listField(model, COLUMN_LABELS)[column])
+      element(HeaderLabel, {
+        key: LABEL_KEY,
+        model: model,
+        label: listField(model, COLUMN_LABELS)[column]
+      }),
+      element(HeaderDotRow, { key: DOT_KEY, model: model }),
+      element(SortMark, { key: MARK_KEY, model: model, mark: header[SORT_MARK] })
     );
   }
 
@@ -625,6 +745,10 @@
     return element(DISC_TAG, discProps, text(props.letter));
   }
 
+  // The CSS spellings that let a button's own border draw its column's side lines.
+  var NO_PAD = "0";
+  var HIDDEN_BORDER = "hidden";
+
   function BodyCell(props) {
     var model = props.model;
     var row = props.row;
@@ -648,6 +772,12 @@
       cellProps[FIT_PAD_ATTR] = text(model[CELL_TEXT_PAD_PX]);
       style.paddingLeft = length(model[CELL_TEXT_PAD_PX]);
       style.paddingRight = length(model[CELL_TEXT_PAD_PX]);
+    }
+    if (contains(buttonColumns(model), column)) {
+      style.paddingLeft = NO_PAD;
+      style.paddingRight = NO_PAD;
+      style.borderLeftStyle = HIDDEN_BORDER;
+      style.borderRightStyle = HIDDEN_BORDER;
     }
     cellProps[BRUSH_ATTR] = text(brush);
     cellProps[ITEM_TYPE_ATTR] = text(listField(row, TYPES)[column]);
@@ -1056,19 +1186,25 @@
 
   // One request, keyed by the names the surface publishes for those fields
   // and naming the exchange the clicked screen was drawn for.
-  function request(model, action, botId) {
+  // The payload field naming the request key a heading press puts its column under.
+  var COLUMN_PARAM_FIELD = "column_param";
+
+  function request(model, action, botId, column) {
     var params = {};
     params[String(model[ACTION_PARAM_FIELD])] = action;
     params[String(model[BOT_ID_PARAM_FIELD])] = botId;
     params[String(model[EXCHANGE_ID_PARAM_FIELD])] = text(model[EXCHANGE_ID]);
+    if (column !== undefined) {
+      params[String(model[COLUMN_PARAM_FIELD])] = column;
+    }
     return params;
   }
 
   // The answer replaces only the screens drawn for that same exchange, so a
   // click on one exchange's table leaves another exchange's rows alone.
-  function dispatch(model, action, botId) {
+  function dispatch(model, action, botId, column) {
     var exchange = text(model[EXCHANGE_ID]);
-    var params = request(model, action, botId);
+    var params = request(model, action, botId, column);
     dispatched.push({ action: action, params: params, exchange: exchange });
     if (!global.acervator || typeof global.acervator.call !== "function") {
       return null;

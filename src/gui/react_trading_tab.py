@@ -1098,7 +1098,7 @@ if _HAS_WEBENGINE:
             return True
 
         def _press_extractor(self, venue: Any, params: dict) -> bool:
-            """Run one Extractor row or Detail press on ``venue``."""
+            """Run one Extractor row, heading or Detail press on ``venue``."""
             action = params.get(extractor_surface.ACTION_PARAM)
             bot_id = params.get(extractor_surface.BOT_ID_PARAM)
             if action == extractor_surface.DETAIL_ACTION:
@@ -1106,6 +1106,9 @@ if _HAS_WEBENGINE:
                 return True
             if action == extractor_surface.SELECT_ACTION:
                 venue.select_extractor(bot_id)
+                return True
+            if action == extractor_surface.SORT_ACTION:
+                venue.sort_extractor(params.get(extractor_surface.COLUMN_PARAM))
                 return True
             return False
 
