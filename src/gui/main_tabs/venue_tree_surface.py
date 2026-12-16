@@ -1,8 +1,4 @@
-"""venue_tree_surface.py -- the Exchanges window without Qt: its columns, its rows and the text of each cell.
-
-``build_view_model`` turns the ``VenueTree`` one ``get_aggregate_stats`` answer publishes into the rows both builds draw.
-``timer_texts`` answers each row's TRADING TIMER cell at each second.
-"""
+"""venue_tree_surface.py -- the Exchanges window without Qt: ``build_view_model`` turns one ``VenueTree`` into the rows both builds draw."""
 
 from __future__ import annotations
 
@@ -155,10 +151,7 @@ def drawn_cents(amount: Any) -> Optional[int]:
 
 
 def cent_shares(total_cents: int, amounts: Sequence[float]) -> list:
-    """``amounts`` in whole cents adding up to ``total_cents``: each part's floor, then a cent at a time to the parts with the most of a cent left.
-
-    Where the floors pass ``total_cents``, a cent at a time comes off the parts with the least of a cent left.
-    """
+    """``amounts`` in whole cents summing to ``total_cents``: each floor, then cents to the largest remainders or from the smallest."""
     exact = [Decimal(str(amount)).scaleb(2) for amount in amounts]
     shares = [int(one.to_integral_value(rounding=ROUND_FLOOR)) for one in exact]
     if not shares:
@@ -183,7 +176,7 @@ def readable(figures: dict, key: str) -> Any:
 
 
 def money_values(parent: Any, children: Sequence[Any]) -> list:
-    """Each of ``children`` as the dollars it draws: ``cent_shares`` of ``parent``'s ``drawn_cents``, or each as it stands where one figure is unreadable."""
+    """Each of ``children`` as drawn dollars: ``cent_shares`` of ``parent``'s ``drawn_cents``, or as they stand where one is unreadable."""
     total = drawn_cents(parent)
     held = [header.money_amount(one) for one in children]
     if total is None or None in held:
@@ -272,7 +265,7 @@ def orders_row(parent: str, depth: int, lines: Sequence) -> dict:
 
 
 def funds_text(venue_id: str, stats: dict) -> str:
-    """``header.exchange_cash_text`` of the cash ``stats`` publishes for ``venue_id``, the cell SPENDABLE's mouse-over line reads, or the masked dash where it holds none."""
+    """``header.exchange_cash_text`` of ``venue_id``'s cash in ``stats``, as SPENDABLE's mouse-over reads it, else the masked dash."""
     cash = header.aggregate_amount(stats, CASH_BY_EXCHANGE_KEY)
     held = cash if isinstance(cash, dict) else {}
     if venue_id not in held:
@@ -345,10 +338,7 @@ def build_view_model(
     expanded: Any = (),
     now_s: Any = None,
 ) -> dict:
-    """The whole window as one dict: ``columns``, a row per venue, bot, Other orders and open row's orders, and ``STYLE``.
-
-    ``listed`` names the venues the active class seats, ``readings`` each venue's ``APILoadMonitor.sample``, and ``expanded`` the open row ids.
-    """
+    """The whole window as one dict: ``columns``, a row per venue, bot, Other orders and open orders, and ``STYLE``."""
     data = stats if isinstance(stats, dict) else {}
     tree = tree_of(data)
     opened = set(expanded or ())
@@ -459,7 +449,7 @@ def column_index(key: str) -> int:
 
 
 def timer_texts(stats: Any, times: Any, now_s: Any = None) -> dict:
-    """Each venue and bot row's TRADING TIMER text at ``now_s`` from ``times``, a venue's the newest of its bots', through ``mask_or``."""
+    """Each venue and bot row's TRADING TIMER text at ``now_s`` from ``times``, a venue's from its newest bot."""
     tree = tree_of(stats)
     held = times if isinstance(times, dict) else {}
     card = next(one for one in counter_cards() if one["key"] == header.TIMER_KEY)

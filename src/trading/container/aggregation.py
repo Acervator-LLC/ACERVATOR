@@ -150,7 +150,7 @@ STATS_TOTALS = tuple(
 
 @dataclass(frozen=True)
 class PositionFigures:
-    """One bot's part of the counters panel as ``FleetTotals`` admitted it, None for a refused figure, with its ``OrderLine`` values since the year start."""
+    """One bot's counters panel figures that ``FleetTotals`` admitted, None where refused, with its ``OrderLine`` values."""
 
     bot_id: str
     venue: str
@@ -169,7 +169,7 @@ class PositionFigures:
 
 @dataclass(frozen=True)
 class VenueTree:
-    """Each bot's ``PositionFigures``, each venue's ``OTHER_HOLDER`` orders, the year and day ``starts``, and which of SCRUMMED and FOLDED read the year."""
+    """Each bot's ``PositionFigures``, each venue's ``OTHER_HOLDER`` orders, the year and day ``starts``, and ``year_totals``."""
 
     positions: tuple
     others: tuple
@@ -187,10 +187,7 @@ def known_sum(figures: list, keys: tuple, unreadable: set) -> Any:
 def figure_sums(
     parts: Sequence[PositionFigures], starts: tuple, year_totals: tuple
 ) -> dict:
-    """The counters panel's figures over ``parts`` under the aggregate's keys, each total a None figure left out named under ``UNREADABLE_TOTALS_KEY``.
-
-    ``starts`` holds the year and day starts, and ``year_totals`` whether SCRUMMED and FOLDED read the year's sums.
-    """
+    """The counters panel's figures over ``parts``, naming under ``UNREADABLE_TOTALS_KEY`` each total a None figure left out."""
     unreadable: set = set()
     scrummed = [
         known_sum([part.scrummed[at] for part in parts], SCRUMMED_TOTALS, unreadable)
@@ -683,7 +680,7 @@ class FleetAggregationMixin:
         return cached if cached is not None else 0.0
 
     def _read_one_bot(self, bot: Any, totals: FleetTotals, carry: dict) -> None:
-        """Add one bot's admitted figures into ``carry``, and its ``market_of`` with its ``PositionFigures`` fields to ``carry["positions"]``.
+        """Add one bot's admitted figures into ``carry``, and its ``market_of`` to ``carry["markets"]``.
 
         A figure ``totals`` refuses adds nothing and marks every total it feeds,
         and an unreachable ``stats`` marks ``STATS_TOTALS``.
@@ -760,10 +757,7 @@ class FleetAggregationMixin:
 
     @staticmethod
     def _bot_accrued(bot: Any, totals: FleetTotals) -> Optional[float]:
-        """``accrued_growth_usd`` of ``bot``, its ``_target_balance`` standing in for a missing anchor.
-
-        A target or anchor that cannot be read answers None and names ``ACCRUED_TOTAL`` in ``totals``.
-        """
+        """``accrued_growth_usd`` of ``bot``'s ``_target_balance`` and anchor, None naming ``ACCRUED_TOTAL`` in ``totals`` where either cannot be read."""
         try:
             target = getattr(bot, "_target_balance", 0.0)
             growth = accrued_growth_usd(
@@ -807,7 +801,7 @@ class FleetAggregationMixin:
         return "" if bot is None else bot._asset_class(bot.config.symbol)
 
     def newest_fill(self, times: Optional[dict] = None) -> tuple:
-        """The newest time of ``times``, ``fill_times`` where None, and that bot's ``_fill_class``, or ``(None, "")`` while no bot holds a fill."""
+        """The newest stamp of ``times``, ``fill_times`` where None, and its bot's ``_fill_class``, or ``(None, "")`` with no fill."""
         held = self.fill_times() if times is None else times
         newest: Optional[float] = None
         holder = ""
@@ -821,10 +815,7 @@ class FleetAggregationMixin:
     def _add_bot_stats(
         self, bot: Any, stats: Any, totals: FleetTotals, carry: dict
     ) -> dict:
-        """Add one bot's ``stats`` P/L, position, maturity and Ammo readings into ``carry``, each admitted first.
-
-        Answers the bot's ``PositionFigures`` scrummed, folded and errors figures.
-        """
+        """Add one bot's admitted ``stats`` P/L, position, maturity and Ammo readings into ``carry``, answering its scrummed, folded and errors."""
         for field, name, keys in (
             ("realised_pnl", "pnl", ("total_realised_pnl",)),
             (
@@ -1032,7 +1023,9 @@ class FleetAggregationMixin:
     def get_aggregate_stats(self) -> dict:
         """Compute totals across all bots for the main dashboard.
 
-        Every stored figure is admitted through ``FleetTotals``, the counters panel's figures are ``figure_sums`` of the ``VenueTree`` published under ``VENUE_TREE_KEY``, and each total a refused figure left out is named under ``UNREADABLE_TOTALS_KEY``.
+        Every stored figure is admitted through ``FleetTotals`` before it is
+        summed, and each total a refused figure left out is named under
+        ``UNREADABLE_TOTALS_KEY``.
         """
         totals = FleetTotals()
         carry: dict = {

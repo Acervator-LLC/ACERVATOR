@@ -1,7 +1,4 @@
-"""``VenueTreeMixin`` opens the Exchanges window from the header's counters panel and feeds it at each refresh of the header.
-
-``_show_venue_tree`` opens the one window or brings it forward, ``_feed_venue_tree`` redraws it from the aggregate the panel drew, and ``_tick_venue_tree`` moves its TRADING TIMER cells each second.
-"""
+"""``VenueTreeMixin`` opens the Exchanges window from a counters panel press and feeds it at each header refresh."""
 
 from __future__ import annotations
 

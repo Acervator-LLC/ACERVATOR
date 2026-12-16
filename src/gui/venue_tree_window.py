@@ -1,7 +1,4 @@
-"""``VenueTreeWindow`` draws the Exchanges window with Qt, one ``QTreeWidget`` in the Fold Tranche table's style.
-
-``show_model`` draws a ``venue_tree_surface.build_view_model`` payload, ``tick`` rewrites the TRADING TIMER cells, and ``expanded`` names the open rows.
-"""
+"""``VenueTreeWindow`` draws the Exchanges window with Qt, one ``QTreeWidget`` in the Fold Tranche table's style."""
 
 from __future__ import annotations
 
@@ -201,7 +198,7 @@ class VenueTreeWindow(QWidget):
             self._tree.takeTopLevelItem(self._tree.indexOfTopLevelItem(item))
 
     def _lay_row(self, row: dict, rows: list, style: dict) -> None:
-        """Create ``row``'s item where it is new, at its place among its siblings in ``rows``, then write its cells or its orders."""
+        """Create ``row``'s item where new, at its place among its siblings in ``rows``, then write its cells or orders."""
         item = self._items.get(row["id"])
         if item is None:
             item = QTreeWidgetItem()

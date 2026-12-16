@@ -457,7 +457,7 @@ def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
 
 
 def line_counts(lines: Iterable[OrderLine], start_s: float) -> TradeCounts:
-    """``trade_counts`` of the rows behind ``lines`` from ``start_s``: a trade per line with a fill then or later, each such fill, and each such line ``no_bot`` marks."""
+    """The ``TradeCounts`` of ``lines`` from ``start_s``: one trade per line with a fill since, its fills, and ``no_bot`` lines."""
     orders = fills = no_bot = 0
     for line in lines:
         held = sum(1 for at in line.stamps if at >= start_s)

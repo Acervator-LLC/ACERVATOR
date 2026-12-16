@@ -353,7 +353,7 @@ class HeaderStripMixin:
         """Build the grey counters panel: one segment per ``COUNTER_SEGMENTS`` entry.
 
         Each ``COUNTER_CARDS`` line lands in ``_stat_cards``, and a clickable
-        line's press runs the window method its ``ACTIONS`` entry names.
+        line arms its own press.
         """
         from . import header_strip_surface as surface
 

@@ -875,10 +875,7 @@ def pill_figure(value: Any, digits: int, scale: float = 1.0) -> str:
 
 
 def api_load_text(sample: Any) -> str:
-    """One exchange's load figures: the call rate, the worker's busy share and ``max_latency_ms`` in seconds.
-
-    The refused count follows while ``queue_refusals`` is above zero, and the pace while ``reads_pace_s`` passes ``reads_interval_s``.
-    """
+    """``sample``'s call rate, worker busy share and slowest answer, then its refused calls and read pace where present."""
     seconds = API_PILL_NO_FIGURE
     if getattr(sample, "call_count", 0):
         seconds = pill_figure(getattr(sample, "max_latency_ms", 0.0), 1, 0.001)

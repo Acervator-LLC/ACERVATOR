@@ -1,7 +1,4 @@
-/* The Exchanges window's page. Every row's ground, text, edge and height
- * arrive on the row from `venue_tree_surface.STYLE`, so no rule here sets a
- * colour on a row or a cell. The header takes the theme's own variables.
- */
+/* The Exchanges window's page; each row's colours and height arrive from `venue_tree_surface.STYLE`. */
 * {
   margin: 0;
   padding: 0;

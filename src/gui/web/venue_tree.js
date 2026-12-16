@@ -1,6 +1,5 @@
 // Draws the Exchanges window from the `venue_tree_surface.build_view_model`
-// payload: one table of venue rows, bot rows and Other orders rows, each open
-// row's orders under it, every row in the Fold Tranche table's style.
+// payload, every row in the Fold Tranche table's style.
 (function (global) {
   "use strict";
 

@@ -1,8 +1,5 @@
 # Copyright (c) 2025 Anthony L. Brown (Ekthelius the Accumulator). All rights reserved.
-"""``VenueTreeReactWindow`` draws the Exchanges window with React inside ``QWebEngineView``.
-
-It answers the ``show_model``, ``tick``, ``expanded`` and ``set_open`` calls ``VenueTreeWindow`` answers, and a toggle press on the page reaches ``on_toggle``.
-"""
+"""``VenueTreeReactWindow`` draws the Exchanges window with React in a ``QWebEngineView``, answering ``VenueTreeWindow``'s calls."""
 
 from __future__ import annotations
 

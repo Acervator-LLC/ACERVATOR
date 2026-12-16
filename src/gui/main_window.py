@@ -1115,10 +1115,7 @@ if _HAS_QT:
             self._trading_timer.start(header_strip_surface.TIMER_TICK_MS)
 
         def _tick_trading_timer(self) -> None:
-            """Draw the Trading Timer line and the Exchanges window's timer cells from one ``_live_fill_times`` read.
-
-            ``_timer_seen`` holds the newest fill time drawn, so the figure flashes once per newer fill.
-            """
+            """Draw the Trading Timer line and the Exchanges window's timer cells from one ``_live_fill_times`` read."""
             times = self._live_fill_times()
             self._tick_venue_tree(times)
             line = (getattr(self, "_stat_cards", None) or {}).get(
@@ -1612,10 +1609,7 @@ if _HAS_QT:
                 return header_strip_surface.EMPTY_TEXT
 
         def _refresh_header_strip(self, live_stats: Optional[dict] = None) -> None:
-            """Repaint the strip from the Simulator's fleet with Sim in front, from the paper ledger with Paper in front, else from the live fleet.
-
-            A live aggregate in hand, given or read, also redraws the Exchanges window through ``_feed_venue_tree``.
-            """
+            """Repaint the strip from the Sim, Paper or live fleet in front, and feed a live aggregate to ``_feed_venue_tree``."""
             if self._header_strip_reads_sim():
                 sim_tab = self._simulator_tab
                 self._write_header_strip(
