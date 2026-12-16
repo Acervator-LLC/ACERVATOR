@@ -73,7 +73,7 @@ NO_LINE_BY_FIGURES = (
 NO_BOT = "no running bot trades this market, so no distance is read"
 MOTD_OF_BOT = "the bot's own distance today"
 MOTD_DEFAULT = "the 5% default, because no running bot trades this market"
-OTHER_SOURCE_GAIN = "a {source} gain sums each spent tranche's own dollars, which the line does not hold"
+OTHER_SOURCE_GAIN = "a {source} gain is the share of the spent tranches' Surplus that those below the venue VWAP hold, and the line holds no tranche's dollars"
 OTHER_OPENERS = "a sale here opened tranches other buys spent as well"
 OTHER_SPENDERS = "a buy here spent tranches other sales opened as well"
 

@@ -690,16 +690,7 @@ class WireRoutingMixin(_Host):
         return amount
 
     def _add_wire_credits(self, tranche: dict, entries: list) -> None:
-        """Append wire-credit provenance to a tranche, bounded.
-
-        Every wire-income event appends one entry to every open tranche,
-        so growth is credits × tranches. Detail is capped at the most
-        recent ``_WIRE_CREDIT_CAP`` entries; older entries fold into a
-        running ``wire_credits_rolled`` aggregate that preserves the
-        totals (count, total USD, USD per source) exactly. No credited
-        dollar disappears from the record; only per-event granularity
-        ages out.
-        """
+        """Append ``entries`` to ``tranche``'s ``wire_credits``, then ``_roll_wire_credit_overflow`` rolls the oldest into ``wire_credits_rolled``."""
         if entries:
             tranche.setdefault("wire_credits", []).extend(entries)
         _roll_wire_credit_overflow(tranche)

@@ -877,9 +877,9 @@ CLEAR_FOLD_BODY_NOTE = (
 CANNOT_BE_UNDONE = "This cannot be undone."
 CLEAR_FOLD_PARKED_WARNING_FORMAT = (
     "WARNING — this bot also has {parked} in "
-    "pending wire credits. Clearing opens the absorb "
-    "window, and the next SCRUM will move that entire "
-    "amount into a SINGLE tranche."
+    "pending wire credits. Clearing leaves them in the "
+    "bucket, and they land on the next Fold Tranche whose "
+    "Min rebuy $ sits below the venue VWAP."
 )
 CLEAR_FOLD_RESULT_FORMAT = "Cleared {count} fold tranche(s) of {usd}."
 CLEAR_FOLD_NOW_OPEN_FORMAT = "This bot now holds {count} open fold tranche(s)."
@@ -1944,12 +1944,7 @@ def clear_fold_figures(bot: Any) -> list:
 
 
 def parked_credit_stands(credit: Optional[float]) -> bool:
-    """True where a parked credit stands, a credit `finite_number` refused
-    included.
-
-    Keeps the Clear Wire control live and the absorb-window warning drawn on
-    a refused figure, so an unreadable credit never removes either.
-    """
+    """True for a ``credit`` above ``WIRE_CREDIT_FLOOR_USD``, or one ``finite_number`` refused as None."""
     return credit is None or credit > WIRE_CREDIT_FLOOR_USD
 
 

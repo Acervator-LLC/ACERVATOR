@@ -4436,16 +4436,16 @@ def tranche_surplus_usd(
 
 
 ARMED_FOLD_SOURCE = "ARMED_FOLD"
-"""The ``TargetGrowth.source`` of a fold whose gain is ``tranche_surplus_usd`` of the Fold Tranches it reached."""
+"""The ``TargetGrowth.source`` of a fold whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it reached."""
 
 TRANCHE_FIRE_SOURCE = "MANUAL_TRANCHE_SURPLUS"
 """The ``TargetGrowth.source`` of a Manual Tranche Fire whose gain is ``tranche_surplus_usd`` of its own dollars."""
 
 MANUAL_FIRE_SOURCE = "MANUAL_FIRE_SURPLUS"
-"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+"""The ``TargetGrowth.source`` of a Manual Fire buy whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it paid."""
 
 EARLIER_ORDER_SOURCE = "EARLIER_ORDER_SURPLUS"
-"""The ``TargetGrowth.source`` of an earlier order whose gain is ``tranche_surplus_usd`` of the Fold Tranches it paid."""
+"""The ``TargetGrowth.source`` of an earlier order whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd`` of the Fold Tranches it paid."""
 
 SURPLUS_GROWTH_SOURCES = (
     ARMED_FOLD_SOURCE,
@@ -4453,7 +4453,7 @@ SURPLUS_GROWTH_SOURCES = (
     MANUAL_FIRE_SOURCE,
     EARLIER_ORDER_SOURCE,
 )
-"""The ``TargetGrowth.source`` names whose gain ``tranche_surplus_usd`` gives."""
+"""The ``TargetGrowth.source`` names whose gain is ``surplus_share_below_vwap`` of ``tranche_surplus_usd``."""
 
 GROWTH_DUST_USD = 1e-9
 """The dollars at or under which ``target_growth_applied`` reads a surplus, a pool or a cap room as none."""

@@ -192,9 +192,13 @@ class SimBotView:
         )
 
     def venue_vwap(self) -> Optional[float]:
-        """``vwap_figure`` of the record's saved ``stats.avg_entry_exchange``."""
+        """``vwap_figure`` of the walk's ``RUN_VWAP_KEY`` in ``scrumming_state``, else of the record's ``stats.avg_entry_exchange``."""
         from ..trading.scrumming.sizing import vwap_figure
+        from .back_test import RUN_VWAP_KEY
 
+        saved = self.record.get("scrumming_state")
+        if isinstance(saved, dict) and RUN_VWAP_KEY in saved:
+            return vwap_figure(saved[RUN_VWAP_KEY])
         return vwap_figure(getattr(self.stats, "avg_entry_exchange", None))
 
     def fleet_spendable_usd(self) -> Optional[float]:

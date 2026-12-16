@@ -140,16 +140,7 @@ class FoldTranchesTabMixin:
     _wrap_scrollable: Callable[..., Any]
 
     def _on_clear_fold_tranches(self: BotLiveSettingsDialog) -> None:
-        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming.
-
-        No order is placed, and holdings, cost basis and target
-        balance are unchanged.
-
-        Clearing to zero tranches opens the absorb window, so the
-        next SCRUM parks its whole proceeds into one uncapped
-        tranche. The confirmation states that consequence before
-        the operator acts.
-        """
+        """Discard the fold tranches ``fold_surface.clear_fold_figures`` counts, after confirming."""
         QMessageBox = self._message_boxes()
 
         bot = self._bot

@@ -253,6 +253,9 @@ def seconds_per_thousand(seconds: float, evaluations: int) -> float:
 #: emitter's bus; each host subscribes to it and writes the held record.
 STATS_TOPIC = "bot.stats"
 
+#: The ``scrumming_state`` key ``stats_snapshot`` writes a run's ``vwap`` under.
+RUN_VWAP_KEY = "vwap"
+
 #: The signals the walk emits through ``signal_contract``: the record's stats
 #: written on a fill and at the walk's end, and the higher-timeframe bias per
 #: candle, the latter admitted once per ``HTF_BIAS_PIN_EVERY_S`` per bot and on
@@ -448,6 +451,7 @@ def stats_snapshot(
         "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
         "standing_surplus_usd": float(position.standing_surplus_usd),
+        RUN_VWAP_KEY: float(position.vwap),
         "target_grow_last_side": position.growth_side,
         "last_trade_price": float(position.last_trade_price),
         "last_trade_side": position.last_trade_side,
@@ -2633,6 +2637,7 @@ __all__ = [
     "PhantomTape",
     "RATE_LINE_FORMAT",
     "RUNNING_STATE",
+    "RUN_VWAP_KEY",
     "SCRUM",
     "SHORT_TABLET",
     "SNAPSHOT_END",
