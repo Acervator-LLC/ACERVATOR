@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
+from ..trading.otd_math import DistanceSettings
 from ..trading.scrumming.sizing import priced_usd
 from ..trading.smart_wire import MATURE_GROWTH_PCT, mature_profit_usd
 
@@ -82,6 +83,9 @@ class FakeBalance:
     scrum_sells: int = 0
     growth_applied_usd: float = 0.0
     target_path: list = field(default_factory=list)
+    vwap_units: float = 0.0
+    vwap: float = 0.0
+    fold_distance: Optional[DistanceSettings] = None
 
     @property
     def tranches(self) -> int:

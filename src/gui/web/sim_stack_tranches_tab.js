@@ -10,6 +10,7 @@
   var ACTIONS = "actions";
   var ANSWERS = "answers";
   var ATTRIBUTES = "attributes";
+  var BORDER_PX = "border_px";
   var BOXES = "boxes";
   var BUS_EMITS = "bus_emits";
   var BUS_TOPICS = "bus_topics";
@@ -20,13 +21,13 @@
   var CONTAINER = "container";
   var COUNTERS_BUTTON = "counters_button";
   var COUNTS = "counts";
-  var DETAIL = "detail";
   var EMPTY_LABEL = "empty_label";
   var FORMATS = "formats";
   var ICONS = "icons";
   var KEYS = "keys";
   var LABELS = "labels";
   var METHOD_FIELD = "method";
+  var NO_CELL_COLOR = "no_cell_color";
   var OUTCOME = "outcome";
   var OUTCOMES = "outcomes";
   var PENDING_SIZE_TOTAL = "pending_size_total";
@@ -40,6 +41,7 @@
   var SUMMARY_ROWS = "summary_rows";
   var SUMMARY_STYLES = "summary_styles";
   var TAB_LABEL = "tab_label";
+  var TABLE = "table";
   var TEXTS = "texts";
   var THREADS = "threads";
   var THRESHOLDS = "thresholds";
@@ -53,6 +55,7 @@
     ACTIONS,
     ANSWERS,
     ATTRIBUTES,
+    BORDER_PX,
     BOXES,
     BUS_EMITS,
     BUS_TOPICS,
@@ -63,13 +66,13 @@
     CONTAINER,
     COUNTERS_BUTTON,
     COUNTS,
-    DETAIL,
     EMPTY_LABEL,
     FORMATS,
     ICONS,
     KEYS,
     LABELS,
     METHOD_FIELD,
+    NO_CELL_COLOR,
     OUTCOME,
     OUTCOMES,
     PENDING_SIZE_TOTAL,
@@ -83,6 +86,7 @@
     SUMMARY_ROWS,
     SUMMARY_STYLES,
     TAB_LABEL,
+    TABLE,
     TEXTS,
     THREADS,
     THRESHOLDS,
@@ -100,7 +104,6 @@
     CONTAINER,
     COUNTERS_BUTTON,
     COUNTS,
-    DETAIL,
     EMPTY_LABEL,
     FORMATS,
     ICONS,
@@ -109,6 +112,7 @@
     STATUSES,
     STYLES,
     SUMMARY_GROUP,
+    TABLE,
     TEXTS,
     THRESHOLDS,
     TIMERS,
@@ -154,12 +158,15 @@
   var SHOWN = "shown";
   var WORD_WRAP = "word_wrap";
   var TITLE_FIELD = "title";
-  var HEADER_TEXT = "header_text";
-  var HEADER_TOOLTIP = "header_tooltip";
-  var HEADER_STYLE = "header_style";
+  var COLUMNS = "columns";
+  var COLUMN_COUNT = "column_count";
+  var COLUMN_TOOLTIPS = "column_tooltips";
   var ROWS = "rows";
-  var ROW_TOOLTIPS = "row_tooltips";
-  var ROW_STYLES = "row_styles";
+  var CELL_TOOLTIPS = "cell_tooltips";
+  var ROW_COLORS = "row_colors";
+  var ROW_BACKGROUNDS = "row_backgrounds";
+  var ROW_BORDERS = "row_borders";
+  var ROW_HEIGHT_PX = "row_height_px";
   var ROW_COUNT = "row_count";
   var SPACING_PX = "spacing_px";
   var MARGINS_SET = "margins_set";
@@ -189,7 +196,6 @@
   var SUMMARY_AT = "summary:";
   var PATH_SPLIT = ".";
   var EMPTY = "";
-  var SPACE = " ";
 
   var NO_BRIDGE = "the preload bridge is not present";
 
@@ -200,6 +206,12 @@
 
   var DIV_TAG = "div";
   var SPAN_TAG = "span";
+  var TABLE_TAG = "table";
+  var HEAD_TAG = "thead";
+  var BODY_TAG = "tbody";
+  var ROW_TAG = "tr";
+  var HEAD_CELL_TAG = "th";
+  var CELL_TAG = "td";
   var BUTTON_TAG = "button";
   var BUTTON_TYPE = "button";
 
@@ -212,10 +224,15 @@
   var CLEAR_BUTTONS_PART = "clear-buttons";
   var CLEAR_BUTTON_PART = "clear-button";
   var EMPTY_NOTE_PART = "empty-note";
-  var DETAIL_PANEL_PART = "detail-panel";
-  var DETAIL_TITLE_PART = "detail-title";
-  var DETAIL_HEADER_PART = "detail-header";
-  var DETAIL_ROW_PART = "detail-row";
+  var TRANCHE_PANEL_PART = "tranche-panel";
+  var TABLE_TITLE_PART = "table-title";
+  var TABLE_PART = "tranche-table";
+  var HEAD_PART = "table-head";
+  var HEAD_ROW_PART = "head-row";
+  var HEADER_CELL_PART = "header-cell";
+  var BODY_PART = "table-body";
+  var TRANCHE_ROW_PART = "tranche-row";
+  var TRANCHE_CELL_PART = "tranche-cell";
   var MESSAGE_BOX_PART = "message-box";
   var BOX_TITLE_PART = "box-title";
   var BOX_TEXT_PART = "box-text";
@@ -231,6 +248,8 @@
   var KEY_ATTR = "data-key";
   var NAME_ATTR = "data-name";
   var INDEX_ATTR = "data-index";
+  var COLUMN_ATTR = "data-column";
+  var ROW_ATTR = "data-row";
   var COUNT_ATTR = "data-count";
   var ENABLED_ATTR = "data-enabled";
   var ACTION_ATTR = "data-action";
@@ -243,6 +262,9 @@
   var MARGINS_ATTR = "data-margins-set";
   var STYLED_ATTR = "data-styled";
   var MATCHED_ATTR = "data-matched";
+  var BORDER_ATTR = "data-border";
+  var FILL_ATTR = "data-fill";
+  var PAINTED_ATTR = "data-painted";
   var ARIA_LABEL = "aria-label";
 
   var SELECT_OPEN = "[";
@@ -262,6 +284,11 @@
   var FLEX = "flex";
   var COLUMN_DIRECTION = "column";
   var AUTO = "auto";
+  var COLLAPSE = "collapse";
+  var SOLID = "solid";
+  var NOWRAP = "nowrap";
+  var CENTER = "center";
+  var MAX_CONTENT = "max-content";
   var PRE = "pre";
   var PRE_WRAP = "pre-wrap";
 
@@ -368,6 +395,14 @@
     return digitsOnly;
   }
 
+  function colour(value) {
+    var api = global.acervatorCells;
+    if (!api || typeof api.colour !== "function") {
+      return text(value);
+    }
+    return api.colour(value);
+  }
+
   // header_strip.js owns the rule that turns a Qt style sheet into CSS.
   function styleOf(sheet) {
     var api = global.acervatorHeader;
@@ -436,37 +471,49 @@
     return at < ZERO ? undefined : summaryStyle(at);
   }
 
-  function detailBag() {
-    return objectField(model(), DETAIL);
+  function tableBag() {
+    return objectField(model(), TABLE);
   }
 
-  function detailRows() {
-    return listField(detailBag(), ROWS);
+  function columns() {
+    return listField(tableBag(), COLUMNS).slice();
   }
 
-  function detailStyle(at) {
-    return listField(detailBag(), ROW_STYLES)[at];
+  function columnTooltip(at) {
+    return listField(tableBag(), COLUMN_TOOLTIPS)[at];
   }
 
-  // The first word of one printed row, which is the number that tranche prints.
-  function firstWord(line) {
-    var printed = String(line).trim();
-    var at = printed.indexOf(SPACE);
-    return at < ZERO ? printed : printed.slice(ZERO, at);
+  function rows() {
+    return listField(tableBag(), ROWS);
   }
 
-  // Every tranche row named by the number it prints, never by its place.
+  function rowCells(at) {
+    var found = rows()[at];
+    return Array.isArray(found) ? found : [];
+  }
+
+  function cellTooltip(at, column) {
+    var own = listField(tableBag(), CELL_TOOLTIPS)[at];
+    return Array.isArray(own) ? label(own[column]) : undefined;
+  }
+
+  function noCellColour() {
+    var found = model();
+    return found === null ? null : found[NO_CELL_COLOR];
+  }
+
+  // Every tranche row named by the number its first cell prints, never by its place.
   function rowIdentities() {
-    return detailRows().map(function (line, at) {
-      return { at: at, name: firstWord(line) };
+    return rows().map(function (one, at) {
+      return { at: at, name: text(rowCells(at)[ZERO]) };
     });
   }
 
-  function detailRowNamed(name) {
+  function rowNamed(name) {
     var found;
     rowIdentities().forEach(function (one) {
       if (one.name === name) {
-        found = detailRows()[one.at];
+        found = rowCells(one.at);
       }
     });
     return found;
@@ -532,10 +579,8 @@
   // Every style sheet the tab applies, each beside the field carrying it.
   function sheets() {
     var found = model();
-    var detail = detailBag();
     var written = [
-      { field: EMPTY_LABEL, sheet: objectField(found, EMPTY_LABEL)[STYLE_SHEET] },
-      { field: DETAIL, sheet: detail[HEADER_STYLE] }
+      { field: EMPTY_LABEL, sheet: objectField(found, EMPTY_LABEL)[STYLE_SHEET] }
     ];
     buttonFields().forEach(function (field) {
       written.push({ field: field, sheet: buttonBag(field)[STYLE_SHEET] });
@@ -546,9 +591,6 @@
         sheet: sheet,
         where: SUMMARY_AT + String(at)
       });
-    });
-    listField(detail, ROW_STYLES).forEach(function (sheet, at) {
-      written.push({ field: ROW_STYLES, sheet: sheet, where: ROW_AT + String(at) });
     });
     Object.keys(objectField(found, STYLES)).forEach(function (name) {
       written.push({ field: STYLES, sheet: objectField(found, STYLES)[name] });
@@ -630,16 +672,18 @@
         );
       }
     });
-    var detail = objectField(found, DETAIL);
-    var drawn = listField(detail, ROWS);
-    if (drawn.length !== detail[ROW_COUNT]) {
-      tabFaults.push(fault(null, ROW_COUNT, DISAGREES_FAULT, detail[ROW_COUNT]));
+    var table = objectField(found, TABLE);
+    var drawn = listField(table, ROWS);
+    if (drawn.length !== table[ROW_COUNT]) {
+      tabFaults.push(fault(null, ROW_COUNT, DISAGREES_FAULT, table[ROW_COUNT]));
     }
-    if (listField(detail, ROW_STYLES).length !== drawn.length) {
-      tabFaults.push(
-        fault(null, ROW_STYLES, SHORT_LIST_FAULT, listField(detail, ROW_STYLES).length)
-      );
-    }
+    [CELL_TOOLTIPS, ROW_COLORS, ROW_BACKGROUNDS, ROW_BORDERS].forEach(function (name) {
+      if (listField(table, name).length !== drawn.length) {
+        tabFaults.push(
+          fault(null, name, SHORT_LIST_FAULT, listField(table, name).length)
+        );
+      }
+    });
   }
 
   // Each drawn row must carry a label the payload publishes for a row.
@@ -678,6 +722,17 @@
     var bag = objectField(found, COLOURS);
     Object.keys(bag).forEach(function (name) {
       checkColour(null, COLOURS, bag[name]);
+    });
+    var table = objectField(found, TABLE);
+    [ROW_BACKGROUNDS, ROW_BORDERS].forEach(function (name) {
+      listField(table, name).forEach(function (value, at) {
+        checkColour(ROW_AT + String(at), name, value);
+      });
+    });
+    listField(table, ROW_COLORS).forEach(function (cells, at) {
+      (Array.isArray(cells) ? cells : []).forEach(function (value) {
+        checkColour(ROW_AT + String(at), ROW_COLORS, value);
+      });
     });
     sheets().forEach(function (one) {
       var where = one.where === undefined ? null : one.where;
@@ -847,54 +902,124 @@
     return element(DIV_TAG, noteProps, text(note[TEXT_FIELD]));
   }
 
-  function DetailRow(props) {
-    var style = styleOf(props.sheet);
-    style.whiteSpace = PRE;
-    var rowProps = { className: TAB_CLASS, style: style, title: label(props.tip) };
-    rowProps[PART_ATTR] = DETAIL_ROW_PART;
-    rowProps[INDEX_ATTR] = text(props.at);
-    rowProps[NAME_ATTR] = text(props.name);
-    rowProps[STYLED_ATTR] = String(Boolean(declarations(props.sheet).length));
-    return element(DIV_TAG, rowProps, text(props.line));
+  function HeaderCell(props) {
+    var headProps = {
+      className: TAB_CLASS,
+      style: { whiteSpace: NOWRAP, textAlign: CENTER },
+      title: label(columnTooltip(props.at))
+    };
+    headProps[PART_ATTR] = HEADER_CELL_PART;
+    headProps[COLUMN_ATTR] = text(props.at);
+    headProps[KEY_ATTR] = text(props.name);
+    headProps[ARIA_LABEL] = label(props.name);
+    return element(HEAD_CELL_TAG, headProps, text(props.name));
   }
 
-  function DetailPanel(props) {
-    var detail = objectField(props.model, DETAIL);
+  function TrancheCell(props) {
+    var table = tableBag();
+    var at = props.at;
+    var column = props.column;
+    var painted = listField(table, ROW_COLORS)[at];
+    var value = Array.isArray(painted) ? painted[column] : undefined;
+    var style = { whiteSpace: NOWRAP, textAlign: CENTER };
+    if (value !== noCellColour() && value !== undefined) {
+      style.color = colour(value);
+    }
+    var cellProps = {
+      className: TAB_CLASS,
+      style: style,
+      title: cellTooltip(at, column)
+    };
+    cellProps[PART_ATTR] = TRANCHE_CELL_PART;
+    cellProps[COLUMN_ATTR] = text(column);
+    cellProps[KEY_ATTR] = text(columns()[column]);
+    cellProps[PAINTED_ATTR] = String(value !== noCellColour() && value !== undefined);
+    return element(CELL_TAG, cellProps, text(rowCells(at)[column]));
+  }
+
+  function TrancheRow(props) {
+    var table = tableBag();
+    var at = props.at;
+    var fill = listField(table, ROW_BACKGROUNDS)[at];
+    var edge = listField(table, ROW_BORDERS)[at];
+    var style = {
+      background: colour(fill),
+      height: length(table[ROW_HEIGHT_PX])
+    };
+    if (edge !== null && edge !== undefined) {
+      style.borderStyle = SOLID;
+      style.borderWidth = length(props.model[BORDER_PX]);
+      style.borderColor = colour(edge);
+    }
+    var rowProps = { className: TAB_CLASS, style: style };
+    rowProps[PART_ATTR] = TRANCHE_ROW_PART;
+    rowProps[ROW_ATTR] = text(at);
+    rowProps[NAME_ATTR] = text(props.name);
+    rowProps[FILL_ATTR] = text(fill);
+    rowProps[BORDER_ATTR] = text(edge);
+    var drawn = columns().map(function (name, column) {
+      return element(TrancheCell, { key: String(column), at: at, column: column });
+    });
+    return element(ROW_TAG, rowProps, drawn);
+  }
+
+  function TranchePanel(props) {
+    var table = objectField(props.model, TABLE);
     var panelProps = {
       className: TAB_CLASS,
       style: { display: FLEX, flexDirection: COLUMN_DIRECTION, overflow: AUTO },
-      hidden: detail[SHOWN] !== true
+      hidden: table[SHOWN] !== true
     };
-    panelProps[PART_ATTR] = DETAIL_PANEL_PART;
-    panelProps[SHOWN_ATTR] = text(detail[SHOWN]);
-    panelProps[COUNT_ATTR] = text(detail[ROW_COUNT]);
+    panelProps[PART_ATTR] = TRANCHE_PANEL_PART;
+    panelProps[SHOWN_ATTR] = text(table[SHOWN]);
+    panelProps[COUNT_ATTR] = text(table[ROW_COUNT]);
     var titleProps = { className: TAB_CLASS };
-    titleProps[PART_ATTR] = DETAIL_TITLE_PART;
-    var headerStyle = styleOf(detail[HEADER_STYLE]);
-    headerStyle.whiteSpace = PRE;
-    var headerProps = {
+    titleProps[PART_ATTR] = TABLE_TITLE_PART;
+    var headProps = { className: TAB_CLASS };
+    headProps[PART_ATTR] = HEAD_PART;
+    var headRowProps = { className: TAB_CLASS };
+    headRowProps[PART_ATTR] = HEAD_ROW_PART;
+    headRowProps[COUNT_ATTR] = text(table[COLUMN_COUNT]);
+    var bodyProps = { className: TAB_CLASS };
+    bodyProps[PART_ATTR] = BODY_PART;
+    bodyProps[COUNT_ATTR] = text(table[ROW_COUNT]);
+    var tableProps = {
       className: TAB_CLASS,
-      style: headerStyle,
-      title: label(detail[HEADER_TOOLTIP])
+      style: { tableLayout: AUTO, width: MAX_CONTENT, borderCollapse: COLLAPSE }
     };
-    headerProps[PART_ATTR] = DETAIL_HEADER_PART;
-    var drawn = [
-      element(SPAN_TAG, titleProps, text(detail[TITLE_FIELD])),
-      element(DIV_TAG, headerProps, text(detail[HEADER_TEXT]))
-    ];
-    rowIdentities().forEach(function (one) {
-      drawn.push(
-        element(DetailRow, {
-          key: DETAIL_ROW_PART + String(one.at),
-          line: detailRows()[one.at],
-          tip: listField(detail, ROW_TOOLTIPS)[one.at],
-          sheet: detailStyle(one.at),
-          name: one.name,
-          at: one.at
-        })
-      );
-    });
-    return element(DIV_TAG, panelProps, drawn);
+    tableProps[PART_ATTR] = TABLE_PART;
+    return element(
+      DIV_TAG,
+      panelProps,
+      element(SPAN_TAG, titleProps, text(table[TITLE_FIELD])),
+      element(
+        TABLE_TAG,
+        tableProps,
+        element(
+          HEAD_TAG,
+          headProps,
+          element(
+            ROW_TAG,
+            headRowProps,
+            columns().map(function (name, at) {
+              return element(HeaderCell, { key: String(at), name: name, at: at });
+            })
+          )
+        ),
+        element(
+          BODY_TAG,
+          bodyProps,
+          rowIdentities().map(function (one) {
+            return element(TrancheRow, {
+              key: TRANCHE_ROW_PART + String(one.at),
+              model: props.model,
+              at: one.at,
+              name: one.name
+            });
+          })
+        )
+      )
+    );
   }
 
   function BoxButton(props) {
@@ -978,7 +1103,7 @@
         onClear: props.onClear
       }),
       element(EmptyNote, { key: EMPTY_NOTE_PART, model: found }),
-      element(DetailPanel, { key: DETAIL_PANEL_PART, model: found }),
+      element(TranchePanel, { key: TRANCHE_PANEL_PART, model: found }),
       element(SPAN_TAG, outcomeProps, text(found[OUTCOME])),
       element(SPAN_TAG, refreshProps, text(found[REFRESH_STATUS]))
     ];
@@ -1024,13 +1149,13 @@
   // Counts fields, rows, labels, buttons and answers declared against those held.
   function report() {
     var found = held.model;
-    var detail = objectField(found, DETAIL);
+    var table = objectField(found, TABLE);
     var drawn = drawnLabels();
     var published = publishedLabels();
     return {
       declared: {
         fields: DECLARED_FIELDS.length,
-        rows: detail[ROW_COUNT],
+        rows: table[ROW_COUNT],
         summary: listField(found, SUMMARY_STYLES).length,
         labels: published.length,
         buttons: BUTTON_PLAN.length,
@@ -1039,7 +1164,7 @@
       },
       held: {
         fields: heldFieldCount(found),
-        rows: listField(detail, ROWS).length,
+        rows: listField(table, ROWS).length,
         summary: listField(found, SUMMARY_ROWS).length,
         labels: drawn.filter(function (name) {
           return published.indexOf(name) >= ZERO;
@@ -1276,7 +1401,8 @@
     Tab: Tab,
     SummaryGroup: SummaryGroup,
     ClearButtons: ClearButtons,
-    DetailPanel: DetailPanel,
+    TranchePanel: TranchePanel,
+    TrancheRow: TrancheRow,
     MessageBox: MessageBox,
     payload: payload,
     declaredNames: declaredNames,
@@ -1296,11 +1422,14 @@
     summaryValue: summaryValue,
     drawnLabels: drawnLabels,
     publishedLabels: publishedLabels,
-    detailRows: detailRows,
-    detailStyle: detailStyle,
-    detailRowNamed: detailRowNamed,
+    columns: columns,
+    columnTooltip: columnTooltip,
+    rows: rows,
+    rowCells: rowCells,
+    rowNamed: rowNamed,
     rowIdentities: rowIdentities,
-    firstWord: firstWord,
+    cellTooltip: cellTooltip,
+    noCellColour: noCellColour,
     action: action,
     answerValue: answerValue,
     defaultAnswer: defaultAnswer,

@@ -720,7 +720,7 @@ flowchart LR
 
 ### src/trading/otd_math.py
 
-Imported by 23. Imports 0.
+Imported by 24. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -729,6 +729,7 @@ flowchart LR
     n_src_gui_main_tabs_quick_routing_surface_py["src/gui/main_tabs/quick_routing_surface.py"] --> n_src_trading_otd_math_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_otd_math_py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_trading_otd_math_py
+    n_src_paper_fake_balance_py["src/paper/fake_balance.py"] --> n_src_trading_otd_math_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_otd_math_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_otd_math_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_otd_math_py
