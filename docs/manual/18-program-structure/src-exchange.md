@@ -45,6 +45,7 @@ flowchart LR
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_exchange___init___py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_exchange___init___py
+    n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_exchange___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_exchange___init___py
     n_src_gui_paper_paper_bot_status_table_surface_py["src/gui/paper/paper_bot_status_table_surface.py"] --> n_src_exchange___init___py
@@ -149,7 +150,7 @@ flowchart LR
 
 ### src/exchange/api_load_monitor.py
 
-Imported by 9. Imports 2.
+Imported by 10. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -160,6 +161,7 @@ flowchart LR
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_exchange_api_load_monitor_py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_exchange_api_load_monitor_py
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_exchange_api_load_monitor_py
+    n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_exchange_api_load_monitor_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_exchange_api_load_monitor_py
     n_src_gui_react_exchange_tab_py["src/gui/react_exchange_tab.py"] --> n_src_exchange_api_load_monitor_py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_exchange_api_load_monitor_py
@@ -540,7 +542,7 @@ flowchart LR
 
 ### src/exchange/history_read_contract.py
 
-Imported by 7. Imports 7.
+Imported by 8. Imports 7.
 
 ```mermaid
 flowchart LR
@@ -552,6 +554,7 @@ flowchart LR
     n_src_gui_main_tabs_react_history_panel_surface_py["src/gui/main_tabs/react_history_panel_surface.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_react_history_panel_py["src/gui/react_history_panel.py"] --> n_src_exchange_history_read_contract_py
     n_src_gui_react_history_tab_py["src/gui/react_history_tab.py"] --> n_src_exchange_history_read_contract_py
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_read_contract_py
     n_src_exchange_history_read_contract_py --> n_src___init___py["src/__init__.py"]
     n_src_exchange_history_read_contract_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_exchange_history_read_contract_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]

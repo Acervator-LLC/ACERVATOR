@@ -4,7 +4,7 @@ Reference. One chart for each of the 46 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 124. Imports 0.
+Imported by 125. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -58,6 +58,7 @@ flowchart LR
     n_src_gui_main_tabs_stock_main_window_surface_py["src/gui/main_tabs/stock_main_window_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_trading___init___py
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading___init___py
@@ -666,13 +667,14 @@ flowchart LR
 
 ### src/trading/market_cycles.py
 
-Imported by 6. Imports 13.
+Imported by 7. Imports 13.
 
 ```mermaid
 flowchart LR
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_main_py["main.py"] --> n_src_trading_market_cycles_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_market_cycles_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_market_cycles_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_market_cycles_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_market_cycles_py
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py

@@ -24,12 +24,12 @@ It does not read a module that another loads by a name built while the program r
 | [src-core.md](18-program-structure/src-core.md) | 28 modules |
 | [src-exchange.md](18-program-structure/src-exchange.md) | 30 modules |
 | [src-gui-live_settings.md](18-program-structure/src-gui-live_settings.md) | 12 modules |
-| [src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | 88 modules |
+| [src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | 90 modules |
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
 | [src-gui-simulator.md](18-program-structure/src-gui-simulator.md) | 33 modules |
 | [src-gui-visualizer.md](18-program-structure/src-gui-visualizer.md) | 8 modules |
 | [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 19 modules |
-| [src-gui.md](18-program-structure/src-gui.md) | 65 modules |
+| [src-gui.md](18-program-structure/src-gui.md) | 67 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
 | [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
@@ -39,16 +39,16 @@ It does not read a module that another loads by a name built while the program r
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
 | [src-trading.md](18-program-structure/src-trading.md) | 46 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
-| [scripts.md](18-program-structure/scripts.md) | 94 scripts |
+| [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 458 Python modules and 94 scripts.
+The pages draw 462 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 68 Modules
+### Group 1, 69 Modules
 
 ```mermaid
 flowchart LR
@@ -97,6 +97,8 @@ flowchart LR
     n_src_exchange_fill_history_py["src/exchange/fill_history.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
+    n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_trading_gate_vocabulary_py["src/trading/gate_vocabulary.py"]
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
@@ -172,6 +174,7 @@ flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"] --> n_src_trading_container_restore_py["src/trading/container/restore.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_market_cycles_py["src/trading/market_cycles.py"]
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"] --> n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"]
