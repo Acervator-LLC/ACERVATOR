@@ -399,6 +399,75 @@ def piece_history_row(piece: dict, units: float) -> dict:
     }
 
 
+#: The holder ``row_holder`` gives an order no bot of the market holds.
+OTHER_HOLDER = ""
+
+
+@dataclass(frozen=True)
+class OrderLine:
+    """One order of ``market_rows``: its side, units, average price, fees by currency, fill times and ``row_holder``."""
+
+    key: tuple
+    side: str
+    units: float
+    price: float
+    fees: tuple
+    stamps: tuple
+    no_bot: bool
+    holder: str
+
+
+def row_holder(row: dict, bots: tuple) -> str:
+    """The bot of ``bots`` that booked ``row``, else ``bots[0]`` where ``NO_BOT_KEY`` leaves ``row`` unmarked, else ``OTHER_HOLDER``."""
+    booked = str(row.get(BOT_KEY) or "")
+    if booked:
+        return booked if booked in bots else OTHER_HOLDER
+    if row.get(NO_BOT_KEY) or not bots:
+        return OTHER_HOLDER
+    return str(bots[0])
+
+
+def order_lines(rows: Iterable[dict], bots: tuple) -> tuple:
+    """``rows`` joined by ``order_key`` into ``OrderLine`` values, the newest last fill first, each held by ``row_holder`` of its first row."""
+    grouped: dict = {}
+    for row in rows:
+        grouped.setdefault(order_key(row), []).append(row)
+    lines = []
+    for key, held in grouped.items():
+        held.sort(key=lambda one: one["timestamp"])
+        units = math.fsum(one["amount"] for one in held)
+        cost = math.fsum(one["cost"] for one in held)
+        fees: dict = {}
+        for one in held:
+            fees[one["fee_currency"]] = fees.get(one["fee_currency"], 0.0) + one["fee"]
+        lines.append(
+            OrderLine(
+                key=key,
+                side=str(held[0]["side"]),
+                units=units,
+                price=cost / units if units > 0 else 0.0,
+                fees=tuple(fees.items()),
+                stamps=tuple(one["timestamp"] for one in held),
+                no_bot=bool(held[0].get(NO_BOT_KEY)),
+                holder=row_holder(held[0], bots),
+            )
+        )
+    lines.sort(key=lambda line: line.stamps[-1], reverse=True)
+    return tuple(lines)
+
+
+def line_counts(lines: Iterable[OrderLine], start_s: float) -> TradeCounts:
+    """The ``TradeCounts`` of ``lines`` from ``start_s``: one trade per line with a fill since, its fills, and ``no_bot`` lines."""
+    orders = fills = no_bot = 0
+    for line in lines:
+        held = sum(1 for at in line.stamps if at >= start_s)
+        if held:
+            orders += 1
+            fills += held
+            no_bot += int(line.no_bot)
+    return TradeCounts(orders, fills, no_bot)
+
+
 class HistoryStore:
     """Every market stored under ``root``, each file read once and each record appended as it arrives.
 
@@ -414,6 +483,7 @@ class HistoryStore:
         self._listed = False
         self._counted: dict = {}
         self._counted_version = 0
+        self._ordered: dict = {}
 
     def market_path(self, exchange: str, symbol: str) -> Path:
         """The records file of ``exchange`` and ``symbol``."""
@@ -683,17 +753,19 @@ class HistoryStore:
             span = covering(self._market(exchange, symbol).reads, start_s)
         return span is not None and span[1] >= self.opened_s
 
-    def fleet_counts(
-        self, markets: Iterable[tuple], start_s: float
-    ) -> tuple[TradeCounts, list]:
-        """``counts`` of each of ``markets`` from ``start_s`` added once, and each market ``read_whole_since_open`` answers False for."""
-        total = TradeCounts()
-        counting = []
-        for exchange, symbol in sorted({(str(one[0]), str(one[1])) for one in markets}):
-            total = total + self.counts(exchange, symbol, start_s)
-            if not self.read_whole_since_open(exchange, symbol, start_s):
-                counting.append((exchange, symbol))
-        return total, counting
+    def market_orders(
+        self, exchange: str, symbol: str, start_s: float, bots: tuple
+    ) -> tuple:
+        """``order_lines`` of one market's ``market_rows`` from ``start_s`` among ``bots``, held until that market's fills or pieces grow."""
+        key = (str(exchange), str(symbol))
+        with self._lock:
+            record = self._market(*key)
+            stamp = (float(start_s), tuple(bots), len(record.fills), len(record.pieces))
+            held = self._ordered.get(key)
+            if held is None or held[0] != stamp:
+                held = (stamp, order_lines(market_rows(record, start_s), tuple(bots)))
+                self._ordered[key] = held
+            return held[1]
 
     def read_from(self, exchange: str, symbol: str, start_s: float) -> float:
         """Where a venue read of the market starts for the store to hold every fill from ``start_s``."""
@@ -746,17 +818,22 @@ __all__ = [
     "MarketRecord",
     "NO_BOT_KEY",
     "ORDERS_KEY",
+    "OTHER_HOLDER",
+    "OrderLine",
     "PIECE_KEY",
     "SETTLE_LAG_S",
     "TradeCounts",
     "YEAR_START_LOCAL",
     "figure_text",
     "get_store",
+    "line_counts",
     "market_rows",
     "order_key",
+    "order_lines",
     "published_counts",
     "published_figure",
     "published_text",
+    "row_holder",
     "stats_figure",
     "trade_counts",
     "unread_units",

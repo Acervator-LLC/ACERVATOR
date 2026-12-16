@@ -9,8 +9,10 @@ from __future__ import annotations
 import logging
 import math
 import time
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any, Optional, Sequence
 
+from ...exchange.history_store import TradeCounts, line_counts, published_figure
 from ...exchange.idempotency import get_idempotency_layer
 from ..market_cycles import cycle_figures, cycle_lengths
 from ..smart_wire import is_mature, mature_profit_usd
@@ -56,6 +58,15 @@ TRADES_FIGURE_KEY = "trades_figure"
 
 #: The published ``published_figure`` of the fleet's markets from ``local_day_start_s``; TRADES / FILLS PER DAY draws it.
 TRADES_TODAY_FIGURE_KEY = "trades_today_figure"
+
+#: The published id of the bot holding the newest fill, whose asset class ``last_trade_class`` names.
+LAST_TRADE_BOT_KEY = "last_trade_bot"
+
+#: The published ``VenueTree`` the Exchanges window draws its rows from.
+VENUE_TREE_KEY = "venue_tree"
+
+#: The published ``exchange_cash`` answer, each exchange's cash by its id.
+CASH_BY_EXCHANGE_KEY = "wallet_cash_by_exchange"
 
 
 def local_day_start_s(now_s: float) -> float:
@@ -137,6 +148,108 @@ STATS_TOTALS = tuple(
 )
 
 
+@dataclass(frozen=True)
+class PositionFigures:
+    """One bot's counters panel figures that ``FleetTotals`` admitted, None where refused, with its ``OrderLine`` values."""
+
+    bot_id: str
+    venue: str
+    label: str = ""
+    running: Optional[bool] = False
+    zone: tuple = ()
+    scrummed: tuple = (0.0, 0.0)
+    folded: tuple = (0.0, 0.0)
+    accrued: Optional[float] = 0.0
+    errors: Optional[int] = 0
+    spans: tuple = ()
+    last_fill_s: Optional[float] = None
+    orders: tuple = ()
+    counting: tuple = ((), ())
+
+
+@dataclass(frozen=True)
+class VenueTree:
+    """Each bot's ``PositionFigures``, each venue's ``OTHER_HOLDER`` orders, the year and day ``starts``, and ``year_totals``."""
+
+    positions: tuple
+    others: tuple
+    starts: tuple
+    year_totals: tuple
+
+
+def known_sum(figures: list, keys: tuple, unreadable: set) -> Any:
+    """The sum of ``figures`` that are not None, naming ``keys`` in ``unreadable`` where one is None."""
+    if any(one is None for one in figures):
+        unreadable.update(keys)
+    return sum(one for one in figures if one is not None)
+
+
+def figure_sums(
+    parts: Sequence[PositionFigures], starts: tuple, year_totals: tuple
+) -> dict:
+    """The counters panel's figures over ``parts``, naming under ``UNREADABLE_TOTALS_KEY`` each total a None figure left out."""
+    unreadable: set = set()
+    scrummed = [
+        known_sum([part.scrummed[at] for part in parts], SCRUMMED_TOTALS, unreadable)
+        for at in range(len(year_totals))
+    ]
+    folded = [
+        known_sum([part.folded[at] for part in parts], FOLDED_TOTALS, unreadable)
+        for at in range(len(year_totals))
+    ]
+    accrued = known_sum([part.accrued for part in parts], (ACCRUED_TOTAL,), unreadable)
+    errors = known_sum(
+        [part.errors for part in parts], ("total_errors_lifetime",), unreadable
+    )
+    running = known_sum(
+        [None if part.running is None else int(part.running) for part in parts],
+        ("running",),
+        unreadable,
+    )
+    year_start_s, day_start_s = starts
+    cycles_today, total_cycles = cycle_figures(
+        [span for part in parts for span in part.spans], day_start_s
+    )
+    year = day = TradeCounts()
+    newest: Optional[float] = None
+    newest_bot = ""
+    for part in parts:
+        year = year + line_counts(part.orders, year_start_s)
+        day = day + line_counts(part.orders, day_start_s)
+        if part.last_fill_s is not None and (
+            newest is None or part.last_fill_s > newest
+        ):
+            newest, newest_bot = part.last_fill_s, part.bot_id
+    return {
+        "running": running,
+        **zone_figures([pair for part in parts for pair in part.zone]),
+        "cycles_today": cycles_today,
+        "total_cycles": total_cycles,
+        CYCLE_LENGTHS_KEY: {
+            part.bot_id: cycle_lengths(part.spans) for part in parts if part.spans
+        },
+        "total_errors_lifetime": errors,
+        ACCRUED_TOTAL: round(accrued, 4),
+        "total_trades": year.orders,
+        "trades_today": day.orders,
+        TRADES_FIGURE_KEY: published_figure(
+            year, [market for part in parts for market in part.counting[0]]
+        ),
+        TRADES_TODAY_FIGURE_KEY: published_figure(
+            day, [market for part in parts for market in part.counting[1]]
+        ),
+        "last_trade_time": newest,
+        LAST_TRADE_BOT_KEY: newest_bot,
+        "total_scrummed_usd": round(scrummed[0] if year_totals[0] else scrummed[1], 4),
+        "total_folded_usd": round(folded[0] if year_totals[1] else folded[1], 4),
+        "total_scrummed_usd_ytd": round(scrummed[0], 4),
+        "total_folded_usd_ytd": round(folded[0], 4),
+        "total_scrummed_usd_lifetime": round(scrummed[1], 4),
+        "total_folded_usd_lifetime": round(folded[1], 4),
+        UNREADABLE_TOTALS_KEY: sorted(unreadable),
+    }
+
+
 def exchange_cash(pool: Any, totals: FleetTotals) -> dict[str, Optional[float]]:
     """Each exchange's ``CASH_CURRENCIES`` totals from ``MarketDataPool.answered_totals``
     added, each admitted by ``totals``; None where one holds no answer or no number."""
@@ -175,38 +288,6 @@ def accrued_growth_usd(
     if target is None or anchor is None:
         return None
     return target - anchor
-
-
-def fleet_accrued_usd(bots: Any, unreadable: set) -> float:
-    """Every bot's ``accrued_growth_usd`` added together, to the cent.
-
-    A bot carrying no ``_anchor_target_balance`` reads its own
-    ``_target_balance`` as the anchor and contributes nothing; a bot whose
-    target or anchor cannot be read contributes nothing and names
-    ``ACCRUED_TOTAL`` in ``unreadable``.
-    """
-    total = 0.0
-    for bot in bots:
-        try:
-            target = getattr(bot, "_target_balance", 0.0)
-            growth = accrued_growth_usd(
-                target, getattr(bot, "_anchor_target_balance", target)
-            )
-        except Exception as _read_exc:
-            unreadable.add(ACCRUED_TOTAL)
-            logger.warning(
-                "Accumulated total: bot %s's target balance could not be "
-                "read (%s). The total is marked unreadable and the "
-                "ACCUMULATED card draws a dash.",
-                getattr(bot, "bot_id", "?"),
-                _read_exc,
-            )
-            continue
-        if growth is None:
-            unreadable.add(ACCRUED_TOTAL)
-            continue
-        total += growth
-    return round(total, 4)
 
 
 class FleetTotals:
@@ -605,10 +686,28 @@ class FleetAggregationMixin:
         and an unreachable ``stats`` marks ``STATS_TOTALS``.
         """
         from ...exchange.history_helpers import market_of
+        from ...exchange.history_read_contract import row_bot_label
+        from ...exchange.history_store import BOT_KEY
 
+        bot_id = str(getattr(bot, "bot_id", ""))
+        cfg = getattr(bot, "config", None)
         market = market_of(bot)
         if market is not None:
-            carry["markets"].add(market)
+            carry["markets"].setdefault(market, []).append(bot_id)
+        part: dict = {
+            "bot_id": bot_id,
+            "venue": str(getattr(cfg, "exchange_id", "") or ""),
+            "label": row_bot_label(
+                self, {BOT_KEY: bot_id, "symbol": str(getattr(cfg, "symbol", ""))}
+            ),
+            "scrummed": (None, None),
+            "folded": (None, None),
+            "errors": None,
+            "accrued": self._bot_accrued(bot, totals),
+            "spans": self._cycle_spans(bot),
+            "last_fill_s": self._fill_stamp(bot),
+        }
+        carry["positions"].append((market, part))
         try:
             stats = bot.stats
         except Exception as _stats_exc:  # noqa: BLE001 - one bot, not the fleet
@@ -622,12 +721,12 @@ class FleetAggregationMixin:
             )
             stats = None
         if stats is not None:
-            self._add_bot_stats(bot, stats, totals, carry)
-        self._add_cycle_reading(bot, carry)
+            part.update(self._add_bot_stats(bot, stats, totals, carry))
         try:
             state = bot.state
         except Exception as _state_exc:  # noqa: BLE001 - one bot, not the fleet
             totals.unreadable.update(STATE_TOTALS)
+            part["running"] = None
             logger.warning(
                 "Fleet totals: bot %s's run state could not be read (%s). "
                 "The running and errored counts are marked unreadable.",
@@ -635,64 +734,90 @@ class FleetAggregationMixin:
                 _state_exc,
             )
             return
-        if state == BotState.RUNNING:
-            carry["running"] += 1
-            self._add_zone_reading(bot, carry)
+        part["running"] = state == BotState.RUNNING
+        if part["running"]:
+            part["zone"] = self._zone_reading(bot)
         if state == BotState.ERROR:
             carry["errored"] += 1
 
     @staticmethod
-    def _add_cycle_reading(bot: Any, carry: dict) -> None:
-        """Add ``bot``'s ``cycle_spans`` to ``carry``, and their ``cycle_lengths`` under its ``bot_id``."""
+    def _cycle_spans(bot: Any) -> tuple:
+        """``bot``'s ``cycle_spans``, or none for a bot that reads no market cycles."""
         reader = getattr(bot, "cycle_spans", None)
-        spans = tuple(reader()) if callable(reader) else ()
-        if not spans:
-            return
-        carry["cycle_spans"].extend(spans)
-        carry[CYCLE_LENGTHS_KEY][str(getattr(bot, "bot_id", ""))] = cycle_lengths(spans)
+        return tuple(reader()) if callable(reader) else ()
 
-    def _add_zone_reading(self, bot: Any, carry: dict) -> None:
-        """Add one running bot's symbol and ``zone_count`` to ``carry["zone_counts"]``; a bot with no ``zone_count`` counts nowhere."""
+    @staticmethod
+    def _zone_reading(bot: Any) -> tuple:
+        """One running bot's symbol and ``zone_count`` as one pair, or none where it holds no ``zone_count``."""
         counted = getattr(bot, "zone_count", None)
         if counted is None:
-            return
+            return ()
         symbol = str(getattr(getattr(bot, "config", None), "symbol", ""))
-        carry["zone_counts"].append((symbol, counted))
+        return ((symbol, counted),)
 
-    def newest_fill(self) -> tuple:
-        """The newest ``stats.last_trade_time`` any bot in ``_bots`` holds and that bot's
-        asset class, or ``(None, "")`` while no bot holds a fill."""
+    @staticmethod
+    def _bot_accrued(bot: Any, totals: FleetTotals) -> Optional[float]:
+        """``accrued_growth_usd`` of ``bot``'s ``_target_balance`` and anchor, None naming ``ACCRUED_TOTAL`` in ``totals`` where either cannot be read."""
+        try:
+            target = getattr(bot, "_target_balance", 0.0)
+            growth = accrued_growth_usd(
+                target, getattr(bot, "_anchor_target_balance", target)
+            )
+        except Exception as _read_exc:
+            totals.unreadable.add(ACCRUED_TOTAL)
+            logger.warning(
+                "Accumulated total: bot %s's target balance could not be "
+                "read (%s). The total is marked unreadable and the "
+                "ACCUMULATED card draws a dash.",
+                getattr(bot, "bot_id", "?"),
+                _read_exc,
+            )
+            return None
+        if growth is None:
+            totals.unreadable.add(ACCRUED_TOTAL)
+        return growth
+
+    @staticmethod
+    def _fill_stamp(bot: Any) -> Optional[float]:
+        """``bot``'s ``stats.last_trade_time`` where it is a number above zero, else None."""
+        try:
+            stamped = as_finite_float(getattr(bot.stats, "last_trade_time", None))
+        except AttributeError:
+            return None
+        return stamped if stamped is not None and stamped > 0 else None
+
+    def fill_times(self) -> dict:
+        """Each bot id in ``_bots`` to its ``_fill_stamp``, where it holds one."""
+        times = {}
+        for bot_id, bot in list(self._bots.items()):
+            stamped = self._fill_stamp(bot)
+            if stamped is not None:
+                times[str(bot_id)] = stamped
+        return times
+
+    def _fill_class(self, bot_id: str) -> str:
+        """The asset class the bot ``bot_id`` names in ``_bots`` trades its symbol under, or "" where it holds none."""
+        bot = self._bots.get(bot_id)
+        return "" if bot is None else bot._asset_class(bot.config.symbol)
+
+    def newest_fill(self, times: Optional[dict] = None) -> tuple:
+        """The newest stamp of ``times``, ``fill_times`` where None, and its bot's ``_fill_class``, or ``(None, "")`` with no fill."""
+        held = self.fill_times() if times is None else times
         newest: Optional[float] = None
-        holder: Any = None
-        for bot in list(self._bots.values()):
-            try:
-                stamped = as_finite_float(getattr(bot.stats, "last_trade_time", None))
-            except AttributeError:
-                continue
-            if (
-                stamped is not None
-                and stamped > 0
-                and (newest is None or stamped > newest)
-            ):
-                newest, holder = stamped, bot
-        if holder is None:
+        holder = ""
+        for bot_id, stamped in held.items():
+            if newest is None or stamped > newest:
+                newest, holder = stamped, str(bot_id)
+        if newest is None:
             return (None, "")
-        return (newest, holder._asset_class(holder.config.symbol))
+        return (newest, self._fill_class(holder))
 
     def _add_bot_stats(
         self, bot: Any, stats: Any, totals: FleetTotals, carry: dict
-    ) -> None:
-        """Add one bot's ``stats`` figures into ``carry``, each admitted first.
-
-        The money sums, the error count, the position value, the maturity
-        reading and the Ammo reading all come from here.
-        """
+    ) -> dict:
+        """Add one bot's admitted ``stats`` P/L, position, maturity and Ammo readings into ``carry``, answering its scrummed, folded and errors."""
         for field, name, keys in (
             ("realised_pnl", "pnl", ("total_realised_pnl",)),
-            ("total_scrummed_usd", "scrummed", SCRUMMED_TOTALS),
-            ("total_folded_usd", "folded", FOLDED_TOTALS),
-            ("ytd_scrummed_usd", "scrummed_ytd", SCRUMMED_TOTALS),
-            ("ytd_folded_usd", "folded_ytd", FOLDED_TOTALS),
             (
                 "realized_pnl_exchange",
                 "realized_exchange",
@@ -703,11 +828,19 @@ class FleetAggregationMixin:
             amount = totals.money(getattr(stats, field, 0.0), *keys)
             if amount is not None:
                 carry[name] += amount
-        errors = totals.count(
-            getattr(stats, "total_errors", 0), "total_errors_lifetime"
-        )
-        if errors is not None:
-            carry["errors_lifetime"] += errors
+        figures = {
+            "scrummed": tuple(
+                totals.money(getattr(stats, field, 0.0), *SCRUMMED_TOTALS)
+                for field in ("ytd_scrummed_usd", "total_scrummed_usd")
+            ),
+            "folded": tuple(
+                totals.money(getattr(stats, field, 0.0), *FOLDED_TOTALS)
+                for field in ("ytd_folded_usd", "total_folded_usd")
+            ),
+            "errors": totals.count(
+                getattr(stats, "total_errors", 0), "total_errors_lifetime"
+            ),
+        }
         position_usd = self._bot_position_usd(bot, stats, totals)
         carry["position_value"] += position_usd
         self._add_ammo_reading(bot, position_usd, totals, carry)
@@ -717,7 +850,7 @@ class FleetAggregationMixin:
         # The cost basis is exchange-pulled, so a bot the venue has not
         # answered for contributes no maturity reading either way.
         if fresh_ts is None or fresh_ts <= 0:
-            return
+            return figures
         carry["fresh_bots"] += 1
         if totals.flag(
             getattr(stats, "fill_history_complete", False),
@@ -730,6 +863,7 @@ class FleetAggregationMixin:
         if basis is not None and is_mature(basis, position_usd):
             carry["mature_usd"] += mature_profit_usd(basis, position_usd)
             carry["mature_positions"] += 1
+        return figures
 
     def _add_ammo_reading(
         self, bot: Any, position_usd: float, totals: FleetTotals, carry: dict
@@ -816,19 +950,65 @@ class FleetAggregationMixin:
         return len(gone)
 
     @staticmethod
-    def _trade_figures(markets: set, day_start_s: float) -> dict:
-        """TOTAL TRADES / FILLS and TRADES / FILLS PER DAY over ``markets``, each counted once by ``HistoryStore.fleet_counts``."""
-        from ...exchange.history_store import get_store, published_figure, year_start_s
+    def _venue_tree(carry: dict) -> VenueTree:
+        """``carry``'s positions with each bot's ``HistoryStore.market_orders``, and each venue's ``OTHER_HOLDER`` orders, as one ``VenueTree``."""
+        from ...exchange.history_store import OTHER_HOLDER, get_store, year_start_s
 
         store = get_store()
-        year, year_counting = store.fleet_counts(markets, year_start_s())
-        today, today_counting = store.fleet_counts(markets, day_start_s)
-        return {
-            "total_trades": year.orders,
-            "trades_today": today.orders,
-            TRADES_FIGURE_KEY: published_figure(year, year_counting),
-            TRADES_TODAY_FIGURE_KEY: published_figure(today, today_counting),
-        }
+        starts = (year_start_s(), carry["day_start_s"])
+        held: dict = {}
+        counting: dict = {}
+        for market, bots in carry["markets"].items():
+            for line in store.market_orders(*market, min(starts), tuple(bots)):
+                held.setdefault((market, line.holder), []).append(line)
+            counting[market] = tuple(
+                not store.read_whole_since_open(*market, start) for start in starts
+            )
+        positions = tuple(
+            PositionFigures(
+                **part,
+                orders=tuple(held.get((market, part["bot_id"]), ())),
+                counting=tuple(
+                    (market,) if flag else ()
+                    for flag in counting.get(market, (False,) * len(starts))
+                ),
+            )
+            for market, part in carry["positions"]
+        )
+        venues: dict = {}
+        for market in counting:
+            venues.setdefault(market[0], []).append(market)
+        others = []
+        for venue, markets in venues.items():
+            lines = sorted(
+                (
+                    line
+                    for market in markets
+                    for line in held.get((market, OTHER_HOLDER), ())
+                ),
+                key=lambda line: line.stamps[-1],
+                reverse=True,
+            )
+            if lines:
+                others.append(
+                    PositionFigures(
+                        bot_id=OTHER_HOLDER,
+                        venue=venue,
+                        orders=tuple(lines),
+                        counting=tuple(
+                            tuple(market for market in markets if counting[market][at])
+                            for at in range(len(starts))
+                        ),
+                    )
+                )
+        year_totals = tuple(
+            sum(one for one in figures if one is not None) > 0
+            for figures in (
+                [part.scrummed[0] for part in positions],
+                [part.folded[0] for part in positions],
+            )
+        )
+        return VenueTree(positions, tuple(others), starts, year_totals)
 
     def _pnl_figures(self) -> dict:
         """``fleet_figures`` of ``_pnl_readings`` over every exchange a bot in ``_bots`` names."""
@@ -850,16 +1030,10 @@ class FleetAggregationMixin:
         totals = FleetTotals()
         carry: dict = {
             "pnl": 0.0,
-            "markets": set(),
+            "markets": {},
+            "positions": [],
             "day_start_s": local_day_start_s(time.time()),
-            "running": 0,
             "errored": 0,
-            "scrummed": 0.0,
-            "folded": 0.0,
-            # YTD sums come from exchange fills via ScrummingBot.sync_ytd_trade_count.
-            "scrummed_ytd": 0.0,
-            "folded_ytd": 0.0,
-            "errors_lifetime": 0,
             # Exchange-pulled, not the synthetic stats.realised_pnl accumulator.
             "realized_exchange": 0.0,
             "fees_exchange": 0.0,
@@ -869,23 +1043,17 @@ class FleetAggregationMixin:
             "mature_usd": 0.0,
             "mature_positions": 0,
             "ammo_readings": [],
-            "zone_counts": [],
-            "cycle_spans": [],
-            CYCLE_LENGTHS_KEY: {},
         }
 
         for bot in self._bots.values():
             self._read_one_bot(bot, totals, carry)
 
+        tree = self._venue_tree(carry)
+        counters = figure_sums(
+            tree.positions + tree.others, tree.starts, tree.year_totals
+        )
         total_pnl = carry["pnl"]
-        trade_figures = self._trade_figures(carry["markets"], carry["day_start_s"])
-        running = carry["running"]
         errored = carry["errored"]
-        total_scrummed = carry["scrummed"]
-        total_folded = carry["folded"]
-        total_scrummed_ytd = carry["scrummed_ytd"]
-        total_folded_ytd = carry["folded_ytd"]
-        total_errors_lifetime = carry["errors_lifetime"]
         total_realized_exchange = carry["realized_exchange"]
         total_fees_exchange = carry["fees_exchange"]
         bots_with_fresh_exchange_data = carry["fresh_bots"]
@@ -907,24 +1075,15 @@ class FleetAggregationMixin:
         )
 
         ammo = fleet_ammo(carry["ammo_readings"])
-        total_accrued_usd = fleet_accrued_usd(self._bots.values(), totals.unreadable)
-        last_trade_time, last_trade_class = self.newest_fill()
-        cycles_today, total_cycles = cycle_figures(
-            carry["cycle_spans"], carry["day_start_s"]
-        )
         unreadable_totals = sorted(totals.unreadable)
         self._log_unreadable_totals(unreadable_totals)
         return {
             "total_bots": len(self._bots),
-            "running": running,
-            # The header strip's ZONE segment draws these three counts and lists ZONE_BOTS_KEY.
-            **zone_figures(carry["zone_counts"]),
-            # The header strip's CYCLES segment draws these two, and CYCLE TIME a mean of these lengths.
-            "cycles_today": cycles_today,
-            "total_cycles": total_cycles,
-            CYCLE_LENGTHS_KEY: carry[CYCLE_LENGTHS_KEY],
+            # The header strip's counters panel and the Exchanges window read these.
+            **counters,
+            "last_trade_class": self._fill_class(counters[LAST_TRADE_BOT_KEY]),
+            VENUE_TREE_KEY: tree,
             "errored": errored,  # CURRENT-state bots in ERROR
-            "total_errors_lifetime": total_errors_lifetime,  # CUMULATIVE error count
             "total_realized_exchange": round(total_realized_exchange, 4),
             # The header strip's six P/L figures, their mouse-overs and the fiat rates.
             **self._pnl_figures(),
@@ -950,30 +1109,12 @@ class FleetAggregationMixin:
                 if wallet_cash_usd is None
                 else round(wallet_cash_usd + crypto_position_value_usd, 4)
             ),
-            "wallet_cash_by_exchange": cash_by_exchange,
+            CASH_BY_EXCHANGE_KEY: cash_by_exchange,
             # The header strip's tranche trio draws these three.
             **tranche_figures,
             "total_realised_pnl": round(total_pnl, 4),
             # The header strip's AMMO column draws BUYERS and SELLERS from these.
             **{key: ammo[key] for key in AMMO_TOTALS},
-            # The header strip's ACCUMULATED column draws this sum.
-            "total_accrued_usd": total_accrued_usd,
-            # The header strip's Trades segment draws the two figure maps beside its timer.
-            **trade_figures,
-            "last_trade_time": last_trade_time,
-            "last_trade_class": last_trade_class,
-            # Falls back to the platform-run accumulator when the YTD sum
-            # is zero, so a fresh install is not blank.
-            "total_scrummed_usd": round(
-                total_scrummed_ytd if total_scrummed_ytd > 0 else total_scrummed, 4
-            ),
-            "total_folded_usd": round(
-                total_folded_ytd if total_folded_ytd > 0 else total_folded, 4
-            ),
-            "total_scrummed_usd_ytd": round(total_scrummed_ytd, 4),
-            "total_folded_usd_ytd": round(total_folded_ytd, 4),
-            "total_scrummed_usd_lifetime": round(total_scrummed, 4),
-            "total_folded_usd_lifetime": round(total_folded, 4),
             # Every total above that an unreadable figure left out. The
             # header strip draws a dash for each one it names.
             UNREADABLE_TOTALS_KEY: unreadable_totals,

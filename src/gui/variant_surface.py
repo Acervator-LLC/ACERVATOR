@@ -38,6 +38,7 @@ SPENDABLE_PROFITS = "Spendable profits"
 START_ALL_PROGRESS = "Start All progress dialog"
 SYSTEM_STATUS = "Status"
 TRADING = "Trading"
+VENUE_TREE = "Exchanges window"
 
 Loader = Callable[[], type]
 
@@ -437,6 +438,20 @@ def _react_buy_confirmation() -> type:
     return BuyConfirmationReactDialog
 
 
+def _qt_venue_tree() -> type:
+    """Import and return the Qt Exchanges window."""
+    from .venue_tree_window import VenueTreeWindow
+
+    return VenueTreeWindow
+
+
+def _react_venue_tree() -> type:
+    """Import and return the React Exchanges window."""
+    from .react_venue_tree import VenueTreeReactWindow
+
+    return VenueTreeReactWindow
+
+
 register(ALERTS, _qt_alerts, _react_alerts)
 register(HISTORY, _qt_history, _react_history)
 register(HISTORY_TABLE, _qt_history_table, _react_history_table)
@@ -463,3 +478,4 @@ register(BOT_WIZARD, _qt_bot_wizard, _react_bot_wizard)
 register(FLEET_MENU, _qt_fleet_menu, _react_fleet_menu)
 register(SIM_BOT_WIZARD, _qt_sim_bot_wizard, _react_sim_bot_wizard)
 register(PAPER_BOT_WIZARD, _qt_paper_bot_wizard, _react_paper_bot_wizard)
+register(VENUE_TREE, _qt_venue_tree, _react_venue_tree)
