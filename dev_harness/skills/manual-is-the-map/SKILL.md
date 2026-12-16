@@ -33,6 +33,14 @@ code block of real code, a block marked "Proposed, not present", or the sentence
 **No sentence of the operator's is ever deleted or reworded.** Prove it with the
 token multiset and both its controls before you land.
 
+**One exception: proofreading.** Operator, 2026-12-15 (#1911 comment
+7745896318): *"I need the Docs Archetype to proofread because I am a bit bad at
+it."* A unit whose brief assigns proofreading corrects his sentences on its pages:
+spelling, grammar, punctuation, grammatical person, a run-on split into
+sentences, and wording a proofread marks. His meaning, claims and voice stay.
+The pull request lists each corrected sentence before and after, and the token
+proof reads every other sentence of his unchanged.
+
 ## One current entry per subject
 
 Operator, 2026-12-09: *"Completed Units should have a recurring, current status
