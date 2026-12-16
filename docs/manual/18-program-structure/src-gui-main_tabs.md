@@ -882,7 +882,7 @@ flowchart LR
 
 ### src/gui/main_tabs/header_strip_surface.py
 
-Imported by 10. Imports 32.
+Imported by 10. Imports 33.
 
 ```mermaid
 flowchart LR
@@ -918,6 +918,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_privacy_dot_surface_py["src/gui/main_tabs/privacy_dot_surface.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
