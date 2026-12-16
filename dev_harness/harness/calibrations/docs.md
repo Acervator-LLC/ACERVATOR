@@ -22,8 +22,9 @@ Domain: technical documentation in Markdown.
 ## What the mechanical tools already cover (do not duplicate)
 
 - **proselint**: cliches, weasel words, corporate catchphrases, filler exclamations, curly-quote typography. Full check families documented at proselint.com.
-- **structure (in-house)**: DOC001 no H1 title; DOC003 no Diataxis mode signal; DOC004 duplicate headings.
-- **Vale** (when installed): Google + Microsoft style pack rules, custom dictionary.
+- **structure (in-house)**: DOC001 no H1 title; DOC003 no Diataxis mode signal; DOC004 an empty page; DOC005 duplicate headings.
+- **proofread (in-house)**: DOC015 a sentence over 25 words. DOC016 two clauses joined by `but`, `yet`, `and` or `or` with no comma. DOC017 `this`, `these` or `those` with no noun. DOC018 one connective used twice in a sentence. DOC019 a first-person page naming its author as he, his or him.
+- **Vale**: the write-good style and the Proofread style's swaps of `its` and `it's`. Vale.Spelling reads the Hunspell en_US dictionary and the Acervator vocabulary. A misspelling carries the spellings `vale fix` suggests closest to it.
 
 Peer review adds VALUE for judgment calls the mechanical tools cannot make: is the tone appropriate for the audience? Are the how-to steps complete? Is the sequence rational?
 

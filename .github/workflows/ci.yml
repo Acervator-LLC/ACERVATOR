@@ -253,8 +253,10 @@ jobs:
       - name: Install vale (the prose analyzer docs_archetype requires)
         # vale is a Go binary, not pip-installable, and an absent required
         # analyzer makes the archetype report fail closed.
+        # 3.17.1 matches each .vale vocabulary entry as a whole word; 3.7.1
+        # matched any word that contains one.
         run: |
-          VALE_VERSION=3.7.1
+          VALE_VERSION=3.17.1
           curl -sSL -o /tmp/vale.tar.gz \
             "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
           sudo tar -xzf /tmp/vale.tar.gz -C /usr/local/bin vale
