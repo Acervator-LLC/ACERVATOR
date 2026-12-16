@@ -5,7 +5,9 @@ strings, template literals, comments and regular expressions. `scan`
 resolves the `element(...)` calls those tokens describe into
 `ElementCall` values and returns a `RuleFinding` for each screen defect.
 `JsParseError` names a source `tokenize` could not finish, and
-`GUIArchetype` records it as an error.
+`GUIArchetype` records it as an error. `table_parts`,
+`preformatted_line_functions` and `per_item_calls` read how a module draws
+a list of records, for the GUI012 rule in `gui_archetype`.
 """
 
 from __future__ import annotations
@@ -16,14 +18,25 @@ from pathlib import Path
 
 __all__ = [
     "COLOUR_LITERAL",
+    "COMPUTED_VALUE",
     "INTERACTIVE_TAGS",
+    "LINE_TAGS",
+    "PRESERVED_SPACE",
+    "SELECTION_PROPS",
+    "TABLE_TAGS",
     "ElementCall",
     "JsParseError",
     "RuleFinding",
+    "TablePart",
     "Token",
     "element_calls",
+    "function_named",
+    "object_bindings",
     "object_keys",
+    "per_item_calls",
+    "preformatted_line_functions",
     "scan",
+    "table_parts",
     "tokenize",
 ]
 
@@ -525,6 +538,304 @@ def element_calls(tokens: list[Token]) -> list[ElementCall]:
             )
         )
     return calls
+
+
+#: The tags a table is drawn with.
+TABLE_TAGS: frozenset[str] = frozenset({"table", "thead", "tbody", "tr", "th", "td"})
+
+#: The props that let a table row or cell take a press, a key or the focus.
+SELECTION_PROPS: frozenset[str] = frozenset(
+    {
+        "onClick",
+        "onDoubleClick",
+        "onMouseDown",
+        "onMouseUp",
+        "onPointerDown",
+        "onKeyDown",
+        "onKeyUp",
+        "aria-selected",
+        "tabIndex",
+        "role",
+    }
+)
+
+#: The tags one line of text is drawn in.
+LINE_TAGS: frozenset[str] = frozenset({"div", "span", "p", "pre", "li"})
+
+#: The `whiteSpace` value that keeps the spaces a joined line pads its cells with.
+PRESERVED_SPACE = "pre"
+
+#: What `TablePart.style` holds for a value the module computes at draw time.
+COMPUTED_VALUE = "computed"
+
+_ITEM_CALLBACKS: frozenset[str] = frozenset({"forEach", "map"})
+
+
+@dataclass(frozen=True)
+class TablePart:
+    """One element call drawing a `TABLE_TAGS` tag, with its style and selection props.
+
+    `at` is the call's index in the comment-free token list, so a reader can
+    keep the parts one function draws.
+    """
+
+    tag: str
+    line: int
+    at: int
+    style: frozenset[tuple[str, str]]
+    selection: frozenset[str]
+
+
+def _body_span(code: list[Token], keyword: int) -> tuple[int, int] | None:
+    """The `(open_brace, close_brace)` span of the function whose `function` is `code[keyword]`."""
+    for j in range(keyword + 1, min(keyword + 80, len(code))):
+        if code[j].value == "{":
+            end = _matching_brace(code, j)
+            return None if end is None else (j, end)
+    return None
+
+
+def function_named(tokens: list[Token], name: str) -> tuple[int, int] | None:
+    """The span of `function <name>(...)`, as indices into the comment-free `tokens`.
+
+    `TablePart.at` and `per_item_calls` count in the same indices.
+    """
+    code = _code(tokens)
+    for i in range(len(code) - 1):
+        if code[i].kind != "name" or code[i].value != "function":
+            continue
+        if code[i + 1].kind == "name" and code[i + 1].value == name:
+            return _body_span(code, i)
+    return None
+
+
+def _value_text(run: list[Token], consts: dict[str, str]) -> str:
+    """A style value as text: a string, a number or a string constant, else `COMPUTED_VALUE`."""
+    if len(run) == 1:
+        token = run[0]
+        if token.kind == "string":
+            return token.value[1:-1]
+        if token.kind == "number":
+            return token.value
+        if token.kind == "name" and token.value in consts:
+            return consts[token.value]
+    return COMPUTED_VALUE
+
+
+def _statement_end(code: list[Token], start: int) -> int:
+    """The index of the `;` or closing bracket that ends the statement opened at `start`."""
+    depth = 0
+    for index in range(start, len(code)):
+        token = code[index]
+        if token.kind == "punct" and token.value in _OPENERS:
+            depth += 1
+        elif token.kind == "punct" and token.value in _CLOSERS:
+            if depth == 0:
+                return index
+            depth -= 1
+        elif depth == 0 and token.value == ";":
+            return index
+    return len(code)
+
+
+def _assigned_after(code: list[Token], at: int) -> bool:
+    """True when `code[at]` is a lone `=`, an assignment and not a comparison."""
+    if at >= len(code) or code[at].value != "=":
+        return False
+    return not (at + 1 < len(code) and code[at + 1].value == "=")
+
+
+def object_bindings(
+    code: list[Token], name: str, consts: dict[str, str]
+) -> dict[str, list[Token]]:
+    """Each key the object variable `name` carries in `code`, with its value run.
+
+    Reads `var name = {...}`, `name.key = value` and `name[KEY] = value`,
+    where `KEY` resolves through `consts`; a later binding of a key wins.
+    """
+    found: dict[str, list[Token]] = {}
+    for i, token in enumerate(code):
+        if token.kind != "name" or token.value != name:
+            continue
+        before = code[i - 1] if i else None
+        if before is not None and before.value == ".":
+            continue
+        declared = before is not None and before.value in _DECLARATORS
+        if declared and _assigned_after(code, i + 1) and i + 2 < len(code):
+            if code[i + 2].value == "{":
+                end = _matching_brace(code, i + 2)
+                if end is not None:
+                    found.update(object_keys(code[i + 2 : end + 1]))
+            continue
+        if (
+            i + 2 < len(code)
+            and code[i + 1].value == "."
+            and code[i + 2].kind == "name"
+        ):
+            if _assigned_after(code, i + 3):
+                found[code[i + 2].value] = code[i + 4 : _statement_end(code, i + 4)]
+            continue
+        if i + 3 < len(code) and code[i + 1].value == "[" and code[i + 3].value == "]":
+            key = _resolve_key(code[i + 2], consts)
+            if key is not None and _assigned_after(code, i + 4):
+                found[key] = code[i + 5 : _statement_end(code, i + 5)]
+    return found
+
+
+def _bindings_at(
+    code: list[Token],
+    spans: list[tuple[int, int]],
+    index: int,
+    run: list[Token],
+    consts: dict[str, str],
+) -> dict[str, list[Token]]:
+    """The keys of the object `run` names at `index`: a literal, or the nearest enclosing binding."""
+    if run and run[0].value == "{":
+        return object_keys(run)
+    if len(run) != 1 or run[0].kind != "name":
+        return {}
+    for start, end in sorted(
+        (span for span in spans if span[0] < index < span[1]),
+        key=lambda span: span[0],
+        reverse=True,
+    ):
+        found = object_bindings(code[start:end], run[0].value, consts)
+        if found:
+            return found
+    return {}
+
+
+def table_parts(tokens: list[Token]) -> list[TablePart]:
+    """Every element call drawing a `TABLE_TAGS` tag, with the style and selection props it is given."""
+    code = _code(tokens)
+    consts = string_constants(code)
+    factories = factory_names(code)
+    spans = function_spans(code)
+    parts: list[TablePart] = []
+    for index, token in enumerate(code):
+        if token.kind != "name" or token.value not in factories:
+            continue
+        if index + 1 >= len(code) or code[index + 1].value != "(":
+            continue
+        args = _split_arguments(code, index + 1)
+        if not args or len(args[0]) != 1:
+            continue
+        tag = _resolve_key(args[0][0], consts)
+        if tag not in TABLE_TAGS:
+            continue
+        props = _bindings_at(
+            code, spans, index, args[1] if len(args) > 1 else [], consts
+        )
+        style = _bindings_at(code, spans, index, props.get("style", []), consts)
+        parts.append(
+            TablePart(
+                tag=tag,
+                line=token.line,
+                at=index,
+                style=frozenset(
+                    (key, _value_text(run, consts)) for key, run in style.items()
+                ),
+                selection=frozenset(key for key in props if key in SELECTION_PROPS),
+            )
+        )
+    return parts
+
+
+def _returned_call(
+    code: list[Token], span: tuple[int, int], factories: set[str]
+) -> int | None:
+    """The index of the factory call a function body returns at its own top level."""
+    depth = 0
+    found = None
+    for index in range(span[0], span[1]):
+        token = code[index]
+        if token.kind == "punct" and token.value in _OPENERS:
+            depth += 1
+        elif token.kind == "punct" and token.value in _CLOSERS:
+            depth -= 1
+        elif depth == 1 and token.kind == "name" and token.value == "return":
+            if index + 2 < span[1] and code[index + 1].value in factories:
+                if code[index + 2].value == "(":
+                    found = index + 1
+    return found
+
+
+def preformatted_line_functions(tokens: list[Token]) -> dict[str, int]:
+    """Each function that returns one line of text, by name, with that line's source line.
+
+    The function returns a `LINE_TAGS` element whose only child is text, not an
+    element, and whose style keeps `PRESERVED_SPACE`: the shape of one record's
+    cells joined into one padded line.
+    """
+    code = _code(tokens)
+    consts = string_constants(code)
+    factories = factory_names(code)
+    spans = function_spans(code)
+    found: dict[str, int] = {}
+    for i in range(len(code) - 1):
+        if code[i].kind != "name" or code[i].value != "function":
+            continue
+        if code[i + 1].kind != "name":
+            continue
+        span = _body_span(code, i)
+        if span is None:
+            continue
+        at = _returned_call(code, span, factories)
+        if at is None:
+            continue
+        args = _split_arguments(code, at + 1)
+        if not args or len(args) != 3 or len(args[0]) != 1 or not args[2]:
+            continue
+        if _resolve_key(args[0][0], consts) not in LINE_TAGS:
+            continue
+        if args[2][0].kind == "name" and args[2][0].value in factories:
+            continue
+        props = _bindings_at(code, spans, at, args[1], consts)
+        style = _bindings_at(code, spans, at, props.get("style", []), consts)
+        if _value_text(style.get("whiteSpace", []), consts) != PRESERVED_SPACE:
+            continue
+        found[code[i + 1].value] = code[at].line
+    return found
+
+
+def _item_callback_spans(code: list[Token]) -> list[tuple[int, int]]:
+    """The body span of every function handed to a `.forEach(` or `.map(` call."""
+    spans: list[tuple[int, int]] = []
+    for i in range(3, len(code)):
+        if code[i].kind != "name" or code[i].value != "function":
+            continue
+        if code[i - 1].value != "(" or code[i - 2].value not in _ITEM_CALLBACKS:
+            continue
+        if code[i - 3].value != ".":
+            continue
+        span = _body_span(code, i)
+        if span is not None:
+            spans.append(span)
+    return spans
+
+
+def per_item_calls(
+    tokens: list[Token], names: frozenset[str]
+) -> list[tuple[str, int, int]]:
+    """Each element call drawing one of `names` once per item, as (name, line, token index).
+
+    A call counts when it sits inside a function handed to `.forEach(` or `.map(`.
+    """
+    code = _code(tokens)
+    factories = factory_names(code)
+    callbacks = _item_callback_spans(code)
+    found: list[tuple[str, int, int]] = []
+    for index, token in enumerate(code):
+        if token.kind != "name" or token.value not in factories:
+            continue
+        if index + 2 >= len(code) or code[index + 1].value != "(":
+            continue
+        drawn = code[index + 2]
+        if drawn.kind != "name" or drawn.value not in names:
+            continue
+        if any(start < index < end for start, end in callbacks):
+            found.append((drawn.value, token.line, index))
+    return found
 
 
 INTERACTIVE_TAGS: frozenset[str] = frozenset(
