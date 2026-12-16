@@ -831,6 +831,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   bar whose value is exactly 0 draws white, so no vote is white and a strong
   bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The
   status colours outside the bars are row 64's next part.
+  Row 66 is built. Each Extractor bot table draws its Scrumming table's heading,
+  row selection and cell style on Live, Paper and Sim in both builds. Its heading
+  sorts as the Scrumming heading does
+  (`src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -913,7 +917,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Row 53 is built: every bot list caption draws on one line in both builds, the
   Trades column reads Trades / Fills and the Current Position Value column
   reads Value (`src/gui/main_tabs/bot_status_table_surface.py, in
-  COLUMN_LABELS`). Each exchange tab takes the place and the height of the main tab above it, and
+  COLUMN_LABELS`). Row 55 is built: the Fire and Detail buttons fill their cells
+  in both builds, so each button's border draws its column's lines
+  (`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate`). Each exchange tab takes the place and the height of the main tab above it, and
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw

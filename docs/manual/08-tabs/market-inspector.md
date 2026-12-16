@@ -4277,7 +4277,7 @@ address can therefore be told from an asset that never had one.
 
 ### Where a mark is drawn
 
-Six places draw an asset icon and all six read the library. A row draws the kept
+Four modules draw an asset icon and all four read the library. A row draws the kept
 file or the lettered disc and never waits on a network read.
 
 `src/gui/main_tabs/bot_status_table_surface.py` — the size a row draws
@@ -4298,14 +4298,15 @@ repository: the library directory is ignored.
 KEPT_LOGOS = LogoCache()
 ```
 
-`resolve` is never called from a wizard, and nothing there fetches. The six places that
-draw an asset icon are the three bot wizards and the three Extractor bot tables, one
-pair each under the live, the paper and the simulator directories.
+`resolve` is never called from a wizard, and nothing there fetches. The four modules that
+draw an asset icon are the three bot wizards, one each under the live, the paper and the
+simulator directories, and the live Extractor bot table. The Paper and Simulator
+Extractor tables are subclasses of the live one, so they draw through it.
 
 ```
 src/gui/bot_wizard.py                       src/gui/widgets/extractor_bot_table.py
-src/gui/paper/paper_bot_wizard.py           src/gui/paper/paper_extractor_bot_table.py
-src/gui/simulator/sim_bot_wizard.py         src/gui/simulator/sim_extractor_bot_table.py
+src/gui/paper/paper_bot_wizard.py
+src/gui/simulator/sim_bot_wizard.py
 ```
 
 ## What the emitters write

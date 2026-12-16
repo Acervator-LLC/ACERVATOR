@@ -960,6 +960,23 @@ While a batch is on its way, a second +Fleet or +Bot press writes one Trading Ga
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
+The Extractor list draws its column labels, its selected row and its cells as the Scrumming list does, in both builds. A press on an Extractor column label sorts that column, a second press reverses it, and blanks sink. Bot ID, Symbol, Trades, Pool and Liquid sort, and a press on Mode, Fire or Detail changes nothing (`src/gui/main_tabs/extractor_bot_table_surface.py, in order_statuses`).
+
+`src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`
+
+```python
+SORT_KIND_BY_COL = {
+    COL_BOT_ID: SORT_KIND_TEXT,
+    COL_SYMBOL: SORT_KIND_TEXT,
+    COL_MODE: SORT_KIND_NONE,
+    COL_TRADES: SORT_KIND_NUMBER,
+    COL_POOL: SORT_KIND_NUMBER,
+    COL_LIQUID: SORT_KIND_NUMBER,
+    COL_FIRE: SORT_KIND_NONE,
+    COL_DETAIL: SORT_KIND_NONE,
+}
+```
+
 The columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. The Scrumming list fills its row and leaves no empty space beside it. Its first seven columns take one tab place each, Ammo takes the places under Quint and History, and Fire and Detail take the places under Status and Console, below +Exchange and +Bot. The list runs to the frame line beside the vertical bar. While its rows pass its height, its scroll bar takes the right end of the place under Console, and Detail ends at the scroll bar's left edge. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 `src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`
@@ -973,6 +990,25 @@ for column, width in enumerate(widths):
     table.setColumnWidth(column, max(1, int(width)))
 for column in range(len(widths), table.columnCount()):
     header.setSectionResizeMode(column, QHeaderView.Stretch)
+```
+
+The Fire and Detail buttons fill their cells in both builds. Each button's border draws its column's lines in every look the Fire button takes. Where the Fire and Detail columns meet, the two borders touch. The rows keep their height (`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate`, `src/gui/web/bot_status_table.js, in BodyCell`).
+
+`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate.updateEditorGeometry`
+
+```python
+left = index.sibling(index.row(), index.column() - 1)
+beside_widget = left.isValid() and view.indexWidget(left) is not None
+reach_left = 0 if beside_widget else grid
+rect = option.rect
+editor.setGeometry(
+    QRect(
+        rect.x() - reach_left,
+        rect.y(),
+        rect.width() + reach_left + grid,
+        editor.height(),
+    )
+)
 ```
 
 Each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule. A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
