@@ -5,26 +5,45 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Callable
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from ..main_tabs.fold_tranches_tab_surface import MINIMUM_SECTION_PX
 from ..main_tabs.stack_tranches_tab_surface import (
     ALIGNMENT_ROW_LABEL,
     SHADOW_ROW_LABEL,
+    STACK_COLUMN_TOOLTIPS,
+    STACK_COLUMNS,
+    StackTable,
     compose_event_alignment_row,
     compose_shadow_rows,
+    stack_table,
 )
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from ..tooltips import set_description
+from .fold_chrome import _TrancheRowBorderDelegate
+from .fold_tokens import (
+    FOLD_TRANCHE_BG_HEX,
+    FOLD_TRANCHE_FG_HEX,
+    configure_tranche_row_numbers,
+    fold_table_chrome_px,
+    fold_table_max_height_px,
+    fold_table_natural_width_px,
+)
 
 if TYPE_CHECKING:
     from ..bot_live_settings import BotLiveSettingsDialog
@@ -33,6 +52,23 @@ logger = logging.getLogger("acervator.gui")
 
 #: What a lifetime-counter cell prints when the stored value is refused.
 NO_VALUE = "—"
+
+
+def fill_stack_table(table: QTableWidget, detail: StackTable) -> None:
+    """Put each ``detail`` cell in ``table``, centred on ``FOLD_TRANCHE_BG_HEX``, in its colour or ``FOLD_TRANCHE_FG_HEX``."""
+    ground = QBrush(QColor(FOLD_TRANCHE_BG_HEX))
+    plain = QColor(FOLD_TRANCHE_FG_HEX)
+    for row, (cells, tips, colours) in enumerate(
+        zip(detail.rows, detail.tooltips, detail.colours)
+    ):
+        for column, (text, tip, colour) in enumerate(zip(cells, tips, colours)):
+            item = QTableWidgetItem(text)
+            if tip:
+                set_description(item, tip)
+            item.setBackground(ground)
+            item.setForeground(QBrush(plain if colour is None else QColor(colour)))
+            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setItem(row, column, item)
 
 
 class StackTranchesTabMixin:
@@ -529,26 +565,37 @@ class StackTranchesTabMixin:
             layout.addStretch()
             return w
 
-        from ..main_tabs.stack_tranches_tab_surface import (
-            HEADER_STYLE,
-            PROJECTED_HEADER_TOOLTIP,
-            stack_detail,
-        )
-
-        detail = stack_detail(self._bot, tranches, now_ts)
+        detail = stack_table(self._bot, tranches, now_ts)
         detail_group = QGroupBox(f"Tranches ({len(detail.rows)})")
         dg = QVBoxLayout(detail_group)
 
-        header = QLabel(detail.header)
-        set_description(header, PROJECTED_HEADER_TOOLTIP)
-        header.setStyleSheet(HEADER_STYLE)
-        dg.addWidget(header)
-
-        for text, tooltip, style in zip(detail.rows, detail.tooltips, detail.styles):
-            row = QLabel(text)
-            set_description(row, tooltip)
-            row.setStyleSheet(style)
-            dg.addWidget(row)
+        table = QTableWidget()
+        table.setColumnCount(len(STACK_COLUMNS))
+        table.setHorizontalHeaderLabels(list(STACK_COLUMNS))
+        for _col, _tip in enumerate(STACK_COLUMN_TOOLTIPS):
+            _head = table.horizontalHeaderItem(_col)
+            if _head is not None:
+                set_description(_head, _tip)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        table.horizontalHeader().setMinimumSectionSize(MINIMUM_SECTION_PX)
+        table.setRowCount(len(detail.rows))
+        table.setFixedHeight(
+            fold_table_max_height_px(
+                len(detail.rows),
+                table.horizontalHeader().sizeHint().height(),
+                fold_table_chrome_px(table),
+            )
+        )
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        # Held on self: setItemDelegate does not take ownership of the delegate.
+        self._stack_row_delegate = _TrancheRowBorderDelegate(table)
+        table.setItemDelegate(self._stack_row_delegate)
+        configure_tranche_row_numbers(table)
+        table.setShowGrid(False)
+        fill_stack_table(table, detail)
+        table.setMinimumWidth(fold_table_natural_width_px(table))
+        dg.addWidget(table)
 
         layout.addWidget(detail_group)
         layout.addStretch()

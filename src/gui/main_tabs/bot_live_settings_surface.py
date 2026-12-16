@@ -29,7 +29,6 @@ from typing import Any, Callable, Optional
 from .. import design_system as ds
 from ..color_alpha import rgba
 from .bot_status_table_surface import STATE_HELD
-from .stack_tranches_tab_surface import MONOSPACE_FAMILY
 
 METHOD = "bot_live_settings.state"
 
@@ -45,9 +44,6 @@ MINIMUM_H_PX = 720
 PAGE_CELL_PADDING_W_PX = 12
 #: The Fire and Arbiter button padding and border, both sides.
 PAGE_BUTTON_CHROME_W_PX = 18
-#: The Stack Tranches header and line padding, both sides.
-PAGE_LINE_HEAD_PADDING_W_PX = 4
-PAGE_LINE_PADDING_W_PX = 2
 #: The window root and tab page padding in ``bot_live_settings.css``, both sides.
 PAGE_CHROME_W_PX = 24
 #: The tab pages' vertical scroll bar, measured on the page.
@@ -60,21 +56,14 @@ PAGE_TEXT_PX = 12.0
 #: The page draws a button in the browser's own 13.333px Arial, measured.
 PAGE_BUTTON_FAMILIES = ("Arial",)
 PAGE_BUTTON_PX = 40 / 3
-PAGE_LINE_FAMILIES = tuple(
-    one.strip().strip("'\"") for one in MONOSPACE_FAMILY.split(",")
-)
 
 PAGE_FONT_CELL = "cell"
 PAGE_FONT_HEAD = "head"
 PAGE_FONT_BUTTON = "button"
-PAGE_FONT_LINE = "line"
-PAGE_FONT_LINE_HEAD = "line_head"
 PAGE_FONTS = {
     PAGE_FONT_CELL: (PAGE_TEXT_FAMILIES, PAGE_TEXT_PX, False),
     PAGE_FONT_HEAD: (PAGE_TEXT_FAMILIES, PAGE_TEXT_PX, True),
     PAGE_FONT_BUTTON: (PAGE_BUTTON_FAMILIES, PAGE_BUTTON_PX, False),
-    PAGE_FONT_LINE: (PAGE_LINE_FAMILIES, PAGE_TEXT_PX, False),
-    PAGE_FONT_LINE_HEAD: (PAGE_LINE_FAMILIES, PAGE_TEXT_PX, True),
 }
 
 TextMeasure = Callable[[str, tuple, float, bool], float]
@@ -86,8 +75,8 @@ def page_text_width_px(text: Any, font: str, measure: TextMeasure) -> float:
     return measure(str(text), families, size_px, bold) + PAGE_TEXT_SLACK_PX
 
 
-def fold_table_page_px(table: Any, measure: TextMeasure) -> float:
-    """The Fold Tranches table's page width, each column as wide as its widest text."""
+def tranche_table_page_px(table: Any, measure: TextMeasure) -> float:
+    """A Fold or Stack Tranches table's page width, each column as wide as its widest text."""
     if not isinstance(table, dict) or table.get("shown") is not True:
         return 0.0
     rows = [list(row) for row in table.get("rows") or ()]
@@ -106,24 +95,12 @@ def fold_table_page_px(table: Any, measure: TextMeasure) -> float:
     return total
 
 
-def stack_lines_page_px(detail: Any, measure: TextMeasure) -> float:
-    """The widest Stack Tranches line on the page, its header included."""
-    if not isinstance(detail, dict) or detail.get("shown") is not True:
-        return 0.0
-    header = detail.get("header_text") or ""
-    widest = page_text_width_px(header, PAGE_FONT_LINE_HEAD, measure)
-    widest += PAGE_LINE_HEAD_PADDING_W_PX
-    for line in detail.get("rows") or ():
-        drawn = page_text_width_px(line, PAGE_FONT_LINE, measure)
-        widest = max(widest, drawn + PAGE_LINE_PADDING_W_PX)
-    return float(math.ceil(widest))
-
-
 def tranche_row_page_px(fold: Any, stack: Any, measure: TextMeasure) -> float:
     """The widest tranche row the ``fold`` and ``stack`` tab payloads draw on the page."""
-    table = fold.get("table") if isinstance(fold, dict) else None
-    detail = stack.get("detail") if isinstance(stack, dict) else None
-    return max(fold_table_page_px(table, measure), stack_lines_page_px(detail, measure))
+    tables = [
+        one.get("table") if isinstance(one, dict) else None for one in (fold, stack)
+    ]
+    return max(tranche_table_page_px(table, measure) for table in tables)
 
 
 def page_open_width_px(row_px: float) -> int:
