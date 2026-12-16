@@ -555,7 +555,7 @@ flowchart LR
 
 ### src/gui/paper/paper_stack_tranches_tab.py
 
-Imported by 1. Imports 11.
+Imported by 1. Imports 16.
 
 ```mermaid
 flowchart LR
@@ -565,7 +565,12 @@ flowchart LR
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_live_settings___init___py["src/gui/live_settings/__init__.py"]
+    n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"]
+    n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_live_settings_fold_tokens_py["src/gui/live_settings/fold_tokens.py"]
+    n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_live_settings_stack_tranches_tab_py["src/gui/live_settings/stack_tranches_tab.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_paper_paper_bot_detail_py["src/gui/paper/paper_bot_detail.py"]
     n_src_gui_paper_paper_stack_tranches_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]

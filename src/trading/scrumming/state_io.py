@@ -211,7 +211,6 @@ class StateSerializerMixin:
     _hyst_ref_scrum_side: float
     _import_resting_orders: Callable[..., None]
     _initialised: bool
-    _land_pending_wire_credits: Callable[..., float]
     _last_trade_price: float
     _last_trade_side: str | None
     _main_lots: list[dict]
@@ -836,18 +835,10 @@ class StateSerializerMixin:
                     }
                 ],
             )
-        # Ordered before the landing, so a closed tranche's credit lands on the
-        # tranches that stay.
         self.close_spent_tranches()
 
-        # _land_pending_wire_credits moves _pending_wire_credits into the
-        # fold tranches restored above.
-        self._land_pending_wire_credits()
-
-        # Ordered after the wire landing so a record's wired-in dollars are on
-        # it before retire_unaligned_tranches measures its amount. Runs once
-        # per bot: every record queued after it is handed out of one sale's own
-        # figures by fold_tranche_records.
+        # Runs once per bot: every record queued after it is handed out of one
+        # sale's own figures by fold_tranche_records.
         self.retire_unaligned_tranches("load")
 
         # Ordered after the alignment sweep so the held ceiling judges only what

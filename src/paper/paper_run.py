@@ -450,6 +450,13 @@ def route_sale_profit(
     return sum(float(row["share"]) for row in rows if row.get("applied"))
 
 
+def paper_fold_distance(bot: PaperBot) -> DistanceSettings:
+    """The ``DistanceSettings`` a paper fold reaches a Fold Tranche at: no band travel."""
+    return DistanceSettings(
+        bot.scrumming_interval_pct, taker_fee_pct(bot), BAND_TRAVEL_OFF_PCT
+    )
+
+
 def land_wire_credits(wires: Any, bot_id: str, balance: FakeBalance) -> float:
     """Hand ``balance`` to ``wires.land_parked_credits`` and answer the USD
     that landed in ``balance.fold_tranches``.
@@ -485,10 +492,9 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[PaperTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, the tick's ``best_bid`` that ``booked_price`` moves onto ``MarketRules.price_increment``, from the highest-priced ``main_lots`` first, and queue the proceeds ``sale_proceeds_usd`` leaves after ``estimated_fee_usd`` as one fold tranche per lot sold from; nothing fills when the balance holds fewer units than the sell needs or a whole-unit ``delta`` buys under one unit.
+    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, then ``land_wire_credits``."""
+    from ..simulator.back_test import book_vwap_fill
 
-    A ``wires`` manager takes each wire's share of the sale's Profit before the tranches queue, and ``land_wire_credits`` lands its parked credits on the tranches the sale builds.
-    """
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(now_s)):
         logger.info(
@@ -537,6 +543,7 @@ def apply_scrum(
     if wires is not None:
         proceeds -= route_sale_profit(wires, bot, proceeds, units, float(price))
     balance.units -= units
+    book_vwap_fill(balance, units, float(price), bought=False)
     balance.cash_usd += proceeds
     settled = sale_settlement(proceeds, float(now_s))
     if settled is not None:
@@ -610,6 +617,8 @@ def apply_fold(
 
     ``unsettled_usd`` of ``balance.sale_settlements`` holds the spend to settled cash, and the cash pays the spend plus ``estimated_fee_usd``.
     """
+    from ..simulator.back_test import book_vwap_fill, paid_thresholds
+
     price = booked_price(rules, price)
     if not delta < 0.0 or below_interval:
         return None
@@ -685,13 +694,11 @@ def apply_fold(
     balance.last_trade_price = float(price)
     balance.last_trade_side = FOLD_SIDE_WORD
     balance.main_lots.append({"units": units, "initial_buy_price": float(price)})
-    plan = paid_fold_plan(
-        balance.fold_tranches,
-        float(ticker_last),
-        DistanceSettings(bot.scrumming_interval_pct, fee_pct, BAND_TRAVEL_OFF_PCT),
-    )
+    distance = paper_fold_distance(bot)
+    plan = paid_fold_plan(balance.fold_tranches, float(ticker_last), distance)
     scrum_price = plan_source_price(plan)
     eligible_usd = sum(take_usd for _one, take_usd, _units in plan)
+    paid = paid_thresholds(plan, distance)
     balance.fold_tranches, removed, _spent = settle_fold_plan(
         balance.fold_tranches, plan
     )
@@ -704,7 +711,8 @@ def apply_fold(
         tranche_surplus_usd(eligible_usd, units, float(price), fee_pct) if plan else 0.0
     )
     if plan:
-        grow_target(bot, balance, realized, int(candle_ts_ms))
+        grow_target(bot, balance, realized, int(candle_ts_ms), paid=paid)
+    book_vwap_fill(balance, units, float(price), bought=True)
     if bot.stack_mode:
         logger.info(
             "%s: FOLD STACK NOT OPENED: the Paper Trader opens no Stack Tranche. "
@@ -763,15 +771,21 @@ def opening_balance(
         if price > 0.0
         else 0.0
     )
+    from ..simulator.back_test import book_vwap_fill
+
     lots = [{"units": units, "initial_buy_price": float(price)}] if units > 0 else []
-    return FakeBalance(
+    balance = FakeBalance(
         units=units,
         cash_usd=target_usd,
         opening_price=float(price),
         main_lots=lots,
         target_usd=target_usd,
         anchor_target_usd=target_usd,
+        fold_distance=paper_fold_distance(bot),
     )
+    if units > 0:
+        book_vwap_fill(balance, units, float(price), bought=True)
+    return balance
 
 
 def tick(
@@ -877,6 +891,8 @@ def tick(
             delta=context.delta,
             below_interval=context.below_interval,
         )
+        if filled is not None and wires is not None:
+            land_wire_credits(wires, bot.bot_id, balance)
     if filled is not None:
         filled = replace(
             filled,
@@ -1416,6 +1432,7 @@ __all__ = [
     "fold_taper",
     "land_wire_credits",
     "opening_balance",
+    "paper_fold_distance",
     "paper_scrum_excess_usd",
     "record",
     "refusal_for",

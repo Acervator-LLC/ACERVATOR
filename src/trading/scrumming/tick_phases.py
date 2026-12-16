@@ -130,10 +130,9 @@ class TickPhaseMixin:
 
     # Bare annotations: ScrummingBot supplies these at runtime, and
     # no attribute is created here.
-    _absorb_pending_wire_credits_into: Callable[..., None]
     _anchor_target_balance: float
     _announce_fill: Callable[..., None]
-    _apply_fold_target_growth: Callable[..., Any]
+    _apply_surplus_growth: Callable[..., Any]
     _band_read: Any
     _band_touch_now: Any
     _below_min_fold_log_ts: float
@@ -177,6 +176,7 @@ class TickPhaseMixin:
     _fold_eligible_tranches: Callable[..., list[dict]]
     _fee_pct_read: Callable[..., Optional[float]]
     _fold_fee_pct: Callable[..., Optional[float]]
+    _fold_threshold: Callable[..., Optional[float]]
     _fold_piece_laddered: bool
     _offered_dist_set: Optional[dict] = None
     _fold_queue_ref_price: float
@@ -2175,7 +2175,6 @@ class TickPhaseMixin:
         )
         _queued_usd = math.fsum(float(r["usd"]) for r in _scrum_records)
         self._tranches_created_lifetime += len(_scrum_records)
-        _first_new_tranche = _scrum_records[0] if _scrum_records else None
         if _scrum_unqueued > 1e-12:
             self._bus.emit(
                 "bot.log",
@@ -2189,18 +2188,8 @@ class TickPhaseMixin:
                 ),
             )
 
-        # _bound_new_fold_tranches merges and replaces the tranche
-        # object, so _first_new_tranche is re-read from the list.
-        if self._bound_new_fold_tranches(_tranche_count_before):
-            _first_new_tranche = self._fold_tranches[_tranche_count_before]
+        self._bound_new_fold_tranches(_tranche_count_before)
         self._mark_shadow_rows(_tranche_count_before)
-
-        if (
-            _first_new_tranche is not None
-            and _tranche_count_before == 0
-            and self._pending_wire_credits > 0
-        ):
-            self._absorb_pending_wire_credits_into(_first_new_tranche)
 
         self._combine_fold_tranches_within_distance()
         self._land_pending_wire_credits()
@@ -2535,7 +2524,7 @@ class TickPhaseMixin:
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of each ``plan`` Fold Tranche still queued by a fill at ``fill_price`` and ``fee_pct``; answer the dollars, units, event ids and count settled."""
+        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count and ``_fold_threshold`` pairs."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)
@@ -2544,6 +2533,7 @@ class TickPhaseMixin:
             for src, entry in zip(found, plan, strict=True)
             if src is not None
         ]
+        paid = [(self._fold_threshold(src), usd) for src, usd, _units in settle]
         events = record_event_ids([src for src, _usd, _units in settle])
         removed, _drained = self._settle_fold_plan(settle, fill_price, fee_pct)
         self._tranches_closed_lifetime += removed
@@ -2551,7 +2541,7 @@ class TickPhaseMixin:
             self._fold_queue_ref_price = 0.0
         paid_usd = math.fsum(usd for _src, usd, _units in settle)
         paid_units = math.fsum(units for _src, _usd, units in settle)
-        return paid_usd, paid_units, events, len(settle)
+        return paid_usd, paid_units, events, len(settle), paid
 
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
@@ -2664,7 +2654,7 @@ class TickPhaseMixin:
         intended: float,
         plan: Optional[list] = None,
     ) -> None:
-        """Book an armed fold's settled piece as a lot, settle its share of ``plan``, and grow by its Surplus."""
+        """Book an armed fold's settled piece as a lot, settle its ``plan`` share, and grow by ``_apply_surplus_growth``."""
         from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
 
         bought_units = float(units)
@@ -2678,15 +2668,16 @@ class TickPhaseMixin:
             }
         )
         fee_pct = self._fold_fee_pct(fill_price)
-        paid_usd, paid_units, paid_events, paid_count = self._pay_reached_tranches(
-            plan or [], share, fill_price, fee_pct
+        paid_usd, paid_units, paid_events, paid_count, paid = (
+            self._pay_reached_tranches(plan or [], share, fill_price, fee_pct)
         )
         self._note_fold_left(bought_units, fill_price)
         growth = None
         if paid_count:
-            growth = self._apply_fold_target_growth(
+            growth = self._apply_surplus_growth(
                 tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
-                source=ARMED_FOLD_SOURCE,
+                paid,
+                ARMED_FOLD_SOURCE,
                 units_bought=bought_units,
                 units_at_scrum=paid_units,
                 fill_price=fill_price,
@@ -2778,15 +2769,7 @@ class TickPhaseMixin:
         plan: list,
         sources: Optional[list] = None,
     ) -> None:
-        """Book one settled piece of a fold rebuy: a lot per ``eligible`` tranche,
-        ``plan`` settled by the share of ``asked`` filled, and the growth
-        ``tranche_surplus_usd`` gives of the dollars it settled.
-
-        ``sources`` holds the queued tranche objects the plan named when the order went
-        out; ``_planned_fold_sources`` finds each again for a piece that settles later.
-        ``_shadow_take`` of the fill leaves the parent's books for a Shadow Tranche, and
-        every figure below ``buy_asset`` reads what stays.
-        """
+        """Book one settled fold rebuy piece: lots per ``eligible`` tranche, its ``plan`` share settled, and ``_apply_surplus_growth`` of its Surplus."""
         from .sizing import ARMED_FOLD_SOURCE, tranche_surplus_usd
 
         buy_fill = fill_price
@@ -2840,6 +2823,7 @@ class TickPhaseMixin:
                 ),
             )
         _pre_remove = len(self._fold_tranches)
+        _paid = [(self._fold_threshold(src), usd) for src, usd, _units in _fold_plan]
         _removed, _n_spent = self._settle_fold_plan(
             _fold_plan, buy_fill, self._fold_fee_pct(buy_fill)
         )
@@ -2863,7 +2847,7 @@ class TickPhaseMixin:
         _new_surplus_usd = max(0.0, accum_profit * float(self._quote_to_usd or 1.0))
 
         # These three feed only the FOLD DIAG surplus emit;
-        # _apply_fold_target_growth reads the cap itself.
+        # _apply_surplus_growth reads the cap itself.
         _cap_pct_growth = float(target_growth_pct(self.config))
         _cycle_cap_growth = self.cycle_growth_cap_usd
         _cycle_open_target_d = max(
@@ -2895,9 +2879,10 @@ class TickPhaseMixin:
         except Exception as _sup:
             logger.debug("suppressed in %s: %s: %s", "tick", type(_sup).__name__, _sup)
 
-        _growth_applied = self._apply_fold_target_growth(
+        _growth_applied = self._apply_surplus_growth(
             accum_profit,
-            source=ARMED_FOLD_SOURCE,
+            _paid,
+            ARMED_FOLD_SOURCE,
             units_bought=buy_asset,
             units_at_scrum=asset_at_scrum,
             fill_price=buy_fill,

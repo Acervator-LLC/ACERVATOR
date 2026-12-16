@@ -545,26 +545,54 @@ class PaperStackTranchesTabMixin:
             layout.addStretch()
             return w
 
+        from PySide6.QtWidgets import QHeaderView, QTableWidget
+
+        from ..live_settings.fold_chrome import _TrancheRowBorderDelegate
+        from ..live_settings.fold_tokens import (
+            configure_tranche_row_numbers,
+            fold_table_chrome_px,
+            fold_table_max_height_px,
+            fold_table_natural_width_px,
+        )
+        from ..live_settings.stack_tranches_tab import fill_stack_table
+        from ..main_tabs.fold_tranches_tab_surface import MINIMUM_SECTION_PX
         from ..main_tabs.stack_tranches_tab_surface import (
-            HEADER_STYLE,
-            PROJECTED_HEADER_TOOLTIP,
-            stack_detail,
+            STACK_COLUMN_TOOLTIPS,
+            STACK_COLUMNS,
+            stack_table,
         )
 
-        detail = stack_detail(self._bot, tranches, now_ts)
+        detail = stack_table(self._bot, tranches, now_ts)
         detail_group = QGroupBox(f"Tranches ({len(detail.rows)})")
         dg = QVBoxLayout(detail_group)
 
-        header = QLabel(detail.header)
-        set_description(header, PROJECTED_HEADER_TOOLTIP)
-        header.setStyleSheet(HEADER_STYLE)
-        dg.addWidget(header)
-
-        for text, tooltip, style in zip(detail.rows, detail.tooltips, detail.styles):
-            row = QLabel(text)
-            set_description(row, tooltip)
-            row.setStyleSheet(style)
-            dg.addWidget(row)
+        table = QTableWidget()
+        table.setColumnCount(len(STACK_COLUMNS))
+        table.setHorizontalHeaderLabels(list(STACK_COLUMNS))
+        for _col, _tip in enumerate(STACK_COLUMN_TOOLTIPS):
+            _head = table.horizontalHeaderItem(_col)
+            if _head is not None:
+                set_description(_head, _tip)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        table.horizontalHeader().setMinimumSectionSize(MINIMUM_SECTION_PX)
+        table.setRowCount(len(detail.rows))
+        table.setFixedHeight(
+            fold_table_max_height_px(
+                len(detail.rows),
+                table.horizontalHeader().sizeHint().height(),
+                fold_table_chrome_px(table),
+            )
+        )
+        table.setAlternatingRowColors(True)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        # Held on self: setItemDelegate does not take ownership of the delegate.
+        self._stack_row_delegate = _TrancheRowBorderDelegate(table)
+        table.setItemDelegate(self._stack_row_delegate)
+        configure_tranche_row_numbers(table)
+        table.setShowGrid(False)
+        fill_stack_table(table, detail)
+        table.setMinimumWidth(fold_table_natural_width_px(table))
+        dg.addWidget(table)
 
         layout.addWidget(detail_group)
         layout.addStretch()
