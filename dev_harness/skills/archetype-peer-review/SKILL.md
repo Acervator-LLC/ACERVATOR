@@ -59,8 +59,8 @@ Trigger criteria (all four must hold):
 ## Reference implementations
 
 - `dev_harness/harness/coding_archetype.py` — 6 tools (ruff, mypy, pyright, bandit, vulture, semgrep). 100% recall on hand-crafted fixture v2.
-- `dev_harness/harness/gui_archetype.py` — PySide6 AST + ruff + bandit. 100% recall.
-- `dev_harness/harness/docs_archetype.py` — proselint + structure + Vale (graceful missing). 80% recall (documented gap: duplicate-heading rule).
+- `dev_harness/harness/gui_archetype.py` — PySide6 AST, ruff and bandit on widget source, eslint, stylelint and html-validate on screen JavaScript, CSS and HTML, and its own geometry and sibling-style rules.
+- `dev_harness/harness/docs_archetype.py` — proselint, Vale with its spelling check and the project vocabulary, jscpd, and its own structure and proofreading rules.
 
 Every archetype ships with fixtures at:
 - `harness_fixtures/coding_archetype/`
