@@ -4,7 +4,7 @@ Reference. One chart for each of the 8 Python modules in `src/trading/container/
 
 ### src/trading/container/__init__.py
 
-Imported by 70. Imports 3.
+Imported by 71. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -29,6 +29,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_paper_paper_bot_swarm_tab_py["src/gui/paper/paper_bot_swarm_tab.py"] --> n_src_trading_container___init___py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_trading_container___init___py
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_trading_container___init___py
@@ -86,12 +87,13 @@ flowchart LR
 
 ### src/trading/container/aggregation.py
 
-Imported by 6. Imports 15.
+Imported by 7. Imports 16.
 
 ```mermaid
 flowchart LR
     n_src_trading_container_aggregation_py["src/trading/container/aggregation.py"]
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_container_aggregation_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container_aggregation_py
     n_src_gui_paper_paper_react_trading_tab_py["src/gui/paper/paper_react_trading_tab.py"] --> n_src_trading_container_aggregation_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_trading_container_aggregation_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_trading_container_aggregation_py
@@ -100,6 +102,7 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_trading_container_aggregation_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -116,7 +119,7 @@ flowchart LR
 
 ### src/trading/container/config.py
 
-Imported by 69. Imports 5.
+Imported by 70. Imports 5.
 
 ```mermaid
 flowchart LR
@@ -141,6 +144,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container_config_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_paper_paper_bot_swarm_tab_py["src/gui/paper/paper_bot_swarm_tab.py"] --> n_src_trading_container_config_py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src_trading_container_config_py
     n_src_gui_paper_paper_bot_wizard_surface_py["src/gui/paper/paper_bot_wizard_surface.py"] --> n_src_trading_container_config_py

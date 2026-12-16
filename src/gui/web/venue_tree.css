@@ -1,0 +1,54 @@
+/* The Exchanges window's page; each row's colours and height arrive from `venue_tree_surface.STYLE`. */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.4 "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+
+[data-part="venue-tree"] {
+  height: 100%;
+  overflow: auto;
+}
+
+[data-part="venue-tree"] table {
+  border-collapse: collapse;
+  width: max-content;
+}
+
+[data-part="venue-tree"] th {
+  color: var(--accent);
+  font-weight: bold;
+  padding: 3px 6px;
+  text-align: center;
+  white-space: pre-line;
+  border-bottom: 1px solid var(--grid);
+}
+
+[data-part="venue-tree"] td {
+  padding: 3px 6px;
+}
+
+[data-part="toggle"] {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  padding: 0 4px;
+}
+
+[data-part="toggle-space"] {
+  display: inline-block;
+  width: 1.4em;
+}

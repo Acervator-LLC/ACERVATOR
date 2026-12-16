@@ -636,6 +636,25 @@ def import_ytd_csv(
     column_map = export_map_for(exchange_id)
 ```
 
+### The orders the Exchanges window lists
+
+The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since 1 April join into one line (`src/exchange/history_store.py, in order_lines`). The line shows the side, the units, the average price, the fees and the fills, and the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market (`src/exchange/history_store.py, in HistoryStore.market_orders`).
+
+Each order goes to one bot of its market on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before that market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. An order that a bot no longer on that market booked goes there too (`src/exchange/history_store.py, in row_holder`).
+
+The counters panel counts its trades and fills from the same lines (`src/exchange/history_store.py, in line_counts`). The bot rows and the Other orders row therefore add up to the panel.
+
+`src/exchange/history_store.py, in row_holder`
+
+```python
+booked = str(row.get(BOT_KEY) or "")
+if booked:
+    return booked if booked in bots else OTHER_HOLDER
+if row.get(NO_BOT_KEY) or not bots:
+    return OTHER_HOLDER
+return str(bots[0])
+```
+
 ### The platform's own line for each fill
 
 The platform also keeps its own record. Every fill a bot books writes one line
