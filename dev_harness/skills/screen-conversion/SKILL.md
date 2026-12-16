@@ -87,6 +87,23 @@ members answering.
 
 This is the step that catches a host that accepts a value and drops it.
 
+**Nothing a drive does may leave the process.** Before a reading builds a window
+or drives the engine, replace each call below with a stand-in that counts its
+calls, and show each stand-in in place before the first press:
+
+```
+webbrowser.open           QDesktopServices.openUrl      os.startfile
+winsound.PlaySound        winsound.MessageBeep          winsound.Beep
+QApplication.beep
+```
+
+Measured: on 2026-11-05 a drive opened venue pages in the operator's logged-in
+browser, and the sound engine played about 5,090 error tones a run on his
+speakers; on 2026-12-16 the first Stack Tranche window reading played one system
+beep before its stand-ins were in place. Sockets refused and a scratch home stop
+the Python process, never the operating system. A page, a sound or a file
+handler on his machine is an incident the report names.
+
 ### 6. Compare the two renders, last
 
 Only after step 5. Two pictures agreeing proves nothing about whether either is
