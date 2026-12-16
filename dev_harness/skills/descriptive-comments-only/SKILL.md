@@ -75,6 +75,12 @@ instrument words — *probe, control, declared, held, blind, plant, harness,
 surface* used as jargon — and any account of how the checking was done. Those
 belong in the agent's report, not in what he reads.
 
+**A table, a list of sites or a count per file or page goes in the unit's
+solution comment on its issue, never in the pull request body.** Measured
+2026-12-16: two briefs asked for a site list and per-page counts "in the PR",
+and the two bodies ran 1,047 and 1,307 words. A brief that wants such a list
+names the solution comment as its place.
+
 **Structure:**
 
 1. **What changed** — the screen, in his words.
