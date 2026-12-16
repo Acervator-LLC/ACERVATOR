@@ -1008,7 +1008,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   built: a bot's first judgement after launch writes one MISSED CYCLES line
   naming the count, each later missed cycle writes its own line, and
   diagnostics.log keeps every MISSED CYCLE line
-  (`src/trading/market_cycles.py, in CycleReader.read_bot`).
+  (`src/trading/market_cycles.py, in CycleReader.read_bot`). Row 30 is built:
+  the money panel's corners take the theme's `radius_md`, the corner the grey
+  panel's frame rule draws, in both builds and every theme
+  (`src/gui/main_tabs/header_strip_surface.py, in panel_corner_style`).
 - **#1857, a bot whose market closes sleeps. Row 1 is built.** One place
   answers, for each session, whether a market is open and when it next opens
   and closes (`src/trading/scrumming/sizing.py, in session_open`). The NYSE

@@ -282,7 +282,10 @@ def build_view_model(model: Optional[SpendableProfitsModel] = None) -> dict:
     state = SpendableProfitsModel() if model is None else model
     items = layout_items()
     return {
-        "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
+        "frame": {
+            "style_sheet": header.spendable_page_style(),
+            "frame_shape": FRAME_SHAPE,
+        },
         "alpha_scale": ALPHA_SCALE,
         "layout": {
             "margins_px": list(OUTER_MARGINS_PX),

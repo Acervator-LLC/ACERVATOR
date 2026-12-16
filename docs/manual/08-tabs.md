@@ -587,17 +587,18 @@ The glyph, the mouse-over, the skin and the pointing hand of every dot come from
 one function (`src/gui/main_tabs/privacy_dot_surface.py, in dot_view`).
 
 The page reads no theme sheet, so the stat card's own skin carries the one-pixel
-edge, the rounded corner and the padding Qt paints on a framed panel. The skin is
-built from the design tokens.
+edge, the rounded corner and the padding Qt paints on a framed panel. The edge and
+the padding come from the design tokens, and the corner from the applied theme's
+`radius_md`, as on the Qt panel.
 
-`src/gui/main_tabs/dashboard_stat_card_surface.py, in FRAME_STYLE`
+`src/gui/main_tabs/dashboard_stat_card_surface.py, in frame_style`
 
 ```python
-FRAME_STYLE = (
+return (
     "border-style: solid; "
     f"border-width: {FRAME_LINE_WIDTH_PX}px; "
     f"border-color: {ds.OUTLINE}; "
-    f"border-radius: {ds.RADIUS_SM}px; "
+    f"{header.panel_corner_style()} "
     f"padding: {ds.SPACE_CARD_PAD}px;"
 )
 ```

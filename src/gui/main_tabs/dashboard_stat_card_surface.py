@@ -46,15 +46,17 @@ EMPTY_TEXT = ""
 FRAME_SHAPE = "StyledPanel"
 FRAME_LINE_WIDTH_PX = 1
 
-# The theme paints these on QFrame[frameShape="6"]; the page reads no theme
-# sheet, so the card carries them.
-FRAME_STYLE = (
-    "border-style: solid; "
-    f"border-width: {FRAME_LINE_WIDTH_PX}px; "
-    f"border-color: {ds.OUTLINE}; "
-    f"border-radius: {ds.RADIUS_SM}px; "
-    f"padding: {ds.SPACE_CARD_PAD}px;"
-)
+
+def frame_style() -> str:
+    """Return the frame a page card draws, its corner ``header.panel_corner_style``."""
+    return (
+        "border-style: solid; "
+        f"border-width: {FRAME_LINE_WIDTH_PX}px; "
+        f"border-color: {ds.OUTLINE}; "
+        f"{header.panel_corner_style()} "
+        f"padding: {ds.SPACE_CARD_PAD}px;"
+    )
+
 
 OUTER_MARGINS_PX = (8, 4, 8, 4)
 OUTER_SPACING_PX = 2
@@ -330,7 +332,7 @@ class StatCardModel:
 def build_view_model(model: StatCardModel) -> dict:
     """Return the whole card state as one serialisable dict."""
     return {
-        "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
+        "frame": {"style_sheet": frame_style(), "frame_shape": FRAME_SHAPE},
         "layout": {
             "margins_px": list(OUTER_MARGINS_PX),
             "spacing_px": OUTER_SPACING_PX,
@@ -420,7 +422,7 @@ def build_segments_view_model(segments: Any) -> dict:
     from ..color_alpha import css_colours
 
     return {
-        "frame": {"style_sheet": FRAME_STYLE, "frame_shape": FRAME_SHAPE},
+        "frame": {"style_sheet": frame_style(), "frame_shape": FRAME_SHAPE},
         "grid": header.panel_grid(),
         "separator": header.SEPARATOR,
         "segments": css_colours([segment_view(one) for one in segments]),
