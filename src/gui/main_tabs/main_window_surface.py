@@ -300,10 +300,8 @@ ERROR_LOG_RESET_TOOLTIP = (
     "Cannot be undone."
 )
 ERROR_LOG_CLOSE_TOOLTIP = "Closes the Error Log. Nothing is cleared."
-API_PILL_TEXT_FORMAT = (
-    "API {exchange}: {calls_per_minute} CPM, worker {worker_busy_pct} %, "
-    "answer {answer}"
-)
+API_PILL_TEXT_FORMAT = "API {exchange}: {figures}"
+API_LOAD_FORMAT = "{calls_per_minute} CPM, worker {worker_busy_pct} %, answer {answer}"
 API_PILL_SECONDS_FORMAT = "{seconds} s"
 API_PILL_NO_FIGURE = "—"
 API_PILL_REFUSED_FORMAT = ", {queue_refusals} refused"
@@ -876,23 +874,15 @@ def pill_figure(value: Any, digits: int, scale: float = 1.0) -> str:
     return f"{number:.{digits}f}" if math.isfinite(number) else API_PILL_NO_FIGURE
 
 
-def api_pill(sample: Any, safety_pct: Any) -> dict:
-    """The status-line pill for the busiest connected exchange.
+def api_load_text(sample: Any) -> str:
+    """One exchange's load figures: the call rate, the worker's busy share and ``max_latency_ms`` in seconds.
 
-    The text names the call rate, the share of the window a connector worker was
-    busy and ``max_latency_ms`` in seconds, appends the refused count when
-    ``queue_refusals`` is above zero, and the pace while ``reads_pace_s`` passes
-    ``reads_interval_s``. Its colour is ``API_FIGURE``'s at ``load_score`` from 0
-    to ``safety_pct``.
+    The refused count follows while ``queue_refusals`` is above zero, and the pace while ``reads_pace_s`` passes ``reads_interval_s``.
     """
-    from ..bar_gradient import API_FIGURE, bar_reading
-
-    colour = bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
     seconds = API_PILL_NO_FIGURE
     if getattr(sample, "call_count", 0):
         seconds = pill_figure(getattr(sample, "max_latency_ms", 0.0), 1, 0.001)
-    text = API_PILL_TEXT_FORMAT.format(
-        exchange=sample.exchange,
+    text = API_LOAD_FORMAT.format(
         calls_per_minute=pill_figure(sample.calls_per_minute, 0),
         worker_busy_pct=pill_figure(getattr(sample, "worker_busy_pct", 0.0), 0),
         answer=(
@@ -908,6 +898,22 @@ def api_pill(sample: Any, safety_pct: Any) -> dict:
     interval_s = getattr(sample, "reads_interval_s", 0.0)
     if 0.0 < interval_s < pace_s:
         text += API_PILL_WAITS_FORMAT.format(pace_s=pill_figure(pace_s, 1))
+    return text
+
+
+def api_load_colour(sample: Any, safety_pct: Any) -> str:
+    """``API_FIGURE``'s colour at ``sample.load_score`` from 0 to ``safety_pct``."""
+    from ..bar_gradient import API_FIGURE, bar_reading
+
+    return bar_reading(API_FIGURE, sample.load_score, 0.0, safety_pct).color
+
+
+def api_pill(sample: Any, safety_pct: Any) -> dict:
+    """The status-line pill for the busiest connected exchange: its name and ``api_load_text``, in ``api_load_colour``."""
+    text = API_PILL_TEXT_FORMAT.format(
+        exchange=sample.exchange, figures=api_load_text(sample)
+    )
+    colour = api_load_colour(sample, safety_pct)
     return {"text": text, "style": PILL_STYLE_FORMAT.format(colour=colour)}
 
 

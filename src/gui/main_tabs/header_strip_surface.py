@@ -16,6 +16,7 @@ from ...exchange.currency_rate_monitor import COIN_RATES_KEY, NO_RATE_CAUSE
 from ...exchange.history_store import TRADES_FILLS_WORDS, YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
+    CASH_BY_EXCHANGE_KEY,
     CYCLE_LENGTHS_KEY,
     TRADES_FIGURE_KEY,
     TRADES_TODAY_FIGURE_KEY,
@@ -1126,8 +1127,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": SCRUMMED_TOOLTIP,
         "field_id": "counter.scrummed",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_scrummed_usd",
         "format": MONEY_FORMAT,
     },
@@ -1137,8 +1138,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": FOLDED_TOOLTIP,
         "field_id": "counter.folded",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_folded_usd",
         "format": MONEY_FORMAT,
     },
@@ -1148,8 +1149,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": ACCUMULATED_TOOLTIP,
         "field_id": "counter.accumulated",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_accrued_usd",
         "format": MONEY_FORMAT,
     },
@@ -1159,8 +1160,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_TRADE_NOW_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_trade_now",
         "format": COUNT_FORMAT,
     },
@@ -1170,8 +1171,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_WAITING_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_waiting",
         "format": COUNT_FORMAT,
     },
@@ -1181,8 +1182,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_OUTSIDE_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_outside_zone",
         "format": COUNT_FORMAT,
     },
@@ -1192,8 +1193,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": CYCLES_TODAY_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "cycles_today",
         "format": COUNT_FORMAT,
     },
@@ -1203,8 +1204,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": CYCLES_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_cycles",
         "format": COUNT_FORMAT,
     },
@@ -1214,8 +1215,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": CYCLE_TIME_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": CYCLE_LENGTHS_KEY,
         "format": DURATION_FORMAT,
     },
@@ -1225,8 +1226,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": TRADES_TODAY_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": TRADES_TODAY_FIGURE_KEY,
         "format": TRADE_COUNT_FORMAT,
     },
@@ -1236,8 +1237,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": TRADES_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": TRADES_FIGURE_KEY,
         "format": TRADE_COUNT_FORMAT,
     },
@@ -1247,8 +1248,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": TIMER_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "last_trade_time",
         "format": TIMER_FORMAT,
     },
@@ -1258,8 +1259,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": "",
         "field_id": "kpi.exch",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": EXCHANGE_COUNT_PARAM,
         "format": COUNT_FORMAT,
         "caption_colour": ds.CARD_METRIC_LABEL,
@@ -1271,8 +1272,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": BOTS_TOOLTIP,
         "field_id": "counter.bots",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "running",
         "format": COUNT_FORMAT,
     },
@@ -1353,8 +1354,19 @@ MODE_BUTTON = {
     "tooltip": "Pick the asset class every tab filters to",
 }
 
+#: The window method a press on ERRORS runs: the Error Log.
+ERROR_LOG_ACTION = "show_error_log_dialog"
+
+#: The window method a press on any other ``COUNTER_CARDS`` line runs: the Exchanges window.
+VENUE_TREE_ACTION = "show_venue_tree"
+
 ACTIONS = {
-    "errors.clicked": "show_error_log_dialog",
+    **{
+        f"{card['key']}.clicked": (
+            ERROR_LOG_ACTION if card["key"] == "errors" else VENUE_TREE_ACTION
+        )
+        for card in COUNTER_CARDS
+    },
     "mode_button.clicked": "select_asset_class",
 }
 
@@ -1974,23 +1986,21 @@ def privacy_dot(field_id: str, masked: Optional[bool] = None) -> dict:
     }
 
 
-def exchange_cash_lines(by_exchange: Any) -> str:
-    """One line per exchange in ``by_exchange``, its name and its cash, in name order.
+def exchange_cash_text(cash: Any) -> str:
+    """One exchange's ``cash`` by ``money_text`` through ``mask_or`` under ``kpi.spendable``, or ``SPENDABLE_UNREAD_TEXT`` where ``money_amount`` refuses it."""
+    amount = money_amount(cash)
+    if amount is None:
+        return SPENDABLE_UNREAD_TEXT
+    return mask_or(money_text(amount), "kpi.spendable")
 
-    ``SPENDABLE_UNREAD_TEXT`` stands for a figure ``money_amount`` refuses, and
-    ``mask_or`` hides each figure while ``kpi.spendable`` is masked.
-    """
+
+def exchange_cash_lines(by_exchange: Any) -> str:
+    """One line per exchange in ``by_exchange``, its name and its ``exchange_cash_text``, in name order."""
     held = by_exchange if isinstance(by_exchange, dict) else {}
-    lines = []
-    for exchange_id in sorted(held, key=str):
-        amount = money_amount(held[exchange_id])
-        figure = (
-            SPENDABLE_UNREAD_TEXT
-            if amount is None
-            else mask_or(money_text(amount), "kpi.spendable")
-        )
-        lines.append(f"{str(exchange_id).capitalize()} {figure}")
-    return "\n".join(lines)
+    return "\n".join(
+        f"{str(exchange_id).capitalize()} {exchange_cash_text(held[exchange_id])}"
+        for exchange_id in sorted(held, key=str)
+    )
 
 
 def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
@@ -2234,7 +2244,7 @@ def profits_payload(
             for key, source in TRANCHE_SOURCES.items()
         },
         TRANCHE_CHECK_KEY: tranche_check(data),
-        SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
+        SPENDABLE_BY_EXCHANGE: aggregate_amount(data, CASH_BY_EXCHANGE_KEY),
         "locked": locked,
         **{key: aggregate_amount(data, key) for key in WINDOW_KEYS.values()},
         NOTES_KEY: pnl_notes(data),

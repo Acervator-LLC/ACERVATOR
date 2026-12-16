@@ -308,6 +308,7 @@ if _HAS_QT:
         return 1
 
     from .fleet_creation import FleetCreationMixin
+    from .main_tabs.venue_tree import VenueTreeMixin
 
     class MainWindow(
         ClassFilterTabMixin,
@@ -324,6 +325,7 @@ if _HAS_QT:
         SimulatorTabMixin,
         SystemStatusTabMixin,
         TradingTabMixin,
+        VenueTreeMixin,
         QMainWindow,
     ):
 
@@ -1054,13 +1056,13 @@ if _HAS_QT:
             self._fetch_stall_report.note(stall_seconds(freshest_age_s, busiest_cpm))
 
         def _refresh_api_load_pill(self) -> None:
-            """Set the API-load pill from the worst-loaded connected exchange."""
+            """Set the API-load pill from the worst-loaded exchange of ``_api_samples``."""
             try:
                 from ..exchange.api_load_monitor import get_load_monitor
 
                 mon = get_load_monitor()
-                connectors = getattr(self, "_exchange_connectors", {}) or {}
-                if not connectors:
+                samples = getattr(self, "_api_samples", None) or {}
+                if not samples:
                     self._api_load_label.setText("API: —")
                     self._api_load_label.setStyleSheet(
                         f"color: {ds.CARD_METRIC_LABEL}; font-size: 10px; padding: 0 "
@@ -1070,13 +1072,7 @@ if _HAS_QT:
                     return
                 from .main_tabs.main_window_surface import api_pill
 
-                worst = None
-                for eid, conn in connectors.items():
-                    r = mon.sample(eid, connector=conn)
-                    if worst is None or r.load_score > worst.load_score:
-                        worst = r
-                if worst is None:
-                    return
+                worst = max(samples.values(), key=lambda reading: reading.load_score)
                 pill = api_pill(worst, mon.safety_pct)
                 self._api_load_label.setText(pill["text"])
                 self._api_load_label.setStyleSheet(pill["style"])
@@ -1119,16 +1115,18 @@ if _HAS_QT:
             self._trading_timer.start(header_strip_surface.TIMER_TICK_MS)
 
         def _tick_trading_timer(self) -> None:
-            """Draw the Trading Timer line from ``_trading_timer_fill`` through ``timer_cell``.
+            """Draw the Trading Timer line and the Exchanges window's timer cells from one ``_live_fill_times`` read.
 
             ``_timer_seen`` holds the newest fill time drawn, so the figure flashes once per newer fill.
             """
+            times = self._live_fill_times()
+            self._tick_venue_tree(times)
             line = (getattr(self, "_stat_cards", None) or {}).get(
                 header_strip_surface.TIMER_KEY
             )
             if line is None:
                 return
-            last_s, sector = self._trading_timer_fill()
+            last_s, sector = self._trading_timer_fill(times)
             cell = header_strip_surface.timer_cell(
                 last_s, sector, time.time(), getattr(self, "_timer_seen", None)
             )
@@ -1136,12 +1134,18 @@ if _HAS_QT:
             line.set_value_skin(cell["skin"])
             line.set_value(cell["text"])
 
-        def _trading_timer_fill(self) -> tuple:
-            """The live fleet's ``newest_fill``, or ``(None, "")`` with Sim or Paper in front or no fleet."""
+        def _live_fill_times(self) -> dict:
+            """The live fleet's ``fill_times``, or none with no fleet."""
+            reader = getattr(getattr(self, "_bot_manager", None), "fill_times", None)
+            found = reader() if callable(reader) else None
+            return found if isinstance(found, dict) else {}
+
+        def _trading_timer_fill(self, times: dict) -> tuple:
+            """The live fleet's ``newest_fill`` of ``times``, or ``(None, "")`` with Sim or Paper in front or no fleet."""
             if self._header_strip_reads_sim() or self._header_strip_reads_paper():
                 return (None, "")
             reader = getattr(self._bot_manager, "newest_fill", None)
-            found = reader() if callable(reader) else None
+            found = reader(times) if callable(reader) else None
             if not isinstance(found, tuple) or len(found) != 2:
                 return (None, "")
             return (found[0], found[1])
@@ -1608,7 +1612,10 @@ if _HAS_QT:
                 return header_strip_surface.EMPTY_TEXT
 
         def _refresh_header_strip(self, live_stats: Optional[dict] = None) -> None:
-            """Repaint the strip from the Simulator's fleet with Sim in front, from the paper ledger with Paper in front, else from the live fleet."""
+            """Repaint the strip from the Simulator's fleet with Sim in front, from the paper ledger with Paper in front, else from the live fleet.
+
+            A live aggregate in hand, given or read, also redraws the Exchanges window through ``_feed_venue_tree``.
+            """
             if self._header_strip_reads_sim():
                 sim_tab = self._simulator_tab
                 self._write_header_strip(
@@ -1616,22 +1623,23 @@ if _HAS_QT:
                     sim_tab.exchange_count(),
                     self._fleet_rows(sim_tab),
                 )
-                return
-            if self._header_strip_reads_paper():
+            elif self._header_strip_reads_paper():
                 paper_tab = self._paper_trader_tab
                 self._write_header_strip(
                     paper_tab.aggregate(),
                     paper_tab.exchange_count(),
                     self._fleet_rows(paper_tab),
                 )
-                return
-            if live_stats is None:
-                if not self._bot_manager:
-                    return
-                live_stats = self._bot_manager.get_aggregate_stats()
-            self._write_header_strip(
-                live_stats, len(self._exchange_tabs), self._live_fleet()
-            )
+            else:
+                if live_stats is None:
+                    if not self._bot_manager:
+                        return
+                    live_stats = self._bot_manager.get_aggregate_stats()
+                self._write_header_strip(
+                    live_stats, len(self._exchange_tabs), self._live_fleet()
+                )
+            if live_stats is not None:
+                self._feed_venue_tree(live_stats)
 
         @Slot()
         def _refresh_dashboard(self) -> None:
@@ -1640,6 +1648,7 @@ if _HAS_QT:
                     self._refresh_header_strip()
                     return
                 agg = self._bot_manager.get_aggregate_stats()
+                self._api_samples = self._sample_api_load()
                 self._refresh_header_strip(agg)
                 for eid, name in self._fleet_venues().items():
                     self._seat_venue(eid, name)
