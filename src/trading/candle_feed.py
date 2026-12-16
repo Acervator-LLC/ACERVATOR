@@ -1,4 +1,4 @@
-"""``fill_empty_intervals`` fills the intervals a candle answer skips, ``CandleRepairs`` reads past a bad candle, ``FeedRead`` names what one candle fetch answered, and ``StopRead`` reads the candles a stop left."""
+"""``fill_empty_intervals`` fills skipped intervals, ``CandleRepairs`` reads past a bad candle, ``FeedRead`` names one fetch's answer, and ``StopRead`` reads a stop's candles."""
 
 from __future__ import annotations
 

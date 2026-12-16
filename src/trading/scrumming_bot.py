@@ -2165,7 +2165,6 @@ class ScrummingBot(
         so the vote, the zone, the band touch and New Trading Rule 1 read one candle.
         ``_reading_key`` skips the compute while the copy and the price stand,
         and ``_tick_candles`` keeps the fetched candles for ``_tick_breaker_holds``.
-        ``stop_history`` leads the Z-Score's candles with those a stop left unjudged.
         """
         from .band_touch import MS_PER_S, held_open, held_reach, vote_candles
         from .candle_feed import (

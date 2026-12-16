@@ -789,8 +789,8 @@ def tick(
     """Evaluate the shipped chains against ``book``'s last trade over the
     newest bar of ``candles`` and fill what latched at ``book``'s
     ``best_bid`` or ``best_ask``, ``engine`` the ``VotingEngine`` the window
-    is voted by, its Z-Score reading every row of ``candles`` beside the
-    ``ChartTurns`` ``turns``; a refusal arms nothing.
+    is voted by, its Z-Score beside the ``ChartTurns`` ``turns``; a refusal
+    arms nothing.
 
     ``reset_growth_cycle`` reads the bar's band position before the context is
     built, as the Simulator's walk reads it, so the growth cycle and the gates
@@ -1310,9 +1310,9 @@ class PaperRunner:
     def work(self, bot: PaperBot, because: str) -> PaperTick:
         """One full check of ``bot``: the adapter's ``ticker`` and
         ``candles`` read on this thread for the cause ``because`` names, led by
-        ``stop_candles``, the balance opened at the read's ``last`` on the first,
-        ``tick`` over them, ``record`` on the run, ``fit_fold_budget`` of the fleet,
-        ``on_trade`` on a fill and ``on_tick`` after.
+        ``stop_candles``, the balance opened at ``last`` on the first, ``tick``
+        over them, ``record`` on the run, ``fit_fold_budget`` of the fleet,
+        ``on_trade`` per fill and ``on_tick`` after.
 
         ``post_stats`` carries the opening snapshot on the tick the balance
         opens, with ``SNAPSHOT_START`` and ``RUNNING_STATE``, and one snapshot

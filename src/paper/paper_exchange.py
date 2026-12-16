@@ -407,11 +407,10 @@ class PaperExchange:
     ) -> list[list[float]]:
         """The newest ``count`` bars of ``symbol`` at ``timeframe`` as
         ``[ts_ms, open, high, low, close, volume]`` rows oldest first, from the
-        held ``CacheEntry`` while its ``can_serve`` holds, so the venue is asked
-        once after each candle closes, else ``_weekly`` for ``WEEKLY_TIMEFRAME``
-        or one ``_read_candles``, asked for the cause ``CacheEntry.why_asked`` names.
-        With ``since_ms``, one ``_read_candles`` of ``count`` bars from it, held in no ``CacheEntry``.
-        """
+        held ``CacheEntry`` while ``can_serve`` holds, else ``_weekly`` for
+        ``WEEKLY_TIMEFRAME`` or one ``_read_candles`` asked for the cause
+        ``CacheEntry.why_asked`` names; with ``since_ms``, one uncached
+        ``_read_candles`` from it."""
         from ..exchange.api_logger import asked_because
 
         key = product_id_for(symbol)
