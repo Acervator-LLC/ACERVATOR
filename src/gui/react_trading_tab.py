@@ -917,11 +917,10 @@ if _HAS_WEBENGINE:
 
         def show_main_tab_height(self, height: Any) -> bool:
             """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
-            if type(height) not in (int, float) or not math.isfinite(height):
+            held = indicator_panel_surface.as_finite_float(height)
+            if held is None or held <= 0:
                 return False
-            if height <= 0:
-                return False
-            self._main_tab_height = float(height)
+            self._main_tab_height = held
             return self._run_tab_edges()
 
         def follow_main_bar(self, view: Any) -> bool:
@@ -941,8 +940,9 @@ if _HAS_WEBENGINE:
             zoom = view.zoomFactor() or 1.0
 
             def take(height: Any) -> None:
-                if type(height) in (int, float):
-                    self.show_main_tab_height(height * zoom)
+                held = indicator_panel_surface.as_finite_float(height)
+                if held is not None:
+                    self.show_main_tab_height(held * zoom)
 
             view.page().runJavaScript(main_tab_height_script(), take)
             return True
