@@ -29,6 +29,9 @@ from .config import (
 
 logger = logging.getLogger("acervator.bot")
 
+#: The scope ``log_unread_change`` names the live fleet's tranche budgets by.
+TRANCHE_UNREAD_SCOPE = "Live"
+
 #: The published count each ``zone_phase.ZoneCount`` count feeds; the header strip's ZONE segment draws the three.
 ZONE_TOTALS = {
     ZONE_TRADE_NOW: "bots_trade_now",
@@ -1066,13 +1069,17 @@ class FleetAggregationMixin:
             bot_tranche_budget,
             budget_figures,
             fleet_tranche_budget,
+            log_unread_change,
         )
 
         cash_by_exchange = exchange_cash(self._data_pool, totals)
         wallet_cash_usd = wallet_cash(cash_by_exchange)
-        tranche_figures = budget_figures(
-            fleet_tranche_budget(bot_tranche_budget(bot) for bot in self._bots.values())
+        tranches = fleet_tranche_budget(
+            bot_tranche_budget(bot, str(getattr(bot.config, "symbol", "") or ""))
+            for bot in self._bots.values()
         )
+        log_unread_change(TRANCHE_UNREAD_SCOPE, tranches)
+        tranche_figures = budget_figures(tranches)
 
         ammo = fleet_ammo(carry["ammo_readings"])
         unreadable_totals = sorted(totals.unreadable)

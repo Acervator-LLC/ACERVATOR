@@ -51,12 +51,19 @@ from ...trading.scrumming.sizing import (
 )
 from ...trading.stack_math import is_shadow
 from ...trading.tranche_budget import (
+    FOLD_KINDS,
+    LISTED_FORMAT,
     OVER_SPENDABLE,
+    STACK_KINDS,
+    TOTAL_KINDS,
     WITHIN_SPENDABLE,
+    bot_dollar_rate,
     bot_fold_budget,
     bot_tranche_budget,
     budget_text,
+    fold_tranche_usd,
     spendable_check,
+    unread_note,
 )
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
 
@@ -79,6 +86,12 @@ def spendable_check_text(
     return SPENDABLE_UNREAD_TEXT
 
 
+def fold_dollar_cell(tranche: dict, bot: Any) -> str:
+    """One Fold Tranche's dollar cell: ``fold_tranche_usd`` at ``bot_dollar_rate`` of ``bot`` in ``LISTED_FORMAT``, else ``NO_VALUE_TEXT``."""
+    usd = fold_tranche_usd(tranche, bot_dollar_rate(bot))
+    return NO_VALUE_TEXT if usd is None else LISTED_FORMAT.format(usd=usd)
+
+
 def budget_rows(bot: Any) -> list:
     """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``spendable_check`` of its Fold Tranche Budget."""
     budget = bot_tranche_budget(bot)
@@ -94,19 +107,19 @@ def budget_rows(bot: Any) -> list:
             FOLD_BUDGET_ROW,
             budget_text(budget.fold_usd),
             NO_CELL_COLOR,
-            FOLD_BUDGET_TOOLTIP,
+            unread_note(FOLD_KINDS, budget.fold_unread) or FOLD_BUDGET_TOOLTIP,
         ],
         [
             STACK_BUDGET_ROW,
             budget_text(budget.stack_usd),
             NO_CELL_COLOR,
-            STACK_BUDGET_TOOLTIP,
+            unread_note(STACK_KINDS, budget.stack_unread) or STACK_BUDGET_TOOLTIP,
         ],
         [
             TOTAL_BUDGET_ROW,
             budget_text(budget.total_usd),
             BUDGET_STYLE_FORMAT.format(colour=FOLD_RATIO_AMBER_FG_HEX),
-            TOTAL_BUDGET_TOOLTIP,
+            unread_note(TOTAL_KINDS, budget.total_unread) or TOTAL_BUDGET_TOOLTIP,
         ],
         [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
         [
@@ -485,7 +498,10 @@ COLUMN_TOOLTIPS = (
     "Position of this tranche in the fold queue.",
     "Time since the scrum created this tranche.",
     "Units this tranche buys back, against the units its scrum sold.",
-    "This tranche's dollars: its sale's dollars plus the wire credits fed into it.",
+    (
+        "This tranche's dollars at the bot's dollar rate: its sale's dollars plus "
+        "the wire credits fed into it."
+    ),
     "Price per unit at which the scrum sold.",
     (
         "Tokens the Surplus buys at Re-zero $ after the buy fee, or the Cap room "
@@ -610,11 +626,12 @@ SCRUM_SELLS_TOOLTIP = (
     "expected only in a strong trend."
 )
 FOLD_BUDGET_TOOLTIP = (
-    "The dollars this bot's open Fold Tranches mark, the wire credits fed into "
-    "them included."
+    "Each Fold Tranche's dollars, as its row lists them, the wire credits fed "
+    "into it included, added."
 )
 STACK_BUDGET_TOOLTIP = (
-    "Each pending Stack Tranche's open units at its own price, added."
+    "Each Stack Tranche's dollars, as its row in the Stack Tranches tab lists "
+    "them, added."
 )
 TOTAL_BUDGET_TOOLTIP = (
     "The Fold Tranche Budget plus the Stack Tranche Budget. The stored Wire "
@@ -1783,8 +1800,9 @@ def fold_row_cells(
     price: float,
     otd_pct: Optional[float],
     reading: ProjectionReading,
+    bot: Any,
 ) -> list:
-    """The ``COLUMN_COUNT`` cell texts one fold tranche fills a table row with."""
+    """The ``COLUMN_COUNT`` cell texts one fold tranche of ``bot`` fills a table row with."""
     stamp = finite_number(tranche.get(CREATED_TS_KEY))
     age = format_age(now - stamp) if stamp is not None and stamp > 0 else NO_VALUE_TEXT
     ref = finite_number(tranche.get(REF_KEY, 0))
@@ -1793,7 +1811,7 @@ def fold_row_cells(
         QUEUE_NUMBER_FORMAT.format(number=queue_index + 1),
         age,
         units_cell(tranche)[0],
-        usd_cell(tranche.get(USD_KEY, 0)),
+        fold_dollar_cell(tranche, bot),
         price_cell(tranche.get(REF_KEY, 0)),
         *[text for text, _tip in fold_projection_cells(tranche, reading)],
         wire_cell(tranche),
@@ -2538,6 +2556,7 @@ class FoldTranchesTabModel:
                     float(getattr(self.bot, "price", 0.0) or 0.0),
                     self.otd_pct,
                     reading,
+                    self.bot,
                 )
             )
             self.cell_tooltips.append(

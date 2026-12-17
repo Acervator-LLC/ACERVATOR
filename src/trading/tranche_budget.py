@@ -1,16 +1,17 @@
 """The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Fold Tranche Budget against Spendable.
 
-``bot_tranche_budget`` adds the dollars one bot's tranches mark, and ``fleet_tranche_budget`` adds the bots' answers.
+``fold_tranche_usd`` and ``stack_tranche_usd`` give one tranche's dollars, which its window row lists and ``bot_tranche_budget`` and ``fleet_tranche_budget`` add.
 ``spendable_check`` reads a ``TrancheBudget.fold_usd`` against Spendable to the cent.
 ``oldest_over_spendable`` names the oldest Fold Tranches to remove while ``spendable_check`` reads the rest over Spendable.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Iterable, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from .container.config import as_finite_float
 from .stack_math import (
@@ -21,6 +22,8 @@ from .stack_math import (
     rung_open_units,
 )
 
+logger = logging.getLogger("acervator.bot")
+
 #: The figure a Fold Tranche keeps its dollars under, in the pair's quote currency.
 FOLD_DOLLARS_KEY = "usd"
 
@@ -28,6 +31,10 @@ FOLD_DOLLARS_KEY = "usd"
 FOLD_BUDGET_KEY = "tranche_fold_usd"
 STACK_BUDGET_KEY = "tranche_stack_usd"
 TOTAL_BUDGET_KEY = "tranche_total_usd"
+
+#: The aggregate keys ``budget_figures`` publishes the tranches each side leaves out under.
+FOLD_UNREAD_KEY = "tranche_fold_unread"
+STACK_UNREAD_KEY = "tranche_stack_unread"
 
 #: The three answers of ``spendable_check``.
 WITHIN_SPENDABLE = "within"
@@ -38,95 +45,167 @@ SPENDABLE_UNREAD = "unread"
 BUDGET_FORMAT = "${usd:,.2f}"
 UNREAD_TEXT = "—"
 
-#: The bot attribute ``bot_tranche_budget`` and ``bot_fold_budget`` read the quote rate from.
+#: The decimal places a tranche's dollars are listed and added at, and how a window row lists them.
+LISTED_PLACES = 4
+LISTED_FORMAT = f"${{usd:,.{LISTED_PLACES}f}}"
+
+#: The bot attribute ``bot_dollar_rate`` reads the quote rate from.
 QUOTE_RATE_ATTRIBUTE = "_quote_to_usd"
+
+#: How ``side_budget`` names a tranche it leaves out: the place its window lists it at.
+FOLD_PLACE_FORMAT = "#{place}"
+STACK_PLACE_FORMAT = "row {place}"
+
+#: The words ``unread_note`` names one and several tranches of each side by.
+FOLD_KINDS = ("Fold Tranche", "Fold Tranches")
+STACK_KINDS = ("Stack Tranche", "Stack Tranches")
+TOTAL_KINDS = ("tranche", "tranches")
+
+#: The mouse-over ``unread_note`` writes, and how many names it lists before a count.
+UNREAD_NOTE_FORMAT = "Leaves out {count} {kind} whose dollars cannot be read: {names}."
+UNREAD_MORE_FORMAT = "{names} and {more} more"
+UNREAD_NAMES_SHOWN = 2
+
+#: The log lines ``log_unread_change`` writes when the tranches left out change.
+UNREAD_LOG_FORMAT = (
+    "TRANCHE DOLLARS UNREAD ({scope}): the tranche budgets leave out "
+    "{fold_count} Fold Tranche(s) {fold} and {stack_count} Stack Tranche(s) "
+    "{stack} whose dollars cannot be read, and add every other tranche."
+)
+UNREAD_CLEARED_FORMAT = (
+    "TRANCHE DOLLARS READ ({scope}): every tranche's dollars read again, and "
+    "the tranche budgets add every tranche."
+)
+
+#: The names ``log_unread_change`` last logged, per scope.
+_LOGGED_UNREAD: dict = {}
+
+
+def dollar_rate(quote_to_usd: Any) -> Optional[float]:
+    """``quote_to_usd`` through ``as_finite_float``, a zero rate read as 1.0, None where it is refused."""
+    rate = as_finite_float(quote_to_usd)
+    if rate is None:
+        return None
+    return rate or 1.0
+
+
+def bot_dollar_rate(bot: Any) -> Optional[float]:
+    """``dollar_rate`` of ``bot``'s ``QUOTE_RATE_ATTRIBUTE``."""
+    return dollar_rate(getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0))
+
+
+def fold_tranche_usd(record: Any, rate: Optional[float]) -> Optional[float]:
+    """One Fold Tranche's ``FOLD_DOLLARS_KEY`` at ``rate`` to ``LISTED_PLACES``, a missing figure as zero; None where either is unread."""
+    if rate is None or not isinstance(record, dict):
+        return None
+    read = as_finite_float(record.get(FOLD_DOLLARS_KEY, 0.0))
+    return None if read is None else round(read * rate, LISTED_PLACES)
+
+
+def stack_tranche_usd(record: Any, rate: Optional[float]) -> Optional[float]:
+    """``rung_open_units`` of each pending ``order_records`` order at ``STACK_PRICE_KEY`` and ``rate``, to ``LISTED_PLACES``; None where one is unread."""
+    if rate is None or not isinstance(record, dict):
+        return None
+    price = as_finite_float(record.get(STACK_PRICE_KEY))
+    held = []
+    for order in order_records(record):
+        if not rung_is_pending(order):
+            continue
+        if price is None or price <= 0.0:
+            return None
+        if as_finite_float(order.get(STACK_SIZE_KEY)) is None:
+            return None
+        held.append(rung_open_units(order) * price)
+    return round(math.fsum(held) * rate, LISTED_PLACES)
+
+
+@dataclass(frozen=True)
+class SideBudget:
+    """``usd`` the readable tranches of one side add, None where the rate is unread, and ``unread``, the rest named."""
+
+    usd: Optional[float]
+    unread: tuple = ()
+
+
+def side_budget(
+    tranches: Any,
+    rate: Optional[float],
+    dollars: Callable[[Any, Optional[float]], Optional[float]],
+    place_format: str,
+    owner: str = "",
+) -> SideBudget:
+    """``dollars`` of each tranche dict in ``tranches`` at ``rate`` added; each it refuses is named by ``owner`` and ``place_format``."""
+    if rate is None:
+        return SideBudget(None)
+    held = []
+    unread = []
+    for place, one in enumerate(tranches or (), start=1):
+        if not isinstance(one, dict):
+            continue
+        usd = dollars(one, rate)
+        if usd is None:
+            unread.append(f"{owner} {place_format.format(place=place)}".strip())
+        else:
+            held.append(usd)
+    return SideBudget(math.fsum(held), tuple(unread))
 
 
 def fold_tranche_dollars(tranches: Any) -> Optional[float]:
-    """The ``FOLD_DOLLARS_KEY`` figure of each Fold Tranche dict in ``tranches`` added, a missing figure as zero.
-
-    None where ``as_finite_float`` refuses one Fold Tranche's figure.
-    """
-    held = []
-    for one in tranches or ():
-        if not isinstance(one, dict):
-            continue
-        read = as_finite_float(one.get(FOLD_DOLLARS_KEY, 0.0))
-        if read is None:
-            return None
-        held.append(read)
-    return math.fsum(held)
-
-
-def stack_tranche_dollars(tranches: Any) -> Optional[float]:
-    """The ``rung_open_units`` of each pending order of each Stack Tranche dict in ``tranches``, at its ``STACK_PRICE_KEY``, added.
-
-    None where a pending order holds no ``STACK_SIZE_KEY`` figure, or its Stack Tranche no positive price.
-    """
-    held = []
-    for one in tranches or ():
-        if not isinstance(one, dict):
-            continue
-        price = as_finite_float(one.get(STACK_PRICE_KEY))
-        for order in order_records(one):
-            if not rung_is_pending(order):
-                continue
-            if price is None or price <= 0.0:
-                return None
-            if as_finite_float(order.get(STACK_SIZE_KEY)) is None:
-                return None
-            held.append(rung_open_units(order) * price)
-    return math.fsum(held)
+    """``side_budget`` of ``fold_tranche_usd`` over ``tranches`` at a rate of 1.0, None where it leaves one out."""
+    budget = side_budget(tranches, 1.0, fold_tranche_usd, FOLD_PLACE_FORMAT)
+    return None if budget.unread else budget.usd
 
 
 @dataclass(frozen=True)
 class TrancheBudget:
-    """``fold_usd`` and ``stack_usd`` in dollars, each None where it is not read."""
+    """``fold_usd`` and ``stack_usd`` in dollars, each None where its rate is unread, and the tranches each leaves out."""
 
     fold_usd: Optional[float]
     stack_usd: Optional[float]
+    fold_unread: tuple = ()
+    stack_unread: tuple = ()
 
     @property
     def total_usd(self) -> Optional[float]:
-        """``fold_usd`` plus ``stack_usd``, None where either is None."""
+        """``fold_usd`` plus ``stack_usd`` in ``whole_cents``, as ``BUDGET_FORMAT`` writes each; None where either is None."""
         if self.fold_usd is None or self.stack_usd is None:
             return None
-        return self.fold_usd + self.stack_usd
+        return (whole_cents(self.fold_usd) + whole_cents(self.stack_usd)) / 100.0
+
+    @property
+    def total_unread(self) -> tuple:
+        """``fold_unread`` and ``stack_unread``, each name led by its side."""
+        return tuple(f"Fold {one}" for one in self.fold_unread) + tuple(
+            f"Stack {one}" for one in self.stack_unread
+        )
 
 
 def tranche_budget(
-    fold_tranches: Any, stack_tranches: Any, quote_to_usd: Any
+    fold_tranches: Any, stack_tranches: Any, quote_to_usd: Any, owner: str = ""
 ) -> TrancheBudget:
-    """``fold_tranche_dollars`` and ``stack_tranche_dollars`` at ``quote_to_usd``, a zero rate read as 1.0.
-
-    Both sides are None where ``as_finite_float`` refuses ``quote_to_usd``.
-    """
-    rate = as_finite_float(quote_to_usd)
-    if rate is None:
-        return TrancheBudget(None, None)
-    rate = rate or 1.0
-    fold = fold_tranche_dollars(fold_tranches)
-    stack = stack_tranche_dollars(stack_tranches)
-    return TrancheBudget(
-        None if fold is None else fold * rate,
-        None if stack is None else stack * rate,
+    """``side_budget`` of ``fold_tranche_usd`` and of ``stack_tranche_usd`` at ``dollar_rate`` of ``quote_to_usd``, naming by ``owner``."""
+    rate = dollar_rate(quote_to_usd)
+    fold = side_budget(fold_tranches, rate, fold_tranche_usd, FOLD_PLACE_FORMAT, owner)
+    stack = side_budget(
+        stack_tranches, rate, stack_tranche_usd, STACK_PLACE_FORMAT, owner
     )
+    return TrancheBudget(fold.usd, stack.usd, fold.unread, stack.unread)
 
 
-def bot_tranche_budget(bot: Any) -> TrancheBudget:
-    """``tranche_budget`` of ``bot``'s ``_fold_tranches`` and ``_stack_tranches`` at its ``QUOTE_RATE_ATTRIBUTE``."""
+def bot_tranche_budget(bot: Any, owner: str = "") -> TrancheBudget:
+    """``tranche_budget`` of ``bot``'s ``_fold_tranches`` and ``_stack_tranches`` at its ``QUOTE_RATE_ATTRIBUTE``, naming by ``owner``."""
     return tranche_budget(
         getattr(bot, "_fold_tranches", None),
         getattr(bot, "_stack_tranches", None),
         getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0),
+        owner,
     )
 
 
 def bot_fold_budget(bot: Any, fold_tranches: Any) -> Optional[float]:
-    """The Fold side of ``tranche_budget`` for ``fold_tranches`` at ``bot``'s ``QUOTE_RATE_ATTRIBUTE``."""
-    return tranche_budget(
-        fold_tranches, (), getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0)
-    ).fold_usd
+    """The Fold side of ``tranche_budget`` for ``fold_tranches`` at ``bot``'s ``QUOTE_RATE_ATTRIBUTE``, None where it leaves one out."""
+    budget = tranche_budget(fold_tranches, (), getattr(bot, QUOTE_RATE_ATTRIBUTE, 1.0))
+    return None if budget.fold_unread else budget.fold_usd
 
 
 def _added(figures: list) -> Optional[float]:
@@ -137,21 +216,59 @@ def _added(figures: list) -> Optional[float]:
 
 
 def fleet_tranche_budget(budgets: Iterable[TrancheBudget]) -> TrancheBudget:
-    """Each ``TrancheBudget`` in ``budgets`` added side by side by ``_added``."""
+    """Each ``TrancheBudget`` in ``budgets`` added side by side by ``_added``, with every tranche each leaves out."""
     held = list(budgets)
     return TrancheBudget(
         _added([one.fold_usd for one in held]),
         _added([one.stack_usd for one in held]),
+        tuple(name for one in held for name in one.fold_unread),
+        tuple(name for one in held for name in one.stack_unread),
     )
 
 
 def budget_figures(budget: TrancheBudget) -> dict:
-    """``budget`` under ``FOLD_BUDGET_KEY``, ``STACK_BUDGET_KEY`` and ``TOTAL_BUDGET_KEY``."""
+    """``budget`` under ``FOLD_BUDGET_KEY``, ``STACK_BUDGET_KEY``, ``TOTAL_BUDGET_KEY``, ``FOLD_UNREAD_KEY`` and ``STACK_UNREAD_KEY``."""
     return {
         FOLD_BUDGET_KEY: budget.fold_usd,
         STACK_BUDGET_KEY: budget.stack_usd,
         TOTAL_BUDGET_KEY: budget.total_usd,
+        FOLD_UNREAD_KEY: list(budget.fold_unread),
+        STACK_UNREAD_KEY: list(budget.stack_unread),
     }
+
+
+def unread_note(kinds: tuple, names: Any) -> str:
+    """``UNREAD_NOTE_FORMAT`` naming ``names`` by the singular or plural of ``kinds``; empty while ``names`` holds none."""
+    held = [str(one) for one in names or ()]
+    if not held:
+        return ""
+    shown = ", ".join(held[:UNREAD_NAMES_SHOWN])
+    if len(held) > UNREAD_NAMES_SHOWN:
+        shown = UNREAD_MORE_FORMAT.format(
+            names=shown, more=len(held) - UNREAD_NAMES_SHOWN
+        )
+    kind = kinds[0] if len(held) == 1 else kinds[1]
+    return UNREAD_NOTE_FORMAT.format(count=len(held), kind=kind, names=shown)
+
+
+def log_unread_change(scope: str, budget: TrancheBudget) -> None:
+    """Log ``budget``'s ``fold_unread`` and ``stack_unread`` under ``scope`` each time they differ from the last logged."""
+    names = (tuple(budget.fold_unread), tuple(budget.stack_unread))
+    if _LOGGED_UNREAD.get(scope, ((), ())) == names:
+        return
+    _LOGGED_UNREAD[scope] = names
+    if not any(names):
+        logger.info(UNREAD_CLEARED_FORMAT.format(scope=scope))
+        return
+    logger.warning(
+        UNREAD_LOG_FORMAT.format(
+            scope=scope,
+            fold_count=len(names[0]),
+            fold=list(names[0]),
+            stack_count=len(names[1]),
+            stack=list(names[1]),
+        )
+    )
 
 
 def whole_cents(usd: float) -> int:
@@ -189,9 +306,10 @@ class HeldFold:
 
 
 def held_folds(owner: Any, tranches: Any, quote_to_usd: Any) -> list[HeldFold]:
-    """A ``HeldFold`` per Fold Tranche dict in ``tranches``, its ``usd`` read by ``tranche_budget`` at ``quote_to_usd``."""
+    """A ``HeldFold`` per Fold Tranche dict in ``tranches``, its ``usd`` read by ``fold_tranche_usd`` at ``dollar_rate`` of ``quote_to_usd``."""
     from .scrumming.sizing import FOLD_AGE_KEY
 
+    rate = dollar_rate(quote_to_usd)
     held = []
     for one in tranches or ():
         if not isinstance(one, dict):
@@ -201,7 +319,7 @@ def held_folds(owner: Any, tranches: Any, quote_to_usd: Any) -> list[HeldFold]:
             HeldFold(
                 owner,
                 one,
-                tranche_budget([one], (), quote_to_usd).fold_usd,
+                fold_tranche_usd(one, rate),
                 stamp if stamp is not None and stamp > 0.0 else None,
             )
         )
