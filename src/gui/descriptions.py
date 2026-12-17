@@ -170,7 +170,7 @@ FOLD_TRANCHES_TAB_DESCRIPTIONS = {
 }
 
 STACK_TRANCHES_TAB_DESCRIPTIONS = {
-    "stack_clear_btn": "Discards standing stack tranches. Places and cancels no order. A tranche holding a resting exchange order is kept, not removed.",
+    "stack_clear_btn": "Discards pending stack tranches. Places and cancels no order. A tranche holding a resting exchange order is kept, not removed.",
     "stack_counters_btn": "Zeroes the two stack lifetime counters. Places no order and removes no tranche. It clears the record, not the holdings.",
 }
 

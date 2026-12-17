@@ -249,6 +249,8 @@ class TickPhaseMixin:
     _target_grow_last_side: Optional[str]
     _tick_candles: list
     _mark_shadow_rows: Callable[..., int]
+    _mark_standing_tranches: Callable[..., int]
+    _fund_standing_tranches: Callable[..., float]
     _note_fold_left: Callable[..., None]
     _note_sale_left: Callable[..., None]
     _queue_sale_tranches: Callable[..., list]
@@ -1331,6 +1333,18 @@ class TickPhaseMixin:
         )
         return single_unit_tolerance_usd(rule, price, float(self._quote_to_usd or 1.0))
 
+    async def _trades_whole_units(self, side: str) -> bool:
+        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for an order on ``side`` of ``config.symbol`` now."""
+        symbol = self.config.symbol
+        rules = await self._get_market_rules(symbol)
+        return WHOLE_UNITS == market_unit_rule(
+            rules,
+            self._asset_class(symbol),
+            self.config.exchange_id,
+            time.time(),
+            side,
+        )
+
     def _trade_trigger_usd(self, distance: DistanceSettings) -> float:
         """``trade_trigger_usd`` of the interval ``distance`` reads at ``_target_balance`` and ``_single_unit_tolerance_usd``."""
         from .sizing import scrumming_interval_usd, trade_trigger_usd
@@ -2193,8 +2207,11 @@ class TickPhaseMixin:
 
         self._bound_new_fold_tranches(_tranche_count_before)
         self._mark_shadow_rows(_tranche_count_before)
+        if await self._trades_whole_units(SIDE_BUY):
+            self._mark_standing_tranches(_tranche_count_before)
 
         self._combine_fold_tranches_within_distance()
+        self._fund_standing_tranches()
         self._land_pending_wire_credits()
 
         self._fold_queue_ref_price = sell_fill
@@ -2492,12 +2509,13 @@ class TickPhaseMixin:
         return watch.open_order_hold or refused_blocker(label, cause)
 
     def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
-        """A plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
+        """After ``_fund_standing_tranches``, a plan entry per queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, ``is_shadow`` ones only ``with_marked``."""
         try:
             distance = self.opposing_distance_settings()
         except DistanceSettingUnreadable:
             return []
         self._drop_malformed_fold_tranches()
+        self._fund_standing_tranches()
         price = float(ticker.last)
         ask = float(getattr(ticker, "ask", 0.0) or price)
         eligible = {
@@ -2524,10 +2542,22 @@ class TickPhaseMixin:
             for one in reached
         ]
 
+    def _paid_split(self, settle: list) -> tuple[list, float]:
+        """``_fold_threshold`` and dollars of each ``settle`` source that is not ``is_standing``, and the dollars of those that are."""
+        from ..stack_math import is_standing
+
+        paid = [
+            (self._fold_threshold(src), usd)
+            for src, usd, _units in settle
+            if not is_standing(src)
+        ]
+        standing = math.fsum(usd for src, usd, _units in settle if is_standing(src))
+        return paid, standing
+
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count and ``_fold_threshold`` pairs."""
+        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count and ``_paid_split``."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)
@@ -2536,7 +2566,7 @@ class TickPhaseMixin:
             for src, entry in zip(found, plan, strict=True)
             if src is not None
         ]
-        paid = [(self._fold_threshold(src), usd) for src, usd, _units in settle]
+        paid, standing = self._paid_split(settle)
         events = record_event_ids([src for src, _usd, _units in settle])
         removed, _drained = self._settle_fold_plan(settle, fill_price, fee_pct)
         self._tranches_closed_lifetime += removed
@@ -2544,7 +2574,7 @@ class TickPhaseMixin:
             self._fold_queue_ref_price = 0.0
         paid_usd = math.fsum(usd for _src, usd, _units in settle)
         paid_units = math.fsum(units for _src, _usd, units in settle)
-        return paid_usd, paid_units, events, len(settle), paid
+        return paid_usd, paid_units, events, len(settle), paid, standing
 
     async def _tick_calibrating_fold(
         self, ticker: Any, summary: Any, delta: float, taper: float, room_usd: float
@@ -2671,7 +2701,7 @@ class TickPhaseMixin:
             }
         )
         fee_pct = self._fold_fee_pct(fill_price)
-        paid_usd, paid_units, paid_events, paid_count, paid = (
+        paid_usd, paid_units, paid_events, paid_count, paid, standing = (
             self._pay_reached_tranches(plan or [], share, fill_price, fee_pct)
         )
         self._note_fold_left(bought_units, fill_price)
@@ -2681,6 +2711,7 @@ class TickPhaseMixin:
                 tranche_surplus_usd(paid_usd, bought_units, fill_price, fee_pct),
                 paid,
                 ARMED_FOLD_SOURCE,
+                standing_usd=standing,
                 units_bought=bought_units,
                 units_at_scrum=paid_units,
                 fill_price=fill_price,
@@ -2826,7 +2857,7 @@ class TickPhaseMixin:
                 ),
             )
         _pre_remove = len(self._fold_tranches)
-        _paid = [(self._fold_threshold(src), usd) for src, usd, _units in _fold_plan]
+        _paid, _standing = self._paid_split(_fold_plan)
         _removed, _n_spent = self._settle_fold_plan(
             _fold_plan, buy_fill, self._fold_fee_pct(buy_fill)
         )
@@ -2886,6 +2917,7 @@ class TickPhaseMixin:
             accum_profit,
             _paid,
             ARMED_FOLD_SOURCE,
+            standing_usd=_standing,
             units_bought=buy_asset,
             units_at_scrum=asset_at_scrum,
             fill_price=buy_fill,
@@ -3208,7 +3240,10 @@ class TickPhaseMixin:
                     ),
                 )
             self._bound_new_fold_tranches(_dist_tranche_count_before)
+            if await self._trades_whole_units(SIDE_BUY):
+                self._mark_standing_tranches(_dist_tranche_count_before)
             self._combine_fold_tranches_within_distance()
+            self._fund_standing_tranches()
             self._land_pending_wire_credits()
             self._fold_queue_ref_price = dist_fill
             self._bus.emit(
