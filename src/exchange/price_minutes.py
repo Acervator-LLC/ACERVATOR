@@ -21,14 +21,17 @@ logger = logging.getLogger("acervator.exchange.price_minutes")
 
 MINUTE_S = 60
 
-#: The largest size ``RECORDED_TIMEFRAMES`` holds, whose ``READ_CANDLES`` candles ``RECORD_MINUTES`` covers.
+#: The largest size ``RECORDED_TIMEFRAMES`` holds.
 LARGEST_SIZE = RECORDED_TIMEFRAMES[-1]
 
-#: Recorded minutes one market keeps: ``READ_CANDLES`` candles of ``LARGEST_SIZE``.
-RECORD_MINUTES = READ_CANDLES * TF_SECONDS[LARGEST_SIZE] // MINUTE_S
+#: Seconds of recorded minutes one market keeps: ``READ_CANDLES`` candles of ``LARGEST_SIZE``.
+RECORD_SPAN_S = READ_CANDLES * TF_SECONDS[LARGEST_SIZE]
 
-#: Minutes past ``RECORD_MINUTES`` a market holds before ``PriceMinutes._trim`` rewrites its file.
-TRIM_SLACK_MINUTES = TF_SECONDS["1d"] // MINUTE_S
+#: Seconds past ``RECORD_SPAN_S`` a market's minutes reach before ``PriceMinutes._trim`` rewrites its file.
+TRIM_SLACK_S = TF_SECONDS["1d"]
+
+#: Recorded minutes one market keeps, ``RECORD_SPAN_S`` in minutes.
+RECORD_MINUTES = RECORD_SPAN_S // MINUTE_S
 
 RECORD_SUFFIX = ".csv"
 
@@ -59,6 +62,11 @@ def gap_span(first_s: int, last_s: int) -> str:
     if first_s == last_s:
         return f"at {utc_minute_text(first_s)}"
     return f"from {utc_minute_text(first_s)} to {utc_minute_text(last_s)}"
+
+
+def market_key(symbol: str) -> str:
+    """``symbol`` as ``BASE/QUOTE`` in capitals, the one form ``PriceMinutes`` keys a market by."""
+    return str(symbol or "").strip().upper().replace("-", "/")
 
 
 def span_start(moment_s: float, size_s: int) -> int:
@@ -154,14 +162,16 @@ class PriceMinutes:
     def path(self, symbol: str) -> Path:
         """The ``RECORD_SUFFIX`` file of ``symbol`` under the venue's folder in ``get_price_minutes_dir``."""
         root = self._folder if self._folder is not None else get_price_minutes_dir()
-        return root / path_segment(self.venue) / (path_segment(symbol) + RECORD_SUFFIX)
+        name = path_segment(market_key(symbol)) + RECORD_SUFFIX
+        return root / path_segment(self.venue) / name
 
     def _market(self, symbol: str) -> MarketMinutes:
-        """The ``MarketMinutes`` of ``symbol``, read from ``path`` on first use."""
-        held = self._markets.get(symbol)
+        """The ``MarketMinutes`` of ``symbol``'s ``market_key``, read from ``path`` on first use."""
+        key = market_key(symbol)
+        held = self._markets.get(key)
         if held is None:
-            held = read_minutes(self.path(symbol))
-            self._markets[symbol] = held
+            held = read_minutes(self.path(key))
+            self._markets[key] = held
         return held
 
     def note(self, symbol: str, price: float, moment_s: float) -> bool:
@@ -211,7 +221,7 @@ class PriceMinutes:
                 handle.write(f"{minute},{price!r}\n".encode("ascii"))
         except OSError as exc:
             logger.warning(UNWRITTEN_FORMAT.format(path=market.path, error=exc))
-        if len(market.minutes) > RECORD_MINUTES + TRIM_SLACK_MINUTES:
+        if len(market.minutes) * MINUTE_S > RECORD_SPAN_S + TRIM_SLACK_S:
             self._trim(market)
 
     @staticmethod
@@ -247,8 +257,6 @@ class PriceMinutes:
         else:
             first = math.ceil(int(since_ms) / 1000 / size_s) * size_s
         last = min(current, first + (count - 1) * size_s)
-        if last < first:
-            return []
         with self._lock:
             held = self._market(symbol).samples(first, last + size_s)
         return candle_rows(held, size_s)
@@ -274,8 +282,9 @@ __all__ = [
     "LARGEST_SIZE",
     "MINUTE_S",
     "RECORD_MINUTES",
+    "RECORD_SPAN_S",
     "RECORD_SUFFIX",
-    "TRIM_SLACK_MINUTES",
+    "TRIM_SLACK_S",
     "MarketMinutes",
     "PriceMinutes",
     "candle_rows",
