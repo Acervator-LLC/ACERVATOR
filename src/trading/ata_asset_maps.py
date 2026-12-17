@@ -1,19 +1,17 @@
 """The assets each ATA-SPM sector holds, and the venue that lists each one.
 
-``listings_for`` answers one sector's ``AssetListing`` rows and ``venue_candles``
-reads one listed name's candles through ``YahooChartAdapter``. A row carrying
-``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
+``listings_for`` answers one sector's ``AssetListing`` rows, ``venue_candles``
+reads one listed name's candles through ``YahooChartAdapter``, and a row
+carrying ``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
 ``screener_listings`` reads the stocks list at press time from Yahoo's
 predefined screener, and ``MAPS[CLASS_STOCKS]`` holds the RA portfolio
 equities the scan walks when that screener refuses. ``futures_listings``
-reads the derivatives list at press time from Coinbase's public product list.
+reads at press time the contract markets of the one venue the press names.
 """
 
 from __future__ import annotations
 
 import asyncio
-import datetime
-import http.client
 import json
 import logging
 import math
@@ -27,12 +25,22 @@ from ..core.asset_logos import LogoAnswer, LogoCache
 from ..core.safe_url import SafeRequest, openable_url, safe_urlopen
 from ..exchange.api_logger import get_api_log
 from ..exchange.base import MarketRules
+from ..exchange.ccxt_connector import (
+    CCXT_DECIMAL_PLACES,
+    FUTURES_DETAILS_KEY,
+    market_asset_class,
+    market_rules,
+)
 from ..exchange.crypto_assets import AssetManager
 from ..exchange.market_inspector_fetcher import (
     DAILY_BARS,
+    NO_VENUE_TEXT,
     WEEKLY_BARS,
-    weekly_rows_from_daily,
+    contract_markets,
+    exchange_timeframes,
+    venue_refusal,
 )
+from ..exchange.market_pairs_scout import row_quote_volume_24h
 from ..simulator.portfolios import CRYPTO_SYMBOLS, SYMBOLS
 from .ata_spm import (
     CLASS_COMMODITIES,
@@ -53,14 +61,12 @@ from .ata_spm import (
 )
 from .indicators.types import CandleDomainError, candles_from_raw
 from .stone_tablets.ra_fetcher import (
-    FUTURES_GRANULARITIES,
     RA_TIMEFRAME,
     DAY_MS,
     RATE_LIMIT_HTTP_CODE,
     RETRYABLE_HTTP_CODES,
     USER_AGENT,
     YAHOO_INTERVALS,
-    CoinbaseFuturesCandles,
     YahooChartAdapter,
 )
 
@@ -96,74 +102,29 @@ API_DATA_USAGE = "Fed into the ATA-SPM voters and the live trade gates"
 _SCREENED: dict[str, "AssetListing"] = {}
 """The rows the last ``screener_listings`` read answered, by upper-case symbol."""
 
-#: Coinbase Advanced Trade's public product list, no key; ``product_type``
-#: FUTURE lists the venue's dated futures and its perpetuals.
-FUTURES_PRODUCTS_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
-FUTURES_PRODUCT_TYPE = "FUTURE"
-FUTURES_TIMEOUT_S = 20.0
-FUTURES_PRODUCTS_KEY = "products"
-FUTURES_ID_KEY = "product_id"
-FUTURES_QUOTE_KEY = "quote_currency_id"
-FUTURES_STATUS_KEY = "status"
-FUTURES_STATUS_ONLINE = "online"
-FUTURES_DISABLED_KEY = "trading_disabled"
-FUTURES_DETAILS_KEY = "future_product_details"
-FUTURES_EXPIRY_KEY = "contract_expiry_type"
-#: The date the venue closes a dated contract on, an ISO 8601 string on the
-#: product's ``FUTURES_DETAILS_KEY``, absent on a perpetual.
-FUTURES_EXPIRY_DATE_KEY = "contract_expiry"
-FUTURES_EXPIRING = "EXPIRING"
-FUTURES_PERPETUAL = "PERPETUAL"
-FUTURES_VOLUME_KEY = "volume_24h"
-FUTURES_PRICE_KEY = "price"
-#: The record fields naming what one futures product is written on. The venue
-#: sets ``non_crypto`` on a contract whose underlying is not a digital asset,
-#: and ``contract_root_unit`` names the underlying itself.
+#: The record field naming the root of the underlying one contract is written
+#: on, where the venue's own record carries ``FUTURES_DETAILS_KEY``.
 FUTURES_ROOT_KEY = "contract_root_unit"
-FUTURES_NON_CRYPTO_KEY = "non_crypto"
-FUTURES_BASE_KEY = "base_currency_id"
 FUTURES_UNPLACED_LOG = "ata asset map: %s names root %r, no class holds it"
 SECTOR_MAP_READ_LOG = "ata asset map: crypto sector map read failed: %s"
-FUTURES_SOURCE_TEXT = "coinbase futures and perpetuals, 24 h volume x price"
-FUTURES_EMPTY_TEXT = "the product list answered no trading futures product"
-#: What ``futures_listings`` answers when every trading product read dropped.
-FUTURES_SILENT_TEXT = "{count} trading products answered no candle on any granularity"
-FUTURES_REFUSED_LOG = "ata asset map: futures product list refused: %s"
-FUTURES_ACTION = "FETCH_MARKETS"
-FUTURES_REASON = "ATA-SPM scan: which futures and perpetual products the venue trades"
-FUTURES_RESULT_FORMAT = (
-    "{count} trading products received, {dead} not trading, "
-    "{silent} answered no candle, {unplaced} placed in no class, "
-    "{expiring} expiring, {perpetual} perpetual"
-)
-FUTURES_SILENT_LOG = "ata asset map: %s answered no candle on %s, dropped"
+#: What the order line names as the source of one venue's contract list.
+FUTURES_SOURCE_FORMAT = "{venue} contract markets, 24 h quote volume"
+#: What ``futures_listings`` answers for a venue whose own reads list no contract.
+FUTURES_NONE_FORMAT = "{venue} offers no contract market"
+FUTURES_REFUSED_LOG = "ata asset map: contract list refused: %s"
+FUTURES_FIGURES_LOG = "ata asset map: %s answered no ticker read: %s"
 
 _FUTURES: dict[str, "AssetListing"] = {}
 """The rows the last ``futures_listings`` read answered, by upper-case symbol."""
-
-_FUTURES_SILENT: dict[str, "AssetListing"] = {}
-"""The rows that read dropped, by upper-case symbol: the venue lists and
-trades each one and answered no candle on any granularity it serves. They stay
-reachable through ``listing_of`` so a typed product name still scans."""
 
 _LOGOS = LogoCache()
 """The one logo cache ``asset_logo`` reads when a caller passes none. Building it
 writes nothing; the directory is made when the first logo is kept."""
 
 _FUTURES_UNPLACED: dict[str, str] = {}
-"""The product ids ``futures_placement`` could place in no class, by upper-case
-symbol, each holding the root unit read off its own record. They are counted
+"""The contract symbols ``futures_placement`` could place in no class, upper
+case, each holding the root read off its own record. They are counted
 and named on the order line rather than guessed into a class."""
-
-#: What a public product read raises: a transport or HTTP failure, a refused
-#: scheme or a body that is not JSON, and a body of an unexpected shape.
-VENUE_READ_ERRORS = (
-    OSError,
-    http.client.HTTPException,
-    ValueError,
-    TypeError,
-    AttributeError,
-)
 
 #: The least gap between two venue reads, the interval the exchange
 #: connector already keeps between its own calls.
@@ -184,7 +145,7 @@ def _venue_wait() -> None:
 
 #: The refusals ``venue_candle_read`` names, one per reason it read nothing.
 UNMAPPED_TEXT = "no map lists {symbol}"
-NO_VENUE_TEXT = "no configured venue lists {symbol}"
+UNVENUED_TEXT = "no configured venue lists {symbol}"
 UNSERVED_TEXT = "{venue} does not serve {timeframe}"
 NO_ADAPTER_TEXT = "no fetcher serves {venue}"
 UNVOLUMED_TEXT = "{venue} sends volume 0 on every bar of {symbol}"
@@ -206,59 +167,52 @@ VOLUME_WINDOW_DAYS = 7
 #: ``YahooChartAdapter.exchange_id``, the one non-crypto venue configured here.
 VENUE_YAHOO = "yahoo"
 
-#: The crypto exchange ``fetch_htf_universe`` ranked into its universe, whose
-#: candles the shared analyzer keeps.
-VENUE_EXCHANGE = "exchange"
-
-#: ``CoinbaseFuturesCandles.exchange_id``, the venue of every derivatives row.
-VENUE_FUTURES = CoinbaseFuturesCandles.exchange_id
-
 #: The venue field of a name no configured venue lists.
 NO_VENUE = ""
 
-#: The gap Scan All keeps between two reads on each venue, and the hold a 429
-#: leaves there; the figures are ``ata_spm``'s, keyed by the venue names here.
-HOST_PACE_S = {
-    VENUE_EXCHANGE: EXCHANGE_PACE_S,
-    VENUE_FUTURES: EXCHANGE_PACE_S,
-    VENUE_YAHOO: YAHOO_PACE_S,
-}
-RATE_LIMIT_WAIT_S = {
-    VENUE_EXCHANGE: EXCHANGE_RATE_LIMIT_WAIT_S,
-    VENUE_FUTURES: EXCHANGE_RATE_LIMIT_WAIT_S,
-    VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S,
-}
 #: The transient codes an ATA-SPM venue read retries inside one read: every
 #: retryable code but 429, which the walk answers with a hold, never a retry.
 VENUE_RETRY_CODES = frozenset(RETRYABLE_HTTP_CODES - {RATE_LIMIT_HTTP_CODE})
 
 
-def scan_all_pace() -> ReadPace:
-    """One ``ReadPace`` over ``HOST_PACE_S`` and ``RATE_LIMIT_WAIT_S``, for one Scan All walk."""
-    return ReadPace(HOST_PACE_S, RATE_LIMIT_WAIT_S)
+def scan_all_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
+    """One Scan All ``ReadPace``: ``EXCHANGE_PACE_S`` and
+    ``EXCHANGE_RATE_LIMIT_WAIT_S`` on ``venue``, the Yahoo figures on
+    ``VENUE_YAHOO``, each hold told to ``on_hold``."""
+    named = str(venue or NO_VENUE)
+    return ReadPace(
+        {named: EXCHANGE_PACE_S, VENUE_YAHOO: YAHOO_PACE_S},
+        {named: EXCHANGE_RATE_LIMIT_WAIT_S, VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S},
+        on_hold=on_hold,
+    )
 
 
-def host_of(symbol: Any) -> str:
-    """The venue one scanned symbol reads from: its listing's, else ``VENUE_EXCHANGE``."""
+def scan_now_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
+    """One Scan Now ``ReadPace``: no gap between reads, and the holds
+    ``scan_all_pace`` keeps after a rate refusal."""
+    named = str(venue or NO_VENUE)
+    return ReadPace(
+        {},
+        {named: EXCHANGE_RATE_LIMIT_WAIT_S, VENUE_YAHOO: YAHOO_RATE_LIMIT_WAIT_S},
+        on_hold=on_hold,
+    )
+
+
+def host_of(symbol: Any, venue: Any = NO_VENUE) -> str:
+    """The venue one scanned symbol reads from: its listing's, else
+    ``venue``, the one the press names."""
     found = listing_of(symbol)
-    return str(found.venue) if found is not None and found.listed else VENUE_EXCHANGE
+    if found is not None and found.listed:
+        return str(found.venue)
+    return str(venue or NO_VENUE)
 
 
 WEEKLY_TIMEFRAME = "1w"
 
-#: The timeframes each venue answers. ``YahooChartAdapter.fetch_chunk`` refuses
-#: every key outside ``YAHOO_INTERVALS``, and ``_fetch_one_symbol`` keys its
-#: candles by the daily and weekly pair.
+#: The timeframes ``VENUE_YAHOO`` answers: ``YahooChartAdapter.fetch_chunk``
+#: refuses every key outside ``YAHOO_INTERVALS``.
 VENUE_TIMEFRAMES: dict[str, tuple[str, ...]] = {
     VENUE_YAHOO: tuple(YAHOO_INTERVALS),
-    VENUE_EXCHANGE: (RA_TIMEFRAME, WEEKLY_TIMEFRAME),
-    VENUE_FUTURES: tuple(FUTURES_GRANULARITIES) + (WEEKLY_TIMEFRAME,),
-}
-
-#: A timeframe a venue answers through another one: ``venue_candle_read``
-#: reads the value and rolls it up through ``weekly_rows_from_daily``.
-VENUE_ROLLED_TIMEFRAMES: dict[str, dict[str, str]] = {
-    VENUE_FUTURES: {WEEKLY_TIMEFRAME: RA_TIMEFRAME},
 }
 
 #: The daily depth ``fetch_htf_universe`` reads for crypto, so both classes
@@ -308,9 +262,10 @@ RETIRED_SECTORS: dict[str, str] = {
 
 #: The published exchange root codes a non-crypto futures contract can carry,
 #: each with the class, the sector and the underlying that root names.
-#: ``futures_placement`` reads it for a product the venue flags non_crypto; a
-#: root outside it is named by ``futures_unplaced`` and placed in no class. An
-#: index root takes ``CLASS_INDICES`` and no sector, since ``MAPS`` declares none.
+#: ``futures_placement`` reads it for a root no crypto name holds; a root
+#: outside it, on a record naming no other class, is named by
+#: ``futures_unplaced`` and placed in no class. An index root takes
+#: ``CLASS_INDICES`` and no sector, since ``MAPS`` declares none.
 NON_CRYPTO_ROOTS: dict[str, tuple] = {
     "SI": (CLASS_COMMODITIES, SECTOR_PRECIOUS_METALS, "silver"),
     "GC": (CLASS_COMMODITIES, SECTOR_PRECIOUS_METALS, "gold"),
@@ -369,11 +324,6 @@ class AssetListing:
     form the row takes, drawn by ``form_label``; and ``underlying`` what the
     row is written on, answered by ``underlying_name``.
     """
-
-    # OVERTAKEN, the docstring above listing the fields and ending at
-    # ``underlying``: ``rules`` follows it, carrying the order rules the source
-    # published for this row, and ``expiry_ms`` is the only one a futures product
-    # fills today.
 
     symbol: str
     quote: str = USD
@@ -769,17 +719,13 @@ MAP_SOURCES: dict[str, str] = {
     CLASS_CRYPTO: (
         "Hand-curated asset tags in sector_map.json, read by load_sector_map. "
         "Candles come from the Market Inspector universe scan, or from the "
-        "connector's candle call. The market list at press time keeps the "
-        "products the venue's market table says it trades: status online and "
-        "trading_disabled false; the rest are named on the order line and "
-        "never fetched. "
-        "The Coinbase CDE futures products whose underlying is a crypto asset "
-        "are not in this class. futures_placement reads "
-        "future_product_details.non_crypto and contract_root_unit off each "
-        "product record; a root the sector map or CRYPTO_SYMBOLS names is a "
-        "crypto underlying, contract_class files the row under futures_perps "
-        "with FORM_FUTURE, and its sector is the tag load_sector_map holds for "
-        "that root. " + FORM_SOURCE
+        "named venue's own candle read. The market list at press time keeps "
+        "the products the named venue's own market table lists as trading; "
+        "the rest are named on the order line and never fetched. "
+        "A contract on a crypto underlying is not in this class: "
+        "futures_placement reads its class off the venue's own record, "
+        "contract_class files the row under futures_perps, and its sector is "
+        "the tag load_sector_map holds for its root. " + FORM_SOURCE
     ),
     CLASS_FOREX: (
         "Liquidity tiers: major holds USD, minor crosses two majors, exotic "
@@ -852,47 +798,19 @@ MAP_SOURCES: dict[str, str] = {
         "about the stocks class or its portfolio sector changed."
     ),
     RETIRED_CLASS_DERIVATIVES: (
-        "Coinbase Advanced Trade's public product list, read at press time by "
-        "futures_listings: GET /api/v3/brokerage/market/products with "
-        "product_type FUTURE, unauthenticated, the venue's dated futures "
-        "(contract_expiry_type EXPIRING) and perpetuals (PERPETUAL, the "
-        "-PERP-INTX suffix). The list keeps the products whose status is "
-        "online and trading_disabled is not set, ranked by volume_24h x price. "
-        "Candles come from the same route's candles endpoint on ONE_HOUR and "
-        "ONE_DAY, 350 a request, and 1w from the daily rollup. Measured "
-        "2026-09-20: 117 trading products, every one EXPIRING on the CDE "
-        "venue and none carrying the -PERP-INTX suffix; 57 of them carried no "
-        "24 h volume, and 43 answered no candle on any granularity. "
-        "OVERTAKEN 2026-09-23, the sentence above reading 'The list keeps the "
-        "products whose status is online and trading_disabled is not set, "
-        "ranked by volume_24h x price': the list now keeps the products that "
-        "candle_served admits as well. venue_granularities asks 1h, then 1d, "
-        "and the first key answering a candle admits the product, so a product "
-        "answering on one key and not the other stays; 1w rolls from 1d and is "
-        "never asked. A product every key answers none for is dropped at list "
-        "time, held in _FUTURES_SILENT so a typed name still scans, and "
-        "counted on the order line through MarketOrder.no_candle. The "
-        "2026-09-20 figures above are NOT re-measured: the unit that added "
-        "this rule contacted no venue. Measured 2026-09-23 instead, on a "
-        "loopback stand-in for both routes, in the Qt window and on the React "
-        "page: 14 products listed, 12 trading, 12 rows and 12 field lines "
-        "before the rule with 3 lines reading no candles, 9 rows and 9 field "
-        "lines after it with none, and 3 counted on the order line. One "
-        "product answered no candle on 1h and 40 candles on 1d and stayed in "
-        "the list. With every candle read answering none, 0 rows and 12 "
-        "counted. "
-        "OVERTAKEN 2026-09-24, the first sentence above reading 'Coinbase "
-        "Advanced Trade's public product list, read at press time by "
-        "futures_listings': that list is still read the same way and by the "
-        "same function, and derivatives is no longer an asset class holding "
-        "it. " + FORM_SOURCE + " Each product now carries FORM_FUTURE or "
-        "FORM_PERPETUAL as its form and is placed under the class of its "
-        "underlying by futures_placement and filed by contract_class; "
-        "ASSET_CLASSES holds six classes, and RETIRED_CLASSES resolves the "
-        "name derivatives onto futures_perps. NON_CRYPTO_ROOTS names the published "
-        "exchange root codes a non-crypto contract can carry; a root no table "
-        "resolves is placed nowhere, held in _FUTURES_UNPLACED, and counted "
-        "on the order line through MarketOrder.unplaced rather than guessed."
+        "The contract markets of the one venue the press names, read at press "
+        "time by futures_listings through that venue's own reads: its signed-in "
+        "connector's market table where one is in reach, its public reads where "
+        "none is, and the second contract API a per-venue record in the venue "
+        "layer names. A contract the venue marks listed and trading is kept, "
+        "ranked by the venue's own 24 h quote volume where its ticker read "
+        "carries one. " + FORM_SOURCE + " Each product carries FORM_FUTURE or "
+        "FORM_PERPETUAL as its form, is placed under the class of its "
+        "underlying by futures_placement, which reads NON_CRYPTO_ROOTS for a "
+        "root the venue's record names and the venue's own sector record "
+        "otherwise, and is filed by contract_class. A root no table resolves "
+        "is placed nowhere, held in _FUTURES_UNPLACED, and counted on the order "
+        "line through MarketOrder.unplaced."
     ),
 }
 
@@ -952,7 +870,7 @@ CLASS_DEPLOYABILITY: dict[str, Deployability] = {
         reachable=True,
         reason="a retail account on a crypto venue takes orders over its API",
         wired=True,
-        wired_reason="VENUE_EXCHANGE is the connector the live bots trade on",
+        wired_reason="the venue's own connector is the one the live bots trade on",
     ),
     CLASS_STOCKS: Deployability(
         reachable=True,
@@ -998,14 +916,11 @@ SECTOR_DEPLOYABILITY: dict[tuple, Deployability] = {
 FORM_DEPLOYABILITY: dict[str, Deployability] = {
     FORM_FUTURE: Deployability(
         reachable=True,
-        reason=(
-            "Coinbase Advanced Trade takes orders on its US futures products "
-            "over the same API the spot products use"
-        ),
+        reason="the venue listing the contract publishes it for trading on its own API",
         wired=False,
         wired_reason=(
-            "VENUE_FUTURES is a candle adapter with no order path, so no bot "
-            "deploys on a CDE product"
+            "no module reads a contract position from its venue, so no bot "
+            "deploys on a contract market"
         ),
     ),
 }
@@ -1080,14 +995,16 @@ def deployability_badge(listing: Any, asset_class: Any = "") -> str:
     return listing_deployability(listing, asset_class).badge
 
 
-def exchange_listing(symbol: Any, served: Any = ()) -> AssetListing:
-    """One crypto name as the row ``VENUE_EXCHANGE`` charts it under, carrying
-    ``served``, the venue's own timeframe table, when the caller read one."""
+def exchange_listing(
+    symbol: Any, venue: Any = NO_VENUE, served: Any = ()
+) -> AssetListing:
+    """One crypto name as the row ``venue`` charts it under, carrying
+    ``served``, that venue's own timeframe table, when the caller read one."""
     name = str(symbol)
     return AssetListing(
         symbol=name,
         quote=USD,
-        venue=VENUE_EXCHANGE,
+        venue=str(venue or NO_VENUE),
         ticker=name,
         form=FORM_SPOT,
         asset_class=CLASS_CRYPTO,
@@ -1255,18 +1172,14 @@ def listings_for(sector: Any, asset_class: Any) -> tuple[AssetListing, ...]:
 
 def listing_of(symbol: Any) -> Optional[AssetListing]:
     """The row every map holds for one symbol, else the row the last
-    ``screener_listings`` or ``futures_listings`` read holds for it, else None.
-
-    A row in ``_FUTURES_SILENT`` still answers here, so a product name typed
-    into the field resolves and scans.
-    """
+    ``screener_listings`` or ``futures_listings`` read holds for it, else None."""
     asked = str(symbol).strip().upper()
     for sectors in MAPS.values():
         for rows in sectors.values():
             for one in rows:
                 if one.symbol.upper() == asked:
                     return one
-    return _SCREENED.get(asked) or _FUTURES.get(asked) or _FUTURES_SILENT.get(asked)
+    return _SCREENED.get(asked) or _FUTURES.get(asked)
 
 
 def screened_listings() -> tuple[AssetListing, ...]:
@@ -1292,113 +1205,22 @@ def futures_of_class(asset_class: Any) -> list:
     return [one for one in _FUTURES.values() if one.asset_class == key]
 
 
-def futures_silent() -> list:
-    """The symbols the last ``futures_listings`` read dropped, sorted."""
-    return sorted(_FUTURES_SILENT)
-
-
 def futures_unplaced() -> list:
     """The symbols the last ``futures_listings`` read could place in no class.
 
-    ``futures_placement`` resolved neither a crypto underlying nor a
-    ``NON_CRYPTO_ROOTS`` root for each one, so none is guessed into a class.
+    ``futures_placement`` resolved no crypto name, no ``NON_CRYPTO_ROOTS``
+    root and no class on the venue's record for each one.
     """
     return sorted(_FUTURES_UNPLACED)
 
 
-def venue_granularities(venue: Any) -> tuple:
-    """The timeframes one venue answers from its own route, rolled keys aside.
-
-    ``VENUE_ROLLED_TIMEFRAMES`` names the keys served through another key, so
-    reading them asks the same route twice.
-    """
-    rolled = VENUE_ROLLED_TIMEFRAMES.get(str(venue), {})
-    return tuple(
-        one for one in VENUE_TIMEFRAMES.get(str(venue), ()) if one not in rolled
-    )
-
-
-def candle_served(symbol: Any, read: Any = None) -> bool:
-    """Whether the venue answers a candle for ``symbol`` on any granularity.
-
-    Each key ``venue_granularities`` names is read through ``read``,
-    ``venue_candle_read`` by default, and a venue with no key is served.
-    """
-    found = listing_of(symbol)
-    keys = venue_granularities(getattr(found, "venue", ""))
-    if not keys:
-        return True
-    source = read or venue_candle_read
-    for timeframe in keys:
-        if source(symbol, timeframe)[0]:
-            return True
-    logger.debug(FUTURES_SILENT_LOG, symbol, ", ".join(keys))
-    return False
-
-
-def _futures_products(timeout_s: float) -> list:
-    """The product dicts ``FUTURES_PRODUCTS_URL`` answers for ``FUTURES_PRODUCT_TYPE``."""
-    params = {"product_type": FUTURES_PRODUCT_TYPE}
-    request = SafeRequest(f"{FUTURES_PRODUCTS_URL}?{urllib.parse.urlencode(params)}")
-    request.add_header("User-Agent", USER_AGENT)
-    with safe_urlopen(request, timeout=timeout_s) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    return list((payload or {}).get(FUTURES_PRODUCTS_KEY) or [])
-
-
-def _product_trades(product: dict) -> bool:
-    """True while ``FUTURES_STATUS_KEY`` reads online and ``FUTURES_DISABLED_KEY`` is not set."""
-    status = str(product.get(FUTURES_STATUS_KEY) or FUTURES_STATUS_ONLINE).lower()
-    return status == FUTURES_STATUS_ONLINE and not bool(
-        product.get(FUTURES_DISABLED_KEY)
-    )
-
-
-def _expiry_type(product: dict) -> str:
-    """``FUTURES_EXPIRY_KEY`` off the product or its ``FUTURES_DETAILS_KEY``, upper case."""
-    details = product.get(FUTURES_DETAILS_KEY) or {}
-    held = product.get(FUTURES_EXPIRY_KEY) or (
-        details.get(FUTURES_EXPIRY_KEY) if isinstance(details, dict) else ""
-    )
-    return str(held or "").upper()
-
-
-def _expiry_rules(product: dict) -> Optional[MarketRules]:
-    """A ``MarketRules`` carrying ``expiry_ms`` off the product's
-    ``FUTURES_EXPIRY_DATE_KEY``, and None while the product names no date.
-
-    ``ata_spm.untradeable_markets`` reads this off each ``AssetListing``, so a
-    dated contract is named by the scan without any venue being asked again.
-    """
-    details = product.get(FUTURES_DETAILS_KEY) or {}
-    held = product.get(FUTURES_EXPIRY_DATE_KEY) or (
-        details.get(FUTURES_EXPIRY_DATE_KEY) if isinstance(details, dict) else ""
-    )
-    text = str(held or "").strip()
-    if not text:
-        return None
-    try:
-        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=datetime.timezone.utc)
-    return MarketRules(expiry_ms=moment.timestamp() * 1000.0)
-
-
-def _root_of(product: dict) -> str:
-    """``FUTURES_ROOT_KEY`` off the product's details, else ``FUTURES_BASE_KEY``."""
-    details = product.get(FUTURES_DETAILS_KEY) or {}
+def _root_of(market: dict) -> str:
+    """The root ``FUTURES_ROOT_KEY`` names under ``FUTURES_DETAILS_KEY`` in
+    the market's own record, else its base."""
+    info = market.get("info") or {}
+    details = info.get(FUTURES_DETAILS_KEY) if isinstance(info, dict) else None
     held = details.get(FUTURES_ROOT_KEY) if isinstance(details, dict) else ""
-    return str(held or product.get(FUTURES_BASE_KEY) or "").strip().upper()
-
-
-def _non_crypto(product: dict) -> bool:
-    """``FUTURES_NON_CRYPTO_KEY`` off the product's details, False while absent."""
-    details = product.get(FUTURES_DETAILS_KEY) or {}
-    if not isinstance(details, dict):
-        return False
-    return bool(details.get(FUTURES_NON_CRYPTO_KEY))
+    return str(held or market.get("base") or "").strip().upper()
 
 
 def _crypto_sector(root: str) -> str:
@@ -1413,142 +1235,104 @@ def _crypto_sector(root: str) -> str:
     return str(held.get(root, "")).lower()
 
 
-def futures_placement(product: dict) -> tuple[str, str, str]:
-    """The underlying, the asset class and the sector one futures product takes.
+def futures_placement(market: dict, venue: Any = NO_VENUE) -> tuple[str, str, str]:
+    """The underlying, the asset class and the sector one contract market takes.
 
-    ``_non_crypto`` and ``_root_of`` read the venue's own record: a root the
-    crypto names hold reads ``CLASS_CRYPTO`` with the sector map's tag, a root
-    ``NON_CRYPTO_ROOTS`` names reads that class and sector, every other root
-    answers ``NO_ASSET_CLASS``, and ``contract_class`` files each class read.
+    A crypto root ``CRYPTO_SYMBOLS`` or the sector map holds takes the class
+    ``market_asset_class`` reads off ``venue``'s record and the map's tag,
+    else its ``NON_CRYPTO_ROOTS`` entry, else the record's own other class.
     """
-    root = _root_of(product)
+    root = _root_of(market)
     if not root:
         return "", NO_ASSET_CLASS, ""
-    if not _non_crypto(product) and (root in CRYPTO_SYMBOLS or _crypto_sector(root)):
-        return root, contract_class(CLASS_CRYPTO), _crypto_sector(root)
+    placed = market_asset_class(market, None, str(venue or NO_VENUE))
+    crypto = contract_class(CLASS_CRYPTO)
+    sector = _crypto_sector(root) if placed == crypto else ""
+    if placed == crypto and (root in CRYPTO_SYMBOLS or sector):
+        return root, placed, sector
     held = NON_CRYPTO_ROOTS.get(root)
-    if held is None:
-        return root, NO_ASSET_CLASS, ""
-    return held[2], contract_class(held[0]), held[1]
+    if held is not None:
+        return held[2], contract_class(held[0]), held[1]
+    if placed and placed != crypto:
+        return root, placed, ""
+    return root, NO_ASSET_CLASS, ""
 
 
-def _figure_of(product: dict) -> float:
-    """``FUTURES_VOLUME_KEY`` times ``FUTURES_PRICE_KEY``, or ``NO_VOLUME_FIGURE``."""
-    try:
-        volume = float(product.get(FUTURES_VOLUME_KEY) or 0.0)
-        price = float(product.get(FUTURES_PRICE_KEY) or 0.0)
-    except (TypeError, ValueError):
-        return NO_VOLUME_FIGURE
-    figure = volume * price
-    return figure if figure > NO_VOLUME_FIGURE else NO_VOLUME_FIGURE
-
-
-def futures_listings(
-    timeout_s: float = FUTURES_TIMEOUT_S, read: Any = None
-) -> tuple[list, dict, str, list]:
-    """The futures rows ``FUTURES_PRODUCTS_URL`` lists as trading and
-    ``candle_served`` admits, their figures by symbol, the refusal when the
-    list answered none, and the symbols the admission dropped.
-
-    Each product is one ``AssetListing`` on ``VENUE_FUTURES`` carrying
-    ``FORM_FUTURE`` or ``FORM_PERPETUAL`` and the class, the sector and the
-    underlying ``futures_placement`` read off its own record; the admitted rows
-    fill ``_FUTURES``, the dropped ones ``_FUTURES_SILENT``, and a product no
-    class holds ``_FUTURES_UNPLACED``.
-    """
-    start = time.monotonic()
-    try:
-        products = _futures_products(timeout_s)
-    except VENUE_READ_ERRORS as exc:
-        refusal = f"{type(exc).__name__}: {exc}"
-        logger.debug(FUTURES_REFUSED_LOG, refusal)
-        get_api_log().record(
-            exchange=VENUE_FUTURES,
-            action=FUTURES_ACTION,
-            reason=FUTURES_REASON,
-            endpoint=FUTURES_PRODUCT_TYPE,
-            params={"product_type": FUTURES_PRODUCT_TYPE},
-            result=refusal,
-            elapsed_ms=(time.monotonic() - start) * 1000,
-            level=API_LEVEL_WARNING,
-            data_usage=API_DATA_USAGE,
-        )
-        return [], {}, refusal, []
-    rows: list = []
-    figures: dict = {}
-    dead = 0
-    _FUTURES_UNPLACED.clear()
-    for product in products:
-        if not isinstance(product, dict):
-            continue
-        symbol = str(product.get(FUTURES_ID_KEY) or "").strip().upper()
-        if not symbol or any(one.symbol == symbol for one in rows):
-            continue
-        if not _product_trades(product):
-            dead += 1
-            continue
-        expiry = _expiry_type(product)
-        underlying, placed_class, placed_sector = futures_placement(product)
-        if not placed_class:
-            _FUTURES_UNPLACED[symbol] = underlying
-            logger.debug(FUTURES_UNPLACED_LOG, symbol, underlying)
-            continue
-        rows.append(
-            AssetListing(
-                symbol=symbol,
-                quote=str(product.get(FUTURES_QUOTE_KEY) or USD).upper(),
-                venue=VENUE_FUTURES,
-                ticker=symbol,
-                served=VENUE_TIMEFRAMES[VENUE_FUTURES],
-                sector=placed_sector,
-                form=(FORM_PERPETUAL if expiry == FUTURES_PERPETUAL else FORM_FUTURE),
-                underlying=underlying,
-                asset_class=placed_class,
-                rules=_expiry_rules(product),
-            )
-        )
-        figure = _figure_of(product)
-        if figure > NO_VOLUME_FIGURE:
-            figures[symbol] = figure
-    silent: list = []
-    if rows:
-        _FUTURES.clear()
-        _FUTURES_SILENT.clear()
-        _FUTURES.update({one.symbol: one for one in rows})
-        for one in list(rows):
-            if candle_served(one.symbol, read):
-                continue
-            _FUTURES.pop(one.symbol, None)
-            _FUTURES_SILENT[one.symbol] = one
-            figures.pop(one.symbol, None)
-            silent.append(one.symbol)
-        rows = [one for one in rows if one.symbol in _FUTURES]
-    get_api_log().record(
-        exchange=VENUE_FUTURES,
-        action=FUTURES_ACTION,
-        reason=FUTURES_REASON,
-        endpoint=FUTURES_PRODUCT_TYPE,
-        params={"product_type": FUTURES_PRODUCT_TYPE},
-        result=FUTURES_RESULT_FORMAT.format(
-            count=len(rows),
-            dead=dead,
-            silent=len(silent),
-            unplaced=len(_FUTURES_UNPLACED),
-            expiring=sum(1 for one in rows if one.form == FORM_FUTURE),
-            perpetual=sum(1 for one in rows if one.form == FORM_PERPETUAL),
-        ),
-        elapsed_ms=(time.monotonic() - start) * 1000,
-        level=API_LEVEL_SUCCESS if rows else API_LEVEL_WARNING,
-        data_usage=API_DATA_USAGE,
+def contract_listing(
+    market: dict, venue: Any, served: Any, mode: Any
+) -> Optional[AssetListing]:
+    """One contract record as the ``AssetListing`` ``futures_listings`` keeps
+    on ``venue``, None for one ``futures_placement`` places in no class."""
+    symbol = str(market.get("symbol") or "").strip().upper()
+    underlying, placed_class, placed_sector = futures_placement(market, venue)
+    if not placed_class:
+        _FUTURES_UNPLACED[symbol] = underlying
+        logger.debug(FUTURES_UNPLACED_LOG, symbol, underlying)
+        return None
+    return AssetListing(
+        symbol=symbol,
+        quote=str(market.get("quote") or USD).upper(),
+        venue=str(venue),
+        ticker=str(market.get("symbol") or ""),
+        served=tuple(served),
+        sector=placed_sector,
+        form=FORM_PERPETUAL if market.get("swap") else FORM_FUTURE,
+        underlying=underlying,
+        asset_class=placed_class,
+        rules=market.get("rules") or market_rules(market, mode),
     )
+
+
+def contract_figures(venue: Any, source: Any, rows: Any) -> dict:
+    """Each row's 24 h quote volume off ``source``'s own ``get_all_tickers``,
+    where that read carries the row's ticker; a source holding no such read,
+    or refusing it, answers none."""
+    reader = getattr(source, "get_all_tickers", None)
+    if reader is None:
+        return {}
+    try:
+        tickers = asyncio.run(reader()) or {}
+    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+        logger.debug(FUTURES_FIGURES_LOG, venue, exc)
+        return {}
+    found: dict = {}
+    for one in rows:
+        figure = row_quote_volume_24h(tickers.get(one.ticker) or {})
+        if figure > NO_VOLUME_FIGURE:
+            found[one.symbol] = figure
+    return found
+
+
+def futures_listings(reads: Any) -> tuple[list, dict, str]:
+    """The contract rows the venue in ``reads`` lists as trading, their
+    ``contract_figures`` by symbol, and the refusal where it answered no row.
+
+    Each read empties ``_FUTURES`` and ``_FUTURES_UNPLACED`` first, and no
+    venue named answers ``NO_VENUE_TEXT``.
+    """
+    _FUTURES.clear()
+    _FUTURES_UNPLACED.clear()
+    if not reads:
+        return [], {}, NO_VENUE_TEXT
+    venue, source = next(iter(dict(reads).items()))
+    try:
+        markets = contract_markets(source)
+    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+        refusal = venue_refusal(str(venue), exc)
+        logger.debug(FUTURES_REFUSED_LOG, refusal)
+        return [], {}, refusal
+    served = exchange_timeframes({venue: source})
+    holder = getattr(source, "_ex", None)
+    mode = getattr(holder, "precisionMode", CCXT_DECIMAL_PLACES)
+    rows: list = []
+    for market in markets:
+        listing = contract_listing(market, venue, served, mode)
+        if listing is not None and listing.symbol not in _FUTURES:
+            _FUTURES[listing.symbol] = listing
+            rows.append(listing)
     if not rows:
-        empty = (
-            FUTURES_SILENT_TEXT.format(count=len(silent))
-            if silent
-            else FUTURES_EMPTY_TEXT
-        )
-        return [], {}, empty, silent
-    return rows, figures, "", silent
+        return [], {}, FUTURES_NONE_FORMAT.format(venue=venue)
+    return rows, contract_figures(venue, source, rows), ""
 
 
 def _screener_quotes(count: int, timeout_s: float) -> list:
@@ -1642,8 +1426,6 @@ def _adapter_for(venue: str) -> Any:
     """
     if venue == VENUE_YAHOO:
         return YahooChartAdapter(retry_codes=VENUE_RETRY_CODES)
-    if venue == VENUE_FUTURES:
-        return CoinbaseFuturesCandles()
     return None
 
 
@@ -1671,7 +1453,7 @@ def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
     if found is None:
         return [], UNMAPPED_TEXT.format(symbol=symbol)
     if not found.listed:
-        return [], NO_VENUE_TEXT.format(symbol=symbol)
+        return [], UNVENUED_TEXT.format(symbol=symbol)
     if not found.serves(timeframe):
         return [], UNSERVED_TEXT.format(venue=found.venue, timeframe=timeframe)
     adapter = _adapter_for(found.venue)
@@ -1679,7 +1461,6 @@ def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
         return [], NO_ADAPTER_TEXT.format(venue=found.venue)
     window = int(days) or venue_window_days(timeframe)
     now_ms = int(time.time() * 1000)
-    rolled = VENUE_ROLLED_TIMEFRAMES.get(found.venue, {}).get(str(timeframe))
     _venue_wait()
     start = time.monotonic()
     attempt = asyncio.run(
@@ -1688,11 +1469,10 @@ def venue_candle_read(symbol: Any, timeframe: Any, days: int = 0) -> tuple:
             found.quote,
             now_ms - window * DAY_MS,
             now_ms,
-            timeframe=rolled or str(timeframe),
+            timeframe=str(timeframe),
         )
     )
-    rows = weekly_rows_from_daily(attempt.candles) if rolled else attempt.candles
-    candles = [] if attempt.error else _candles_of(found.ticker, rows)
+    candles = [] if attempt.error else _candles_of(found.ticker, attempt.candles)
     get_api_log().record(
         exchange=found.venue,
         action=VENUE_ACTION,
@@ -1751,7 +1531,7 @@ def venue_quote_volume(symbol: Any, now_ms: Any = None) -> tuple:
     if found is None:
         return NO_VOLUME_FIGURE, UNMAPPED_TEXT.format(symbol=symbol)
     if not found.listed:
-        return NO_VOLUME_FIGURE, NO_VENUE_TEXT.format(symbol=symbol)
+        return NO_VOLUME_FIGURE, UNVENUED_TEXT.format(symbol=symbol)
     if not found.volumed:
         return NO_VOLUME_FIGURE, UNVOLUMED_TEXT.format(venue=found.venue, symbol=symbol)
     candles, refusal = venue_candle_read(symbol, VOLUME_TIMEFRAME, VOLUME_WINDOW_DAYS)
@@ -1804,8 +1584,8 @@ __all__ = [
     "FOREX_EXOTIC",
     "FOREX_MAJOR",
     "FOREX_MINOR",
-    "FUTURES_PRODUCTS_URL",
-    "FUTURES_SOURCE_TEXT",
+    "FUTURES_NONE_FORMAT",
+    "FUTURES_SOURCE_FORMAT",
     "MAPS",
     "MAP_SOURCES",
     "METALS_BASE",
@@ -1844,9 +1624,6 @@ __all__ = [
     "TIMEFRAME_BAR_DAYS",
     "VENUE_DOMAINS",
     "VENUE_DOMAIN_REASON",
-    "VENUE_EXCHANGE",
-    "VENUE_FUTURES",
-    "VENUE_ROLLED_TIMEFRAMES",
     "VENUE_TIMEFRAMES",
     "VENUE_WINDOW_DAYS",
     "VENUE_YAHOO",
@@ -1854,16 +1631,15 @@ __all__ = [
     "VOLUME_WINDOW_DAYS",
     "WEEKLY_TIMEFRAME",
     "asset_logo",
-    "candle_served",
     "complete_bar",
     "deployability",
     "deployability_badge",
     "deployability_line",
+    "contract_listing",
     "exchange_listing",
     "futures_listings",
     "futures_of_class",
     "futures_placement",
-    "futures_silent",
     "futures_tickers",
     "futures_unplaced",
     "listing_deployability",
@@ -1875,6 +1651,8 @@ __all__ = [
     "organisation_site",
     "organisation_url",
     "screened_listings",
+    "scan_all_pace",
+    "scan_now_pace",
     "screener_listings",
     "sector_absence",
     "sector_named",
@@ -1882,7 +1660,6 @@ __all__ = [
     "unlisted_sectors",
     "venue_candle_read",
     "venue_candles",
-    "venue_granularities",
     "venue_quote_volume",
     "venue_window_days",
 ]
