@@ -495,6 +495,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/stocks/alpaca_connector.py, in quote_path` and `in bars_path`). The
   step-zero answers are comment 7798214404.
   Robinhood's sizes wait on the recorder unit of comment 7793140246.
+  Row 89's gap group 11 is built: the API tester lists the 23 venues +Exchange
+  offers (`src/gui/main_tabs/api_tester_tab_surface.py, in offered_exchanges`),
+  its Raw HTTP Probe asks each venue's one test address
+  (`src/exchange/ccxt_connector.py, in PREFLIGHT_URLS`) and a venue with none
+  says so, its status check reads the one venue-layer table
+  (`src/exchange/ccxt_connector.py, in STATUS_PAGE_URLS`), and a connect that
+  gets no answer names the tested venue's own host
+  (`src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`).
+  No window in either build opens the tester. The step-zero answers are comment
+  7795431691.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
