@@ -336,6 +336,17 @@ def get_history_store_dir() -> Path:
     return p
 
 
+EXCHANGE_VALUES_DIR_NAME = "exchange_values"
+"""The ``trade/`` subdirectory ``get_exchange_values_dir`` names."""
+
+
+def get_exchange_values_dir() -> Path:
+    """``trade/exchange_values/``, created: the folder ``src.trading.value_record`` keeps one file per exchange in."""
+    p = get_trade_dir() / EXCHANGE_VALUES_DIR_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def get_meta_dir() -> Path:
     """``_meta/`` bucket — startup markers + index.json discovery file.
 
