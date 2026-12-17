@@ -100,47 +100,93 @@ window reaches, and 35 of them render in the React build.
 
 ## The feature table
 
-| No. | Feature | Code that runs it | Offered by a platform checked | Working or complete |
-| --- | --- | --- | --- | --- |
-| 1 | Harvest-Fold and the Scrumming Bot, [Novel Concepts](05-novel-concepts.md) entry 1 | `src/trading/scrumming_bot.py, in ScrummingBot.tick` | Related: Grid Bot (3Commas); GRID Bot, which "buys lower and sells higher" (Bitsgap) | Working |
-| 2 | The Phantom Bot, entry 2 | `src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock` | Related: strategies that "use broader market context alongside shorter execution timeframes" (Gunbot) | Partial: replacing multi-screen monitoring is not built |
-| 3 | The Landing Strip, entry 3 | `src/trading/indicators/bb_proximity.py, in bb_tolerance_reading` | Not listed | Working |
-| 4 | Bollinger Band Travel Detection, entry 4 | `src/trading/otd_math.py, in DistanceSettings.distance_at_band` | Related: grid steps of a fixed size (Bitsgap, Gunbot) | Complete |
-| 5 | Position-Aware Technical Analysis, entry 5 | `src/trading/ta_engine.py, in two_indicator_ceiling` | Not listed | Working |
-| 6 | The Market Inspector: opposing pairs, swarm topologies and adopt, entry 6 | `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs` | Related: Crypto-Signals (3Commas) | Partial: the arbitrage zone draws no panel, `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text` |
-| 7 | Bot Swarm and the Smart Wire network with provenance, entry 7 | `src/trading/scrumming/sizing.py, in wire_credit_tranches` | Not listed | Partial: deploying a pre-connected cluster from the Market Inspector is not built |
-| 8 | Hunger and Satiety, entry 8 | `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle` | Not listed | Working, and off on each bot until its Hunger box is ticked |
-| 9 | Accumulation Shadows, entry 9 | `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow` | Not listed | Working |
-| 10 | The Charge Up Permission Gate, entry 10 | `src/trading/gate_chain.py, in build_scrumming_fold_chain`, which holds no tranche gate | Not listed | Not functional: not built |
-| 11 | Fold, Stack, Extractor and Shadow Tranches and the provenance queue, entry 11 | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches` | Related: DCA Bot, which "adds safety orders as the price moves against it" (Bitsgap) | Partial: Extractor Tranches wait on the Extractor Bot, feature 33 |
-| 12 | Indicator Confidence Tiers, entry 12 | `src/trading/ta_engine.py, in new_bot_weights`, one weight for each indicator | Not listed | Not functional: not built as tiers |
-| 13 | The Initial-Purchase-Price Floor on Folds, entry 13 | `src/trading/scrumming/sizing.py, in tranche_rebuy_price` | Not listed | Complete |
-| 14 | The Position Ceiling and Detonation, entry 14 | `src/trading/scrumming/sizing.py, in fold_size_taper` | Related: Multiple Take Profit (3Commas); take profit (ROI) (Freqtrade) | Working |
-| 15 | Proof of Accumulation, the PoA and Quint tabs, entry 15 and [Proof of Accumulation](08-tabs/proof-of-accumulation.md) | `src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS` | Related: the leaderboard (Gunbot) | Not functional: drawn on the bar, and it does not open |
-| 16 | The Confidence Index and goodness of fit, entry 16 | `src/trading/indicators/types.py, in Signal.weighted_score` | Not listed | Complete |
-| 17 | Tiered strategy validation through the Market Inspector, the Simulator, the Paper Trader and Live, entry 17 and [Promotion Pipeline](08-tabs/promotion-pipeline.md) | `src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER` | Offered: Backtest, Dry-Run mode and Live-Trade mode (Freqtrade) | Partial: no step hands its result to the next |
-| 18 | The Live tab: bots on real venues, Fire, the gate activity and the API log, [Trading Tab](06-trading-tab.md) | `src/gui/react_trading_tab.py, in TradingTabReact.run_press` | Offered: Terminal and its bots (3Commas); Trading terminal (Bitsgap) | Working |
-| 19 | The Indicator Voting Panel, twelve weighted voters, [Indicators](07-indicators.md) | `src/trading/ta_engine.py, in VotingEngine._aggregate` | Related: "11 indicators in bot logic" (3Commas); Double CCI RSIOMA (Gunbot) | Working |
-| 20 | The gate chain that every order passes, [Indicators](07-indicators.md) | `src/trading/gate_chain.py, in build_scrumming_scrum_chain` | Related: advanced risk management in bots (3Commas) | Working |
-| 21 | Asset Charts, [Asset Charts](08-tabs/asset-charts.md) | `src/gui/main_tabs/charts_tab.py, in ChartsTabMixin._build_charts_tab` | Offered: Price Charts (3Commas); standard plots (Freqtrade); TradingView charts (Gunbot) | Working |
-| 22 | The Simulator: Validation, Back Test and Portfolio Battery over the Stone Tablets, [Simulator](08-tabs/simulator.md) | `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab` | Offered: backtesting (3Commas, Bitsgap, Freqtrade, Gunbot) | Partial: in the React build, a later layer that shows a venue has an empty page |
-| 23 | The Paper Trader, [Paper Trader](08-tabs/paper-trader.md) | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab` | Offered: Demo mode (Bitsgap); Dry-Run mode (Freqtrade) | Partial: the panel draws no votes, and no screen reads the paper log as history |
-| 24 | History: venue trades with grading and gate analysis, [History](08-tabs/history.md) | `src/exchange/history_read_contract.py, in STATUS_TEXT` | Related: Trading Journal (3Commas); trading history (Freqtrade) | Working |
-| 25 | The Console: the log tail and the emitter signal stream, [Console](08-tabs/console.md) | `src/gui/main_window.py, in MainWindow._drain_signals` | Related: control and monitor by Telegram and WebUI (Freqtrade) | Working |
-| 26 | System Status: the Emitter Network and the Watchdog, [System Status](08-tabs/system-status.md) | `src/gui/main_tabs/system_status_tab_surface.py, in view_model` | Related: the reporting dashboard (Hummingbot) | Working |
-| 27 | Settings, nine pages, [Settings](08-tabs/settings.md) | `src/gui/settings_dialog.py, in SettingsDialog.__init__` | Offered: secure API connection (Bitsgap) | Partial: the window draws no Profit Folding page and no Logging page |
-| 28 | Notifications and Alerts, [Alerts](08-tabs/alerts.md) | `src/gui/alerts_tab.py, in AlertsTab._toggle_route` | Offered: control and monitor by Telegram (Freqtrade) | Partial: both builds of the screen are complete, and the window opens neither |
-| 29 | The Main Window: the header strip, the portfolio panels and Start All, [Portfolio Panels](08-tabs/portfolio-panels.md) | `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` | Offered: Portfolio (Bitsgap); monitor balances (Gunbot) | Working |
-| 30 | The hedge, a reserve that keeps buying as a position falls, [Trading Tab](06-trading-tab.md) | `src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish` | Related: DCA safety orders (Bitsgap) | Working |
-| 31 | The circuit breakers, a hard or a soft trip on a fast candle, [Trading Tab](06-trading-tab.md) | `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._check_circuit_breakers` | Related: rules to "pause buying during adverse trends" (Gunbot) | Working |
-| 32 | Self-Destruct, which sells the position and stops the bot on one press, [Trading Tab](06-trading-tab.md) | `src/trading/scrumming_bot.py, in ScrummingBot.self_destruct` | Related: Trailing Stop Loss (3Commas); stop-loss (Freqtrade) | Working |
-| 33 | The Extractor Bot, which trades alternate pairs with a chunk of its parent's base currency, [Trading Tab](06-trading-tab.md) | `src/trading/extractor_bot.py, in ExtractorBot` | Related: Arbitrage Bot (3Commas); BitRage arbitrage (Gunbot) | Not functional: the Trading Tab page marks it partially built and untested, and a started Extractor places no order yet |
-| 34 | The AI review of the running fleet, [Settings](08-tabs/settings.md) | `src/trading/live_monitor.py, in LiveMonitor.analyze` | Offered: AI agents that "review recorded activity" (Gunbot); AI Assistant (3Commas, Bitsgap) | Partial: its trade lines read zero, because nothing writes the monitor's journal |
-| 35 | Many venues on one order path, [Settings](08-tabs/settings.md) | `src/exchange/ccxt_connector.py, in CCXTConnector.place_order` | Offered: cross-exchange automation (3Commas); 17 exchanges (Bitsgap); all major exchanges (Freqtrade); connectors to numerous exchanges (Hummingbot) | Working |
-| 36 | Stocks through brokers, [Executive Summary](03-executive-summary.md) | `src/stocks/alpaca_connector.py, in AlpacaConnector.get_quote` | Not listed | Partial: the platform is developed for the blockchain first, and the stock side's living issue holds 13 open rows |
-| 37 | Venue sign-in with a browser, [Settings](08-tabs/settings.md) | `src/trading/ata_spm_signin.py, in LoopbackReceiver.wait` | Not listed: Gunbot names exchange API keys | Working |
-| 38 | The Fleet Lock, which seals the stored keys under a passphrase, [Settings](08-tabs/settings.md) | `src/gui/settings_dialog.py, in SettingsDialog._clear_fleet_lock` | Related: secure API connection (Bitsgap) | Working |
-| 39 | The review archetypes that read every change, [Glossary](12-adr-index-and-glossary.md) | `dev_harness/harness/report.py, in ArchetypeReport.passed` | Not listed | Working |
+| No. | Feature | Offered by a platform checked | Working or complete |
+| --- | --- | --- | --- |
+| 1 | Harvest-Fold and the Scrumming Bot, [Novel Concepts](05-novel-concepts.md) entry 1 | Related: Grid Bot (3Commas); GRID Bot, which "buys lower and sells higher" (Bitsgap) | Working |
+| 2 | The Phantom Bot, entry 2 | Related: strategies that "use broader market context alongside shorter execution timeframes" (Gunbot) | Partial: replacing multi-screen monitoring is not built |
+| 3 | The Landing Strip, entry 3 | Not listed | Working |
+| 4 | Bollinger Band Travel Detection, entry 4 | Related: grid steps of a fixed size (Bitsgap, Gunbot) | Complete |
+| 5 | Position-Aware Technical Analysis, entry 5 | Not listed | Working |
+| 6 | The Market Inspector: opposing pairs, swarm topologies and adopt, entry 6 | Related: Crypto-Signals (3Commas) | Partial: the arbitrage zone draws no panel |
+| 7 | Bot Swarm and the Smart Wire network with provenance, entry 7 | Not listed | Partial: deploying a pre-connected cluster from the Market Inspector is not built |
+| 8 | Hunger and Satiety, entry 8 | Not listed | Working, and off on each bot until its Hunger box is ticked |
+| 9 | Accumulation Shadows, entry 9 | Not listed | Working |
+| 10 | The Charge Up Permission Gate, entry 10 | Not listed | Not functional: not built |
+| 11 | Fold, Stack, Extractor and Shadow Tranches and the provenance queue, entry 11 | Related: DCA Bot, which "adds safety orders as the price moves against it" (Bitsgap) | Partial: Extractor Tranches wait on the Extractor Bot, feature 33 |
+| 12 | Indicator Confidence Tiers, entry 12 | Not listed | Not functional: not built as tiers |
+| 13 | The Initial-Purchase-Price Floor on Folds, entry 13 | Not listed | Complete |
+| 14 | The Position Ceiling and Detonation, entry 14 | Related: Multiple Take Profit (3Commas); take profit (ROI) (Freqtrade) | Working |
+| 15 | Proof of Accumulation, the PoA and Quint tabs, entry 15 and [Proof of Accumulation](08-tabs/proof-of-accumulation.md) | Related: the leaderboard (Gunbot) | Not functional: drawn on the bar, and it does not open |
+| 16 | The Confidence Index and goodness of fit, entry 16 | Not listed | Complete |
+| 17 | Tiered strategy validation through the Market Inspector, the Simulator, the Paper Trader and Live, entry 17 and [Promotion Pipeline](08-tabs/promotion-pipeline.md) | Offered: Backtest, Dry-Run mode and Live-Trade mode (Freqtrade) | Partial: no step hands its result to the next |
+| 18 | The Live tab: bots on real venues, Fire, the gate activity and the API log, [Trading Tab](06-trading-tab.md) | Offered: Terminal and its bots (3Commas); Trading terminal (Bitsgap) | Working |
+| 19 | The Indicator Voting Panel, twelve weighted voters, [Indicators](07-indicators.md) | Related: "11 indicators in bot logic" (3Commas); Double CCI RSIOMA (Gunbot) | Working |
+| 20 | The gate chain that every order passes, [Indicators](07-indicators.md) | Related: advanced risk management in bots (3Commas) | Working |
+| 21 | Asset Charts, [Asset Charts](08-tabs/asset-charts.md) | Offered: Price Charts (3Commas); standard plots (Freqtrade); TradingView charts (Gunbot) | Working |
+| 22 | The Simulator: Validation, Back Test and Portfolio Battery over the Stone Tablets, [Simulator](08-tabs/simulator.md) | Offered: backtesting (3Commas, Bitsgap, Freqtrade, Gunbot) | Partial: in the React build, a later layer that shows a venue has an empty page |
+| 23 | The Paper Trader, [Paper Trader](08-tabs/paper-trader.md) | Offered: Demo mode (Bitsgap); Dry-Run mode (Freqtrade) | Partial: the panel draws no votes, and no screen reads the paper log as history |
+| 24 | History: venue trades with grading and gate analysis, [History](08-tabs/history.md) | Related: Trading Journal (3Commas); trading history (Freqtrade) | Working |
+| 25 | The Console: the log tail and the emitter signal stream, [Console](08-tabs/console.md) | Related: control and monitor by Telegram and WebUI (Freqtrade) | Working |
+| 26 | System Status: the Emitter Network and the Watchdog, [System Status](08-tabs/system-status.md) | Related: the reporting dashboard (Hummingbot) | Working |
+| 27 | Settings, nine pages, [Settings](08-tabs/settings.md) | Offered: secure API connection (Bitsgap) | Partial: the window draws no Profit Folding page and no Logging page |
+| 28 | Notifications and Alerts, [Alerts](08-tabs/alerts.md) | Offered: control and monitor by Telegram (Freqtrade) | Partial: both builds of the screen are complete, and the window opens neither |
+| 29 | The Main Window: the header strip, the portfolio panels and Start All, [Portfolio Panels](08-tabs/portfolio-panels.md) | Offered: Portfolio (Bitsgap); monitor balances (Gunbot) | Working |
+| 30 | The hedge, a reserve that keeps buying as a position falls, [Trading Tab](06-trading-tab.md) | Related: DCA safety orders (Bitsgap) | Working |
+| 31 | The circuit breakers, a hard or a soft trip on a fast candle, [Trading Tab](06-trading-tab.md) | Related: rules to "pause buying during adverse trends" (Gunbot) | Working |
+| 32 | Self-Destruct, which sells the position and stops the bot on one press, [Trading Tab](06-trading-tab.md) | Related: Trailing Stop Loss (3Commas); stop-loss (Freqtrade) | Working |
+| 33 | The Extractor Bot, which trades alternate pairs with a chunk of its parent's base currency, [Trading Tab](06-trading-tab.md) | Related: Arbitrage Bot (3Commas); BitRage arbitrage (Gunbot) | Not functional: the Trading Tab page marks it partially built and untested, and a started Extractor places no order yet |
+| 34 | The AI review of the running fleet, [Settings](08-tabs/settings.md) | Offered: AI agents that "review recorded activity" (Gunbot); AI Assistant (3Commas, Bitsgap) | Partial: its trade lines read zero, because nothing writes the monitor's journal |
+| 35 | Many venues on one order path, [Settings](08-tabs/settings.md) | Offered: cross-exchange automation (3Commas); 17 exchanges (Bitsgap); all major exchanges (Freqtrade); connectors to numerous exchanges (Hummingbot) | Working |
+| 36 | Stocks through brokers, [Executive Summary](03-executive-summary.md) | Not listed | Partial: the platform is developed for the blockchain first, and the stock side's living issue holds 13 open rows |
+| 37 | Venue sign-in with a browser, [Settings](08-tabs/settings.md) | Not listed: Gunbot names exchange API keys | Working |
+| 38 | The Fleet Lock, which seals the stored keys under a passphrase, [Settings](08-tabs/settings.md) | Related: secure API connection (Bitsgap) | Working |
+| 39 | The review archetypes that read every change, [Glossary](12-adr-index-and-glossary.md) | Not listed | Working |
+
+### The code behind each feature
+
+Each feature in the table above runs in the module and symbol below.
+
+| No. | Code that runs it |
+| --- | --- |
+| 1 | `src/trading/scrumming_bot.py, in ScrummingBot.tick` |
+| 2 | `src/trading/scrumming_bot.py, in ScrummingBot._refresh_phantom_lock` |
+| 3 | `src/trading/indicators/bb_proximity.py, in bb_tolerance_reading` |
+| 4 | `src/trading/otd_math.py, in DistanceSettings.distance_at_band` |
+| 5 | `src/trading/ta_engine.py, in two_indicator_ceiling` |
+| 6 | `src/trading/market_inspector.py, in MarketInspector._find_opposing_pairs`; the arbitrage zone, `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text` |
+| 7 | `src/trading/scrumming/sizing.py, in wire_credit_tranches` |
+| 8 | `src/trading/scrumming_bot.py, in ScrummingBot._count_hunger_candle` |
+| 9 | `src/trading/scrumming/shadow.py, in ShadowTrancheMixin._tick_shadow` |
+| 10 | `src/trading/gate_chain.py, in build_scrumming_fold_chain`, which holds no tranche gate |
+| 11 | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches` |
+| 12 | `src/trading/ta_engine.py, in new_bot_weights`, one weight for each indicator |
+| 13 | `src/trading/scrumming/sizing.py, in tranche_rebuy_price` |
+| 14 | `src/trading/scrumming/sizing.py, in fold_size_taper` |
+| 15 | `src/gui/main_tabs/main_window_surface.py, in INACTIVE_TABS` |
+| 16 | `src/trading/indicators/types.py, in Signal.weighted_score` |
+| 17 | `src/gui/main_tabs/main_window_surface.py, in CANONICAL_TAB_ORDER` |
+| 18 | `src/gui/react_trading_tab.py, in TradingTabReact.run_press` |
+| 19 | `src/trading/ta_engine.py, in VotingEngine._aggregate` |
+| 20 | `src/trading/gate_chain.py, in build_scrumming_scrum_chain` |
+| 21 | `src/gui/main_tabs/charts_tab.py, in ChartsTabMixin._build_charts_tab` |
+| 22 | `src/gui/main_tabs/simulator_tab.py, in SimulatorTabMixin._build_simulator_tab` |
+| 23 | `src/gui/paper/paper_trading_tab.py, in PaperTradingTab` |
+| 24 | `src/exchange/history_read_contract.py, in STATUS_TEXT` |
+| 25 | `src/gui/main_window.py, in MainWindow._drain_signals` |
+| 26 | `src/gui/main_tabs/system_status_tab_surface.py, in view_model` |
+| 27 | `src/gui/settings_dialog.py, in SettingsDialog.__init__` |
+| 28 | `src/gui/alerts_tab.py, in AlertsTab._toggle_route` |
+| 29 | `src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_header_strip` |
+| 30 | `src/trading/scrumming_bot.py, in ScrummingBot._tick_hedge_replenish` |
+| 31 | `src/trading/scrumming/circuit_breakers.py, in CircuitBreakerMixin._check_circuit_breakers` |
+| 32 | `src/trading/scrumming_bot.py, in ScrummingBot.self_destruct` |
+| 33 | `src/trading/extractor_bot.py, in ExtractorBot` |
+| 34 | `src/trading/live_monitor.py, in LiveMonitor.analyze` |
+| 35 | `src/exchange/ccxt_connector.py, in CCXTConnector.place_order` |
+| 36 | `src/stocks/alpaca_connector.py, in AlpacaConnector.get_quote` |
+| 37 | `src/trading/ata_spm_signin.py, in LoopbackReceiver.wait` |
+| 38 | `src/gui/settings_dialog.py, in SettingsDialog._clear_fleet_lock` |
+| 39 | `dev_harness/harness/report.py, in ArchetypeReport.passed` |
 
 ## Progress since 9.0
 
