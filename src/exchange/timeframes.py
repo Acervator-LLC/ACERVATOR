@@ -19,6 +19,9 @@ ALL_TIMEFRAMES: tuple[str, ...] = (
     "1w",
 )
 
+#: The ``ALL_TIMEFRAMES`` sizes up to 1d, each dividing a UTC day, that ``PriceMinutes.candles`` builds.
+RECORDED_TIMEFRAMES: tuple[str, ...] = ALL_TIMEFRAMES[: ALL_TIMEFRAMES.index("1d") + 1]
+
 #: Each size and the word one venue's own candle route takes for it.
 VENUE_CANDLE_WORDS: dict[str, dict[str, str]] = {
     # Coinbase's Get Public Product Candles page, its granularity enum.
@@ -140,6 +143,8 @@ _AVAILABILITY: dict[str, frozenset[str]] = {
     "poloniex": frozenset(
         {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
     ),
+    # Robinhood publishes no candle path, so PriceMinutes builds its candles from its best price.
+    "robinhood": frozenset(RECORDED_TIMEFRAMES),
     **{venue: frozenset(words) for venue, words in VENUE_CANDLE_WORDS.items()},
 }
 

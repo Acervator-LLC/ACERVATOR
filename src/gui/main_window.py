@@ -3659,8 +3659,7 @@ if _HAS_QT:
             (ok, message).
 
             ``crypto_connector_class`` names the class, and no read method is
-            called: ``RobinhoodCryptoConnector`` raises
-            ``RobinhoodPathUnpublished`` on a balance.
+            called while the connector is built.
             """
             from ..exchange.api_logger import get_api_log
             from ..exchange.robinhood_connector import crypto_connector_class

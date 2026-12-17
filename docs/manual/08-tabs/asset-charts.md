@@ -485,6 +485,17 @@ class ChartCall:
 
 Three sources run in order: the venue, then CoinGecko's public OHLC endpoint, then the last good fetch. Each source that fails is recorded, and the next one runs (`src/exchange/chart_data.py, in ChartDataFetcher.fetch`).
 
+A Robinhood bot's chart reads Robinhood's minute record alone, with or without a connector in reach, and draws its candles as they stand at that read. No other source stands in. With no candle in the record at the size picked, the chart draws the WAITING line, and a size the record does not build draws the refusal that names the sizes it does ([Robinhood's candles](../06-trading-tab.md#robinhoods-candles), `src/exchange/chart_data.py, in ChartDataFetcher._fetch_record`).
+
+`src/exchange/chart_data.py, in RECORD_WAITS_FORMAT`
+
+```python
+RECORD_WAITS_FORMAT = (
+    "WAITING: the {venue} minute record holds no {timeframe} candle of {symbol} "
+    "yet. It gains one price in each minute a bot reads the price."
+)
+```
+
 The venue's candles come from the shared data pool slot the bots read. The pool asks the venue once after each candle closes, and the forming candle closes at the pool's shared price (`src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`).
 
 The last good fetch is the same timeframe's candles from the last 30 seconds, then any timeframe's candles of the same symbol. With every source exhausted, the fetcher returns an empty list and a label naming what failed, and the panel draws that label rather than an empty grid.

@@ -487,6 +487,7 @@ class ConnectorMarket:
 
     timeframes: tuple[str, ...] = ()
     max_candles: Optional[int] = None
+    publishes_candles = True
     min_interval_s = 0.0
 
     def __init__(
@@ -494,19 +495,10 @@ class ConnectorMarket:
         venue: str,
         connectors: Callable[[], dict],
         schedule: Optional[Callable[[Any], Optional[Future]]],
-        connector_class: Any = None,
     ) -> None:
         self.venue = str(venue)
         self._connectors = connectors
         self._schedule = schedule
-        self._connector_class = connector_class
-
-    @property
-    def publishes_candles(self) -> bool:
-        """``PUBLISHES_CANDLES`` of the connector in reach, else of the venue's connector class."""
-        held = (self._connectors() or {}).get(self.venue)
-        source = held if held is not None else self._connector_class
-        return bool(getattr(source, "PUBLISHES_CANDLES", True))
 
     def _await(self, read: Callable[[Any], Any]) -> Any:
         """``read`` of the signed-in connector, run by ``schedule`` and waited on for ``SYNC_CALL_TIMEOUT_SEC``."""
@@ -686,7 +678,7 @@ def public_market(
         return CcxtMarket(named)
     connector_class = crypto_connector_class(named) or broker_connector_class(named)
     if connector_class is not None:
-        return ConnectorMarket(named, connectors, schedule, connector_class)
+        return ConnectorMarket(named, connectors, schedule)
     return UnreadMarket(named)
 
 

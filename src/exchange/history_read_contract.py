@@ -25,7 +25,6 @@ from src.exchange.history_helpers import (
     lookup_gate_entry,
     lookup_voting_entry,
     resolve_bot_id_for_row,
-    resolve_bot_label,
     voting_cell_text,
     voting_cell_tooltip,
 )
@@ -440,15 +439,13 @@ NO_BOT_LABEL = "no bot"
 
 
 def row_bot_label(bot_manager: Any, row: dict) -> str:
-    """The Bot cell of ``row``: ``NO_BOT_LABEL`` for an order no bot made, else its booking bot's label, else ``resolve_bot_label``."""
-    from src.exchange.history_store import BOT_KEY, NO_BOT_KEY
+    """The Bot cell of ``row``: ``NO_BOT_LABEL`` where ``NO_BOT_KEY`` marks it or ``resolve_bot_id_for_row`` names none, else 'TICKER/last4'."""
+    from src.exchange.history_store import NO_BOT_KEY
 
-    if row.get(NO_BOT_KEY):
+    bot_id = "" if row.get(NO_BOT_KEY) else resolve_bot_id_for_row(bot_manager, row)
+    if not bot_id:
         return NO_BOT_LABEL
     symbol = str(row.get("symbol", "") or "")
-    bot_id = str(row.get(BOT_KEY, "") or "")
-    if not bot_id:
-        return resolve_bot_label(bot_manager, str(row.get("exchange", "")), symbol)
     ticker = symbol.split("/")[0] if "/" in symbol else symbol
     for bot in list(getattr(bot_manager, "_bots", {}).values()) if bot_manager else []:
         if str(getattr(bot, "bot_id", "") or "") == bot_id:
