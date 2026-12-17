@@ -61,8 +61,8 @@ from ...trading.tranche_budget import (
     bot_fold_budget,
     bot_tranche_budget,
     budget_text,
+    fold_check,
     fold_tranche_usd,
-    spendable_check,
     unread_note,
 )
 from ..descriptions import FOLD_TRANCHES_TAB_DESCRIPTIONS
@@ -93,10 +93,10 @@ def fold_dollar_cell(tranche: dict, bot: Any) -> str:
 
 
 def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``spendable_check`` of its Fold Tranche Budget."""
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``fold_check`` of its Fold Tranche Budget."""
     budget = bot_tranche_budget(bot)
     spendable = bot_spendable_usd(bot)
-    verdict = spendable_check(budget.fold_usd, spendable)
+    verdict = fold_check(budget.fold_usd, budget.fold_unread, spendable)
     check_style = (
         COLOUR_STYLE_FORMAT.format(colour=FOLD_OVER_ALLOTMENT_FG_HEX)
         if verdict == OVER_SPENDABLE
@@ -643,7 +643,7 @@ SPENDABLE_CHECK_TOOLTIP = (
 )
 SPENDABLE_WITHIN_FORMAT = "Within: {fold} of {spendable}"
 SPENDABLE_OVER_FORMAT = "Over: {fold} of {spendable}"
-SPENDABLE_UNREAD_TEXT = "— (Spendable or the Fold Tranche Budget is not read)"
+SPENDABLE_UNREAD_TEXT = "— (Spendable or a Fold Tranche's dollars cannot be read)"
 SPENDABLE_READER_METHOD = "fleet_spendable_usd"
 WIRE_FIELD_TOOLTIP = (
     "Wire Credits parked for this bot, over the Wire Credits loaded into its "

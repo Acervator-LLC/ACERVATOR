@@ -2258,11 +2258,12 @@ def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
 
 
 def tranche_check(stats: dict) -> str:
-    """``spendable_check`` of the aggregate's ``FOLD_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads, as ``oldest_over_spendable`` reads it."""
-    from ...trading.tranche_budget import spendable_check
+    """``fold_check`` of the aggregate's ``FOLD_BUDGET_KEY`` and ``FOLD_UNREAD_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads."""
+    from ...trading.tranche_budget import FOLD_UNREAD_KEY, fold_check
 
-    return spendable_check(
+    return fold_check(
         aggregate_amount(stats, FOLD_BUDGET_KEY),
+        aggregate_amount(stats, FOLD_UNREAD_KEY),
         aggregate_amount(stats, "wallet_cash_usd"),
     )
 
