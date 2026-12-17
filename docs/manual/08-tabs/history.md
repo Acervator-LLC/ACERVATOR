@@ -1143,8 +1143,8 @@ of Ds can mean poor trades, or price context that never arrived.
 Each trade joins to its bot's nearest gate entry. Four helpers in
 `src/exchange/history_helpers.py` do the join.
 
-A trade's bot is the bot that booked it, else the bot that trades its symbol on
-its own exchange (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
+The join reads the bot that booked the trade, else the bot that trades its
+symbol on its own exchange (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
 
 | Helper | What it does |
 | ------ | ------------ |
