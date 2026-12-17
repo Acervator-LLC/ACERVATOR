@@ -266,11 +266,26 @@ One read refills the stored prices of an exchange. It starts at each 5-second bl
 return await reader(asked)
 ```
 
-Coinbase takes the markets by name, in one request. A market goes by the id in
-the market list the connector loaded, and a market that list does not hold goes
-by its two codes. Coinbase answers the ids it lists and leaves out the rest, so a
-market it does not list costs no other market its price. A contract is never
-named, and its price comes from its own bot's read.
+Coinbase, Binance and Bitfinex take the markets by name, in one request, each in
+the form its own ticker page documents. Coinbase names the parameter once for
+each market, Binance sends one list of 100 markets at most, and Bitfinex sends
+one list joined by commas. A market goes by the id in the market list the
+connector loaded. On Coinbase a market that list does not hold goes by its two
+codes, and Coinbase answers the ids it lists and leaves out the rest, so a market
+it does not list costs no other market its price. Binance and Bitfinex are asked
+only for markets their loaded list holds. A contract is never named, and its
+price comes from its own bot's read.
+
+`src/exchange/ccxt_connector.py, in NAMED_TICKERS`
+
+```python
+"binance": NamedTickers(
+    address="https://api.binance.com/api/v3/ticker/24hr",
+    ids_param="symbols",
+    joined=json_ids,
+    most_ids=100,
+),
+```
 
 `src/exchange/ccxt_connector.py, in CCXTConnector._ticker_ids`
 
@@ -283,10 +298,11 @@ if asked and not is_contract_market(market):
 
 The read asks for every market instead, in one request, in four cases:
 
-- on every exchange but Coinbase;
-- for a request address longer than 8,000 characters;
+- on every exchange whose ticker page documents no read of several markets;
+- for more markets than the exchange's page allows in one read, or a request
+  address longer than 8,000 characters;
 - once 15 minutes have passed since the last read of every market;
-- after Coinbase refused a read by name, or answered it with no row.
+- after the exchange refused a read by name, or answered it with no row.
 
 `src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`
 
@@ -565,12 +581,15 @@ venue = ANY_EXCHANGE if exchange_id is None else exchange_id
 self.asked[(venue, base, quote)] = time.monotonic()
 ```
 
-On Coinbase a reading asks by name. It names each base a row asked for in four
-quotes: the dollar, its stablecoin and the two coins of the Target columns. One
-call names 200 pairs at most. A pair Coinbase does not list costs no other pair its
-price. A pair the answer leaves out leaves the book. An exchange that takes no
-names gets one call for every market. It gets no call where a read of every market
-landed in the last 10 seconds or is on its way.
+On Coinbase, Binance and Bitfinex a reading asks by name. It names each base a row
+asked for in four quotes: the dollar, its stablecoin and the two coins of the
+Target columns. One call names 200 pairs at most, and 100 on Binance
+(`src/exchange/market_pairs_scout.py, in pairs_per_call`). A pair
+Coinbase does not list costs no other pair its price, and Binance and Bitfinex are
+asked only for pairs their loaded list holds. A pair the answer leaves out leaves
+the book. An exchange that takes no names gets one call for every market. It gets
+no call where a read of every market landed in the last 10 seconds or is on its
+way.
 
 `src/exchange/market_pairs_scout.py, in MarketPairsScout._pairs_asked`
 
