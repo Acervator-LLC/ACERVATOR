@@ -1,6 +1,6 @@
 """The Fold Tranche Budget, the Stack Tranche Budget and the Total Tranche Budget, and the Fold Tranche Budget against Spendable.
 
-``fold_tranche_usd`` and ``stack_tranche_usd`` give one tranche's dollars, which its window row lists and ``bot_tranche_budget`` and ``fleet_tranche_budget`` add.
+``fold_tranche_usd`` and ``stack_tranche_usd`` give each row's dollars, which ``bot_tranche_budget`` and ``fleet_tranche_budget`` add.
 ``spendable_check`` reads a ``TrancheBudget.fold_usd`` against Spendable to the cent.
 ``oldest_over_spendable`` names the oldest Fold Tranches to remove while ``spendable_check`` reads the rest over Spendable.
 """
