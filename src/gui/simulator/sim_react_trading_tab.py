@@ -285,6 +285,7 @@ VENUE_PRESS_PARAMS: tuple[str, ...] = (
 EXTRACTOR_PRESS_ACTIONS: tuple[str, ...] = (
     extractor_surface.DETAIL_ACTION,
     extractor_surface.SELECT_ACTION,
+    extractor_surface.SORT_ACTION,
 )
 
 #: The request fields a venue module names its exchange under.
@@ -714,12 +715,24 @@ class SimVenue:
             ):
                 return False
             extractor_surface.drive(self.extractor, params)
+            if (
+                params.get(extractor_surface.ACTION_PARAM)
+                == extractor_surface.SELECT_ACTION
+            ):
+                self._select_extractor(
+                    str(params.get(extractor_surface.BOT_ID_PARAM) or "")
+                )
             return True
         if method != SCRUM_METHOD:
             return False
         if not any(params.get(name) is not None for name in TABLE_PRESS_PARAMS):
             return False
+        opened = len(self.scrum.opened_urls)
         sim_scrum_surface.drive(self.scrum, params)
+        for url in self.scrum.opened_urls[opened:]:
+            scrum_surface.open_in_browser(url)
+        if params.get(scrum_surface.SELECT_BOT_PARAM) is not None:
+            self._select_scrum(self.scrum.get_selected_bot_id())
         return True
 
     def _row_of(self, table: Any, bot_id: str) -> int:
@@ -735,6 +748,20 @@ class SimVenue:
     def _extractor_detail(self, bot_id: str) -> None:
         self.screen.select_extractor_row(self._row_of(self.extractor, bot_id))
         self.screen.extractor_clicked(bot_id)
+
+    def _select_extractor(self, bot_id: str) -> None:
+        """Give the command bar ``bot_id``'s Extractor row and clear ``scrum``."""
+        self.scrum.clear_selection()
+        self.scrum.current_row = venue_surface.live.NO_SELECTION_ROW
+        self.screen.select_extractor_row(self._row_of(self.extractor, bot_id))
+
+    def _select_scrum(self, bot_id: str) -> None:
+        """Give the command bar ``bot_id``'s Scrumming row and clear ``extractor``."""
+        if not bot_id:
+            return
+        self.extractor.clear_selection()
+        self.screen.hold_scrum_bot(bot_id)
+        self.screen.on_scrum_selection_changed()
 
 
 def venue_of_ask(method: str, params: dict) -> str:

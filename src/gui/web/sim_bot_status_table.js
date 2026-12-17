@@ -418,7 +418,7 @@
   // The unit factor that turns a unitless token into a CSS length.
   var PX_FACTOR = " * 1px)";
   var PX = "px";
-  // The CSS spelling of no padding and no line box, for the logo's own cell.
+  // The CSS spelling of no padding, for a button cell's sides.
   var NO_PAD = "0";
 
   // ALIGNMENT_STYLE maps each published alignment word to CSS.
@@ -803,6 +803,12 @@
     return isFilledText(held) ? String(held) : null;
   }
 
+  // The cell attributes exchange_tab.css styles: a link's underline, a logo's cell.
+  var UNDERLINE_ATTR = "data-underline";
+  var LOGO_CELL_ATTR = "data-logo";
+  // The collapsed-border style that drops a button cell's side grid lines.
+  var HIDDEN_BORDER = "hidden";
+
   function BodyCell(props) {
     var model = props.model;
     var found = props.cell;
@@ -817,6 +823,13 @@
     var cellProps = { className: TABLE_CLASS, style: style };
     cellProps[PART_ATTR] = CELL_PART;
     cellProps[COLUMN_ATTR] = text(column);
+    if (props.children !== undefined) {
+      // A button's own border draws its column's side lines.
+      style.paddingLeft = NO_PAD;
+      style.paddingRight = NO_PAD;
+      style.borderLeftStyle = HIDDEN_BORDER;
+      style.borderRightStyle = HIDDEN_BORDER;
+    }
     cellProps[ARIA_LABEL] = label(listField(model, COLUMNS)[column]);
     if (!isPlainObject(found)) {
       return element(CELL_TAG, cellProps, props.children);
@@ -824,9 +837,7 @@
     if (isFilledText(found[COLOR])) {
       style.color = colour(found[COLOR]);
     }
-    if (found[UNDERLINE] === true) {
-      style.textDecoration = UNDERLINE;
-    }
+    cellProps[UNDERLINE_ATTR] = String(found[UNDERLINE] === true);
     withAlignment(style, found[ALIGNMENT]);
     cellProps.title = label(found[TOOLTIP]);
     cellProps[ALIGNMENT_ATTR] = text(found[ALIGNMENT]);
@@ -837,20 +848,13 @@
     var opener = linkFieldOf(model, column);
     if (opener !== null && isFilledText(found[opener])) {
       cellProps[ACTION_ATTR] = text(objectField(model, ACTIONS)[CELL_CLICKED]);
-      cellProps.onClick = function () {
-        sendCellClick(model, props.at, column);
-      };
     }
     if (props.children !== undefined) {
       return element(CELL_TAG, cellProps, props.children);
     }
     if (isFilledText(found[LOGO_IMAGE])) {
-      // The sheet gives every cell CELL_PAD_PX above and below its content.
-      // A logo_size mark plus that padding is taller than row_height, so the
-      // logo's own cell drops it and the row keeps the height the surface set.
-      style.paddingTop = NO_PAD;
-      style.paddingBottom = NO_PAD;
-      style.lineHeight = NO_PAD;
+      // exchange_tab.css drops this cell's top and bottom padding and line box.
+      cellProps[LOGO_CELL_ATTR] = String(true);
       return element(
         CELL_TAG,
         cellProps,
@@ -869,6 +873,22 @@
       return element(DetailButton, { model: model, button: row[DETAIL], botId: botId });
     }
     return undefined;
+  }
+
+  // A press on a link cell sends that cell's own press before the row's.
+  function pressCell(model, cells, at, event) {
+    var target = event ? event.target : null;
+    var cell =
+      target && typeof target.closest === "function" ? target.closest(CELL_TAG) : null;
+    if (cell === null) {
+      return;
+    }
+    var column = Number(cell.getAttribute(COLUMN_ATTR));
+    var found = cells[column];
+    var opener = linkFieldOf(model, column);
+    if (opener !== null && isPlainObject(found) && isFilledText(found[opener])) {
+      sendCellClick(model, at, column);
+    }
   }
 
   function BotRow(props) {
@@ -892,7 +912,8 @@
     var rowProps = {
       className: TABLE_CLASS,
       style: tall > 0 ? { height: tall + PX } : {},
-      onClick: function () {
+      onClick: function (event) {
+        pressCell(model, cells, at, event);
         sendRowPress(model, botId);
       }
     };
@@ -906,6 +927,9 @@
     return element(ROW_TAG, rowProps, drawn);
   }
 
+  // The border model a button cell's hidden side lines need.
+  var COLLAPSE = "collapse";
+
   // `Table` draws nothing for a payload that is not an object.
   function Table(props) {
     if (!isPlainObject(props.model)) {
@@ -917,6 +941,7 @@
     var headProps = { className: TABLE_CLASS };
     headProps[PART_ATTR] = HEAD_ROW_PART;
     var tableStyle = styleOf(model[STYLE_SHEET]);
+    tableStyle.borderCollapse = COLLAPSE;
     if (model[HEADER_RESIZE_MODE] === STRETCH_MODE) {
       // The CSS spelling of the Qt stretch: every column takes its own
       // share of the table, and a label wraps rather than widen it.
