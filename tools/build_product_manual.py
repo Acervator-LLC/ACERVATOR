@@ -200,6 +200,7 @@ RAW_TABLE_ROW = re.compile(r"^[ \t]*\|", re.MULTILINE)
 RAW_PIPE_RUN = re.compile(r" \| [^|\n]* \| ")
 
 TOC_TITLE = "Contents"
+TOC_DESTINATION = "contents-row-{index}"
 TOC_DOT_RUN = re.compile(r"^\.+$")
 TOC_PAGE_NUMBER = re.compile(r"^\d+$")
 # The contents heading and the page number stand beside the rows of the first
@@ -990,10 +991,13 @@ class TocRow(Flowable):
     page count across every pass of ``paginate``.
     """
 
-    def __init__(self, entry: TocEntry, indent: float, *, bold: bool) -> None:
-        """Hold ``entry``, its ``indent``, and whether the label is set ``bold``."""
+    def __init__(
+        self, entry: TocEntry, indent: float, *, bold: bool, target: str
+    ) -> None:
+        """Hold ``entry``, its ``indent``, whether the label is ``bold``, and the ``target`` destination its link opens."""
         super().__init__()
         self.entry = entry
+        self.target = target
         self.font = "Helvetica-Bold" if bold else "Helvetica"
         self.indent = indent
         self.points = size("body")
@@ -1006,7 +1010,10 @@ class TocRow(Flowable):
         return aW, self.leading
 
     def draw(self) -> None:
-        """Draw the label, the dot leader and the right-aligned page number."""
+        """Draw the label, the dot leader and the right-aligned page number, and link the row to ``target``."""
+        self.canv.linkRect(
+            "", self.target, (0, 0, self.width, self.leading), relative=1
+        )
         number = str(self.entry.page)
         number_width = stringWidth(number, self.font, self.points)
         gap = self.points * 0.6
@@ -1035,8 +1042,9 @@ class ManualDoc(BaseDocTemplate):
         self.landed: list[TocEntry] = []
 
     def afterFlowable(self, flowable: Flowable) -> None:
-        """Append a ``TocEntry`` for ``flowable`` when it is a ``Marked`` heading."""
+        """Append a ``TocEntry`` for ``flowable`` when it is a ``Marked`` heading, naming its page ``TOC_DESTINATION`` at that index."""
         if isinstance(flowable, Marked):
+            self.canv.bookmarkPage(TOC_DESTINATION.format(index=len(self.landed)))
             self.landed.append(
                 TocEntry(
                     level=flowable.toc_level,
@@ -1085,8 +1093,9 @@ def _toc_flowables(
             entry,
             indent=entry.level * space("pad_m"),
             bold=entry.level == PART_LEVEL,
+            target=TOC_DESTINATION.format(index=index),
         )
-        for entry in entries
+        for index, entry in enumerate(entries)
     )
     return out
 
@@ -1377,13 +1386,8 @@ def planned_entries(manual: Manual) -> list[TocEntry]:
     return entries
 
 
-def render_once(
-    manual: Manual,
-    entries: Sequence[TocEntry],
-    output: Path,
-    styles: dict[str, ParagraphStyle],
-) -> list[TocEntry]:
-    """Write ``output`` with ``entries`` as its contents, returning where each landed."""
+def manual_doc(output: Path, title: str) -> ManualDoc:
+    """Return a ``ManualDoc`` titled ``title`` writing ``output``, one ``PAGE_SIZE`` frame with ``_furniture``."""
     output.parent.mkdir(parents=True, exist_ok=True)
     doc = ManualDoc(
         str(output),
@@ -1392,7 +1396,7 @@ def render_once(
         rightMargin=MARGIN,
         topMargin=MARGIN,
         bottomMargin=MARGIN,
-        title="Acervator Product Manual",
+        title=title,
     )
     frame = Frame(
         MARGIN,
@@ -1402,12 +1406,31 @@ def render_once(
         id="manual",
     )
     doc.addPageTemplates([PageTemplate(id="manual", frames=[frame], onPage=_furniture)])
+    return doc
+
+
+def render_once(
+    manual: Manual,
+    entries: Sequence[TocEntry],
+    output: Path,
+    styles: dict[str, ParagraphStyle],
+) -> list[TocEntry]:
+    """Write ``output`` with ``entries`` as its contents, returning where each landed."""
+    doc = manual_doc(output, "Acervator Product Manual")
     story = _cover_flowables(manual, styles)
     story.append(PageBreak())
     story.extend(_toc_flowables(entries, styles))
     story.extend(body_flowables(manual, styles))
     doc.build(story)
     return doc.landed
+
+
+def write_page_pdf(page: Path, figures_dir: Path, output: Path, title: str) -> int:
+    """Render the markdown file ``page`` alone to ``output`` with ``_file_flowables``, and return the page count ``PdfReader`` reads."""
+    row = ManifestRow(path=page, part=FRONT_MATTER_PART)
+    manual = Manual(cover=row, rows=(row,), figures_dir=figures_dir, parts=())
+    manual_doc(output, title).build(_file_flowables(row, manual, build_styles()))
+    return len(PdfReader(str(output)).pages)
 
 
 def paginate(manual: Manual, output: Path) -> list[TocEntry]:
@@ -4267,7 +4290,7 @@ def write_evidence(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Build the manual, print its contents and every check, and return the exit code."""
+    """Run ``fill_candle_cache``, build the manual, print its contents and every check, and return the exit code."""
     parser = argparse.ArgumentParser(description="Render docs/manual to a PDF.")
     parser.add_argument("--docs-dir", type=Path, default=DEFAULT_DOCS_DIR)
     parser.add_argument("--figures-dir", type=Path, default=DEFAULT_FIGURES_DIR)
@@ -4300,7 +4323,24 @@ def main(argv: list[str] | None = None) -> int:
             "no PDF"
         ),
     )
+    parser.add_argument(
+        "--page",
+        type=Path,
+        default=None,
+        help="render this one markdown page to --page-output, and build nothing else",
+    )
+    parser.add_argument("--page-output", type=Path, default=None)
+    parser.add_argument("--page-title", default="Acervator")
     args = parser.parse_args(argv)
+
+    if args.page is not None:
+        if args.page_output is None:
+            parser.error("--page needs --page-output")
+        pages = write_page_pdf(
+            args.page, args.figures_dir, args.page_output, args.page_title
+        )
+        print(console_safe(f"page pdf: {args.page_output}, {pages} pages"))
+        return 0
 
     if args.measure:
         for line in measurement_lines(args.evidence_dir, args.motd):
@@ -4314,6 +4354,8 @@ def main(argv: list[str] | None = None) -> int:
             print(console_safe(line), flush=True)
         return 0
 
+    for line in fill_candle_cache(args.evidence_dir):
+        print(console_safe(line), flush=True)
     write_evidence(args)
     result = build(args.docs_dir, args.figures_dir, args.output)
     for entry in result.entries:

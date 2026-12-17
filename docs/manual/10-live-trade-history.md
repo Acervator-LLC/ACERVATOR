@@ -346,6 +346,8 @@ The `--fetch-candles` flag first runs the Stone Tablet catch-up over the tracked
 
 Then `fill_candle_cache` asks the venue for each charted base's missing slots. Those are the stretches of the chart window, opened early for the band, that lie before the tablet's first candle or after its last (`fetch_spans`). A base whose cache file holds those spans already gets no request.
 
+A build run with no flag runs `fill_candle_cache` too, before it draws a figure, so each chart's missing candles arrive without the flag. Only the flag runs the tablet catch-up (`tools/build_product_manual.py, in main`).
+
 The requests go one at a time, spaced by the venue adapter's pause, and a throttled request or a server error is asked again (`VenueRequests`). A product the venue does not list writes no file. A row off the five-minute grid, or one whose high and low do not hold its open and close, stops the fetch (`venue_rows`). The flag builds no PDF.
 
 `tools/build_product_manual.py, in catch_up_charted`
