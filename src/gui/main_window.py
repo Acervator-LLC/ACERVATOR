@@ -4054,7 +4054,7 @@ if _HAS_QT:
                 from ..exchange.ccxt_connector import CCXTConnector, note_venue_refusal
 
                 note_venue_refusal(eid, exc)
-                detail = CCXTConnector._format_exchange_error(exc)
+                detail = CCXTConnector._format_exchange_error(exc, eid)
                 msg = f"Connection failed: {detail}"
                 _log.record(
                     exchange=eid,

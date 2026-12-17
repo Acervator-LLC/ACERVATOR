@@ -4,7 +4,7 @@ Reference. One chart for each of the 90 Python modules in `src/gui/main_tabs/`, 
 
 ### src/gui/main_tabs/__init__.py
 
-Imported by 165. Imports 0.
+Imported by 166. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -157,6 +157,7 @@ flowchart LR
     n_src_gui_visualizer_bot_node_py["src/gui/visualizer/bot_node.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_visualizer_quick_routing_py["src/gui/visualizer/quick_routing.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_visualizer_wire_canvas_py["src/gui/visualizer/wire_canvas.py"] --> n_src_gui_main_tabs___init___py
+    n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_widgets_dashboard_stat_card_py["src/gui/widgets/dashboard_stat_card.py"] --> n_src_gui_main_tabs___init___py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_gui_main_tabs___init___py
@@ -210,28 +211,31 @@ flowchart LR
 
 ### src/gui/main_tabs/api_tester_tab_surface.py
 
-Imported by 1. Imports 5.
+Imported by 2. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"]
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_api_tester_tab_surface_py
+    n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_gui_main_tabs_api_tester_tab_surface_py
     n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_main_tabs_api_tester_tab_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
 ```
 
 ### src/gui/main_tabs/asset_class_surface.py
 
-Imported by 21. Imports 12.
+Imported by 22. Imports 12.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_gui_main_tabs_asset_class_surface_py
+    n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_class_filter_tab_py["src/gui/main_tabs/class_filter_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
