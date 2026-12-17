@@ -7,6 +7,7 @@ import contextlib
 import csv
 import json
 import logging
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -762,12 +763,11 @@ if _HAS_QT:
                 self._to_default_ts = 0
 
         def _to_bound_ts(self) -> int:
-            """The To bound in unix seconds, advanced to now while untouched.
+            """The To bound in unix seconds, advanced to the end of the current second while untouched.
 
-            An untouched bound means "up to now". Frozen at the instant the
-            tab was built it hides every trade the exchange filled after
-            that, so the screen disagrees with the venue. A bound the
-            operator set is left exactly where they put it.
+            An untouched bound means "up to now", so a fill booked earlier in
+            the same second stays inside it. A bound the operator set is left
+            exactly where they put it.
             """
             try:
                 current = int(self._to_dt.dateTime().toSecsSinceEpoch())
@@ -776,7 +776,7 @@ if _HAS_QT:
                 return 0
             if current != self._to_default_ts:
                 return current
-            now = int(time.time())
+            now = math.ceil(time.time())
             if now <= current:
                 return current
             self._to_dt.blockSignals(True)
