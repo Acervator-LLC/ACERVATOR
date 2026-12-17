@@ -180,7 +180,7 @@ class SettledFillFee:
 
 @dataclass(frozen=True)
 class QueuePayment:
-    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct``, each paid Fold Tranche's ``(threshold, usd)`` and the ``standing_usd`` it paid Standing Tranches."""
+    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct``, ``paid`` pairs and ``standing_usd``."""
 
     event_ids: tuple[str, ...]
     units_at_scrum: float

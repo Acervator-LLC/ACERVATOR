@@ -1103,7 +1103,7 @@ class ScrummingBot(
         fee_pct: Optional[float] = None,
         wire_share_pct: float = WIRE_ABSENT_PCT,
     ) -> GrowthApplied:
-        """``_credit_standing_profits`` of the ``standing_profit_share`` of ``surplus`` that ``standing_usd`` holds, then ``_apply_fold_target_growth`` of the ``surplus_share_below_vwap`` the ``paid`` pairs hold of the rest, after one ``vwap_growth_line``."""
+        """``_credit_standing_profits`` of the ``standing_profit_share`` of ``surplus``, then ``_apply_fold_target_growth`` of the rest's ``surplus_share_below_vwap``, after ``vwap_growth_line``."""
         from .scrumming.sizing import standing_profit_share, surplus_share_below_vwap
 
         standing_part = surplus * standing_profit_share(paid, standing_usd)
@@ -5358,7 +5358,7 @@ class ScrummingBot(
 
         ``origin`` names the buy, one of ``FOLD_STACK_ORIGINS``. ``floor_ref_price`` is
         written on every rung as ``STACK_FLOOR_REF_KEY``, and a new rung combines only
-        with a pending Stack Tranche holding the same figure. A new rung that
+        with a pending rung holding the same figure. A new rung that
         ``units_above_target`` does not admit beside every resting sale is not placed.
         ``watch`` names the prices the ladder stands on, the bot's own last price where
         it is None. Where none opens, ``_ladder_refused`` puts why on ``reasons``.
@@ -5599,7 +5599,7 @@ class ScrummingBot(
         reasons: Optional[list[str]] = None,
         whole: bool = False,
     ) -> list[dict]:
-        """The ``fresh`` Stack Tranches at their ``booked_price``, laid out by ``whole_unit_rungs`` where ``whole``, sized to what ``sales_within_target`` admits, dropping those under ``rung_floor_units``; with none left, why goes on ``reasons``."""
+        """The ``fresh`` Stack Tranches at ``booked_price``, laid by ``whole_unit_rungs`` where ``whole``, held to ``sales_within_target``, less those under ``rung_floor_units``; with none left, why goes on ``reasons``."""
         from .scrumming.sizing import (
             WHOLE_UNITS,
             RestingSale,
@@ -6255,7 +6255,7 @@ class ScrummingBot(
         return max(0.0, min(units, room))
 
     def _stack_growth(self, price: float) -> tuple[int, Optional[dict], float, str]:
-        """Close the ``LEFT_BY_KEY`` marks of the Stack Tranches a sale left unfilled, and answer how many it left, the lowest-priced one, the units of that sale's ``sale_surplus_usd`` at ``price`` it takes within ``_growth_room_units``, and why it takes none."""
+        """Close the ``LEFT_BY_KEY`` marks of the Stack Tranches a sale left unfilled, and answer how many, the lowest-priced one, the units of that sale's ``sale_surplus_usd`` at ``price`` it takes within ``_growth_room_units``, and why it takes none."""
         from .scrumming.sizing import (
             open_left_by,
             sale_surplus_usd,
@@ -6298,7 +6298,7 @@ class ScrummingBot(
         return len(left), grown, units, why
 
     async def _grow_unfilled_stack(self, price: float) -> bool:
-        """Grow the Stack Tranche ``_stack_growth`` names by its units, in its own size, unless ``holds_live_order`` reads it or ``_trades_whole_units`` reads a sale; True where a sale left one unfilled."""
+        """Grow the Stack Tranche ``_stack_growth`` names, unless it ``holds_live_order`` or ``_trades_whole_units`` reads; True where a sale left one unfilled."""
         from .scrumming.sizing import (
             CYCLE_PROFIT_UNITS_KEY,
             SIDE_SELL,

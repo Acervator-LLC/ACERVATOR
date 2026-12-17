@@ -80,7 +80,7 @@ def spendable_check_text(
 
 
 def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, ``standing_profits_text``, then ``spendable_check`` of its Fold Tranche Budget."""
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, ``standing_profits_text``, then ``spendable_check``."""
     budget = bot_tranche_budget(bot)
     spendable = bot_spendable_usd(bot)
     verdict = spendable_check(budget.fold_usd, spendable)
@@ -311,7 +311,7 @@ def held_projection(
 def fold_projected_accumulation(
     tranche: dict, reading: ProjectionReading
 ) -> Projection:
-    """``held_projection`` of ``tranche_surplus_usd`` at ``rezero_rebuy_price``, held at zero for an ``is_standing`` record and unless ``tranche_rebuy_price`` is ``below_vwap``."""
+    """``held_projection`` of ``tranche_surplus_usd`` at ``rezero_rebuy_price``, zero for ``is_standing`` or ``tranche_rebuy_price`` not ``below_vwap``."""
     from dataclasses import replace
 
     from ...trading.scrumming.sizing import below_vwap, tranche_rebuy_price

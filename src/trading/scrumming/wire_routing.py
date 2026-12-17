@@ -569,7 +569,7 @@ class WireRoutingMixin(_Host):
         return wire_credit_tranches(self._fold_tranches)
 
     def _wire_wait_reason(self) -> str:
-        """Why a Wire Credit waits in the bucket: no open Fold Tranche, none ``_wire_tranches`` keeps, no ``venue_vwap``, or no ``_fold_threshold`` under it."""
+        """Why a Wire Credit waits: no open Fold Tranche, none ``_wire_tranches`` keeps, no ``venue_vwap``, or no ``_fold_threshold`` under it."""
         from .sizing import STANDING_TAKES_NO_WIRE
 
         if not self._fold_tranches:

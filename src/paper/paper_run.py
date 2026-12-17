@@ -492,7 +492,7 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[PaperTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, run ``mark_standing_tranches`` and ``fund_standing_tranches`` on a whole-unit market, then ``land_wire_credits``."""
+    """Sell ``scrum_units`` at ``price``, queue Fold Tranches, mark and fund Standing ones, then ``land_wire_credits``."""
     from ..simulator.back_test import book_vwap_fill
 
     price = booked_price(rules, price)

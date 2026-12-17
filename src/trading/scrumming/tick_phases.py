@@ -2509,7 +2509,7 @@ class TickPhaseMixin:
         return watch.open_order_hold or refused_blocker(label, cause)
 
     def _reached_fold_plan(self, ticker: Any, with_marked: bool = False) -> list[dict]:
-        """After ``_fund_standing_tranches``, a plan entry for each queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, an ``is_shadow`` one only ``with_marked``."""
+        """After ``_fund_standing_tranches``, a plan entry per queued Fold Tranche ``ticker`` reaches, highest ``ref`` first, ``is_shadow`` ones only ``with_marked``."""
         try:
             distance = self.opposing_distance_settings()
         except DistanceSettingUnreadable:
@@ -2557,7 +2557,7 @@ class TickPhaseMixin:
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count, and ``_paid_split``'s pairs and Standing dollars."""
+        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count and ``_paid_split``."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)

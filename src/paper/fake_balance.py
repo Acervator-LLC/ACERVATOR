@@ -52,7 +52,7 @@ def fleet_target_usd(bots: Sequence[Any]) -> float:
 @dataclass
 class FakeBalance:
     """What one paper bot holds as the run ticks: its units and the
-    ``main_lots`` they sit in, the cash its scrums left and its folds spent,
+    ``main_lots`` they sit in, the cash its scrums left and folds spent,
     the fold tranches those scrums queued in the shape ``_tick_execute_scrum``
     builds them, the target its folds grow from ``anchor_target_usd``, the
     growth cycle's consumed cap, standing surplus and side,

@@ -358,7 +358,7 @@ class FoldTrancheAccountingMixin:
         self._fund_standing_tranches()
 
     def _fund_standing_tranches(self) -> float:
-        """Fund each Standing Tranche ``standing_funding`` picks from ``_standing_profits_usd`` with one whole unit of ``CYCLE_PROFIT_KEY`` dollars, clearing its mark; answer the dollars moved."""
+        """Move one whole unit of ``_standing_profits_usd`` onto each Standing Tranche ``standing_funding`` picks, clearing its mark; answer the dollars moved."""
         from ..stack_math import TRANCHE_KIND_KEY, is_standing
         from .sizing import CYCLE_PROFIT_KEY, held_cycle_profit, standing_funding
 

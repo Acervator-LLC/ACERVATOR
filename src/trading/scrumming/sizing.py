@@ -4249,7 +4249,7 @@ def fold_tranche_records(
 def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, float]:
     """The fold tranches left after every pair inside
     ``within_merge_distance`` of each other in ``ref`` combines, with how many
-    combined away and the USD moved.
+    combined and the USD moved.
 
     A survivor keeps the lower ``ref``, sums ``usd``, ``units`` and
     ``held_cycle_profit``, takes the units-weighted ``initial_buy_price``, keeps a
@@ -4612,7 +4612,7 @@ def whole_unit_rungs(
     quote_to_usd: float,
     tick: Any,
 ) -> list[tuple[float, float]]:
-    """``units`` floored to whole units over the lowest ``prices``, one or more each, each price raised to ``whole_unit_sale_price`` of the units at and under it, ceiled onto ``tick``."""
+    """``units`` in whole units over the lowest ``prices``, each raised to ``whole_unit_sale_price`` of the units through it, ceiled to ``tick``."""
     total = int(sized_units(max(0.0, float(units)), WHOLE_UNITS))
     ladder = sorted(float(one) for one in prices)
     count = min(len(ladder), total)

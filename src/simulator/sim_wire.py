@@ -104,7 +104,7 @@ class SimWireLedger:
 
 
 def spread_over_fold_queue(position: Any, usd: float, credits: list) -> int:
-    """Land ``usd`` and ``credits`` on the ``wire_credit_tranches`` of ``position`` by ``wire_landing_shares``; answer how many it credited."""
+    """Land ``usd`` and ``credits`` on ``wire_credit_tranches`` of ``position`` by ``wire_landing_shares``; answer how many it credited."""
     from ..trading.scrumming.sizing import (
         tranche_rebuy_price,
         wire_credit_tranches,

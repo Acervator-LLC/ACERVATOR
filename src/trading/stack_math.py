@@ -501,13 +501,7 @@ def merge_into_pending_tranches(
     sum_keys: Sequence[str] = (),
     id_key: str = "",
 ) -> tuple[list[dict], int, float]:
-    """Move each `fresh` Stack Tranche inside `within_merge_distance` of an
-    order-free `pending` one into it.
-
-    A pending Stack Tranche holding an `order_id` is never a candidate, and the
-    survivor keeps its own `price`, takes the summed `size`, sums every
-    `sum_keys` figure and joins `id_key`.
-    """
+    """Merge each `fresh` Stack Tranche into an order-free `pending` one `within_merge_distance`; answer the unmerged, the count and size merged."""
     kept: list[dict] = []
     merged_n = 0
     merged_size = 0.0

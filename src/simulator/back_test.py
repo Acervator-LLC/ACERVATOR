@@ -330,7 +330,7 @@ class SimPosition:
     """What a simulated bot holds as the tape advances: its units and the
     ``main_lots`` they sit in, the cash its scrums left, the fold tranches
     those scrums queued in the shape ``_tick_execute_scrum`` builds them, the
-    target its folds have grown from ``anchor_target_usd``, the growth cycle's
+    target its folds grew from ``anchor_target_usd``, the growth cycle's
     consumed cap, standing surplus and side, ``standing_profits_usd``, and the
     counters ``BotStats`` carries on a live bot."""
 
@@ -1316,7 +1316,7 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[SimTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, run ``mark_standing_tranches`` and ``fund_standing_tranches`` on a whole-unit market, then ``land_wire_credits``."""
+    """Sell ``scrum_units`` at ``price``, queue Fold Tranches, mark and fund Standing ones, then ``land_wire_credits``."""
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(ts_ms) / 1000.0):
         logger.info(
@@ -1510,7 +1510,7 @@ def mark_standing_tranches(
 def fund_standing_tranches(
     position: Any, distance: DistanceSettings, fee_pct: float
 ) -> float:
-    """Fund each Standing Tranche of ``position`` that ``standing_funding`` picks from ``standing_profits_usd``, one whole unit of ``CYCLE_PROFIT_KEY`` dollars each; answer the dollars moved."""
+    """Move one whole unit of ``standing_profits_usd`` onto each Standing Tranche ``standing_funding`` picks; answer the dollars moved."""
     from ..trading.scrumming.sizing import (
         CYCLE_PROFIT_KEY,
         held_cycle_profit,
@@ -1725,7 +1725,7 @@ def grow_target(
     paid: list,
     standing_usd: float = 0.0,
 ) -> float:
-    """Add the ``standing_profit_share`` of ``surplus`` to ``position.standing_profits_usd``, then grow ``position.target_usd`` by the rest times ``surplus_share_below_vwap`` of ``paid``, under ``cycle_growth_cap_usd``."""
+    """Add ``standing_profit_share`` of ``surplus`` to ``standing_profits_usd``; grow ``position.target_usd`` by the rest's ``surplus_share_below_vwap``."""
     from ..trading.scrumming.sizing import (
         standing_profit_share,
         surplus_share_below_vwap,
