@@ -411,46 +411,17 @@ async def fetch_all_history_chunked(
     return store.rows(since_ts, fleet_markets(bot_manager))
 
 
-def resolve_bot_label(bot_manager: Any, exchange_id: str, symbol: str) -> str:
-    """Label 'TICKER/last4' for the first bot whose config matches ``symbol``.
-
-    ``exchange_id`` takes no part in the match, and no match gives ''.
-    """
-    if bot_manager is None:
-        return ""
-    for bot in _bots_of(bot_manager):
-        try:
-            cfg = getattr(bot, "config", None)
-            if cfg is None or str(getattr(cfg, "symbol", "")) != symbol:
-                continue
-            bot_id = str(getattr(bot, "bot_id", "") or "")
-            ticker = str(getattr(cfg, "target_asset", "") or "")
-            if not ticker:
-                ticker = symbol.split("/")[0] if "/" in symbol else symbol
-            return f"{ticker}/{bot_id[-4:]}" if bot_id else ticker
-        except Exception as _label_exc:  # noqa: BLE001 - per-bot best-effort
-            logger.debug("history_helpers: resolve_bot_label skip: %s", _label_exc)
-            continue
-    return ""
-
-
 def resolve_bot_id_for_row(bot_manager: Any, row: dict) -> str:
-    """Bot id for gate/voting join. Prefer row['bot_id'] then symbol lookup."""
-    bid = str(row.get("bot_id", "") or "")
-    if bid:
-        return bid
-    if bot_manager is None:
-        return ""
-    symbol = str(row.get("symbol", ""))
+    """The id ``row`` holds under ``BOT_KEY``, else the first ``market_of`` bot on its exchange and symbol, else ''."""
+    from .history_store import BOT_KEY
+
+    booked = str(row.get(BOT_KEY, "") or "")
+    if booked:
+        return booked
+    market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
     for bot in _bots_of(bot_manager):
-        try:
-            cfg = getattr(bot, "config", None)
-            if cfg is None or str(getattr(cfg, "symbol", "")) != symbol:
-                continue
+        if market_of(bot) == market:
             return str(getattr(bot, "bot_id", "") or "")
-        except Exception as _id_exc:  # noqa: BLE001 - per-bot best-effort
-            logger.debug("history_helpers: resolve_bot_id skip: %s", _id_exc)
-            continue
     return ""
 
 
@@ -797,7 +768,6 @@ __all__ = [
     "fleet_markets",
     "market_of",
     "store_reads",
-    "resolve_bot_label",
     "resolve_bot_id_for_row",
     "build_page_gate_index",
     "build_page_voting_index",
