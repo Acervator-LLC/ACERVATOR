@@ -596,7 +596,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   skill's manual table, then rows 183 to 189. Row 16 carries his correction: one
   slide per asset, in `tools/build_product_manual.py, in write_evidence_deck`.
   The PDF builder is `tools/build_product_manual.py`; pass the gitignored export
-  folder with `--evidence-dir`.
+  folder with `--evidence-dir`. The manual's last page is the Innovation Score,
+  `docs/manual/19-innovation-score.md`, the last Contents row of Part 6: a
+  numbered table of 39 features, three criteria read from it, and the earlier
+  scores as a progress table.
   - Row 19: the builder makes each evidence chart outside pyplot and clears it
     once written, in `tools/build_product_manual.py, in _save`, so a full build
     peaks at 1,158 MB against 3,968 MB before.
