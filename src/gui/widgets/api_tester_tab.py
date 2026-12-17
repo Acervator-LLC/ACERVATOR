@@ -876,11 +876,12 @@ if _HAS_QT:
                     else:
                         body = f"[body is {type(read_back).__name__}, not text]"
                     data = json.loads(body)
+                    from src.exchange.ccxt_connector import status_words
 
-                    if isinstance(data, dict) and "status" in data:
-                        s = data["status"] if isinstance(data["status"], dict) else {}
-                        indicator = s.get("indicator", "unknown")
-                        desc = s.get("description", "unknown")
+                    words = status_words(eid, data)
+                    if words is not None:
+                        indicator = words["indicator"]
+                        desc = words["description"]
                         detail = (
                             f"Exchange: {eid.capitalize()}\n"
                             f"Status: {str(indicator).upper()}\n"
@@ -896,7 +897,7 @@ if _HAS_QT:
                         self._log(f"STATUS: {desc}", detail, elapsed, level)
                         # ``_ind_seen`` is capped at 32 characters of untrusted
                         # venue text.
-                        _ind_seen = str(s.get("indicator", ""))[:32]
+                        _ind_seen = str(indicator)[:32]
                         _fetch_s = _t.monotonic() - start
                         import contextlib
 

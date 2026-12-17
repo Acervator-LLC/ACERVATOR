@@ -1343,8 +1343,11 @@ class ApiTesterModel:
             body = body_text((mapping_or_none(answer) or {}).get("body", NO_BODY))
             data = json.loads(body)
             elapsed = self._elapsed_ms(started)
-            if isinstance(data, dict) and STATUS_KEY in data:
-                self._log_indicator(exchange, data, elapsed)
+            from ...exchange.ccxt_connector import status_words
+
+            words = status_words(str(self.exchange_id), data)
+            if words is not None:
+                self._log_indicator(exchange, data, words, elapsed)
             else:
                 self.log(
                     PLAIN_STATUS_TITLE,
@@ -1359,11 +1362,12 @@ class ApiTesterModel:
                 level=LEVEL_ERROR,
             )
 
-    def _log_indicator(self, exchange: str, data: dict, elapsed: float) -> None:
-        """Report the word the status document carried, and paint it."""
-        section = mapping_or_none(data[STATUS_KEY]) or {}
-        indicator = section.get(INDICATOR_KEY, UNKNOWN_INDICATOR)
-        description = section.get(DESCRIPTION_KEY, UNKNOWN_INDICATOR)
+    def _log_indicator(
+        self, exchange: str, data: dict, words: dict, elapsed: float
+    ) -> None:
+        """Report and paint the indicator and description ``status_words`` read from ``data``."""
+        indicator = words["indicator"]
+        description = words["description"]
         level = status_level(indicator)
         self.log(
             STATUS_TITLE_FORMAT.format(description=description),
@@ -1376,7 +1380,7 @@ class ApiTesterModel:
             elapsed,
             level,
         )
-        seen = str(section.get(INDICATOR_KEY, EMPTY_TEXT))[:INDICATOR_SEEN_LIMIT]
+        seen = str(indicator)[:INDICATOR_SEEN_LIMIT]
         self.calls.append(
             [STATUS_READ if seen in MAPPABLE_INDICATORS else STATUS_UNMAPPED, seen]
         )
