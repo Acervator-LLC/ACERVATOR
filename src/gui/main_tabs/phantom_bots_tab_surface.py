@@ -62,9 +62,10 @@ TF_ROW_LABEL = "Timeframe:"
 TF_TOOLTIP = "The one phantom timeframe this bot runs"
 TF_HINT_TEXT = (
     "One phantom, above this bot's own TA Timeframe. A timeframe at or "
-    "below it is refused, and so is one the venue does not offer. "
-    "Coinbase: 1m/5m/15m/30m/1h/2h/6h/1d. Binance: full set. Others vary."
+    "below it is refused, and so is one the venue does not offer."
 )
+TF_HINT_OFFER_FORMAT = "{rule} {exchange} offers {timeframes}."
+TF_HINT_NONE_TEXT = "no timeframe"
 TF_HINT_STYLE_FORMAT = "color: {color_hex}; font-size: 10px;"
 TF_HINT_WORD_WRAP = True
 
@@ -408,6 +409,18 @@ def allowed_timeframes(exchange_id: Any) -> tuple:
         return tuple(available_timeframes(exchange_id))
     except Exception:
         return tuple(FALLBACK_TIMEFRAMES)
+
+
+def timeframe_hint(exchange_id: Any) -> str:
+    """``TF_HINT_TEXT``, then the ``allowed_timeframes`` ``exchange_id`` offers where a venue is named."""
+    if not exchange_id:
+        return TF_HINT_TEXT
+    offered = allowed_timeframes(exchange_id)
+    return TF_HINT_OFFER_FORMAT.format(
+        rule=TF_HINT_TEXT,
+        exchange=exchange_id,
+        timeframes=TIMEFRAME_JOIN.join(offered) if offered else TF_HINT_NONE_TEXT,
+    )
 
 
 def timeframe_tooltip(timeframe: Any, supported: bool, exchange_id: Any) -> str:
@@ -1317,7 +1330,7 @@ def build_view_model(model: PhantomBotsTabModel, build_now: bool = False) -> dic
         },
         "timeframe_group": {"title": TF_GROUP_TITLE},
         "timeframe_hint": {
-            "text": TF_HINT_TEXT,
+            "text": timeframe_hint(model.exchange_id),
             "style_sheet": TF_HINT_STYLE_FORMAT.format(color_hex=NOTE_COLOR),
             "word_wrap": TF_HINT_WORD_WRAP,
         },
