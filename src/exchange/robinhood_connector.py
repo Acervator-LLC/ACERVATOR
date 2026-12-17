@@ -1178,6 +1178,9 @@ class RobinhoodCryptoConnector(ExchangeInterface):
     Robinhood's published document names no candle path.
     """
 
+    #: Robinhood's published document names no candle path.
+    PUBLISHES_CANDLES: bool = False
+
     def __init__(self, exchange_id: str = VENUE_ID) -> None:
         from .base import SharedCall
 

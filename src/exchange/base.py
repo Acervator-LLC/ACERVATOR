@@ -458,6 +458,9 @@ class ExchangeInterface(ABC):
     overrides.
     """
 
+    #: Whether the venue publishes a candle read of its own.
+    PUBLISHES_CANDLES: bool = True
+
     @property
     @abstractmethod
     def exchange_id(self) -> str:
