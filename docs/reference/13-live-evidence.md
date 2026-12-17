@@ -241,27 +241,16 @@ class ExchangeInterface(ABC):       # src/exchange/base.py
 
 | Implementation | Module | Reaches |
 | --- | --- | --- |
-| `CCXTConnector` | `src/exchange/ccxt_connector.py` | any venue id in `SUPPORTED_EXCHANGES`, through ccxt; or a backend passed to `attach_backend` |
+| `CCXTConnector` | `src/exchange/ccxt_connector.py` | any venue id in `SUPPORTED_EXCHANGES`, through ccxt |
 | `FleetSimExchange` | `sim_exchange` | stored `CandleSeries` rows over real symbols; no venue |
 | `NuclearSimExchange` | `nuclear_sim_exchange` | synthetic `TAPEA`/`TAPEB` tapes; no venue |
 The Simulator rebuild removed the files above; they are not in the tree.
 
-One connector method names the fifteen ccxt members a backend must serve, marks
-the connector connected and drops the rate-limit interval to zero. The Stone
-Tablet backend is such a backend: it answers those members from tablet rows
-instead of the network, and the replay controller attaches it to a real
-connector, so a replay runs the connector's own normalisation and fee code.
+No connector method attaches a backend. The Stone Tablet backend answers ccxt's
+members from tablet rows instead of the network, and nothing in the running
+program reaches it.
 
 ```python
-def attach_backend(self, backend: Any) -> None:     # src/exchange/ccxt_connector.py
-    """Serve every ccxt call from *backend* and mark the connector connected.
-
-    *backend* must provide the fifteen ccxt members reached through ``_ex``:
-    fetch_ohlcv, fetch_ticker, fetch_tickers, fetch_balance, create_order,
-    cancel_order, fetch_order, fetch_open_orders, fetch_my_trades,
-    fetch_order_book, markets, market, precisionMode, amount_to_precision
-    """
-
 class TabletBackend: ...        # unreached/exchange/tablet_backend.py
 ```
 
@@ -407,8 +396,8 @@ repository tracks one Python module under `tests/`, its own conftest, and that
 module opens no socket and holds no credential.
 
 One stand-in is still in the tree, and it is not a test file:
-`unreached/exchange/tablet_backend.py` supplies the ccxt surface beneath a real
-connector, so a connector can answer without a venue.
+`unreached/exchange/tablet_backend.py` answers ccxt's members from tablet rows,
+and no connector method attaches it.
 
 ### The five stand-ins, overtaken
 
