@@ -823,16 +823,32 @@ def replay_colours() -> dict:
     }
 
 
-def market_key(asset: str, exchange_id: str) -> str:
-    """The chooser's key for a held market with no tablet on disk."""
-    return f"{str(asset).upper()}_{NATIVE_TIMEFRAME}_{exchange_id}"
+def market_key(asset: str, exchange_id: str, timeframe: str = NATIVE_TIMEFRAME) -> str:
+    """The chooser's key for a held market with no ``timeframe`` tablet on disk."""
+    return f"{str(asset).upper()}_{timeframe}_{exchange_id}"
+
+
+def bot_tablet_timeframe(bot: Any) -> str:
+    """The size ``stored_timeframe`` names for ``back_test.bot_timeframe`` of ``bot``,
+    the size its back test reads, else ``NATIVE_TIMEFRAME``."""
+    from ...trading.stone_tablets.registry import stored_timeframe
+
+    return stored_timeframe(back_test.bot_timeframe(bot)) or NATIVE_TIMEFRAME
+
+
+def venue_heading(exchange_id: Any) -> str:
+    """The chooser's heading over the items of ``exchange_id``, the caption
+    ``exchange_display_name`` gives its venue sub-tab."""
+    from .trading_tab_surface import exchange_display_name
+
+    return exchange_display_name({"exchange_id": str(exchange_id)})
 
 
 def tablet_choices(source: TabletSource, bots: Sequence[Any] = ()) -> list[dict]:
-    """The tablet chooser's items: one per MANIFEST row, keyed by
-    ``tablet_key`` and shown as it, then one per held market in ``bots`` with
-    no tablet at ``NATIVE_TIMEFRAME``, keyed by ``market_key`` and shown through
-    ``NO_TABLET_CHOICE_FORMAT``."""
+    """The tablet chooser's items, sorted by their ``venue_heading`` in ``group``: one per
+    MANIFEST row, keyed and shown by ``tablet_key``, then one per market a bot in ``bots``
+    holds on a venue with no tablet at its ``bot_tablet_timeframe``, keyed by
+    ``market_key`` and shown through ``NO_TABLET_CHOICE_FORMAT``."""
     entries = source.entries()
     items = [
         {
@@ -842,14 +858,21 @@ def tablet_choices(source: TabletSource, bots: Sequence[Any] = ()) -> list[dict]
             "exchange_id": entry.exchange_id,
             "timeframe": entry.timeframe,
             "on_disk": True,
+            "group": venue_heading(entry.exchange_id),
         }
         for entry in entries
     ]
-    held = {(str(e.asset).upper(), str(e.exchange_id)) for e in entries}
-    seen: set[tuple[str, str]] = set()
+    held = {
+        (str(e.asset).upper(), str(e.exchange_id), str(e.timeframe)) for e in entries
+    }
+    seen: set[tuple[str, str, str]] = set()
     for bot in bots:
-        market = (str(bot.asset).upper(), str(bot.exchange_id))
-        if market in held or market in seen:
+        market = (
+            str(bot.asset).upper(),
+            str(bot.exchange_id or ""),
+            bot_tablet_timeframe(bot),
+        )
+        if not market[1] or market in held or market in seen:
             continue
         seen.add(market)
         key = market_key(*market)
@@ -859,17 +882,18 @@ def tablet_choices(source: TabletSource, bots: Sequence[Any] = ()) -> list[dict]
                 "text": NO_TABLET_CHOICE_FORMAT.format(key=key),
                 "asset": market[0],
                 "exchange_id": market[1],
-                "timeframe": NATIVE_TIMEFRAME,
+                "timeframe": market[2],
                 "on_disk": False,
+                "group": venue_heading(market[1]),
             }
         )
-    return items
+    return sorted(items, key=lambda item: str(item["group"]))
 
 
 def default_tablet_key(source: TabletSource, bot: Any = None) -> str:
-    """The chooser's key for ``bot``: ``tablet_for`` at its timeframe, else the
-    newest entry for its market, else ``market_key``; with no bot,
-    ``source.newest``, or an empty string when the root holds nothing."""
+    """The chooser's key for ``bot``: ``tablet_for`` at its timeframe, else the newest
+    entry for its market, else ``market_key`` at its ``bot_tablet_timeframe``; with no
+    bot, ``source.newest``, or an empty string when the root holds nothing."""
     if bot is not None:
         entry = tablet_for(source, bot.exchange_id, bot.asset, bot.ta_timeframe)
         if entry is not None:
@@ -882,7 +906,7 @@ def default_tablet_key(source: TabletSource, bot: Any = None) -> str:
         ]
         if held:
             return tablet_key(max(held, key=lambda e: (e.last_ts_ms, tablet_key(e))))
-        return market_key(*wanted)
+        return market_key(*wanted, bot_tablet_timeframe(bot))
     newest = source.newest()
     return tablet_key(newest) if newest is not None else ""
 

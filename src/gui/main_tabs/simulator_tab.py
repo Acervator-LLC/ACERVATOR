@@ -2,8 +2,9 @@
 
 ``_build_simulator_tab`` inserts the tab at ``SIMULATOR_BUILD_INDEX``, and
 ``variant_surface`` decides whether it is the Qt clone or the React one. The
-tab is handed no connector, no bot manager and no event bus: its one data path
-is ``TabletSource``, which reads Stone Tablets and answers no send. A caught
+tab reads Stone Tablets through ``TabletSource`` and venue candles through its
+read-only connector, which ``set_connector_source`` hands ``_exchange_connectors``;
+it holds no bot manager and no event bus, and answers no send. A caught
 build seats ``BuildFailureNote`` in the same slot, naming the tab and what the
 build raised.
 """
@@ -11,7 +12,7 @@ build raised.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
@@ -92,8 +93,9 @@ class BuildFailureNote(QWidget):
 class SimulatorTabMixin:
     """Supplies ``_build_simulator_tab`` to the main window."""
 
-    # MainWindow supplies _main_tabs; annotation only, no attribute is created.
+    # MainWindow supplies these at runtime; the annotations create no attribute.
     _main_tabs: Any
+    _schedule_async: Callable[..., Any]
 
     def _build_simulator_tab(self) -> None:
         """Insert the Sim tab at ``SIMULATOR_BUILD_INDEX``."""
@@ -101,6 +103,10 @@ class SimulatorTabMixin:
             from ..variant_surface import SIMULATOR, surface_class
 
             self._simulator_tab = surface_class(SIMULATOR)()
+            self._simulator_tab.set_connector_source(
+                lambda: getattr(self, "_exchange_connectors", {}),
+                self._schedule_async,
+            )
             self._main_tabs.insertTab(
                 SIMULATOR_BUILD_INDEX, self._simulator_tab, HEADING
             )

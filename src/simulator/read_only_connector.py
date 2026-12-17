@@ -1,12 +1,10 @@
-"""The Simulator's one venue path: public candles, read only.
+"""The Simulator's one venue path: each venue's own candles, read only.
 
-``ReadOnlyConnector`` answers ``get_ohlcv`` over ``CoinbasePublicCandles``,
-the venue's public candle endpoint, which carries no key. ``READ_NAMES`` holds
-that one name and ``__getattr__`` raises ``SendRefused`` for every other, so
-an order, a cancellation, a balance read or a venue write cannot be expressed
-through it. ``get_ohlcv`` pages the reader by ``PAGE_ROWS`` so ``limit`` rows
-come back whole, and reports every venue call through ``on_call`` as a
-``VenueCall`` the tab records on its API log.
+``ReadOnlyConnector.venue`` answers one venue's ``VenueCandles``, whose ``get_ohlcv`` asks
+that venue's ``PublicCandles`` and reports every call through ``on_call`` as a
+``VenueCall`` the tab records on its API log. ``READ_NAMES`` holds the names it answers and
+``__getattr__`` raises ``SendRefused`` for every other, so an order, a cancellation, a
+balance read or a venue write cannot be expressed through it.
 """
 
 from __future__ import annotations
@@ -15,19 +13,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from ..trading.stone_tablets.ra_fetcher import RA_CHUNK_DAYS, CoinbasePublicCandles
+from ..trading.stone_tablets.fetcher import READ_CANDLES, PublicCandles
 from ..trading.stone_tablets.registry import NATIVE_TIMEFRAME
 
 #: Every name ``ReadOnlyConnector`` answers. ``__getattr__`` refuses the rest.
-READ_NAMES = ("get_ohlcv",)
-
-#: Rows one venue page answers; ``get_ohlcv`` asks again past it.
-PAGE_ROWS = RA_CHUNK_DAYS
-
-EXCHANGE_ID = "coinbase"
-
-#: The endpoint path recorded for one call, the venue's own product spelling.
-ENDPOINT_FORMAT = "/products/{product}/candles"
+READ_NAMES = ("venue", "set_connector_source")
 
 
 class SendRefused(AttributeError):
@@ -36,14 +26,16 @@ class SendRefused(AttributeError):
 
 @dataclass
 class VenueCall:
-    """One ``get_ohlcv`` call as ``on_call`` reports it: what was asked, what
-    came back, how long it took, and the error when the venue refused."""
+    """One ``get_ohlcv`` call as ``on_call`` reports it: the venue, what was asked, the
+    rows one page holds, what came back, how long it took, and the refusal."""
 
+    venue: str
     symbol: str
     timeframe: str
     limit: int
     since_ms: int
     endpoint: str
+    page_rows: int = 0
     rows: list = field(default_factory=list)
     elapsed_ms: float = 0.0
     error: str = ""
@@ -56,73 +48,106 @@ def error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {reason if reason is not None else exc}"
 
 
-def product_of(symbol: str) -> str:
-    """``BTC/USD`` as the venue spells it, ``BTC-USD``."""
-    return str(symbol).replace("/", "-").upper()
-
-
-class ReadOnlyConnector:
-    """``get_ohlcv`` over the venue's public candles, and nothing else."""
+class VenueCandles:
+    """One venue's ``PublicCandles``, each ``get_ohlcv`` reported through ``on_call``."""
 
     def __init__(
-        self,
-        reader: Optional[CoinbasePublicCandles] = None,
-        on_call: Optional[Callable[[VenueCall], None]] = None,
+        self, reads: PublicCandles, on_call: Optional[Callable[[VenueCall], None]]
     ) -> None:
-        """Read through ``reader``, or a fresh ``CoinbasePublicCandles`` when it
-        is None; hand every call to ``on_call`` when one is given."""
-        self._reader = reader if reader is not None else CoinbasePublicCandles()
+        self._reads = reads
         self._on_call = on_call
 
-    def _report(self, call: VenueCall) -> None:
-        if self._on_call is not None:
-            self._on_call(call)
+    @property
+    def venue(self) -> str:
+        """The venue id every read here asks."""
+        return self._reads.venue
+
+    @property
+    def page_rows(self) -> int:
+        """Candles one request to the venue answers."""
+        return self._reads.page_rows
+
+    @property
+    def pace_s(self) -> float:
+        """Seconds the venue asks between two requests."""
+        return self._reads.pace_s
 
     async def get_ohlcv(
         self,
         symbol: str,
         timeframe: str = NATIVE_TIMEFRAME,
-        limit: int = PAGE_ROWS,
+        limit: int = READ_CANDLES,
         since: Optional[int] = None,
     ) -> list[list[float]]:
-        """``limit`` rows of ``[ts_ms, open, high, low, close, volume]`` from
-        ``since`` in epoch milliseconds, oldest first, paged by ``PAGE_ROWS``.
+        """``limit`` rows of ``[ts_ms, open, high, low, close, volume]`` from ``since`` in
+        epoch milliseconds, oldest first, paged by ``page_rows``.
 
-        A venue refusal is reported through ``on_call`` and then raised.
+        A refusal, one before any request among them, is reported through ``on_call`` and
+        then raised.
         """
-        step_ms = int(self._reader.GRANULARITY_S[timeframe]) * 1000
         call = VenueCall(
+            venue=self.venue,
             symbol=str(symbol),
             timeframe=str(timeframe),
             limit=int(limit),
             since_ms=int(since or 0),
-            endpoint=ENDPOINT_FORMAT.format(product=product_of(symbol)),
+            endpoint="",
+            page_rows=self.page_rows,
         )
         started = time.monotonic()
-        rows: list[list[float]] = []
-        cursor = None if since is None else int(since)
-        remaining = int(limit)
         try:
-            while remaining > 0:
-                asked = min(remaining, PAGE_ROWS)
-                page = await self._reader.get_ohlcv(
-                    symbol, timeframe, limit=asked, since=cursor
-                )
-                rows.extend([list(row) for row in page])
-                remaining -= asked
-                if cursor is None:
-                    break
-                cursor += asked * step_ms
+            call.endpoint = self._reads.candle_read(
+                symbol, timeframe, min(int(limit), self.page_rows), since
+            ).endpoint
+            call.rows = await self._reads.get_ohlcv(symbol, timeframe, limit, since)
         except Exception as exc:
             call.elapsed_ms = (time.monotonic() - started) * 1000.0
-            call.rows = rows
             call.error = error_text(exc)
             self._report(call)
             raise
         call.elapsed_ms = (time.monotonic() - started) * 1000.0
-        call.rows = rows
         self._report(call)
-        return rows
+        return call.rows
+
+    def _report(self, call: VenueCall) -> None:
+        if self._on_call is not None:
+            self._on_call(call)
+
+
+class ReadOnlyConnector:
+    """Each venue's ``VenueCandles``, and nothing else."""
+
+    def __init__(
+        self,
+        on_call: Optional[Callable[[VenueCall], None]] = None,
+        connectors: Optional[Callable[[], dict]] = None,
+        schedule: Optional[Callable[[Any], Any]] = None,
+    ) -> None:
+        """Report every call to ``on_call`` when one is given; read a broker through the
+        signed-in connector ``connectors`` holds, run by ``schedule``."""
+        self._on_call = on_call
+        self._connectors = connectors
+        self._schedule = schedule
+        self._venues: dict[str, VenueCandles] = {}
+
+    def set_connector_source(
+        self, connectors: Callable[[], dict], schedule: Callable[[Any], Any]
+    ) -> None:
+        """Read a broker through the window's signed-in ``connectors``, run by ``schedule``."""
+        self._connectors = connectors
+        self._schedule = schedule
+        self._venues.clear()
+
+    def venue(self, venue_id: str) -> VenueCandles:
+        """The ``VenueCandles`` of ``venue_id``, built on its first read."""
+        named = str(venue_id)
+        held = self._venues.get(named)
+        if held is None:
+            held = VenueCandles(
+                PublicCandles(named, self._connectors, self._schedule), self._on_call
+            )
+            self._venues[named] = held
+        return held
 
     def __getattr__(self, name: str) -> Any:
         """Refuse every name outside ``READ_NAMES``."""
@@ -133,13 +158,10 @@ class ReadOnlyConnector:
 
 
 __all__ = [
-    "ENDPOINT_FORMAT",
-    "EXCHANGE_ID",
-    "PAGE_ROWS",
     "READ_NAMES",
     "ReadOnlyConnector",
     "SendRefused",
     "VenueCall",
+    "VenueCandles",
     "error_text",
-    "product_of",
 ]

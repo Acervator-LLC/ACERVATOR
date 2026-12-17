@@ -1855,6 +1855,10 @@ def main() -> int:
         return [found for found in map(tablet_market, bots) if found is not None]
 
     get_keeper().hold_markets(_fleet_markets)
+    get_keeper().hold_connector_source(
+        lambda: dict(getattr(crypto_window, "_exchange_connectors", {}) or {}),
+        crypto_window._schedule_async,
+    )
 
     _splash._on_finished_callback = catch_up_after_boot(
         _splash._on_finished_callback,

@@ -3,8 +3,9 @@
 ``_load_from_manifest`` reads MANIFEST into ``_entries`` at construction and
 ``_tablet`` loads candle bodies on demand. ``ingest_candles`` writes candles through
 ``add_rows`` and rewrites MANIFEST, and ``record_answered`` keeps each span the venue
-answered in ``ANSWERED_FILE``. ``get_candles`` serves ``NATIVE_TIMEFRAME`` directly
-and sends every other timeframe through ``_rollup``.
+answered in ``ANSWERED_FILE``. ``get_candles`` serves ``NATIVE_TIMEFRAME`` and each
+``OWN_TIMEFRAMES`` size from its own tablets and sends every other timeframe through
+``_rollup``.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ _BODY_CACHE_MAX = 64
 """Most tablet bodies ``_evict_if_needed`` leaves resident in ``_tablets``."""
 
 NATIVE_TIMEFRAME: str = "5m"
-"""Timeframe every tablet stores; ``_rollup`` derives all the others."""
+"""The timeframe ``_rollup`` derives every ``SUPPORTED_TIMEFRAMES`` size from."""
 
 ANSWERED_FILE: str = "ANSWERED.json"
 """The file beside MANIFEST holding, per ``pair_key``, each span the venue answered."""
@@ -57,10 +58,38 @@ _TF_SECONDS: dict[str, int] = {
 
 SUPPORTED_TIMEFRAMES: tuple[str, ...] = tuple(_TF_SECONDS.keys())
 
+OWN_TIMEFRAMES: dict[str, int] = {"1m": 60, "1w": 604_800}
+"""Seconds of each size ``NATIVE_TIMEFRAME`` builds none of, kept as its own tablets."""
+
+READ_TIMEFRAMES: tuple[str, ...] = (*SUPPORTED_TIMEFRAMES, *OWN_TIMEFRAMES)
+"""Every timeframe ``get_candles`` answers."""
+
+DAY_MS: int = _TF_SECONDS["1d"] * 1000
+
 _STEP_MS: int = _TF_SECONDS[NATIVE_TIMEFRAME] * 1000
 
 _ROOT_LOCKS: dict[str, threading.RLock] = {}
 _ROOT_LOCKS_GUARD = threading.Lock()
+
+
+def stored_timeframe(timeframe: str) -> str:
+    """The size whose tablets ``timeframe`` reads: an ``OWN_TIMEFRAMES`` size its own,
+    any ``SUPPORTED_TIMEFRAMES`` one ``NATIVE_TIMEFRAME``, and any other none."""
+    if timeframe in OWN_TIMEFRAMES:
+        return timeframe
+    return NATIVE_TIMEFRAME if timeframe in _TF_SECONDS else ""
+
+
+def step_ms(timeframe: str) -> int:
+    """Milliseconds one ``timeframe`` candle covers, for a ``READ_TIMEFRAMES`` size."""
+    return (OWN_TIMEFRAMES.get(timeframe) or _TF_SECONDS[timeframe]) * 1000
+
+
+def on_grid(ts_ms: int, timeframe: str) -> bool:
+    """True where ``ts_ms`` opens a ``timeframe`` candle on the UTC grid, and for a
+    size that divides no day, whose candle each venue opens on its own day."""
+    step = step_ms(timeframe)
+    return DAY_MS % step != 0 or ts_ms % step == 0
 
 
 def root_lock(root: Path) -> threading.RLock:
@@ -175,7 +204,7 @@ class AvailabilityInfo:
         """True when ``listed_at_ms`` is positive and at or before ``ts_ms``."""
         return self.listed_at_ms > 0 and self.listed_at_ms <= ts_ms
 
-    def listing_notice(self, exchange_display: str = "Coinbase") -> str:
+    def listing_notice(self, exchange_display: str) -> str:
         """One line naming ``asset`` and ``listed_at_iso``, or reporting no data."""
         if self.listed_at_ms <= 0:
             return f"{self.asset}: no data in Stone Tablets on " f"{exchange_display}."
@@ -323,7 +352,8 @@ class StoneTabletsRegistry:
         since_ms: int,
         until_ms: int,
         timeframe: str = NATIVE_TIMEFRAME,
-        exchange_id: str = "coinbase",
+        *,
+        exchange_id: str,
     ) -> bool:
         """True when ``_assets`` spans every year of the window and
         ``_native_ts_bounds`` encloses it; interior gaps are not checked, so
@@ -368,24 +398,36 @@ class StoneTabletsRegistry:
         since_ms: int,
         until_ms: int,
         timeframe: str = NATIVE_TIMEFRAME,
-        exchange_id: str = "coinbase",
+        *,
+        exchange_id: str,
     ) -> list[tuple[int, int]]:
-        """Return the ``[start_ms, end_ms]`` gaps in the window, stepped at
-        ``NATIVE_TIMEFRAME``: steps holding no candle outside every ``answered_spans`` span.
+        """Return the ``[start_ms, end_ms]`` gaps in the window, stepped at the size
+        ``stored_timeframe`` names from its stored candles' phase where it divides no
+        day: steps holding no candle, and for ``NATIVE_TIMEFRAME`` outside every
+        ``answered_spans`` span.
 
         An empty list means every step is covered.
         """
+        stored = stored_timeframe(timeframe)
+        if not stored:
+            raise ValueError(
+                f"unsupported timeframe {timeframe!r}; supported: {READ_TIMEFRAMES}"
+            )
         with self._lock:
             asset_u = asset.upper()
-            step_ms = _STEP_MS
-            covered = self._native_ts_set(asset_u, exchange_id)
-            answered = self._answered.get(pair_key(asset_u, exchange_id), [])
+            step = step_ms(stored)
+            covered = self._stamps(asset_u, exchange_id, stored)
+            answered = (
+                self._answered.get(pair_key(asset_u, exchange_id), [])
+                if stored == NATIVE_TIMEFRAME
+                else []
+            )
+            phase = min(covered) % step if covered and DAY_MS % step else 0
             index = 0
             gaps: list[tuple[int, int]] = []
             in_gap = False
             gap_start = 0
-            ts = since_ms
-            ts -= ts % step_ms
+            ts = since_ms - (since_ms - phase) % step
             while ts <= until_ms:
                 while index < len(answered) and answered[index][1] < ts:
                     index += 1
@@ -394,25 +436,27 @@ class StoneTabletsRegistry:
                 )
                 if held:
                     if in_gap:
-                        gaps.append((gap_start, ts - step_ms))
+                        gaps.append((gap_start, ts - step))
                         in_gap = False
                 else:
                     if not in_gap:
                         gap_start = ts
                         in_gap = True
-                ts += step_ms
+                ts += step
             if in_gap:
                 gaps.append((gap_start, until_ms))
             return gaps
 
-    def _native_ts_set(
+    def _stamps(
         self,
         asset_u: str,
         exchange_id: str,
+        timeframe: str = NATIVE_TIMEFRAME,
     ) -> set[int]:
-        """Every candle open time the pair's files hold now, read by ``stored_stamps``."""
+        """Every candle open time the pair's ``timeframe`` files hold now, read by
+        ``stored_stamps``."""
         out: set[int] = set()
-        for key in self._keys_for(asset_u, exchange_id):
+        for key in self._keys_for(asset_u, exchange_id, timeframe):
             entry = self._entries[key]
             path = tablet_path(
                 entry.asset,
@@ -428,9 +472,7 @@ class StoneTabletsRegistry:
             out.update(stamps)
         return out
 
-    def answered_spans(
-        self, asset: str, exchange_id: str = "coinbase"
-    ) -> list[tuple[int, int]]:
+    def answered_spans(self, asset: str, exchange_id: str) -> list[tuple[int, int]]:
         """The spans ``record_answered`` holds for the pair, sorted and merged."""
         with self._lock:
             return list(self._answered.get(pair_key(asset, exchange_id), []))
@@ -445,7 +487,7 @@ class StoneTabletsRegistry:
         return the steps of those parts that hold no candle."""
         with root_lock(self._root), self._lock:
             asset_u = asset.upper()
-            held = self._native_ts_set(asset_u, exchange_id)
+            held = self._stamps(asset_u, exchange_id)
             if not held:
                 return 0
             newest = max(held)
@@ -470,14 +512,12 @@ class StoneTabletsRegistry:
                 if ts not in held
             )
 
-    def venue_gaps(
-        self, asset: str, exchange_id: str = "coinbase"
-    ) -> list[tuple[int, int]]:
+    def venue_gaps(self, asset: str, exchange_id: str) -> list[tuple[int, int]]:
         """Each run of native steps inside an ``answered_spans`` span holding no candle, as
         ``(first_ms, last_ms)``."""
         with self._lock:
             asset_u = asset.upper()
-            held = self._native_ts_set(asset_u, exchange_id)
+            held = self._stamps(asset_u, exchange_id)
             gaps: list[tuple[int, int]] = []
             for start, end in self._answered.get(pair_key(asset_u, exchange_id), []):
                 run_start: Optional[int] = None
@@ -497,36 +537,38 @@ class StoneTabletsRegistry:
         since_ms: int,
         until_ms: int,
         timeframe: str = NATIVE_TIMEFRAME,
-        exchange_id: str = "coinbase",
+        *,
+        exchange_id: str,
     ) -> list[list[float]]:
         """Return chronological ``[ts, o, h, l, c, v]`` rows inside the window.
 
-        ``NATIVE_TIMEFRAME`` returns ``_native_slice`` unchanged; any other
-        ``timeframe`` goes through ``_rollup``.
+        ``NATIVE_TIMEFRAME`` and each ``OWN_TIMEFRAMES`` size return their own tablets'
+        rows unchanged; any other ``SUPPORTED_TIMEFRAMES`` size goes through ``_rollup``.
         """
-        if timeframe not in _TF_SECONDS:
+        stored = stored_timeframe(timeframe)
+        if not stored:
             raise ValueError(
-                f"unsupported timeframe {timeframe!r}; "
-                f"supported: {SUPPORTED_TIMEFRAMES}"
+                f"unsupported timeframe {timeframe!r}; supported: {READ_TIMEFRAMES}"
             )
         with self._lock:
             asset_u = asset.upper()
-            native = self._native_slice(asset_u, exchange_id, since_ms, until_ms)
-            if timeframe == NATIVE_TIMEFRAME:
-                return native
+            rows = self._slice(asset_u, exchange_id, since_ms, until_ms, stored)
+            if timeframe == stored:
+                return rows
             return _rollup(
-                native, _rollup_factor(timeframe), _TF_SECONDS[timeframe] * 1000
+                rows, _rollup_factor(timeframe), _TF_SECONDS[timeframe] * 1000
             )
 
-    def _native_slice(
+    def _slice(
         self,
         asset_u: str,
         exchange_id: str,
         since_ms: int,
         until_ms: int,
+        timeframe: str = NATIVE_TIMEFRAME,
     ) -> list[list[float]]:
         out: list[list[float]] = []
-        for key in self._keys_for(asset_u, exchange_id):
+        for key in self._keys_for(asset_u, exchange_id, timeframe):
             tab = self._tablet(key)
             if tab is None:
                 continue
@@ -543,18 +585,19 @@ class StoneTabletsRegistry:
         timeframe: str,
         rows: list[list[float]],
         source: str,
-        exchange_id: str = "coinbase",
+        *,
+        exchange_id: str,
     ) -> int:
-        """Write ``rows`` on the native step into their year tablets through ``add_rows``,
-        which drops open times already stored, then call ``_persist_manifest``.
+        """Write each ``rows`` row opening ``on_grid`` into its year tablet through
+        ``add_rows``, which drops open times already stored, then call ``_persist_manifest``.
 
         Returns the number of candles added and raises unless ``timeframe`` is
-        ``NATIVE_TIMEFRAME``.
+        ``NATIVE_TIMEFRAME`` or an ``OWN_TIMEFRAMES`` size.
         """
-        if timeframe != NATIVE_TIMEFRAME:
+        if timeframe != NATIVE_TIMEFRAME and timeframe not in OWN_TIMEFRAMES:
             raise ValueError(
-                f"ingest requires native timeframe {NATIVE_TIMEFRAME!r}; "
-                f"got {timeframe!r}. Rollup TFs are read-only."
+                f"ingest requires a stored timeframe, {NATIVE_TIMEFRAME!r} or one of "
+                f"{tuple(OWN_TIMEFRAMES)}; got {timeframe!r}. Rollup TFs are read-only."
             )
         if not rows:
             return 0
@@ -565,7 +608,7 @@ class StoneTabletsRegistry:
                 if len(row) < 6:
                     continue
                 ts_ms = int(row[0])
-                if ts_ms % _STEP_MS:
+                if not on_grid(ts_ms, timeframe):
                     continue
                 year = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).year
                 by_year.setdefault(year, []).append(list(row))
@@ -586,7 +629,8 @@ class StoneTabletsRegistry:
                     continue
                 self._entries[key] = entry
                 self._drop_body(key)
-                self._assets.setdefault((asset_u, exchange_id), set()).add(year)
+                if timeframe == NATIVE_TIMEFRAME:
+                    self._assets.setdefault((asset_u, exchange_id), set()).add(year)
                 appended_total += len(added)
                 changed.append(key)
             if changed:
@@ -619,7 +663,7 @@ class StoneTabletsRegistry:
     def get_asset_availability(
         self,
         asset: str,
-        exchange_id: str = "coinbase",
+        exchange_id: str,
     ) -> Optional[AvailabilityInfo]:
         """Return the ``AvailabilityInfo`` for this (asset, exchange) pair,
         folded from every ``_entries`` row the pair owns.
@@ -657,7 +701,7 @@ class StoneTabletsRegistry:
         asset: str,
         since_ms: int,
         until_ms: int,
-        exchange_id: str = "coinbase",
+        exchange_id: str,
         stale_threshold_ms: int = 86_400_000,
         listing_tolerance_ms: int = 86_400_000,
     ) -> str:
@@ -762,15 +806,21 @@ def reset_registry_for_tests() -> None:
 
 __all__ = [
     "ANSWERED_FILE",
+    "DAY_MS",
     "NATIVE_TIMEFRAME",
+    "OWN_TIMEFRAMES",
+    "READ_TIMEFRAMES",
     "SUPPORTED_TIMEFRAMES",
     "CoverageSummary",
     "StoneTabletsRegistry",
     "get_registry",
     "merge_spans",
+    "on_grid",
     "pair_key",
     "read_answered",
     "reset_registry_for_tests",
     "root_lock",
+    "step_ms",
+    "stored_timeframe",
     "write_answered",
 ]
