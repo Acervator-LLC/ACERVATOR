@@ -106,7 +106,7 @@ from ..trading.scrumming.sizing import estimated_fee_usd as fee_usd
 from ..trading.stone_tablets.registry import (
     _TF_SECONDS,
     NATIVE_TIMEFRAME,
-    SUPPORTED_TIMEFRAMES,
+    READ_TIMEFRAMES,
     StoneTabletsRegistry,
     _rollup,
 )
@@ -819,9 +819,34 @@ def uncited_rule_line(result: Any) -> str:
     )
 
 
+def unserved_text(bot: SimBot) -> str:
+    """The ``refuse_unserved`` text where ``bot``'s venue documents no candle at
+    ``bot_timeframe``, empty where it does."""
+    from ..exchange.timeframes import (
+        UnservedCandle,
+        available_timeframes,
+        refuse_unserved,
+    )
+
+    try:
+        refuse_unserved(
+            bot.exchange_id, bot_timeframe(bot), available_timeframes(bot.exchange_id)
+        )
+    except UnservedCandle as exc:
+        return str(exc)
+    return ""
+
+
 def no_tablet_line(bot: SimBot, timeframe: str = "") -> str:
-    """The diagnostics line for one ``NO_TABLET`` bot, naming ``timeframe``
-    when given."""
+    """One ``NO_TABLET`` bot's line: ``unserved_text``, no venue, or no
+    ``timeframe`` tablet."""
+    unserved = unserved_text(bot)
+    if unserved:
+        return f"{bot.bot_id}: {unserved}; nothing walked."
+    if not bot.exchange_id:
+        return (
+            f"{bot.bot_id}: names no venue, so no Stone Tablet is read; nothing walked."
+        )
     at = f" at {timeframe}" if timeframe else ""
     return (
         f"{bot.bot_id}: no Stone Tablet for {bot.asset} on {bot.exchange_id}{at}; "
@@ -843,36 +868,49 @@ def bot_timeframe(bot: SimBot) -> str:
     return str(bot.ta_timeframe or DEFAULT_TIMEFRAME)
 
 
-def native_entries(entries: Sequence[Any], asset: str, exchange_id: str) -> list:
-    """Every entry in ``entries`` for ``asset`` on ``exchange_id`` at
-    ``NATIVE_TIMEFRAME``, by year."""
+def stored_entries(
+    entries: Sequence[Any],
+    asset: str,
+    exchange_id: str,
+    timeframe: str = NATIVE_TIMEFRAME,
+) -> list:
+    """Every entry in ``entries`` for ``asset`` on ``exchange_id`` at the size
+    ``stored_timeframe`` reads ``timeframe`` from, by year."""
+    from ..trading.stone_tablets.registry import stored_timeframe
+
+    stored = stored_timeframe(timeframe)
     return sorted(
         (
             one
             for one in entries
             if one.asset == asset
             and one.exchange_id == exchange_id
-            and one.timeframe == NATIVE_TIMEFRAME
+            and one.timeframe == stored
         ),
         key=lambda one: int(one.year),
     )
 
 
-def rolled_bars(native_candles: int, timeframe: str) -> int:
-    """About how many bars ``native_candles`` at ``NATIVE_TIMEFRAME`` roll up
-    to at ``timeframe``; zero for a timeframe outside ``SUPPORTED_TIMEFRAMES``."""
-    if timeframe not in _TF_SECONDS:
+def rolled_bars(stored_candles: int, timeframe: str) -> int:
+    """About how many ``timeframe`` bars ``stored_candles`` of the size ``stored_timeframe``
+    names make; zero for a timeframe outside ``READ_TIMEFRAMES``."""
+    from ..trading.stone_tablets.registry import stored_timeframe
+
+    stored = stored_timeframe(timeframe)
+    if not stored:
         return 0
+    if stored == timeframe:
+        return int(stored_candles)
     factor = _TF_SECONDS[timeframe] // _TF_SECONDS[NATIVE_TIMEFRAME]
-    return int(math.ceil(int(native_candles) / float(max(factor, 1))))
+    return int(math.ceil(int(stored_candles) / float(max(factor, 1))))
 
 
 def bot_tape(registry: StoneTabletsRegistry, files: Sequence[Any], bot: SimBot) -> list:
-    """Every bar across ``files`` at ``bot_timeframe`` for ``bot``'s asset on
-    its venue, in time order, through ``registry.get_candles``; no file or a
-    timeframe outside ``SUPPORTED_TIMEFRAMES`` answers none."""
+    """Every bar across ``files`` at ``bot_timeframe`` for ``bot``'s asset on its venue,
+    in time order, through ``registry.get_candles``; none without files, outside
+    ``READ_TIMEFRAMES`` or where ``unserved_text`` refuses."""
     timeframe = bot_timeframe(bot)
-    if not files or timeframe not in SUPPORTED_TIMEFRAMES:
+    if not files or timeframe not in READ_TIMEFRAMES or unserved_text(bot):
         return []
     since = min(int(one.first_ts_ms) for one in files)
     until = max(int(one.last_ts_ms) for one in files)
@@ -942,15 +980,15 @@ class FleetCost:
 
 
 def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
-    """One ``BotCost`` per bot off ``tablets.entries()``: its native files,
-    their candles summed, and the bars at its timeframe through
-    ``rolled_bars``; no body is read."""
+    """One ``BotCost`` per bot off ``tablets.entries()``: its ``stored_entries`` files,
+    their candles summed, and ``rolled_bars`` at its timeframe unless ``unserved_text``
+    refuses; no body is read."""
     entries = tablets.entries()
     out = []
     for bot in bots:
-        files = native_entries(entries, bot.asset, bot.exchange_id)
-        candles = sum(int(one.candle_count) for one in files)
         timeframe = bot_timeframe(bot)
+        files = stored_entries(entries, bot.asset, bot.exchange_id, timeframe)
+        candles = sum(int(one.candle_count) for one in files)
         out.append(
             BotCost(
                 bot_id=bot.bot_id,
@@ -958,7 +996,11 @@ def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
                 timeframe=timeframe,
                 files=tuple(tablet_key_of(one) for one in files),
                 candles=candles,
-                bars=rolled_bars(candles, timeframe) if files else 0,
+                bars=(
+                    rolled_bars(candles, timeframe)
+                    if files and not unserved_text(bot)
+                    else 0
+                ),
             )
         )
     return FleetCost(bots=tuple(out))
@@ -2337,21 +2379,24 @@ class BackTestRun:
 
 
 def adapter_for(exchange_id: str, connector: Any) -> Any:
-    """The ``ADAPTERS_BY_EXCHANGE`` adapter of ``exchange_id`` over ``connector``, None where it holds none."""
-    from ..trading.stone_tablets.fetcher import ADAPTERS_BY_EXCHANGE
+    """The ``adapter_builder`` adapter of ``exchange_id`` over ``connector.venue``, None
+    where none is offered."""
+    from ..trading.stone_tablets.fetcher import adapter_builder
 
-    adapter_class = ADAPTERS_BY_EXCHANGE.get(str(exchange_id))
-    return adapter_class(connector) if adapter_class is not None else None
+    build = adapter_builder(str(exchange_id))
+    if build is None:
+        return None
+    return build(connector.venue(str(exchange_id)) if connector is not None else None)
 
 
 def missing_pairs(
     bots: Sequence[SimBot], entries: Sequence[Any]
 ) -> list[tuple[str, str]]:
-    """Each ``(asset, exchange_id)`` a bot names that no ``native_entries``
-    row in ``entries`` covers."""
+    """Each ``(asset, exchange_id)`` a bot names with no ``stored_entries`` row at its
+    ``bot_timeframe``."""
     out: list[tuple[str, str]] = []
     for bot in bots:
-        if not native_entries(entries, bot.asset, bot.exchange_id):
+        if not stored_entries(entries, bot.asset, bot.exchange_id, bot_timeframe(bot)):
             key = (bot.asset, bot.exchange_id)
             if key not in out:
                 out.append(key)
@@ -2591,7 +2636,7 @@ def _walk_fleet(
                 emitter.bot_line(bot.bot_id, uncited_rule_line(results[-1]))
             say(uncited_rule_line(results[-1]))
             continue
-        files = native_entries(entries, bot.asset, bot.exchange_id)
+        files = stored_entries(entries, bot.asset, bot.exchange_id, bot_timeframe(bot))
         raw = bot_tape(registry, files, bot)
         if not raw:
             outcomes[NO_TABLET] += 1
@@ -2669,8 +2714,9 @@ async def download_missing(
     until_ms: Optional[int] = None,
     quote_currency: str = "USD",
     registry: Any = None,
+    timeframe: str = NATIVE_TIMEFRAME,
 ) -> list[Any]:
-    """Fill each ``(asset, exchange_id)`` in ``pairs`` through the shipped
+    """Fill each ``(asset, exchange_id)`` in ``pairs`` at ``timeframe`` through
     ``GapFiller``.
 
     ``registry`` names the tablet root written into and a None ``connector``
@@ -2691,7 +2737,7 @@ async def download_missing(
             logger.warning("back_test: no adapter for exchange %s", exchange_id)
             continue
         filler = GapFiller(store, adapter, quote_currency=quote_currency)
-        reports.append(await filler.fill_asset(asset, int(since_ms), until))
+        reports.append(await filler.fill_asset(asset, int(since_ms), until, timeframe))
     return reports
 
 
@@ -2765,7 +2811,7 @@ __all__ = [
     "higher_tf_bias",
     "land_wire_credits",
     "missing_pairs",
-    "native_entries",
+    "stored_entries",
     "new_bot",
     "new_bots",
     "no_tablet_line",

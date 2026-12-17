@@ -266,11 +266,26 @@ One read refills the stored prices of an exchange. It starts at each 5-second bl
 return await reader(asked)
 ```
 
-Coinbase takes the markets by name, in one request. A market goes by the id in
-the market list the connector loaded, and a market that list does not hold goes
-by its two codes. Coinbase answers the ids it lists and leaves out the rest, so a
-market it does not list costs no other market its price. A contract is never
-named, and its price comes from its own bot's read.
+Coinbase, Binance and Bitfinex take the markets by name, in one request, each in
+the form its own ticker page documents. Coinbase names the parameter once for
+each market, Binance sends one list of 100 markets at most, and Bitfinex sends
+one list joined by commas. A market goes by the id in the market list the
+connector loaded. On Coinbase a market that list does not hold goes by its two
+codes, and Coinbase answers the ids it lists and leaves out the rest, so a market
+it does not list costs no other market its price. Binance and Bitfinex are asked
+only for markets their loaded list holds. A contract is never named, and its
+price comes from its own bot's read.
+
+`src/exchange/ccxt_connector.py, in NAMED_TICKERS`
+
+```python
+"binance": NamedTickers(
+    address="https://api.binance.com/api/v3/ticker/24hr",
+    ids_param="symbols",
+    joined=json_ids,
+    most_ids=100,
+),
+```
 
 `src/exchange/ccxt_connector.py, in CCXTConnector._ticker_ids`
 
@@ -283,10 +298,11 @@ if asked and not is_contract_market(market):
 
 The read asks for every market instead, in one request, in four cases:
 
-- on every exchange but Coinbase;
-- for a request address longer than 8,000 characters;
+- on every exchange whose ticker page documents no read of several markets;
+- for more markets than the exchange's page allows in one read, or a request
+  address longer than 8,000 characters;
 - once 15 minutes have passed since the last read of every market;
-- after Coinbase refused a read by name, or answered it with no row.
+- after the exchange refused a read by name, or answered it with no row.
 
 `src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`
 
@@ -544,7 +560,9 @@ The Charts page reads its exchange candles from the same store, and closes the f
 
 ```python
 pool = get_data_pool()
-raw = await pool.get_or_fetch_ohlcv(exchange, eid, symbol, tf, limit=limit)
+raw = await pool.get_or_fetch_ohlcv(
+    reader, venue, symbol, timeframe, limit=limit
+)
 ```
 
 ### The pairs the pairs scout asks for
@@ -563,12 +581,15 @@ venue = ANY_EXCHANGE if exchange_id is None else exchange_id
 self.asked[(venue, base, quote)] = time.monotonic()
 ```
 
-On Coinbase a reading asks by name. It names each base a row asked for in four
-quotes: the dollar, its stablecoin and the two coins of the Target columns. One
-call names 200 pairs at most. A pair Coinbase does not list costs no other pair its
-price. A pair the answer leaves out leaves the book. An exchange that takes no
-names gets one call for every market. It gets no call where a read of every market
-landed in the last 10 seconds or is on its way.
+On Coinbase, Binance and Bitfinex a reading asks by name. It names each base a row
+asked for in four quotes: the dollar, its stablecoin and the two coins of the
+Target columns. One call names 200 pairs at most, and 100 on Binance
+(`src/exchange/market_pairs_scout.py, in pairs_per_call`). A pair
+Coinbase does not list costs no other pair its price, and Binance and Bitfinex are
+asked only for pairs their loaded list holds. A pair the answer leaves out leaves
+the book. An exchange that takes no names gets one call for every market. It gets
+no call where a read of every market landed in the last 10 seconds or is on its
+way.
 
 `src/exchange/market_pairs_scout.py, in MarketPairsScout._pairs_asked`
 
@@ -881,8 +902,9 @@ The window tries three ways, in this order:
 3. No pair. The window then gives the reason, once for the order as the earlier
    order and once as the later order.
 
-The MOTD is the distance of the running bot that trades the market. Where no
-running bot trades it, the window uses the 5% default.
+The MOTD is the distance of the running bot that trades the market on the
+fill's own exchange. Where no running bot trades it there, the window uses the
+5% default.
 
 `src/trading/order_pairing.py, in pair_fill`
 
@@ -980,6 +1002,18 @@ Eight methods carry the controls under the table.
 | `_render_page`, `_prev_page`, `_next_page` | Page the result |
 | `_export_csv` | Writes the current selection out |
 
+Export CSV writes each row's Bot field by the rule the Bot column draws with
+(`src/exchange/history_read_contract.py, in csv_rows`). The file and the table
+name the same bot.
+
+`src/gui/history_tab.py, in HistoryTab._export_csv`
+
+```python
+w = csv.writer(f)
+w.writerow(hrc.CSV_HEADER)
+w.writerows(hrc.csv_rows(self._filtered, self._bot_manager))
+```
+
 ## Where the cell values come from
 
 One function returns the rendered page: the rows plus the pager state. It reads the logs only for a caller that hands it neither join index. The tab hands it both, so drawing a page reads no file, and [when the logs are read](#when-the-logs-are-read) says when the tab reads them.
@@ -1031,7 +1065,19 @@ ROW_ORDER = "timestamp_desc"
 ``HistoryTab`` calls no ``setSortingEnabled``, and nothing re-sorts."""
 ```
 
-The Bot column reads `no bot` on an order no bot booked. Before a market's first stored piece, an order on a market a bot trades reads as that bot's (`src/exchange/history_store.py, in market_rows`).
+The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market a bot trades on the order's own exchange reads as that bot's (`src/exchange/history_store.py, in market_rows`).
+
+A bot that trades the same symbol on another exchange is never named, and every other order reads `no bot` (`src/exchange/history_read_contract.py, in row_bot_label`).
+
+`src/exchange/history_helpers.py, in resolve_bot_id_for_row`
+
+```python
+market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
+for bot in _bots_of(bot_manager):
+    if market_of(bot) == market:
+        return str(getattr(bot, "bot_id", "") or "")
+return ""
+```
 
 The table renders those fields and derives none of them. A cost, a grade, a
 colour or a gate light on screen is always the contract's answer, so no second
@@ -1117,6 +1163,9 @@ of Ds can mean poor trades, or price context that never arrived.
 
 Each trade joins to its bot's nearest gate entry. Four helpers in
 `src/exchange/history_helpers.py` do the join.
+
+The join reads the bot that booked the trade, else the bot that trades its
+symbol on its own exchange (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
 
 | Helper | What it does |
 | ------ | ------------ |

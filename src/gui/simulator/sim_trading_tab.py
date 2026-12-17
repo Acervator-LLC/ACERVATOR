@@ -464,6 +464,11 @@ class SimTradingTab(QWidget):
         """The read-only connector a retrieval reads candles through."""
         return self._connector
 
+    def set_connector_source(self, connectors: Any, schedule: Any) -> None:
+        """Hand ``connector()`` the window's signed-in connectors through ``connectors``
+        and its ``schedule`` that runs a coroutine on the window's loop."""
+        self._connector.set_connector_source(connectors, schedule)
+
     def retrieval_running(self) -> bool:
         """True while a retrieval worker thread is alive."""
         thread = self._retrieval_thread
@@ -816,7 +821,11 @@ class SimTradingTab(QWidget):
             return tab_surface.START_OUTCOME_IN_FLIGHT
         every = action == surface.RUN_EVERY_PORTFOLIO_ACTION
         dialog = SimPortfolioChoiceDialog(
-            PORTFOLIOS, surface.BATTERY_SPANS, self, every=every
+            PORTFOLIOS,
+            surface.BATTERY_SPANS,
+            self,
+            every=every,
+            venue=tab_surface.held_venue(self._fleet_source.bots()),
         )
         if dialog.exec() != QDialog.Accepted:
             self._status_log.log(tab_surface.BATTERY_CANCELLED_TEXT, "warning")
@@ -824,7 +833,10 @@ class SimTradingTab(QWidget):
         names = () if every else (dialog.chosen_portfolio(),)
         span = dialog.chosen_span() or surface.DEFAULT_SPAN
         plan = portfolio_battery.plan_run(
-            names, self._battery_tablet_source, self._fleet_source.bots()
+            names,
+            self._battery_tablet_source,
+            self._fleet_source.bots(),
+            venue=dialog.chosen_venue(),
         )
         self._begin_fills()
         # Run Every Portfolio loads each portfolio's fleet in turn through
@@ -1031,16 +1043,19 @@ class SimTradingTab(QWidget):
         the run mode as it stands. Answers
         ``{"mode", "held", "wires", "refused"}``.
         """
+        from ...trading.ata_spm import candidate_venue
+
         bots, wires = tab_surface.push_payload(candidate)
+        venue = candidate_venue(candidate)
         configs, missing, refused_targets = tab_surface.push_configs(
-            bots, self._tablet_source.entries()
+            bots, self._tablet_source.entries(), venue
         )
         if refused_targets:
             refusal = tab_surface.push_target_refused_line(refused_targets)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         if missing or not configs:
-            refusal = tab_surface.push_refused_line(missing)
+            refusal = tab_surface.push_refused_line(missing, venue)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         undeliverable = tab_surface.undeliverable_wires(wires, configs)
@@ -1921,9 +1936,11 @@ class SimTradingTab(QWidget):
         self, follow_bot: bool = False, follow_run: bool = False
     ) -> dict:
         """Rebuild the chooser from ``tablet_choices`` over ``replay_source``
-        and the held fleet, keep the chosen key when it is still listed or take
-        ``default_tablet_key`` for the run's last bot under ``follow_run`` and
-        for the selected bot otherwise, then ``_feed_replay``."""
+        and the held fleet, one disabled heading row per ``group``, keeping the
+        chosen key while listed, else ``default_tablet_key`` for the run's last
+        bot under ``follow_run`` or the selected bot, then ``_feed_replay``."""
+        from PySide6.QtGui import QStandardItemModel
+
         source = self.replay_source()
         choices = surface.tablet_choices(source, self._fleet_source.bots())
         keys = [str(one["key"]) for one in choices]
@@ -1936,10 +1953,19 @@ class SimTradingTab(QWidget):
         held = self._tablet_chooser.blockSignals(True)
         try:
             self._tablet_chooser.clear()
+            model = self._tablet_chooser.model()
+            heading = None
             for one in choices:
+                if one["group"] != heading:
+                    heading = one["group"]
+                    self._tablet_chooser.addItem(str(heading))
+                    row = self._tablet_chooser.count() - 1
+                    if isinstance(model, QStandardItemModel):
+                        model.item(row).setEnabled(False)
                 self._tablet_chooser.addItem(str(one["text"]), str(one["key"]))
-            if self._tablet_key in keys:
-                self._tablet_chooser.setCurrentIndex(keys.index(self._tablet_key))
+            chosen = self._tablet_chooser.findData(self._tablet_key)
+            if chosen >= 0:
+                self._tablet_chooser.setCurrentIndex(chosen)
         finally:
             self._tablet_chooser.blockSignals(held)
         return self._feed_replay()
@@ -2018,7 +2044,8 @@ class SimTradingTab(QWidget):
             self._status_log.log(tab_surface.RETRIEVAL_NO_CHOICE_TEXT, "warning")
             return
         entry = self.replay_source().entry_for(self._tablet_key)
-        since_ms, until_ms = tablet_retrieval.retrieval_span(entry)
+        timeframe = str(choice["timeframe"])
+        since_ms, until_ms = tablet_retrieval.retrieval_span(entry, None, timeframe)
         if since_ms > until_ms:
             self._status_log.log(
                 tab_surface.retrieval_current_line(self._tablet_key, until_ms), "info"
@@ -2032,9 +2059,7 @@ class SimTradingTab(QWidget):
             "asset": asset,
             "exchange_id": exchange_id,
             "on_disk": entry is not None,
-            "file": tablet_filename(
-                asset, tablet_retrieval.TIMEFRAME, year, exchange_id=exchange_id
-            ),
+            "file": tablet_filename(asset, timeframe, year, exchange_id=exchange_id),
             "root": self.replay_source().root(),
         }
         self._status_log.log(
@@ -2045,12 +2070,20 @@ class SimTradingTab(QWidget):
                 entry is not None,
                 since_ms,
                 until_ms,
+                timeframe,
             ),
             "success",
         )
         self._retrieval_thread = threading.Thread(
             target=self._compute_retrieval,
-            args=(asset, exchange_id, since_ms, until_ms, self._retrieval["root"]),
+            args=(
+                asset,
+                exchange_id,
+                since_ms,
+                until_ms,
+                self._retrieval["root"],
+                timeframe,
+            ),
             name="sim-tablet-retrieval",
             daemon=True,
         )
@@ -2058,13 +2091,19 @@ class SimTradingTab(QWidget):
         self._retrieve_button.setEnabled(False)
 
     def _compute_retrieval(
-        self, asset: str, exchange_id: str, since_ms: int, until_ms: int, root: Any
+        self,
+        asset: str,
+        exchange_id: str,
+        since_ms: int,
+        until_ms: int,
+        root: Any,
+        timeframe: str,
     ) -> None:
-        """Run ``tablet_retrieval.retrieve`` over ``root``, the replay layer's
-        tablet root at the press, and the connector and hand the
+        """Run ``tablet_retrieval.retrieve`` at ``timeframe`` over ``root``, the replay
+        layer's root at the press, and the connector and hand the
         ``RetrievalOutcome`` to the GUI thread through ``retrieval_finished``,
         the thread routed to the sim signal sink by ``routed_run`` for the
-        walk's length; a walk that raises hands one carrying the error."""
+        walk; a walk that raises hands one carrying the error."""
         with routed_run(
             RETRIEVAL_RUN, lambda line: self.retrieval_line.emit(line, "info")
         ):
@@ -2077,6 +2116,7 @@ class SimTradingTab(QWidget):
                         exchange_id,
                         since_ms,
                         until_ms,
+                        timeframe=timeframe,
                     )
                 )
             except Exception as exc:  # noqa: BLE001 - the walk runs off-thread
@@ -2087,6 +2127,7 @@ class SimTradingTab(QWidget):
                     since_ms=since_ms,
                     until_ms=until_ms,
                     error=f"{type(exc).__name__}: {exc}",
+                    timeframe=timeframe,
                 )
             self.retrieval_finished.emit(outcome)
 
@@ -2130,7 +2171,7 @@ class SimTradingTab(QWidget):
             self.replay_source(),
             outcome.exchange_id,
             outcome.asset,
-            tablet_retrieval.TIMEFRAME,
+            outcome.timeframe,
         )
         if written is not None:
             self._tablet_key = tablet_key(written)
@@ -2152,9 +2193,12 @@ class SimTradingTab(QWidget):
         self._status_log.log(
             wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
         )
+        from ..main_tabs.bot_wizard_surface import asked_venue_first
+
         wizard_class = surface_class(SIM_BOT_WIZARD)
-        exchanges = wizard_surface.wizard_exchanges(
-            self._exchange_tabs, self._tablet_source
+        exchanges = asked_venue_first(
+            wizard_surface.wizard_exchanges(self._exchange_tabs, self._tablet_source),
+            exchange_id,
         )
         defaults = wizard_surface.stored_defaults()
         if defaults_override:

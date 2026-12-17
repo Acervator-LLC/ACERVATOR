@@ -25,7 +25,7 @@ The tab opens on the mode the sim fleet file names, else Validation (`src/simula
 | Mode | What a run does and what it reads |
 | --- | --- |
 | Validation | Puts each trade in the YTD trade files on its Stone Tablet candle, runs the gate chains again on that candle, and sets the new gate lights beside the lights Live recorded. A trade needs a tablet and a recorded gate row within five minutes of it. A pair with files for two years reruns the newest file alone. One press reruns up to 400 trades. `src/simulator/validation.py, in _validate`, `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT` |
-| Back Test | Walks each bot along every stored bar of its asset on its venue, rolled up to its TA Timeframe. The bot opens worth its Target Balance at the 30th bar, and each fold spends that bot's own sale proceeds. After each fill the walk removes the bot's oldest Fold Tranches while they mark more dollars than the cash it holds. `src/simulator/back_test.py, in walk` |
+| Back Test | Walks each bot along every stored bar of its asset on its own venue: the 5m tablet rolled up to its TA Timeframe, or a 1m or 1w tablet of its own. A bot whose venue documents no candle at its TA Timeframe, or that names no venue, walks nothing, and its line says why. The bot opens worth its Target Balance at the 30th bar, and each fold spends that bot's own sale proceeds. After each fill the walk removes the bot's oldest Fold Tranches while they mark more dollars than the cash it holds. `src/simulator/back_test.py, in walk`, `src/simulator/back_test.py, in no_tablet_line` |
 | Portfolio Battery | Walks a named historical portfolio over one span and sets each Harvest-Fold end beside the HODL end. No cash cap holds a fold, though a venue's settlement delay can. The budget, the sum of the Target Balances, is a reported figure, and after each fill a walk removes its bot's oldest Fold Tranches while they mark more dollars than that budget. A crypto bot walks its own timeframe and 1d, and any other bot walks 1d, 1w and 1M. `src/simulator/portfolio_battery.py, in bot_timeframes`, `src/simulator/back_test.py, in apply_fold`, `src/simulator/back_test.py, in walk_spendable_usd` |
 
 The tab saves the three fleets, their wires and the mode in force to the sim fleet file when the fleet changes. Run Portfolio's end figures wait for the next such save. Each bot loads idle at the next launch (`src/simulator/fleet_source.py, in loaded_idle`).
@@ -39,8 +39,8 @@ With no fleet held, the Get Started card offers the mode's two ways in. With a f
 | Import Live Fleet (Validation, Back Test) | Copies the saved live bots of one exchange into this mode's fleet, under their own ids, each idle. It reads the live fleet file and writes nothing there. With two or more exchanges saved, a chooser asks which. A sealed fleet reads as holding no bot. `src/simulator/fleet_source.py, in FleetSource.import_live_fleet` |
 | Generate From YTD (Validation) | Holds one idle bot per traded pair in one exchange's YTD trade files, on the bot config's built-in values with phantoms off. Its Target Balance is the units bought less the units sold, at the last fill's price. A pair that sold as much as it bought holds no Target Balance, and one line counts them. A pair with a listed file missing is not held, and one line names the file. `src/simulator/fleet_source.py, in FleetSource.generate_from_ytd`, `src/simulator/fleet_source.py, in ytd_record` |
 | Create New Bots (Back Test) | Opens the [Bot Wizard](#how-to-use-the-bot-wizard-on-this-tab). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._create_bot` |
-| Run Portfolio (Portfolio Battery) | Opens a chooser of one portfolio and one span, then walks that portfolio. The held fleet walks when it holds a Scrumming bot with a Target Balance for each symbol, on that symbol's venue. Otherwise the press generates one bot per symbol, at the portfolio's recorded size, else at $500 a symbol shared by its mix. Either way, a held record outside the run leaves the fleet. `src/simulator/portfolio_battery.py, in plan_run`, `src/simulator/fleet_source.py, in FleetSource.hold_battery_fleet` |
-| Run Every Portfolio (Portfolio Battery) | Opens the chooser with the span alone, and the press empties the held fleet. The run holds one portfolio's bots, walks them, writes their report and clears them, then takes the next. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery`, `src/simulator/portfolio_battery.py, in run_battery` |
+| Run Portfolio (Portfolio Battery) | Opens a chooser of one portfolio, one span and one crypto venue, then walks that portfolio. Each crypto symbol reads its tablets on the chosen venue and fetches its missing candles there, and No venue reads none. The held fleet walks when it holds a Scrumming bot with a Target Balance for each symbol, on that symbol's venue. Otherwise the press generates one bot per symbol, at the portfolio's recorded size, else at $500 a symbol shared by its mix. Either way, a held record outside the run leaves the fleet. `src/simulator/portfolio_battery.py, in plan_run`, `src/simulator/fleet_source.py, in FleetSource.hold_battery_fleet` |
+| Run Every Portfolio (Portfolio Battery) | Opens the chooser with the span and the venue alone, and the press empties the held fleet. The run holds one portfolio's bots, walks them, writes their report and clears them, then takes the next. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery`, `src/simulator/portfolio_battery.py, in run_battery` |
 | Clear Fleet | Asks Yes or No. Yes empties this mode's fleet and its wires, and the other two fleets stay. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._clear_fleet` |
 | Start Run | Runs the mode. Portfolio Battery opens Run Portfolio's chooser. Validation and Back Test cover the Scrumming bots of one venue. The Qt build takes the venue on the Crypto tab bar, whichever layer is on show, and with none seated there it writes one line and starts nothing. The React build takes the last venue pressed, else the first seated. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._start_run_pressed`, `src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact._current_venue_id` |
 | Push to Sim, on the Inspector tab | Holds one bot per pushed market in the Back Test fleet, registers the pushed wires, and shows Back Test. A market with no Stone Tablet, an unusable target or a wire that cannot be delivered refuses the whole push, and one line says why. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test` |
@@ -54,7 +54,8 @@ While a Validation or Back Test run is in flight, a mode press, Clear Fleet, Sta
 | Exchange (the exchanges the live fleet file or the YTD manifest names, first) | Picks the exchange for Import Live Fleet or Generate From YTD. It shows with two or more to pick from. `src/gui/simulator/sim_exchange_choice.py, in SimExchangeChoiceDialog` |
 | Portfolio (35 portfolios, first by name) | Picks the portfolio, with its symbol count and description. Run Every Portfolio draws no such row. `src/gui/simulator/sim_exchange_choice.py, in SimPortfolioChoiceDialog`, `src/simulator/portfolios.py, in PORTFOLIOS` |
 | Span (All and seven periods, All) | Picks the candles a walk covers. `src/simulator/portfolio_battery.py, in SPANS` |
-| Cost line | States what the choice would fetch before OK: candles, calls and size, or that nothing needs fetching. `src/simulator/portfolio_battery.py, in cost_line` |
+| Venue (No venue, then each venue that serves crypto; the venue most held crypto bots sit on, else No venue) | Picks the venue each crypto symbol reads its tablets on and fetches missing candles from. `src/gui/simulator/sim_trading_tab_surface.py, in battery_venue_options`, `src/gui/simulator/sim_trading_tab_surface.py, in held_venue` |
+| Cost line | States what the choice would fetch before OK, by venue and size: candles, calls and size, or that nothing needs fetching. With No venue it says no crypto tablet is read. `src/simulator/portfolio_battery.py, in cost_line` |
 | OK, Cancel | OK takes the pick. Cancel writes one line and moves nothing. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._import_live_fleet`, `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_battery` |
 
 ### The Get Started card
@@ -156,8 +157,8 @@ The flip button's Replay face swaps the panel for this layer.
 
 | Control | What it does and what it reads |
 | --- | --- |
-| Tablet chooser (the tablets the mode reads, the selected bot's, else the newest) | Lists every tablet the mode reads, then each held market with no tablet, marked no tablet. A bot pick moves it to that bot's tablet. After a run it takes the tablet of the bot with the run's last fill. With no such bot it takes the selected bot's tablet, else the newest. `src/gui/main_tabs/simulator_tab_surface.py, in tablet_choices`, `src/gui/main_tabs/simulator_tab_surface.py, in default_tablet_key` |
-| Retrieve Tablet, Update Tablet | Reads Retrieve for a market with no tablet and Update for one with a tablet. A press fetches the missing 5m candles from Coinbase's public candle endpoint, or for a Robinhood market from the minute record of Robinhood's own prices, and appends them to the tablet. Any other venue fetches nothing, and the line reads refused. Each Coinbase call draws a block on the API Interaction Log, the minute record makes no call, and the first refusal ends the fetch. With no item chosen, the Qt button greys, and on the React page a press writes one line. `src/simulator/back_test.py, in adapter_for`, `src/simulator/tablet_retrieval.py, in retrieve`, `src/trading/stone_tablets/fetcher.py, in RecordAdapter` |
+| Tablet chooser (the tablets the mode reads, the selected bot's, else the newest) | Lists every tablet the mode reads, then each held market with no tablet at the size its bot reads, marked no tablet. Each venue's items sit under its own heading, which cannot be picked, in both builds. A bot that names no venue adds no market. A bot pick moves it to that bot's tablet. After a run it takes the tablet of the bot with the run's last fill. With no such bot it takes the selected bot's tablet, else the newest. `src/gui/main_tabs/simulator_tab_surface.py, in tablet_choices`, `src/gui/main_tabs/simulator_tab_surface.py, in default_tablet_key` |
+| Retrieve Tablet, Update Tablet | Reads Retrieve for a market with no tablet and Update for one with a tablet. A press fetches the chosen item's missing candles from that market's own venue and appends them to the tablet: its public candles with no key, the minute record of Robinhood's own prices, or a broker's signed-in connector. A size the venue does not document, a broker with no connector signed in and a venue with no candle reader each refuse before any request, and the line names why. Each read draws a block naming its venue on the API Interaction Log, the minute record makes no call, and the first refusal ends the fetch. With no item chosen, the Qt button greys, and on the React page a press writes one line. `src/simulator/back_test.py, in adapter_for`, `src/trading/stone_tablets/fetcher.py, in adapter_builder` |
 | Figures line | Names the shown bot, its scrum and fold pairs, their mean and median distance and, after a Portfolio Battery, its improvement over HODL. After a Validation the pairs read 0 and the distances a dash. It reads no run while no fill of that bot matches the tablet's timeframe. After a walk a 1h bot over a 5m tablet reads no run, and so does the layer after Run Every Portfolio, which holds no bot. `src/gui/main_tabs/simulator_tab_surface.py, in fills_for`, `src/gui/main_tabs/simulator_tab_surface.py, in trade_pairs`, `src/gui/main_tabs/simulator_tab_surface.py, in improvement_for` |
 | VWAP window | Draws the close and the VWAP over the tablet's last 100 candles. `src/gui/main_tabs/simulator_tab_surface.py, in vwap_payload` |
 | Stone Tablet Playback window | Draws those candles and marks the shown bot's fills: the bot with the run's last fill, else the selected bot, else the lowest id on that market. A fill marks when its timeframe matches the tablet's and its time is a candle's stamp in the window. A Validation fill keeps its own time, so it marks on an exact stamp alone. Each mark is the fill's hermetic character, a twentieth of the window tall and whole inside it, drawn by the function the Charts tab draws with. `src/gui/main_tabs/simulator_tab_surface.py, in mark_shapes`, `src/simulator/validation.py, in rerun_trade`, `src/gui/native_chart.py, in paint_mark` |
@@ -228,37 +229,52 @@ A recorded minimum cost refuses no order in a walk. Live refuses a sale or a fol
 
 | Source | What it is |
 | --- | --- |
-| Stone Tablets | Stored 5m candles by asset, year and exchange, tracked in the repository's `stone_tablets` folder. A frozen build reads `.acervator/stone_tablets` in your home folder instead. Validation and Back Test read these. `src/trading/stone_tablets/storage.py, in _tablet_root` |
-| RA-StoneTablets | The portfolios' own history in `.acervator_ra_tablets` in your home folder: 5m for crypto and 1d for the rest. Portfolio Battery reads these, and fetches missing crypto candles first. `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`, `src/simulator/portfolio_battery.py, in retrieve_tablets` |
+| Stone Tablets | Stored candles by asset, size, year and exchange, tracked in the repository's `stone_tablets` folder. 5m serves every size from 5m to 1d by rollup, and 1m and 1w keep tablets of their own. A frozen build reads `.acervator/stone_tablets` in your home folder instead. Validation and Back Test read these. `src/trading/stone_tablets/storage.py, in _tablet_root`, `src/trading/stone_tablets/registry.py, in OWN_TIMEFRAMES` |
+| RA-StoneTablets | The portfolios' own history in `.acervator_ra_tablets` in your home folder: 5m for crypto and 1d for the rest. Portfolio Battery reads these, and first fetches missing crypto candles from the chosen venue. `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`, `src/simulator/portfolio_battery.py, in retrieve_tablets` |
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. `src/simulator/gate_log_source.py, in GateLogSource` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
 ### The Stone Tablets kept current
 
-At the end of every boot, each tablet gains every closed 5m candle the venue holds that it lacks (`src/trading/stone_tablets/catch_up.py, in catch_up_after_boot`). The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It reads the venue's public candles, with no key. The first pass brings every tablet to the newest closed candle. The second pass fills the holes inside each tablet and the stretch back to 1 April 2026. A market the fleet trades on Coinbase in USD or USDC that holds no tablet gains one, filled from 1 April 2026, and the header's CYCLES count from these tablets (`src/trading/stone_tablets/fetcher.py, in YTD_START_MS`).
+At the end of every boot, each 5m tablet gains every closed candle its own venue holds that it lacks (`src/trading/stone_tablets/catch_up.py, in catch_up_after_boot`). The catch-up starts when the fleet start reads done or cancelled, or when the step after the splash starts no fleet. It takes the venues one at a time (`src/trading/stone_tablets/catch_up.py, in TabletKeeper._catch_up_each`). Each venue's tablets read that venue's own candle reader: its public candles with no key, Robinhood's minute record, or a broker's signed-in connector. The first pass brings every tablet to the newest closed candle. Coinbase and Robinhood's minute record answer every step of a window. On those two, a second pass fills the holes inside each tablet and the stretch back to 1 April 2026. A market the fleet trades in a quote `TABLET_QUOTES` names, with no tablet on its venue, gains one, filled from 1 April 2026. The header's CYCLES count from these tablets (`src/trading/stone_tablets/fetcher.py, in YTD_START_MS`). A 1m or 1w tablet gains candles only when a back test or a Retrieve press asks for them.
 
-The catch-up sends one request each half second at most. That is a fifth of the ten public requests a second the venue allows one address. It sends a request only while no trading call waits or runs, and it sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends the catch-up until the next boot. A market the venue does not list answers 404, and the catch-up goes on to the next tablet.
+On each venue the catch-up waits five times the venue's own pace between two requests (`src/trading/stone_tablets/catch_up.py, in PublicCandleAdapter`). On Coinbase that is one request each half second at most. It sends a request only while no trading call waits or runs. It sends it on its own thread, so no trading call waits on it. The first refused or throttled reply, or a request that gets no answer, ends that venue's catch-up until the next boot. The next venue still runs. A market the venue does not list answers 404, a request it calls bad answers 400, and the catch-up goes on to the next tablet.
 
 While the program runs, the tablet of each market the fleet trades gains each 5m candle as it closes. The candle comes from the fetch the bot already makes, so the tablet makes no venue call for it.
 
-No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span the venue answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
+No recorded candle changes. A write copies the stored bytes of every row and adds the new rows beside them. Each span Coinbase or Robinhood's minute record answered is kept in `ANSWERED.json` beside the MANIFEST. A step inside an answered span with no candle is a gap the venue holds no candle for, and no catch-up asks for it again.
 
 From the source tree the program keeps the tracked `stone_tablets` folder current, and a frozen build keeps the folder in your home folder. The Console tab shows the start of each catch-up, its outcome, and a failed request.
 
-The command `python -m src.trading.stone_tablets.fetcher catch-up` runs the same catch-up once over the tracked folder and prints each tablet's reach. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, and only over the tracked tablets of the markets the manual's charts read. Those tablets reach the newest closed candle each time the evidence is rebuilt. Every other tracked tablet keeps the candles it holds, so the repository grows only by the charted markets' candles.
+The command `python -m src.trading.stone_tablets.fetcher catch-up` runs the same catch-up once over the tracked folder, venue by venue, and prints each tablet's reach and each venue's requests. The manual's evidence fetch, `python -m tools.build_product_manual --fetch-candles`, runs it before it fills its candle cache, and only over the tracked tablets of the markets the manual's charts read. Those tablets reach the newest closed candle each time the evidence is rebuilt. Every other tracked tablet keeps the candles it holds, so the repository grows only by the charted markets' candles.
 
-`src/trading/stone_tablets/catch_up.py, in REQUEST_SPACING_S`
+`src/trading/stone_tablets/catch_up.py, in PublicCandleAdapter`
 
 ```python
 # src/trading/stone_tablets/catch_up.py
-PUBLIC_CANDLES_PER_REQUEST: int = 300
-PUBLIC_REQUESTS_PER_SECOND: float = 10.0
 CATCH_UP_SHARE: int = 5
-REQUEST_SPACING_S: float = CATCH_UP_SHARE / PUBLIC_REQUESTS_PER_SECOND
 MARGIN_STEPS: int = 1
-WINDOW_STEPS: int = PUBLIC_CANDLES_PER_REQUEST - 2 * MARGIN_STEPS
-NOT_LISTED_STATUS: int = 404
+PASSED_STATUSES: frozenset[int] = frozenset({BAD_REQUEST_STATUS, NOT_LISTED_STATUS})
+WINDOW_ANSWER_VENUES: frozenset[str] = frozenset({"coinbase"})
 TABLET_QUOTES: tuple[str, ...] = ("USD", "USDC")
+
+# in PublicCandleAdapter.__init__
+self.chunk_limit = max(1, inner.chunk_limit - 2 * MARGIN_STEPS)
+self.spacing_s = CATCH_UP_SHARE * float(inner.chunk_sleep_s)
+
+# each venue in turn: TabletKeeper._catch_up_each
+for venue in catch_up_venues(registry, fleet):
+    adapter = venue_adapter(
+        venue,
+        PublicCandles(venue, self._connectors, self._schedule),
+        ready=lambda: self._turn_ready(registry),
+    )
+
+# the signed-in connectors a broker's catch-up reads: main.py, in main
+get_keeper().hold_connector_source(
+    lambda: dict(getattr(crypto_window, "_exchange_connectors", {}) or {}),
+    crypto_window._schedule_async,
+)
 
 # the end of boot: main.py, in main
 _splash._on_finished_callback = catch_up_after_boot(

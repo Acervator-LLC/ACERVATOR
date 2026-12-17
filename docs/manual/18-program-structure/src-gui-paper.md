@@ -471,7 +471,7 @@ flowchart LR
 
 ### src/gui/paper/paper_react_trading_tab.py
 
-Imported by 1. Imports 39.
+Imported by 1. Imports 40.
 
 ```mermaid
 flowchart LR
@@ -487,6 +487,7 @@ flowchart LR
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
+    n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_design_system_surface_py["src/gui/main_tabs/design_system_surface.py"]
     n_src_gui_paper_paper_react_trading_tab_py --> n_src_gui_main_tabs_extractor_bot_table_surface_py["src/gui/main_tabs/extractor_bot_table_surface.py"]
@@ -597,7 +598,7 @@ flowchart LR
 
 ### src/gui/paper/paper_trading_tab.py
 
-Imported by 1. Imports 39.
+Imported by 1. Imports 40.
 
 ```mermaid
 flowchart LR
@@ -615,6 +616,7 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
+    n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_class_filter_surface_py["src/gui/main_tabs/class_filter_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_py --> n_src_gui_main_tabs_header_strip_py["src/gui/main_tabs/header_strip.py"]

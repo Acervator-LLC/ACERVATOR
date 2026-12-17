@@ -4,7 +4,7 @@ Reference. One chart for each of the 15 Python modules in `src/trading/scrumming
 
 ### src/trading/scrumming/__init__.py
 
-Imported by 40. Imports 10.
+Imported by 41. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -20,6 +20,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_trading_scrumming___init___py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_trading_scrumming___init___py
+    n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_trading_scrumming___init___py
     n_src_paper_fake_balance_py["src/paper/fake_balance.py"] --> n_src_trading_scrumming___init___py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_scrumming___init___py
     n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"] --> n_src_trading_scrumming___init___py
@@ -236,7 +237,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 48. Imports 9.
+Imported by 49. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -252,6 +253,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src_trading_scrumming_sizing_py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_trading_scrumming_sizing_py
     n_src_paper_fake_balance_py["src/paper/fake_balance.py"] --> n_src_trading_scrumming_sizing_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_scrumming_sizing_py
     n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"] --> n_src_trading_scrumming_sizing_py

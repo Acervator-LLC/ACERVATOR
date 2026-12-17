@@ -1062,8 +1062,12 @@ class PaperTradingTab(QWidget):
         self._status_log.log(
             wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
         )
+        from ..main_tabs.bot_wizard_surface import asked_venue_first
+
         wizard_class = surface_class(PAPER_BOT_WIZARD)
-        exchanges = wizard_surface.seated_exchanges(self._exchange_tabs)
+        exchanges = asked_venue_first(
+            wizard_surface.seated_exchanges(self._exchange_tabs), exchange_id
+        )
         defaults = wizard_surface.stored_defaults()
         if defaults_override:
             defaults = {**defaults, **defaults_override}

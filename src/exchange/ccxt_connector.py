@@ -14,6 +14,7 @@ from ..trading.ta_engine import DEFAULT_WEIGHTS
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
 import asyncio
 import functools
+import json
 import logging
 import math
 import threading
@@ -44,17 +45,30 @@ REQUEST_URI_OCTETS: int = 8000
 EVERY_TICKER_DUE: float = float("-inf")
 
 
+def json_ids(ids: list[str]) -> str:
+    """``ids`` as one compact JSON list, the form Binance's ``symbols`` takes."""
+    return json.dumps(list(ids), separators=(",", ":"))
+
+
+def comma_ids(ids: list[str]) -> str:
+    """``ids`` joined by commas, the form Bitfinex's ``symbols`` takes."""
+    return ",".join(ids)
+
+
 @dataclass(frozen=True)
 class NamedTickers:
     """The request one venue's ``fetch_tickers`` names its markets in."""
 
     address: str
     ids_param: str
-    id_separator: str
+    joined: Callable[[list[str]], Any]
+    id_separator: Optional[str] = None
+    most_ids: Optional[int] = None
 
     def unloaded_id(self, symbol: str) -> str:
-        """The id of a ``symbol`` no loaded market holds, empty for any shape but two
-        upper-case alphanumeric legs."""
+        """The id of a ``symbol`` no loaded market holds, empty without ``id_separator`` or two upper-case alphanumeric legs."""
+        if self.id_separator is None:
+            return ""
         base, _, quote = str(symbol).partition("/")
         plain = all(
             leg.isascii() and leg.isalnum() and leg == leg.upper()
@@ -62,18 +76,36 @@ class NamedTickers:
         )
         return f"{base}{self.id_separator}{quote}" if plain else ""
 
+    def params(self, ids: list[str]) -> dict[str, Any]:
+        """The ``fetch_tickers`` params naming ``ids`` under ``ids_param``."""
+        return {self.ids_param: self.joined(ids)}
+
     def fits(self, ids: list[str]) -> bool:
-        """True where the URI asking for ``ids`` is within ``REQUEST_URI_OCTETS``."""
-        query = urlencode({self.ids_param: ids}, doseq=True)
+        """True where ``ids`` fit ``most_ids`` and their URI fits ``REQUEST_URI_OCTETS``."""
+        if self.most_ids is not None and len(ids) > self.most_ids:
+            return False
+        query = urlencode(self.params(ids), doseq=True)
         return len(f"{self.address}?{query}") <= REQUEST_URI_OCTETS
 
 
-#: Venues measured to answer each id they list in ``ids_param`` and leave out the rest.
+#: Venues whose own ticker page documents one read naming several markets, in that page's form.
 NAMED_TICKERS: dict[str, NamedTickers] = {
     "coinbase": NamedTickers(
         address="https://api.coinbase.com/api/v3/brokerage/market/products",
         ids_param="product_ids",
+        joined=list,
         id_separator="-",
+    ),
+    "binance": NamedTickers(
+        address="https://api.binance.com/api/v3/ticker/24hr",
+        ids_param="symbols",
+        joined=json_ids,
+        most_ids=100,
+    ),
+    "bitfinex": NamedTickers(
+        address="https://api-pub.bitfinex.com/v2/tickers",
+        ids_param="symbols",
+        joined=comma_ids,
     ),
 }
 
@@ -1614,43 +1646,79 @@ CONTRACT_SIZE_KEY = "contract_size"
 #: under.
 CONTRACT_SIZE_FIELD = "contractSize"
 
-#: The key a product record carries the step a cash amount moves by under. ccxt
-#: reads it into ``precision.price`` only where the product published no
-#: ``price_increment``, so no parsed field names the quote step alone.
-QUOTE_INCREMENT_KEY = "quote_increment"
-
 #: The key a Coinbase product record carries its 24h quote volume under.
 QUOTE_VOLUME_KEY = "approximate_quote_24h_volume"
 
-#: The record a product carries the venue's own trading session under. Coinbase
-#: publishes it on every product, holding a daily window on a dated contract and
-#: nothing on a spot pair and a perpetual.
-SESSION_DETAILS_KEY = "fcm_trading_session_details"
-
-#: The RFC3339 fields ``SESSION_DETAILS_KEY`` names a window's open and close
-#: under, and its ``maintenance`` record's start and end, on Coinbase's own
-#: Get Product schema.
+#: The RFC3339 fields a Coinbase session record names its window's open, close and maintenance under.
 SESSION_OPEN_KEY = "open_time"
 SESSION_CLOSE_KEY = "close_time"
 SESSION_MAINTENANCE_KEY = "maintenance"
 MAINTENANCE_START_KEY = "start_time"
 MAINTENANCE_END_KEY = "end_time"
 
-#: The keys a market record publishes its clearing venue under, one name per
-#: venue that publishes one. Read over every market record of the fourteen wired
-#: venues that answered a credential-free call at ``VENUE_MEASUREMENT_DATE``:
-#: coinbase serves ``product_venue`` on all 1156 of its rows, kraken serves
-#: ``execution_venue`` on all 1461 of its rows, and neither name appears on any
-#: other venue, so one tuple reads both without a venue id in hand. The other
-#: twelve publish no clearing venue; their nearest fields name a settlement
-#: currency, a settlement day, a tradability flag or an index-price source.
-CLEARING_VENUE_KEYS: tuple[str, ...] = ("product_venue", "execution_venue")
 
-#: The key a market record publishes the venue's own view-only mark under. It is
-#: a separate fact from ``CLEARING_VENUE_KEYS``: coinbase serves it as False on
-#: all 1000 of its equity rows and as True on 46 of its 100 dated contracts, and
-#: all 46 of those clear on ``FCM``, a word the order path reaches.
-VIEW_ONLY_KEY = "view_only"
+@dataclass(frozen=True)
+class QuoteStepKey:
+    """The ``path`` to one market record's quote step, published as the step or as decimal ``places``."""
+
+    path: tuple[str, ...]
+    places: bool = False
+
+
+@dataclass(frozen=True)
+class MarketRecordKeys:
+    """The keys one venue's own market record publishes five fields under, each empty where it publishes none."""
+
+    quote_step: Optional[QuoteStepKey] = None
+    session: str = ""
+    stock_sessions: tuple[str, ...] = ()
+    clearing_venue: str = ""
+    view_only: str = ""
+    trading_status: str = ""
+    trading_value: str = ""
+    trading_disabled: str = ""
+
+
+#: Each venue's own market-record keys, as its page or ccxt's documented row names them.
+MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
+    "coinbase": MarketRecordKeys(
+        quote_step=QuoteStepKey(("quote_increment",)),
+        session="fcm_trading_session_details",
+        clearing_venue="product_venue",
+        view_only="view_only",
+        trading_status="status",
+        trading_value="online",
+        trading_disabled="trading_disabled",
+    ),
+    "kraken": MarketRecordKeys(
+        quote_step=QuoteStepKey(("cost_decimals",), places=True),
+        clearing_venue="execution_venue",
+    ),
+    "binance": MarketRecordKeys(
+        stock_sessions=("extendedSession", "overnightSupported"),
+    ),
+    "bybit": MarketRecordKeys(
+        quote_step=QuoteStepKey(("lotSizeFilter", "quotePrecision")),
+    ),
+    "huobi": MarketRecordKeys(
+        quote_step=QuoteStepKey(("value-precision",), places=True),
+    ),
+    "poloniex": MarketRecordKeys(
+        quote_step=QuoteStepKey(("symbolTradeLimit", "amountScale"), places=True),
+    ),
+    "kucoin": MarketRecordKeys(
+        quote_step=QuoteStepKey(("quoteIncrement",)),
+    ),
+}
+
+#: The keys of a venue ``MARKET_RECORD_KEYS`` holds no entry for.
+NO_RECORD_KEYS = MarketRecordKeys()
+
+
+def market_record_keys(exchange_id: str) -> MarketRecordKeys:
+    """The ``MARKET_RECORD_KEYS`` entry of ``exchange_id``, or ``NO_RECORD_KEYS``."""
+    return MARKET_RECORD_KEYS.get(venue_record_key(exchange_id), NO_RECORD_KEYS)
+
 
 #: The record an equity product carries its own trading permissions under. ccxt's
 #: ``parse_spot_market`` reads nothing out of it and keeps the whole raw product
@@ -1695,11 +1763,6 @@ TRADABILITY_SELL = frozenset({"BUY_SELL", "SELL"})
 #: regular session and one for extended hours.
 FRACTIONABLE_KEY = "fractionable"
 FRACTIONABLE_EXTENDED_KEY = "fractionableEh"
-
-#: The keys a tokenised equity row names its sessions beyond the regular one
-#: under. A row setting neither trades inside the regular session alone.
-EXTENDED_SESSION_KEY = "extendedSession"
-OVERNIGHT_SESSION_KEY = "overnightSupported"
 
 #: The ccxt market field set True on a contract settled in its own base asset.
 #: Binance publishes that contract's size in the quote currency, so no base-unit
@@ -1882,17 +1945,34 @@ def declared_order_types(exchange: Any) -> Optional[str]:
     return None
 
 
-def quote_step(market: Any) -> Optional[float]:
-    """The step a cash amount moves by on one loaded market record.
-
-    ``QUOTE_INCREMENT_KEY`` under ``info`` answers it, and ``precision.price``
-    does not, which carries a product's own price step. None where the venue
-    published no ``QUOTE_INCREMENT_KEY``.
-    """
-    raw = (market or {}).get("info") or {}
-    if not isinstance(raw, dict):
+def places_step(value: Any) -> Optional[float]:
+    """The step ``value`` decimal places name, None for anything but a whole count from 0 up."""
+    try:
+        places = Decimal(str(value))
+    except (InvalidOperation, ValueError):
         return None
-    return limit_to_float(raw.get(QUOTE_INCREMENT_KEY))
+    if not places.is_finite() or places < 0 or places != places.to_integral_value():
+        return None
+    step = float(Decimal(1).scaleb(-int(places)))
+    return step if step > 0.0 else None
+
+
+def record_value(raw: Any, path: tuple[str, ...]) -> Any:
+    """The value ``path`` names inside one raw market record, None where a step holds no mapping."""
+    held = raw
+    for key in path:
+        if not isinstance(held, dict):
+            return None
+        held = held.get(key)
+    return held
+
+
+def quote_step(market: Any, keys: MarketRecordKeys) -> Optional[float]:
+    """The step a cash amount moves by on one loaded market record, read at ``keys.quote_step``."""
+    if keys.quote_step is None:
+        return None
+    held = record_value((market or {}).get("info"), keys.quote_step.path)
+    return places_step(held) if keys.quote_step.places else limit_to_float(held)
 
 
 def contract_units(market: Any) -> Optional[float]:
@@ -1918,38 +1998,29 @@ def contract_units(market: Any) -> Optional[float]:
     return limit_to_float(detail.get(CONTRACT_SIZE_KEY))
 
 
-def equity_trades_outside_regular(market: Any) -> bool:
-    """Whether one tokenised equity record publishes a session beyond the
-    regular one, off ``EXTENDED_SESSION_KEY`` or ``OVERNIGHT_SESSION_KEY``."""
+def equity_trades_outside_regular(market: Any, keys: MarketRecordKeys) -> bool:
+    """Whether one tokenised equity record sets any of ``keys.stock_sessions`` True."""
     raw = (market or {}).get("info") or {}
     if not isinstance(raw, dict):
         return False
-    return (
-        raw.get(EXTENDED_SESSION_KEY) is True or raw.get(OVERNIGHT_SESSION_KEY) is True
-    )
+    return any(raw.get(key) is True for key in keys.stock_sessions)
 
 
-def market_session(market: Any) -> Optional[str]:
-    """The session name one loaded market record publishes, and None where the
-    record names no hours.
-
-    ``SESSION_US_EQUITY`` for an ``EQUITY_MARKET_TYPE`` product and for a
-    ``STOCK_MARKET_KEY`` record ``equity_trades_outside_regular`` reads False
-    for, ``SESSION_CONTINUOUS`` where ``SESSION_DETAILS_KEY`` holds no window,
-    and None for every other ``STOCK_MARKET_KEY`` record, for a record carrying
-    neither key and for a window ``market_session_window`` reads.
-    """
+def market_session(market: Any, keys: MarketRecordKeys) -> Optional[str]:
+    """The session ``keys`` let one loaded market record name, and None where it names no hours."""
     from ..trading.scrumming.sizing import SESSION_CONTINUOUS, SESSION_US_EQUITY
 
     held = market or {}
     if held.get(STOCK_MARKET_KEY):
-        return None if equity_trades_outside_regular(held) else SESSION_US_EQUITY
+        if not keys.stock_sessions or equity_trades_outside_regular(held, keys):
+            return None
+        return SESSION_US_EQUITY
     if str(held.get("type") or "").lower() == EQUITY_MARKET_TYPE:
         return SESSION_US_EQUITY
     raw = held.get("info") or {}
-    if not isinstance(raw, dict) or SESSION_DETAILS_KEY not in raw:
+    if not keys.session or not isinstance(raw, dict) or keys.session not in raw:
         return None
-    if isinstance(raw.get(SESSION_DETAILS_KEY), dict):
+    if isinstance(raw.get(keys.session), dict):
         return None
     return SESSION_CONTINUOUS
 
@@ -1973,20 +2044,14 @@ def rfc3339_seconds(raw: Any) -> Optional[float]:
         return None
 
 
-def market_session_window(market: Any) -> Any:
-    """The ``sizing.SessionWindow`` ``SESSION_DETAILS_KEY`` publishes on one
-    dated contract's record, off ``SESSION_OPEN_KEY``, ``SESSION_CLOSE_KEY`` and
-    its ``SESSION_MAINTENANCE_KEY`` record.
-
-    None where the record holds no such mapping and where ``session_window``
-    refuses its times.
-    """
+def market_session_window(market: Any, keys: MarketRecordKeys) -> Any:
+    """The ``sizing.SessionWindow`` one dated contract's ``keys.session`` record publishes, None where ``session_window`` refuses."""
     from ..trading.scrumming.sizing import session_window
 
     raw = (market or {}).get("info") or {}
-    if not isinstance(raw, dict):
+    if not keys.session or not isinstance(raw, dict):
         return None
-    details = raw.get(SESSION_DETAILS_KEY)
+    details = raw.get(keys.session)
     if not isinstance(details, dict):
         return None
     pause = details.get(SESSION_MAINTENANCE_KEY)
@@ -2000,37 +2065,21 @@ def market_session_window(market: Any) -> Any:
     )
 
 
-def market_clearing_venue(market: Any) -> Optional[str]:
-    """The venue one loaded market record publishes as clearing the product,
-    reading ``CLEARING_VENUE_KEYS`` in order for the first non-empty string.
-
-    None for a record publishing no clearing venue, which twelve of the fourteen
-    wired venues read serve, and None for a record whose ``info`` is not a
-    mapping, which bitfinex and gemini both serve.
-    """
-    raw = (market or {}).get("info") or {}
-    if not isinstance(raw, dict):
+def market_clearing_venue(market: Any, keys: MarketRecordKeys) -> Optional[str]:
+    """The clearing venue one loaded market record publishes at ``keys.clearing_venue``, None where it publishes none."""
+    if not keys.clearing_venue:
         return None
-    for name in CLEARING_VENUE_KEYS:
-        held = raw.get(name)
-        if type(held) is str and held.strip():
-            return held.strip()
+    held = record_value((market or {}).get("info"), (keys.clearing_venue,))
+    if type(held) is str and held.strip():
+        return held.strip()
     return None
 
 
-def market_view_only(market: Any) -> Optional[bool]:
-    """The venue's own view-only mark off one loaded market record, read at
-    ``VIEW_ONLY_KEY``.
-
-    True and False are the venue's own answers. None is the venue publishing no
-    mark, which is what a record carrying no such key and a record whose
-    ``info`` is not a mapping both answer, and no sizing path reads it as a
-    refusal.
-    """
-    raw = (market or {}).get("info") or {}
-    if not isinstance(raw, dict):
+def market_view_only(market: Any, keys: MarketRecordKeys) -> Optional[bool]:
+    """The venue's own view-only mark at ``keys.view_only``, None where the venue publishes none."""
+    if not keys.view_only:
         return None
-    held = raw.get(VIEW_ONLY_KEY)
+    held = record_value((market or {}).get("info"), (keys.view_only,))
     return held if type(held) is bool else None
 
 
@@ -2135,18 +2184,15 @@ def size_shapes_published(market: Any) -> tuple:
     return (None, None)
 
 
-# OVERTAKEN in market_rules's docstring below: "The ``MarketRules`` one loaded
-# CCXT market record publishes."
-# ``order_types`` comes from the exchange's own ``has`` map through
-# ``declared_order_types``; no market record carries it.
 def market_rules(
-    market: Any, precision_mode: int, order_types: Optional[str] = None
+    market: Any,
+    precision_mode: int,
+    order_types: Optional[str] = None,
+    *,
+    exchange_id: str,
 ) -> MarketRules:
-    """The ``MarketRules`` one loaded CCXT market record publishes.
-
-    ``get_markets`` and ``market_inspector_fetcher.trading_rules`` both read a
-    record through this, so one record maps to one rule set.
-    """
+    """The ``MarketRules`` one loaded CCXT market record publishes under ``exchange_id``'s keys, beside the exchange's ``order_types``."""
+    keys = market_record_keys(exchange_id)
     limits = (market or {}).get("limits") or {}
     precision = (market or {}).get("precision") or {}
     buy_shapes, sell_shapes = size_shapes_published(market)
@@ -2159,11 +2205,11 @@ def market_rules(
         ),
         # CCXT maps Coinbase's price_increment, else its quote_increment, here.
         price_increment=precision_to_increment(precision.get("price"), precision_mode),
-        quote_increment=quote_step(market),
+        quote_increment=quote_step(market, keys),
         contract_size=contract_units(market),
-        session=market_session(market),
-        clearing_venue=market_clearing_venue(market),
-        view_only=market_view_only(market),
+        session=market_session(market, keys),
+        clearing_venue=market_clearing_venue(market, keys),
+        view_only=market_view_only(market, keys),
         buy_size_shapes=buy_shapes,
         sell_size_shapes=sell_shapes,
         # CCXT parses Coinbase's future_product_details.contract_expiry here; a
@@ -2350,6 +2396,8 @@ def asset_info(
     market: Any,
     precision_mode: int,
     order_types: Optional[str] = None,
+    *,
+    exchange_id: str,
 ) -> AssetInfo:
     """One ``AssetInfo`` from a loaded CCXT market record.
 
@@ -2361,7 +2409,9 @@ def asset_info(
         symbol=str(symbol),
         base=held.get("base", ""),
         quote=held.get("quote", ""),
-        rules=market_rules(held, precision_mode, order_types),
+        rules=market_rules(
+            held, precision_mode, order_types=order_types, exchange_id=exchange_id
+        ),
         maker_fee=float(held.get("maker", 0.001) or 0.001),
         taker_fee=float(held.get("taker", 0.001) or 0.001),
         active=is_listed_market(held),
@@ -2472,8 +2522,6 @@ class CCXTConnector(ExchangeInterface):
             )
         self._exchange_id = exchange_id
         self._ccxt_id = SUPPORTED_EXCHANGES[exchange_id]
-        # Set only when a backend is attached; live leaves it None.
-        self._injected_ex: Any = None
         self._ccxt: Any = None  # ccxt.async_support exchange instance
         self._ccxt_sync: Any = None  # ccxt (sync) exchange instance
         self._connected = False
@@ -2587,10 +2635,6 @@ class CCXTConnector(ExchangeInterface):
         passphrase: Optional[str] = None,
     ) -> None:
         """Connect with synchronous CCXT, which uses requests rather than aiohttp."""
-        if self._injected_ex is not None:
-            # A backend serves this connector: no session to open, no credentials.
-            self._connected = True
-            return
         try:
             import ccxt as ccxt_sync
         except ImportError:
@@ -3464,7 +3508,6 @@ class CCXTConnector(ExchangeInterface):
         """
         cleared = len(self._scan_symbols)
         self._scan_symbols.clear()
-        self._injected_ex = None
         self._ccxt_sync = None
         self._ccxt = None
         self._connected = False
@@ -3484,32 +3527,13 @@ class CCXTConnector(ExchangeInterface):
     def _ensure_connected(self) -> None:
         if not self._connected:
             raise ConnectorClosed(f"Not connected to {self.display_name}")
-        # Through `_ex`, so an attached backend is not rejected.
         if self._ex is None:
             raise ConnectorClosed(f"No exchange instance for {self.display_name}")
 
     @property
     def _ex(self):
-        """Return the attached backend, else the sync CCXT instance, else the async."""
-        injected = getattr(self, "_injected_ex", None)
-        if injected is not None:
-            return injected
+        """Return the sync CCXT instance, else the async one."""
         return getattr(self, "_ccxt_sync", None) or self._ccxt
-
-    def attach_backend(self, backend: Any) -> None:
-        """Serve every ccxt call from *backend* and mark the connector connected.
-
-        *backend* must provide the fifteen ccxt members reached through ``_ex``:
-        fetch_ohlcv, fetch_ticker, fetch_tickers, fetch_balance, create_order,
-        cancel_order, fetch_order, fetch_open_orders, fetch_my_trades,
-        fetch_order_book, markets, market, precisionMode, amount_to_precision
-        and price_to_precision.
-        """
-        reads_hold_at_post(backend)
-        self._injected_ex = backend
-        self._connected = True
-        # A backend has no venue to throttle, so no interval is enforced.
-        self._min_request_interval = 0.0
 
     async def _rate_limit(self) -> None:
         """Enforce minimum interval between requests."""
@@ -3589,7 +3613,7 @@ class CCXTConnector(ExchangeInterface):
 
     def _named_ticker_params(
         self, symbols: Optional[list[str]]
-    ) -> Optional[dict[str, list[str]]]:
+    ) -> Optional[dict[str, Any]]:
         """The ``fetch_tickers`` params asking for ``symbols`` alone, empty where every
         one is a contract, None where the read asks for every market."""
         named = NAMED_TICKERS.get(venue_record_key(self._exchange_id))
@@ -3598,7 +3622,7 @@ class CCXTConnector(ExchangeInterface):
         ids = self._ticker_ids(symbols, named)
         if not named.fits(ids):
             return None
-        return {named.ids_param: ids} if ids else {}
+        return named.params(ids) if ids else {}
 
     async def _every_ticker(self) -> dict:
         """Every market's raw ticker, stamping ``_every_ticker_at`` unless the queue
@@ -3632,7 +3656,7 @@ class CCXTConnector(ExchangeInterface):
         rows = self._every_ticker_answer
         return rows.read_at.wall_s, rows
 
-    async def _named_tickers(self, params: dict[str, list[str]]) -> dict:
+    async def _named_tickers(self, params: dict[str, Any]) -> dict:
         """The raw tickers ``params`` names; an empty answer or a venue refusal sets
         ``_every_ticker_at`` to ``EVERY_TICKER_DUE``."""
         try:
@@ -4806,7 +4830,15 @@ class CCXTConnector(ExchangeInterface):
             if not is_listed_market(info):
                 continue
 
-            markets.append(asset_info(sym, info, precision_mode, declared))
+            markets.append(
+                asset_info(
+                    sym,
+                    info,
+                    precision_mode,
+                    order_types=declared,
+                    exchange_id=self._exchange_id,
+                )
+            )
             classes[str(sym)] = market_asset_class(
                 info, _published_sector(published, info), self._exchange_id
             )
@@ -4816,7 +4848,15 @@ class CCXTConnector(ExchangeInterface):
         for sym, info in self._sector_products().items():
             if sym in classes:
                 continue
-            markets.append(asset_info(sym, info, precision_mode, declared))
+            markets.append(
+                asset_info(
+                    sym,
+                    info,
+                    precision_mode,
+                    order_types=declared,
+                    exchange_id=self._exchange_id,
+                )
+            )
             classes[sym] = market_asset_class(
                 info, _published_sector(published, info), self._exchange_id
             )

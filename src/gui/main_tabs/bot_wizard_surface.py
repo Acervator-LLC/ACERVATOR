@@ -841,6 +841,8 @@ NO_PAIRS_DATA = EMPTY_TEXT
 #: venue that recorded no market in the sector at all.
 NO_PAIRS_IN_BASE_FORMAT = "No {sector} market quoted in {base}"
 NO_SECTOR_MARKET_FORMAT = "No {sector} market recorded for {exchange}"
+#: What the Target Asset row draws where no venue is named.
+NO_VENUE_MARKET_FORMAT = "No venue is named, so no {sector} market is listed"
 POOL_SIGIL = "*"
 
 #: What a market no built bot variant trades carries beside its own entry. The
@@ -849,9 +851,7 @@ UNTRADEABLE_LABEL_FORMAT = "{label} — no bot yet: {reason}"
 UNTRADEABLE_COUNT_FORMAT = " ({count} cannot carry a bot)"
 NO_CREATABLE_PAIR_TEXT = "No pair on this venue can carry a bot yet."
 
-#: What the wizard says when Finish is pressed on such a market. One refusal
-#: carries two grounds: a variant the program does not hold, and a clearing
-#: venue its order path does not reach.
+#: What the wizard says when Finish is pressed on a market one refusal names.
 UNTRADEABLE_TITLE = "No bot can be created on this market"
 UNTRADEABLE_FORMAT = (
     "This market is scanned and charted, and no bot can be created on it: "
@@ -859,6 +859,8 @@ UNTRADEABLE_FORMAT = (
     "bot can be created once that variant is built."
 )
 UNTRADEABLE_REFUSAL_FORMAT = "No bot can be created on this market: {reason}."
+#: The refusal each wizard check answers where no venue is picked.
+NO_VENUE_REASON = "no venue is named, so no venue's rules can be read"
 
 NO_INFO_FORMAT = "No info available for {symbol}"
 INFO_TOOL_TIP_FORMAT = "Press to read what {symbol} is."
@@ -933,9 +935,6 @@ MARKET_SYMBOL_SEPARATOR = "/"
 #: The sector a wizard opened with no sector holds, which keeps the crypto
 #: product list every bot built before the sectors was offered.
 SECTOR_DEFAULT = "crypto"
-
-#: The one venue ``CITED_UNIT_RULES`` cites a sector row for.
-SECTOR_RULE_VENUE = "coinbase"
 
 #: What the unit rule line says for each rule, naming the smallest move.
 UNIT_RULE_FRACTIONAL_TEXT = (
@@ -1382,6 +1381,24 @@ def market_is_contract(symbol: Any) -> bool:
     return is_contract(symbol)
 
 
+def asked_venue_first(exchanges: Any, exchange_id: Any) -> list:
+    """``exchanges`` with the row naming ``exchange_id`` first, in their own
+    order where ``exchange_id`` is empty."""
+    asked = str(exchange_id or "")
+    rows = list(exchanges or [])
+    if not asked:
+        return rows
+    return sorted(rows, key=lambda one: str(one.get("exchange_id", "")) != asked)
+
+
+def venue_offered(exchanges: Any, exchange_id: Any) -> bool:
+    """True when ``exchange_id`` is empty or a row of ``exchanges`` names it."""
+    asked = str(exchange_id or "")
+    return not asked or any(
+        str(one.get("exchange_id", "")) == asked for one in exchanges or []
+    )
+
+
 def recorded_market_rows(venue: Any, asset_class: Any = "") -> list:
     """One market row per pair the recording holds for ``venue``, in symbol
     order, each carrying its symbol, base and quote and no traded figure.
@@ -1467,19 +1484,19 @@ def opening_base_index(labels: Any, rows: Any, picked: Any = "") -> int:
 
 
 def no_pairs_reason(rows: Any, base: Any, sector: Any, venue: Any) -> str:
-    """Why the Target Asset row draws no market, worded for the screen.
+    """Why the Target Asset row draws no market: ``NO_VENUE_MARKET_FORMAT`` where ``venue`` names no venue.
 
-    ``NO_SECTOR_MARKET_FORMAT`` where the venue recorded no market in the sector
-    at all, and ``NO_PAIRS_IN_BASE_FORMAT`` where it recorded one the picked
-    money leg does not quote. The row states one of the two rather than drawing
-    an empty list with no ground.
+    ``NO_SECTOR_MARKET_FORMAT`` where the venue recorded no market in the sector,
+    and ``NO_PAIRS_IN_BASE_FORMAT`` where the picked money leg quotes none of its markets.
     """
     from .asset_class_surface import display_name
 
     named = display_name(normalise_sector(sector))
+    if not str(venue or EMPTY_TEXT):
+        return NO_VENUE_MARKET_FORMAT.format(sector=named)
     if not readable_list(rows):
         return NO_SECTOR_MARKET_FORMAT.format(
-            sector=named, exchange=str(venue or "").capitalize()
+            sector=named, exchange=str(venue).capitalize()
         )
     return NO_PAIRS_IN_BASE_FORMAT.format(
         sector=named, base=str(base or "").strip().upper()
@@ -1511,7 +1528,7 @@ def market_unit_rule(rows: Any, market: Any, sector: Any = "", venue: Any = "") 
     held = rule_for(
         rules,
         normalise_sector(sector),
-        str(venue or SECTOR_RULE_VENUE),
+        str(venue or EMPTY_TEXT),
     )
     return str(held or EMPTY_TEXT)
 
@@ -1605,7 +1622,7 @@ def session_takes_whole_units(
     held = session_for(
         rules,
         normalise_sector(sector),
-        str(venue or SECTOR_RULE_VENUE),
+        str(venue or EMPTY_TEXT),
     )
     return held == SESSION_US_EQUITY
 
@@ -1794,11 +1811,16 @@ def unit_notes(
     return held
 
 
+def unnamed_venue_reason(venue: Any) -> str:
+    """``NO_VENUE_REASON`` where ``venue`` names no venue, and empty where it names one."""
+    return EMPTY_TEXT if str(venue or EMPTY_TEXT) else NO_VENUE_REASON
+
+
 def market_reason(rows: Any, market: Any, sector: Any = "", venue: Any = "") -> str:
     """Why no bot can be created on one market, empty while one can.
 
-    ``clearing_refusal`` answers first and names the clearing venue, and
-    ``variant_holds_market`` then reads ``rows``, ``sector`` and ``venue``.
+    ``unnamed_venue_reason`` answers first, ``clearing_refusal`` then names the
+    clearing venue, and ``variant_holds_market`` reads ``rows``, ``sector`` and ``venue``.
     """
     from ...trading.scrumming.sizing import (
         clearing_refusal,
@@ -1809,14 +1831,15 @@ def market_reason(rows: Any, market: Any, sector: Any = "", venue: Any = "") -> 
     symbol = bag_text(market, MARKET_SYMBOL_KEY)
     if not symbol:
         return EMPTY_TEXT
+    unnamed = unnamed_venue_reason(venue)
+    if unnamed:
+        return unnamed
     rules = rules_from_row(readable_bag(rows).get(symbol))
     price = bag_number(market, MARKET_PRICE_KEY)
-    held = clearing_refusal(rules, str(venue or SECTOR_RULE_VENUE))
+    held = clearing_refusal(rules, str(venue))
     if held:
         return held
-    if variant_holds_market(
-        rules, normalise_sector(sector), str(venue or SECTOR_RULE_VENUE), price
-    ):
+    if variant_holds_market(rules, normalise_sector(sector), str(venue), price):
         return EMPTY_TEXT
     return untradeable_reason(rules, price)
 
@@ -2348,7 +2371,7 @@ class BotWizardModel:
             absence = no_pairs_reason(rows, base, self.sector, found)
             self.target_items.append([absence, NO_PAIRS_DATA])
             self.target_symbols.append(EMPTY_TEXT)
-            self.target_reasons.append(EMPTY_TEXT)
+            self.target_reasons.append(unnamed_venue_reason(found))
             self.target_unit_rules.append(EMPTY_TEXT)
             self.target_prices.append(None)
             self.target_expiries.append(False)
@@ -2360,7 +2383,7 @@ class BotWizardModel:
             if any((bag_number(row, MARKET_VOLUME_KEY) or 0.0) > 0 for row in kept)
             else EMPTY_TEXT
         )
-        refused = sum(1 for one in self.target_reasons if one)
+        refused = sum(1 for one in self.target_reasons[: len(kept)] if one)
         held = UNTRADEABLE_COUNT_FORMAT.format(count=refused) if refused else EMPTY_TEXT
         if kept and refused == len(kept):
             sorted_note = f"{sorted_note} {NO_CREATABLE_PAIR_TEXT}".rstrip()
@@ -2372,11 +2395,10 @@ class BotWizardModel:
         self.set_market_groups()
 
     def target_reason(self) -> str:
-        """Why no built bot variant trades the pair the target list shows, empty
-        while one does."""
+        """Why no built variant trades the shown pair, empty while one does; ``unnamed_venue_reason`` with no row."""
         if 0 <= self.target_index < len(self.target_reasons):
             return self.target_reasons[self.target_index]
-        return EMPTY_TEXT
+        return unnamed_venue_reason(self.exchange_id_at(self.exchange_index))
 
     def target_unit_rule(self) -> str:
         """The unit rule the pair the target list shows demands, empty while no
@@ -3144,6 +3166,8 @@ def threshold_catalogue() -> dict:
         "no_volume_text": NO_VOLUME_TEXT,
         "no_pairs_in_base_format": NO_PAIRS_IN_BASE_FORMAT,
         "no_sector_market_format": NO_SECTOR_MARKET_FORMAT,
+        "no_venue_market_format": NO_VENUE_MARKET_FORMAT,
+        "no_venue_reason": NO_VENUE_REASON,
         "no_pairs_data": NO_PAIRS_DATA,
         "sorted_by_volume_suffix": SORTED_BY_VOLUME_SUFFIX,
         "phantom_supported_text": PHANTOM_SUPPORTED_TEXT,

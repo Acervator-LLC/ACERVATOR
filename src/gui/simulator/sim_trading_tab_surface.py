@@ -41,15 +41,17 @@ from ...core.log_paths import get_log_root
 from ...exchange.ytd_trade_store import MANIFEST_NAME
 from ...simulator import portfolio_battery
 from ...simulator.fleet_source import BATTERY_ORIGIN, BOT_STATE_NAME, pushed_config
-from ...simulator.read_only_connector import EXCHANGE_ID
+from ...simulator.portfolios import is_crypto
 from ...simulator.sim_api_log import TABLET_ACTION, YTD_ACTION
 from ...simulator.sim_bus import fill_line
 from ...simulator.validation import iso_stamp
 from ...simulator.ytd_trade_source import ROOT_EMPTY, ROOT_MISSING, ROOT_NO_MANIFEST
 from ...trading.container.config import BotState, pushed_target_usd
+from ...trading.scrumming.sizing import CLASS_CRYPTO
 from ..main_tabs import indicator_panel_surface as panel
 from ..main_tabs import simulator_tab_surface as sim
 from ..main_tabs import trading_tab_surface as live
+from ..main_tabs.asset_class_surface import venues_for_class
 from ..main_tabs.main_window_surface import MAIN_THREAD_NAME, api_event_block
 from . import sim_exchange_tab_surface as venue
 from .sim_bot_status_table_surface import base_of, usd_rates
@@ -322,9 +324,13 @@ def no_stored_bot_line() -> str:
 
 #: The Trading Gate Activity lines a Push to Sim writes on both hosts.
 PUSH_NO_CANDIDATE_TEXT = "Push to Sim: the candidate names no asset; nothing pushed."
+PUSH_NO_VENUE_TEXT = (
+    "Push to Sim refused: the candidate names no venue its markets were read "
+    "from, so no tape is chosen. The run mode is unchanged."
+)
 PUSH_NO_TABLET_FORMAT = (
-    "Push to Sim refused: no Stone Tablet names {assets}, so Back Test has no "
-    "tape to walk. The run mode is unchanged."
+    "Push to Sim refused: no Stone Tablet on {venue} names {assets}, so Back "
+    "Test has no tape to walk. The run mode is unchanged."
 )
 PUSH_HELD_FORMAT = "Pushed {count} bot(s) to Back Test: {assets}."
 PUSH_WIRED_FORMAT = "Wired {count} of them: {wires}."
@@ -363,18 +369,20 @@ PUSH_WIRE_REFUSED_FORMAT = (
 )
 
 
-def tablet_venues(entries: Any) -> dict[str, tuple]:
-    """Per asset a Stone Tablet manifest names, its newest entry's
-    ``(exchange_id, timeframe)``.
+def tablet_venues(entries: Any, venue: Any = "") -> dict[str, tuple]:
+    """Per asset a Stone Tablet manifest names on ``venue``, its newest entry's
+    ``(exchange_id, timeframe)``; an empty ``venue`` reads every venue's.
 
-    One asset can hold several tablets, and the latest ``last_ts_ms`` wins, so
-    a pushed candidate takes the venue its freshest tape was recorded on.
+    One asset can hold several tablets, and the latest ``last_ts_ms`` wins.
     """
+    named = str(venue or "")
     found: dict[str, tuple] = {}
     newest: dict[str, int] = {}
     for entry in entries or []:
         asset = str(getattr(entry, "asset", "") or "").upper()
         if not asset:
+            continue
+        if named and str(getattr(entry, "exchange_id", "") or "") != named:
             continue
         stamp = int(getattr(entry, "last_ts_ms", 0) or 0)
         if asset in newest and newest[asset] >= stamp:
@@ -411,18 +419,19 @@ def _row(held: Any) -> dict:
     return held if isinstance(held, dict) else {}
 
 
-def push_configs(candidates: Any, entries: Any) -> tuple:
-    """``(configs, missing, refused)`` for one pushed candidate's symbols.
+def push_configs(candidates: Any, entries: Any, venue: Any = "") -> tuple:
+    """``(configs, missing, refused)`` for one pushed candidate's symbols on
+    ``venue``.
 
     Each candidate is ``{"symbol", "target_usd"}``; a symbol whose ``base_of``
     asset ``tablet_venues`` names becomes a ``pushed_config`` on that tablet's
-    venue and timeframe at its ``pushed_target_usd`` figure, an asset named a
-    second time is passed over, an asset whose Target Balance
-    ``pushed_target_usd`` refuses is returned in ``refused``, and every asset
-    no tablet names is returned in ``missing``, each list refusing the push
-    whole.
+    timeframe at its ``pushed_target_usd`` figure, an asset named twice is
+    passed over, an asset whose Target Balance ``pushed_target_usd`` refuses is
+    returned in ``refused``, and every other asset in ``missing``, each list
+    refusing the push whole.
     """
-    venues = tablet_venues(entries)
+    named = str(venue or "")
+    venues = tablet_venues(entries, named) if named else {}
     configs: list[dict] = []
     missing: list[str] = []
     refused: list[str] = []
@@ -433,6 +442,9 @@ def push_configs(candidates: Any, entries: Any) -> tuple:
         if not asset or asset in seen:
             continue
         seen.add(asset)
+        if not named:
+            missing.append(asset)
+            continue
         target_usd = pushed_target_usd(row.get("target_usd"))
         if target_usd is None:
             refused.append(
@@ -448,12 +460,15 @@ def push_configs(candidates: Any, entries: Any) -> tuple:
     return configs, missing, refused
 
 
-def push_refused_line(missing: Any) -> str:
-    """The Trading Gate Activity line for a push whose assets no Stone Tablet names."""
+def push_refused_line(missing: Any, venue: Any = "") -> str:
+    """The Trading Gate Activity line for ``missing`` assets on ``venue``, or
+    for no venue."""
     named = [str(one) for one in (missing or []) if str(one)]
     if not named:
         return PUSH_NO_CANDIDATE_TEXT
-    return PUSH_NO_TABLET_FORMAT.format(assets=", ".join(sorted(named)))
+    if not str(venue or ""):
+        return PUSH_NO_VENUE_TEXT
+    return PUSH_NO_TABLET_FORMAT.format(venue=venue, assets=", ".join(sorted(named)))
 
 
 def push_target_refused_line(reasons: Any) -> str:
@@ -652,14 +667,19 @@ def no_target_line(count: int) -> str:
     return NO_TARGET_FORMAT.format(count=int(count))
 
 
-#: The portfolio chooser: the same one-question dialog with a ``Portfolio:``
-#: row over ``PORTFOLIOS`` and a ``Span:`` row over ``BATTERY_SPANS``.
+#: The portfolio chooser: ``Portfolio:``, ``Span:`` and ``Venue:`` rows in one dialog.
 PORTFOLIO_CHOICE_TITLE = sim.RUN_PORTFOLIO_TEXT
 EVERY_PORTFOLIO_CHOICE_TITLE = sim.RUN_EVERY_PORTFOLIO_TEXT
 PORTFOLIO_CHOICE_ROW_LABEL = sim.PORTFOLIO_LABEL_TEXT
 SPAN_CHOICE_ROW_LABEL = sim.SPAN_LABEL_TEXT
-PORTFOLIO_PROMPT_TEXT = "Choose the historical portfolio and the span to run."
-EVERY_PORTFOLIO_PROMPT_TEXT = "Choose the span every historical portfolio runs over."
+VENUE_CHOICE_ROW_LABEL = "Venue:"
+NO_VENUE_CHOICE_TEXT = "No venue"
+PORTFOLIO_PROMPT_TEXT = (
+    "Choose the historical portfolio, the span and the crypto venue."
+)
+EVERY_PORTFOLIO_PROMPT_TEXT = (
+    "Choose the span and the crypto venue every historical portfolio runs over."
+)
 PORTFOLIO_OPTION_FORMAT = "{name} — {count} symbols: {description}"
 
 #: The Trading Gate Activity lines the Portfolio Battery writes on both hosts.
@@ -700,6 +720,30 @@ def portfolio_choice_options(portfolios: Any) -> list:
 def span_choice_options(spans: Any) -> list:
     """One ``{span, display_name}`` entry per label in ``spans``, in order."""
     return [{"span": str(one), "display_name": str(one)} for one in spans]
+
+
+def battery_venue_options() -> list:
+    """``NO_VENUE_CHOICE_TEXT`` under an empty ``exchange_id``, then
+    ``exchange_choice_options`` over each venue ``venues_for_class`` names for
+    ``CLASS_CRYPTO``, sorted."""
+    offered = sorted(str(one) for one in venues_for_class(CLASS_CRYPTO) if one)
+    return [
+        {"exchange_id": "", "display_name": NO_VENUE_CHOICE_TEXT},
+        *exchange_choice_options(offered),
+    ]
+
+
+def held_venue(bots: Any) -> str:
+    """The venue most ``bots`` whose asset ``is_crypto`` sit on, the lowest id on a
+    tie, else empty."""
+    counts: dict[str, int] = {}
+    for bot in bots or ():
+        venue_id = str(getattr(bot, "exchange_id", "") or "")
+        if venue_id and is_crypto(str(getattr(bot, "asset", "") or "")):
+            counts[venue_id] = counts.get(venue_id, 0) + 1
+    if not counts:
+        return ""
+    return min(counts, key=lambda one: (-counts[one], one))
 
 
 def battery_started_line(
@@ -1148,7 +1192,12 @@ def replay_model(feed: Any, choices: Any = (), running: bool = False) -> dict:
             "tooltip": sim.TABLET_CHOOSER_TOOLTIP,
             "width_px": TABLET_CHOOSER_WIDTH_PX,
             "options": [
-                {"key": str(one["key"]), "text": str(one["text"])} for one in choices
+                {
+                    "key": str(one["key"]),
+                    "text": str(one["text"]),
+                    "group": str(one.get("group") or ""),
+                }
+                for one in choices
             ],
             "chosen": str(held.get("key") or ""),
         },
@@ -1166,7 +1215,13 @@ def replay_model(feed: Any, choices: Any = (), running: bool = False) -> dict:
 
 
 def retrieval_started_line(
-    key: str, asset: str, exchange_id: str, on_disk: bool, since_ms: int, until_ms: int
+    key: str,
+    asset: str,
+    exchange_id: str,
+    on_disk: bool,
+    since_ms: int,
+    until_ms: int,
+    timeframe: str,
 ) -> str:
     """The Trading Gate Activity line for one retrieval press."""
     return RETRIEVAL_STARTED_FORMAT.format(
@@ -1174,7 +1229,7 @@ def retrieval_started_line(
         verb=RETRIEVAL_VERB[bool(on_disk)],
         asset=str(asset).upper(),
         quote=RETRIEVAL_QUOTE,
-        timeframe=sim.NATIVE_TIMEFRAME,
+        timeframe=timeframe,
         exchange_id=exchange_id,
         since=iso_stamp(since_ms),
         until=iso_stamp(until_ms),
@@ -1234,7 +1289,7 @@ def retrieval_api_entry(
     else:
         result = RETRIEVAL_NO_DATA_TEXT
     return {
-        "exchange": EXCHANGE_ID,
+        "exchange": str(getattr(call, "venue", "") or ""),
         "action": RETRIEVAL_ACTION_FORMAT.format(key=key),
         "reason": RETRIEVAL_REASON_FORMAT.format(
             limit=int(call.limit),

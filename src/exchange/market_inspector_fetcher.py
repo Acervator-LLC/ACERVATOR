@@ -1,35 +1,23 @@
-"""fetch_htf_universe serves the Market Inspector its daily and weekly OHLC.
+"""``fetch_htf_universe`` serves the Market Inspector its daily and weekly OHLC from the one venue a press names, and ``_pick_universe`` ranks that venue's bulk tickers by 24 h quote volume.
 
-_pick_universe ranks each connector's bulk tickers by 24 h quote volume.
-_fetch_one_symbol then pulls per-symbol OHLCV from connector.get_ohlcv on
-the connector's single-worker executor. weekly_from_daily derives the weekly
-series through the stone tablets' _rollup when the venue does not list the 1w
-timeframe; exchange_timeframes reads what each connector's own table lists.
-fetch_quote_volumes serves the 24 h quote volume per base symbol those same
-ticker rows carry, over the same cache window. trading_products reads which
-bases the venue trades off the connector's loaded market table, and
-public_products and public_candles read the same two things through
-CoinbasePublicCandles while no connector is in reach. trading_rules reads each
-base's published order rules and the venue's own last price off that same loaded
-table, which is what the ticker rows measure a scrum's excess against.
+``weekly_from_daily`` derives the weekly series through the stone tablets'
+``_rollup`` when ``served_sizes`` lists no 1w timeframe for the venue.
+``fetch_quote_volumes``, ``trading_products`` and ``trading_rules`` read that
+venue's 24 h quote volumes, the bases it trades and their published rules off
+its own market table. Every reader takes ``{venue: reads}``, the venue's
+signed-in connector or its public reads.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Iterable, Optional
 from urllib.error import HTTPError
 
-from ..trading.stone_tablets.ra_fetcher import (
-    RA_CHUNK_DAYS,
-    RATE_LIMIT_HTTP_CODE,
-    CoinbasePublicCandles,
-    _get_json,
-)
+from ..trading.stone_tablets.ra_fetcher import RATE_LIMIT_HTTP_CODE
 from ..trading.stone_tablets.registry import _rollup
 from .api_logger import get_api_log
 from .ccxt_connector import is_listed_market
@@ -50,8 +38,6 @@ WEEK_MS = DAYS_PER_WEEK * DAY_MS
 #: 1970-01-01 is a Thursday; the first Monday, 1970-01-05, is four days on.
 MONDAY_OFFSET_MS = 4 * DAY_MS
 
-#: The venue name the public route's API blocks carry.
-PUBLIC_EXCHANGE = "coinbase"
 #: The public route waits this long between calls, the connector's own interval.
 PUBLIC_MIN_INTERVAL_S = 0.1
 FETCH_OHLCV_ACTION = "FETCH_OHLCV"
@@ -61,8 +47,6 @@ PRODUCTS_REASON = "ATA-SPM scan: which products the venue trades"
 CANDLES_RESULT_FORMAT = "{count} candles received"
 NO_CANDLES_RESULT = "No data"
 PRODUCTS_RESULT_FORMAT = "{trading} trading, {dead} not trading"
-PRODUCTS_PATH = "products"
-PRODUCT_ONLINE = "online"
 API_LEVEL_SUCCESS = "success"
 API_LEVEL_WARNING = "warning"
 API_LEVEL_ERROR = "error"
@@ -70,6 +54,11 @@ SCAN_DATA_USAGE = "Fed into the ATA-SPM voters and the live trade gates"
 #: What a read names when the venue could not be reached, and when it answered.
 VENUE_UNREACHABLE_FORMAT = "{venue} unreachable: {error}"
 VENUE_REFUSED_FORMAT = "{venue} refused: {error}"
+#: What ``fetch_htf_universe`` and the readers answer where the press named no venue.
+NO_VENUE_TEXT = "no venue named"
+NO_VENUE_META_SOURCE = "no-venue"
+#: The ``meta`` source a venue's own read answers, beside ``"cache"``.
+VENUE_META_SOURCE = "exchange"
 #: ccxt's transport failures, matched by class name so ccxt is not imported here.
 UNREACHABLE_ERROR_NAMES = frozenset(
     {"NetworkError", "RequestTimeout", "ExchangeNotAvailable", "DDoSProtection"}
@@ -77,16 +66,12 @@ UNREACHABLE_ERROR_NAMES = frozenset(
 #: ccxt's answer to a 429, matched the same way.
 RATE_LIMIT_ERROR_NAMES = frozenset({"RateLimitExceeded"})
 
-_PUBLIC_LOCK = threading.Lock()
-_PUBLIC_LAST_CALL_MONO: float = 0.0
+_LAST_RESULTS: dict[str, tuple] = {}
+"""Each venue's last network FetchResult and the time.monotonic() reading it landed at."""
 
-_LAST_RESULT: Optional["FetchResult"] = None
-_LAST_FETCH_MONO: float = 0.0
-"""The last network FetchResult and the time.monotonic() reading it landed at."""
-
-_LAST_VOLUMES: dict = {}
-_LAST_VOLUMES_MONO: float = 0.0
-"""The last 24 h quote volumes by base symbol and the time.monotonic() they landed at."""
+_LAST_VOLUMES: dict[str, dict] = {}
+_LAST_VOLUMES_MONO: dict[str, float] = {}
+"""Each venue's 24 h quote volumes by base symbol and the time.monotonic() they landed at."""
 NO_VOLUME_AGE = float("inf")
 DAILY_BARS = 365
 WEEKLY_BARS = 200
@@ -206,48 +191,50 @@ def _quote_volumes(
     return found
 
 
-def _record_quote_volumes(volumes: dict) -> None:
-    """Keep volumes as _LAST_VOLUMES and stamp _LAST_VOLUMES_MONO now."""
-    global _LAST_VOLUMES, _LAST_VOLUMES_MONO
-    _LAST_VOLUMES = dict(volumes)
-    _LAST_VOLUMES_MONO = time.monotonic()
+def _record_quote_volumes(venue: str, volumes: dict) -> None:
+    """Keep ``volumes`` as ``venue``'s ``_LAST_VOLUMES`` entry, stamped now."""
+    _LAST_VOLUMES[str(venue)] = dict(volumes)
+    _LAST_VOLUMES_MONO[str(venue)] = time.monotonic()
 
 
-def quote_volume_age_s() -> float:
-    """Seconds since _LAST_VOLUMES landed, NO_VOLUME_AGE before any did."""
-    if not _LAST_VOLUMES:
+def quote_volume_age_s(venue: Any) -> float:
+    """Seconds since ``venue``'s volumes landed, else NO_VOLUME_AGE."""
+    named = str(venue or "")
+    if not _LAST_VOLUMES.get(named):
         return NO_VOLUME_AGE
-    return max(0.0, time.monotonic() - _LAST_VOLUMES_MONO)
+    return max(0.0, time.monotonic() - _LAST_VOLUMES_MONO.get(named, 0.0))
 
 
-def cached_quote_volumes() -> dict[str, float]:
-    """A copy of _LAST_VOLUMES, whatever its age; asks no connector."""
-    return dict(_LAST_VOLUMES)
+def cached_quote_volumes(venue: Any) -> dict[str, float]:
+    """A copy of ``venue``'s ``_LAST_VOLUMES`` entry, whatever its age."""
+    return dict(_LAST_VOLUMES.get(str(venue or "")) or {})
 
 
 async def fetch_quote_volumes(
-    exchange_connectors: dict,
+    reads: dict,
     min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> dict[str, float]:
-    """The 24 h quote volume per base symbol across every connector, now.
+    """The 24 h quote volume per base symbol each venue in ``reads`` answers.
 
-    Serves _LAST_VOLUMES while it is younger than min_refresh_s, which the
-    Refresh press also fills, and asks connector.get_all_tickers otherwise.
+    Serves a venue's ``_LAST_VOLUMES`` entry while younger than min_refresh_s,
+    else asks its get_all_tickers.
     """
-    if quote_volume_age_s() < float(min_refresh_s):
-        return dict(_LAST_VOLUMES)
     volumes: dict[str, float] = {}
-    for eid, connector in (exchange_connectors or {}).items():
-        try:
-            tickers = await connector.get_all_tickers()
-        except Exception as _tex:  # noqa: BLE001 - per-connector best-effort
-            logger.warning("tickers fetch failed on %s: %s", eid, _tex)
-            continue
-        for base_u, volume in _quote_volumes(tickers).items():
+    for venue, source in (reads or {}).items():
+        if quote_volume_age_s(venue) < float(min_refresh_s):
+            found = cached_quote_volumes(venue)
+        else:
+            try:
+                tickers = await source.get_all_tickers()
+            except Exception as _tex:
+                logger.warning("tickers fetch failed on %s: %s", venue, _tex)
+                continue
+            found = _quote_volumes(tickers)
+            if found:
+                _record_quote_volumes(venue, found)
+        for base_u, volume in found.items():
             if volume > volumes.get(base_u, 0.0):
                 volumes[base_u] = volume
-    if volumes:
-        _record_quote_volumes(volumes)
     return volumes
 
 
@@ -305,66 +292,122 @@ def weekly_from_daily(daily: list[_Candle]) -> list[_Candle]:
     ]
 
 
-def _exchange_supports_tf(connector, tf: str) -> bool:
-    """Return True when connector._ex lists tf in its timeframes map."""
-    try:
-        ex = getattr(connector, "_ex", None)
-        tfs = getattr(ex, "timeframes", None) or {}
-        return tf in tfs
-    except Exception as _tf_exc:  # noqa: BLE001 - defensive probe
-        logger.debug("timeframe probe failed: %s", _tf_exc)
-        return False
+def served_sizes(source: Any, venue: Any) -> tuple[str, ...]:
+    """The candle sizes ``source`` reads for ``venue``: none where it publishes no candle read, its own ``timeframes`` table, else ``available_timeframes``."""
+    from .timeframes import available_timeframes
+
+    if not getattr(source, "PUBLISHES_CANDLES", True):
+        return ()
+    table = getattr(source, "timeframes", None)
+    if not isinstance(table, dict):
+        table = getattr(getattr(source, "_ex", None), "timeframes", None)
+    if isinstance(table, dict) and table:
+        return tuple(str(one) for one in table)
+    return available_timeframes(str(venue or ""))
 
 
-def exchange_timeframes(exchange_connectors: Any) -> tuple[str, ...]:
-    """Every timeframe key any connector's _ex.timeframes table lists, plus
-    WEEKLY_TIMEFRAME while DAILY_TIMEFRAME is listed, the key weekly_from_daily
-    serves.
-
-    No connector reads CoinbasePublicCandles.GRANULARITY_S, the table
-    public_candles reads by.
-    """
+def exchange_timeframes(reads: Any) -> tuple[str, ...]:
+    """Every size ``served_sizes`` answers for a venue in ``reads``, plus
+    WEEKLY_TIMEFRAME while DAILY_TIMEFRAME is served, the key weekly_from_daily
+    serves; no venue answers no size."""
     found: list[str] = []
-    tables = [
-        getattr(getattr(one, "_ex", None), "timeframes", None) or {}
-        for one in (exchange_connectors or {}).values()
-    ] or [CoinbasePublicCandles.GRANULARITY_S]
-    for table in tables:
-        for key in table:
-            if str(key) not in found:
-                found.append(str(key))
+    for venue, source in (reads or {}).items():
+        for key in served_sizes(source, venue):
+            if key not in found:
+                found.append(key)
     if DAILY_TIMEFRAME in found and WEEKLY_TIMEFRAME not in found:
         found.append(WEEKLY_TIMEFRAME)
     return tuple(found)
 
 
-def _product_trades(status: Any, trading_disabled: Any, active: Any) -> bool:
-    """True while status is PRODUCT_ONLINE and trading_disabled is not set.
+def market_table(source: Any, load: bool = False) -> dict:
+    """``source``'s ccxt market records: a public reader's ``market_table``, which reads them only where ``load`` is set, else a connector's ``_ex.markets``."""
+    reader = getattr(source, "market_table", None)
+    if callable(reader):
+        return dict(reader(load) or {})
+    return dict(getattr(getattr(source, "_ex", None), "markets", None) or {})
 
-    A row carrying neither field reads active, the flag ccxt derives from
-    trading_disabled.
-    """
+
+def asset_infos(source: Any) -> list:
+    """The ``AssetInfo`` rows a connector holding no ccxt market table answers from ``get_markets``."""
+    getter = getattr(source, "get_markets", None)
+    if not callable(getter) or getattr(source, "_ex", None) is not None:
+        return []
+    return list(asyncio.run(getter()) or [])
+
+
+def contract_markets(source: Any) -> list:
+    """The listed, trading, unexpired contract records ``source`` reads, options
+    left out, from ``contract_table``, ``market_table`` or ``asset_infos``."""
+    from .ccxt_connector import is_contract_market, is_option_market
+
+    reader = getattr(source, "contract_table", None)
+    held = (
+        list((reader() or {}).values())
+        if callable(reader)
+        else [
+            one
+            for one in market_table(source, load=True).values()
+            if is_contract_market(one)
+        ]
+    )
+    now_ms = time.time() * 1000.0
+    found = [
+        one
+        for one in held
+        if not is_option_market(one)
+        and is_listed_market(one)
+        and one.get("active") is not False
+        and not (one.get("expiry") and float(one["expiry"]) <= now_ms)
+    ]
+    for info in asset_infos(source):
+        rules = getattr(info, "rules", None)
+        expiry = getattr(rules, "expiry_ms", None)
+        if expiry is None and getattr(rules, "contract_size", None) is None:
+            continue
+        found.append(
+            {
+                "symbol": str(getattr(info, "symbol", "")),
+                "base": str(getattr(info, "base", "")),
+                "quote": str(getattr(info, "quote", "")),
+                "contract": True,
+                "future": True,
+                "expiry": expiry,
+                "active": bool(getattr(info, "active", True)),
+                "info": {},
+                "rules": rules,
+            }
+        )
+    return found
+
+
+def _product_trades(
+    status: Any, trading_disabled: Any, active: Any, online: str
+) -> bool:
+    """True while ``status`` is ``online`` and ``trading_disabled`` is unset,
+    ``active`` where the row carries neither."""
     if status is None and trading_disabled is None:
         return bool(active)
-    online = status is None or str(status).lower() == PRODUCT_ONLINE
-    return online and not bool(trading_disabled)
+    listed = status is None or str(status).lower() == str(online).lower()
+    return listed and not bool(trading_disabled)
 
 
 def trading_products(
-    exchange_connectors: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
+    reads: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
 ) -> dict[str, bool]:
-    """Each base the connectors' loaded _ex.markets tables list against one of
-    accepted_quotes, True while _product_trades answers so on any such pair.
+    """Each base the venues in ``reads`` list against one of ``accepted_quotes``,
+    True while ``_product_trades`` answers so on any such pair.
 
-    A market whose ``info`` is not a mapping carries neither field, so it reads
-    ``is_listed_market`` alone. An empty answer says no connector holds a
-    table; no venue is asked.
+    A public reader's ``market_table`` loads on this call, and a connector
+    holding none answers ``asset_infos``.
     """
+    from .ccxt_connector import market_record_keys
+
     quotes = tuple(accepted_quotes)
     found: dict[str, bool] = {}
-    for connector in (exchange_connectors or {}).values():
-        markets = getattr(getattr(connector, "_ex", None), "markets", None) or {}
-        for symbol, market in markets.items():
+    for venue, source in (reads or {}).items():
+        keys = market_record_keys(str(venue))
+        for symbol, market in market_table(source, load=True).items():
             if not isinstance(symbol, str) or "/" not in symbol:
                 continue
             base, quote = symbol.split("/", 1)
@@ -374,33 +417,41 @@ def trading_products(
             if not isinstance(info, dict):
                 info = {}
             trades = _product_trades(
-                info.get("status"),
-                info.get("trading_disabled"),
+                info.get(keys.trading_status) if keys.trading_status else None,
+                info.get(keys.trading_disabled) if keys.trading_disabled else None,
                 is_listed_market(market),
+                keys.trading_value,
             )
             base_u = base.upper()
             found[base_u] = found.get(base_u, False) or trades
+        for one in asset_infos(source):
+            if str(getattr(one, "quote", "")).upper() not in quotes:
+                continue
+            base_u = str(getattr(one, "base", "")).upper()
+            found[base_u] = found.get(base_u, False) or bool(
+                getattr(one, "active", True)
+            )
     return found
 
 
 def trading_rules(
-    exchange_connectors: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
+    reads: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
 ) -> dict[str, tuple]:
-    """Each base's published order rules and the venue's own last price, off
-    the same loaded _ex.markets tables trading_products walks.
+    """Each base's published rules and the venue's own last price, off the
+    ``market_table`` each venue in ``reads`` already holds, as
+    ``(MarketRules, price or None)``.
 
-    The value is (MarketRules, price or None). An empty answer says no
-    connector holds a table; no venue is asked.
+    ``market_table`` loads nothing here, so an empty answer says no venue
+    holds a table yet.
     """
     from .ccxt_connector import CCXT_DECIMAL_PLACES, market_rules, record_price
 
     quotes = tuple(accepted_quotes)
     found: dict[str, tuple] = {}
-    for connector in (exchange_connectors or {}).values():
-        holder = getattr(connector, "_ex", None)
-        markets = getattr(holder, "markets", None) or {}
+    for venue, source in (reads or {}).items():
+        holder = getattr(source, "_ex", None)
         mode = getattr(holder, "precisionMode", CCXT_DECIMAL_PLACES)
-        for symbol, market in markets.items():
+        for symbol, market in market_table(source).items():
             if not isinstance(symbol, str) or "/" not in symbol:
                 continue
             base, quote = symbol.split("/", 1)
@@ -409,11 +460,14 @@ def trading_rules(
             base_u = base.upper()
             if base_u in found:
                 continue
-            found[base_u] = (market_rules(market, mode), record_price(market))
+            found[base_u] = (
+                market_rules(market, mode, exchange_id=str(venue)),
+                record_price(market),
+            )
     return found
 
 
-def _record_api(
+def record_api(
     exchange: str,
     action: str,
     reason: str,
@@ -423,8 +477,7 @@ def _record_api(
     elapsed_ms: float,
     level: str,
 ) -> None:
-    """One get_api_log record for a public-route call, with SCAN_DATA_USAGE and the cause why_now adds to
-    reason."""
+    """One get_api_log record for a public read, with SCAN_DATA_USAGE and the cause why_now adds to reason."""
     from .api_logger import why_now
 
     get_api_log().record(
@@ -438,67 +491,6 @@ def _record_api(
         level=level,
         data_usage=SCAN_DATA_USAGE,
     )
-
-
-def _public_wait() -> None:
-    """Hold the public route to one call per PUBLIC_MIN_INTERVAL_S."""
-    global _PUBLIC_LAST_CALL_MONO
-    with _PUBLIC_LOCK:
-        gap = PUBLIC_MIN_INTERVAL_S - (time.monotonic() - _PUBLIC_LAST_CALL_MONO)
-        if gap > 0:
-            time.sleep(gap)
-        _PUBLIC_LAST_CALL_MONO = time.monotonic()
-
-
-def public_products(
-    accepted_quotes: Iterable[str] = DEFAULT_QUOTES, timeout_s: float = 20.0
-) -> dict[str, bool]:
-    """Each base CoinbasePublicCandles.BASE_URL lists against one of
-    accepted_quotes, True while _product_trades answers so.
-
-    One FETCH_MARKETS_ACTION block is recorded through _record_api.
-    """
-    quotes = tuple(accepted_quotes)
-    _public_wait()
-    start = time.monotonic()
-    try:
-        rows = _get_json(CoinbasePublicCandles.BASE_URL, {}, timeout_s)
-    except Exception as exc:  # noqa: BLE001 - the venue is off-process
-        _record_api(
-            PUBLIC_EXCHANGE,
-            FETCH_MARKETS_ACTION,
-            PRODUCTS_REASON,
-            PRODUCTS_PATH,
-            {},
-            f"{type(exc).__name__}: {exc}",
-            (time.monotonic() - start) * 1000,
-            API_LEVEL_ERROR,
-        )
-        return {}
-    found: dict[str, bool] = {}
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict):
-            continue
-        base = str(row.get("base_currency") or "").upper()
-        quote = str(row.get("quote_currency") or "").upper()
-        if not base or quote not in quotes:
-            continue
-        trades = _product_trades(
-            row.get("status"), row.get("trading_disabled"), row.get("status") is None
-        )
-        found[base] = found.get(base, False) or trades
-    trading = sum(1 for one in found.values() if one)
-    _record_api(
-        PUBLIC_EXCHANGE,
-        FETCH_MARKETS_ACTION,
-        PRODUCTS_REASON,
-        PRODUCTS_PATH,
-        {},
-        PRODUCTS_RESULT_FORMAT.format(trading=trading, dead=len(found) - trading),
-        (time.monotonic() - start) * 1000,
-        API_LEVEL_SUCCESS,
-    )
-    return found
 
 
 def rate_limited(exc: BaseException) -> bool:
@@ -518,97 +510,11 @@ def venue_refusal(venue: str, exc: BaseException) -> str:
     if isinstance(exc, HTTPError):
         return VENUE_REFUSED_FORMAT.format(venue=venue, error=error)
     names = {one.__name__ for one in type(exc).__mro__}
+    if names & RATE_LIMIT_ERROR_NAMES:
+        return VENUE_REFUSED_FORMAT.format(venue=venue, error=error)
     if isinstance(exc, (OSError, TimeoutError)) or names & UNREACHABLE_ERROR_NAMES:
         return VENUE_UNREACHABLE_FORMAT.format(venue=venue, error=error)
     return VENUE_REFUSED_FORMAT.format(venue=venue, error=error)
-
-
-def public_candle_read(
-    symbol: str,
-    timeframe: str,
-    bars: int = DAILY_BARS,
-    accepted_quotes: Iterable[str] = DEFAULT_QUOTES,
-) -> tuple[list, str]:
-    """bars candles for symbol on timeframe through CoinbasePublicCandles, and
-    the venue_refusal the last failed call left, with WEEKLY_TIMEFRAME read as
-    DAILY_TIMEFRAME and passed through weekly_from_daily.
-
-    A timeframe outside CoinbasePublicCandles.GRANULARITY_S answers no candles
-    with no call, and each call records one FETCH_OHLCV_ACTION block. bars is
-    held to RA_CHUNK_DAYS, the route's one-request ceiling, so the window it
-    asks for ends now rather than bars minus RA_CHUNK_DAYS candles ago.
-    """
-    base = str(symbol).strip().upper()
-    asked = str(timeframe)
-    table = CoinbasePublicCandles.GRANULARITY_S
-    weekly = asked == WEEKLY_TIMEFRAME and asked not in table
-    venue_timeframe = DAILY_TIMEFRAME if weekly else asked
-    if not base or venue_timeframe not in table:
-        return [], ""
-    route = CoinbasePublicCandles()
-    count = min(int(bars), RA_CHUNK_DAYS)
-    step_ms = table[venue_timeframe] * 1000
-    refusal = ""
-    for quote in accepted_quotes:
-        pair = f"{base}/{quote}"
-        reason = SCAN_REASON_FORMAT.format(
-            bars=count, timeframe=venue_timeframe, symbol=pair
-        )
-        params = {"symbol": pair, "timeframe": venue_timeframe, "limit": count}
-        _public_wait()
-        start = time.monotonic()
-        try:
-            rows = asyncio.run(
-                route.get_ohlcv(
-                    pair,
-                    venue_timeframe,
-                    count,
-                    since=int(time.time() * 1000) - count * step_ms,
-                )
-            )
-        except Exception as exc:  # noqa: BLE001 - per-pair best-effort
-            refusal = venue_refusal(PUBLIC_EXCHANGE, exc)
-            _record_api(
-                PUBLIC_EXCHANGE,
-                FETCH_OHLCV_ACTION,
-                reason,
-                "candles",
-                params,
-                refusal,
-                (time.monotonic() - start) * 1000,
-                API_LEVEL_WARNING,
-            )
-            if rate_limited(exc):
-                break
-            continue
-        candles = _ohlcv_to_candles(rows)
-        _record_api(
-            PUBLIC_EXCHANGE,
-            FETCH_OHLCV_ACTION,
-            reason,
-            "candles",
-            params,
-            (
-                CANDLES_RESULT_FORMAT.format(count=len(candles))
-                if candles
-                else NO_CANDLES_RESULT
-            ),
-            (time.monotonic() - start) * 1000,
-            API_LEVEL_SUCCESS if candles else API_LEVEL_WARNING,
-        )
-        if candles:
-            return (weekly_from_daily(candles) if weekly else candles), ""
-    return [], refusal
-
-
-def public_candles(
-    symbol: str,
-    timeframe: str,
-    bars: int = DAILY_BARS,
-    accepted_quotes: Iterable[str] = DEFAULT_QUOTES,
-) -> list:
-    """The candles public_candle_read answers."""
-    return public_candle_read(symbol, timeframe, bars, accepted_quotes)[0]
 
 
 async def _fetch_one_symbol(
@@ -650,41 +556,88 @@ async def _fetch_one_symbol(
     return tf_map
 
 
+def unserved_refusal(venue: Any, timeframe: Any, served: Any) -> str:
+    """The ``refuse_unserved`` wording for ``timeframe`` on ``venue``, empty where ``served`` holds it."""
+    from .timeframes import UnservedCandle, refuse_unserved
+
+    try:
+        refuse_unserved(str(venue), str(timeframe), served)
+    except UnservedCandle as exc:
+        return str(exc)
+    return ""
+
+
+def _listed_pairs(source: Any, base: str) -> list:
+    """The ``DEFAULT_QUOTES`` pairs of ``base`` the source's ``market_table`` lists, every pair where it holds no table."""
+    pairs = [f"{base}/{quote}" for quote in DEFAULT_QUOTES]
+    markets = market_table(source, load=True)
+    if not markets:
+        return pairs
+    return [one for one in pairs if one in markets]
+
+
 async def fetch_symbol_timeframe_read(
-    exchange_connectors: dict,
+    reads: dict,
     symbol: str,
     timeframe: str,
     bars: int = DAILY_BARS,
 ) -> tuple[list, str]:
-    """bars candles for one base symbol on one timeframe from the first pair in
-    DEFAULT_QUOTES any connector in exchange_connectors answers rows for, and
-    the venue_refusal the last failed call left.
+    """``bars`` candles for one base on ``timeframe`` from the first
+    ``DEFAULT_QUOTES`` pair the venue in ``reads`` lists, through ``_read_pairs``.
 
-    A connector whose _ex.timeframes table lacks WEEKLY_TIMEFRAME is asked for
-    DAILY_TIMEFRAME and the answer goes through weekly_from_daily, and a
-    connector whose table lacks the timeframe asked is not asked. A 429 ends
-    the read at once; the other quotes are not asked.
+    No base answers no candle and no refusal.
     """
     base = str(symbol).strip().upper()
+    if not base:
+        return [], ""
+    return await _read_pairs(
+        reads, lambda source: _listed_pairs(source, base), timeframe, bars
+    )
+
+
+async def fetch_market_timeframe_read(
+    reads: dict,
+    market: str,
+    timeframe: str,
+    bars: int = DAILY_BARS,
+) -> tuple[list, str]:
+    """``bars`` candles of the one ``market`` symbol on ``timeframe`` from the venue in ``reads``, through ``_read_pairs``."""
+    named = str(market or "").strip()
+    if not named:
+        return [], ""
+    return await _read_pairs(reads, lambda _source: [named], timeframe, bars)
+
+
+async def _read_pairs(
+    reads: dict, pairs_of: Any, timeframe: str, bars: int
+) -> tuple[list, str]:
+    """The first candles a ``pairs_of`` pair answers on the venue in ``reads``,
+    else the ``venue_refusal`` its last failed call left."""
     asked = str(timeframe)
+    if not reads:
+        return [], NO_VENUE_TEXT
     refusal = ""
-    if not base or not exchange_connectors:
-        return [], refusal
-    for eid, connector in exchange_connectors.items():
-        weekly = asked == WEEKLY_TIMEFRAME and not _exchange_supports_tf(
-            connector, asked
-        )
+    for venue, source in reads.items():
+        served = served_sizes(source, venue)
+        weekly = asked == WEEKLY_TIMEFRAME and asked not in served
         venue_timeframe = DAILY_TIMEFRAME if weekly else asked
-        if not _exchange_supports_tf(connector, venue_timeframe):
-            logger.debug("OHLCV fetch skipped on %s: %s serves no %s", eid, base, asked)
+        unserved = unserved_refusal(venue, venue_timeframe, served)
+        if unserved:
+            refusal = unserved
             continue
-        for quote in DEFAULT_QUOTES:
-            pair = f"{base}/{quote}"
+        try:
+            pairs = pairs_of(source)
+        except Exception as _mexc:
+            refusal = venue_refusal(str(venue), _mexc)
+            if rate_limited(_mexc):
+                return [], refusal
+            continue
+        for pair in pairs:
             try:
-                rows = await connector.get_ohlcv(pair, venue_timeframe, int(bars))
+                rows = await source.get_ohlcv(pair, venue_timeframe, int(bars))
             except Exception as _exc:  # noqa: BLE001 - per-pair best-effort
-                logger.debug("OHLCV fetch failed on %s %s: %s", eid, pair, _exc)
-                refusal = venue_refusal(str(eid), _exc)
+                logger.debug("OHLCV fetch failed on %s %s: %s", venue, pair, _exc)
+                refusal = venue_refusal(str(venue), _exc)
                 if rate_limited(_exc):
                     return [], refusal
                 continue
@@ -695,14 +648,14 @@ async def fetch_symbol_timeframe_read(
 
 
 async def fetch_symbol_timeframe(
-    exchange_connectors: dict,
+    reads: dict,
     symbol: str,
     timeframe: str,
     bars: int = DAILY_BARS,
 ) -> list:
     """The candles fetch_symbol_timeframe_read answers."""
     candles, _refusal = await fetch_symbol_timeframe_read(
-        exchange_connectors, symbol, timeframe, bars
+        reads, symbol, timeframe, bars
     )
     return candles
 
@@ -712,60 +665,70 @@ class FetchResult:
     candles_by_symbol_by_tf: dict  # {base_sym: {"1d": [_Candle], "1w": [_Candle]}}
     closes_by_symbol: dict  # {base_sym: [daily close float, ...]}
     universe: list  # full CCXT symbols scanned
-    # source, age_seconds, error, symbol_count, plus elapsed_seconds once a
-    # scan has run
+    # source, venue, age_seconds, error, symbol_count, plus elapsed_seconds once
+    # a scan has run
     meta: dict
 
 
+def _cached_result(venue: str, min_refresh_s: float) -> Optional[FetchResult]:
+    """``venue``'s ``_LAST_RESULTS`` entry while younger than ``min_refresh_s``, carrying source "cache" and its age."""
+    held = _LAST_RESULTS.get(venue)
+    if held is None:
+        return None
+    result, landed = held
+    age = time.monotonic() - landed
+    if not 0.0 <= age < float(min_refresh_s):
+        return None
+    return FetchResult(
+        candles_by_symbol_by_tf=result.candles_by_symbol_by_tf,
+        closes_by_symbol=result.closes_by_symbol,
+        universe=result.universe,
+        meta={
+            **dict(result.meta or {}),
+            "source": "cache",
+            "age_seconds": round(age, 3),
+        },
+    )
+
+
 async def fetch_htf_universe(
-    exchange_connectors: dict,
+    reads: dict,
     active_symbols: Optional[set] = None,
     top_n: int = DEFAULT_TOP_N,
     progress_cb=None,
     force_network: bool = False,
     min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> FetchResult:
-    """Fetch daily and weekly OHLC for the top_n markets plus active_symbols
-    across every connector in exchange_connectors.
+    """Fetch daily and weekly OHLC for the top_n markets plus active_symbols on
+    the venue in ``reads``.
 
-    Serves _LAST_RESULT while it is younger than min_refresh_s unless
-    force_network is set, and skips a base an earlier connector covered.
+    Serves that venue's ``_cached_result`` unless force_network is set, and no
+    venue named answers ``NO_VENUE_TEXT``.
     """
     active = set(active_symbols or set())
-    if not exchange_connectors:
+    venues = list((reads or {}).keys())
+    if not venues:
         return FetchResult(
             candles_by_symbol_by_tf={},
             closes_by_symbol={},
             universe=[],
             meta={
-                "source": "no-exchange",
+                "source": NO_VENUE_META_SOURCE,
+                "venue": "",
                 "age_seconds": 0.0,
-                "error": "no exchange connectors attached",
+                "error": NO_VENUE_TEXT,
                 "symbol_count": 0,
             },
         )
-
-    global _LAST_RESULT, _LAST_FETCH_MONO
-    # On this path age_seconds is measured and source reads "cache".
-    if not force_network and _LAST_RESULT is not None:
-        age = time.monotonic() - _LAST_FETCH_MONO
-        if 0.0 <= age < float(min_refresh_s):
-            cached = FetchResult(
-                candles_by_symbol_by_tf=_LAST_RESULT.candles_by_symbol_by_tf,
-                closes_by_symbol=_LAST_RESULT.closes_by_symbol,
-                universe=_LAST_RESULT.universe,
-                meta={
-                    **dict(_LAST_RESULT.meta or {}),
-                    "source": "cache",
-                    "age_seconds": round(age, 3),
-                },
+    named = str(venues[0])
+    cached = None if force_network else _cached_result(named, min_refresh_s)
+    if cached is not None:
+        if progress_cb:
+            progress_cb(
+                f"Using cached scan ({int(cached.meta['age_seconds'])}s old; "
+                f"refresh forces a new fetch)"
             )
-            if progress_cb:
-                progress_cb(
-                    f"Using cached scan ({int(age)}s old; "
-                    f"refresh forces a new fetch)"
-                )
-            return cached
+        return cached
 
     candles_by_symbol_by_tf: dict = {}
     closes_by_symbol: dict = {}
@@ -774,12 +737,12 @@ async def fetch_htf_universe(
     fetch_start = time.time()
     combined_error: Optional[str] = None
 
-    for eid, connector in exchange_connectors.items():
+    for eid, connector in reads.items():
         try:
             tickers = await connector.get_all_tickers()
-        except Exception as _tex:  # noqa: BLE001 - per-connector best-effort
+        except Exception as _tex:
             logger.warning("tickers fetch failed on %s: %s", eid, _tex)
-            combined_error = f"{eid}: {_tex}"
+            combined_error = venue_refusal(str(eid), _tex)
             continue
         for base_u, volume in _quote_volumes(tickers).items():
             if volume > volumes.get(base_u, 0.0):
@@ -787,11 +750,11 @@ async def fetch_htf_universe(
         sub_universe = _pick_universe(tickers, top_n, active)
         if not sub_universe:
             continue
-        weekly_native = _exchange_supports_tf(connector, "1w")
+        weekly_native = WEEKLY_TIMEFRAME in served_sizes(connector, eid)
         for i, symbol in enumerate(sub_universe):
             base_u = symbol.split("/", 1)[0].upper()
             if base_u in candles_by_symbol_by_tf:
-                continue  # already covered by an earlier connector
+                continue
             tf_map = await _fetch_one_symbol(connector, symbol, weekly_native)
             if tf_map is None:
                 continue
@@ -810,15 +773,16 @@ async def fetch_htf_universe(
 
     elapsed = time.time() - fetch_start
     if volumes:
-        _record_quote_volumes(volumes)
-    # An empty scan returns here, so _LAST_RESULT only ever holds data.
+        _record_quote_volumes(named, volumes)
+    # An empty scan returns here, so _LAST_RESULTS only ever holds data.
     if not candles_by_symbol_by_tf:
         return FetchResult(
             candles_by_symbol_by_tf={},
             closes_by_symbol={},
             universe=[],
             meta={
-                "source": "exchange",
+                "source": VENUE_META_SOURCE,
+                "venue": named,
                 "age_seconds": 0.0,
                 "error": combined_error or "no OHLCV data returned",
                 "symbol_count": 0,
@@ -831,13 +795,13 @@ async def fetch_htf_universe(
         closes_by_symbol=closes_by_symbol,
         universe=universe,
         meta={
-            "source": "exchange",
+            "source": VENUE_META_SOURCE,
+            "venue": named,
             "age_seconds": 0.0,
             "error": combined_error,
             "symbol_count": len(candles_by_symbol_by_tf),
             "elapsed_seconds": elapsed,
         },
     )
-    _LAST_RESULT = result
-    _LAST_FETCH_MONO = time.monotonic()
+    _LAST_RESULTS[named] = (result, time.monotonic())
     return result

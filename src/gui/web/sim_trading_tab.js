@@ -1453,6 +1453,30 @@
     return element(SPAN_TAG, figuresProps, text(figures[TEXT]));
   }
 
+  var GROUP = "group";
+  var OPTGROUP_TAG = "optgroup";
+
+  // The chooser's options, each run of one venue's `group` inside one optgroup labelled with it.
+  function groupedOptions(options) {
+    var groups = [];
+    options.forEach(function (option) {
+      var heading = text(option[GROUP]);
+      var last = groups[groups.length - 1];
+      if (!last || last.heading !== heading) {
+        last = { heading: heading, options: [] };
+        groups.push(last);
+      }
+      last.options.push(
+        element(OPTION_TAG, { key: text(option[KEY]), value: text(option[KEY]) }, text(option[TEXT]))
+      );
+    });
+    return groups.map(function (held) {
+      var groupProps = { key: held.heading };
+      groupProps[LABEL] = held.heading;
+      return element(OPTGROUP_TAG, groupProps, held.options);
+    });
+  }
+
   // The Tablet: label, the chooser over the host's items and the retrieval
   // button, seated after the flip button as the Qt fork seats them.
   function TabletChooser(props) {
@@ -1494,9 +1518,7 @@
       element(
         SELECT_TAG,
         Object.assign({ key: TABLET_CHOOSER_PART }, selectProps),
-        listField(chooser, OPTIONS).map(function (option) {
-          return element(OPTION_TAG, { key: text(option[KEY]), value: text(option[KEY]) }, text(option[TEXT]));
-        })
+        groupedOptions(listField(chooser, OPTIONS))
       ),
       element(BUTTON_TAG, Object.assign({ key: RETRIEVE_BUTTON_PART }, buttonProps), text(button[TEXT]))
     ];

@@ -82,6 +82,15 @@ def takes_names(exchange_id: str) -> bool:
     return venue_record_key(exchange_id) in NAMED_TICKERS
 
 
+def pairs_per_call(exchange_id: str) -> int:
+    """``PAIRS_PER_CALL``, or the fewer ids ``NAMED_TICKERS`` allows one read of ``exchange_id``."""
+    from .ccxt_connector import NAMED_TICKERS, venue_record_key
+
+    named = NAMED_TICKERS.get(venue_record_key(exchange_id))
+    most = named.most_ids if named is not None else None
+    return min(PAIRS_PER_CALL, most) if most else PAIRS_PER_CALL
+
+
 @dataclass
 class PairSnapshot:
     """One trading pair on one exchange at one moment.
@@ -417,10 +426,8 @@ class MarketPairsScout:
         markets = getattr(getattr(connector, "_ex", None), "markets", None) or {}
         listed = {*markets, *self.books[exchange_id].pairs}
         names = self._pairs_asked(exchange_id, listed)
-        calls = [
-            names[at : at + PAIRS_PER_CALL]
-            for at in range(0, len(names), PAIRS_PER_CALL)
-        ]
+        size = pairs_per_call(exchange_id)
+        calls = [names[at : at + size] for at in range(0, len(names), size)]
         return [one for one in calls if not listed or not listed.isdisjoint(one)]
 
     async def _free_place(self, connector: CCXTConnector) -> bool:

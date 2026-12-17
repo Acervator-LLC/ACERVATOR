@@ -170,7 +170,7 @@ def tablet_filename(
     asset: str,
     timeframe: str,
     year: int,
-    exchange_id: str = "coinbase",
+    exchange_id: str,
 ) -> str:
     """Return ``ASSET_timeframe_year_exchangeid.json``.
 
@@ -184,7 +184,8 @@ def tablet_path(
     timeframe: str,
     year: int,
     root: Optional[Path] = None,
-    exchange_id: str = "coinbase",
+    *,
+    exchange_id: str,
 ) -> Path:
     return (root or STONE_TABLETS_DIR) / tablet_filename(
         asset, timeframe, year, exchange_id=exchange_id
@@ -213,7 +214,7 @@ def read_tablet(path: Path) -> Optional[Tablet]:
         return None
     tab = Tablet(
         asset=str(data.get("asset", "")),
-        exchange_id=str(data.get("exchange_id", "coinbase")),
+        exchange_id=str(data.get("exchange_id", "")),
         timeframe=str(data.get("timeframe", "")),
         year=int(data.get("year", 0)),
         source=str(data.get("source", "unknown")),
@@ -333,7 +334,8 @@ def add_rows(
     rows: Sequence[Sequence[Any]],
     source: str,
     root: Optional[Path] = None,
-    exchange_id: str = "coinbase",
+    *,
+    exchange_id: str,
 ) -> tuple[Optional[TabletEntry], list[list[float]]]:
     """Write each ``valid_row`` of ``rows`` the tablet file lacks by open time, copying every
     stored row's bytes, into a new file under ``source`` where none exists.
@@ -429,7 +431,7 @@ def read_manifest(
             out.append(
                 TabletEntry(
                     asset=str(row["asset"]),
-                    exchange_id=str(row.get("exchange_id", "coinbase")),
+                    exchange_id=str(row["exchange_id"]),
                     timeframe=str(row["timeframe"]),
                     year=int(row["year"]),
                     file=str(row["file"]),

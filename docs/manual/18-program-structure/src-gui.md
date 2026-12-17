@@ -754,7 +754,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 107.
+Imported by 3. Imports 108.
 
 ```mermaid
 flowchart LR
@@ -851,6 +851,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_gui_main_window_py --> n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"]
     n_src_gui_main_window_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_main_window_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_gui_main_window_py --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
     n_src_gui_main_window_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_gui_main_window_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
@@ -873,7 +874,7 @@ flowchart LR
 
 ### src/gui/market_inspector.py
 
-Imported by 4. Imports 26.
+Imported by 4. Imports 27.
 
 ```mermaid
 flowchart LR
@@ -890,6 +891,7 @@ flowchart LR
     n_src_gui_market_inspector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_market_inspector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_gui_market_inspector_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_gui_market_inspector_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
     n_src_gui_market_inspector_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_market_inspector_py --> n_src_gui_audio_suite_py["src/gui/audio_suite.py"]
     n_src_gui_market_inspector_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]

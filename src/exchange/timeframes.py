@@ -50,12 +50,15 @@ VENUE_CANDLE_WORDS: dict[str, dict[str, str]] = {
         "1d": "1Day",
         "1w": "1Week",
     },
-    # The bar words IbkrConnector.get_bars sends to HISTORY_ROUTE.
+    # Interactive Brokers' Historical Market Data pages, their bar sizes.
     "ibkr": {
         "1m": "1min",
         "5m": "5min",
         "15m": "15min",
+        "30m": "30min",
         "1h": "1h",
+        "2h": "2h",
+        "4h": "4h",
         "1d": "1d",
         "1w": "1w",
     },
@@ -114,12 +117,9 @@ _AVAILABILITY: dict[str, frozenset[str]] = {
     "bitget": frozenset(
         {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
     ),
-    # Read from ccxt 4.5.85 `exchange.timeframes` after a public
-    # `load_markets()`: bitstamp publishes twelve granularities and
-    # ALL_TIMEFRAMES draws eleven of them, which is this row. The one it leaves
-    # is 3m.
+    # Bitstamp's ohlc step stops at 259200 seconds, three days, so it serves no weekly candle.
     "bitstamp": frozenset(
-        {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
+        {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d"}
     ),
     # Read from ccxt 4.5.85 `exchange.timeframes` after a public
     # `load_markets()`: cryptocom publishes twelve granularities and
@@ -310,6 +310,14 @@ def read_timeframe(exchange_id: str | None, ta_timeframe: str, chosen: str) -> s
     if chosen in read_timeframes(exchange_id, ta_timeframe):
         return chosen
     return refresh_timeframe(exchange_id, ta_timeframe)
+
+
+def read_rate_notice(exchange_id: str | None, ta_timeframe: str, unserved: str) -> str:
+    """``unserved_timeframe_notice`` of ``unserved``, a saved Read Rate, against the size ``read_timeframes`` offers."""
+    offered = read_timeframes(exchange_id, ta_timeframe)
+    return unserved_timeframe_notice(
+        exchange_id, unserved, offered[0] if offered else ""
+    )
 
 
 def ta_timeframe_notice(

@@ -373,15 +373,9 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
-| Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
-| The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none on the other ccxt venues, since ccxt declares the portfolio breakdown on Coinbase alone; each broker answers from its own positions route through `src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions` |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
-| The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
-| Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
-| The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
 Coinbase documents no P/L figure for a period. Robinhood publishes no candle
 path, so a Robinhood bot's candles come from the minute record of Robinhood's
@@ -396,6 +390,75 @@ is asked for none, and no other venue's candle stands in.
 ```
 src/exchange/public_market.py, in public_market      the reader of one venue's public market
 src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
+```
+
+The Simulator's back test, its Portfolio Battery and the Stone Tablet catch-up
+read each bot's own venue through the same readers. Each venue has one candle
+adapter. A size the venue does not document is refused before any request, and
+a venue with no candle reader answers a refusal that names it.
+
+```
+src/trading/stone_tablets/fetcher.py, in adapter_builder      the candle adapter of one venue id
+src/simulator/read_only_connector.py, in ReadOnlyConnector    the Simulator's reads of each venue, reported call by call
+```
+
+Where nothing names a venue, the platform answers no venue. The venue page names
+none and asks the fleet for no bot. The bot wizard's checks say that no venue is
+named and read no venue's rules, and Finish refuses. The live bot window opens
+with no venue picked, and START refuses until one is picked.
+
+```
+src/gui/main_tabs/exchange_tab_surface.py, in requested_venue           the venue a page request names, empty where it names none
+src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason        the line each wizard check answers where no venue is picked
+src/gui/main_tabs/live_bot_window_surface.py, in SELECT_EXCHANGE_TEXT   the warning START raises with no venue picked
+```
+
+A chart reads its bot's own venue at the size picked, through the shared data
+pool its bots read, and a broker's chart through the same `BrokerExchange`. No
+other source and no stored set of another size stands in. Where no candle is
+drawn, the chart names the venue and the cause.
+
+```
+src/exchange/chart_data.py, in ChartDataFetcher.fetch    the one chart read
+src/exchange/timeframes.py, in refuse_unserved           a size outside the venue's record, refused before any request
+```
+
+### The market fields and the price read each venue publishes
+
+A market carries four fields from the venue's own market record: the step a
+cash amount moves by, the session, the clearing venue and the view-only mark.
+Each one is read under the key that venue's own record uses. A venue that
+publishes a field under no key reads it absent, and an absent field refuses
+nothing.
+
+| venue | the step a cash amount moves by | the session | the clearing venue | the view-only mark |
+| --- | --- | --- | --- | --- |
+| coinbase | `quote_increment` | `fcm_trading_session_details` | `product_venue` | `view_only` |
+| kraken | `cost_decimals`, in decimal places | none | `execution_venue` | none |
+| binance | none | `extendedSession` and `overnightSupported`, on a tokenised-equity row | none | none |
+| bybit | `quotePrecision`, under `lotSizeFilter` | none | none | none |
+| huobi | `value-precision`, in decimal places | none | none | none |
+| poloniex | `amountScale`, under `symbolTradeLimit`, in decimal places | none | none | none |
+| kucoin | `quoteIncrement` | none | none | none |
+| the other nine ccxt venues | none | none | none | none |
+
+```
+src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS   each venue's own keys
+src/exchange/ccxt_connector.py, in market_rules         reads them for the market's own venue
+```
+
+The shared price read names the fleet's markets on each venue whose own ticker
+page documents one read of several markets: Coinbase, Binance and Bitfinex. Each
+read takes that page's form. Every other venue answers one read of every market.
+
+| venue | the parameter | its form | most markets in one read |
+| --- | --- | --- | --- |
+| coinbase | `product_ids` | the parameter once for each market | as many as fit 8,000 characters |
+| binance | `symbols` | one JSON list | 100 |
+| bitfinex | `symbols` | one list joined by commas | as many as fit 8,000 characters |
+
+```
+src/exchange/ccxt_connector.py, in NAMED_TICKERS   each venue's documented form
 ```
 
 ### Candle sizes Coinbase documents
@@ -414,6 +477,17 @@ The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
 ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
 tastytrade hold an empty record. Robinhood's row holds the ten sizes its minute
 record builds, 1m to 1d, so a stored 1w snaps to 1d.
+
+IBKR's words are the bar sizes its Historical Market Data pages document,
+30min, 2h and 4h among them. Each read asks the shortest period of that page's
+Step Size table that permits the bar and holds the bars asked, and reads each
+bar's `t` as epoch milliseconds above `EPOCH_MS_FLOOR`, else epoch seconds.
+
+```
+src/stocks/ibkr_connector.py, in HISTORY_STEP_SIZES   the page's Step Size table
+src/stocks/ibkr_connector.py, in history_period       the period each bar asks
+src/stocks/ibkr_connector.py, in bar_moment           a bar's t as the moment the broker wing reads
+```
 
 ## How an order names its size
 
@@ -2320,9 +2394,9 @@ is named below, with the field the venue publishes it under.
 
 | what the row carries | the venue's own field | the reader |
 | --- | --- | --- |
-| the step a cash amount moves by | `quote_increment` | `quote_step` |
+| the step a cash amount moves by | the venue's own key, `quote_increment` on Coinbase | `quote_step` |
 | the units one contract stands for | `contract_size` | `contract_units` |
-| the session the market trades in | `fcm_trading_session_details` | `market_session` |
+| the session the market trades in | the venue's own key, `fcm_trading_session_details` on Coinbase | `market_session` |
 
 ### Why a quote step is a separate rule
 
@@ -10525,9 +10599,9 @@ Read on each venue's own credential-free public endpoint.
 | binance | none, read on its public data host | 0 of 3729 |
 | bybit | not read; three hosts answered HTTP 403 | — |
 
-`src/exchange/ccxt_connector.py, in CLEARING_VENUE_KEYS` holds the two key
-names. Neither name appears on any other venue, so one tuple reads both without
-a venue id in hand.
+`src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS` holds each venue's own
+key, and each market is read under its own venue's key. A venue with no key
+there reads no clearing venue.
 
 Four fields on other venues name a nearby thing and are not a clearing venue.
 `settleCcy`, `settleCoin`, `settleCurrency` and `settlement_date` name the
@@ -10753,13 +10827,13 @@ src/exchange/ccxt_connector.py, at CLIENT_ORDER_ID_FIELDS
 src/exchange/ccxt_connector.py, in client_order_id_field
     the field name each venue takes the program's own order id under
 
-src/trading/stone_tablets/fetcher.py, at ADAPTERS_BY_EXCHANGE
-    each candle adapter under the venue it names itself
+src/trading/stone_tablets/fetcher.py, in adapter_builder
+    each venue id's candle adapter, none for an id no record serves
 ```
 
-The adapter record is built from each adapter's own declaration, so no venue is
-named in the function that picks one. `src/simulator/back_test.py, in
-adapter_for` already read the adapters this way, and the two now agree.
+`src/trading/stone_tablets/fetcher.py, in adapter_builder` answers a candle
+adapter for each venue id the platform offers, so no venue is named in the
+function that picks one. `src/simulator/back_test.py, in adapter_for` reads it.
 
 Nothing a venue does changed. Every venue the platform serves was driven on all
 three decisions, before and after, with the sockets refused, no venue contacted,
@@ -10776,8 +10850,8 @@ sides.
 
 ```
 venue       secret converted   order id field     candle adapter
-coinbase    yes                client_order_id    CoinbaseAdapter
-bitstamp    no                 clientOrderId      none
+coinbase    yes                client_order_id    VenueAdapter
+bitstamp    no                 clientOrderId      VenueAdapter
 ```
 
 Two measured facts about the records, carried across unchanged.
@@ -10791,14 +10865,12 @@ The record lists `binance` before `binanceus`, and the first is a part of the
 second, so the `binanceus` row is never the one that answers. It gives the same
 field name either way. The row is kept exactly as the code carried it.
 
-Four more places name a venue in the same two files and decide nothing by it.
-They supply Coinbase when a bot records no venue at all, so adding a venue never
-touches them.
+Where a bot records no venue, the two target readers answer an empty venue, and
+no venue stands in for it.
 
 ```
 src/trading/stone_tablets/fetcher.py, in _parse_bot_state_targets
 src/trading/stone_tablets/fetcher.py, in _parse_bot_manager_targets
-src/trading/stone_tablets/fetcher.py, in main
 ```
 
 ## 2026-10-24 — one rule now matches a venue id against every venue record
@@ -10900,13 +10972,11 @@ https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/orders/create-
 `clientOrderId` reaches that field and `client_order_id` reaches neither, so the
 new answer is the one the venue reads.
 
-### The adapter record, driven and unchanged
+### The adapter record
 
-`src/trading/stone_tablets/fetcher.py, at ADAPTERS_BY_EXCHANGE` already matched
-the whole id. All 35 ids were driven through
-`src/trading/stone_tablets/fetcher.py, in _build_adapter`, and `coinbase` and
-`coingecko` answered an adapter while the other 33 answered none. The file is
-unchanged.
+`src/trading/stone_tablets/fetcher.py, in adapter_builder` matches the whole id.
+Each of the 16 ccxt venue ids, each broker id and Robinhood answer a candle
+adapter, and every other id answers none.
 
 ## 2026-10-26 - the price step reaches every order path, and an order the sizer cannot size refuses
 
