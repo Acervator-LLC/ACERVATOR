@@ -1,11 +1,4 @@
-"""``InitWizardModel`` holds the three setup pages ``PAGES`` names: a display name with ``SKIP_BUTTON``, the venues ``exchange_ids`` lists, and the credential rows.
-
-``LABEL_TEXTS``, ``PLACEHOLDERS``, ``TOOL_TIPS``, ``CHECK_TEXTS`` and ``BUTTON_TEXTS`` hold the fixed words, and ``credential_hints`` gives each venue's API key and API secret words.
-
-``test_api`` runs one credential test through the validator it is handed, and no function here opens a connection, imports Qt, or stores a credential.
-
-``view_model`` answers the desktop bridge's ``METHOD`` request with ``build_view_model``.
-"""
+"""``InitWizardModel`` holds the ``PAGES`` setup pages, and ``credential_hints`` gives each venue's API key and API secret words."""
 
 from __future__ import annotations
 
