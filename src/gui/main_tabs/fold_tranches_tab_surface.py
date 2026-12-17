@@ -1082,12 +1082,14 @@ FIRE_SCHEDULE_FAILED_FORMAT = "Could not schedule the fold-back:\n\n{error}: {me
 FIRE_DISPATCHED_TEXT_FORMAT = (
     "Fold-back dispatched on tranche #{number}.\n\n"
     "Watch the Trading Gate Activity for the outcome. The "
-    "result dialog appears here when the venue answers the "
+    "result dialog appears here when {venue} answers the "
     "buy, filled or as an open order, if the answer comes "
-    "within {give_up_s:.0f} seconds. Coinbase market orders "
+    "within {give_up_s:.0f} seconds. Orders on {venue} "
     "may take several seconds during busy windows; this is "
     "normal."
 )
+#: The words ``bot_venue_name`` gives a bot whose config names no venue.
+NO_VENUE_NAMED = "the venue"
 FIRE_RAISED_TEXT_FORMAT = (
     "Tranche #{number} fold-back raised:\n\n"
     "{error}: {message}\n\n"
@@ -2120,6 +2122,19 @@ def fire_confirm_text(
     )
 
 
+def bot_venue_name(bot: Any) -> str:
+    """The capitalised ``exchange_id`` of *bot*'s config, or ``NO_VENUE_NAMED`` where it names none."""
+    venue = str(getattr(getattr(bot, "config", None), "exchange_id", "") or "")
+    return venue.strip().capitalize() or NO_VENUE_NAMED
+
+
+def fire_dispatched_text(number: int, bot: Any) -> str:
+    """``FIRE_DISPATCHED_TEXT_FORMAT`` for tranche *number*, naming ``bot_venue_name`` of *bot*."""
+    return FIRE_DISPATCHED_TEXT_FORMAT.format(
+        number=number, venue=bot_venue_name(bot), give_up_s=FIRE_POLL_GIVE_UP_S
+    )
+
+
 def take_away(source: Any, name: str) -> None:
     """Leave `name` on `source` present but not callable.
 
@@ -2131,10 +2146,13 @@ def take_away(source: Any, name: str) -> None:
 
 
 class BotConfig:
-    """The two config readings the tab takes: symbol and despawn days."""
+    """The three config readings the tab takes: symbol, despawn days and ``exchange_id``."""
 
-    def __init__(self, symbol: Any = "", despawn_days: Any = 0) -> None:
+    def __init__(
+        self, symbol: Any = "", despawn_days: Any = 0, exchange_id: Any = ""
+    ) -> None:
         self.symbol = symbol
+        self.exchange_id = exchange_id
         setattr(self, DESPAWN_DAYS_FIELD, despawn_days)
 
 
@@ -3139,9 +3157,7 @@ class FoldTranchesTabModel:
             note_box(
                 INFORMATION_ICON,
                 FIRE_DISPATCHED_TITLE,
-                FIRE_DISPATCHED_TEXT_FORMAT.format(
-                    number=row_number, give_up_s=FIRE_POLL_GIVE_UP_S
-                ),
+                fire_dispatched_text(row_number, self.bot),
             )
         )
         self.outcome = OUTCOME_DISPATCHED
