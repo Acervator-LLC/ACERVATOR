@@ -4,7 +4,7 @@ Reference. One chart for each of the 12 Python modules in `src/stocks/`, read as
 
 ### src/stocks/__init__.py
 
-Imported by 10. Imports 0.
+Imported by 11. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -18,12 +18,13 @@ flowchart LR
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_stocks___init___py
     n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_stocks___init___py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_stocks___init___py
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_stocks___init___py
     n_unreached_gui_stock_main_window_py["unreached/gui/stock_main_window.py"] --> n_src_stocks___init___py
 ```
 
 ### src/stocks/alpaca_connector.py
 
-Imported by 6. Imports 15.
+Imported by 7. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -34,6 +35,7 @@ flowchart LR
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_stocks_alpaca_connector_py
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_stocks_alpaca_connector_py
     n_src_stocks_alpaca_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_stocks_alpaca_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_alpaca_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]

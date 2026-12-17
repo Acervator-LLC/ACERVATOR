@@ -1,11 +1,12 @@
-"""``catch_up`` brings the Stone Tablets of a root to the newest closed candle the venue holds.
+"""``catch_up`` brings one venue's Stone Tablets of a root to its newest closed candle.
 
-``PublicCandleAdapter`` asks the venue's public candles at most once each
-``REQUEST_SPACING_S``, and only while its ``ready`` answers True. ``catch_up`` runs
-``GapFiller`` over each tablet twice: the steps after its last candle, then the steps
-before it from ``YTD_START_MS``. ``TabletKeeper`` runs ``catch_up`` once after the boot
-sequence on its own thread, and appends each closed candle ``note_closed_candles``
-hands it from ``MarketDataPool``, a market ``hold_markets`` names gaining a tablet.
+``PublicCandleAdapter`` asks the venue's ``adapter_builder`` adapter, waiting
+``CATCH_UP_SHARE`` times its pace between requests, while ``ready`` answers True.
+``catch_up`` runs ``GapFiller`` over each venue tablet: the steps after its last candle,
+then, where ``records_answers`` holds, those before it from ``YTD_START_MS``.
+``TabletKeeper`` runs ``catch_up`` once per venue after the boot sequence, on its own
+thread, and appends each closed ``MarketDataPool`` candle ``note_closed_candles`` hands
+it, a market ``hold_markets`` names gaining a tablet.
 """
 
 from __future__ import annotations
@@ -21,19 +22,21 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
-from urllib.error import HTTPError, URLError
 
 from .fetcher import (
+    BAD_REQUEST_STATUS,
+    NOT_LISTED_STATUS,
     STEP_5M_MS,
     YTD_START_MS,
     ExchangeAdapter,
     FetchAttempt,
     GapFiller,
+    PublicCandles,
+    adapter_builder,
     closed_until_ms,
 )
-from .ra_fetcher import CoinbasePublicCandles, _get_json, error_text
-from .registry import NATIVE_TIMEFRAME, StoneTabletsRegistry
-from .storage import STONE_TABLETS_DIR
+from .registry import NATIVE_TIMEFRAME, StoneTabletsRegistry, step_ms
+from .storage import STONE_TABLETS_DIR, valid_row
 
 logger = logging.getLogger("acervator.stone_tablets.catch_up")
 
@@ -41,28 +44,18 @@ FILL_LOG = logging.getLogger("acervator.stone_tablets.catch_up.fills")
 """The ``GapFiller`` log of ``catch_up``, at ``logging.WARNING`` so a fill's own lines stay out."""
 FILL_LOG.setLevel(logging.WARNING)
 
-PUBLIC_CANDLES_PER_REQUEST: int = 300
-"""Candles one public candle request answers at most:
-https://docs.cdp.coinbase.com/exchange/reference/exchangerestapi_getproductcandles"""
-
-PUBLIC_REQUESTS_PER_SECOND: float = 10.0
-"""Public requests one address may send each second:
-https://docs.cdp.coinbase.com/exchange/rest-api/rate-limits"""
-
 CATCH_UP_SHARE: int = 5
-"""``catch_up`` sends one ``CATCH_UP_SHARE``-th of ``PUBLIC_REQUESTS_PER_SECOND`` at most."""
-
-REQUEST_SPACING_S: float = CATCH_UP_SHARE / PUBLIC_REQUESTS_PER_SECOND
+"""``catch_up`` waits ``CATCH_UP_SHARE`` venue paces between requests."""
 
 MARGIN_STEPS: int = 1
 """Steps a request asks past each end of its window."""
 
-WINDOW_STEPS: int = PUBLIC_CANDLES_PER_REQUEST - 2 * MARGIN_STEPS
+PASSED_STATUSES: frozenset[int] = frozenset({BAD_REQUEST_STATUS, NOT_LISTED_STATUS})
+"""The refusals of one market ``catch_up`` passes to the next tablet."""
 
-GRANULARITY_S: int = STEP_5M_MS // 1000
-
-NOT_LISTED_STATUS: int = 404
-"""The venue's code for a product it does not list; ``catch_up`` passes that tablet."""
+WINDOW_ANSWER_VENUES: frozenset[str] = frozenset({"coinbase"})
+"""Venues whose candle read, like Coinbase's Get Public Product Candles, answers every
+step of a window; ``catch_up`` keeps their spans."""
 
 TABLET_QUOTES: tuple[str, ...] = ("USD", "USDC")
 """Quote currencies whose candles a tablet named by its base asset holds."""
@@ -72,13 +65,9 @@ READY_POLL_S: float = 0.05
 IDLE_WINDOW_S: float = READY_POLL_S
 """Seconds ``trading_idle`` looks back for a call a connector's worker ran."""
 
-REQUEST_TIMEOUT_S: float = 20.0
-
 APPEND_POLL_S: float = 1.0
 
 STOP_WAIT_S: float = 5.0
-
-PUBLIC_SOURCE: str = "coinbase_exchange_candles_FIVE_MINUTE"
 
 CONNECTOR_SOURCE_FORMAT: str = "{exchange_id}_connector_candles_FIVE_MINUTE"
 
@@ -97,69 +86,70 @@ def _no_markets() -> tuple:
     return ()
 
 
+def _no_connectors() -> dict:
+    """The connectors of a ``TabletKeeper`` no ``hold_connector_source`` reached: none."""
+    return {}
+
+
 def _always_ready() -> bool:
     """The ``ready`` of a ``PublicCandleAdapter`` built with none."""
     return True
 
 
 def window_rows(
-    payload: Sequence[Any], since_ms: int, until_ms: int
+    rows: Sequence[Sequence[Any]], since_ms: int, until_ms: int
 ) -> list[list[float]]:
-    """The venue's ``[time, low, high, open, close, volume]`` rows inside
-    ``[since_ms, until_ms]`` as ``[ts_ms, open, high, low, close, volume]``, oldest first.
+    """The ``[ts_ms, open, high, low, close, volume]`` rows of ``rows`` inside
+    ``[since_ms, until_ms]``, oldest first.
 
     Raises ``ValueError`` for a row off the ``STEP_5M_MS`` grid or not a candle.
     """
-    rows: list[list[float]] = []
-    for cells in payload:
-        stamp_ms = int(cells[0]) * 1000
-        low, high, opening, closing, volume = (float(cell) for cell in cells[1:6])
-        if (
-            stamp_ms % STEP_5M_MS
-            or not all(
-                math.isfinite(value) for value in (low, high, opening, closing, volume)
-            )
-            or low > high
-            or volume < 0.0
-        ):
-            raise ValueError(f"venue row {cells!r} is not a 5m candle")
+    kept: list[list[float]] = []
+    for row in rows:
+        stamp_ms = int(row[0])
+        if stamp_ms % STEP_5M_MS or not valid_row(row):
+            raise ValueError(f"venue row {list(row)!r} is not a 5m candle")
         if since_ms <= stamp_ms <= until_ms:
-            rows.append([stamp_ms, opening, high, low, closing, volume])
-    rows.sort(key=lambda row: row[0])
-    return rows
+            kept.append([stamp_ms, *(float(cell) for cell in row[1:6])])
+    kept.sort(key=lambda row: row[0])
+    return kept
 
 
 class PublicCandleAdapter(ExchangeAdapter):
-    """``fetch_chunk`` over the venue's public candles, sent at most once each
-    ``REQUEST_SPACING_S`` and only while ``ready`` answers True.
+    """One venue's adapter ``inner``, asked at most once each ``spacing_s`` while ``ready``
+    answers True, each request ``MARGIN_STEPS`` past both ends of its window.
 
-    Each request asks ``MARGIN_STEPS`` past both ends of its window, so every window
-    step comes back as a candle or as none the venue holds.
+    ``records_answers`` holds where ``inner`` holds it or for a ``WINDOW_ANSWER_VENUES``
+    venue, each window step answered as a candle or none.
     """
 
-    exchange_id = "coinbase"
-    chunk_limit = WINDOW_STEPS
     chunk_sleep_s = 0.0
-    records_answers = True
 
     def __init__(
         self,
+        inner: ExchangeAdapter,
         ready: Optional[Callable[[], bool]] = None,
-        timeout_s: float = REQUEST_TIMEOUT_S,
         on_request: Optional[Callable[[str, int, int, float], None]] = None,
     ) -> None:
         super().__init__(connector=None)
+        self._inner = inner
+        self.exchange_id = inner.exchange_id
+        self.page_rows = inner.page_rows
+        self.chunk_limit = max(1, inner.chunk_limit - 2 * MARGIN_STEPS)
+        self.records_answers = (
+            inner.records_answers or inner.exchange_id in WINDOW_ANSWER_VENUES
+        )
+        self.spacing_s = CATCH_UP_SHARE * float(inner.chunk_sleep_s)
         self._ready = ready if ready is not None else _always_ready
-        self._timeout_s = timeout_s
         self._on_request = on_request
         self._last_sent = -math.inf
         self.sent: list[float] = []
 
     async def _wait_turn(self) -> None:
-        """Return once ``REQUEST_SPACING_S`` passed since the last request and ``ready``
-        answers True, and note the moment in ``sent``."""
+        """Return once ``spacing_s`` passed since the last request and ``ready`` answers
+        True, and note the moment in ``sent``."""
         while True:
-            wait_s = self._last_sent + REQUEST_SPACING_S - time.monotonic()
+            wait_s = self._last_sent + self.spacing_s - time.monotonic()
             if wait_s > 0.0:
                 await asyncio.sleep(wait_s)
                 continue
@@ -177,62 +167,62 @@ class PublicCandleAdapter(ExchangeAdapter):
         until_ms: int,
         timeframe: str = NATIVE_TIMEFRAME,
     ) -> FetchAttempt:
-        """One request for ``[since_ms, until_ms]`` of ``asset`` against ``quote``, with
-        ``FetchAttempt.status`` set to the HTTP code of a refusal."""
+        """One ``inner`` read of ``[since_ms, until_ms]`` of ``asset`` against ``quote``,
+        with ``FetchAttempt.status`` set to the status of a refusal."""
         await self._wait_turn()
-        product = f"{asset.upper()}-{quote.upper()}"
-        margin_ms = MARGIN_STEPS * STEP_5M_MS
-        params = {
-            "granularity": GRANULARITY_S,
-            "start": _iso(since_ms - margin_ms),
-            "end": _iso(until_ms + margin_ms),
-        }
+        symbol = f"{asset.upper()}/{quote.upper()}"
         if self._on_request is not None:
-            self._on_request(product, since_ms, until_ms, self._last_sent)
+            self._on_request(symbol, since_ms, until_ms, self._last_sent)
         from ...exchange.api_logger import get_api_log, why_now
 
         reason = why_now(
-            f"Get the 5m candles of {product} from {_iso(since_ms)[:16]} to "
+            f"Get the {timeframe} candles of {symbol} from {_iso(since_ms)[:16]} to "
             f"{_iso(until_ms)[:16]}"
         )
+        margin_ms = MARGIN_STEPS * step_ms(timeframe)
         started = time.monotonic()
-        result = "no answer"
-        try:
-            payload = await asyncio.to_thread(
-                _get_json,
-                f"{CoinbasePublicCandles.BASE_URL}/{product}/candles",
-                params,
-                self._timeout_s,
-            )
-            result = "answered"
-        except HTTPError as exc:
-            result = f"HTTP {exc.code}"
-            return FetchAttempt(
-                since_ms, until_ms, error=error_text(exc), status=exc.code
-            )
-        except (URLError, OSError, ValueError) as exc:
-            result = error_text(exc)
-            return FetchAttempt(since_ms, until_ms, error=error_text(exc))
-        finally:
+        attempt = await self._inner.fetch_chunk(
+            asset, quote, since_ms - margin_ms, until_ms + margin_ms, timeframe
+        )
+        if self.page_rows:
+            refused = f"HTTP {attempt.status}" if attempt.status else attempt.error
             get_api_log().record(
                 exchange=self.exchange_id,
                 action="FETCH_OHLCV",
                 reason=reason,
                 endpoint="candles",
-                params={"product": product},
-                result=result,
+                params={"symbol": symbol},
+                result=refused or "answered",
                 elapsed_ms=(time.monotonic() - started) * 1000,
-                level="success" if result == "answered" else "error",
+                level="error" if attempt.error else "success",
             )
-        if not isinstance(payload, list):
+        if attempt.error:
             return FetchAttempt(
-                since_ms, until_ms, error=f"the venue answered {str(payload)[:200]}"
+                since_ms, until_ms, error=attempt.error, status=attempt.status
             )
         try:
-            rows = window_rows(payload, since_ms, until_ms)
+            rows = window_rows(attempt.candles, since_ms, until_ms)
         except (TypeError, ValueError, IndexError) as exc:
-            return FetchAttempt(since_ms, until_ms, error=error_text(exc))
+            return FetchAttempt(
+                since_ms, until_ms, error=f"{type(exc).__name__}: {exc}"
+            )
         return FetchAttempt(since_ms, until_ms, candles=rows)
+
+
+def venue_adapter(
+    venue: str,
+    reads: Any,
+    ready: Optional[Callable[[], bool]] = None,
+    on_request: Optional[Callable[[str, int, int, float], None]] = None,
+) -> Optional[PublicCandleAdapter]:
+    """``venue``'s ``adapter_builder`` adapter over ``reads``, ``retry_max`` 1, as a
+    ``PublicCandleAdapter``; None where the platform offers none."""
+    build = adapter_builder(str(venue))
+    if build is None:
+        return None
+    inner = build(reads)
+    inner.retry_max = 1
+    return PublicCandleAdapter(inner, ready=ready, on_request=on_request)
 
 
 @dataclass
@@ -265,8 +255,9 @@ class TabletReach:
 
 @dataclass
 class CatchUp:
-    """Every tablet's ``TabletReach``, and the refusal that stopped the catch-up."""
+    """Every ``exchange_id`` tablet's ``TabletReach``, and the refusal that stopped it."""
 
+    exchange_id: str = ""
     reaches: list[TabletReach] = field(default_factory=list)
     stopped: str = ""
 
@@ -281,12 +272,13 @@ class CatchUp:
         return sum(reach.appended for reach in self.reaches)
 
     def line(self) -> str:
-        """One sentence naming the tablets, the candles added, the requests and any stop."""
+        """One sentence naming the venue, tablets, candles added, requests and any stop."""
         ends = [reach.last_after_ms for reach in self.reaches if reach.last_after_ms]
         newest = _iso(max(ends))[:16] if ends else "no candle"
         text = (
-            f"Stone Tablets: {len(self.reaches)} tablets, {self.appended} candles added "
-            f"over {self.requests} requests, the newest candle {newest} UTC."
+            f"Stone Tablets on {self.exchange_id}: {len(self.reaches)} tablets, "
+            f"{self.appended} candles added over {self.requests} requests, the newest "
+            f"candle {newest} UTC."
         )
         if self.stopped:
             text += f" Stopped at a failed request: {self.stopped}"
@@ -308,8 +300,8 @@ async def _fill(
     span: tuple[int, int],
     result: CatchUp,
 ) -> bool:
-    """One ``fill_asset`` over ``span`` added into ``reach``; False where a refusal other
-    than ``NOT_LISTED_STATUS`` stops ``catch_up``."""
+    """One ``fill_asset`` over ``span`` added into ``reach``; False where a refusal outside
+    ``PASSED_STATUSES`` stops ``catch_up``."""
     since_ms, until_ms = span
     if until_ms < since_ms:
         return True
@@ -321,7 +313,7 @@ async def _fill(
         return True
     reach.error = report.errors[0]
     reach.status = report.status
-    if report.status == NOT_LISTED_STATUS:
+    if report.status in PASSED_STATUSES:
         return True
     result.stopped = f"{reach.asset}: {reach.error}"
     return False
@@ -336,11 +328,11 @@ async def catch_up(
     assets: Optional[frozenset[str]] = None,
 ) -> CatchUp:
     """Fill every tablet ``registry`` holds on ``adapter.exchange_id``, and each of ``markets``
-    there with none, from its last candle to ``closed_ms`` and from ``YTD_START_MS``; where
-    ``assets`` is not None, only the tablets of the assets it names.
+    there with none, from its last candle to ``closed_ms``, and where ``adapter`` keeps
+    answered spans from ``YTD_START_MS``; where ``assets`` is not None, only its assets.
 
-    Stops at the first refused reply other than ``NOT_LISTED_STATUS``; ``on_reach`` takes
-    each tablet as each pass leaves it.
+    Stops at the first refused reply outside ``PASSED_STATUSES``; ``on_reach`` takes each
+    tablet as each pass leaves it.
     """
     named = None if assets is None else {asset.upper() for asset in assets}
     rows = [
@@ -349,6 +341,7 @@ async def catch_up(
         if row.exchange_id == adapter.exchange_id
     ]
     result = CatchUp(
+        adapter.exchange_id,
         [
             TabletReach(
                 row.asset,
@@ -361,7 +354,7 @@ async def catch_up(
             )
             for row in rows
             if named is None or row.asset in named
-        ]
+        ],
     )
     held = {(row.asset, row.exchange_id) for row in rows}
     for exchange_id, asset in sorted(set(markets)):
@@ -375,10 +368,9 @@ async def catch_up(
         registry,
         adapter,
         quote_currency=TABLET_QUOTES[0],
-        source=PUBLIC_SOURCE,
         log=FILL_LOG,
     )
-    passes = (
+    passes = [
         lambda reach: (
             (
                 reach.last_before_ms + STEP_5M_MS
@@ -387,15 +379,18 @@ async def catch_up(
             ),
             closed_ms,
         ),
-        lambda reach: (
-            (
-                min(reach.first_before_ms, YTD_START_MS)
-                if reach.candles_before
-                else closed_ms + STEP_5M_MS
-            ),
-            reach.last_before_ms,
-        ),
-    )
+    ]
+    if adapter.records_answers:
+        passes.append(
+            lambda reach: (
+                (
+                    min(reach.first_before_ms, YTD_START_MS)
+                    if reach.candles_before
+                    else closed_ms + STEP_5M_MS
+                ),
+                reach.last_before_ms,
+            )
+        )
     for span_of in passes:
         for reach in result.reaches:
             if reach.error:
@@ -441,9 +436,19 @@ def closed_rows(rows: Sequence[Any], answered_ms: int) -> list[list[float]]:
     return closed
 
 
+def catch_up_venues(
+    registry: StoneTabletsRegistry, markets: Iterable[tuple[str, str]] = ()
+) -> list[str]:
+    """Each venue a tablet in ``registry`` or a market of ``markets`` names, sorted."""
+    named = {row.exchange_id for row in registry.coverage_summary()}
+    named.update(str(venue) for venue, _asset in markets)
+    return sorted(named)
+
+
 class TabletKeeper:
-    """One thread that appends closed pool candles to their tablets and runs ``catch_up``
-    once after the boot sequence, through one ``StoneTabletsRegistry`` on ``root``."""
+    """One thread appending closed pool candles to tablets and running ``catch_up``
+    once per venue after the boot sequence, through one ``StoneTabletsRegistry`` on
+    ``root``."""
 
     def __init__(self, root: Optional[Path] = None) -> None:
         self._root = Path(root) if root is not None else STONE_TABLETS_DIR
@@ -452,12 +457,14 @@ class TabletKeeper:
         )
         self._ready: Callable[[], bool] = _always_ready
         self._markets: Callable[[], Iterable[tuple[str, str]]] = _no_markets
+        self._connectors: Callable[[], dict] = _no_connectors
+        self._schedule: Optional[Callable[[Any], Any]] = None
         self._catch_up_asked = threading.Event()
         self._catch_up_begun = False
         self._stopping = threading.Event()
         self._guard = threading.Lock()
         self._thread: Optional[threading.Thread] = None
-        self.caught_up: Optional[CatchUp] = None
+        self.caught_up: dict[str, CatchUp] = {}
         self.appended = 0
 
     def note_closed(
@@ -477,6 +484,14 @@ class TabletKeeper:
     def hold_markets(self, markets: Callable[[], Iterable[tuple[str, str]]]) -> None:
         """Take ``markets``, each (exchange id, asset) the fleet trades, which gains a tablet."""
         self._markets = markets
+
+    def hold_connector_source(
+        self, connectors: Callable[[], dict], schedule: Callable[[Any], Any]
+    ) -> None:
+        """Take ``connectors``, the window's signed-in connectors by venue, and ``schedule``,
+        which runs a broker's read on the window's loop."""
+        self._connectors = connectors
+        self._schedule = schedule
 
     def _fleet_markets(self) -> set:
         """The (exchange id, asset) pairs ``hold_markets`` names now, none where reading them raised."""
@@ -523,35 +538,48 @@ class TabletKeeper:
             raise KeeperStopped("the program is closing")
         return self._ready()
 
+    async def _catch_up_each(self, registry: StoneTabletsRegistry) -> None:
+        """Run ``catch_up`` for each of ``catch_up_venues`` through its ``venue_adapter``,
+        one venue's stop leaving the others to run."""
+        from ...exchange.api_logger import asked_because
+
+        fleet = self._fleet_markets()
+        for venue in catch_up_venues(registry, fleet):
+            adapter = venue_adapter(
+                venue,
+                PublicCandles(venue, self._connectors, self._schedule),
+                ready=lambda: self._turn_ready(registry),
+            )
+            if adapter is None:
+                logger.warning("Stone Tablets: no candle adapter for %r", venue)
+                continue
+            logger.info(
+                "Stone Tablets: catching up the tablets on %s in %s from its own "
+                "candles, one request each %.2f s at most, sent while no trading "
+                "call waits",
+                venue,
+                self._root,
+                adapter.spacing_s,
+            )
+            with asked_because(
+                "the Stone Tablets of the fleet's markets",
+                "the program started, and candles closed since each tablet's "
+                "last candle are unread",
+            ):
+                caught = await catch_up(
+                    registry, adapter, closed_until_ms(), markets=fleet
+                )
+            self.caught_up[venue] = caught
+            logger.info("%s", caught.line())
+
     async def _serve(self) -> None:
-        """Append closed candles each ``APPEND_POLL_S``, and run ``catch_up`` once asked."""
+        """Append closed candles each ``APPEND_POLL_S``, and run ``_catch_up_each`` once asked."""
         registry = StoneTabletsRegistry(self._root)
         while not self._stopping.is_set():
             self._append_closed(registry)
             if self._catch_up_asked.is_set() and not self._catch_up_begun:
                 self._catch_up_begun = True
-                logger.info(
-                    "Stone Tablets: catching up the tablets in %s from the venue's "
-                    "public candles, one request each %.1f s at most, sent while no "
-                    "trading call waits",
-                    self._root,
-                    REQUEST_SPACING_S,
-                )
-                adapter = PublicCandleAdapter(ready=lambda: self._turn_ready(registry))
-                from ...exchange.api_logger import asked_because
-
-                with asked_because(
-                    "the Stone Tablets of the fleet's markets",
-                    "the program started, and candles closed since each tablet's "
-                    "last candle are unread",
-                ):
-                    self.caught_up = await catch_up(
-                        registry,
-                        adapter,
-                        closed_until_ms(),
-                        markets=self._fleet_markets(),
-                    )
-                logger.info("%s", self.caught_up.line())
+                await self._catch_up_each(registry)
                 continue
             await asyncio.sleep(APPEND_POLL_S)
 
@@ -677,42 +705,55 @@ def catch_up_after_boot(
 def run_catch_up(
     root: Optional[Path] = None, assets: Optional[frozenset[str]] = None
 ) -> int:
-    """``catch_up`` over the tablets under ``root`` that ``assets`` names, or every one where
-    ``assets`` is None, printing each ``TabletReach``, the outcome and the closest two requests.
+    """``catch_up`` venue by venue over the tablets under ``root`` that ``assets`` names,
+    all where it is None, printing each ``TabletReach``, outcome and closest two requests.
 
-    Returns 1 where ``CatchUp.stopped`` holds a refusal, else 0.
+    Returns 1 where any ``CatchUp.stopped`` holds a refusal, else 0.
     """
     registry = StoneTabletsRegistry(Path(root) if root is not None else None)
-    adapter = PublicCandleAdapter(
-        on_request=lambda product, since_ms, until_ms, sent_at: print(
-            f"request {product} [{_iso(since_ms)[:16]}..{_iso(until_ms)[:16]}] "
-            f"sent at {sent_at:.3f} s",
+    stopped = False
+    for venue in catch_up_venues(registry):
+        adapter = venue_adapter(
+            venue,
+            PublicCandles(venue),
+            on_request=lambda symbol, since_ms, until_ms, sent_at: print(
+                f"request {symbol} [{_iso(since_ms)[:16]}..{_iso(until_ms)[:16]}] "
+                f"sent at {sent_at:.3f} s",
+                flush=True,
+            ),
+        )
+        if adapter is None:
+            print(f"Stone Tablets on {venue}: no candle adapter.", flush=True)
+            continue
+        result = asyncio.run(
+            catch_up(
+                registry,
+                adapter,
+                closed_until_ms(),
+                on_reach=lambda reach: print(reach.line(), flush=True),
+                assets=assets,
+            )
+        )
+        print(result.line(), flush=True)
+        gaps = [
+            later - earlier for earlier, later in zip(adapter.sent, adapter.sent[1:])
+        ]
+        closest = f"{min(gaps):.3f} s" if gaps else "no two requests"
+        print(
+            f"requests sent to {venue}: {len(adapter.sent)}, the closest two "
+            f"{closest} apart",
             flush=True,
         )
-    )
-    result = asyncio.run(
-        catch_up(
-            registry,
-            adapter,
-            closed_until_ms(),
-            on_reach=lambda reach: print(reach.line(), flush=True),
-            assets=assets,
-        )
-    )
-    print(result.line(), flush=True)
-    gaps = [later - earlier for earlier, later in zip(adapter.sent, adapter.sent[1:])]
-    closest = f"{min(gaps):.3f} s" if gaps else "no two requests"
-    print(f"requests sent: {len(adapter.sent)}, the closest two {closest} apart")
-    return 1 if result.stopped else 0
+        stopped = stopped or bool(result.stopped)
+    return 1 if stopped else 0
 
 
 __all__ = [
     "CATCH_UP_SHARE",
-    "PUBLIC_CANDLES_PER_REQUEST",
-    "PUBLIC_REQUESTS_PER_SECOND",
-    "REQUEST_SPACING_S",
+    "MARGIN_STEPS",
+    "PASSED_STATUSES",
     "TABLET_QUOTES",
-    "WINDOW_STEPS",
+    "WINDOW_ANSWER_VENUES",
     "CatchUp",
     "FleetStartWatch",
     "KeeperStopped",
@@ -721,10 +762,12 @@ __all__ = [
     "TabletReach",
     "catch_up",
     "catch_up_after_boot",
+    "catch_up_venues",
     "closed_rows",
     "get_keeper",
     "note_closed_candles",
     "run_catch_up",
     "trading_idle",
+    "venue_adapter",
     "window_rows",
 ]

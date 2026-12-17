@@ -1119,6 +1119,12 @@ if _HAS_WEBENGINE:
             """The read-only connector a retrieval reads candles through."""
             return self._connector
 
+        def set_connector_source(self, connectors: Any, schedule: Any) -> None:
+            """Hand ``connector()`` the window's signed-in connectors through
+            ``connectors`` and its ``schedule`` that runs a coroutine on the window's
+            loop."""
+            self._connector.set_connector_source(connectors, schedule)
+
         def retrieval_running(self) -> bool:
             """True while a retrieval worker thread is alive."""
             thread = self._retrieval_thread
@@ -1426,7 +1432,11 @@ if _HAS_WEBENGINE:
                 return tab_surface.START_OUTCOME_IN_FLIGHT
             every = action == sim.RUN_EVERY_PORTFOLIO_ACTION
             dialog = SimPortfolioChoiceDialog(
-                PORTFOLIOS, sim.BATTERY_SPANS, self, every=every
+                PORTFOLIOS,
+                sim.BATTERY_SPANS,
+                self,
+                every=every,
+                venue=tab_surface.held_venue(self._fleet_source.bots()),
             )
             if dialog.exec() != QDialog.Accepted:
                 self.log(tab_surface.BATTERY_CANCELLED_TEXT, "warning")
@@ -1434,7 +1444,10 @@ if _HAS_WEBENGINE:
             names = () if every else (dialog.chosen_portfolio(),)
             span = dialog.chosen_span() or sim.DEFAULT_SPAN
             plan = portfolio_battery.plan_run(
-                names, self._battery_tablet_source, self._fleet_source.bots()
+                names,
+                self._battery_tablet_source,
+                self._fleet_source.bots(),
+                venue=dialog.chosen_venue(),
             )
             self._begin_fills()
             # Run Every Portfolio loads each portfolio's fleet in turn through
@@ -2653,7 +2666,8 @@ if _HAS_WEBENGINE:
                 self.log(tab_surface.RETRIEVAL_NO_CHOICE_TEXT, "warning")
                 return
             entry = self.replay_source().entry_for(self._tablet_key)
-            since_ms, until_ms = tablet_retrieval.retrieval_span(entry)
+            timeframe = str(choice["timeframe"])
+            since_ms, until_ms = tablet_retrieval.retrieval_span(entry, None, timeframe)
             if since_ms > until_ms:
                 self.log(
                     tab_surface.retrieval_current_line(self._tablet_key, until_ms),
@@ -2669,7 +2683,7 @@ if _HAS_WEBENGINE:
                 "exchange_id": exchange_id,
                 "on_disk": entry is not None,
                 "file": tablet_filename(
-                    asset, tablet_retrieval.TIMEFRAME, year, exchange_id=exchange_id
+                    asset, timeframe, year, exchange_id=exchange_id
                 ),
                 "root": self.replay_source().root(),
             }
@@ -2681,6 +2695,7 @@ if _HAS_WEBENGINE:
                     entry is not None,
                     since_ms,
                     until_ms,
+                    timeframe,
                 ),
                 "success",
             )
@@ -2692,6 +2707,7 @@ if _HAS_WEBENGINE:
                     since_ms,
                     until_ms,
                     self._retrieval["root"],
+                    timeframe,
                 ),
                 name="sim-tablet-retrieval",
                 daemon=True,
@@ -2706,13 +2722,14 @@ if _HAS_WEBENGINE:
             since_ms: int,
             until_ms: int,
             root: Any,
+            timeframe: str,
         ) -> None:
-            """Run ``tablet_retrieval.retrieve`` over ``root``, the replay
-            layer's tablet root at the press, and the connector and hand the
+            """Run ``tablet_retrieval.retrieve`` at ``timeframe`` over ``root``, the
+            replay layer's root at the press, and the connector and hand the
             ``RetrievalOutcome`` to the GUI thread through
             ``retrieval_finished``, the thread routed to the sim signal sink by
-            ``routed_run`` for the walk's length; a walk that raises hands one
-            carrying the error."""
+            ``routed_run`` for the walk; a walk that raises hands one carrying the
+            error."""
             with routed_run(
                 RETRIEVAL_RUN, lambda line: self.retrieval_line.emit(line, "info")
             ):
@@ -2725,6 +2742,7 @@ if _HAS_WEBENGINE:
                             exchange_id,
                             since_ms,
                             until_ms,
+                            timeframe=timeframe,
                         )
                     )
                 except Exception as exc:  # noqa: BLE001 - the walk runs off-thread
@@ -2735,6 +2753,7 @@ if _HAS_WEBENGINE:
                         since_ms=since_ms,
                         until_ms=until_ms,
                         error=f"{type(exc).__name__}: {exc}",
+                        timeframe=timeframe,
                     )
                 self.retrieval_finished.emit(outcome)
 
@@ -2782,7 +2801,7 @@ if _HAS_WEBENGINE:
                 self.replay_source(),
                 outcome.exchange_id,
                 outcome.asset,
-                tablet_retrieval.TIMEFRAME,
+                outcome.timeframe,
             )
             if written is not None:
                 self._tablet_key = tablet_key(written)

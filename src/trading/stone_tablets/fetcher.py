@@ -1,11 +1,11 @@
 """Gap-driven Stone Tablet fetching.
 
-``GapFiller`` asks an ``ExchangeAdapter`` for the ``request_windows`` over the gaps
-``missing_ranges`` reports for one asset, and ingests what comes back.
-``BuildOrchestrator.build_ytd`` takes its pairs from ``TargetAssetDiscovery`` and
-``build_universe`` takes them from ``discover_all_exchange_markets``. ``main`` runs
-``status`` and ``discover`` offline and ``catch-up`` over the public candles;
-``build-ytd``, ``universe`` and ``ensure`` need a live connector.
+``GapFiller`` asks an ``ExchangeAdapter`` for ``request_windows`` over the
+``missing_ranges`` gaps of one asset and size, and ingests what comes back.
+``adapter_builder`` answers each venue's adapter, reading its candles through
+``PublicCandles`` or Robinhood's minute record. ``main`` runs ``status`` and
+``discover`` offline and ``catch-up`` over venue candles; ``build-ytd`` and
+``universe`` need a live connector.
 """
 
 from __future__ import annotations
@@ -18,37 +18,75 @@ import os
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from src.core.retry import exponential_delay, retry_any, retry_async
+from src.core.retry import exponential_delay, retry_async
+from src.exchange.timeframes import (
+    UnservedCandle,
+    available_timeframes,
+    refuse_unserved,
+)
 
 from .registry import (
     NATIVE_TIMEFRAME,
     StoneTabletsRegistry,
     get_registry,
+    step_ms,
+    stored_timeframe,
 )
 
 logger = logging.getLogger("acervator.stone_tablets.fetcher")
 
 YTD_START_MS: int = int(datetime(2026, 4, 1, tzinfo=timezone.utc).timestamp() * 1000)
 """2026-04-01T00:00:00Z in epoch milliseconds, the default ``since_ms`` for
-``build_ytd``, ``build_universe`` and ``ensure_asset_coverage``."""
+``build_ytd`` and ``build_universe``."""
 
 STEP_5M_MS: int = 300 * 1000
 
 BOT_STATE_PATH: Path = Path(os.path.expanduser("~/.acervator/bot_state.json"))
 
+READ_CANDLES: int = 300
+"""Candles one request asks of a venue whose reader declares no ``max_candles``,
+``src/trading/candle_feed.py, in READ_CANDLES``."""
 
-def closed_until_ms(now_ms: Optional[int] = None) -> int:
-    """The open time of the newest closed ``STEP_5M_MS`` candle at ``now_ms``,
-    epoch milliseconds; the candle now forming is left out."""
+NOT_LISTED_STATUS: int = 404
+"""The status ``refusal_status`` answers where the venue does not list the market."""
+
+BAD_REQUEST_STATUS: int = 400
+
+NOT_LISTED_REFUSALS: tuple[str, ...] = ("BadSymbol",)
+"""The ccxt error names a refusal opens with where the venue does not list the market."""
+
+SOURCE_FORMAT: str = "{exchange_id}_candles_{timeframe}"
+"""The ``source`` a ``GapFiller`` writes into a tablet it makes, unless it is given one."""
+
+
+def closed_until_ms(
+    now_ms: Optional[int] = None, timeframe: str = NATIVE_TIMEFRAME
+) -> int:
+    """The newest closed ``timeframe`` candle's open time at ``now_ms``; a size dividing
+    no day answers ``now_ms`` less one step."""
     now = (
         int(datetime.now(timezone.utc).timestamp() * 1000)
         if now_ms is None
         else int(now_ms)
     )
-    return (now // STEP_5M_MS) * STEP_5M_MS - STEP_5M_MS
+    step = step_ms(timeframe)
+    if step_ms("1d") % step:
+        return now - step
+    return (now // step) * step - step
+
+
+def refusal_status(exc: BaseException) -> int:
+    """The HTTP status ``exc`` carries, ``NOT_LISTED_STATUS`` for a ccxt refusal
+    ``NOT_LISTED_REFUSALS`` names, and zero for any other."""
+    status = int(getattr(exc, "status", 0) or 0)
+    if status:
+        return status
+    text = str(getattr(exc, "message", "") or exc)
+    return NOT_LISTED_STATUS if text.startswith(NOT_LISTED_REFUSALS) else 0
 
 
 @dataclass
@@ -69,14 +107,15 @@ class FetchAttempt:
 class ExchangeAdapter:
     """Base for per-exchange fetching.
 
-    A subclass sets ``chunk_limit`` and ``chunk_sleep_s`` and implements
-    ``fetch_chunk``; ``records_answers`` is True where every step a
-    ``fetch_chunk`` asks comes back as a candle or as none the venue holds.
+    A subclass sets ``chunk_limit``, ``chunk_sleep_s`` and ``page_rows`` and implements
+    ``fetch_chunk``; ``records_answers`` is True where every step ``fetch_chunk`` asks
+    comes back as a candle or as none the venue holds.
     """
 
     exchange_id: str = ""
     chunk_limit: int = 300
     chunk_sleep_s: float = 1.0
+    page_rows: int = 0
     retry_max: int = 3
     retry_base_s: float = 2.0
     records_answers: bool = False
@@ -94,33 +133,26 @@ class ExchangeAdapter:
     ) -> FetchAttempt:
         """Fetch one OHLCV chunk between ``since_ms`` and ``until_ms``.
 
-        Raises ``NotImplementedError``; ``CoinbaseAdapter`` overrides it.
+        Raises ``NotImplementedError``; ``CandleAdapter`` overrides it.
         """
         raise NotImplementedError
 
-    @property
-    def chunk_span_ms(self) -> int:
-        """``chunk_limit`` steps of ``STEP_5M_MS``, in milliseconds."""
-        return self.chunk_limit * STEP_5M_MS
+    def chunk_span_ms(self, timeframe: str = NATIVE_TIMEFRAME) -> int:
+        """``chunk_limit`` steps of ``timeframe``, in milliseconds."""
+        return self.chunk_limit * step_ms(timeframe)
 
     @staticmethod
     def is_retryable(exc: BaseException) -> bool:
-        """True when a failed ``fetch_chunk`` is worth another attempt."""
-        return retry_any(exc)
+        """Whether to retry ``exc``: never ``UnservedCandle``, ``BAD_REQUEST_STATUS`` or
+        ``NOT_LISTED_STATUS``."""
+        if isinstance(exc, UnservedCandle):
+            return False
+        return refusal_status(exc) not in (BAD_REQUEST_STATUS, NOT_LISTED_STATUS)
 
 
-class CoinbaseAdapter(ExchangeAdapter):
-    """Coinbase Advanced Trade adapter.
-
-    ``fetch_chunk`` calls the connector's ``get_ohlcv`` with ``since`` in epoch
-    milliseconds and keeps the venue's own open, high, low, close and volume.
-    """
-
-    exchange_id = "coinbase"
-    chunk_limit = 350
-    chunk_sleep_s = 1.3
-    retry_max = 4
-    retry_base_s = 2.0
+class CandleAdapter(ExchangeAdapter):
+    """One venue's candles through ``connector.get_ohlcv``: ``fetch_chunk`` asks
+    ``chunk_limit`` from ``since_ms``, keeping rows opening by ``until_ms``."""
 
     async def fetch_chunk(
         self,
@@ -169,7 +201,8 @@ class CoinbaseAdapter(ExchangeAdapter):
                 else "— no attempts left"
             )
             logger.warning(
-                "coinbase fetch %s [%d..%d] attempt %d/%d failed: %s %s",
+                "%s fetch %s [%d..%d] attempt %d/%d failed: %s %s",
+                self.exchange_id,
                 symbol,
                 since_ms,
                 until_ms,
@@ -201,37 +234,105 @@ class CoinbaseAdapter(ExchangeAdapter):
                 until_ms=until_ms,
                 candles=[],
                 error=f"{type(exc).__name__}: {exc}",
+                status=refusal_status(exc),
             )
 
 
-class CoinGeckoAdapter(ExchangeAdapter):
-    """CoinGecko free-tier fallback.
+class CoinbaseAdapter(CandleAdapter):
+    """Coinbase's chunk, pace and retry figures, which ``RaCoinbaseAdapter`` carries."""
 
-    ``fetch_chunk`` returns a ``FetchAttempt`` carrying ``error`` and no
-    candles.
-    """
+    exchange_id = "coinbase"
+    chunk_limit = 350
+    chunk_sleep_s = 1.3
+    retry_max = 4
+    retry_base_s = 2.0
 
-    exchange_id = "coingecko"
-    chunk_limit = 288  # one day of 5m candles
-    chunk_sleep_s = 6.0  # free tier allows 10 requests per minute
-    retry_max = 3
-    retry_base_s = 5.0
 
-    async def fetch_chunk(
+class PublicCandles:
+    """One venue's candles through its ``public_market`` reader, or the signed-in
+    connector ``connectors`` holds for a broker, read by ``schedule``."""
+
+    def __init__(
         self,
-        asset: str,
-        quote: str,
-        since_ms: int,
-        until_ms: int,
-        timeframe: str = NATIVE_TIMEFRAME,
-    ) -> FetchAttempt:
-        return FetchAttempt(
-            since_ms=since_ms,
-            until_ms=until_ms,
-            candles=[],
-            error="CoinGecko adapter is a placeholder; "
-            "Coinbase is primary for all current assets",
+        venue: str,
+        connectors: Optional[Callable[[], dict]] = None,
+        schedule: Optional[Callable[[Any], Any]] = None,
+    ) -> None:
+        from ...exchange.public_market import no_connectors, public_market
+
+        self.venue = str(venue)
+        self._reader = public_market(
+            self.venue,
+            connectors if connectors is not None else no_connectors,
+            schedule,
         )
+
+    @property
+    def page_rows(self) -> int:
+        """Candles one request answers: the reader's ``max_candles``, else
+        ``READ_CANDLES``."""
+        return int(self._reader.max_candles or READ_CANDLES)
+
+    @property
+    def pace_s(self) -> float:
+        """Seconds the venue asks between two requests, the reader's ``min_interval_s``."""
+        return float(self._reader.min_interval_s or 0.0)
+
+    def candle_read(
+        self, symbol: str, timeframe: str, limit: int, since: Optional[int]
+    ) -> Any:
+        """The reader's ``MarketRead`` of ``limit`` candles from ``since``, else the
+        newest; ``refuse_unserved`` first refuses an undocumented size."""
+        refuse_unserved(self.venue, str(timeframe), available_timeframes(self.venue))
+        step_s = step_ms(str(timeframe)) // 1000
+        start_s = (
+            int(since) // 1000
+            if since is not None
+            else int(datetime.now(timezone.utc).timestamp()) - int(limit) * step_s
+        )
+        return self._reader.candles_read(
+            str(symbol),
+            str(timeframe),
+            start_s,
+            start_s + int(limit) * step_s,
+            int(limit),
+            newest=since is None,
+        )
+
+    async def get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str = NATIVE_TIMEFRAME,
+        limit: int = READ_CANDLES,
+        since: Optional[int] = None,
+    ) -> list[list[float]]:
+        """``limit`` rows of ``[ts_ms, open, high, low, close, volume]`` from ``since``,
+        oldest first, one ``candle_read`` per ``page_rows``."""
+        rows: list[list[float]] = []
+        cursor = None if since is None else int(since)
+        remaining = int(limit)
+        while remaining > 0:
+            asked = min(remaining, self.page_rows)
+            read = self.candle_read(symbol, timeframe, asked, cursor)
+            rows.extend(list(row) for row in await asyncio.to_thread(read.run))
+            remaining -= asked
+            if cursor is None:
+                break
+            cursor += asked * step_ms(str(timeframe))
+        return rows
+
+
+class VenueAdapter(CandleAdapter):
+    """The ``CandleAdapter`` of one venue id, its chunk, page and pace taken from the
+    venue's ``PublicCandles``."""
+
+    def __init__(self, connector: Any, exchange_id: str) -> None:
+        reads = connector if connector is not None else PublicCandles(exchange_id)
+        super().__init__(reads)
+        self.exchange_id = str(exchange_id)
+        self.page_rows = int(reads.page_rows)
+        self.chunk_limit = self.page_rows
+        self.chunk_sleep_s = float(reads.pace_s)
 
 
 class RecordAdapter(ExchangeAdapter):
@@ -275,12 +376,17 @@ class RecordAdapter(ExchangeAdapter):
         )
 
 
-#: Each shipped ``ExchangeAdapter`` subclass under its own ``exchange_id``,
-#: which ``_build_adapter`` and ``src/simulator/back_test.py, in adapter_for`` read.
-ADAPTERS_BY_EXCHANGE: dict[str, type[ExchangeAdapter]] = {
-    adapter_class.exchange_id: adapter_class
-    for adapter_class in (CoinbaseAdapter, CoinGeckoAdapter, RecordAdapter)
-}
+def adapter_builder(venue: str) -> Optional[Callable[[Any], ExchangeAdapter]]:
+    """``RecordAdapter`` for its own ``exchange_id``, a ``VenueAdapter`` for an id that
+    ``SUPPORTED_EXCHANGES`` or ``BROKER_CONNECTORS`` names, and None for any other."""
+    from ...exchange.ccxt_connector import SUPPORTED_EXCHANGES
+    from ...stocks.alpaca_connector import BROKER_CONNECTORS
+
+    if venue == RecordAdapter.exchange_id:
+        return RecordAdapter
+    if venue in SUPPORTED_EXCHANGES or venue in BROKER_CONNECTORS:
+        return partial(VenueAdapter, exchange_id=venue)
+    return None
 
 
 @dataclass
@@ -301,23 +407,23 @@ class FillReport:
 
 
 def request_windows(
-    gaps: list[tuple[int, int]], chunk_limit: int
+    gaps: list[tuple[int, int]], chunk_limit: int, step: int = STEP_5M_MS
 ) -> list[tuple[int, int]]:
-    """One ``[start_ms, end_ms]`` window of at most ``chunk_limit`` steps from each missing
-    step no earlier window covers, never past the last gap's end."""
+    """One ``[start_ms, end_ms]`` window of at most ``chunk_limit`` steps of ``step``
+    from each missing step no earlier window covers, never past ``gaps``' end."""
     if not gaps or chunk_limit <= 0:
         return []
     last_end = gaps[-1][1]
-    span_ms = (chunk_limit - 1) * STEP_5M_MS
+    span_ms = (chunk_limit - 1) * step
     windows: list[tuple[int, int]] = []
     for gap_start, gap_end in gaps:
         start = gap_start
         if windows and start <= windows[-1][1]:
-            start = windows[-1][1] + STEP_5M_MS
+            start = windows[-1][1] + step
         while start <= gap_end:
             end = min(start + span_ms, last_end)
             windows.append((start, end))
-            start = end + STEP_5M_MS
+            start = end + step
     return windows
 
 
@@ -339,9 +445,7 @@ class GapFiller:
         self._reg = registry
         self._adapter = adapter
         self._quote = quote_currency
-        self._source = (
-            source or f"{adapter.exchange_id}_advanced_trade_candles_FIVE_MINUTE"
-        )
+        self._source = source
         self._log = log
 
     async def fill_asset(
@@ -349,13 +453,13 @@ class GapFiller:
         asset: str,
         since_ms: int,
         until_ms: int,
+        timeframe: str = NATIVE_TIMEFRAME,
     ) -> FillReport:
-        """Fetch every step ``missing_ranges`` reports in ``[since_ms, until_ms]`` and
-        write it; where ``records_answers`` holds, ``record_answered`` keeps each window.
-
-        Returns the ``FillReport``.
-        """
+        """Fetch and write each ``missing_ranges`` step in ``[since_ms, until_ms]`` at
+        ``timeframe``'s stored size; where ``records_answers`` holds, ``record_answered``
+        keeps native windows."""
         exchange_id = self._adapter.exchange_id
+        stored = stored_timeframe(timeframe) or NATIVE_TIMEFRAME
         report = FillReport(
             asset=asset.upper(),
             exchange_id=exchange_id,
@@ -366,7 +470,7 @@ class GapFiller:
             candles_appended=0,
         )
         gaps = self._reg.missing_ranges(
-            asset, since_ms, until_ms, NATIVE_TIMEFRAME, exchange_id=exchange_id
+            asset, since_ms, until_ms, stored, exchange_id=exchange_id
         )
         report.gaps_requested = len(gaps)
         if not gaps:
@@ -380,10 +484,11 @@ class GapFiller:
             return report
         rows: list[list[float]] = []
         answered: list[tuple[int, int]] = []
-        for start, end in request_windows(gaps, self._adapter.chunk_limit):
+        windows = request_windows(gaps, self._adapter.chunk_limit, step_ms(stored))
+        for start, end in windows:
             report.chunks_attempted += 1
             attempt = await self._adapter.fetch_chunk(
-                asset, self._quote, start, end, NATIVE_TIMEFRAME
+                asset, self._quote, start, end, stored
             )
             if attempt.error:
                 report.chunks_error += 1
@@ -403,12 +508,13 @@ class GapFiller:
         if rows:
             report.candles_appended = self._reg.ingest_candles(
                 asset=asset,
-                timeframe=NATIVE_TIMEFRAME,
+                timeframe=stored,
                 rows=rows,
-                source=self._source,
+                source=self._source
+                or SOURCE_FORMAT.format(exchange_id=exchange_id, timeframe=stored),
                 exchange_id=exchange_id,
             )
-        if answered and self._adapter.records_answers:
+        if answered and self._adapter.records_answers and stored == NATIVE_TIMEFRAME:
             report.gaps_recorded = self._reg.record_answered(
                 asset, exchange_id, answered
             )
@@ -426,10 +532,11 @@ class GapFiller:
 def _parse_bot_state_targets(
     path: Path = BOT_STATE_PATH,
 ) -> list[tuple[str, str]]:
-    """Return sorted ``(asset, exchange_id)`` pairs from the bots in ``path``.
+    """Return sorted ``(asset, exchange_id)`` pairs from ``path``'s bots, an empty venue
+    where none is named.
 
-    An absent ``path``, an unreadable one and one whose fleet payload is sealed
-    each yield an empty list, and the last two say so.
+    An absent or unreadable ``path``, or a sealed fleet payload, yields an empty list,
+    the last two saying so.
     """
     from ...core.state_manager import FLEET_SEALED_NOTE, fleet_sealed, load_state_file
 
@@ -450,7 +557,7 @@ def _parse_bot_state_targets(
             continue
         cfg = entry.get("config") or {}
         symbol = str(cfg.get("symbol", "") or "")
-        exchange_id = str(cfg.get("exchange_id", "") or "coinbase")
+        exchange_id = str(cfg.get("exchange_id", "") or "")
         if "/" not in symbol:
             continue
         asset = symbol.split("/", 1)[0].strip().upper()
@@ -465,7 +572,7 @@ def _parse_bot_manager_targets(
     """Return sorted ``(asset, exchange_id)`` pairs from ``bot_manager._bots``.
 
     Each bot's ``config.symbol`` supplies the asset and ``config.exchange_id``
-    the exchange, defaulting to coinbase.
+    the venue, empty where unnamed.
     """
     if bot_manager is None:
         return []
@@ -480,7 +587,7 @@ def _parse_bot_manager_targets(
             if cfg is None:
                 continue
             symbol = str(getattr(cfg, "symbol", "") or "")
-            exchange_id = str(getattr(cfg, "exchange_id", "") or "coinbase")
+            exchange_id = str(getattr(cfg, "exchange_id", "") or "")
             if "/" not in symbol:
                 continue
             asset = symbol.split("/", 1)[0].strip().upper()
@@ -669,48 +776,6 @@ class BuildOrchestrator:
         return report
 
 
-async def ensure_asset_coverage(
-    asset: str,
-    exchange_id: str,
-    connector: Any,
-    since_ms: int = YTD_START_MS,
-    until_ms: Optional[int] = None,
-    quote_currency: str = "USD",
-) -> FillReport:
-    """Fill ``since_ms`` to ``until_ms`` for one ``(asset, exchange_id)`` pair.
-
-    Returns a ``FillReport`` with ``chunks_error`` of 1 when ``_build_adapter``
-    knows no adapter for ``exchange_id``.
-    """
-    if until_ms is None:
-        until_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-    reg = get_registry()
-    adapter = _build_adapter(exchange_id, connector)
-    if adapter is None:
-        return FillReport(
-            asset=asset,
-            exchange_id=exchange_id,
-            gaps_requested=0,
-            chunks_attempted=0,
-            chunks_ok=0,
-            chunks_error=1,
-            candles_appended=0,
-            errors=[f"no adapter for exchange {exchange_id!r}"],
-        )
-    filler = GapFiller(reg, adapter, quote_currency=quote_currency)
-    return await filler.fill_asset(asset, since_ms, until_ms)
-
-
-def _build_adapter(
-    exchange_id: str,
-    connector: Any,
-) -> Optional[ExchangeAdapter]:
-    adapter_class = ADAPTERS_BY_EXCHANGE.get(exchange_id)
-    if adapter_class is None:
-        return None
-    return adapter_class(connector)
-
-
 def _cli_status(reg: StoneTabletsRegistry) -> int:
     cov = reg.coverage_summary()
     if not cov:
@@ -782,7 +847,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "on an exchange, not only the assets bots trade today."
         ),
     )
-    p_uni.add_argument("--exchange", default="coinbase")
+    p_uni.add_argument("--exchange", required=True)
     p_uni.add_argument("--since-ms", type=int, default=YTD_START_MS)
     p_uni.add_argument(
         "--quote-filter",
@@ -791,18 +856,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         help="Quote currencies to include (default: USD USDC)",
     )
 
-    p_ensure = sub.add_parser(
-        "ensure", help="On-demand fill for a specific (asset, exchange)"
-    )
-    p_ensure.add_argument("--asset", required=True)
-    p_ensure.add_argument("--exchange", default="coinbase")
-    p_ensure.add_argument("--since-ms", type=int, default=YTD_START_MS)
-
     p_catch_up = sub.add_parser(
         "catch-up",
         help=(
-            "Bring every tablet under --root to the newest closed candle from the "
-            "venue's public candles, with no key."
+            "Bring every tablet under --root to the newest closed candle from its "
+            "venue's own candles, with no key."
         ),
     )
     p_catch_up.add_argument("--root", type=Path, default=None)
@@ -824,10 +882,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.cmd == "discover":
         return _cli_discover()
 
-    # build-ytd, universe and ensure need a connector this CLI cannot build.
+    # build-ytd and universe need a connector this CLI cannot build.
     print(
         f"[{args.cmd}] requires a live exchange connector, which this CLI "
-        "does not build. Only 'status' and 'discover' run here."
+        "does not build. Only 'status', 'discover' and 'catch-up' run here."
     )
     return 1
 
@@ -840,19 +898,24 @@ __all__ = [
     "BOT_STATE_PATH",
     "BuildOrchestrator",
     "BuildReport",
-    "CoinGeckoAdapter",
+    "CandleAdapter",
     "CoinbaseAdapter",
     "ExchangeAdapter",
     "FetchAttempt",
     "FillReport",
     "GapFiller",
+    "NOT_LISTED_STATUS",
+    "PublicCandles",
+    "READ_CANDLES",
     "RecordAdapter",
     "STEP_5M_MS",
     "TargetAssetDiscovery",
+    "VenueAdapter",
     "YTD_START_MS",
+    "adapter_builder",
     "closed_until_ms",
     "discover_all_exchange_markets",
-    "ensure_asset_coverage",
     "main",
+    "refusal_status",
     "request_windows",
 ]
