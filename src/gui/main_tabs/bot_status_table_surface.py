@@ -322,10 +322,8 @@ FIRE_STYLE_MANUAL_NOOP = (
     "background-color: transparent; "
     f"border: 1px dotted {ds.TEXT_PLACEHOLDER};"
 )
-FIRE_STYLE_DISABLED = (
-    "font-size: 10px; padding: 1px 6px; color: " f"{ds.TEXT_PLACEHOLDER};"
-)
-DETAIL_STYLE = "font-size: 10px; padding: 1px 6px;"
+FIRE_STYLE_DISABLED = FIRE_STYLE_HEAD + f"color: {ds.TEXT_PLACEHOLDER};"
+DETAIL_STYLE = FIRE_STYLE_HEAD.rstrip()
 
 FIRE_PATH_SCRUM_SOLID = "scrum_armed"
 FIRE_PATH_SCRUM_OUTLINE = "scrum_override"
@@ -887,6 +885,24 @@ def opening_address(value: Any) -> str:
     if not address and named:
         logger.warning(OPENING_REFUSED_LOG, str(value), named)
     return address
+
+
+#: What the log reads when the system browser refuses a cell's address.
+CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
+
+
+def open_in_browser(url: str) -> bool:
+    """Hand ``url`` to ``webbrowser.open``, answering whether it went."""
+    if not url:
+        return False
+    import webbrowser
+
+    try:
+        webbrowser.open(url, new=BROWSER_NEW_WINDOW)
+    except (webbrowser.Error, OSError) as exc:
+        logger.warning(CELL_OPEN_FAILED_LOG, url, exc)
+        return False
+    return True
 
 
 def organisation_address(symbol: str) -> str:
@@ -1590,9 +1606,14 @@ def order_statuses(
     return [row[2] for row in drawn] + blank
 
 
-def sort_direction(column: int, sort_column: int, descending: bool) -> str:
+def sort_direction(
+    column: int,
+    sort_column: int,
+    descending: bool,
+    sortable: tuple = SORTABLE_COLUMNS,
+) -> str:
     """Which way one column is ordered, or SORT_UNSORTED when it is not sorted."""
-    if column != sort_column or column not in SORTABLE_COLUMNS:
+    if column != sort_column or column not in sortable:
         return SORT_UNSORTED
     return SORT_DESCENDING if descending else SORT_ASCENDING
 
@@ -1606,9 +1627,11 @@ def sort_mark(direction: str) -> str:
     return SORT_MARK_NONE
 
 
-def sort_tooltip(column: int, direction: str) -> str:
+def sort_tooltip(
+    column: int, direction: str, kinds: dict[int, str] | None = None
+) -> str:
     """The line one column's tooltip carries from SORT_TIP_BY_KIND."""
-    kind = SORT_KIND_BY_COL.get(column, SORT_KIND_NONE)
+    kind = (SORT_KIND_BY_COL if kinds is None else kinds).get(column, SORT_KIND_NONE)
     return SORT_TIP_BY_KIND[kind][direction]
 
 

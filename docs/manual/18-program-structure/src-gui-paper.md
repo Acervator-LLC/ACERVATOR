@@ -238,22 +238,14 @@ flowchart LR
 
 ### src/gui/paper/paper_extractor_bot_table.py
 
-Imported by 1. Imports 10.
+Imported by 1. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"]
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_gui_paper_paper_extractor_bot_table_py
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src___init___py["src/__init__.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui___init___py["src/gui/__init__.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_main_tabs_extractor_bot_table_surface_py["src/gui/main_tabs/extractor_bot_table_surface.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_widgets___init___py["src/gui/widgets/__init__.py"]
-    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
+    n_src_gui_paper_paper_extractor_bot_table_py --> n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"]
 ```
 
 ### src/gui/paper/paper_fold_tranches_tab.py

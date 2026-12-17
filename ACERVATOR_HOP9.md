@@ -834,6 +834,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   chart and the Charts tab read one memory, a bot's save holds its market's
   turns (`src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`),
   Paper keeps them for its run and the Simulator builds them from its tape.
+  Row 91 is built: the memory keeps the time of the newest candle a read judged,
+  and a save keeps it. After a stop, the first read asks the venue for the
+  candles no read judged, 300 at a time and newest first. The asks end once the
+  candles read hold 25 turns a side, and the Z-Score takes their turns
+  (`src/trading/candle_feed.py, in StopRead`). Live bots, phantoms, Extractors
+  and Paper bots read the same way. Where the venue serves fewer candles than
+  the stop missed, one log line names the candles left unread
+  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
@@ -848,6 +856,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   bar whose value is exactly 0 draws white, so no vote is white and a strong
   bullish vote is blue (`src/gui/bar_gradient.py, in GRADIENT_STOPS`). The
   status colours outside the bars are row 64's next part.
+  Row 66 is built. Each Extractor bot table draws its Scrumming table's heading,
+  row selection and cell style on Live, Paper and Sim in both builds. Its heading
+  sorts as the Scrumming heading does
+  (`src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`).
 - **#1854, every build number reads in UTC. Rows 1 and 2 are built.** A build
   number's date and time are its commit's committer time in UTC, so one commit
   gives one number on every machine and a higher number is a newer build, in
@@ -930,7 +942,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Row 53 is built: every bot list caption draws on one line in both builds, the
   Trades column reads Trades / Fills and the Current Position Value column
   reads Value (`src/gui/main_tabs/bot_status_table_surface.py, in
-  COLUMN_LABELS`). Each exchange tab takes the place and the height of the main tab above it, and
+  COLUMN_LABELS`). Row 55 is built: the Fire and Detail buttons fill their cells
+  in both builds, so each button's border draws its column's lines
+  (`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate`). Each exchange tab takes the place and the height of the main tab above it, and
   the last place holds the TA-IVP's arrows while more exchange tabs exist than fit
   (`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`). The first list
   column starts against the main tab book's frame line, and both React lists draw
@@ -1104,6 +1118,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   tag, and the bot's tags sit in the price scale (`src/gui/native_chart.py, in
   ChartPainter._draw_scale_tags`). The other open rows follow the body's Build
   order (`gh issue view 55`).
+- **#980, the splash and sound. Row 15 is built.** The launch screen draws the
+  title page's Latin phrase where the credits stood, and fades it to the English
+  translation. Both builds draw it, and neither draws a name
+  (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). The Qt splash
+  replays the whole paint list and reads its clock from the same module
+  (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
+  is next (`gh issue view 980`).
 - The rest of the queue: read each body.
 
 ---

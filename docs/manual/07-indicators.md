@@ -266,7 +266,7 @@ ZSc - Z Score - https://www.tradingview.com/script/KSMvIkvh-Z-Score-Predictive-Z
 
 Our current indicator is the basic or classic Z Score indicator but this will be upgraded. But, as before, we are after more data to confirm reversals.
 
-Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above, and votes on the close against the zone prices its turns project (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). Each chart remembers the newest 25 turns of the volume-smoothed score on each side, from read to read and through a restart (`src/trading/indicators/zscore.py, in ChartTurns`).
+Now: the indicator carries the upgrade, the Z-Score Predictive Zones method of the page above. It votes on the close against the zone prices its turns project (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`). Each chart remembers the newest 25 turns of the volume-smoothed score on each side (`src/trading/indicators/zscore.py, in ChartTurns`). It keeps them from read to read, across a stop and through a restart.
 
 The cell prints the smoothed z-value, signed, to one decimal, not a percentage (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_text`). Past a zone price the close votes strong and contrarian, bearish above and bullish below, with more confidence the farther past it is (`src/trading/indicators/zscore.py, in ZScoreIndicator.compute`).
 
@@ -730,7 +730,26 @@ Each chart here, one venue, one market and one timeframe, keeps its newest 25 tu
 
 A turn found against the forming candle counts on that read, and the memory keeps it once that candle closes, as the script keeps a bar's data only when the bar closes (`src/trading/indicators/zscore.py, in _ReversalLevels.settled`). The bot's votes, its phantoms' and an Extractor's add the turns they keep to one memory for each chart, and the Charts tab draws from that memory (`src/trading/indicators/zscore.py, in chart_turns`).
 
-A bot's save holds the turns of its market, and its restore joins them back (`src/trading/scrumming/state_io.py, in StateSerializerMixin`). Paper keeps each run's turns for that run (`src/paper/paper_run.py, in PaperRun`).
+A bot's save holds the turns of its market and the time of the newest candle each of its charts judged. Its restore joins them back, so the first read after a restart reads the stop as well (`src/trading/scrumming/state_io.py, in StateSerializerMixin`). Paper keeps each run's turns for that run (`src/paper/paper_run.py, in PaperRun`).
+
+The memory keeps the time of the newest candle a read judged. A read whose own 300 candles start too late to judge the candle after it first asks the venue for the candles between. The first read after a stop is such a read. It asks for 300 candles at a time, newest first, and the Z-Score takes their turns with its own (`src/trading/candle_feed.py, in StopRead`). The asks end once the candles read hold 25 turns a side. No older turn can enter the newest 25, so the memory holds what one read of the whole chart holds. A Paper bot's first full check after a pause asks the same way (`src/paper/paper_run.py, in PaperRunner.stop_candles`).
+
+Where the venue serves fewer candles than the stop missed, the Z-Score takes the turns of every candle served. It writes one line to the log that names the candles it could not judge (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`). An ask that fails counts as no candle served, and the read still votes.
+
+`src/trading/indicators/zscore.py, in ChartTurns.unread`
+
+```python
+def unread(
+    self, first_ms: float, frame_ms: float, lead: int
+) -> Optional[tuple[float, float]]:
+    """Timestamps from ``lead`` candles before the one after ``judged_to`` to ``first_ms``, or None when ``first_ms`` is no later."""
+    if not (
+        math.isfinite(self.judged_to) and math.isfinite(first_ms) and frame_ms > 0
+    ):
+        return None
+    since = self.judged_to + frame_ms * (1 - lead)
+    return (since, first_ms) if since < first_ms else None
+```
 
 The Simulator builds a walk's turns from its tape (`src/simulator/back_test.py, in walk`). Its panel finds the turns of the whole tablet once for each tablet (`src/gui/main_tabs/simulator_tab_surface.py, in tablet_turns`).
 
@@ -740,12 +759,13 @@ The chart draws at each candle the zone prices of the turns up to that candle an
 
 ```python
 def take(self, read: SettledTurns) -> None:
-    """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of the turns held."""
+    """Hold the newest ``depth`` of ``read``'s turns and ``_unjudged`` of those held; ``judged_to`` reaches ``read.judged``."""
     self.peaks = _newest(_unjudged(self.peaks, read) + read.peaks, self.depth)
     self.troughs = _newest(_unjudged(self.troughs, read) + read.troughs, self.depth)
+    self.judged_to = max(self.judged_to, max(read.judged, default=-math.inf))
 ```
 
-**The settings.** The page's own input list gives each setting a default, and the code takes each one (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read asks the venue for 300 candles in one request (`src/trading/candle_feed.py, in READ_CANDLES`). The Z-Score reads all 300, and every other voter reads the newest 100 (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
+**The settings.** The page's own input list gives each setting a default, and the code takes each one (`src/trading/indicators/zscore.py, in ZScoreIndicator.__init__`). Each read asks the venue for 300 candles in one request, and the first read after a stop also asks for the stop's candles (`src/trading/candle_feed.py, in READ_CANDLES`). The Z-Score reads them all, and every other voter reads the newest 100 (`src/trading/ta_engine.py, in VotingEngine.compute_all`).
 
 | Setting | The page | The code |
 | --- | --- | --- |
@@ -816,7 +836,7 @@ One number is read one way here. The vote tests it, the overbought and oversold 
 
 ## Departures from the published maths
 
-**Functional.** One departure from the published method remains in the twelve, in the turns the Z-Score holds and not in its maths: the page's chart reads every bar it loads, while a chart here holds only the turns its reads have found, from its first read of 300 candles on (`src/trading/indicators/zscore.py, in ChartTurns`). Candles that no read held, such as a stretch longer than one read while a bot stood stopped, hold turns that no chart keeps (`src/trading/indicators/zscore.py, in ChartTurns.take`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
+**Functional.** One departure from the published method remains in the twelve, in the turns the Z-Score holds and not in its maths. The page's chart reads every bar it loads. A chart here holds the turns of its candles from its first read of 300 candles on (`src/trading/indicators/zscore.py, in ChartTurns`). After a stop, the first read takes the turns of the candles no read saw, save those the venue no longer serves (`src/trading/candle_feed.py, in StopRead`). Every voter reads the same on an asset worth four figures and on one worth a few millionths of a dollar, because no division and no threshold in the twelve carries an absolute constant against a quantity measured in the asset's own price units. Where a denominator can reach zero, the indicator abstains on that bar rather than adding a constant to it.
 
 Each indicator publishes the numbers it computed, uncut. A display rounds a figure where it draws it. The panel's hover text prints three decimals, and the bot log line prints four (`src/trading/scrumming/snapshots.py, in _panel_line`). Each ATA-SMP sentence prints its own width (`src/trading/ata_spm.py, in READINGS`).
 
@@ -861,7 +881,7 @@ flowchart TD
     FIRE --> ORDER[guarded_place_order]
 ```
 
-The OHLCV candles at the top of the chain are one read of 300 candles of the bot's TA timeframe, asked in one venue request once per candle. Every voter but the Z-Score reads the newest 100 (`src/trading/candle_feed.py, in VOTE_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
+The OHLCV candles at the top of the chain are one read of 300 candles of the bot's TA timeframe. The bot asks for them in one venue request once per candle. The first read after a stop also asks for the stop's candles, which only the Z-Score reads. Every voter but the Z-Score reads the newest 100 (`src/trading/candle_feed.py, in VOTE_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the bot's newest price closes the forming candle, so the vote and the live band read one copy. A forming candle the venue has not sent yet opens at the first price the bot read inside it, and New Trading Rule 1 reads that same open (`src/trading/band_touch.py, in vote_candles`). A read whose fetch failed, or that holds fewer than 30 intervals, gives no vote, and the chain does not run on that tick.
 
 `src/trading/candle_feed.py, in fill_empty_intervals`
 

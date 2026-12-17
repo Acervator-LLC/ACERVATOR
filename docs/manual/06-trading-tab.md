@@ -8,7 +8,15 @@ Now: the bar draws eleven tabs, and PoA and Quint open no screen, as [Tab bar](0
 
 ![The Acervator mark, the sigil the splash screen paints at launch.](splash-mark.png)
 
-The splash screen paints this mark at launch (`src/gui/main_tabs/splash_screen_painter.py, in compose_still`).
+The splash screen paints this mark at launch. `main.py, in SplashScreen.paintEvent` replays the paint list, and the mark's calls in it come from `src/gui/main_tabs/splash_screen_surface.py, in sigil_ops`.
+
+Under the mark and the ACERVATOR name, the splash screen shows the Latin epigraph of the [title page](01-title.md). Then it fades to the English translation from the same page, which stays until the screen fades out. One line shows at a time, and both builds draw it from one list (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). Each fade in the block below is the second it starts and the seconds it takes.
+
+```python
+LATIN_FADE = (1.5, 0.8)
+LATIN_FADE_OUT = (3.75, 0.4)
+ENGLISH_FADE = (4.15, 0.4)
+```
 
 ## Trading Tab
 
@@ -179,9 +187,9 @@ The touch reads the panel's own Bollinger Bands over the candles the bot holds, 
 
 On the fold side, a band that moves faster than its normal pace marks a large candle, and the fold waits for a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The hold stands while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`). A scrum at the upper band is never held for the band's pace (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
-The vote reads the same candles as the live band, and the Z-Score also reads the 200 before them (`src/trading/ta_engine.py, in VotingEngine.compute_all`). The bot asks its venue for 300 candles of its TA timeframe once per candle, in one request (`src/trading/candle_feed.py, in READ_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the read price closes the forming candle. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
+The vote reads the same candles as the live band, and the Z-Score also reads the 200 before them (`src/trading/ta_engine.py, in VotingEngine.compute_all`). After a stop, the Z-Score also reads the candles the stop left. The bot asks its venue for 300 candles of its TA timeframe once per candle, in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Its first read after a stop also asks for the stop's candles. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the read price closes the forming candle. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
 
-The Z-Score also reads the turns its chart remembers from earlier reads, the newest 25 a side, and each read adds every turn it finds whose next candle has closed, with no further request to the venue (`src/trading/indicators/zscore.py, in chart_turns`).
+The Z-Score also reads the turns its chart remembers from earlier reads, the newest 25 a side. Each read adds every turn it finds whose next candle has closed (`src/trading/indicators/zscore.py, in chart_turns`). After a stop, the first read asks the venue for the candles no read saw and adds their turns too (`src/trading/candle_feed.py, in StopRead`).
 
 Inside the zone, the zone timing counts four readings as a vote for the turn: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, the panel, Net, Comp and every gate read the MACD as a momentum reversal, inside the zone and out. A rising bar votes bullish and a falling bar votes bearish, at the larger of the MACD's own reading that way and how near price stands to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`). The panel, Net, Comp and every gate outside the zone keep every other indicator's own vote.
 
@@ -989,6 +997,23 @@ While a batch is on its way, a second +Fleet or +Bot press writes one Trading Ga
 
 On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
 
+The Extractor list draws its column labels, its selected row and its cells as the Scrumming list does, in both builds. A press on an Extractor column label sorts that column, a second press reverses it, and blanks sink. Bot ID, Symbol, Trades, Pool and Liquid sort, and a press on Mode, Fire or Detail changes nothing (`src/gui/main_tabs/extractor_bot_table_surface.py, in order_statuses`).
+
+`src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`
+
+```python
+SORT_KIND_BY_COL = {
+    COL_BOT_ID: SORT_KIND_TEXT,
+    COL_SYMBOL: SORT_KIND_TEXT,
+    COL_MODE: SORT_KIND_NONE,
+    COL_TRADES: SORT_KIND_NUMBER,
+    COL_POOL: SORT_KIND_NUMBER,
+    COL_LIQUID: SORT_KIND_NUMBER,
+    COL_FIRE: SORT_KIND_NONE,
+    COL_DETAIL: SORT_KIND_NONE,
+}
+```
+
 The columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. The Scrumming list fills its row and leaves no empty space beside it. Its first seven columns take one tab place each, Ammo takes the places under Quint and History, and Fire and Detail take the places under Status and Console, below +Exchange and +Bot. The list runs to the frame line beside the vertical bar. While its rows pass its height, its scroll bar takes the right end of the place under Console, and Detail ends at the scroll bar's left edge. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
 
 `src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`
@@ -1002,6 +1027,25 @@ for column, width in enumerate(widths):
     table.setColumnWidth(column, max(1, int(width)))
 for column in range(len(widths), table.columnCount()):
     header.setSectionResizeMode(column, QHeaderView.Stretch)
+```
+
+The Fire and Detail buttons fill their cells in both builds. Each button's border draws its column's lines in every look the Fire button takes. Where the Fire and Detail columns meet, the two borders touch. The rows keep their height (`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate`, `src/gui/web/bot_status_table.js, in BodyCell`).
+
+`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate.updateEditorGeometry`
+
+```python
+left = index.sibling(index.row(), index.column() - 1)
+beside_widget = left.isValid() and view.indexWidget(left) is not None
+reach_left = 0 if beside_widget else grid
+rect = option.rect
+editor.setGeometry(
+    QRect(
+        rect.x() - reach_left,
+        rect.y(),
+        rect.width() + reach_left + grid,
+        editor.height(),
+    )
+)
 ```
 
 Each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule. A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
