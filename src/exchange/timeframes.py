@@ -294,11 +294,24 @@ def refresh_timeframe(exchange_id: str | None, ta_timeframe: str) -> str:
 
 
 def read_timeframes(exchange_id: str | None, ta_timeframe: str) -> tuple[str, ...]:
-    """The one Read Rate a bot of ``ta_timeframe`` on ``exchange_id`` offers: its ``refresh_timeframe``."""
+    """The one Read Rate a bot of ``ta_timeframe`` on ``exchange_id`` offers, its ``refresh_timeframe``; none where the venue serves no size."""
+    if not available_timeframes(exchange_id):
+        return ()
     return (refresh_timeframe(exchange_id, ta_timeframe),)
 
 
 def read_timeframe(exchange_id: str | None, ta_timeframe: str, chosen: str) -> str:
-    """``chosen`` where ``read_timeframes(exchange_id, ta_timeframe)`` offers it, else the ``refresh_timeframe`` it offers."""
+    """``chosen`` where ``read_timeframes`` offers it, else the size it offers, else ``refresh_timeframe``, which spaces the bot's full checks."""
     offered = read_timeframes(exchange_id, ta_timeframe)
-    return chosen if chosen in offered else offered[-1]
+    if chosen in offered:
+        return chosen
+    return offered[-1] if offered else refresh_timeframe(exchange_id, ta_timeframe)
+
+
+def ta_timeframe_notice(
+    exchange_id: str | None, unserved: str, chosen: str, shown: str
+) -> str:
+    """``snapped_timeframe_notice`` of ``unserved`` and ``chosen``, else ``unserved_timeframe_notice`` of ``chosen`` and ``shown``."""
+    return snapped_timeframe_notice(
+        exchange_id, unserved, chosen
+    ) or unserved_timeframe_notice(exchange_id, chosen, shown)

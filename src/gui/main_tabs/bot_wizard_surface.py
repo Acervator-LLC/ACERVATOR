@@ -1962,6 +1962,8 @@ class BotWizardModel:
             for one in PHANTOM_TIMEFRAMES
         }
         self.ta_timeframe_items = list(COMBO_FIELDS["ta_timeframe"])
+        self.ta_served = True
+        self.ta_notice = EMPTY_TEXT
         self.read_timeframe_items = list(COMBO_FIELDS[READ_COMBO_NAME])
         self.base_items = list(COMBO_FIELDS["base"])
         self.exchange_index = 0 if self.exchanges else -1
@@ -2180,7 +2182,12 @@ class BotWizardModel:
         for label, data in self.read_timeframe_items:
             self.calls.append([COMBO_ADD_ITEM, READ_COMBO_NAME, label, data])
         index = next(
-            at for at, pair in enumerate(self.read_timeframe_items) if pair[1] == kept
+            (
+                at
+                for at, pair in enumerate(self.read_timeframe_items)
+                if pair[1] == kept
+            ),
+            -1,
         )
         self.combo_indexes[READ_COMBO_NAME] = index
         self.calls.append([COMBO_SET_CURRENT_INDEX, READ_COMBO_NAME, index])
@@ -2600,10 +2607,14 @@ class BotWizardModel:
         self.calls.append([PAGE_SET_SUB_TITLE, PARAMS, self.params_subtitle])
 
     def set_exchange_id(self, exchange_id: Any, supported: Any = None) -> None:
-        """Keep only the timeframes the picked venue offers, or the current one where it offers none."""
+        """Narrow the TA timeframes to the venue's own, the current one greyed where it serves none, and set ``ta_notice``."""
+        from ...exchange.timeframes import unserved_timeframe_notice
+
         self.exchange_id = exchange_id
         current = self.combo_data("ta_timeframe") or TA_TIMEFRAME_DEFAULT
-        allowed = offered_timeframes(exchange_id, supported) or (current,)
+        offered = offered_timeframes(exchange_id, supported)
+        self.ta_served = bool(offered)
+        allowed = offered or (current,)
         self.calls.append([COMBO_CLEAR, "ta_timeframe"])
         self.ta_timeframe_items = [[found, found] for found in allowed]
         for found in allowed:
@@ -2628,6 +2639,9 @@ class BotWizardModel:
         index = max(index, 0)
         self.combo_indexes["ta_timeframe"] = index
         self.calls.append([COMBO_SET_CURRENT_INDEX, "ta_timeframe", index])
+        self.ta_notice = unserved_timeframe_notice(
+            str(exchange_id or ""), current, str(self.combo_data("ta_timeframe") or "")
+        )
         self._refill_read_items()
 
     def set_phantom_exchange_id(self, exchange_id: Any, supported: Any = None) -> None:
@@ -3378,6 +3392,8 @@ def build_view_model(
             "ta_default": TA_TIMEFRAME_DEFAULT,
             "ta_combo": TA_COMBO_NAME,
             "ta_items": [list(one) for one in model.ta_timeframe_items],
+            "ta_served": model.ta_served,
+            "ta_notice": model.ta_notice,
             "read_combo": READ_COMBO_NAME,
             "read_items": [list(one) for one in model.read_timeframe_items],
             "base_currencies": list(BASE_CURRENCIES),

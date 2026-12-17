@@ -480,7 +480,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`). The ccxt Coinbase
   instance sends FOUR_HOUR for 4h, and a size outside the record is refused
   before any request (`src/stocks/broker_exchange.py, in
-  BrokerExchange.get_ohlcv`). The step-zero answers are comment 7793251457.
+  BrokerExchange.get_ohlcv`). Where the record is empty, every size box offers
+  none and both builds draw the line saying the bot reads none
+  (`src/exchange/timeframes.py, in read_timeframes`). The step-zero answers are
+  comment 7793251457.
   Robinhood's sizes wait on the recorder unit of comment 7793140246.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
