@@ -550,7 +550,7 @@ class BrokerExchange(ExchangeInterface):
         cash under ``BrokerBase.CASH_CURRENCY``."""
         found: dict[str, Balance] = {}
         for position in await self._broker.get_positions() or []:
-            name = str(getattr(position, "symbol", "") or "")
+            name = position_asset(getattr(position, "symbol", ""))
             if not name:
                 continue
             found[name] = self._position_balance(name, position)
