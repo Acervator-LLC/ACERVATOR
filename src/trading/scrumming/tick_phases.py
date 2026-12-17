@@ -1147,6 +1147,7 @@ class TickPhaseMixin:
                 VOTE_CANDLES,
                 fill_empty_intervals,
                 history_candles,
+                stop_history,
             )
             from ..indicators.zscore import chart_turns
             from ..phantom_balance import TIMEFRAME_SECONDS
@@ -1186,14 +1187,16 @@ class TickPhaseMixin:
                 READ_CANDLES,
                 self._forming_open,
             )
+            turns = chart_turns(self.config.exchange_id, self.config.symbol, timeframe)
+            history = await stop_history(
+                self._get_ohlcv, symbol, timeframe, history, turns
+            )
             summary = self._voting_engine.compute_all(
                 parsed,
                 timeframe,
                 symbol=self.config.symbol,
                 history=history,
-                turns=chart_turns(
-                    self.config.exchange_id, self.config.symbol, timeframe
-                ),
+                turns=turns,
             )
         except Exception as exc:
             return FirstBuyRead(
