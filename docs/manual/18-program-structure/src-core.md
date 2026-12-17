@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 148. Imports 0.
+Imported by 149. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -421,7 +421,7 @@ flowchart LR
 
 ### src/core/io_utils.py
 
-Imported by 20. Imports 0.
+Imported by 21. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -451,7 +451,7 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 30. Imports 0.
+Imported by 31. Imports 0.
 
 ```mermaid
 flowchart LR

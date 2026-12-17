@@ -1,10 +1,10 @@
 # Structure Map of src/exchange
 
-Reference. One chart for each of the 33 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 34 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/exchange/__init__.py
 
-Imported by 115. Imports 0.
+Imported by 116. Imports 0.
 
 ```mermaid
 flowchart LR
