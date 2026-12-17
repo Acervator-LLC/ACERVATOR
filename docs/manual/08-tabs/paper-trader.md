@@ -325,7 +325,7 @@ The Market Inspector draws a Push to Paper button beside Push to Sim, on an open
 
 ### The venue and timeframe a pushed bot takes
 
-Paper has no run mode, and a push adds none. A pushed bot is held idle, as a wizard bot is held, and Start Paper Run works it against the venue's own data. Paper reads the venue live, so a push needs no Stone Tablet. A candidate names no venue, so every pushed bot takes the venue the Market Inspector reads with no connector in reach (`src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE`). It takes the timeframe the bot config declares as its own default (`src/paper/fleet_source.py, in PUSHED_TIMEFRAME_DEFAULT`).
+Paper has no run mode, and a push adds none. A pushed bot is held idle, as a wizard bot is held, and Start Paper Run works it against the venue's own data. Paper reads the venue live, so a push needs no Stone Tablet. A candidate carries the venue of the Market Inspector's Refresh scan, and every pushed bot takes that venue (`src/trading/ata_spm.py, in candidate_venue`). A candidate naming no venue is refused whole, and no venue is read (`src/paper/fleet_source.py, in PUSH_NO_VENUE_TEXT`). A pushed bot takes the timeframe the bot config declares as its own default (`src/paper/fleet_source.py, in PUSHED_TIMEFRAME_DEFAULT`).
 
 A pushed market keeps the quote its symbol names. A symbol naming no pair spawns nothing, and one market named twice spawns one bot.
 

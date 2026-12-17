@@ -1437,8 +1437,12 @@ if _HAS_WEBENGINE:
             self.show_log_call(
                 "log", wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
             )
+            from ..main_tabs.bot_wizard_surface import asked_venue_first
+
             wizard_class = surface_class(PAPER_BOT_WIZARD)
-            exchanges = wizard_surface.seated_exchanges(self._venues)
+            exchanges = asked_venue_first(
+                wizard_surface.seated_exchanges(self._venues), exchange_id
+            )
             defaults = wizard_surface.stored_defaults()
             if defaults_override:
                 defaults = {**defaults, **defaults_override}

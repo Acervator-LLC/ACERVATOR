@@ -1667,13 +1667,16 @@ class QuoteStepKey:
 
 @dataclass(frozen=True)
 class MarketRecordKeys:
-    """The keys one venue's own market record publishes four fields under, each empty where it publishes none."""
+    """The keys one venue's own market record publishes five fields under, each empty where it publishes none."""
 
     quote_step: Optional[QuoteStepKey] = None
     session: str = ""
     stock_sessions: tuple[str, ...] = ()
     clearing_venue: str = ""
     view_only: str = ""
+    trading_status: str = ""
+    trading_value: str = ""
+    trading_disabled: str = ""
 
 
 #: Each venue's own market-record keys, as its page or ccxt's documented row names them.
@@ -1683,6 +1686,9 @@ MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
         session="fcm_trading_session_details",
         clearing_venue="product_venue",
         view_only="view_only",
+        trading_status="status",
+        trading_value="online",
+        trading_disabled="trading_disabled",
     ),
     "kraken": MarketRecordKeys(
         quote_step=QuoteStepKey(("cost_decimals",), places=True),

@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 149. Imports 0.
+Imported by 148. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,6 @@ flowchart LR
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core___init___py
     n_src_exchange_base_py["src/exchange/base.py"] --> n_src_core___init___py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_core___init___py
-    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_core___init___py
     n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"] --> n_src_core___init___py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core___init___py
     n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core___init___py
@@ -598,7 +597,7 @@ flowchart LR
 
 ### src/core/safe_url.py
 
-Imported by 22. Imports 0.
+Imported by 21. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -608,7 +607,6 @@ flowchart LR
     n_src_core_notifications_py["src/core/notifications.py"] --> n_src_core_safe_url_py
     n_src_core_sms_engine_py["src/core/sms_engine.py"] --> n_src_core_safe_url_py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_core_safe_url_py
-    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_core_safe_url_py
     n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"] --> n_src_core_safe_url_py
     n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_core_safe_url_py
     n_src_gui_crypto_news_ticker_py["src/gui/crypto_news_ticker.py"] --> n_src_core_safe_url_py

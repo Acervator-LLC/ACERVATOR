@@ -548,6 +548,28 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS`). The connector's
   attach_backend method, which nothing called, is removed. The step-zero
   answers are comment 7805211224.
+  Row 89's gap group 14 is built: each chart reads only its bot's own venue at
+  the size picked, through the shared pool its bots read, a broker's through its
+  BrokerExchange, and where no candle is drawn the chart names the venue and
+  the cause; no CoinGecko read and no cached set of another size stands in
+  (`src/exchange/chart_data.py, in ChartDataFetcher.fetch`). A size change
+  clears the last size's candles in both builds. IBKR asks each bar with a
+  period from its history page's Step Size table and reads each bar's moment
+  (`src/stocks/ibkr_connector.py, in history_period`). Both builds draw one
+  Read Rate line (`src/exchange/timeframes.py, in read_rate_notice`). The
+  step-zero answers are comment 7806544290.
+  Row 89's gap group 3 is built: the Market Inspector's Exchange box names the
+  one venue every scan, Refresh, contract list, push and adopt takes
+  (`src/gui/main_tabs/market_inspector_surface.py, in venue_choices`). Each read
+  goes through that venue's signed-in connector or its keyless public reads
+  (`src/exchange/public_market.py, in venue_reader`), Kraken's contracts read
+  its second API (`src/exchange/public_market.py, in CONTRACT_CCXT_IDS`), a
+  rate refusal holds Scan Now and Scan All and says so
+  (`src/trading/ata_asset_maps.py, in scan_now_pace`), and a push or adopt
+  naming no venue is refused (`src/trading/ata_spm.py, in candidate_venue`).
+  Every Bot Wizard opens on the venue it was asked for
+  (`src/gui/main_tabs/bot_wizard_surface.py, in asked_venue_first`), which
+  closes gap group 15. The step-zero answers are comment 7800238381.
   Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).

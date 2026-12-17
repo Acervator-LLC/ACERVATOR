@@ -373,8 +373,6 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
-| The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none on the other ccxt venues, since ccxt declares the portfolio breakdown on Coinbase alone; each broker answers from its own positions route through `src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions` |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
@@ -413,6 +411,16 @@ with no venue picked, and START refuses until one is picked.
 src/gui/main_tabs/exchange_tab_surface.py, in requested_venue           the venue a page request names, empty where it names none
 src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason        the line each wizard check answers where no venue is picked
 src/gui/main_tabs/live_bot_window_surface.py, in SELECT_EXCHANGE_TEXT   the warning START raises with no venue picked
+```
+
+A chart reads its bot's own venue at the size picked, through the shared data
+pool its bots read, and a broker's chart through the same `BrokerExchange`. No
+other source and no stored set of another size stands in. Where no candle is
+drawn, the chart names the venue and the cause.
+
+```
+src/exchange/chart_data.py, in ChartDataFetcher.fetch    the one chart read
+src/exchange/timeframes.py, in refuse_unserved           a size outside the venue's record, refused before any request
 ```
 
 ### The market fields and the price read each venue publishes
@@ -469,6 +477,17 @@ The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
 ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
 tastytrade hold an empty record. Robinhood's row holds the ten sizes its minute
 record builds, 1m to 1d, so a stored 1w snaps to 1d.
+
+IBKR's words are the bar sizes its Historical Market Data pages document,
+30min, 2h and 4h among them. Each read asks the shortest period of that page's
+Step Size table that permits the bar and holds the bars asked, and reads each
+bar's `t` as epoch milliseconds above `EPOCH_MS_FLOOR`, else epoch seconds.
+
+```
+src/stocks/ibkr_connector.py, in HISTORY_STEP_SIZES   the page's Step Size table
+src/stocks/ibkr_connector.py, in history_period       the period each bar asks
+src/stocks/ibkr_connector.py, in bar_moment           a bar's t as the moment the broker wing reads
+```
 
 ## How an order names its size
 

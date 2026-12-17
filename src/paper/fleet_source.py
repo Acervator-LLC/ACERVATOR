@@ -37,7 +37,6 @@ from typing import Any, Optional, Sequence
 
 from ..core.io_utils import atomic_write_json
 from ..core.log_paths import FLEET_FILE_NAME, resolve_fleet_path
-from ..exchange.market_inspector_fetcher import PUBLIC_EXCHANGE
 from ..trading.container.config import (
     DETONATION_CONFIDENCE_MIN_DEFAULT,
     LANDING_STRIP_BOOST_PCT_DEFAULT,
@@ -152,6 +151,10 @@ BOT_ID_LENGTH = 8
 #: The Trading Gate Activity lines a Push to Paper press leaves. Paper declares no run
 #: mode, so no line names one: a push spawns the bots and nothing else moves.
 PUSH_NO_CANDIDATE_TEXT = "Push to Paper: nothing is on show to push."
+PUSH_NO_VENUE_TEXT = (
+    "Push to Paper: the candidate names no venue its markets were read from, "
+    "so no bot is made and no venue is read."
+)
 PUSH_SPAWNED_FORMAT = (
     "Pushed {count} paper bot(s) on {venue}, trading the venue's own data: " "{assets}."
 )
@@ -1260,20 +1263,21 @@ class PaperFleetSource:
         ta_timeframe: str = "",
     ) -> dict:
         """Spawn one idle paper scrumming bot per market the ``{"bots", "wires"}``
-        ``candidate`` names, on ``exchange_id`` at ``ta_timeframe``, the venue
-        ``PUBLIC_EXCHANGE`` names and ``PUSHED_TIMEFRAME_DEFAULT`` where none is
-        given, register its wires, and answer ``{"held", "wires", "wired",
-        "refused", "symbols", "venue"}``.
+        ``candidate`` names, on ``exchange_id``, else ``candidate_venue`` of it,
+        at ``ta_timeframe``, else ``PUSHED_TIMEFRAME_DEFAULT``, register its
+        wires, and answer ``{"held", "wires", "wired", "refused", "symbols",
+        "venue"}``.
 
-        A payload naming no market, a Target Balance ``push_configs`` refused, or
-        a wire ``undeliverable_wires`` refused declines the whole push, and the
-        wires that applied reach the paper fleet file through
-        ``hold_wire_manager`` on the next ``save``.
+        No venue named, a payload naming no market, a Target Balance
+        ``push_configs`` refused, or a wire ``undeliverable_wires`` refused
+        declines the whole push, and the wires that applied reach the paper
+        fleet file through ``hold_wire_manager`` on the next ``save``.
         """
+        from ..trading.ata_spm import candidate_venue
+
         bots, wires = push_payload(candidate)
-        venue = str(exchange_id or PUBLIC_EXCHANGE)
+        venue = str(exchange_id or candidate_venue(candidate))
         timeframe = str(ta_timeframe or PUSHED_TIMEFRAME_DEFAULT)
-        configs, refused_targets = push_configs(bots, venue, timeframe)
         answer = {
             "held": 0,
             "wires": 0,
@@ -1281,6 +1285,9 @@ class PaperFleetSource:
             "symbols": [],
             "venue": venue,
         }
+        if not venue:
+            return {**answer, "refused": PUSH_NO_VENUE_TEXT}
+        configs, refused_targets = push_configs(bots, venue, timeframe)
         if refused_targets:
             return {**answer, "refused": push_target_refused_line(refused_targets)}
         if not configs:

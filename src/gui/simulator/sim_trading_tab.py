@@ -1043,16 +1043,19 @@ class SimTradingTab(QWidget):
         the run mode as it stands. Answers
         ``{"mode", "held", "wires", "refused"}``.
         """
+        from ...trading.ata_spm import candidate_venue
+
         bots, wires = tab_surface.push_payload(candidate)
+        venue = candidate_venue(candidate)
         configs, missing, refused_targets = tab_surface.push_configs(
-            bots, self._tablet_source.entries()
+            bots, self._tablet_source.entries(), venue
         )
         if refused_targets:
             refusal = tab_surface.push_target_refused_line(refused_targets)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         if missing or not configs:
-            refusal = tab_surface.push_refused_line(missing)
+            refusal = tab_surface.push_refused_line(missing, venue)
             self._status_log.log(refusal, "warning")
             return {"mode": self._mode, "held": 0, "wires": 0, "refused": refusal}
         undeliverable = tab_surface.undeliverable_wires(wires, configs)
@@ -2190,9 +2193,12 @@ class SimTradingTab(QWidget):
         self._status_log.log(
             wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
         )
+        from ..main_tabs.bot_wizard_surface import asked_venue_first
+
         wizard_class = surface_class(SIM_BOT_WIZARD)
-        exchanges = wizard_surface.wizard_exchanges(
-            self._exchange_tabs, self._tablet_source
+        exchanges = asked_venue_first(
+            wizard_surface.wizard_exchanges(self._exchange_tabs, self._tablet_source),
+            exchange_id,
         )
         defaults = wizard_surface.stored_defaults()
         if defaults_override:

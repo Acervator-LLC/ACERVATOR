@@ -1656,9 +1656,12 @@ if _HAS_WEBENGINE:
             leaves the run mode as it stands. Answers
             ``{"mode", "held", "wires", "refused"}``.
             """
+            from ...trading.ata_spm import candidate_venue
+
             bots, wires = tab_surface.push_payload(candidate)
+            venue = candidate_venue(candidate)
             configs, missing, refused_targets = tab_surface.push_configs(
-                bots, self._tablet_source.entries()
+                bots, self._tablet_source.entries(), venue
             )
             if refused_targets:
                 refusal = tab_surface.push_target_refused_line(refused_targets)
@@ -1670,7 +1673,7 @@ if _HAS_WEBENGINE:
                     "refused": refusal,
                 }
             if missing or not configs:
-                refusal = tab_surface.push_refused_line(missing)
+                refusal = tab_surface.push_refused_line(missing, venue)
                 self.log(refusal, "warning")
                 return {
                     "mode": self.mode(),
@@ -2233,10 +2236,15 @@ if _HAS_WEBENGINE:
             self.show_log_call(
                 "log", wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
             )
+            from ..main_tabs.bot_wizard_surface import asked_venue_first
+
             wizard_class = surface_class(SIM_BOT_WIZARD)
-            exchanges = wizard_surface.wizard_exchanges(
-                layer_exchanges(self._state.exchanges)[ALIAS_LAYER],
-                self._tablet_source,
+            exchanges = asked_venue_first(
+                wizard_surface.wizard_exchanges(
+                    layer_exchanges(self._state.exchanges)[ALIAS_LAYER],
+                    self._tablet_source,
+                ),
+                exchange_id,
             )
             defaults = wizard_surface.stored_defaults()
             if defaults_override:

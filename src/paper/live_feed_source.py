@@ -38,8 +38,7 @@ class LiveFeedSource:
 
     def __init__(self, venue: str = "", market: Any = None) -> None:
         """Read ``venue``, else ``PUBLIC_EXCHANGE``, through ``market`` or ``public_market``."""
-        from ..exchange.market_inspector_fetcher import PUBLIC_EXCHANGE
-        from ..exchange.public_market import public_market
+        from ..exchange.public_market import PUBLIC_EXCHANGE, public_market
 
         self._venue = str(venue or PUBLIC_EXCHANGE)
         self._market = market if market is not None else public_market(self._venue)
