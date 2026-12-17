@@ -362,16 +362,24 @@ COUNTER_SEGMENTS = (
 
 ### The ERRORS line
 
-Only the ERRORS line answers a press. The press opens the Error Log, where Reset
-clears the count. The line's mouse-over adds that click line to its own
-description (`src/gui/main_tabs/header_strip_surface.py, in ERRORS_CLICK_TOOLTIP`).
+A press on the ERRORS line opens the Error Log, where Reset clears the count.
+The line's mouse-over adds that click line to its own description
+(`src/gui/main_tabs/header_strip_surface.py, in ERRORS_CLICK_TOOLTIP`). A press
+on any other line opens the Exchanges window, as
+[The Exchanges window](../06-trading-tab.md#the-exchanges-window) describes.
 
-`src/gui/main_tabs/header_strip.py, in HeaderStripMixin._build_counters`
+`src/gui/main_tabs/header_strip_surface.py, in ACTIONS`
 
 ```python
-if model["clickable"]:
-    line.set_clickable(True)
-    line.clicked.connect(self._show_error_log_dialog)
+ACTIONS = {
+    **{
+        f"{card['key']}.clicked": (
+            ERROR_LOG_ACTION if card["key"] == "errors" else VENUE_TREE_ACTION
+        )
+        for card in COUNTER_CARDS
+    },
+    "mode_button.clicked": "select_asset_class",
+}
 ```
 
 ### The counter descriptions
