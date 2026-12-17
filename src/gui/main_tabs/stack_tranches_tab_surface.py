@@ -293,13 +293,13 @@ OLDEST_AGE_ROW_LABEL = "Oldest pending age:"
 OPENED_ROW_LABEL = "Lifetime tranches opened:"
 FILL_RATIO_ROW_LABEL = "Fill ratio (filled/opened):"
 DISCARDED_ROW_LABEL = "Lifetime tranches discarded (removed, not filled):"
-ALIGNMENT_ROW_LABEL = "Standing size vs the events that produced it:"
+ALIGNMENT_ROW_LABEL = "Open size vs the events that produced it:"
 SHADOW_ROW_LABEL = "Shadow Tranches:"
 
 EVENT_ID_KEY = "opposing_event_id"
 EVENT_UNITS_KEY = "opposing_event_units"
 
-ALIGNMENT_FORMAT = "{standing:,.6f} standing / {produced:,.6f} produced"
+ALIGNMENT_FORMAT = "{open_size:,.6f} open / {produced:,.6f} produced"
 ALIGNMENT_NO_EVENT_TEXT = "no tranche names an opposing event"
 ALIGNMENT_OVER_SUFFIX = "  (over by {over:,.6f})"
 ALIGNMENT_UNNAMED_SUFFIX = "  (+{unnamed} naming no event)"
@@ -431,7 +431,7 @@ CONFIRM_COUNTERS_FORMAT = "Set the two lifetime stack counters for {symbol} to z
 CONFIRM_OPENED_LINE_FORMAT = "    opened    {opened}"
 CONFIRM_DISCARDED_LINE_FORMAT = "    discarded {discarded}"
 CONFIRM_COUNTERS_NO_ORDER_TEXT = (
-    "This places NO order and removes NO tranche. Standing "
+    "This places NO order and removes NO tranche. Open "
     "stack tranches, holdings, cost basis and target balance "
     "are all unchanged - this clears the record of what "
     "happened, not what the bot holds."
@@ -450,7 +450,7 @@ COUNTERS_RESULT_FORMAT = (
 COUNTERS_BOTH_ZERO_TEXT = "Both now read 0 for this bot."
 COUNTERS_KEPT_FORMAT = (
     "No order was placed and no tranche was removed. "
-    "This bot still holds {standing} stack tranche(s) and "
+    "This bot still holds {open_now} stack tranche(s) and "
     "every holding it had."
 )
 
@@ -590,7 +590,7 @@ def droppable_count(tranches: list) -> int:
 
 
 def compose_event_alignment_row(tranches: list) -> tuple:
-    """``(text, style)`` for the alignment row: the standing size against what
+    """``(text, style)`` for the alignment row: the open size against what
     the events that produced it acquired, red while the first exceeds the
     second.
 
@@ -602,7 +602,7 @@ def compose_event_alignment_row(tranches: list) -> tuple:
 
     produced: dict = {}
     grown = 0.0
-    standing = 0.0
+    open_size = 0.0
     unnamed = 0
     for record in list(tranches or []):
         if not isinstance(record, dict):
@@ -614,7 +614,7 @@ def compose_event_alignment_row(tranches: list) -> tuple:
         if size is None or not event_id or event_units is None:
             unnamed += 1
             continue
-        standing += size
+        open_size += size
         produced[event_id] = event_units
         grown += held_cycle_profit(record, CYCLE_PROFIT_UNITS_KEY)
     if not produced:
@@ -623,11 +623,11 @@ def compose_event_alignment_row(tranches: list) -> tuple:
             text += ALIGNMENT_UNNAMED_SUFFIX.format(unnamed=unnamed)
         return (text, RATIO_NO_STYLE)
     total_produced = sum(produced.values()) + grown
-    text = ALIGNMENT_FORMAT.format(standing=standing, produced=total_produced)
+    text = ALIGNMENT_FORMAT.format(open_size=open_size, produced=total_produced)
     if unnamed:
         text += ALIGNMENT_UNNAMED_SUFFIX.format(unnamed=unnamed)
-    if standing - total_produced > 1e-9:
-        text += ALIGNMENT_OVER_SUFFIX.format(over=standing - total_produced)
+    if open_size - total_produced > 1e-9:
+        text += ALIGNMENT_OVER_SUFFIX.format(over=open_size - total_produced)
         return (text, RATIO_STYLE_FORMAT.format(colour=RATIO_RED))
     return (text, RATIO_NO_STYLE)
 
@@ -724,7 +724,7 @@ class BotSource:
             self.clear_stack_lifetime_counters = self._zero_counters
 
     def _discard_tranches(self, reason: str = ""):
-        """Discard the standing stack tranches and report what went."""
+        """Discard the pending stack tranches and report what went."""
         self.cleared_with.append(reason)
         if self.clear_raises is not None:
             raise self.clear_raises
@@ -1211,7 +1211,7 @@ class StackTranchesTabModel:
                     ),
                     COUNTERS_BOTH_ZERO_TEXT,
                     BODY_JOIN.join(settled),
-                    COUNTERS_KEPT_FORMAT.format(standing=len(self._tranches())),
+                    COUNTERS_KEPT_FORMAT.format(open_now=len(self._tranches())),
                 ]
             ),
         )

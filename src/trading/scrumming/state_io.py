@@ -249,6 +249,9 @@ class StateSerializerMixin:
             "standing_surplus_usd": float(
                 getattr(self, "_standing_surplus_usd", 0.0) or 0.0
             ),
+            "standing_profits_usd": float(
+                as_finite_float(getattr(self, "_standing_profits_usd", 0.0)) or 0.0
+            ),
             "fold_cycle_cap_consumed": float(
                 getattr(self, "_fold_cycle_cap_consumed", 0.0) or 0.0
             ),
@@ -539,6 +542,9 @@ class StateSerializerMixin:
                 self._standing_surplus_usd = 0.0
         except (TypeError, ValueError):
             self._standing_surplus_usd = 0.0
+        self._standing_profits_usd = max(
+            0.0, as_finite_float(data.get("standing_profits_usd", 0.0)) or 0.0
+        )
         try:
             self._fold_cycle_cap_consumed = float(
                 data.get(

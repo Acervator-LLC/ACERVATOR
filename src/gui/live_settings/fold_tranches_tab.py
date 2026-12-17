@@ -774,7 +774,7 @@ class FoldTranchesTabMixin:
         self._fold_scrum_sells_lbl = _sells_lbl
         install_health_row(
             sf,
-            "Standing vs scrums that opened them:",
+            fold_surface.SCRUM_SELLS_ROW,
             _sells_lbl,
             FOLD_SCRUM_SELLS_TOOLTIP,
         )
