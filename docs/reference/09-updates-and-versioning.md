@@ -230,9 +230,9 @@ whether the remote carries them, changes nothing.
 Six modules read the resolved version, and none of them restates it.
 
 - `src/__init__.py` — calls the resolver once at import and binds the answer.
-- `main.py` reads the cached `src.__version__` for its startup log line, the
-  application version and the splash paint, and falls back to the resolver and
-  the baked reader when it checks a bundle against the source tree beside it.
+- `main.py` reads the cached `src.__version__` for its startup log line and the
+  application version, and falls back to the resolver and the baked reader when
+  it checks a bundle against the source tree beside it.
 - `tools/spec_common.py` bakes it into a build.
 - `tools/build_release_zip.py` reads it for the release archive.
 - `tools/capture_live_baseline.py` stamps a captured baseline with it.

@@ -111,8 +111,8 @@ RESET_ALL_SCOPE = "all"
 #: What ``PriceRead.what`` calls the price of the market a decision is on.
 MARKET_PRICE = "the price"
 
-#: ``BotContainer._get_ohlcv`` as a callable: symbol, timeframe and row count to candles.
-CandleRead = Callable[[str, str, int], Awaitable[list]]
+#: ``BotContainer._get_ohlcv`` as a callable: symbol, timeframe, row count and a keyword ``since`` to candles.
+CandleRead = Callable[..., Awaitable[list]]
 
 
 class HeldOrderUnread(RuntimeError):
@@ -574,9 +574,18 @@ class BotContainer:
         symbol: str,
         timeframe: str,
         limit: int = 100,
+        since: Optional[int] = None,
     ) -> list:
-        """The newest ``limit`` candles of ``symbol`` from ``MarketDataPool`` when wired,
-        else from ``exchange``."""
+        """The newest ``limit`` candles of ``symbol``, or ``limit`` from ``since``, through ``MarketDataPool`` when wired, else ``exchange``."""
+        if self._data_pool is not None and since is not None:
+            return await self._data_pool.get_ohlcv_since(
+                self.exchange,
+                self.config.exchange_id,
+                symbol,
+                timeframe,
+                since=since,
+                limit=limit,
+            )
         if self._data_pool is not None:
             return await self._data_pool.get_or_fetch_ohlcv(
                 self.exchange,
@@ -585,7 +594,9 @@ class BotContainer:
                 timeframe,
                 limit=limit,
             )
-        return await self.exchange.get_ohlcv(symbol, timeframe, limit=limit)
+        return await self.exchange.get_ohlcv(
+            symbol, timeframe, limit=limit, since=since
+        )
 
     def _settled_order_id(self) -> str:
         """The venue id of ``_last_settled_order``, empty where it names none."""
