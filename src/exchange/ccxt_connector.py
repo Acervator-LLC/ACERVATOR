@@ -3566,7 +3566,6 @@ class CCXTConnector(ExchangeInterface):
     ) -> list[list[float]]:
         """Fetch ``limit`` OHLCV candles ending at the newest bar, or starting
         at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds.
-        ``refuse_unserved`` stops a size the instance's ``timeframes`` map lacks.
         """
         from .api_logger import why_now
         from .timeframes import refuse_unserved

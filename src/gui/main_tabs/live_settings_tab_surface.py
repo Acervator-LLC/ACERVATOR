@@ -1693,7 +1693,7 @@ class LiveSettingsTabModel:
         return raw or default
 
     def _timeframe_list(self, config: Any) -> list:
-        """The sizes the TA combo offers on this bot's exchange, through ``timeframes`` or ``available_timeframes``."""
+        """The TA combo's sizes, from ``timeframes`` or ``available_timeframes``."""
         from ...exchange.timeframes import available_timeframes
 
         reader = self.timeframes or available_timeframes

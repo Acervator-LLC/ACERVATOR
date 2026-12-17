@@ -2607,7 +2607,7 @@ class BotWizardModel:
         self.calls.append([PAGE_SET_SUB_TITLE, PARAMS, self.params_subtitle])
 
     def set_exchange_id(self, exchange_id: Any, supported: Any = None) -> None:
-        """Narrow the TA timeframes to the venue's own, the current one greyed where it serves none, and set ``ta_notice``."""
+        """Keep only the picked venue's timeframes, else the current one, greyed."""
         from ...exchange.timeframes import unserved_timeframe_notice
 
         self.exchange_id = exchange_id

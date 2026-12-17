@@ -464,7 +464,7 @@ class BrokerExchange(ExchangeInterface):
         ``[timestamp_ms, open, high, low, close, volume]`` rows.
 
         ``BrokerBase.get_bars`` takes no floor, so ``since`` narrows the rows it
-        answered. ``refuse_unserved`` stops a size ``available_timeframes`` omits.
+        answered.
         """
         from ..exchange.timeframes import available_timeframes, refuse_unserved
 

@@ -462,7 +462,7 @@ class AlpacaConnector(BrokerBase):
     async def get_bars(
         self, symbol: str, timeframe: str = "1D", limit: int = 100
     ) -> list[dict]:
-        """The OHLCV bars Alpaca serves at the ``candle_word`` of ``timeframe``."""
+        """Get OHLCV bars."""
         from ..exchange.timeframes import candle_word
 
         alpaca_tf = candle_word(VENUE_ID, timeframe)
