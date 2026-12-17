@@ -1139,21 +1139,24 @@
     );
   }
 
-  var TIMEFRAME_NOTICE = "timeframe_notice";
-  var TIMEFRAME_NOTICE_ROW = "row";
-  var TIMEFRAME_NOTICE_PART = "timeframe-notice";
+  var NOTICE_ROW = "row";
+  // Each payload notice, then the part its line draws as.
+  var ROW_NOTICES = [
+    ["timeframe_notice", "timeframe-notice"],
+    ["read_timeframe_notice", "read-timeframe-notice"]
+  ];
 
-  // The payload's TA timeframe line, or null where it names no text for the row.
-  function timeframeNotice(name) {
-    var notice = objectField(model(), TIMEFRAME_NOTICE);
+  // The payload's notice line under one row, or null where it names no text for the row.
+  function rowNotice(field, part, name) {
+    var notice = objectField(model(), field);
     var words = notice[TEXT_FIELD];
-    if (name !== notice[TIMEFRAME_NOTICE_ROW] || typeof words !== "string" || !words.length) {
+    if (name !== notice[NOTICE_ROW] || typeof words !== "string" || !words.length) {
       return null;
     }
     var style = paintedStyle(notice[STYLE_SHEET]);
     style.whiteSpace = PRE_WRAP;
-    var noticeProps = { key: TIMEFRAME_NOTICE_PART, className: TAB_CLASS, style: style };
-    noticeProps[PART_ATTR] = TIMEFRAME_NOTICE_PART;
+    var noticeProps = { key: part, className: TAB_CLASS, style: style };
+    noticeProps[PART_ATTR] = part;
     noticeProps[NAME_ATTR] = text(name);
     return element(DIV_TAG, noticeProps, text(words));
   }
@@ -1182,10 +1185,12 @@
           handlers: props.handlers
         })
       );
-      var notice = timeframeNotice(third(row));
-      if (notice !== null) {
-        drawn.push(notice);
-      }
+      ROW_NOTICES.forEach(function (pair) {
+        var notice = rowNotice(first(pair), second(pair), third(row));
+        if (notice !== null) {
+          drawn.push(notice);
+        }
+      });
     });
     return element(DIV_TAG, groupProps, drawn);
   }

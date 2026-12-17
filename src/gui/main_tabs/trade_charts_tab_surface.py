@@ -1538,6 +1538,12 @@ class TradeChartsTabModel:
         record = self.current()
         if record:
             record[LAST_FETCH_KEY] = NEVER_FETCHED
+            if not (self.showing_ata() and record.get(CALL_KEY) is not None):
+                self.panel.set_candles([])
+                self.panel.set_source(EMPTY_SOURCE)
+                self.panel.set_error(
+                    awaiting_text(record.get(SYMBOL_KEY, DEFAULT_SYMBOL))
+                )
         rearmed = bool(
             record
             and record.get(LAST_FETCH_KEY, MISSING_LAST_FETCH) == NEVER_FETCHED

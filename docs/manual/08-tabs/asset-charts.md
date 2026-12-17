@@ -42,7 +42,7 @@ The tab holds one chart. Both builds answer the calls below. The Qt tab answers 
 
 An Extractor bot, and a symbol that holds a wildcard, stay off the Live list. The dashboard pass calls `update_charts` on each fleet refresh, and every two seconds while no fleet refresh lands (`src/gui/main_window.py, in MainWindow._setup_refresh_timer`).
 
-A fetch through the venue's connector runs on every ask, and the shared data pool asks the venue once after each candle closes. With no connector, the market on screen refetches at most every 30 seconds (`src/gui/main_tabs/trade_charts_tab_surface.py, in FETCH_THROTTLE_S`). A timeframe change re-arms the fetch.
+A fetch through the venue's connector runs on every ask, and the shared data pool asks the venue once after each candle closes. With no connector, the market on screen refetches at most every 30 seconds (`src/gui/main_tabs/trade_charts_tab_surface.py, in FETCH_THROTTLE_S`). A timeframe change clears the candles drawn at the size before it and re-arms the fetch.
 
 A fetch answer draws only while the chart still shows the market and the timeframe it asked for, with no ATA-SMP call drawn. Any other answer, or its error, draws nothing and does not count as a fetch, so the next pass fetches the market on screen (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._still_shows`).
 
@@ -445,7 +445,7 @@ def _strip_bounds(self) -> Optional[tuple]:
 
 A called market on the ATA-SMP list draws the picture its venue images carry. The chart takes the call's own candles at the call's timeframe, and it fetches nothing for that market. The overlays on are exactly the ones the venue images switched on. The badge names the same direction, the reading strip carries the same readings, and the caption band carries the root image's caption (`src/gui/widgets/trade_charts_tab.py, in TradeChartsTab._draw_call`).
 
-A called market has no bot behind it, so its chart draws no fill glyph, no target line, no landing strip, no fire glow and no position marker. A listed market with no call held, because no run in this session called it, draws its fetched candles with no badge.
+A called market has no bot behind it, so its chart draws no fill glyph, no target line, no landing strip, no fire glow and no position marker. A listed market with no call held, because no run in this session called it, names no exchange, so its chart draws the line saying so and no candle (`src/exchange/chart_data.py, in NO_VENUE_FORMAT`).
 
 The boxes at the bottom follow the picture. The panel sets each box to match with its signals blocked, so no press is counted, and the React page reads the same set off its payload (`src/gui/native_chart.py, in ChartPanel.show_only`).
 
@@ -483,7 +483,7 @@ class ChartCall:
 
 ## Where the candles come from
 
-Three sources run in order: the venue, then CoinGecko's public OHLC endpoint, then the last good fetch. Each source that fails is recorded, and the next one runs (`src/exchange/chart_data.py, in ChartDataFetcher.fetch`).
+A chart reads its bot's own exchange at the size picked, and nothing else stands in: no other source, and no stored set of another size or another exchange (`src/exchange/chart_data.py, in ChartDataFetcher.fetch`).
 
 A Robinhood bot's chart reads Robinhood's minute record alone, with or without a connector in reach, and draws its candles as they stand at that read. No other source stands in. With no candle in the record at the size picked, the chart draws the WAITING line, and a size the record does not build draws the refusal that names the sizes it does ([Robinhood's candles](../06-trading-tab.md#robinhoods-candles), `src/exchange/chart_data.py, in ChartDataFetcher._fetch_record`).
 
@@ -496,28 +496,23 @@ RECORD_WAITS_FORMAT = (
 )
 ```
 
-The venue's candles come from the shared data pool slot the bots read. The pool asks the venue once after each candle closes, and the forming candle closes at the pool's shared price (`src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`).
+The venue's candles come from the shared data pool slot the bots read. The pool asks the venue once after each candle closes, and the forming candle closes at the pool's shared price (`src/exchange/chart_data.py, in ChartDataFetcher._fetch_exchange`). A broker's chart reads through the same `BrokerExchange` its bots trade through.
 
-The last good fetch is the same timeframe's candles from the last 30 seconds, then any timeframe's candles of the same symbol. With every source exhausted, the fetcher returns an empty list and a label naming what failed, and the panel draws that label rather than an empty grid.
+Where no candle is drawn, the chart draws one line that names the exchange and the cause, in both builds. A size the exchange does not serve is refused before any request, and the line names the sizes it serves (`src/exchange/timeframes.py, in refuse_unserved`). A read that fails names its cause, and so do an empty answer, an exchange with no connection open and a market that names no exchange.
 
-`src/exchange/chart_data.py, in ChartDataFetcher.fetch`
+`src/exchange/chart_data.py, in NO_VENUE_FORMAT`
 
 ```python
-        cached = self._get_cached(symbol, timeframe)
-        if cached:
-            return cached, "Cache (stale)"
+NO_VENUE_FORMAT = "{symbol} names no exchange, so this chart reads no candle."
 
-        # Check broader cache (any timeframe for this symbol)
-        for key, data in self._cache.items():
-            if key.startswith(symbol + ":") and data:
-                return data, "Cache (alt TF)"
+NO_CONNECTION_FORMAT = (
+    "{venue} has no connection open, so this chart reads no {timeframe} candle "
+    "of {symbol}."
+)
 
-        # All sources failed
-        error_detail = " | ".join(errors) if errors else "No sources available"
-        logger.warning(
-            "All OHLCV sources failed for %s %s: %s", symbol, timeframe, error_detail
-        )
-        return [], f"FAILED: {error_detail}"
+VENUE_REFUSED_FORMAT = "{venue} answered no {timeframe} candles of {symbol}: {cause}"
+
+VENUE_EMPTY_FORMAT = "{venue} answered no {timeframe} candle of {symbol}."
 ```
 
 Each row arrives as an `OHLCVCandle`.

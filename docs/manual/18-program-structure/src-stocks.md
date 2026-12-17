@@ -4,12 +4,13 @@ Reference. One chart for each of the 12 Python modules in `src/stocks/`, read as
 
 ### src/stocks/__init__.py
 
-Imported by 9. Imports 0.
+Imported by 10. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_stocks___init___py["src/stocks/__init__.py"]
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_stocks___init___py
+    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_stocks___init___py
     n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_stocks___init___py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_stocks___init___py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_stocks___init___py
@@ -52,11 +53,12 @@ flowchart LR
 
 ### src/stocks/broker_base.py
 
-Imported by 10. Imports 3.
+Imported by 11. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_stocks_broker_base_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_broker_base_py
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_broker_base_py
     n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"] --> n_src_stocks_broker_base_py
@@ -74,11 +76,12 @@ flowchart LR
 
 ### src/stocks/broker_exchange.py
 
-Imported by 1. Imports 6.
+Imported by 2. Imports 6.
 
 ```mermaid
 flowchart LR
     n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"]
+    n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_stocks_broker_exchange_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_broker_exchange_py
     n_src_stocks_broker_exchange_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_stocks_broker_exchange_py --> n_src_exchange_base_py["src/exchange/base.py"]

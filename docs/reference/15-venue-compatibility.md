@@ -404,6 +404,16 @@ src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason        the line
 src/gui/main_tabs/live_bot_window_surface.py, in SELECT_EXCHANGE_TEXT   the warning START raises with no venue picked
 ```
 
+A chart reads its bot's own venue at the size picked, through the shared data
+pool its bots read, and a broker's chart through the same `BrokerExchange`. No
+other source and no stored set of another size stands in. Where no candle is
+drawn, the chart names the venue and the cause.
+
+```
+src/exchange/chart_data.py, in ChartDataFetcher.fetch    the one chart read
+src/exchange/timeframes.py, in refuse_unserved           a size outside the venue's record, refused before any request
+```
+
 ### The market fields and the price read each venue publishes
 
 A market carries four fields from the venue's own market record: the step a
@@ -458,6 +468,17 @@ The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
 ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
 tastytrade hold an empty record. Robinhood's row holds the ten sizes its minute
 record builds, 1m to 1d, so a stored 1w snaps to 1d.
+
+IBKR's words are the bar sizes its Historical Market Data pages document,
+30min, 2h and 4h among them. Each read asks the shortest period of that page's
+Step Size table that permits the bar and holds the bars asked, and reads each
+bar's `t` as epoch milliseconds above `EPOCH_MS_FLOOR`, else epoch seconds.
+
+```
+src/stocks/ibkr_connector.py, in HISTORY_STEP_SIZES   the page's Step Size table
+src/stocks/ibkr_connector.py, in history_period       the period each bar asks
+src/stocks/ibkr_connector.py, in bar_moment           a bar's t as the moment the broker wing reads
+```
 
 ## How an order names its size
 

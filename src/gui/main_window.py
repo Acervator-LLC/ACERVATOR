@@ -989,7 +989,7 @@ if _HAS_QT:
         def _feed_locked_price_screens(self) -> None:
             """Feed the Charts ATA-SMP list and the rate strip while ``fleet_locked`` holds no bot.
 
-            ``fetch_chart_data`` reads with no connector, so ``ChartDataFetcher`` takes its keyless route.
+            ``fetch_chart_data`` reads with no connector, so ``ChartDataFetcher`` asks no exchange.
             """
             try:
                 self._charts_tab.update_charts([], bot_manager=self._bot_manager)
