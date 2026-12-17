@@ -2,10 +2,9 @@
 
 ``order_body`` builds the venue's own order shape and ``signed_headers`` signs
 it with an Ed25519 key. Robinhood's published OpenAPI document names 14 paths
-on two API versions and no candle path. Every read here but ``get_ohlcv`` reads
-one of them, and ``get_ohlcv`` answers the candles ``minute_record`` builds from
-the best-price reads; ``pair_rules`` turns one trading-pair record into the
-``MarketRules`` ``BotContainer.guarded_place_order`` sizes against.
+on two API versions, and every read here but ``get_ohlcv`` reads one of them;
+``pair_rules`` turns one trading-pair record into the ``MarketRules``
+``BotContainer.guarded_place_order`` sizes against.
 ``crypto_connector_class`` answers this class for ``VENUE_ID``, and ccxt 4.5.85
 carries no robinhood entry for ``CCXTConnector`` to reach.
 """
@@ -1156,8 +1155,8 @@ class RobinhoodCryptoConnector(ExchangeInterface):
 
     ``place_order`` signs the venue's own body and hands it to ``_send``, and
     every read but ``get_ohlcv`` signs a published path through the same
-    transport. ``get_ticker`` and ``get_orderbook`` hand each best price to
-    ``minute_record``, whose candles ``get_ohlcv`` answers.
+    transport. ``get_ohlcv`` answers the candles ``minute_record`` builds from
+    ``get_ticker`` and ``get_orderbook`` reads.
     """
 
     #: ``get_ohlcv`` answers the candles ``minute_record`` builds from this venue's best-price reads.
@@ -1226,9 +1225,8 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         self._history_callback = callback
 
     def release(self) -> int:
-        """Clear ``scan_symbols`` and the history callback, store each open
-        minute of ``minute_record``, mark this connector disconnected, and
-        answer how many scan symbols were cleared."""
+        """Flush ``minute_record``, clear ``scan_symbols`` and the history
+        callback, mark this connector disconnected, and answer the cleared count."""
         from .price_minutes import minute_record
 
         minute_record(self._exchange_id).flush()
@@ -1283,8 +1281,8 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         return ""
 
     async def disconnect(self) -> None:
-        """Store each open minute of ``minute_record``, drop the credential,
-        close any session, and make ``is_connected`` False."""
+        """Flush ``minute_record``, drop credential and session, and make
+        ``is_connected`` False."""
         from .price_minutes import minute_record
 
         minute_record(self._exchange_id).flush()
@@ -1685,22 +1683,16 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         return ticker
 
     async def get_ticker(self, symbol: str) -> Ticker:
-        """The ``Ticker`` Robinhood's published best-price path answers for
-        ``symbol``, its price kept by ``_noted``.
-
-        ``volume_24h`` is zero because neither published best-price schema
-        names a volume.
-        """
+        """The ``Ticker`` Robinhood's best-price path answers for ``symbol``,
+        passed through ``_noted``; ``volume_24h`` is zero, as neither
+        best-price schema names volume."""
         record = await self._best_price_record(symbol)
         return self._noted(price_ticker(record, unified_symbol(symbol), time.time()))
 
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
-        """The one-level ``OrderBook`` Robinhood's published best-price path
-        answers for ``symbol``, its price kept by ``_noted``.
-
-        ``limit`` is unread, and Robinhood publishes no path answering its own
-        ``QuoteBook`` depth schema.
-        """
+        """The one-level ``OrderBook`` Robinhood's best-price path answers for
+        ``symbol``, its price passed to ``_noted``; ``limit`` is unread, as no
+        published path answers ``QuoteBook`` depth."""
         del limit
         record = await self._best_price_record(symbol)
         named = unified_symbol(symbol)

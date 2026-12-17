@@ -1,12 +1,5 @@
-"""
-chart_data.py — Multi-source OHLCV data fetcher
-=================================================
-Fetches candlestick data with redundancy:
-  1. Primary: Exchange OHLCV via connected CCXT connector
-  2. Fallback: CoinGecko free API (no auth required)
-  3. Cache: Last successful fetch cached in memory
-A venue ``recorded_candle_venue`` names reads its ``minute_record`` alone.
-"""
+"""Chart candles: a venue ``recorded_candle_venue`` names reads ``minute_record``
+alone; others try ``MarketDataPool``, CoinGecko, then the memory cache."""
 
 from __future__ import annotations
 
@@ -194,15 +187,8 @@ class ChartDataFetcher:
         limit: int = 100,
         venue: str = "",
     ) -> tuple[list[OHLCVCandle], str]:
-        """
-        Fetch OHLCV data with fallback chain.
-
-        A ``venue``, else the ``exchange``'s id, that ``recorded_candle_venue``
-        names reads ``_fetch_record`` alone, and no fallback runs for it.
-
-        Returns:
-            (candles, source_label) where source_label describes where data came from.
-        """
+        """Fetch candles and their source label: ``_fetch_record`` where
+        ``recorded_candle_venue`` names the venue, else the fallback chain."""
         from .robinhood_connector import recorded_candle_venue
 
         named = str(venue or getattr(exchange, "exchange_id", "") or "")
