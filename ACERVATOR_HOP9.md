@@ -380,11 +380,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a stuck call's worker is replaced at that limit: every call behind it moves to
   the fresh worker, the first line first, and an order still goes only inside its own
   25 s (`src/exchange/ccxt_connector.py, in CCXTConnector._replace_stuck_worker`). Row 8
-  is built: the shared price read asks Coinbase for the markets the slots hold, and
-  for every market once 15 minutes have passed, for the 24 hour volumes
+  is built: the shared price read asks Coinbase, Binance and Bitfinex for the
+  markets the slots hold, each in the form its own ticker page documents, every
+  other exchange for every market, and every market once 15 minutes have passed,
+  for the 24 hour volumes
   (`src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`). Row 10
-  is built: the pairs scout asks Coinbase for the pairs its rows asked for, in a free
-  place, and rests after each reading
+  is built: the pairs scout asks each exchange that takes names for the pairs its
+  rows asked for, in a free place, and rests after each reading
   (`src/exchange/market_pairs_scout.py, in MarketPairsScout._read`). Row 9 is built: a
   window tick cancels no venue read, and each kind has one on its way and one waiting
   (`src/gui/read_slot.py, in ReadSlot.ask`). Row 4 is
@@ -529,6 +531,23 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in VENUE_HOSTNAMES`), and Binance's status
   check reads its documented system-status call. The step-zero answers are
   comment 7798137769.
+  Row 89's gap group 9 is built: where nothing names a venue, the platform
+  answers no venue. The venue page names none and asks the fleet for no bot
+  (`src/gui/main_tabs/exchange_tab_surface.py, in requested_venue`). The bot
+  wizard's checks say that no venue is named, read no venue's rules, and Finish
+  refuses (`src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason`).
+  The live bot window opens with no venue picked, and START refuses until one is
+  picked (`src/gui/main_tabs/live_bot_window_surface.py, in
+  SELECT_EXCHANGE_TEXT`). No window in either build opens it. The step-zero
+  answers are comment 7802797142.
+  Row 89's gap groups 5 and 13 are built: the shared price read names the
+  fleet's markets on Binance and Bitfinex as well as Coinbase, each in its own
+  page's form (`src/exchange/ccxt_connector.py, in NAMED_TICKERS`), and the
+  quote step, session, clearing venue and view-only mark are read under each
+  venue's own key, absent where a venue publishes none
+  (`src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS`). The connector's
+  attach_backend method, which nothing called, is removed. The step-zero
+  answers are comment 7805211224.
   Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
@@ -732,6 +751,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/history_start.py, in record_first_launch`), and the trade
   counts start on the same day. A From set before the stored record reads the
   venue once (`src/gui/history_tab.py, in HistoryTab._apply_filters`).
+  Row 12 is built: History names a bot only where it booked the order or trades
+  its symbol on the order's own exchange. The Bot column, Export CSV, the Gates
+  and Voting cells and the Trade Calculator read that one rule
+  (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
   Next, row 9: his retained record read through the window, which the body
   records he agreed to on 2026-11-26.
 - **#1843, the currency rate strip. Rows 1 and 2 are built.** The shared rate

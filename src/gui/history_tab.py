@@ -45,33 +45,6 @@ except ImportError:
 logger = logging.getLogger("acervator.gui.history")
 
 
-def _resolve_bot_label(bot_manager, exchange_id: str, symbol: str) -> str:
-    """Return the 'TICKER/last4' label of the bot whose symbol matches."""
-    del exchange_id
-    if bot_manager is None:
-        return ""
-    try:
-        bots = list(getattr(bot_manager, "_bots", {}).values())
-    except Exception:
-        return ""
-    for bot in bots:
-        try:
-            cfg = getattr(bot, "config", None)
-            if cfg is None:
-                continue
-            if str(getattr(cfg, "symbol", "")) != symbol:
-                continue
-            bot_id = str(getattr(bot, "bot_id", "") or "")
-            ticker = str(getattr(cfg, "target_asset", "") or "")
-            if not ticker:
-                ticker = symbol.split("/")[0] if "/" in symbol else symbol
-            return f"{ticker}/{bot_id[-4:]}" if bot_id else ticker
-        except Exception as _bot_exc:  # noqa: BLE001
-            logger.debug("history_tab bot-label lookup skipped one bot: %s", _bot_exc)
-            continue
-    return ""
-
-
 def _parse_iso_ts(s: str) -> Optional[float]:
     """Parse an ISO-8601 timestamp into unix seconds, or None when unreadable."""
     if not s:
@@ -111,6 +84,7 @@ def join_bucket_keys(rows: list, bot_manager) -> set:
             continue
         row_identity = (
             str(row.get("bot_id", "") or ""),
+            str(row.get("exchange", "") or ""),
             str(row.get("symbol", "") or ""),
         )
         bot_id = bot_ids.get(row_identity)
@@ -1297,46 +1271,8 @@ if _HAS_QT:
             try:
                 with open(path, "w", newline="", encoding="utf-8") as f:
                     w = csv.writer(f)
-                    w.writerow(
-                        [
-                            "timestamp_utc",
-                            "exchange",
-                            "symbol",
-                            "bot",
-                            "side",
-                            "amount",
-                            "price",
-                            "cost_usd",
-                            "fee",
-                            "fee_currency",
-                            "trade_id",
-                        ]
-                    )
-                    for r in self._filtered:
-                        dt = r.get("datetime")
-                        ts_str = (
-                            dt.strftime("%Y-%m-%d %H:%M:%S") if dt is not None else ""
-                        )
-                        bot_label = _resolve_bot_label(
-                            self._bot_manager,
-                            r.get("exchange", ""),
-                            r.get("symbol", ""),
-                        )
-                        w.writerow(
-                            [
-                                ts_str,
-                                r.get("exchange", ""),
-                                r.get("symbol", ""),
-                                bot_label,
-                                r.get("side", ""),
-                                f"{r.get('amount', 0):.8f}",
-                                f"{r.get('price', 0):.8f}",
-                                f"{r.get('cost', 0):.4f}",
-                                f"{r.get('fee', 0):.6f}",
-                                r.get("fee_currency", ""),
-                                r.get("id", ""),
-                            ]
-                        )
+                    w.writerow(hrc.CSV_HEADER)
+                    w.writerows(hrc.csv_rows(self._filtered, self._bot_manager))
                 # _written counts the file's own records, minus the header row.
                 _written = -1
                 try:

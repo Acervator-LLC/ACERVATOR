@@ -409,7 +409,12 @@ def trading_rules(
             base_u = base.upper()
             if base_u in found:
                 continue
-            found[base_u] = (market_rules(market, mode), record_price(market))
+            found[base_u] = (
+                market_rules(
+                    market, mode, exchange_id=getattr(connector, "exchange_id", "")
+                ),
+                record_price(market),
+            )
     return found
 
 
