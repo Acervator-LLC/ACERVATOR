@@ -941,7 +941,7 @@ flowchart LR
 
 ### src/trading/stack_math.py
 
-Imported by 13. Imports 0.
+Imported by 14. Imports 0.
 
 ```mermaid
 flowchart LR
