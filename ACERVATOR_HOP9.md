@@ -474,6 +474,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
   comment 7601952494.
+  Row 89's gap group 4 is built: one record holds each venue's documented candle
+  sizes, Coinbase's nine with 4h among them, the words Alpaca, IBKR and Webull
+  take, and an empty record for E*TRADE, Schwab and tastytrade
+  (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`). The ccxt Coinbase
+  instance sends FOUR_HOUR for 4h, and a size outside the record is refused
+  before any request (`src/stocks/broker_exchange.py, in
+  BrokerExchange.get_ohlcv`). The step-zero answers are comment 7793251457.
+  Robinhood's sizes wait on the recorder unit of comment 7793140246.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his

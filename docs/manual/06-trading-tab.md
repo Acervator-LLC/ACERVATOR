@@ -1670,11 +1670,13 @@ Every venue the platform trades hands a candle field the venue left out or blank
 
 | Venue | Candle sizes | Refresh of a bad candle |
 | --- | --- | --- |
-| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list (`src/exchange/timeframes.py, in available_timeframes`) | the window starts after a known-bad candle |
+| Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list, Coinbase's nine with 4h among them; a size outside the ccxt instance's map is refused before any request (`src/exchange/ccxt_connector.py, in CCXTConnector.get_ohlcv`) | the window starts after a known-bad candle |
 | Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
 | Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
-| Alpaca, IBKR, Robinhood stocks, Webull | each broker's own bar widths | the bar count ends before a known-bad candle while no market close lies after it |
-| E*TRADE, Schwab, Fidelity, Tastytrade | none: each connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
+| Alpaca, IBKR, Webull | each broker's own words in its record: Alpaca all eleven, IBKR 1m, 5m, 15m, 1h, 1d and 1w, Webull nine; a size outside the record is refused before any request (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`) | the bar count ends before a known-bad candle while no market close lies after it |
+| Robinhood stocks | every size, its name sent to the route as spelled (`src/stocks/robinhood_broker.py, in RobinhoodMcpBroker.get_bars`) | the bar count ends before a known-bad candle while no market close lies after it |
+| E*TRADE, Schwab, Tastytrade | none: each record is empty, so every size is refused before any request (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`) | none |
+| Fidelity | none: the connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
 
 ### The Indicator Voting Panel on this tab
 
@@ -1858,7 +1860,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | BB Proximity Boost (0 to 500%, 0%) | Inside the zone, raises the bar for waiting, the vote's three-indicator line times one plus the boost share. This figure adds its percent times how close price sits to the band edge, from 0 at the zone's far side to 1 at the edge or on a BB Bullseye touch, and more past the edge by the same measure. Reads `proximity_boost_pct`. `src/trading/vote_boost.py, in proximity_scale` |
 | Landing Strip Candles (2 to 10, 3) | Sets the tight Heikin Ashi candles the band check needs. Reads `bb_landing_strip_candles`. `src/trading/indicators/bb_proximity.py, in detect_bb_proximity` |
 | Landing Strip Boost (0 to 500%, 0.13%) | Inside the zone, raises the bar for waiting by this share per tapering candle of a run at least Landing Strip Candles long, every candle of the run counted. Reads `landing_strip_boost_pct`. `src/trading/vote_boost.py, in landing_strip_steps` |
-| TA Timeframe (the venue's list, 1h) | Sets the candle length for votes, bands and breakers. Reads `ta_timeframe`. `src/trading/scrumming_bot.py, in ScrummingBot.tick` |
+| TA Timeframe (the venue's list, 1h) | Sets the candle length for votes, bands and breakers. The list is the sizes the venue's own page documents, in both builds. For a venue that serves no candle the wizard keeps the stored size, which the Qt build greys under a line saying the bot reads none, and the running bot's page lists none. Reads `ta_timeframe`. `src/trading/scrumming_bot.py, in ScrummingBot.tick`, `src/exchange/timeframes.py, in available_timeframes` |
 | Target Balance ($1 to $1,000,000, $200) | Sets the value the bot trades toward. On Apply, a figure above the anchor keeps accrued growth, and one at or below moves both. Reads `target_balance`. `src/trading/scrumming_bot.py, in ScrummingBot.set_target_balance_live` |
 | Max Entry Price (0 to 10,000,000, 0 off) | Refuses fold, hedge, entry and tranche Fire buys above this price. Reads `max_entry_price`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
 | Min Entry Price (0 to 10,000,000, 0 off) | Refuses the same buys below this price. Reads `min_entry_price`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
