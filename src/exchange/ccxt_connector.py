@@ -57,7 +57,7 @@ def comma_ids(ids: list[str]) -> str:
 
 @dataclass(frozen=True)
 class NamedTickers:
-    """The request one venue's ``fetch_tickers`` names its markets in, ``joined`` into one parameter."""
+    """The request one venue's ``fetch_tickers`` names its markets in."""
 
     address: str
     ids_param: str
@@ -66,8 +66,7 @@ class NamedTickers:
     most_ids: Optional[int] = None
 
     def unloaded_id(self, symbol: str) -> str:
-        """The id of a ``symbol`` no loaded market holds, empty without an ``id_separator``
-        and for any shape but two upper-case alphanumeric legs."""
+        """The id of a ``symbol`` no loaded market holds, empty without ``id_separator`` or two upper-case alphanumeric legs."""
         if self.id_separator is None:
             return ""
         base, _, quote = str(symbol).partition("/")
@@ -82,7 +81,7 @@ class NamedTickers:
         return {self.ids_param: self.joined(ids)}
 
     def fits(self, ids: list[str]) -> bool:
-        """True where ``ids`` stay within ``most_ids`` and their URI within ``REQUEST_URI_OCTETS``."""
+        """True where ``ids`` fit ``most_ids`` and their URI fits ``REQUEST_URI_OCTETS``."""
         if self.most_ids is not None and len(ids) > self.most_ids:
             return False
         query = urlencode(self.params(ids), doseq=True)
