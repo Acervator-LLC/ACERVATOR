@@ -347,6 +347,7 @@ QUOTE_DETAIL_FLAG = "ALL"
 #: ``_position`` reads the three that exist and composes nothing for the fourth.
 POSITION_GAIN_FIELD = "totalGain"
 POSITION_COST_FIELD = "pricePaid"
+POSITION_TOTAL_COST_FIELD = "totalCost"
 
 #: The field one transaction detail publishes its fee under, and the object that
 #: carries it. The transactions list publishes no fee at all, so ``list_fills``
@@ -1265,6 +1266,7 @@ class EtradeConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> dict:
         """Preview one order on ``PREVIEW_ROUTE``, the wait ahead of ``place_order``'s
         send, and answer the body and its ids under ``previewed``.
@@ -1284,6 +1286,7 @@ class EtradeConnector(BrokerBase):
             stop_price=stop_price,
             time_in_force=time_in_force,
             market_session=self._market_session(asset),
+            order_id=client_order_id,
         )
         previewed = await self._request(
             "POST", PREVIEW_ROUTE.format(account=self._account), body=body
@@ -1308,6 +1311,7 @@ class EtradeConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
         previewed: tuple = (),
     ) -> StockOrder:
         """Place the body and ids ``prepare_order`` answered in ``previewed`` on
@@ -1318,6 +1322,7 @@ class EtradeConnector(BrokerBase):
         """
         from ..exchange.base import RefusedBeforeSend
 
+        del client_order_id
         with RefusedBeforeSend():
             body, ids = previewed
         answered = await self._request(
@@ -1619,9 +1624,11 @@ class EtradeConnector(BrokerBase):
         """One portfolio ``row`` as a ``StockPosition``, and None for a row
         naming no symbol or no quantity.
 
-        ``POSITION_GAIN_FIELD`` and ``POSITION_COST_FIELD`` are read and no
-        realised figure is composed.
+        ``POSITION_GAIN_FIELD``, ``POSITION_COST_FIELD`` and
+        ``POSITION_TOTAL_COST_FIELD`` are read; no realised figure is composed.
         """
+        from .broker_base import published_figure
+
         held = row if isinstance(row, dict) else {}
         nested = keyed(held, "Product")
         name = keyed(nested, "symbol") or keyed(held, "symbolDescription")
@@ -1631,17 +1638,16 @@ class EtradeConnector(BrokerBase):
             return None
         price_block = keyed(held, "Quick")
         last = rule_number(keyed(price_block, "lastTrade")) or 0.0
-        paid = rule_number(keyed(held, POSITION_COST_FIELD)) or 0.0
-        value = rule_number(keyed(held, "marketValue")) or last * quantity
         return StockPosition(
             symbol=symbol,
             quantity=quantity,
-            avg_entry_price=paid,
+            avg_entry_price=published_figure(keyed(held, POSITION_COST_FIELD)),
             current_price=last,
-            market_value=value,
-            unrealized_pnl=rule_number(keyed(held, POSITION_GAIN_FIELD)) or 0.0,
-            unrealized_pnl_pct=rule_number(keyed(held, "totalGainPct")) or 0.0,
+            market_value=published_figure(keyed(held, "marketValue")),
+            unrealized_pnl=published_figure(keyed(held, POSITION_GAIN_FIELD)),
+            unrealized_pnl_pct=published_figure(keyed(held, "totalGainPct")),
             side=PositionSide.LONG if quantity > 0 else PositionSide.SHORT,
+            cost_basis=published_figure(keyed(held, POSITION_TOTAL_COST_FIELD)),
         )
 
     @staticmethod

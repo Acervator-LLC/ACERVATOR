@@ -196,7 +196,10 @@ class ReconciliationEngineMixin:
     # The (unix seconds, side, order key) of each fill ``cycle_fill_times`` reads: the walk's once one lands, else each piece since launch.
     _cycle_fills: tuple = ()
 
-    # True while the last walk wrote average entry and cost basis from the fill history.
+    # True while the last walk wrote the average entry from the fill history.
+    _avg_from_history: bool = False
+
+    # True while the last walk wrote the cost basis from the fill history.
     _basis_from_history: bool = False
 
     # True once refresh_exchange_position_health wrote stats.avg_entry_exchange in this run.
@@ -387,22 +390,25 @@ class ReconciliationEngineMixin:
                     float(self.stats.realized_pnl_exchange),
                     float(self.stats.fees_paid_exchange),
                 )
+            from ..container.config import as_finite_float
+
             _positions = await self.fetch_spot_positions()
             _venue = None if _positions is None else _positions.get(_asset_base)
-            if _venue is None:
-                if _complete:
-                    self.stats.avg_entry_exchange = float(_ph.avg_entry)
-                    self.stats.cost_basis_total_exchange = float(
-                        _ph.cost_basis_total_usd
-                    )
-                    self._vwap_read = True
-                self._basis_from_history = _complete
-            else:
-                self.stats.avg_entry_exchange = float(_venue.avg_entry_price)
-                self.stats.cost_basis_total_exchange = float(_venue.cost_basis_usd)
+            _venue_avg = as_finite_float(getattr(_venue, "avg_entry_price", None))
+            _venue_basis = as_finite_float(getattr(_venue, "cost_basis_usd", None))
+            if _venue_avg is not None:
+                self.stats.avg_entry_exchange = _venue_avg
                 self._vwap_read = True
-                self._basis_from_history = False
-                self._log_basis_check(_venue.cost_basis_usd, _ph)
+            elif _complete:
+                self.stats.avg_entry_exchange = float(_ph.avg_entry)
+                self._vwap_read = True
+            if _venue_basis is not None:
+                self.stats.cost_basis_total_exchange = _venue_basis
+                self._log_basis_check(_venue_basis, _ph)
+            elif _complete:
+                self.stats.cost_basis_total_exchange = float(_ph.cost_basis_total_usd)
+            self._avg_from_history = _venue_avg is None and _complete
+            self._basis_from_history = _venue_basis is None and _complete
             self._land_pending_wire_credits()
             if _walks:
                 try:
@@ -1758,8 +1764,9 @@ class ReconciliationEngineMixin:
         self.stats.realized_pnl_exchange = float(health.realized_pnl_usd)
         self.stats.realised_pnl = float(health.realized_pnl_usd)
         self.stats.fees_paid_exchange = float(health.fees_paid_total)
-        if self._basis_from_history:
+        if self._avg_from_history:
             self.stats.avg_entry_exchange = float(health.avg_entry)
+        if self._basis_from_history:
             self.stats.cost_basis_total_exchange = float(health.cost_basis_total_usd)
 
     def _take_listing(self, symbol: str, listed: list) -> None:

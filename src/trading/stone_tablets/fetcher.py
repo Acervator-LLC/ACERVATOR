@@ -234,11 +234,52 @@ class CoinGeckoAdapter(ExchangeAdapter):
         )
 
 
+class RecordAdapter(ExchangeAdapter):
+    """Robinhood's ``minute_record`` as a tablet source: ``fetch_chunk`` reads its closed candles and sends no request."""
+
+    exchange_id = "robinhood"
+    chunk_limit = 8640
+    chunk_sleep_s = 0.0
+    retry_max = 1
+    retry_base_s = 0.0
+    records_answers = True
+
+    async def fetch_chunk(
+        self,
+        asset: str,
+        quote: str,
+        since_ms: int,
+        until_ms: int,
+        timeframe: str = NATIVE_TIMEFRAME,
+    ) -> FetchAttempt:
+        """The closed ``timeframe`` candles ``minute_record`` holds from ``since_ms`` to ``until_ms``."""
+        import time
+
+        from ...exchange.data_pool import TF_SECONDS
+        from ...exchange.price_minutes import minute_record
+
+        step_ms = TF_SECONDS[timeframe] * 1000
+        closed_ms = int(time.time() * 1000) // step_ms * step_ms
+        spans = max(1, (int(until_ms) - int(since_ms)) // step_ms + 1)
+        rows = minute_record(self.exchange_id).candles(
+            f"{asset.upper()}/{quote.upper()}", timeframe, spans, since_ms=int(since_ms)
+        )
+        return FetchAttempt(
+            since_ms=since_ms,
+            until_ms=until_ms,
+            candles=[
+                row
+                for row in rows
+                if row[0] <= int(until_ms) and row[0] + step_ms <= closed_ms
+            ],
+        )
+
+
 #: Each shipped ``ExchangeAdapter`` subclass under its own ``exchange_id``,
-#: which ``_build_adapter`` reads.
+#: which ``_build_adapter`` and ``src/simulator/back_test.py, in adapter_for`` read.
 ADAPTERS_BY_EXCHANGE: dict[str, type[ExchangeAdapter]] = {
     adapter_class.exchange_id: adapter_class
-    for adapter_class in (CoinbaseAdapter, CoinGeckoAdapter)
+    for adapter_class in (CoinbaseAdapter, CoinGeckoAdapter, RecordAdapter)
 }
 
 
@@ -805,6 +846,7 @@ __all__ = [
     "FetchAttempt",
     "FillReport",
     "GapFiller",
+    "RecordAdapter",
     "STEP_5M_MS",
     "TargetAssetDiscovery",
     "YTD_START_MS",
