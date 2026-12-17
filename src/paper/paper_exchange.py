@@ -122,7 +122,7 @@ def bar_seconds(timeframe: str) -> int:
 
 
 class PaperExchange:
-    """Each venue's public market reads, paced by ``_wait``, cached in
+    """Each venue's market reads, paced by ``_wait``, cached in
     ``TickerEntry`` and ``CacheEntry`` slots, recorded by ``_record``, with
     every write name refused by ``__getattribute__``."""
 
