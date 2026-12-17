@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 145. Imports 0.
+Imported by 146. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -143,6 +143,7 @@ flowchart LR
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core___init___py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_core___init___py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_core___init___py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core___init___py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core___init___py
@@ -417,7 +418,7 @@ flowchart LR
 
 ### src/core/io_utils.py
 
-Imported by 18. Imports 0.
+Imported by 19. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -439,12 +440,13 @@ flowchart LR
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core_io_utils_py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core_io_utils_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_io_utils_py
 ```
 
 ### src/core/log_paths.py
 
-Imported by 27. Imports 0.
+Imported by 28. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -474,6 +476,7 @@ flowchart LR
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_core_log_paths_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_core_log_paths_py
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_core_log_paths_py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core_log_paths_py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core_log_paths_py
     n_unreached_core_version_sweep_py["unreached/core/version_sweep.py"] --> n_src_core_log_paths_py
 ```
