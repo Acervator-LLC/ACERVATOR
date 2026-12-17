@@ -16,7 +16,7 @@ The Sim tab holds its own fleet. A bot here is a stored record and not a live bo
 
 A frozen build draws the variant stamped into it. A source run reads `ACERVATOR_VARIANT` and draws React when nothing names a variant (`src/_variant.py, in resolve_variant`).
 
-The React page sends its presses to Python (`src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact.run_action`). One reaches nothing there: the panel's Privacy dot. A press on an Asset or Symbol cell reaches Python and opens nothing. A control that works in one build alone is marked.
+The React page sends its presses to Python (`src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact.run_action`). One reaches nothing there: the panel's Privacy dot. A control that works in one build alone is marked.
 
 ### The three run modes
 
@@ -97,7 +97,7 @@ Both tables are Live's. The Scrumming table is Live's own class with three readi
 | --- | --- |
 | Row press, column sort | A row press that changes the panel's bot also moves the Tablet chooser to that bot's tablet. On the React page the sort mark sits at the top of the label, where Live's sits at the bottom, and a scroll leaves the highlight on a row out of view, where Live's drops it. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._follow_bot_tablet`, `src/gui/web/sim_bot_status_table.js, in SortMark` |
 | Round header dots | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
-| Asset, Symbol | The Qt build opens the site, as [Live's rows](../06-trading-tab.md#the-bot-tables) say. On the React page the press opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_cell_clicked`, `src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer` |
+| Asset, Symbol | Nothing. Both builds open the site, as [Live's rows](../06-trading-tab.md#the-bot-tables) say. `src/gui/main_tabs/bot_status_table_surface.py, in open_in_browser`, `src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer` |
 | Trades / Fills, Target | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable` |
 | Value | Held units at the row's own last price, which a walk writes. No age check applies. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable._display_price` |
 | Target A15, Target A14 | The target at the rate of the A15 or A14 row in this table, with no 24-hour drift. It reads pending with no such row or with no price on that row, and it never reads Live's unlisted dash. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table_surface.py, in sim_target_denom_cell` |

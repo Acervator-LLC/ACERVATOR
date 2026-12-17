@@ -124,7 +124,6 @@ ACTION_PREFIX = "acervator-live:"
 EDGE_PREFIX = "acervator-edge:"
 
 CELL_PRESS_REFUSED_LOG = "The Live page sent a cell press that names no row: %r"
-CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
 
 #: The JS expression naming every module whose global reached the page.
 LOADED_MODULES_JS = "window.acervatorTradingPage.modules().join(',')"
@@ -1183,16 +1182,7 @@ if _HAS_WEBENGINE:
             if not 0 <= column < len(cells):
                 return False
             address = scrum_surface.opening_address((cells[column] or {}).get(field))
-            if not address:
-                return False
-            try:
-                import webbrowser
-
-                webbrowser.open(address, new=scrum_surface.BROWSER_NEW_WINDOW)
-            except Exception as exc:
-                logger.warning(CELL_OPEN_FAILED_LOG, address, exc)
-                return False
-            return True
+            return scrum_surface.open_in_browser(address)
 
         def refresh_votes(self) -> bool:
             """Redraw the voting panel from the reading the window holds now.

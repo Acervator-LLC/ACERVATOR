@@ -887,6 +887,24 @@ def opening_address(value: Any) -> str:
     return address
 
 
+#: What the log reads when the system browser refuses a cell's address.
+CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
+
+
+def open_in_browser(url: str) -> bool:
+    """Hand ``url`` to ``webbrowser.open``, answering whether it went."""
+    if not url:
+        return False
+    import webbrowser
+
+    try:
+        webbrowser.open(url, new=BROWSER_NEW_WINDOW)
+    except (webbrowser.Error, OSError) as exc:
+        logger.warning(CELL_OPEN_FAILED_LOG, url, exc)
+        return False
+    return True
+
+
 def organisation_address(symbol: str) -> str:
     """``symbol``'s own organisation address, empty for an asset resolving none.
 

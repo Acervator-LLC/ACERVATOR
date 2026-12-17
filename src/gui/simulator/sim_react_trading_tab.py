@@ -727,7 +727,10 @@ class SimVenue:
             return False
         if not any(params.get(name) is not None for name in TABLE_PRESS_PARAMS):
             return False
+        opened = len(self.scrum.opened_urls)
         sim_scrum_surface.drive(self.scrum, params)
+        for url in self.scrum.opened_urls[opened:]:
+            scrum_surface.open_in_browser(url)
         if params.get(scrum_surface.SELECT_BOT_PARAM) is not None:
             self._select_scrum(self.scrum.get_selected_bot_id())
         return True
