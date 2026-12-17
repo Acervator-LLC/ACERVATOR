@@ -8,6 +8,7 @@ Mirrors the crypto exchange base but adapted for equities.
 from __future__ import annotations
 
 import logging
+import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
@@ -52,6 +53,21 @@ def session_mode_words(mode: Any) -> str:
     return SESSION_MODE_WORDS.get(
         str(mode or ""), SESSION_MODE_WORDS[SESSION_MODE_NONE]
     )
+
+
+def published_figure(value: Any) -> Optional[float]:
+    """``value`` as a finite float from a number or a decimal string, and None
+    where a broker reply published none."""
+    if type(value) is str:
+        try:
+            held = float(value)
+        except ValueError:
+            return None
+    elif type(value) in (int, float):
+        held = float(value)
+    else:
+        return None
+    return held if math.isfinite(held) else None
 
 
 def broker_paper_route(broker: Any) -> bool:
@@ -110,20 +126,23 @@ class StockOrder:
     avg_fill_price: float = 0
     submitted_at: float = 0
     filled_at: float = 0
+    client_order_id: str = ""
 
 
 @dataclass
 class StockPosition:
-    """Current position in a stock."""
+    """One open position as the broker's positions read answers it; a figure the
+    broker does not publish is None."""
 
     symbol: str
     quantity: float  # Positive = long, negative = short
-    avg_entry_price: float
+    avg_entry_price: Optional[float]
     current_price: float
-    market_value: float
-    unrealized_pnl: float
-    unrealized_pnl_pct: float
+    market_value: Optional[float]
+    unrealized_pnl: Optional[float]
+    unrealized_pnl_pct: Optional[float]
     side: PositionSide = PositionSide.LONG
+    cost_basis: Optional[float] = None
 
 
 @dataclass
@@ -371,11 +390,12 @@ class BrokerBase(ABC):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> dict:
         """Run every wait ``place_order`` needs ahead of its send, and answer the extra
         keywords it takes; this body waits for nothing and answers none."""
         del symbol, side, quantity, order_type
-        del limit_price, stop_price, time_in_force
+        del limit_price, stop_price, time_in_force, client_order_id
         return {}
 
     @abstractmethod
@@ -388,11 +408,21 @@ class BrokerBase(ABC):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
-        """Place an order."""
+        """Place an order carrying ``client_order_id``, the platform's own id, under
+        the field the broker's order page names, where it names one."""
         del symbol, side, quantity, order_type
-        del limit_price, stop_price, time_in_force
+        del limit_price, stop_price, time_in_force, client_order_id
         raise NotImplementedError
+
+    async def get_order_by_client_id(self, client_order_id: str) -> StockOrder:
+        """The order this broker holds under ``client_order_id``; a broker publishing
+        no read by that id raises ``NotImplementedError``."""
+        raise NotImplementedError(
+            f"{self.display_name} publishes no order read by client order id "
+            f"{client_order_id}"
+        )
 
     @abstractmethod
     async def cancel_order(self, order_id: str) -> bool:

@@ -4,16 +4,17 @@ broker_exchange.py — one broker published under the exchange contract.
 ``BrokerExchange`` holds a ``BrokerBase`` and answers ``ExchangeInterface``, so
 ``BotContainer`` takes a broker venue's connector through the one order path
 every venue uses. ``MainWindow._connect_broker_for_bot`` builds one per broker
-and hands it to the bot. The two classes publish five members under one name
+and hands it to the bot. The two classes publish six members under one name
 with different contracts — ``connect``, ``place_order``, ``get_order``,
-``get_open_orders`` and ``cancel_order`` — so one object cannot publish both and
-a holder is what reconciles them.
+``get_order_by_client_id``, ``get_open_orders`` and ``cancel_order`` — so one
+object cannot publish both and a holder is what reconciles them.
 """
 
 from __future__ import annotations
 
 import logging
 import math
+import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
@@ -26,6 +27,8 @@ from ..exchange.base import (
     OrderSide,
     OrderStatus,
     OrderType,
+    SpotPosition,
+    SpotPositions,
     Ticker,
     Trade,
     no_order_hold,
@@ -37,6 +40,7 @@ from .broker_base import (
     OrderType as BrokerOrderType,
     TimeInForce,
     broker_paper_route,
+    published_figure,
 )
 
 logger = logging.getLogger("acervator.stocks")
@@ -104,6 +108,14 @@ NO_LIMIT_PRICE = (
     "named, so no order is sent"
 )
 PREPARE_REFUSED = "{venue} stopped the order before its order request: {said}"
+
+#: Why a read by client order id refused the broker's answer.
+WRONG_CLIENT_ORDER = (
+    "{venue} answered client order id {asked} with the order under {named}"
+)
+
+#: The log line ``spot_rows`` writes for an asset more than one position row names.
+SHARED_ASSET = "%s positions: %d rows name %s, so its figures read absent"
 
 #: Why a reading an exchange takes has no broker answer at all. Each is raised
 #: and never answered, so nothing reads a figure the venue never published.
@@ -194,20 +206,6 @@ def bar_epoch_ms(stamp: Any) -> Optional[float]:
     return None
 
 
-def bar_figure(value: Any) -> Optional[float]:
-    """A bar ``value`` as a finite float from a number or decimal string, None where it is missing or blank."""
-    if type(value) is str:
-        try:
-            held = float(value)
-        except ValueError:
-            return None
-    elif type(value) in (int, float):
-        held = float(value)
-    else:
-        return None
-    return held if math.isfinite(held) else None
-
-
 def candle_rows(bars: Any) -> list[list[Any]]:
     """Every bar of ``bars`` as one ``[timestamp_ms, open, high, low, close,
     volume]`` row, in the order the broker answered them.
@@ -228,11 +226,11 @@ def candle_rows(bars: Any) -> list[list[Any]]:
         rows.append(
             [
                 moment,
-                bar_figure(bar.get("open")),
-                bar_figure(bar.get("high")),
-                bar_figure(bar.get("low")),
-                bar_figure(bar.get("close")),
-                bar_figure(bar.get("volume")),
+                published_figure(bar.get("open")),
+                published_figure(bar.get("high")),
+                published_figure(bar.get("low")),
+                published_figure(bar.get("close")),
+                published_figure(bar.get("volume")),
             ]
         )
     if dropped:
@@ -269,7 +267,8 @@ def exchange_order(placed: Any, symbol: str = "") -> Order:
     market where the reply named none.
 
     A broker publishes no fee on an order, so ``fee`` is 0.0 and
-    ``fee_currency`` is empty, and the reply's own fields ride in ``raw``.
+    ``fee_currency`` is empty, and the reply's own fields ride in ``raw``,
+    ``client_order_id`` among them.
     """
     quantity = finite_number(getattr(placed, "quantity", 0.0))
     filled = finite_number(getattr(placed, "filled_qty", 0.0))
@@ -301,16 +300,11 @@ def exchange_order(placed: Any, symbol: str = "") -> Order:
             "status": str(getattr(placed, "status", "") or ""),
             "stop_price": finite_number(getattr(placed, "stop_price", 0.0)),
             "filled_at": finite_number(getattr(placed, "filled_at", 0.0)),
+            "client_order_id": str(getattr(placed, "client_order_id", "") or ""),
         },
     )
 
 
-# OVERTAKEN, quoted whole from this function's own docstring:
-#   "A broker publishes its size, price and moment as decimal strings and names
-#   no fee on a fill, so ``fee`` is 0.0 and ``fee_currency`` is empty"
-# True today: Interactive Brokers names a ``commission`` on every execution its
-# own trade route serves, so the fee is read off the record and a broker naming
-# none still answers 0.0.
 def broker_trade(fill: Any, symbol: str = "") -> Trade:
     """One broker fill record as a ``Trade``, with ``symbol`` naming the market
     where the record named none.
@@ -339,6 +333,40 @@ def broker_trade(fill: Any, symbol: str = "") -> Trade:
     )
 
 
+def position_asset(symbol: Any) -> str:
+    """The asset one broker position names: the base leg of a pair, or the whole symbol."""
+    return str(symbol or "").strip().partition("/")[0]
+
+
+def spot_row(asset: str, position: Any) -> SpotPosition:
+    """One broker ``StockPosition`` as the ``SpotPosition`` of ``asset``, each figure the broker's own or None."""
+    return SpotPosition(
+        asset=asset,
+        cost_basis_usd=published_figure(getattr(position, "cost_basis", None)),
+        avg_entry_price=published_figure(getattr(position, "avg_entry_price", None)),
+        unrealized_pnl_usd=published_figure(getattr(position, "unrealized_pnl", None)),
+        balance=published_figure(getattr(position, "quantity", None)),
+        value_usd=published_figure(getattr(position, "market_value", None)),
+    )
+
+
+def spot_rows(positions: Any, venue: str) -> dict[str, SpotPosition]:
+    """Each of ``positions`` as its ``spot_row``, keyed by ``position_asset``; an asset two rows name reads every figure None."""
+    named: dict[str, list] = {}
+    for position in positions or []:
+        asset = position_asset(getattr(position, "symbol", ""))
+        if asset:
+            named.setdefault(asset, []).append(position)
+    rows: dict[str, SpotPosition] = {}
+    for asset, held in named.items():
+        if len(held) == 1:
+            rows[asset] = spot_row(asset, held[0])
+            continue
+        logger.warning(SHARED_ASSET, venue, len(held), asset)
+        rows[asset] = SpotPosition(asset, None, None, None, None, None)
+    return rows
+
+
 class BrokerExchange(ExchangeInterface):
     """One ``BrokerBase`` answering ``ExchangeInterface``.
 
@@ -353,6 +381,7 @@ class BrokerExchange(ExchangeInterface):
 
         self._broker = broker
         self._open_orders_call = SharedCall()
+        self._spot_positions: Optional[SpotPositions] = None
 
     @property
     def broker(self) -> BrokerBase:
@@ -494,6 +523,32 @@ class BrokerExchange(ExchangeInterface):
             return VenueTotal(None, read_s, ACCOUNT_SOURCE)
         return VenueTotal(equity, read_s, ACCOUNT_SOURCE)
 
+    async def get_spot_positions(self) -> Optional[SpotPositions]:
+        """``SpotPositions`` of ``spot_rows`` from the broker's ``get_positions``, held ``SPOT_POSITIONS_CACHE_SEC``; None with no session open or on a raise.
+
+        An empty list from an open session answers an empty mapping, and the
+        account's cash, which ``get_balance`` reads, adds no row.
+        """
+        from ..exchange.ccxt_connector import SPOT_POSITIONS_CACHE_SEC
+
+        if not self._broker.is_connected:
+            return None
+        held = self._spot_positions
+        if held is not None and time.time() - held.read_s < SPOT_POSITIONS_CACHE_SEC:
+            return held
+        try:
+            positions = await self._broker.get_positions()
+        except Exception as exc:
+            logger.warning(
+                "get_spot_positions: %s positions read failed: %s",
+                self.exchange_id,
+                exc,
+            )
+            return None
+        answer = SpotPositions(spot_rows(positions, self.exchange_id), time.time())
+        self._spot_positions = answer
+        return answer
+
     async def get_balances(self) -> dict[str, Balance]:
         """One ``Balance`` per position the broker holds, plus the account's
         cash under ``BrokerBase.CASH_CURRENCY``."""
@@ -555,18 +610,18 @@ class BrokerExchange(ExchangeInterface):
         hold_reason: Callable[[], str] = no_order_hold,
     ) -> Order:
         """Submit one order through ``BrokerBase.place_order``, shaped by
-        ``BROKER_ORDER_TYPES``, and answer the resulting ``Order``.
+        ``BROKER_ORDER_TYPES``, carrying ``client_order_id``, and answer the
+        resulting ``Order``.
 
         A side or order type no table row holds, a size that is not a finite
         positive number, a limit order naming no finite positive price, and any
         error ``BrokerBase.prepare_order`` raises each raise ``OrderRefused``
-        before the broker's order request goes out; ``client_order_id`` is
-        accepted and not sent. ``hold_reason`` is read after
+        before the broker's order request goes out; ``hold_reason`` is read after
         ``BrokerBase.prepare_order`` and raises ``OrderHeld`` with nothing sent.
         """
         from ..exchange.base import OrderRefused
 
-        del client_order_id
+        platform_id = str(client_order_id or "")
         shape = BROKER_ORDER_TYPES.get(order_type)
         if shape is None:
             raise OrderRefused(
@@ -605,6 +660,7 @@ class BrokerExchange(ExchangeInterface):
                 broker_type,
                 limit_price=limit_price,
                 time_in_force=time_in_force,
+                client_order_id=platform_id,
             )
         except Exception as exc:
             raise OrderRefused(
@@ -620,9 +676,31 @@ class BrokerExchange(ExchangeInterface):
             broker_type,
             limit_price=limit_price,
             time_in_force=time_in_force,
+            client_order_id=platform_id,
             **prepared,
         )
         return exchange_order(placed, symbol=str(symbol))
+
+    async def get_order_by_client_id(
+        self, client_order_id: str, symbol: str, sent_at: float
+    ) -> Order:
+        """The order ``BrokerBase.get_order_by_client_id`` reads under ``client_order_id``, as an ``Order``, with ``sent_at`` unread.
+
+        An answer naming another id raises ``LookupError`` carrying
+        ``WRONG_CLIENT_ORDER``.
+        """
+        del sent_at
+        asked = str(client_order_id)
+        placed = await self._broker.get_order_by_client_id(asked)
+        order = exchange_order(placed, symbol=str(symbol))
+        named = str(order.raw.get("client_order_id") or "")
+        if named != asked:
+            raise LookupError(
+                WRONG_CLIENT_ORDER.format(
+                    venue=self.display_name, asked=asked, named=named or "no id"
+                )
+            )
+        return order
 
     async def cancel_order(self, order_id: str, symbol: str) -> Order:
         """Cancel ``order_id`` through the broker and answer the result as an
@@ -798,6 +876,8 @@ __all__ = [
     "ORDER_STATUSES",
     "QUOTE_LEVEL_QUANTITY",
     "SESSION_REFUSED",
+    "SHARED_ASSET",
+    "WRONG_CLIENT_ORDER",
     "BrokerExchange",
     "bar_epoch_ms",
     "broker_trade",
@@ -808,5 +888,8 @@ __all__ = [
     "exchange_order_type",
     "finite_number",
     "order_size",
+    "position_asset",
     "quote_levels",
+    "spot_row",
+    "spot_rows",
 ]

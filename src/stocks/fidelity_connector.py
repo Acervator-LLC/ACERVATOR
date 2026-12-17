@@ -520,6 +520,7 @@ class FidelityConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Raise ``OrderRefused`` naming ``ORDER_ROUTE_UNPUBLISHED``, before any
         request.
@@ -530,6 +531,7 @@ class FidelityConnector(BrokerBase):
         from ..exchange.base import OrderRefused
 
         del side, quantity, order_type, limit_price, stop_price, time_in_force
+        del client_order_id
         raise OrderRefused(f"{ORDER_ROUTE_UNPUBLISHED}, including {symbol}")
 
     async def cancel_order(self, order_id: str) -> bool:

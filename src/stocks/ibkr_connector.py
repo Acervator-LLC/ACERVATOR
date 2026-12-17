@@ -771,14 +771,15 @@ class IbkrConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
-        count its own schema names.
+        count its own schema names, ``order_body`` writing ``client_order_id`` as
+        the ticket's ``cOID``.
 
-        ``order_body`` composes the ticket and ``published_time_in_force`` names
-        the time in force the venue publishes for ``symbol``. A ticket
-        ``order_body`` refuses raises ``OrderRefused`` before any request, and an
-        answer in ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
+        ``published_time_in_force`` names the time in force the venue publishes
+        for ``symbol``, and a ticket ``order_body`` refuses, or an answer in
+        ``ORDER_REFUSALS``, raises ``OrderRefused``.
         """
         from ..exchange.base import RefusedBeforeSend
 
@@ -802,6 +803,7 @@ class IbkrConnector(BrokerBase):
                 limit_price=limit_price,
                 stop_price=stop_price,
                 time_in_force=time_in_force,
+                client_order_id=client_order_id,
             )
         answered = await self._request(
             "POST",
@@ -997,28 +999,36 @@ class IbkrConnector(BrokerBase):
     @staticmethod
     def _position(row: Any) -> Optional[StockPosition]:
         """One position record as a ``StockPosition``, and None for a row naming
-        no symbol.
+        no symbol; a record whose ``currency`` is not ``CASH_CURRENCY`` reads its
+        ``avgPrice``, ``mktValue`` and ``unrealizedPnl`` as None.
 
         ``unrealized_pnl_pct`` is read off the record's own ``mktValue`` less its
         ``unrealizedPnl``, which is the cost the venue published.
         """
+        from .broker_base import published_figure
+
         if not isinstance(row, dict):
             return None
         symbol = str(row.get("ticker") or row.get("contractDesc") or "")
         if not symbol:
             return None
         units = float(row.get("position", 0) or 0)
-        value = float(row.get("mktValue", 0) or 0)
-        unrealised = float(row.get("unrealizedPnl", 0) or 0)
-        basis = abs(value) - unrealised
+        dollars = str(row.get("currency") or "") == IbkrConnector.CASH_CURRENCY
+        entry = published_figure(row.get("avgPrice")) if dollars else None
+        value = published_figure(row.get("mktValue")) if dollars else None
+        unrealised = published_figure(row.get("unrealizedPnl")) if dollars else None
+        percent: Optional[float] = None
+        if value is not None and unrealised is not None:
+            basis = abs(value) - unrealised
+            percent = 0.0 if basis <= 0.0 else unrealised / basis * 100.0
         return StockPosition(
             symbol=symbol,
             quantity=units,
-            avg_entry_price=float(row.get("avgPrice", 0) or 0),
+            avg_entry_price=entry,
             current_price=float(row.get("mktPrice", 0) or 0),
             market_value=value,
             unrealized_pnl=unrealised,
-            unrealized_pnl_pct=0.0 if basis <= 0.0 else unrealised / basis * 100.0,
+            unrealized_pnl_pct=percent,
             side=PositionSide.LONG if units >= 0 else PositionSide.SHORT,
         )
 

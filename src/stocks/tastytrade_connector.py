@@ -1141,11 +1141,12 @@ class TastytradeConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> dict:
         """Mint the bearer token where one is due, the one wait ahead of
         ``place_order``'s send, and answer no extra keyword."""
         del symbol, side, quantity, order_type
-        del limit_price, stop_price, time_in_force
+        del limit_price, stop_price, time_in_force, client_order_id
         await self._held_bearer()
         return {}
 
@@ -1158,13 +1159,15 @@ class TastytradeConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
-        count its own leg schema names.
+        count its own leg schema names, ``order_body`` writing ``client_order_id``
+        as the ticket's ``external-identifier``.
 
-        ``order_body`` composes the ticket, and its refusal of an instrument type
-        ``ORDER_LEG_INSTRUMENT_TYPES`` does not hold raises ``OrderRefused`` before
-        any request; an answer in ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
+        ``order_body``'s refusal of an instrument type ``ORDER_LEG_INSTRUMENT_TYPES``
+        does not hold raises ``OrderRefused`` before any request; an answer in
+        ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
         from ..exchange.base import RefusedBeforeSend
 
@@ -1178,6 +1181,7 @@ class TastytradeConnector(BrokerBase):
                 limit_price=limit_price,
                 stop_price=stop_price,
                 time_in_force=time_in_force,
+                client_order_id=client_order_id,
             )
         held_tif = published_time_in_force(time_in_force)
         if held_tif is not time_in_force:
@@ -1462,11 +1466,12 @@ class TastytradeConnector(BrokerBase):
         """One position record as a ``StockPosition``, and None for a row naming
         no symbol.
 
-        The venue publishes no unrealised figure -- its own page states "The API
-        does not return a live profit/loss figure" -- so ``unrealized_pnl`` is
-        computed from its own ``mark`` against its own ``average-open-price``,
-        the arithmetic that page gives.
+        Its own page states "The endpoint does not return live profit/loss", so
+        ``unrealized_pnl``, ``unrealized_pnl_pct``, ``market_value`` and
+        ``cost_basis`` are None and ``average-open-price`` is the one figure read.
         """
+        from .broker_base import published_figure
+
         if not isinstance(row, dict):
             return None
         symbol = str(row.get("symbol") or "")
@@ -1475,25 +1480,20 @@ class TastytradeConnector(BrokerBase):
         units = rule_number(row.get("quantity")) or 0.0
         if str(row.get("quantity-direction") or "").strip().lower() == "short":
             units = -units
-        basis = rule_number(row.get("average-open-price")) or 0.0
         mark = (
             rule_number(row.get("mark-price"))
             or rule_number(row.get("mark"))
             or rule_number(row.get("close-price"))
             or 0.0
         )
-        multiplier = rule_number(row.get("multiplier")) or 1.0
-        value = mark * units * multiplier
-        unrealised = (mark - basis) * units * multiplier
-        cost = abs(basis * units * multiplier)
         return StockPosition(
             symbol=symbol,
             quantity=units,
-            avg_entry_price=basis,
+            avg_entry_price=published_figure(row.get("average-open-price")),
             current_price=mark,
-            market_value=value,
-            unrealized_pnl=unrealised,
-            unrealized_pnl_pct=0.0 if cost <= 0.0 else unrealised / cost * 100.0,
+            market_value=None,
+            unrealized_pnl=None,
+            unrealized_pnl_pct=None,
             side=PositionSide.LONG if units >= 0 else PositionSide.SHORT,
         )
 

@@ -377,14 +377,14 @@ class AssetInfo:
 
 @dataclass
 class SpotPosition:
-    """One open spot position as the venue reports it: ``cost_basis_usd``, ``avg_entry_price``, ``unrealized_pnl_usd`` and ``value_usd`` are the venue's own."""
+    """One open spot position as the venue reports it: each figure is the venue's own, and None where it reports none."""
 
     asset: str
-    cost_basis_usd: float
-    avg_entry_price: float
-    unrealized_pnl_usd: float
-    balance: float = 0.0
-    value_usd: float = 0.0
+    cost_basis_usd: Optional[float]
+    avg_entry_price: Optional[float]
+    unrealized_pnl_usd: Optional[float]
+    balance: Optional[float] = 0.0
+    value_usd: Optional[float] = 0.0
     raw: dict = field(default_factory=dict)
 
 

@@ -207,15 +207,15 @@ def fleet_figures(readings: dict, venues: Iterable[str]) -> dict:
 
 
 def fleet_markets(bots: Iterable[Any], exchange_id: str) -> dict:
-    """Each asset the bots on ``exchange_id`` trade, upper-cased, with the symbols they trade it on."""
+    """Each asset the bots on ``exchange_id`` trade, upper-cased, with the symbols they trade it on; a stock symbol is its own asset."""
     markets: dict = {}
     for bot in bots:
         config = getattr(bot, "config", None)
         if str(getattr(config, "exchange_id", "") or "") != exchange_id:
             continue
         symbol = str(getattr(config, "symbol", "") or "")
-        base, _, quote = symbol.partition("/")
-        if base and quote:
+        base = symbol.partition("/")[0]
+        if base:
             markets.setdefault(base.upper(), set()).add(symbol)
     return {asset: tuple(sorted(held)) for asset, held in markets.items()}
 
