@@ -499,7 +499,7 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[PaperTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, then ``land_wire_credits``."""
+    """Sell ``scrum_units`` at ``price``, queue Fold Tranches, mark and fund Standing ones, then ``land_wire_credits``."""
     from ..simulator.back_test import book_vwap_fill
 
     price = booked_price(rules, price)
@@ -561,6 +561,7 @@ def apply_scrum(
         key=lambda lot: float(lot.get("initial_buy_price", 0) or 0), reverse=True
     )
     remaining = units
+    queued_before = len(balance.fold_tranches)
     for lot in list(balance.main_lots):
         if remaining <= 1e-12:
             break
@@ -581,6 +582,15 @@ def apply_scrum(
         remaining -= take
         if lot["units"] <= 1e-12:
             balance.main_lots.remove(lot)
+    from ..simulator.back_test import fund_standing_tranches, mark_standing_tranches
+    from ..trading.scrumming.sizing import WHOLE_UNITS
+
+    if market_unit_rule(rules, CLASS_CRYPTO, str(bot.exchange_id or "")) == WHOLE_UNITS:
+        distance = paper_fold_distance(bot)
+        mark_standing_tranches(
+            balance.fold_tranches[queued_before:], distance, taker_fee_pct(bot)
+        )
+        fund_standing_tranches(balance, distance, taker_fee_pct(bot))
     balance.total_trades += 1
     balance.total_sells += 1
     balance.scrum_sells += 1
@@ -624,7 +634,11 @@ def apply_fold(
 
     ``unsettled_usd`` of ``balance.sale_settlements`` holds the spend to settled cash, and the cash pays the spend plus ``estimated_fee_usd``.
     """
-    from ..simulator.back_test import book_vwap_fill, paid_thresholds
+    from ..simulator.back_test import (
+        book_vwap_fill,
+        fund_standing_tranches,
+        paid_split,
+    )
 
     price = booked_price(rules, price)
     if not delta < 0.0 or below_interval:
@@ -705,7 +719,7 @@ def apply_fold(
     plan = paid_fold_plan(balance.fold_tranches, float(ticker_last), distance)
     scrum_price = plan_source_price(plan)
     eligible_usd = sum(take_usd for _one, take_usd, _units in plan)
-    paid = paid_thresholds(plan, distance)
+    paid, standing_usd = paid_split(plan, distance)
     balance.fold_tranches, removed, _spent = settle_fold_plan(
         balance.fold_tranches, plan
     )
@@ -718,7 +732,15 @@ def apply_fold(
         tranche_surplus_usd(eligible_usd, units, float(price), fee_pct) if plan else 0.0
     )
     if plan:
-        grow_target(bot, balance, realized, int(candle_ts_ms), paid=paid)
+        grow_target(
+            bot,
+            balance,
+            realized,
+            int(candle_ts_ms),
+            paid=paid,
+            standing_usd=standing_usd,
+        )
+    fund_standing_tranches(balance, distance, fee_pct)
     book_vwap_fill(balance, units, float(price), bought=True)
     if bot.stack_mode:
         logger.info(

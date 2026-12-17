@@ -1606,6 +1606,7 @@ class LiveSettingsTabModel:
         self.refused: dict = {}
         self.forms_expected = FORM_COUNT_BASE
         self.timeframe_items: list = []
+        self.timeframe_notice = ""
         self.read_timeframe_items: list = []
         self.compound_row: list = []
         self.surplus_row: list = []
@@ -1692,13 +1693,28 @@ class LiveSettingsTabModel:
         return raw or default
 
     def _timeframe_list(self, config: Any) -> list:
-        """The granularities the TA combo offers on this bot's exchange."""
-        if self.timeframes is None:
-            return list(FALLBACK_TIMEFRAMES)
+        """The TA combo's sizes, from ``timeframes`` or ``available_timeframes``."""
+        from ...exchange.timeframes import available_timeframes
+
+        reader = self.timeframes or available_timeframes
         try:
-            return list(self.timeframes(getattr(config, EXCHANGE_ID_FIELD, None)))
+            return list(reader(getattr(config, EXCHANGE_ID_FIELD, None)))
         except Exception:
             return list(FALLBACK_TIMEFRAMES)
+
+    def _timeframe_notice(self, config: Any) -> str:
+        """``ta_timeframe_notice`` of the bot's exchange, its replaced and saved timeframes, and the one the TA combo shows."""
+        from ...exchange.timeframes import ta_timeframe_notice
+
+        chosen = str(getattr(config, "ta_timeframe", "") or "")
+        at = timeframe_index(self.timeframe_items, chosen)
+        shown = self.timeframe_items[at] if 0 <= at < len(self.timeframe_items) else ""
+        return ta_timeframe_notice(
+            getattr(config, EXCHANGE_ID_FIELD, None),
+            str(getattr(config, "ta_timeframe_unserved", "") or ""),
+            chosen,
+            str(shown),
+        )
 
     def _add_group(self, group: str, title: str) -> None:
         self.groups.append([group, title])
@@ -1758,6 +1774,7 @@ class LiveSettingsTabModel:
             self._add_control(config, spec)
 
         self.timeframe_items = self._timeframe_list(config)
+        self.timeframe_notice = self._timeframe_notice(config)
         from ...exchange.timeframes import read_timeframes
 
         self.read_timeframe_items = list(
@@ -2031,6 +2048,15 @@ class LiveSettingsTabModel:
         return self.destruct_outcome
 
 
+#: The control the TA timeframe notice draws under, the one ``CONTROL_SPECS`` reads as ``TIMEFRAME_READING``.
+TIMEFRAME_CONTROL = next(
+    spec["name"] for spec in CONTROL_SPECS if spec.get("reading") == TIMEFRAME_READING
+)
+
+#: The style the Qt settings tabs give the TA timeframe notice.
+TIMEFRAME_NOTICE_SHEET = f"color: {ds.WARNING}; font-size: 11px;"
+
+
 def build_view_model(
     model: LiveSettingsTabModel,
     build_now: bool = False,
@@ -2105,6 +2131,11 @@ def build_view_model(
         "values": dict(model.values),
         "combo_index": dict(model.combo_index),
         "timeframe_items": list(model.timeframe_items),
+        "timeframe_notice": {
+            "row": TIMEFRAME_CONTROL,
+            "text": model.timeframe_notice,
+            "style_sheet": TIMEFRAME_NOTICE_SHEET,
+        },
         "read_timeframe_items": list(model.read_timeframe_items),
         "timeframe_fallback": list(FALLBACK_TIMEFRAMES),
         "timeframe_fallback_choice": TIMEFRAME_FALLBACK_CHOICE,

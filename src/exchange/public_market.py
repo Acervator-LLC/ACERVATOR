@@ -28,6 +28,7 @@ from .market_inspector_fetcher import (
     RATE_LIMIT_ERROR_NAMES,
     _product_trades,
 )
+from .timeframes import VENUE_CANDLE_WORDS
 
 #: Coinbase Advanced Trade's unauthenticated market root. Every path below hangs off it.
 MARKET_BASE_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
@@ -35,18 +36,8 @@ MARKET_BASE_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
 REQUEST_TIMEOUT_S = 15.0
 REQUEST_HEADERS = (("Accept", "application/json"),)
 
-#: Coinbase's candle granularity for each timeframe, the nine names its candles page lists.
-GRANULARITY = {
-    "1m": "ONE_MINUTE",
-    "5m": "FIVE_MINUTE",
-    "15m": "FIFTEEN_MINUTE",
-    "30m": "THIRTY_MINUTE",
-    "1h": "ONE_HOUR",
-    "2h": "TWO_HOUR",
-    "4h": "FOUR_HOUR",
-    "6h": "SIX_HOUR",
-    "1d": "ONE_DAY",
-}
+#: Coinbase's candle word for each timeframe, the ``coinbase`` row of ``VENUE_CANDLE_WORDS``.
+GRANULARITY = VENUE_CANDLE_WORDS["coinbase"]
 
 #: Coinbase caps one candle response at this many bars.
 MAX_CANDLES = 350

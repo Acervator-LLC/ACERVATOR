@@ -864,6 +864,15 @@ def pem_secret_exchange(exchange_id: str) -> bool:
     return venue_record_key(exchange_id) in PEM_SECRET_EXCHANGES
 
 
+def apply_candle_words(exchange_id: str, instance: Any) -> None:
+    """Set ``instance.timeframes`` to the ``VENUE_CANDLE_WORDS`` record of ``exchange_id``, where one holds words."""
+    from .timeframes import VENUE_CANDLE_WORDS
+
+    words = VENUE_CANDLE_WORDS.get(venue_record_key(exchange_id))
+    if words:
+        instance.timeframes = dict(words)
+
+
 # Date the venue facts below were last measured.
 VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 
@@ -944,6 +953,24 @@ PREFLIGHT_URLS: dict[str, str] = {
     "bitstamp": "https://www.bitstamp.net/api/v2/ticker/btcusd/",
     "cryptocom": "https://api.crypto.com/exchange/v1/public/get-instruments",
 }
+
+# The status address the API tester's status check reads for each venue.
+STATUS_PAGE_URLS: dict[str, str] = {
+    "coinbase": "https://status.coinbase.com/api/v2/status.json",
+    "binance": (
+        "https://www.binance.com/bapi/composite/v1/public/cms/article/"
+        "list/query?type=1&pageNo=1&pageSize=1"
+    ),
+    "kraken": "https://status.kraken.com/api/v2/status.json",
+}
+
+
+def preflight_host(exchange_id: str) -> str:
+    """The host of ``exchange_id``'s ``PREFLIGHT_URLS`` entry, empty where it holds none."""
+    from urllib.parse import urlsplit
+
+    return urlsplit(PREFLIGHT_URLS.get(exchange_id, "")).hostname or ""
+
 
 # Exchange-specific CCXT options applied during sync_connect
 #
@@ -2601,6 +2628,7 @@ class CCXTConnector(ExchangeInterface):
         )
 
         sync_exchange = exchange_class(config)
+        apply_candle_words(self._exchange_id, sync_exchange)
 
         # Disable fetchCurrencies for exchanges with deprecated endpoints
         if self._exchange_id in DISABLE_FETCH_CURRENCIES:
@@ -2627,6 +2655,7 @@ class CCXTConnector(ExchangeInterface):
                 if async_class is None:
                     raise RuntimeError(f"CCXT async has no class for '{self._ccxt_id}'")
                 self._ccxt = async_class(config)
+                apply_candle_words(self._exchange_id, self._ccxt)
                 if self._exchange_id in DISABLE_FETCH_CURRENCIES:
                     self._ccxt.has["fetchCurrencies"] = False
                 self._ccxt.markets = sync_exchange.markets
@@ -2680,7 +2709,7 @@ class CCXTConnector(ExchangeInterface):
                 reason=f"Attempt {attempt + 1}/{CONNECT_ATTEMPTS} failed; {next_step}",
                 endpoint="load_markets",
                 params={"attempt": attempt + 1},
-                result=self._format_exchange_error(exc),
+                result=self._format_exchange_error(exc, self._exchange_id),
                 level="warning" if will_retry else "error",
             )
 
@@ -2696,7 +2725,9 @@ class CCXTConnector(ExchangeInterface):
             # Classified here because the wrap below drops the ccxt type.
             self._note_venue_refusal(exc)
             # `from None` keeps the traceback single-frame.
-            raise ConnectionError(self._format_exchange_error(exc)) from None
+            raise ConnectionError(
+                self._format_exchange_error(exc, self._exchange_id)
+            ) from None
 
     def _note_venue_refusal(self, exc: BaseException) -> str:
         """Record one refusal of this connector's venue and name its class."""
@@ -3198,8 +3229,8 @@ class CCXTConnector(ExchangeInterface):
             self._scan_trade_history(because)
 
     @staticmethod
-    def _format_exchange_error(exc: Exception) -> str:
-        """Extract every available detail from a CCXT exception."""
+    def _format_exchange_error(exc: BaseException, exchange_id: str) -> str:
+        """Every detail a CCXT exception carries, its no-answer advice naming ``exchange_id``'s test host."""
         parts = [f"{type(exc).__name__}: {exc}"]
 
         # CCXT puts HTTP details under different attribute names per version.
@@ -3270,11 +3301,13 @@ class CCXTConnector(ExchangeInterface):
                     "DIAGNOSIS: DDoS protection triggered. Wait 30 seconds and retry."
                 )
             elif not code:
+                host = preflight_host(exchange_id)
+                where = f"https://{host}" if host else "the exchange's API address"
                 parts.append(
                     "DIAGNOSIS: No HTTP status received. Likely causes: "
                     "DNS resolution failure, network timeout, firewall blocking outbound HTTPS, "
                     "or the exchange domain is unreachable from your network. "
-                    "Try: 1) Open https://api.coinbase.com in a browser to verify connectivity. "
+                    f"Try: 1) Open {where} in a browser to verify connectivity. "
                     "2) Check if a VPN or corporate firewall is active. "
                     "3) Try again in 60 seconds (transient outage)."
                 )
@@ -3557,8 +3590,12 @@ class CCXTConnector(ExchangeInterface):
         at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds.
         """
         from .api_logger import why_now
+        from .timeframes import refuse_unserved
 
         self._ensure_connected()
+        refuse_unserved(
+            self._exchange_id, timeframe, getattr(self._ex, "timeframes", None) or {}
+        )
         await self._rate_limit()
         _log = get_api_log()
         with caller_records():

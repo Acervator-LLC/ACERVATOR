@@ -36,10 +36,6 @@
   var CREDENTIALS_FILLED = "credentials_filled";
   var CREDENTIALS_HIDDEN = "credentials_hidden";
   var CREDENTIAL_PLACEHOLDERS = "credential_placeholders";
-  var DEFAULT_ENDPOINT_DESC = "default_endpoint_desc";
-  var DEFAULT_ENDPOINT_METHOD = "default_endpoint_method";
-  var DEFAULT_ENDPOINT_URL_FORMAT = "default_endpoint_url_format";
-  var DEFAULT_HOST_FORMAT = "default_host_format";
   var DEFAULT_LEVEL_COLOR = "default_level_color";
   var DESCRIPTION_KEY = "description_key";
   var DETAIL_COLOR = "detail_color";
@@ -129,10 +125,14 @@
   var NO_MANUAL_DETAIL = "no_manual_detail";
   var NO_MANUAL_TITLE = "no_manual_title";
   var NO_MARKETS = "no_markets";
+  var NO_SESSION_FORMAT = "no_session_format";
+  var NO_SESSION_TITLE = "no_session_title";
   var NO_SETTINGS_DETAIL = "no_settings_detail";
   var NO_SETTINGS_TITLE = "no_settings_title";
   var NO_STATUS_PAGE_FORMAT = "no_status_page_format";
   var NO_STATUS_PAGE_TITLE = "no_status_page_title";
+  var NO_TEST_ADDRESS_FORMAT = "no_test_address_format";
+  var NO_TEST_ADDRESS_TITLE = "no_test_address_title";
   var NO_TIMING = "no_timing";
   var OHLCV_LIMIT = "ohlcv_limit";
   var OHLCV_TIMEFRAME = "ohlcv_timeframe";
@@ -211,6 +211,8 @@
   var TCP_OK_FORMAT = "tcp_ok_format";
   var TEST_BALANCES = "test_balances";
   var TEST_BUTTONS = "test_buttons";
+  var TEST_ENDPOINT_DESC_FORMAT = "test_endpoint_desc_format";
+  var TEST_ENDPOINT_METHOD = "test_endpoint_method";
   var TEST_FAILED_FORMAT = "test_failed_format";
   var TEST_MARKETS = "test_markets";
   var TEST_NAMES = "test_names";
@@ -279,10 +281,6 @@
     CREDENTIAL_PLACEHOLDERS,
     CREDENTIALS_FILLED,
     CREDENTIALS_HIDDEN,
-    DEFAULT_ENDPOINT_DESC,
-    DEFAULT_ENDPOINT_METHOD,
-    DEFAULT_ENDPOINT_URL_FORMAT,
-    DEFAULT_HOST_FORMAT,
     DEFAULT_LEVEL_COLOR,
     DESCRIPTION_KEY,
     DETAIL_COLOR,
@@ -368,10 +366,14 @@
     NO_MANUAL_DETAIL,
     NO_MANUAL_TITLE,
     NO_MARKETS,
+    NO_SESSION_FORMAT,
+    NO_SESSION_TITLE,
     NO_SETTINGS_DETAIL,
     NO_SETTINGS_TITLE,
     NO_STATUS_PAGE_FORMAT,
     NO_STATUS_PAGE_TITLE,
+    NO_TEST_ADDRESS_FORMAT,
+    NO_TEST_ADDRESS_TITLE,
     NO_TIMING,
     NOT_CONNECTED_DETAIL,
     NOT_CONNECTED_TITLE,
@@ -454,6 +456,8 @@
     TCP_OK_FORMAT,
     TEST_BALANCES,
     TEST_BUTTONS,
+    TEST_ENDPOINT_DESC_FORMAT,
+    TEST_ENDPOINT_METHOD,
     TEST_FAILED_FORMAT,
     TEST_MARKETS,
     TEST_NAMES,
@@ -532,8 +536,13 @@
 
   var METHOD = "api_tester_tab.state";
 
-  var LABEL = "label";
-  var VALUE = "value";
+  // The request names the api_tester_tab.state handler reads for a press.
+  var CONNECT_PARAM = "connect";
+  var DISCONNECT_PARAM = "disconnect";
+  var TEST_PARAM = "test";
+  var RAW_PROBE_PARAM = "raw_probe";
+  var STATUS_PAGE_PARAM = "status_page";
+
   var STAMP = "stamp";
   var TITLE = "title";
   var TIMING = "timing";
@@ -711,7 +720,6 @@
 
   var PX = "px";
   var FLEX = "flex";
-  var ROW_DIRECTION = "row";
   var COLUMN_DIRECTION = "column";
   var FULL = "100%";
   var NOWRAP = "nowrap";
@@ -729,6 +737,7 @@
   var tabFaults = [];
   var loadFault = null;
   var asked = null;
+  var drawnAt = null;
   var roots = [];
 
   function isPlainObject(value) {
@@ -1471,7 +1480,9 @@
     var selectProps = {
       className: TAB_CLASS,
       value: text(found[EXCHANGE_ID]),
-      onChange: nothingChanges
+      onChange: function (event) {
+        return press(EXCHANGE_ID, event.target.value);
+      }
     };
     selectProps[PART_ATTR] = EXCHANGE_SELECT_PART;
     selectProps[COUNT_ATTR] = text(listField(found, EXCHANGE_OPTIONS).length);
@@ -1549,7 +1560,10 @@
       className: TAB_CLASS,
       type: BUTTON_TAG,
       disabled: found[CONNECT_ENABLED] !== true,
-      title: label(found[CONNECT_TOOLTIP])
+      title: label(found[CONNECT_TOOLTIP]),
+      onClick: function () {
+        return press(CONNECT_PARAM, true);
+      }
     };
     connectProps[PART_ATTR] = CONNECT_BUTTON_PART;
     connectProps[ENABLED_ATTR] = text(found[CONNECT_ENABLED]);
@@ -1557,7 +1571,10 @@
       key: DISCONNECT_BUTTON_PART,
       className: TAB_CLASS,
       type: BUTTON_TAG,
-      disabled: found[DISCONNECT_ENABLED] !== true
+      disabled: found[DISCONNECT_ENABLED] !== true,
+      onClick: function () {
+        return press(DISCONNECT_PARAM, true);
+      }
     };
     disconnectProps[PART_ATTR] = DISCONNECT_BUTTON_PART;
     disconnectProps[ENABLED_ATTR] = text(found[DISCONNECT_ENABLED]);
@@ -1615,7 +1632,10 @@
         key: TEST_BUTTON_PART + String(at),
         className: TAB_CLASS,
         type: BUTTON_TAG,
-        title: label(cells[THIRD_AT])
+        title: label(cells[THIRD_AT]),
+        onClick: function () {
+          return press(TEST_PARAM, cells[SECOND_AT]);
+        }
       };
       buttonProps[PART_ATTR] = TEST_BUTTON_PART;
       buttonProps[KEY_ATTR] = text(cells[SECOND_AT]);
@@ -1634,7 +1654,10 @@
       key: RAW_PROBE_PART,
       className: TAB_CLASS,
       type: BUTTON_TAG,
-      title: label(found[RAW_PROBE_TOOLTIP])
+      title: label(found[RAW_PROBE_TOOLTIP]),
+      onClick: function () {
+        return press(RAW_PROBE_PARAM, true);
+      }
     };
     rawProps[PART_ATTR] = RAW_PROBE_PART;
     rawProps[COUNT_ATTR] = text(listField(found, PROBE_ENDPOINTS).length);
@@ -1644,7 +1667,10 @@
       key: STATUS_PAGE_PART,
       className: TAB_CLASS,
       type: BUTTON_TAG,
-      title: label(found[STATUS_PAGE_TOOLTIP])
+      title: label(found[STATUS_PAGE_TOOLTIP]),
+      onClick: function () {
+        return press(STATUS_PAGE_PARAM, true);
+      }
     };
     statusProps[PART_ATTR] = STATUS_PAGE_PART;
     statusProps[KEY_ATTR] = text(found[STATUS_PAGE_URL]);
@@ -1955,7 +1981,36 @@
     if (isPlainObject(found)) {
       setTab(found);
     }
+    drawnAt = target;
     return draw(target, element(Tab, { model: held === null ? null : held.model }));
+  }
+
+  // Sends one press to METHOD for the venue the tab holds, then draws the answer.
+  function press(name, value) {
+    if (!global.acervator || typeof global.acervator.call !== FUNCTION_KIND) {
+      loadFault = NO_BRIDGE;
+      return Promise.resolve(null);
+    }
+    var asking = {};
+    if (held !== null) {
+      asking[EXCHANGE_ID] = held.model[EXCHANGE_ID];
+    }
+    asking[name] = value;
+    return global.acervator
+      .call(METHOD, asking)
+      .then(function (found) {
+        loadFault = null;
+        if (drawnAt === null) {
+          setTab(found);
+        } else {
+          renderTab(drawnAt, found);
+        }
+        return found;
+      })
+      .catch(function (err) {
+        loadFault = err.message;
+        return null;
+      });
   }
 
   // The named empty space the renderer left for this screen, or root itself.
@@ -1984,6 +2039,7 @@
     tabFaults = [];
     loadFault = null;
     asked = null;
+    drawnAt = null;
   }
 
   global.acervatorSetApiTesterTab = setTab;

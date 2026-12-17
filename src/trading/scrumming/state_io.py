@@ -239,8 +239,10 @@ class StateSerializerMixin:
         """
         from ..indicators.zscore import saved_market_turns
         from ..tranche_budget import fold_tranche_dollars
+        from .restart_restore import RESTORE_DONE_ATTRIBUTE, RESTORE_DONE_KEY
 
         return {
+            RESTORE_DONE_KEY: getattr(self, RESTORE_DONE_ATTRIBUTE, False) is True,
             "target_balance": float(self._target_balance),
             "anchor_target_balance": float(self._anchor_target_balance),
             "zscore_turns": saved_market_turns(
@@ -248,6 +250,9 @@ class StateSerializerMixin:
             ),
             "standing_surplus_usd": float(
                 getattr(self, "_standing_surplus_usd", 0.0) or 0.0
+            ),
+            "standing_profits_usd": float(
+                as_finite_float(getattr(self, "_standing_profits_usd", 0.0)) or 0.0
             ),
             "fold_cycle_cap_consumed": float(
                 getattr(self, "_fold_cycle_cap_consumed", 0.0) or 0.0
@@ -539,6 +544,9 @@ class StateSerializerMixin:
                 self._standing_surplus_usd = 0.0
         except (TypeError, ValueError):
             self._standing_surplus_usd = 0.0
+        self._standing_profits_usd = max(
+            0.0, as_finite_float(data.get("standing_profits_usd", 0.0)) or 0.0
+        )
         try:
             self._fold_cycle_cap_consumed = float(
                 data.get(
@@ -770,6 +778,9 @@ class StateSerializerMixin:
             for _t in (data.get("stack_tranches", []) or [])
             if isinstance(_t, dict)
         ]
+        from .restart_restore import RESTORE_DONE_ATTRIBUTE, RESTORE_DONE_KEY
+
+        setattr(self, RESTORE_DONE_ATTRIBUTE, data.get(RESTORE_DONE_KEY) is True)
         self._stack_created = admitted_counter(
             data.get("stack_created", 0), "stack_created", self.bot_id
         )

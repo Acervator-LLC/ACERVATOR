@@ -36,7 +36,7 @@ flowchart LR
 
 ### src/gui/widgets/api_tester_tab.py
 
-Imported by 1. Imports 10.
+Imported by 1. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -51,6 +51,8 @@ flowchart LR
     n_src_gui_widgets_api_tester_tab_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_widgets_api_tester_tab_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_widgets_api_tester_tab_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
+    n_src_gui_widgets_api_tester_tab_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_widgets_api_tester_tab_py --> n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"]
     n_src_gui_widgets_api_tester_tab_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
 ```
 

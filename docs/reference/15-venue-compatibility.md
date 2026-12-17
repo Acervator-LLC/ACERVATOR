@@ -381,7 +381,7 @@ venue a bot names.
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
 | The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
-| Messages | `src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`, `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's API host, Coinbase's key hints and Coinbase's order timing |
+| Messages | `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's key hints and Coinbase's order timing |
 | Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
 | The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
@@ -401,17 +401,19 @@ src/exchange/base.py, in ExchangeInterface           PUBLISHES_CANDLES, False on
 ### Candle sizes Coinbase documents
 
 Coinbase's Get Product Candles page lists nine granularities, `FOUR_HOUR` among
-them, and at most 350 candles a request. The pickers offer eight Coinbase sizes
-and no 4h, because the platform's record and ccxt 4.5.97 both hold eight.
+them, and at most 350 candles a request. The pickers offer all nine, and the
+ccxt Coinbase instance sends `FOUR_HOUR` for a 4h read.
 
 ```
-src/exchange/timeframes.py, in available_timeframes   eight Coinbase sizes, no 4h
-src/exchange/public_market.py, in GRANULARITY         nine, 4h read as FOUR_HOUR
+src/exchange/timeframes.py, in VENUE_CANDLE_WORDS     nine Coinbase sizes, 4h read as FOUR_HOUR
+src/exchange/ccxt_connector.py, in apply_candle_words  the ccxt Coinbase instance takes those words
+src/exchange/public_market.py, in CoinbaseMarket      the Paper Trader's Coinbase reader takes those words
 ```
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
-ids. Robinhood and the brokers hold no row, so the pickers offer all eleven
-sizes on them.
+ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
+tastytrade hold an empty record. Robinhood holds no row, so the pickers offer
+all eleven sizes there.
 
 ## How an order names its size
 

@@ -279,20 +279,20 @@ LIST_HEAD_FORMAT = "[{count} items]\n"
 LIST_SAMPLE_LIMIT = 5
 LIST_TAIL_FORMAT = "\n... and {count} more"
 
-PROBE_HOSTS = {
-    "coinbase": "api.coinbase.com",
-    "binance": "api.binance.com",
-    "kraken": "api.kraken.com",
-    "kucoin": "api.kucoin.com",
-    "bybit": "api.bybit.com",
-    "okx": "www.okx.com",
-    # api.okxus.com resolves in DNS and answers nothing on 443, so the default
-    # format would report OKX US unreachable while us.okx.com answers 200.
-    "okxus": "us.okx.com",
-}
-DEFAULT_HOST_FORMAT = "api.{exchange_id}.com"
 PROBE_PORT = 443
 PROBE_TIMEOUT_S = 10
+
+TEST_ENDPOINT_METHOD = "GET"
+TEST_ENDPOINT_DESC_FORMAT = "{exchange} test address"
+NO_TEST_ADDRESS_TITLE = "NO TEST ADDRESS"
+NO_TEST_ADDRESS_FORMAT = (
+    "The venue layer holds no test address for {exchange}, so nothing was sent."
+)
+NO_SESSION_TITLE = "NO SESSION HERE"
+NO_SESSION_FORMAT = (
+    "This screen connects through the exchange library alone. {exchange} "
+    "connects through its own connector, so nothing was sent."
+)
 
 SSL_DIAGNOSTIC_TITLE = "SSL DIAGNOSTIC"
 SSL_DIAGNOSTIC_FORMAT = "Testing SSL/TLS connection to {host}:{port}..."
@@ -330,33 +330,6 @@ CERTIFI_MISSING_DETAIL = (
     "This provides CA certificates Python needs on Windows."
 )
 CERTIFI_FAILED_TITLE = "SSL+certifi FAILED"
-
-PROBE_ENDPOINTS = {
-    "coinbase": (
-        (
-            "GET",
-            "https://api.coinbase.com/api/v3/brokerage/market/products",
-            "v3 Public Products (what CCXT uses)",
-        ),
-        ("GET", "https://api.coinbase.com/v2/currencies", "v2 Currencies (legacy)"),
-        (
-            "GET",
-            "https://api.exchange.coinbase.com/products",
-            "Exchange Products (alt)",
-        ),
-    ),
-    "binance": (
-        ("GET", "https://api.binance.com/api/v3/exchangeInfo", "Exchange Info"),
-        ("GET", "https://api.binance.com/api/v3/ping", "Ping"),
-    ),
-    "kraken": (
-        ("GET", "https://api.kraken.com/0/public/SystemStatus", "System Status"),
-        ("GET", "https://api.kraken.com/0/public/AssetPairs", "Asset Pairs"),
-    ),
-}
-DEFAULT_ENDPOINT_METHOD = "GET"
-DEFAULT_ENDPOINT_URL_FORMAT = "https://api.{exchange_id}.com"
-DEFAULT_ENDPOINT_DESC = "Root endpoint"
 
 PROBE_HEADERS = (
     ("User-Agent", "Acervator/1.8 (diagnostic)"),
@@ -424,15 +397,6 @@ FAILURE_HTTP = "http"
 FAILURE_URL = "url"
 FAILURE_OTHER = "other"
 
-STATUS_PAGE_URLS = {
-    "coinbase": "https://status.coinbase.com/api/v2/status.json",
-    "binance": (
-        "https://www.binance.com/bapi/composite/v1/public/cms/article/"
-        "list/query?type=1&pageNo=1&pageSize=1"
-    ),
-    "kraken": "https://status.kraken.com/api/v2/status.json",
-}
-
 MAPPABLE_INDICATORS = ("none", "minor", "major", "critical", "maintenance")
 GREEN_INDICATORS = ("none", "minor")
 INDICATOR_SEEN_LIMIT = 32
@@ -496,6 +460,7 @@ PROBE_CERTIFI = "probe.certifi"
 PROBE_REQUESTED = "probe.requested"
 PROBE_GREEN = "probe.green"
 PROBE_UNREAD = "probe.unread"
+PROBE_NO_ADDRESS = "probe.no_address"
 STATUS_REQUESTED = "status.requested"
 STATUS_READ = "status.read"
 STATUS_UNMAPPED = "status.unmapped"
@@ -523,6 +488,7 @@ CALL_NAMES = (
     PROBE_REQUESTED,
     PROBE_GREEN,
     PROBE_UNREAD,
+    PROBE_NO_ADDRESS,
     STATUS_REQUESTED,
     STATUS_READ,
     STATUS_UNMAPPED,
@@ -574,25 +540,56 @@ def exchange_title(exchange_id: Any) -> str:
 
 
 def probe_host(exchange_id: Any) -> str:
-    """The address the raw probe opens a socket to for one exchange."""
-    found = PROBE_HOSTS.get(exchange_id)
-    if found is not None:
-        return found
-    return DEFAULT_HOST_FORMAT.format(exchange_id=exchange_id)
+    """The ``preflight_host`` of ``exchange_id``, empty where ``PREFLIGHT_URLS`` holds no entry."""
+    from ...exchange.ccxt_connector import preflight_host
+
+    return preflight_host(str(exchange_id))
 
 
 def probe_endpoints(exchange_id: Any) -> list:
-    """The web addresses the raw probe asks for, for one exchange."""
-    found = PROBE_ENDPOINTS.get(exchange_id)
-    if found is not None:
-        return [list(entry) for entry in found]
-    return [
-        [
-            DEFAULT_ENDPOINT_METHOD,
-            DEFAULT_ENDPOINT_URL_FORMAT.format(exchange_id=exchange_id),
-            DEFAULT_ENDPOINT_DESC,
-        ]
-    ]
+    """The one row the raw probe asks for, from ``PREFLIGHT_URLS``, empty where it holds none."""
+    from ...exchange.ccxt_connector import PREFLIGHT_URLS
+
+    address = PREFLIGHT_URLS.get(str(exchange_id))
+    if not address:
+        return []
+    desc = TEST_ENDPOINT_DESC_FORMAT.format(exchange=exchange_title(exchange_id))
+    return [[TEST_ENDPOINT_METHOD, address, desc]]
+
+
+def status_page_url(exchange_id: Any) -> str:
+    """The ``STATUS_PAGE_URLS`` address of ``exchange_id``, empty where it holds none."""
+    from ...exchange.ccxt_connector import STATUS_PAGE_URLS
+
+    return STATUS_PAGE_URLS.get(str(exchange_id), EMPTY_TEXT)
+
+
+def opens_session(exchange_id: Any) -> bool:
+    """Whether ``SUPPORTED_EXCHANGES`` names ``exchange_id``, so Connect opens its session here."""
+    from ...exchange.ccxt_connector import SUPPORTED_EXCHANGES
+
+    return str(exchange_id) in SUPPORTED_EXCHANGES
+
+
+def probe_host_table() -> dict:
+    """``probe_host`` for every exchange ``PREFLIGHT_URLS`` names, in its order."""
+    from ...exchange.ccxt_connector import PREFLIGHT_URLS
+
+    return {key: probe_host(key) for key in PREFLIGHT_URLS}
+
+
+def probe_endpoint_table() -> dict:
+    """``probe_endpoints`` for every exchange ``PREFLIGHT_URLS`` names, in its order."""
+    from ...exchange.ccxt_connector import PREFLIGHT_URLS
+
+    return {key: probe_endpoints(key) for key in PREFLIGHT_URLS}
+
+
+def status_page_table() -> dict:
+    """The venue layer's ``STATUS_PAGE_URLS``, in its order."""
+    from ...exchange.ccxt_connector import STATUS_PAGE_URLS
+
+    return dict(STATUS_PAGE_URLS)
 
 
 def reading_of(value: Any) -> Optional[float]:
@@ -730,7 +727,7 @@ def status_level(indicator: Any) -> str:
     return LEVEL_WARNING
 
 
-def exchange_error_text(exc: BaseException) -> str:
+def exchange_error_text(exc: BaseException, exchange_id: Any) -> str:
     """The venue failure text, from the one formatter the exchange ships.
 
     Imported when a failure happens rather than at module load, so
@@ -738,18 +735,14 @@ def exchange_error_text(exc: BaseException) -> str:
     """
     from ...exchange.ccxt_connector import CCXTConnector
 
-    return CCXTConnector._format_exchange_error(exc)
+    return CCXTConnector._format_exchange_error(exc, str(exchange_id))
 
 
-def supported_exchanges() -> list:
-    """Every venue this screen offers, in the order the picker lists them.
+def offered_exchanges() -> list:
+    """Every venue ``known_venues`` answers, the venues +Exchange offers, sorted as the picker lists them."""
+    from .asset_class_surface import known_venues
 
-    Imported when first asked rather than at module load, so importing
-    this file loads no exchange library and reads no settings.
-    """
-    from ...exchange.ccxt_connector import SUPPORTED_EXCHANGES
-
-    return sorted(SUPPORTED_EXCHANGES.keys())
+    return sorted(known_venues())
 
 
 def exchange_options(exchange_ids: list) -> list:
@@ -775,7 +768,7 @@ class ApiTesterModel:
     def __init__(self, caller: Any = None, exchange_ids: Optional[list] = None):
         self.caller = caller
         self.exchange_ids = (
-            list(exchange_ids) if exchange_ids is not None else supported_exchanges()
+            list(exchange_ids) if exchange_ids is not None else offered_exchanges()
         )
         self.exchange_id = self.exchange_ids[0] if self.exchange_ids else EMPTY_TEXT
         self.use_stored = USE_STORED_DEFAULT
@@ -879,6 +872,14 @@ class ApiTesterModel:
     def do_connect(self) -> None:
         """Open an isolated session on the selected venue."""
         exchange = exchange_title(self.exchange_id)
+        if not opens_session(self.exchange_id):
+            self.log(
+                NO_SESSION_TITLE,
+                NO_SESSION_FORMAT.format(exchange=exchange),
+                level=LEVEL_WARNING,
+            )
+            self.calls.append([CONNECT_REFUSED, NO_SESSION_TITLE])
+            return
         self._set_status(
             STATUS_CONNECTING_FORMAT.format(exchange=exchange),
             STATUS_CONNECTING_COLOR,
@@ -922,7 +923,11 @@ class ApiTesterModel:
             self._wire_history(session)
         except Exception as exc:
             self._set_status(STATUS_FAILED_TEXT, STATUS_FAILED_COLOR)
-            self.log(CONNECT_FAILED_TITLE, exchange_error_text(exc), level=LEVEL_ERROR)
+            self.log(
+                CONNECT_FAILED_TITLE,
+                exchange_error_text(exc, self.exchange_id),
+                level=LEVEL_ERROR,
+            )
             self.calls.append([CONNECT_FAILED, type(exc).__name__])
         finally:
             if not self.connected:
@@ -1033,7 +1038,7 @@ class ApiTesterModel:
             elapsed = self._elapsed_ms(started)
             self.log(
                 TEST_FAILED_FORMAT.format(test=test),
-                exchange_error_text(exc),
+                exchange_error_text(exc, self.exchange_id),
                 elapsed,
                 LEVEL_ERROR,
             )
@@ -1064,8 +1069,18 @@ class ApiTesterModel:
         return nothing
 
     def raw_http_probe(self) -> None:
-        """Go round the exchange library: socket, certificate, then requests."""
+        """Go round the exchange library: socket, certificate, then the test address."""
         host = probe_host(self.exchange_id)
+        if not host:
+            self.log(
+                NO_TEST_ADDRESS_TITLE,
+                NO_TEST_ADDRESS_FORMAT.format(
+                    exchange=exchange_title(self.exchange_id)
+                ),
+                level=LEVEL_WARNING,
+            )
+            self.calls.append([PROBE_NO_ADDRESS, self.exchange_id])
+            return
         self.log(
             SSL_DIAGNOSTIC_TITLE,
             SSL_DIAGNOSTIC_FORMAT.format(host=host, port=PROBE_PORT),
@@ -1185,7 +1200,7 @@ class ApiTesterModel:
         green = 0
         green_with_body = 0
         for row in endpoints:
-            url, desc = self._endpoint_of(row)
+            url, desc = row[1], row[2]
             started = self._started()
             self.calls.append([PROBE_REQUESTED, url])
             try:
@@ -1208,13 +1223,6 @@ class ApiTesterModel:
             if status is None:
                 self.calls.append([PROBE_UNREAD, url])
         self.calls.append([PROBE_GREEN, green, green_with_body])
-
-    def _endpoint_of(self, row: Any) -> tuple:
-        """The address and wording of one endpoint row, however wide it is."""
-        found = list(row) if isinstance(row, (list, tuple)) else []
-        url = found[1] if len(found) > 1 else EMPTY_TEXT
-        desc = found[2] if len(found) > 2 else DEFAULT_ENDPOINT_DESC
-        return url, desc
 
     def _log_answer(
         self,
@@ -1315,7 +1323,7 @@ class ApiTesterModel:
     def check_exchange_status(self) -> None:
         """Read the venue's own status page and say what it declares."""
         exchange = exchange_title(self.exchange_id)
-        url = STATUS_PAGE_URLS.get(self.exchange_id)
+        url = status_page_url(self.exchange_id)
         if not url:
             self.log(
                 NO_STATUS_PAGE_TITLE,
@@ -1397,6 +1405,9 @@ def build_view_model(model: ApiTesterModel) -> dict:
     No typed key, secret or passphrase is carried. Only whether each of
     the three boxes holds anything.
     """
+    hosts = probe_host_table()
+    endpoints = probe_endpoint_table()
+    status_pages = status_page_table()
     return {
         "method": METHOD,
         "connection_title": CONNECTION_TITLE,
@@ -1503,6 +1514,8 @@ def build_view_model(model: ApiTesterModel) -> dict:
         "connected_title_format": CONNECTED_TITLE_FORMAT,
         "connected_detail_format": CONNECTED_DETAIL_FORMAT,
         "connect_failed_title": CONNECT_FAILED_TITLE,
+        "no_session_title": NO_SESSION_TITLE,
+        "no_session_format": NO_SESSION_FORMAT,
         "no_markets": NO_MARKETS,
         "disconnect_failed_title": DISCONNECT_FAILED_TITLE,
         "disconnect_failed_format": DISCONNECT_FAILED_FORMAT,
@@ -1543,20 +1556,18 @@ def build_view_model(model: ApiTesterModel) -> dict:
         "test_ohlcv": TEST_OHLCV,
         "test_open_orders": TEST_OPEN_ORDERS,
         "test_trades": TEST_TRADES,
-        "probe_hosts": dict(PROBE_HOSTS),
-        "probe_host_order": list(PROBE_HOSTS),
+        "probe_hosts": hosts,
+        "probe_host_order": list(hosts),
         "probe_host": probe_host(model.exchange_id),
-        "default_host_format": DEFAULT_HOST_FORMAT,
         "probe_port": PROBE_PORT,
         "probe_timeout_s": PROBE_TIMEOUT_S,
         "probe_endpoints": probe_endpoints(model.exchange_id),
-        "probe_endpoint_table": {
-            key: [list(row) for row in rows] for key, rows in PROBE_ENDPOINTS.items()
-        },
-        "probe_endpoint_table_order": list(PROBE_ENDPOINTS),
-        "default_endpoint_method": DEFAULT_ENDPOINT_METHOD,
-        "default_endpoint_url_format": DEFAULT_ENDPOINT_URL_FORMAT,
-        "default_endpoint_desc": DEFAULT_ENDPOINT_DESC,
+        "probe_endpoint_table": endpoints,
+        "probe_endpoint_table_order": list(endpoints),
+        "test_endpoint_method": TEST_ENDPOINT_METHOD,
+        "test_endpoint_desc_format": TEST_ENDPOINT_DESC_FORMAT,
+        "no_test_address_title": NO_TEST_ADDRESS_TITLE,
+        "no_test_address_format": NO_TEST_ADDRESS_FORMAT,
         "probe_headers": [list(row) for row in PROBE_HEADERS],
         "status_headers": [list(row) for row in STATUS_HEADERS],
         "ssl_diagnostic_title": SSL_DIAGNOSTIC_TITLE,
@@ -1607,9 +1618,9 @@ def build_view_model(model: ApiTesterModel) -> dict:
         "failure_http": FAILURE_HTTP,
         "failure_url": FAILURE_URL,
         "failure_other": FAILURE_OTHER,
-        "status_page_urls": dict(STATUS_PAGE_URLS),
-        "status_page_order": list(STATUS_PAGE_URLS),
-        "status_page_url": STATUS_PAGE_URLS.get(model.exchange_id, EMPTY_TEXT),
+        "status_page_urls": status_pages,
+        "status_page_order": list(status_pages),
+        "status_page_url": status_page_url(model.exchange_id),
         "mappable_indicators": list(MAPPABLE_INDICATORS),
         "green_indicators": list(GREEN_INDICATORS),
         "indicator_seen_limit": INDICATOR_SEEN_LIMIT,

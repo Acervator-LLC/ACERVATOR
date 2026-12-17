@@ -70,6 +70,7 @@ SCRUMMING_FLOATS = (
     "target_balance",
     "anchor_target_balance",
     "standing_surplus_usd",
+    "standing_profits_usd",
     "fold_cycle_cap_consumed",
     "pending_wire_credits",
     "wire_credits_discarded_lifetime",

@@ -458,29 +458,6 @@ NO_INSTRUMENT_TYPE = (
     "Webull named no instrument type for {symbol}, so no order can be composed"
 )
 
-#: The bar width each timeframe takes on the venue's own bar routes, whose
-#: ``timespan`` enum holds eleven words: M1, M5, M15, M30, M60, M120, M240, D,
-#: W, M, Y.
-BAR_WIDTHS = {
-    "1Min": "M1",
-    "5Min": "M5",
-    "15Min": "M15",
-    "30Min": "M30",
-    "1H": "M60",
-    "4H": "M240",
-    "1D": "D",
-    "1W": "W",
-    "1m": "M1",
-    "5m": "M5",
-    "15m": "M15",
-    "30m": "M30",
-    "1h": "M60",
-    "4h": "M240",
-    "1d": "D",
-    "1w": "W",
-}
-DEFAULT_BAR_WIDTH = "D"
-
 #: The bars one bar request asks for. Quoted whole: "Number of bars, default
 #: 200, maximum limit 1200 (M1 supports up to 1650)."
 BAR_COUNT_MAX = 1200
@@ -1066,12 +1043,6 @@ def fill_record(order: Any) -> dict:
     }
 
 
-def bar_width(timeframe: Any) -> str:
-    """The ``timespan`` word one timeframe takes, and ``DEFAULT_BAR_WIDTH`` for a
-    timeframe outside ``BAR_WIDTHS``."""
-    return BAR_WIDTHS.get(str(timeframe or ""), DEFAULT_BAR_WIDTH)
-
-
 def bar_count(limit: Any) -> int:
     """The ``count`` one bar request asks for, inside the 1 to
     ``BAR_COUNT_MAX`` range the route's own schema publishes."""
@@ -1466,9 +1437,11 @@ class WebullConnector(BrokerBase):
         subscription, which the venue states itself, so an unreadable answer
         logs and returns no bar.
         """
+        from ..exchange.timeframes import candle_word
+
+        width = candle_word(VENUE_ID, str(timeframe))
         asset = self._asset(symbol)
         word = instrument_word(asset)
-        width = bar_width(timeframe)
         count = bar_count(limit)
         try:
             if word == "CRYPTO":
@@ -1916,7 +1889,6 @@ __all__ = [
     "BALANCE_ROUTE",
     "BAR_COUNT_MAX",
     "BAR_SESSIONS",
-    "BAR_WIDTHS",
     "CANCEL_ROUTE",
     "CATEGORY_INSTRUMENT_TYPES",
     "CLIENT_ORDER_ID_MAX",
@@ -1934,7 +1906,6 @@ __all__ = [
     "CRYPTO_SNAPSHOT_ROUTE",
     "CRYPTO_TIMES_IN_FORCE",
     "DECIMAL_PLACES",
-    "DEFAULT_BAR_WIDTH",
     "DEFAULT_TIME_IN_FORCE",
     "DIGEST_KEY_TRAILER",
     "ENTRUST_AMOUNT",
@@ -2018,7 +1989,6 @@ __all__ = [
     "bar_count",
     "bar_rows",
     "bar_stamp",
-    "bar_width",
     "client_order_id",
     "contract_size",
     "decimal_text",

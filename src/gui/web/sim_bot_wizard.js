@@ -573,19 +573,13 @@
     return objectField(objectField(bag(FIELDS), NUMBERS), name);
   }
 
-  // The venue's own list refills the one drop-down the payload names.
+  // The venue's own list refills the drop-downs the payload names, empty where it serves none.
   function comboItems(name) {
     if (name === bag(TIMEFRAMES)[TA_COMBO]) {
-      var served = listField(bag(TIMEFRAMES), TA_ITEMS);
-      if (served.length) {
-        return served;
-      }
+      return listField(bag(TIMEFRAMES), TA_ITEMS);
     }
     if (name === bag(TIMEFRAMES)[READ_COMBO]) {
-      var reads = listField(bag(TIMEFRAMES), READ_ITEMS);
-      if (reads.length) {
-        return reads;
-      }
+      return listField(bag(TIMEFRAMES), READ_ITEMS);
     }
     return listField(objectField(bag(FIELDS), COMBOS), name);
   }
@@ -1005,6 +999,10 @@
         drawn.push([WARNING_BOX, String(at), one]);
       }
     );
+    var notice = objectField(found, TIMEFRAMES)[TA_NOTICE];
+    if (typeof notice === "string" && notice.length) {
+      drawn.push([TIMEFRAMES, TA_NOTICE, notice]);
+    }
     return drawn;
   }
 
@@ -1157,6 +1155,7 @@
       var selectBody = {
         key: FIELD_PART,
         value: String(numberOr(props.value, ZERO)),
+        disabled: props.disabled === true,
         onChange: function (event) {
           if (props.onIndex) {
             props.onIndex(name, Number(event.target.value));
@@ -1240,6 +1239,14 @@
     ]);
   }
 
+  var TA_SERVED = "ta_served";
+
+  // The TA Timeframe box is greyed where the payload says the venue serves no size.
+  function comboDisabled(name) {
+    var timeframes = bag(TIMEFRAMES);
+    return name === timeframes[TA_COMBO] && timeframes[TA_SERVED] === false;
+  }
+
   function rowFor(name, handlers) {
     if (name === EXCHANGE_ROW) {
       return element(VenueRow, {
@@ -1262,6 +1269,7 @@
       kind: kind,
       spec: numberSpec(name),
       items: comboItems(name),
+      disabled: comboDisabled(name),
       value: heldValue(kind, name),
       label: rowLabel(name),
       word: kind === CHECKS ? checkText(name) : radioText(name),
@@ -1542,6 +1550,32 @@
     );
   }
 
+  var TA_NOTICE = "ta_notice";
+  var TIMEFRAME_NOTICE_PART = "timeframe-notice";
+
+  // Each named row, with the payload's venue line drawn under the TA Timeframe row.
+  function rowsWithNotice(names, handlers) {
+    var timeframes = bag(TIMEFRAMES);
+    var notice = timeframes[TA_NOTICE];
+    var drawn = [];
+    names.forEach(function (one) {
+      drawn.push(rowFor(one, handlers));
+      if (one === timeframes[TA_COMBO] && typeof notice === "string" && notice.length) {
+        drawn.push(
+          element(Note, {
+            key: TIMEFRAME_NOTICE_PART,
+            part: TIMEFRAME_NOTICE_PART,
+            name: TA_NOTICE,
+            value: notice,
+            muted: false,
+            wrapped: true
+          })
+        );
+      }
+    });
+    return drawn;
+  }
+
   function pageBody(name, wired) {
     var handlers = copyOf(wired);
     handlers.page = name === POOL_PAGE_NAME ? POOL_PAGE : ASSET_PAGE;
@@ -1556,9 +1590,7 @@
         title: groupTitle(one),
         shown: isGroupShown(one),
         gap: bag(LAYOUT)[FORM_VERTICAL_SPACING_PX],
-        rows: groupRows(one).map(function (two) {
-          return rowFor(two, handlers);
-        })
+        rows: rowsWithNotice(groupRows(one), handlers)
       });
     });
     var asset = bag(ASSET_PAGE);

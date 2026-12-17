@@ -417,32 +417,10 @@ def compose_cycle_close_ratio(
     return (text, FOLD_RATIO_GREEN_FG_HEX)
 
 
-def compose_scrum_sells_row(standing: int, sells: int | None) -> tuple[str, str | None]:
-    """Return `(text, colour_hex_or_None)` for the standing-against-sells row.
-
-    `standing` counts the rows in `_fold_tranches` and `sells` counts
-    `_scrum_sells_lifetime`; a `standing` above `sells` draws
-    `FOLD_OVER_ALLOTMENT_FG_HEX`, and a `sells` of None draws
-    `FOLD_UNREADABLE_FIGURE` with no breach called.
-    """
-    standing_rows = int(standing)
-    if sells is None:
-        return (
-            f"{standing_rows} standing / {FOLD_UNREADABLE_FIGURE} sells recorded",
-            None,
-        )
-    opening_sells = int(sells)
-    # A save written before the field existed restores zero sells, which
-    # is not readable as a breach.
-    if opening_sells <= 0 and standing_rows > 0:
-        return (
-            f"{standing_rows} standing / {FOLD_UNREADABLE_FIGURE} sells recorded",
-            None,
-        )
-    text = f"{standing_rows} standing / {opening_sells} sell(s) opened them"
-    if standing_rows > opening_sells:
-        return (text, FOLD_OVER_ALLOTMENT_FG_HEX)
-    return (text, None)
+def compose_scrum_sells_row(queued: int, sells: int | None) -> tuple[str, str | None]:
+    """``fold_surface.scrum_sells_row`` of ``queued`` and ``sells`` as a ``(text, colour)`` pair."""
+    text, colour = fold_surface.scrum_sells_row(queued, sells)
+    return (text, colour)
 
 
 def configure_tranche_row_numbers(table: QTableWidget) -> None:

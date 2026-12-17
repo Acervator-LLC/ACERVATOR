@@ -91,7 +91,9 @@ class SimPhantomBotsTabMixin:
         # ── Config: one phantom timeframe ────────────────────────
         tf_group = QGroupBox(surface.TF_GROUP_TITLE)
         tf_layout = QVBoxLayout(tf_group)
-        tf_hint = QLabel(surface.TF_HINT_TEXT)
+        tf_hint = QLabel(
+            surface.timeframe_hint(getattr(bot.config, "exchange_id", None))
+        )
         tf_hint.setStyleSheet(f"color: {ds.CARD_METRIC_LABEL}; font-size: 10px;")
         tf_hint.setWordWrap(True)
         tf_layout.addWidget(tf_hint)
