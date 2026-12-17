@@ -1877,16 +1877,13 @@ def icon_hue(symbol: str) -> int:
     return sum(ord(letter) for letter in symbol) % ICON_HUE_WHEEL
 
 
-def available_timeframes(exchange_id: Any, supported: Any = None) -> tuple:
-    """The timeframes a venue offers, all of them when none were named.
+def offered_timeframes(exchange_id: Any, supported: Any = None) -> tuple:
+    """``supported`` as a tuple, or the venue's own ``available_timeframes`` where the caller named none."""
+    from ...exchange.timeframes import available_timeframes as venue_timeframes
 
-    The venue's list replaces the wizard's own rather than narrowing it,
-    so a venue offering a timeframe the wizard never listed still shows
-    it. ``exchange_id`` names the venue the list belongs to.
-    """
     offered = readable_list(supported)
     if offered is None:
-        return TA_TIMEFRAMES
+        return venue_timeframes(str(exchange_id or ""))
     return tuple(offered)
 
 
@@ -2603,10 +2600,10 @@ class BotWizardModel:
         self.calls.append([PAGE_SET_SUB_TITLE, PARAMS, self.params_subtitle])
 
     def set_exchange_id(self, exchange_id: Any, supported: Any = None) -> None:
-        """Keep only the timeframes the picked venue offers, on both pages."""
+        """Keep only the timeframes the picked venue offers, or the current one where it offers none."""
         self.exchange_id = exchange_id
-        allowed = available_timeframes(exchange_id, supported)
         current = self.combo_data("ta_timeframe") or TA_TIMEFRAME_DEFAULT
+        allowed = offered_timeframes(exchange_id, supported) or (current,)
         self.calls.append([COMBO_CLEAR, "ta_timeframe"])
         self.ta_timeframe_items = [[found, found] for found in allowed]
         for found in allowed:
@@ -2636,8 +2633,7 @@ class BotWizardModel:
     def set_phantom_exchange_id(self, exchange_id: Any, supported: Any = None) -> None:
         """Grey out the phantom timeframes the picked venue does not offer."""
         self.exchange_id = exchange_id
-        offered = readable_list(supported)
-        allowed = set(PHANTOM_TIMEFRAMES if offered is None else offered)
+        allowed = set(offered_timeframes(exchange_id, supported))
         named = exchange_id or PHANTOM_UNKNOWN_EXCHANGE
         for found in PHANTOM_TIMEFRAMES:
             offered = found in allowed

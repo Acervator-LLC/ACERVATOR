@@ -155,9 +155,7 @@ class AppSettings:
     # which bot_container writes per bot, is a separate value.
     default_enable_phantoms: bool = DEFAULT_ENABLE_PHANTOMS
 
-    # The one phantom timeframe a new bot starts with. 1d is the only entry
-    # above the wizard's 1h ta_timeframe default that every venue offers;
-    # coinbase has no 4h, 12h or 1w, and kraken no 2h or 6h.
+    # 1d: the one size above the 1h ta_timeframe default every candle venue documents.
     default_phantom_timeframe: str = "1d"
 
     # The wizard's lock box opens on this. A bot's own lock_candle_count, held
