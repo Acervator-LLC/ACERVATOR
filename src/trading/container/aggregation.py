@@ -56,7 +56,7 @@ def zone_figures(counted: list) -> dict:
 #: The published map of each bot id to its ``cycle_lengths``; the header strip's CYCLE TIME reads the selected bot's or the sector's.
 CYCLE_LENGTHS_KEY = "cycle_lengths"
 
-#: The published ``published_figure`` of the fleet's markets from ``year_start_s``; the header strip's TOTAL TRADES / FILLS draws it.
+#: The published ``published_figure`` of the fleet's markets from ``history_start_s``; the header strip's TOTAL TRADES / FILLS draws it.
 TRADES_FIGURE_KEY = "trades_figure"
 
 #: The published ``published_figure`` of the fleet's markets from ``local_day_start_s``; TRADES / FILLS PER DAY draws it.
@@ -172,7 +172,7 @@ class PositionFigures:
 
 @dataclass(frozen=True)
 class VenueTree:
-    """Each bot's ``PositionFigures``, each venue's ``OTHER_HOLDER`` orders, the year and day ``starts``, and ``year_totals``."""
+    """Each bot's ``PositionFigures``, each venue's ``OTHER_HOLDER`` orders, the History and day ``starts``, and ``year_totals``."""
 
     positions: tuple
     others: tuple
@@ -209,15 +209,15 @@ def figure_sums(
         ("running",),
         unreadable,
     )
-    year_start_s, day_start_s = starts
+    start_s, day_start_s = starts
     cycles_today, total_cycles = cycle_figures(
         [span for part in parts for span in part.spans], day_start_s
     )
-    year = day = TradeCounts()
+    since_start = day = TradeCounts()
     newest: Optional[float] = None
     newest_bot = ""
     for part in parts:
-        year = year + line_counts(part.orders, year_start_s)
+        since_start = since_start + line_counts(part.orders, start_s)
         day = day + line_counts(part.orders, day_start_s)
         if part.last_fill_s is not None and (
             newest is None or part.last_fill_s > newest
@@ -233,10 +233,10 @@ def figure_sums(
         },
         "total_errors_lifetime": errors,
         ACCRUED_TOTAL: round(accrued, 4),
-        "total_trades": year.orders,
+        "total_trades": since_start.orders,
         "trades_today": day.orders,
         TRADES_FIGURE_KEY: published_figure(
-            year, [market for part in parts for market in part.counting[0]]
+            since_start, [market for part in parts for market in part.counting[0]]
         ),
         TRADES_TODAY_FIGURE_KEY: published_figure(
             day, [market for part in parts for market in part.counting[1]]
@@ -955,10 +955,11 @@ class FleetAggregationMixin:
     @staticmethod
     def _venue_tree(carry: dict) -> VenueTree:
         """``carry``'s positions with each bot's ``HistoryStore.market_orders``, and each venue's ``OTHER_HOLDER`` orders, as one ``VenueTree``."""
-        from ...exchange.history_store import OTHER_HOLDER, get_store, year_start_s
+        from ...exchange.history_start import history_start_s
+        from ...exchange.history_store import OTHER_HOLDER, get_store
 
         store = get_store()
-        starts = (year_start_s(), carry["day_start_s"])
+        starts = (history_start_s(), carry["day_start_s"])
         held: dict = {}
         counting: dict = {}
         for market, bots in carry["markets"].items():
