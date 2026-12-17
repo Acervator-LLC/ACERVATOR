@@ -5738,23 +5738,30 @@ class ScrummingBot(
             f"Nothing is sent."
         )
 
+    def _split_stack_sales(self) -> tuple[list, list, list]:
+        """``_open_stack_sales`` as venue orders, those a sale opened, and the rest with ``_held_sales``, which ``sales_past_target`` weighs."""
+        from .scrumming.sizing import FOLD_STACK_ORIGINS
+
+        ordered: list = []
+        unanswered: list = []
+        weighed: list = []
+        for sale in self._open_stack_sales():
+            if sale.record.get("order_id"):
+                ordered.append(sale)
+            elif sale.record.get("origin") not in FOLD_STACK_ORIGINS:
+                unanswered.append(sale)
+            else:
+                weighed.append(sale)
+        return ordered, unanswered, weighed + self._held_sales()
+
     def _sales_to_cancel(self) -> list:
         """Each Stack Tranche venue order, each Stack Tranche a sale opened, and, once ``_initialised``, each ``sales_past_target`` names, with why."""
-        from .scrumming.sizing import FOLD_STACK_ORIGINS, sales_past_target
+        from .scrumming.sizing import sales_past_target
 
-        tranches = self._open_stack_sales()
-        ordered = [sale for sale in tranches if sale.record.get("order_id")]
-        unanswered = [
-            sale
-            for sale in tranches
-            if not sale.record.get("order_id")
-            and sale.record.get("origin") not in FOLD_STACK_ORIGINS
-        ]
-        skipped = {id(sale) for sale in [*ordered, *unanswered]}
+        ordered, unanswered, weighed = self._split_stack_sales()
         past = (
             sales_past_target(
-                [sale for sale in tranches if id(sale) not in skipped]
-                + self._held_sales(),
+                weighed,
                 self._current_holdings,
                 self._target_balance,
                 float(self._quote_to_usd or 1.0),
