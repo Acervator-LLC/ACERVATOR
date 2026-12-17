@@ -228,7 +228,7 @@ async def fetch_quote_volumes(
         else:
             try:
                 tickers = await source.get_all_tickers()
-            except Exception as _tex:  # noqa: BLE001 - per-venue best-effort
+            except Exception as _tex:
                 logger.warning("tickers fetch failed on %s: %s", venue, _tex)
                 continue
             found = _quote_volumes(tickers)
@@ -636,7 +636,7 @@ async def _read_pairs(
             continue
         try:
             pairs = pairs_of(source)
-        except Exception as _mexc:  # noqa: BLE001 - per-venue best-effort
+        except Exception as _mexc:
             refusal = venue_refusal(str(venue), _mexc)
             if rate_limited(_mexc):
                 return [], refusal
@@ -749,7 +749,7 @@ async def fetch_htf_universe(
     for eid, connector in reads.items():
         try:
             tickers = await connector.get_all_tickers()
-        except Exception as _tex:  # noqa: BLE001 - per-venue best-effort
+        except Exception as _tex:
             logger.warning("tickers fetch failed on %s: %s", eid, _tex)
             combined_error = venue_refusal(str(eid), _tex)
             continue

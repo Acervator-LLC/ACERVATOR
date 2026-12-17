@@ -824,14 +824,21 @@ ORDER_DEAD_FORMAT = "{line}; {count} not trading, never fetched: {names}"
 ```
 
 A candle size the named venue does not serve is refused before any request is
-made, and the market's line names the sizes that venue serves. A weekly read on a
-venue serving no weekly candle reads that venue's daily candles and rolls them up.
+made. The zone names the venue and the size, and a market read that reaches it
+names the sizes that venue serves. A weekly read on a venue serving no weekly
+candle reads that venue's daily candles and rolls them up.
 
 `src/exchange/market_inspector_fetcher.py` — the refusal and the sizes it reads
 
 ```python
 def served_sizes(source: Any, venue: Any) -> tuple[str, ...]:
 def unserved_refusal(venue: Any, timeframe: Any, served: Any) -> str:
+```
+
+`src/trading/ata_spm.py` — the zone line for a size the venue serves no candle of
+
+```python
+UNSERVED_VENUE_TEXT = "{venue} serves no {labels} candle, so none is read."
 ```
 
 ### A hit, and the target that stops a walk

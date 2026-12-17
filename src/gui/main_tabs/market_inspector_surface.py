@@ -412,9 +412,13 @@ STOCKS_PORTFOLIO_SOURCE_FORMAT = (
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
 FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
 FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
+FUTURES_UNFIGURED_SOURCE_FORMAT = (
+    "{venue} contract markets in list order, no volume figure"
+)
 #: What the order line adds for the futures products one class took on, and
 #: for the products the venue's own record placed in no class at all.
-FUTURES_JOINED_SOURCE_FORMAT = "{source}; {count} futures product(s) joined"
+FUTURES_JOINED_SOURCE_FORMAT = "{source}; {count} futures product(s) joined: {joined}"
+FUTURES_UNJOINED_SOURCE_FORMAT = "{source}; {joined}"
 ORDER_VENUE_JOIN = ", "
 ORDER_LOG_FORMAT = "ATA-SPM order for {asset_class}: {line}"
 VOLUME_FIGURE_REFUSED_LOG = "volume figure refused for %s: %s"
@@ -1603,14 +1607,18 @@ def phase_one_rows(scan: Any) -> list:
         )
     unserved = tuple(getattr(scan, "unserved", ()) or ())
     if unserved:
+        labels = ata_spm.AGREEMENT_LABEL_SEPARATOR.join(
+            ata_spm.timeframe_label(one) for one in unserved
+        )
+        venue = str(getattr(scan, "venue", "") or "")
         rows.append(
             phase_row(
                 PHASE_ONE_NAME,
                 UNSERVED_TAG,
-                ata_spm.UNSERVED_TEXT.format(
-                    labels=ata_spm.AGREEMENT_LABEL_SEPARATOR.join(
-                        ata_spm.timeframe_label(one) for one in unserved
-                    )
+                (
+                    ata_spm.UNSERVED_VENUE_TEXT.format(venue=venue, labels=labels)
+                    if venue
+                    else ata_spm.UNSERVED_TEXT.format(labels=labels)
                 ),
             )
         )
@@ -3510,6 +3518,7 @@ def futures_markets(asset_class: Any, reads: Any = None) -> Any:
                 1 for one in mine if one.form == ata_asset_maps.FORM_PERPETUAL
             ),
         ),
+        FUTURES_UNFIGURED_SOURCE_FORMAT.format(venue=mine[0].venue),
     )
     order.unplaced = unplaced
     return order
@@ -3518,16 +3527,22 @@ def futures_markets(asset_class: Any, reads: Any = None) -> Any:
 def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
     """``base`` with ``joined``'s rows and figures folded in, largest first.
 
-    ``ranked_order`` reranks the two lists together, the source names how many
-    rows joined, and the class's ``deployability_line`` ends the line.
+    ``ranked_order`` reranks the two lists together, the source names ``joined``'s
+    own source, alone where ``base`` holds no row, and the class's
+    ``deployability_line`` ends the line.
     """
     rows = list(base.listings) + list(joined.listings)
     figures = dict(base.figures)
     figures.update(joined.figures)
-    source = base.source
-    if joined.listings:
+    if not base.listings:
+        source = joined.source
+    elif joined.listings:
         source = FUTURES_JOINED_SOURCE_FORMAT.format(
-            source=source, count=len(joined.listings)
+            source=base.source, count=len(joined.listings), joined=joined.source
+        )
+    else:
+        source = FUTURES_UNJOINED_SOURCE_FORMAT.format(
+            source=base.source, joined=joined.source
         )
     order = ranked_order(rows, figures, source, source)
     order.dead = list(base.dead) + list(joined.dead)
@@ -3558,7 +3573,7 @@ def crypto_markets(reads: Any) -> Any:
     venue = str(next(iter(reads)))
     try:
         trading = trading_products(reads)
-    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+    except Exception as exc:
         refusal = venue_refusal(venue, exc)
         return ata_spm.MarketOrder(
             source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=refusal)
@@ -3791,7 +3806,7 @@ def market_rules_map(reads: Any = None) -> dict:
 
     try:
         return trading_rules(reads)
-    except Exception as exc:  # noqa: BLE001 - the venue table is off-process
+    except Exception as exc:
         logger.debug(MARKET_RULES_FAILED_LOG, exc)
         return {}
 
@@ -3945,7 +3960,7 @@ def ticker_offers(typed: Any, asset_class: Any, reads: Any = None) -> TickerOffe
     holds: list = []
     dropped: list = []
     for one in class_walk(asset_class):
-        for symbol in class_names(one):
+        for symbol in class_names(one, reads):
             folded = symbol.upper()
             starting = folded.startswith(asked) or (pair_typed and folded == base)
             if not starting and asked not in folded:
@@ -4199,7 +4214,7 @@ def ata_spm_skin(model: Any) -> dict:
     """Every value the ATA-SPM control row is drawn from, and its state."""
     row = model.ata_row()
     offered = ticker_offers(
-        row["sector_text"], row["sector_class"], model.connectors_now()
+        row["sector_text"], row["sector_class"], model.venue_reads_now()
     )
     return {
         "ticker_placeholder": TICKER_FIELD_PLACEHOLDER,
@@ -4262,6 +4277,8 @@ def ata_spm_skin(model: Any) -> dict:
         "ticker_note_size_px": TICKER_NOTE_SIZE_PX,
         "ticker_match_part": TICKER_MATCH_PART,
         "asset_classes": row["asset_classes"],
+        "scan_venue": row["scan_venue"],
+        "venue_choices": row["venue_choices"],
         "boxes": [list(one) for one in row["boxes"]],
         "sectors": [sector_row(one) for one in model.board.sectors],
         "timeframe_labels": dict(ata_spm.TIMEFRAME_LABELS),

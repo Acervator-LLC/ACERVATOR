@@ -313,6 +313,8 @@ CLASS_MOVED_TEXT = (
 )
 UNLISTED_TEXT = "No configured venue lists {symbols}."
 UNSERVED_TEXT = "No venue serves {labels}."
+#: The zone line for the sizes the one venue a scan read serves no candle of.
+UNSERVED_VENUE_TEXT = "{venue} serves no {labels} candle, so none is read."
 #: The scan's own sentence for the markets it read that no built bot variant
 #: trades. They stay in ``SectorScan.assets``, so they chart and they report.
 UNTRADEABLE_TEXT = "Read and not traded, no bot variant trades {symbols}: {reason}"

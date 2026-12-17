@@ -1287,15 +1287,15 @@ def contract_listing(
 
 
 def contract_figures(venue: Any, source: Any, rows: Any) -> dict:
-    """Each row's 24 h quote volume off ``source``'s own ``get_all_tickers``,
-    where that read carries the row's ticker; a source holding no such read,
-    or refusing it, answers none."""
+    """Each row's 24 h quote volume off ``source``'s own ``get_all_tickers`` of
+    the rows' tickers; a source holding no such read, or refusing it, answers
+    none."""
     reader = getattr(source, "get_all_tickers", None)
     if reader is None:
         return {}
     try:
-        tickers = asyncio.run(reader()) or {}
-    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+        tickers = asyncio.run(reader([one.ticker for one in rows])) or {}
+    except Exception as exc:
         logger.debug(FUTURES_FIGURES_LOG, venue, exc)
         return {}
     found: dict = {}
@@ -1320,7 +1320,7 @@ def futures_listings(reads: Any) -> tuple[list, dict, str]:
     venue, source = next(iter(dict(reads).items()))
     try:
         markets = contract_markets(source)
-    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+    except Exception as exc:
         refusal = venue_refusal(str(venue), exc)
         logger.debug(FUTURES_REFUSED_LOG, refusal)
         return [], {}, refusal
