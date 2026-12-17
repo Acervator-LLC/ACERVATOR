@@ -1137,6 +1137,25 @@
     );
   }
 
+  var TIMEFRAME_NOTICE = "timeframe_notice";
+  var TIMEFRAME_NOTICE_ROW = "row";
+  var TIMEFRAME_NOTICE_PART = "timeframe-notice";
+
+  // The payload's TA timeframe line, or null where it names no text for the row.
+  function timeframeNotice(name) {
+    var notice = objectField(model(), TIMEFRAME_NOTICE);
+    var words = notice[TEXT_FIELD];
+    if (name !== notice[TIMEFRAME_NOTICE_ROW] || typeof words !== "string" || !words.length) {
+      return null;
+    }
+    var style = paintedStyle(notice[STYLE_SHEET]);
+    style.whiteSpace = PRE_WRAP;
+    var noticeProps = { key: TIMEFRAME_NOTICE_PART, className: TAB_CLASS, style: style };
+    noticeProps[PART_ATTR] = TIMEFRAME_NOTICE_PART;
+    noticeProps[NAME_ATTR] = text(name);
+    return element(DIV_TAG, noticeProps, text(words));
+  }
+
   function Group(props) {
     var name = first(props.group);
     var mine = rowsOfGroup(name);
@@ -1161,6 +1180,10 @@
           handlers: props.handlers
         })
       );
+      var notice = timeframeNotice(third(row));
+      if (notice !== null) {
+        drawn.push(notice);
+      }
     });
     return element(DIV_TAG, groupProps, drawn);
   }

@@ -466,6 +466,10 @@ class BrokerExchange(ExchangeInterface):
         ``BrokerBase.get_bars`` takes no floor, so ``since`` narrows the rows it
         answered.
         """
+        from ..exchange.timeframes import available_timeframes, refuse_unserved
+
+        venue = self.exchange_id
+        refuse_unserved(venue, str(timeframe), available_timeframes(venue))
         bars = await self._broker.get_bars(str(symbol), str(timeframe), int(limit))
         rows = candle_rows(bars)
         if since is None:

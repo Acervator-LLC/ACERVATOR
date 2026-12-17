@@ -180,12 +180,13 @@ class SettledFillFee:
 
 @dataclass(frozen=True)
 class QueuePayment:
-    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct`` and each paid tranche's ``(threshold, usd)``."""
+    """What one buy paid of the queue: ``event_ids``, ``units_at_scrum``, ``fee_pct``, ``paid`` pairs and ``standing_usd``."""
 
     event_ids: tuple[str, ...]
     units_at_scrum: float
     fee_pct: Optional[float]
     paid: tuple[tuple[Optional[float], float], ...] = ()
+    standing_usd: float = 0.0
 
 
 NO_QUEUE_PAYMENT = QueuePayment((), 0.0, None)
@@ -359,6 +360,9 @@ class ExecutionEngineMixin:
     _main_lots: list[dict]
     _manual_fire_pending: bool
     _mark_shadow_rows: Callable[..., int]
+    _mark_standing_tranches: Callable[..., int]
+    _fund_standing_tranches: Callable[..., float]
+    _trades_whole_units: Callable[..., Any]
     _market_rules_cache: dict
     _note_fold_left: Callable[..., None]
     _note_listing: Callable[..., None]
@@ -723,12 +727,10 @@ class ExecutionEngineMixin:
         opened on ``_opened_stack_events``."""
         from .sizing import record_event_ids
 
-        standing = set(record_event_ids(self._stack_tranches))
+        known = set(record_event_ids(self._stack_tranches))
         await self._spawn_stack_from_fold(**spawn)
         self._opened_stack_events = tuple(
-            name
-            for name in record_event_ids(self._stack_tranches)
-            if name not in standing
+            name for name in record_event_ids(self._stack_tranches) if name not in known
         )
 
     def _take_opened_stack_events(self) -> tuple[str, ...]:
@@ -2125,10 +2127,13 @@ class ExecutionEngineMixin:
         )
         if not operator_initiated:
             self._mark_shadow_rows(_manual_tranche_count_before)
+        if await self._trades_whole_units(SIDE_BUY):
+            self._mark_standing_tranches(_manual_tranche_count_before)
 
         _combined_n, _ = self._combine_fold_tranches_within_distance()
         new_tranches_count = max(0, new_tranches_count - _combined_n)
 
+        self._fund_standing_tranches()
         self._land_pending_wire_credits()
 
         self._count_trade_volume(fill_amount, fill_price)
@@ -2245,11 +2250,11 @@ class ExecutionEngineMixin:
             )
             _share = min(1.0, fill_amount / asked) if asked > 0 else 1.0
             _plan_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
-            _paid_usd, _paid_units, _paid_ids, _discharged, _paid = (
+            _paid_usd, _paid_units, _paid_ids, _discharged, _paid, _standing = (
                 self._pay_reached_tranches(plan, _share, fill_price, _plan_fee_pct)
             )
             self._queue_payment = QueuePayment(
-                _paid_ids, _paid_units, _plan_fee_pct, tuple(_paid)
+                _paid_ids, _paid_units, _plan_fee_pct, tuple(_paid), _standing
             )
             _rezero_units = fill_amount * rezero_share
         _gain_usd = tranche_surplus_usd(
@@ -2368,6 +2373,7 @@ class ExecutionEngineMixin:
         paid_events: Optional[list] = None,
     ) -> tuple[float, int]:
         """Pay ``fill_amount`` units down ``_fold_discharge_order``; answer the dollars paid and tranches ended, keeping ``_queue_payment``."""
+        from ..stack_math import is_standing
         from .sizing import held_cycle_profit, record_event_ids, scale_cycle_profit
 
         buy_fee_pct = self._buy_fee_pct(fill_price, fee_pct)
@@ -2386,6 +2392,7 @@ class ExecutionEngineMixin:
         consumed = []
         paid: list[dict] = []
         paid_pairs: list[tuple[Optional[float], float]] = []
+        standing_usd = 0.0
         restored_units = 0.0
         named = set(paid_events or ())
         credit_spent = order_spent_credit(
@@ -2409,7 +2416,10 @@ class ExecutionEngineMixin:
             restore_usd = take * (tranche_restore_price(t) or 0.0)
             piece_usd = restore_usd + held_cycle_profit(t) * take / t_units
             paid_usd += piece_usd
-            paid_pairs.append((self._fold_threshold(t), piece_usd))
+            if is_standing(t):
+                standing_usd += piece_usd
+            else:
+                paid_pairs.append((self._fold_threshold(t), piece_usd))
             paid.append(t)
             restored_units += take
             self._main_lots.append(
@@ -2459,7 +2469,11 @@ class ExecutionEngineMixin:
             )
 
         self._queue_payment = QueuePayment(
-            record_event_ids(paid), restored_units, buy_fee_pct, tuple(paid_pairs)
+            record_event_ids(paid),
+            restored_units,
+            buy_fee_pct,
+            tuple(paid_pairs),
+            standing_usd,
         )
         return paid_usd, len(consumed)
 
@@ -2482,6 +2496,7 @@ class ExecutionEngineMixin:
             gain_usd,
             payment.paid,
             str(source or label),
+            standing_usd=payment.standing_usd,
             units_bought=fill_amount,
             units_at_scrum=payment.units_at_scrum,
             fill_price=fill_price,

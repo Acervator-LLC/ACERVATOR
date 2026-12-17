@@ -562,10 +562,20 @@ class WireRoutingMixin(_Host):
         )
         return amount
 
+    def _wire_tranches(self) -> list[dict]:
+        """The open ``_fold_tranches`` that ``wire_credit_tranches`` keeps for a Wire Credit."""
+        from .sizing import wire_credit_tranches
+
+        return wire_credit_tranches(self._fold_tranches)
+
     def _wire_wait_reason(self) -> str:
-        """Why a Wire Credit waits in the bucket: no open Fold Tranche, no ``venue_vwap``, or no ``_fold_threshold`` under it."""
+        """Why a Wire Credit waits: no open Fold Tranche, none ``_wire_tranches`` keeps, no ``venue_vwap``, or no ``_fold_threshold`` under it."""
+        from .sizing import STANDING_TAKES_NO_WIRE
+
         if not self._fold_tranches:
             return "no Fold Tranche is open"
+        if not self._wire_tranches():
+            return STANDING_TAKES_NO_WIRE
         vwap = self.venue_vwap()
         if vwap is None:
             return "no venue VWAP is read in this run"
@@ -575,10 +585,10 @@ class WireRoutingMixin(_Host):
         )
 
     def _spread_wire_usd_over_fold_queue(self, usd: float, entries: list) -> int:
-        """Land ``usd`` and ``entries`` on open Fold Tranches by ``wire_landing_shares`` at ``venue_vwap``; answer how many it credited."""
+        """Land ``usd`` and ``entries`` on ``_wire_tranches`` by ``wire_landing_shares`` at ``venue_vwap``; answer how many it credited."""
         from .sizing import wire_landing_shares
 
-        tranches = self._fold_tranches
+        tranches = self._wire_tranches()
         shares = wire_landing_shares(
             [self._fold_threshold(one) for one in tranches], self.venue_vwap()
         )
@@ -603,10 +613,10 @@ class WireRoutingMixin(_Host):
         return credited
 
     def _landed_text(self, credited: int) -> str:
-        """Where ``credited`` Fold Tranches of the open queue took one Wire Credit, against ``venue_vwap``."""
+        """Where ``credited`` Fold Tranches of ``_wire_tranches`` took one Wire Credit, against ``venue_vwap``."""
         from ..tranche_budget import bot_tranche_budget, budget_text
 
-        flowed = len(self._fold_tranches) - credited
+        flowed = len(self._wire_tranches()) - credited
         down = (
             f" The share of the {flowed} at or above it flowed down to the "
             f"highest one below it."

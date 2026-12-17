@@ -12,6 +12,8 @@ Now: the Swarm tab offers no list view; the grid of locust cards is the whole ta
 
 The Bot Swarm is a proprietary capital reinforcement network system that allows profit to be dynamically and strategically routed between positions with the primary intention of this being to accelerate accumulation curves. Smart Wires are dragged between active bots or the quick connection matrix can be used to route multiple streams to different destinations. Each wire can carry a different percentage amount of profit. Profit sent over Smart Wires are registered at the destination as Wire Credits and these are then distributed into standing Fold Tranches which allow them to have a Surplus that will be spent to increase the Target Balance up to the Maximum Growth Per Cycle. Yes, that is probably a mouth full but hopefully the settings and names are, for the most part, self-explanatory.
 
+Now: Wire Credits land only on the open Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and never on a Standing Tranche, as [Provenance](../05-novel-concepts.md#provenance) states (`src/trading/scrumming/sizing.py, in wire_credit_tranches`).
+
 Reference. The capital reinforcement network: the nodes, the wires between them, and the accounting that lands routed profit.
 
 ## What builds it
@@ -690,7 +692,7 @@ PROVENANCE_GROUP_TITLE_QT = PROVENANCE_GROUP_TITLE.replace("&", "&&")
 
 ## Landing the profit
 
-An arriving credit lands on the receiving bot's Fold Tranches below its venue VWAP, or waits in its pool, as [Provenance](../05-novel-concepts.md#provenance) states. Each arrival adds one detail entry to each Fold Tranche it lands on (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`). The bot bounds how many entries a Fold Tranche holds (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`).
+An arriving credit lands on the receiving bot's Fold Tranches below its venue VWAP, never on a Standing Tranche, or waits in its pool, as [Provenance](../05-novel-concepts.md#provenance) states. Each arrival adds one detail entry to each Fold Tranche it lands on (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`). The bot bounds how many entries a Fold Tranche holds (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`).
 
 Credits waiting in the pool are routed income, never a Fold Tranche.
 
