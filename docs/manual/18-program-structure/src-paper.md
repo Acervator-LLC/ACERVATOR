@@ -43,7 +43,7 @@ flowchart LR
 
 ### src/paper/fleet_source.py
 
-Imported by 12. Imports 20.
+Imported by 12. Imports 21.
 
 ```mermaid
 flowchart LR
@@ -65,6 +65,7 @@ flowchart LR
     n_src_paper_fleet_source_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_paper_fleet_source_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
     n_src_paper_fleet_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
+    n_src_paper_fleet_source_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_paper_fleet_source_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_paper_fleet_source_py --> n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"]
     n_src_paper_fleet_source_py --> n_src_paper_paper_paths_py["src/paper/paper_paths.py"]
@@ -84,7 +85,7 @@ flowchart LR
 
 ### src/paper/live_feed_source.py
 
-Imported by 4. Imports 6.
+Imported by 4. Imports 4.
 
 ```mermaid
 flowchart LR
@@ -93,12 +94,10 @@ flowchart LR
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_paper_live_feed_source_py
     n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"] --> n_src_paper_live_feed_source_py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_paper_live_feed_source_py
-    n_src_paper_live_feed_source_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_paper_live_feed_source_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
-    n_src_paper_live_feed_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
-    n_src_paper_live_feed_source_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_paper_live_feed_source_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_paper_live_feed_source_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
 ```
 
 ### src/paper/paper_bot_manager.py
@@ -139,7 +138,7 @@ flowchart LR
 
 ### src/paper/paper_exchange.py
 
-Imported by 2. Imports 11.
+Imported by 2. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -148,13 +147,15 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_paper_paper_exchange_py
     n_src_paper_paper_exchange_py --> n_src_core___init___py["src/core/__init__.py"]
     n_src_paper_paper_exchange_py --> n_src_core_fmt_py["src/core/fmt.py"]
-    n_src_paper_paper_exchange_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_paper_paper_exchange_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_paper_paper_exchange_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_paper_paper_exchange_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_paper_paper_exchange_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_paper_paper_exchange_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
     n_src_paper_paper_exchange_py --> n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"]
     n_src_paper_paper_exchange_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_paper_exchange_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_paper_paper_exchange_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_paper_paper_exchange_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_paper_paper_exchange_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]
 ```
