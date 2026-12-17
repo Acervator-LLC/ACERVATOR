@@ -55,7 +55,7 @@ CREDENTIAL_FIELDS = ("api_key", "api_signature")
 
 NOT_WIRED_FORMAT = "no {name} is wired to this window"
 
-DEFAULT_EXCHANGE_ID = "coinbase"
+DEFAULT_EXCHANGE_ID = ""
 
 DEFAULT_PAIRS = {
     "USD": ("BTC", "ETH", "SOL", "ADA", "AVAX", "DOT", "BONK", "PEPE", "WIF"),
@@ -151,6 +151,8 @@ NO_AMOUNT = 0.0
 NO_PRICE = 0.0
 
 ALREADY_RUNNING_TEXT = "Bot already running — STOP first"
+SELECT_EXCHANGE_TITLE = "Select exchange"
+SELECT_EXCHANGE_TEXT = "Pick an exchange before starting."
 SELECT_PAIR_TITLE = "Select pair"
 SELECT_PAIR_TEXT = "Pick a target asset before starting."
 CREDENTIALS_TITLE = "API credentials required"
@@ -522,6 +524,9 @@ class LiveBotWindowModel:
         exchange_id = self.exchange_id
         base = self.base
         target_asset = self.target_asset
+        if not exchange_id:
+            self.raise_warning(SELECT_EXCHANGE_TITLE, SELECT_EXCHANGE_TEXT)
+            return
         if not target_asset:
             self.raise_warning(SELECT_PAIR_TITLE, SELECT_PAIR_TEXT)
             return
@@ -799,6 +804,8 @@ def build_view_model(model: LiveBotWindowModel) -> dict:
         "no_amount": NO_AMOUNT,
         "no_price": NO_PRICE,
         "already_running_text": ALREADY_RUNNING_TEXT,
+        "select_exchange_title": SELECT_EXCHANGE_TITLE,
+        "select_exchange_text": SELECT_EXCHANGE_TEXT,
         "select_pair_title": SELECT_PAIR_TITLE,
         "select_pair_text": SELECT_PAIR_TEXT,
         "credentials_title": CREDENTIALS_TITLE,

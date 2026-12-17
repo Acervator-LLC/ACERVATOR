@@ -377,7 +377,6 @@ venue a bot names.
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none on the other ccxt venues, since ccxt declares the portfolio breakdown on Coinbase alone; each broker answers from its own positions route through `src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions` |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
-| The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
 | Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
 | The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
@@ -394,6 +393,17 @@ is asked for none, and no other venue's candle stands in.
 ```
 src/exchange/public_market.py, in public_market      the reader of one venue's public market
 src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
+```
+
+Where nothing names a venue, the platform answers no venue. The venue page names
+none and asks the fleet for no bot. The bot wizard's checks say that no venue is
+named and read no venue's rules, and Finish refuses. The live bot window opens
+with no venue picked, and START refuses until one is picked.
+
+```
+src/gui/main_tabs/exchange_tab_surface.py, in requested_venue           the venue a page request names, empty where it names none
+src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason        the line each wizard check answers where no venue is picked
+src/gui/main_tabs/live_bot_window_surface.py, in SELECT_EXCHANGE_TEXT   the warning START raises with no venue picked
 ```
 
 ### Candle sizes Coinbase documents
