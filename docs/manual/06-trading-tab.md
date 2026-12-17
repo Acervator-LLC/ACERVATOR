@@ -10,6 +10,14 @@ Now: the bar draws eleven tabs, and PoA and Quint open no screen, as [Tab bar](0
 
 The splash screen paints this mark at launch (`src/gui/main_tabs/splash_screen_painter.py, in compose_still`).
 
+Under the mark and the ACERVATOR name, the splash screen shows the Latin epigraph of the [title page](01-title.md). Then it fades to the English translation from the same page, which stays until the screen fades out. One line shows at a time, and both builds draw it from one list (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). Each fade in the block below is the second it starts and the seconds it takes.
+
+```python
+LATIN_FADE = (1.5, 0.8)
+LATIN_FADE_OUT = (3.75, 0.4)
+ENGLISH_FADE = (4.15, 0.4)
+```
+
 ## Trading Tab
 
 Here you see the first subsystem we are going to cover and this will primarily be due to familiarizing the prospective investor or user with the core trading philosophy and strategies that drive Acervator. To begin, the platform runs locally on whichever hardware is selected. A single authorization phase requiring a purchased license key will be the only non-exchange communication the application will ever need. The user’s keys and secrets are stored locally and encrypted after API handshake verification passes which allows the chosen exchange to be initialized. At a later development stage, I have plans for dedicated hardware that uses a hardware key for quick boot into a given user’s account and also allows the platform to run in isolation under Linux.

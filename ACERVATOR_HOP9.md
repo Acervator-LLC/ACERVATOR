@@ -1087,6 +1087,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   tag, and the bot's tags sit in the price scale (`src/gui/native_chart.py, in
   ChartPainter._draw_scale_tags`). The other open rows follow the body's Build
   order (`gh issue view 55`).
+- **#980, the splash and sound. Row 15 is built.** The launch screen draws the
+  title page's Latin phrase where the credits stood, and fades it to the English
+  translation. Both builds draw it, and neither draws a name
+  (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). The Qt splash
+  replays the whole paint list and reads its clock from the same module
+  (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
+  is next (`gh issue view 980`).
 - The rest of the queue: read each body.
 
 ---
