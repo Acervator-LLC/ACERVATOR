@@ -1474,8 +1474,11 @@ def main() -> int:
         )
 
     from PySide6.QtWidgets import QWidget as _QW
-    from PySide6.QtGui import QFont, QColor, QPainter, QLinearGradient
-    from PySide6.QtCore import Qt, QRectF
+    from PySide6.QtGui import QPainter
+    from PySide6.QtCore import Qt
+    from src.gui.main_tabs import splash_screen_painter as splash_painter
+
+    splash_surface = splash_painter.surface
 
     class SplashScreen(_QW):
         """Frameless splash with phased fade-in, glow, and fade-out."""
@@ -1489,7 +1492,7 @@ def main() -> int:
             self.setAttribute(Qt.WA_TranslucentBackground, False)
             self._target = target_window
             self._t = 0.0
-            self._phase = "fadein"
+            self._phase = splash_surface.FADEIN
             # Set by main(); called 750 ms after the splash closes.
             self._on_finished_callback = None
 
@@ -1504,157 +1507,42 @@ def main() -> int:
 
             self._timer = QTimer(self)
             self._timer.timeout.connect(self._tick)
-            self._timer.start(25)
+            self._timer.start(splash_surface.TIMER_INTERVAL_MS)
 
         def _tick(self):
-            self._t += 0.025
-            if self._phase == "fadein" and self._t >= 2.0:
-                self._phase = "glow"
-            elif self._phase == "glow" and self._t >= 6.0:
-                self._phase = "fadeout"
-            elif self._phase == "fadeout" and self._t >= 8.5:
+            self._t += splash_surface.TICK_SECONDS
+            if (
+                self._phase == splash_surface.FADEIN
+                and self._t >= splash_surface.GLOW_AT_S
+            ):
+                self._phase = splash_surface.GLOW
+            elif (
+                self._phase == splash_surface.GLOW
+                and self._t >= splash_surface.FADEOUT_AT_S
+            ):
+                self._phase = splash_surface.FADEOUT
+            elif (
+                self._phase == splash_surface.FADEOUT
+                and self._t >= splash_surface.CLOSE_AT_S
+            ):
                 self._timer.stop()
                 self.close()
                 cb = self._on_finished_callback
                 if cb is not None:
-                    QTimer.singleShot(750, cb)
+                    QTimer.singleShot(splash_surface.HANDOFF_DELAY_MS, cb)
                 return
             self.update()
 
-        def _ease(self, t, start, end, duration):
-            x = max(0, min(1, (self._t - start) / duration))
-            return x * x * (3 - 2 * x)
-
         def paintEvent(self, _event):
-            import math
-            from src import __version__
-            from PySide6.QtGui import QPen
-            from src.gui.main_tabs import splash_screen_painter as splash_painter
-
             p = QPainter(self)
-            p.setRenderHint(QPainter.Antialiasing)
-            w, h = self.width(), self.height()
-            t = self._t
-
-            if t < 1.0:
-                master = t
-            elif t > 6.0:
-                master = max(0, 1.0 - (t - 6.0) / 2.5)
-            else:
-                master = 1.0
-            a = int(master * 255)
-
-            p.setPen(Qt.NoPen)
-            bg = QLinearGradient(0, 0, w * 0.3, h)
-            bg.setColorAt(0.0, QColor(8, 8, 18, a))
-            bg.setColorAt(0.3, QColor(6, 6, 14, a))
-            bg.setColorAt(0.7, QColor(8, 8, 20, a))
-            bg.setColorAt(1.0, QColor(6, 6, 14, a))
-            p.fillRect(0, 0, w, h, bg)
-
-            if a > 30:
-                p.setPen(QColor(255, 255, 255, min(8, a // 20)))
-                for y in range(0, h, 3):
-                    p.drawLine(0, y, w, y)
-
-            cx, cy = w / 2, h / 2
-
-            logo_a = int(min(1, max(0, (t - 0.2) / 1.0)) * a)
-            title_a = int(min(1, max(0, (t - 0.8) / 0.7)) * a)
-            sub_a = int(min(1, max(0, (t - 1.2) / 0.6)) * a)
-            cred_a = int(min(1, max(0, (t - 1.5) / 0.8)) * a)
-
-            logo_y = cy - 110
-            spin = t * 15
-            pulse = 1.0 + 0.05 * math.sin(t * 2.5)
-
             splash_painter.replay(
-                p,
-                splash_painter.mark_ops(
-                    cx,
-                    logo_y + splash_painter.surface.MARK_OFFSET_Y,
-                    logo_a,
-                    spin,
-                    pulse,
-                    t,
-                ),
+                p, splash_surface.paint_ops(self._t, self.width(), self.height())
             )
-
-            glow_i = int(60 + 30 * math.sin(t * 2.0))
-            p.setPen(QColor(0, 255, 210, min(title_a, glow_i + 140)))
-            p.setFont(QFont("Segoe UI", 32, QFont.Bold))
-            p.drawText(QRectF(0, cy - 25, w, 45), Qt.AlignCenter, "ACERVATOR")
-
-            line_w = min(200, int(200 * min(1, max(0, (t - 1.0) / 0.5))))
-            if line_w > 5:
-                pen2 = QPen(QColor(0, 255, 238, sub_a))
-                pen2.setWidthF(1.5)
-                p.setPen(pen2)
-                p.drawLine(
-                    int(cx - line_w / 2),
-                    int(cy + 22),
-                    int(cx + line_w / 2),
-                    int(cy + 22),
-                )
-
-            p.setPen(QColor(140, 155, 210, sub_a))
-            p.setFont(QFont("Segoe UI", 12))
-            p.drawText(
-                QRectF(0, cy + 30, w, 22),
-                Qt.AlignCenter,
-                "An Accumulation Trading Platform",
-            )
-
-            p.setPen(QColor(90, 150, 255, sub_a))
-            p.setFont(QFont("Consolas", 9))
-            p.drawText(QRectF(0, cy + 55, w, 16), Qt.AlignCenter, f"v{__version__}")
-
-            p.setPen(QColor(140, 140, 170, cred_a))
-            p.setFont(QFont("Segoe UI", 9))
-            p.drawText(
-                QRectF(0, cy + 90, w, 16),
-                Qt.AlignCenter,
-                "Designed, prompted, and engineered by",
-            )
-            p.setPen(QColor(255, 200, 80, cred_a))
-            p.setFont(QFont("Segoe UI", 13, QFont.Bold))
-            p.drawText(
-                QRectF(0, cy + 108, w, 24), Qt.AlignCenter, "Ekthelius the Accumulator"
-            )
-            p.setPen(QColor(180, 170, 140, int(cred_a * 0.7)))
-            p.setFont(QFont("Segoe UI", 9))
-            p.drawText(
-                QRectF(0, cy + 132, w, 16), Qt.AlignCenter, "a.k.a. Anthony L. Brown"
-            )
-
-            p.setPen(QColor(140, 140, 170, cred_a))
-            p.setFont(QFont("Segoe UI", 9))
-            p.drawText(
-                QRectF(0, cy + 160, w, 16),
-                Qt.AlignCenter,
-                "Built, simulated, tested, and verified by",
-            )
-            p.setPen(QColor(120, 160, 255, cred_a))
-            p.setFont(QFont("Segoe UI", 12, QFont.Bold))
-            p.drawText(
-                QRectF(0, cy + 178, w, 20), Qt.AlignCenter, "Claude of Anthropic"
-            )
-
-            if t > 3.0:
-                hint_a = int(min(1, (t - 3.0) / 0.5) * 80)
-                p.setPen(QColor(80, 80, 110, hint_a))
-                p.setFont(QFont("Segoe UI", 8))
-                p.drawText(
-                    QRectF(0, h - 30, w, 16),
-                    Qt.AlignCenter,
-                    "click anywhere to continue",
-                )
-
             p.end()
 
         def mousePressEvent(self, _event):
-            self._t = 6.0
-            self._phase = "fadeout"
+            self._t = splash_surface.CLICK_JUMPS_TO_S
+            self._phase = splash_surface.FADEOUT
 
     crypto_window.showMaximized()
     crypto_window.raise_()

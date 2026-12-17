@@ -479,7 +479,10 @@ check and each pair an Extractor reads. Each asks the store for the newest 300 c
 of one market on one timeframe. The store keeps one set for each exchange, market and
 timeframe, for one candle of that timeframe. While the set is that young, the store
 answers from it and asks the venue nothing. Once it is older, the first reader asks the
-venue once, and each other reader of that market and timeframe takes the new set.
+venue once, and each other reader of that market and timeframe takes the new set. After
+a stop, a read also asks the venue for the candles its chart's Z-Score has not judged.
+It asks from a free place in the venue's queue, and the store keeps none of them
+(`src/exchange/data_pool.py, in MarketDataPool.get_ohlcv_since`).
 
 `src/trading/bot_container.py, in BotContainer._get_ohlcv`
 
@@ -634,6 +637,25 @@ def import_ytd_csv(
     """Read ``csv_path`` and write ``exchange_id``'s trade files under
     ``get_ytd_root(root)``."""
     column_map = export_map_for(exchange_id)
+```
+
+### The orders the Exchanges window lists
+
+The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since 1 April join into one line (`src/exchange/history_store.py, in order_lines`). The line shows the side, the units, the average price, the fees and the fills, and the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market (`src/exchange/history_store.py, in HistoryStore.market_orders`).
+
+Each order goes to one bot of its market on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before that market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. An order that a bot no longer on that market booked goes there too (`src/exchange/history_store.py, in row_holder`).
+
+The counters panel counts its trades and fills from the same lines (`src/exchange/history_store.py, in line_counts`). The bot rows and the Other orders row therefore add up to the panel.
+
+`src/exchange/history_store.py, in row_holder`
+
+```python
+booked = str(row.get(BOT_KEY) or "")
+if booked:
+    return booked if booked in bots else OTHER_HOLDER
+if row.get(NO_BOT_KEY) or not bots:
+    return OTHER_HOLDER
+return str(bots[0])
 ```
 
 ### The platform's own line for each fill

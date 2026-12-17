@@ -109,6 +109,8 @@ flowchart LR
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src___init___py
     n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src___init___py
+    n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src___init___py
     n_src_gui_main_tabs_widgets_package_surface_py["src/gui/main_tabs/widgets_package_surface.py"] --> n_src___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src___init___py
@@ -117,7 +119,6 @@ flowchart LR
     n_src_gui_paper_paper_bot_swarm_tab_py["src/gui/paper/paper_bot_swarm_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_bot_wizard_py["src/gui/paper/paper_bot_wizard.py"] --> n_src___init___py
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src___init___py
-    n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src___init___py
     n_src_gui_paper_paper_fold_tranches_tab_py["src/gui/paper/paper_fold_tranches_tab.py"] --> n_src___init___py
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src___init___py
     n_src_gui_paper_paper_market_inspector_tab_py["src/gui/paper/paper_market_inspector_tab.py"] --> n_src___init___py
@@ -141,7 +142,6 @@ flowchart LR
     n_src_gui_simulator_sim_bot_swarm_tab_py["src/gui/simulator/sim_bot_swarm_tab.py"] --> n_src___init___py
     n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src___init___py
     n_src_gui_simulator_sim_exchange_tab_py["src/gui/simulator/sim_exchange_tab.py"] --> n_src___init___py
-    n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src___init___py
     n_src_gui_simulator_sim_fold_tranches_tab_py["src/gui/simulator/sim_fold_tranches_tab.py"] --> n_src___init___py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src___init___py
     n_src_gui_simulator_sim_market_inspector_tab_py["src/gui/simulator/sim_market_inspector_tab.py"] --> n_src___init___py

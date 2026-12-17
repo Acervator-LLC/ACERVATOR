@@ -127,7 +127,6 @@ class HeaderStripMixin:
     """
 
     # MainWindow supplies these; the bare annotations create no attribute.
-    _show_error_log_dialog: Callable[..., Any]
     _update_mode_btn_style: Callable[..., Any]
     _push_live_tab: Callable[..., Any]
     setCentralWidget: Callable[..., Any]
@@ -378,7 +377,8 @@ class HeaderStripMixin:
                 self._stat_cards[key] = line
                 if model["clickable"]:
                     line.set_clickable(True)
-                    line.clicked.connect(self._show_error_log_dialog)
+                    action = surface.ACTIONS[f"{key}.clicked"]
+                    line.clicked.connect(getattr(self, f"_{action}"))
         panel.setMinimumWidth(surface.counters_floor_w())
         self._stat_panels = {surface.COUNTERS_SLOT: panel}
         return panel

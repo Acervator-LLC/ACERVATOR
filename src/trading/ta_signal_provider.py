@@ -117,7 +117,7 @@ class TASignalProvider:
         None means ``read_candles`` or ``candles_from_raw`` raised, or fewer
         than ``min_candles_for_signal`` candles came back.
         """
-        from .candle_feed import READ_CANDLES, history_candles
+        from .candle_feed import READ_CANDLES, history_candles, stop_history
         from .indicators.zscore import chart_turns
 
         try:
@@ -148,15 +148,23 @@ class TASignalProvider:
             return None
 
         try:
+            turns = chart_turns(self._venue, symbol, self._timeframe)
+            history = await stop_history(
+                self._read_candles,
+                symbol,
+                self._timeframe,
+                history_candles(raw),
+                turns,
+            )
             summary = self._voting_engine.compute_all(
                 candles,
                 self._timeframe,
-                history=history_candles(raw),
-                turns=chart_turns(self._venue, symbol, self._timeframe),
+                history=history,
+                turns=turns,
             )
         except Exception as exc:
             logger.debug(
-                "TASignalProvider %s: voting compute_all raised %s: %s",
+                "TASignalProvider %s: stop_history or voting compute_all raised %s: %s",
                 symbol,
                 type(exc).__name__,
                 exc,

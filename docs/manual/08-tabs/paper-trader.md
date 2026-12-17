@@ -54,7 +54,7 @@ The Qt tab is Live's tab body as a widget of its own, and the registry's Qt load
 | `src/gui/paper/paper_trading_tab.py` `PaperTradingTab` | `src/gui/main_tabs/trading_tab.py` `_build_trading_tab`, and the window's `add_exchange_tab` |
 | `src/gui/paper/paper_exchange_tab.py` `PaperExchangeTab` | `src/gui/widgets/exchange_tab.py` `ExchangeTab` |
 | `src/gui/paper/paper_bot_status_table.py` `PaperBotStatusTable` | `src/gui/widgets/bot_status_table.py` `BotStatusTable`, as a subclass |
-| `src/gui/paper/paper_extractor_bot_table.py` `PaperExtractorBotTable` | `src/gui/widgets/extractor_bot_table.py` `ExtractorBotTable` |
+| `src/gui/paper/paper_extractor_bot_table.py` `PaperExtractorBotTable` | `src/gui/widgets/extractor_bot_table.py` `ExtractorBotTable`, as a subclass |
 | `src/gui/paper/paper_indicator_panel.py` `PaperIndicatorVotingPanel` | `src/gui/indicator_panel.py` |
 | `src/gui/paper/paper_status_log.py` `PaperStatusLog` | `src/gui/widgets/status_log.py` `StatusLog` |
 | `src/gui/paper/paper_bot_detail.py` `PaperBotDetailDialog` and its seven tab mixins | `src/gui/bot_live_settings.py` |
@@ -768,6 +768,20 @@ A press on a row draws that bot on the Paper Trader's own panel, never Live's. A
             self._indicator_panel, self._bot_list_hosts
         )
         self._indicator_panel.bot_selected.connect(self._bot_list_link.panel_moved)
+```
+
+### The Extractor Bots table
+
+This table is Live's Extractor Bots table, in both builds, and its column labels sort as [Live's bot tables](../06-trading-tab.md#the-bot-tables) do. A press on an Extractor row selects it for the command bar and lets the Scrumming row go. A press on a Scrumming row moves the bar back (`src/gui/paper/paper_react_trading_tab.py, in PaperVenue._select_scrum`).
+
+`src/gui/paper/paper_react_trading_tab.py, in PaperVenue._select_scrum`
+
+```python
+        if not bot_id:
+            return
+        self.extractor.clear_selection()
+        self.screen.hold_scrum_bot(bot_id)
+        self.screen.on_scrum_selection_changed()
 ```
 
 ## Sectors on the Paper tab

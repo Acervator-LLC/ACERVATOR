@@ -111,8 +111,8 @@ RESET_ALL_SCOPE = "all"
 #: What ``PriceRead.what`` calls the price of the market a decision is on.
 MARKET_PRICE = "the price"
 
-#: ``BotContainer._get_ohlcv`` as a callable: symbol, timeframe and row count to candles.
-CandleRead = Callable[[str, str, int], Awaitable[list]]
+#: ``BotContainer._get_ohlcv`` as a callable: symbol, timeframe, row count and a keyword ``since`` to candles.
+CandleRead = Callable[..., Awaitable[list]]
 
 
 class HeldOrderUnread(RuntimeError):
@@ -574,9 +574,18 @@ class BotContainer:
         symbol: str,
         timeframe: str,
         limit: int = 100,
+        since: Optional[int] = None,
     ) -> list:
-        """The newest ``limit`` candles of ``symbol`` from ``MarketDataPool`` when wired,
-        else from ``exchange``."""
+        """The newest ``limit`` candles of ``symbol``, or ``limit`` from ``since``, through ``MarketDataPool`` when wired, else ``exchange``."""
+        if self._data_pool is not None and since is not None:
+            return await self._data_pool.get_ohlcv_since(
+                self.exchange,
+                self.config.exchange_id,
+                symbol,
+                timeframe,
+                since=since,
+                limit=limit,
+            )
         if self._data_pool is not None:
             return await self._data_pool.get_or_fetch_ohlcv(
                 self.exchange,
@@ -585,7 +594,9 @@ class BotContainer:
                 timeframe,
                 limit=limit,
             )
-        return await self.exchange.get_ohlcv(symbol, timeframe, limit=limit)
+        return await self.exchange.get_ohlcv(
+            symbol, timeframe, limit=limit, since=since
+        )
 
     def _settled_order_id(self) -> str:
         """The venue id of ``_last_settled_order``, empty where it names none."""
@@ -2787,9 +2798,8 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._ticker_refresh_task = None
         self._ticker_refresh_stop = False
         from .pnl_periods import PnlReader
-        from .stone_tablets.storage import STONE_TABLETS_DIR
 
-        self._pnl_reader = PnlReader(STONE_TABLETS_DIR)
+        self._pnl_reader = PnlReader()
         self._pnl_readings: dict = {}
         self._live_monitor = None  # AI feedback loop (LiveMonitor)
         self._connector = None  # CcxtConnector — set via set_connector()
@@ -3158,7 +3168,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             except Exception as exc:
                 reading = VenuePnl(exch_id, unread=True)
                 logger.warning(
-                    "P/L figures of %s not read (%s: %s); the five P/L figures draw a dash.",
+                    "P/L figures of %s not read (%s: %s); its breakdown and total value wait for the next read.",
                     exch_id,
                     type(exc).__name__,
                     exc,

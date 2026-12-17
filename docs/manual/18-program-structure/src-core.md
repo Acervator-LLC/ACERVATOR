@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 144. Imports 0.
+Imported by 146. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -57,6 +57,7 @@ flowchart LR
     n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"] --> n_src_core___init___py
     n_src_gui_main_tabs_table_cells_surface_py["src/gui/main_tabs/table_cells_surface.py"] --> n_src_core___init___py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_core___init___py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_core___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_core___init___py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_core___init___py
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_core___init___py
@@ -142,6 +143,7 @@ flowchart LR
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core___init___py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core___init___py
     n_src_trading_trade_calculator_py["src/trading/trade_calculator.py"] --> n_src_core___init___py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core___init___py
     n_tests_conftest_py["tests/conftest.py"] --> n_src_core___init___py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core___init___py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core___init___py
@@ -416,7 +418,7 @@ flowchart LR
 
 ### src/core/io_utils.py
 
-Imported by 18. Imports 0.
+Imported by 19. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -438,12 +440,13 @@ flowchart LR
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"] --> n_src_core_io_utils_py
     n_src_trading_stone_tablets_storage_py["src/trading/stone_tablets/storage.py"] --> n_src_core_io_utils_py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core_io_utils_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_core_io_utils_py
 ```
 
 ### src/core/log_paths.py
 
-Imported by 27. Imports 0.
+Imported by 28. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -473,6 +476,7 @@ flowchart LR
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_core_log_paths_py
     n_src_trading_bot_presets_py["src/trading/bot_presets.py"] --> n_src_core_log_paths_py
     n_src_trading_live_log_reader_py["src/trading/live_log_reader.py"] --> n_src_core_log_paths_py
+    n_src_trading_value_record_py["src/trading/value_record.py"] --> n_src_core_log_paths_py
     n_tools_capture_live_baseline_py["tools/capture_live_baseline.py"] --> n_src_core_log_paths_py
     n_unreached_core_version_sweep_py["unreached/core/version_sweep.py"] --> n_src_core_log_paths_py
 ```
@@ -542,7 +546,7 @@ flowchart LR
 
 ### src/core/privacy_mask_registry.py
 
-Imported by 19. Imports 1.
+Imported by 20. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -558,6 +562,7 @@ flowchart LR
     n_src_gui_main_tabs_privacy_slot_py["src/gui/main_tabs/privacy_slot.py"] --> n_src_core_privacy_mask_registry_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_core_privacy_mask_registry_py
     n_src_gui_main_tabs_spendable_profits_surface_py["src/gui/main_tabs/spendable_profits_surface.py"] --> n_src_core_privacy_mask_registry_py
+    n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_core_privacy_mask_registry_py
     n_src_gui_paper_paper_exchange_tab_py["src/gui/paper/paper_exchange_tab.py"] --> n_src_core_privacy_mask_registry_py
     n_src_gui_paper_paper_indicator_panel_py["src/gui/paper/paper_indicator_panel.py"] --> n_src_core_privacy_mask_registry_py
     n_src_gui_simulator_sim_indicator_panel_py["src/gui/simulator/sim_indicator_panel.py"] --> n_src_core_privacy_mask_registry_py

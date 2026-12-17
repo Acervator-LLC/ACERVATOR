@@ -357,6 +357,7 @@ vendor folder, inside the Chromium that Qt ships.
 | Main tab book | `MainTabBook` | `MainTabBookReact` |
 | Spendable profits | `SpendableProfitsWidget` | `SpendableProfitsReact` |
 | Dashboard stat card | `StatCard` | `StatCardReact` |
+| Exchanges window | `VenueTreeWindow` | `VenueTreeReactWindow` |
 | Sim | `SimTradingTab` | `SimTradingTabReact` |
 | Paper | `PaperTradingTab` | `PaperTradingTabReact` |
 | Trading | a plain `QWidget` that `TradingTabMixin` fills | `TradingTabReact` |
@@ -606,6 +607,24 @@ return (
 In the Electron shell the strip asks with an empty request, and the surface fills
 it from the fleet the bridge is bound to. The shell draws the figures the Qt
 strip draws (`src/gui/main_tabs/header_strip_surface.py, in live_view_model`).
+
+### The Exchanges window in the React build
+
+Under the React build one web view draws the Exchanges window from the view
+model the Qt window draws (`src/gui/react_venue_tree.py, in VenueTreeReactWindow`).
+A press on a row's arrow reaches the window through the page's console line
+(`src/gui/react_venue_tree.py, in toggled_row`). The window then draws again
+with that row open or closed. The window takes its size from the drawn table:
+its width, and its column header plus ten exchange rows.
+
+`src/gui/react_venue_tree.py, in fitted_size`
+
+```python
+row_px = float(found.get("row") or style["row_height_px"])
+width = int(float(found.get("width") or 0)) + PAGE_ROOM_PX
+height = int(float(found.get("head") or 0) + int(style["visible_venues"]) * row_px)
+return width, height + PAGE_ROOM_PX
+```
 
 ### The buy confirmation dialog
 

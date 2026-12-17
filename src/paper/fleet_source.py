@@ -523,7 +523,7 @@ def paper_bot_from_record(
         ytd_folded_usd=REFUSED_FIGURE if ytd_folded is None else ytd_folded,
         profit_folding_active=bool(config.get("profit_folding_active", True)),
         tranche_budget=tranche_budget(
-            saved.get("fold_tranches"), saved.get("stack_tranches"), quote
+            saved.get("fold_tranches"), saved.get("stack_tranches"), quote, symbol
         ),
     )
 
@@ -966,6 +966,10 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
         if bot.state == BotState.ERROR.value:
             errored += 1
     ammo = fleet_ammo(ammo_readings)
+    from ..trading.tranche_budget import log_unread_change
+
+    tranches = fleet_tranche_budget(bot.tranche_budget for bot in bots)
+    log_unread_change("Paper", tranches)
 
     return {
         "total_bots": len(bots),
@@ -982,7 +986,7 @@ def aggregate_stats(bots: Sequence[PaperBot]) -> dict:
         "total_account_value_usd": round(
             wallet_cash_usd + crypto_position_value_usd, 4
         ),
-        **budget_figures(fleet_tranche_budget(bot.tranche_budget for bot in bots)),
+        **budget_figures(tranches),
         "total_realised_pnl": round(total_pnl, 4),
         # The header strip's AMMO column draws this: each bot's Ammo
         # WITHOUT its sign, as the bot list's Ammo column draws it, so a

@@ -16,6 +16,7 @@ from ...exchange.currency_rate_monitor import COIN_RATES_KEY, NO_RATE_CAUSE
 from ...exchange.history_store import TRADES_FILLS_WORDS, YEAR_START_LOCAL
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
+    CASH_BY_EXCHANGE_KEY,
     CYCLE_LENGTHS_KEY,
     TRADES_FIGURE_KEY,
     TRADES_TODAY_FIGURE_KEY,
@@ -30,10 +31,8 @@ from ...trading.container.config import (
 from ...trading.market_cycles import mean_cycle_s
 from ...trading.pnl_periods import (
     FIAT_RATES_KEY,
-    MISSING_NOTE,
     NOTES_KEY,
     SINCE_NOTE,
-    UNREAD_NOTE,
     WINDOW_KEYS,
     YTD_WINDOW,
 )
@@ -725,8 +724,8 @@ PNL_FORMAT = "+,.2f"
 
 #: One P/L window's mouse-over, naming the span it covers.
 PNL_WINDOW_TOOLTIP = (
-    "The fleet's P/L {window}: value change plus sales, less purchases and fees, "
-    "from the exchange."
+    "The fleet's P/L {window}: the change in its exchanges' saved total value; "
+    "deposits show as rises."
 )
 
 #: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names, in drawing order.
@@ -736,7 +735,7 @@ PNL_WINDOW_LINES = (
     ("week", "P/L 1 WEEK", "over the last 7 days"),
     ("month", "P/L 1 MONTH", "over the last 30 days"),
     ("year", "P/L 1 YEAR", "over the last 365 days"),
-    (YTD_WINDOW, "P/L YTD", "since " + YEAR_START_WORDS),
+    (YTD_WINDOW, "P/L YTD", "since 1 January"),
 )
 
 ACCUMULATED_LABEL = "ACCUMULATED"
@@ -753,8 +752,8 @@ FOLD_TRANCHES_TOOLTIP = (
     "together, drawn red while over SPENDABLE."
 )
 STACK_TRANCHES_TOOLTIP = (
-    "The Stack Tranche Budget: each pending Stack Tranche's open units at its "
-    "own price, added over every bot."
+    "The Stack Tranche Budget: each Stack Tranche's dollars, as its window row "
+    "lists them, added over every bot."
 )
 TOTAL_TRANCHE_BUDGET_TOOLTIP = "FOLD TRANCHES plus STACK TRANCHES."
 OVER_SPENDABLE_TOOLTIP = (
@@ -1126,8 +1125,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": SCRUMMED_TOOLTIP,
         "field_id": "counter.scrummed",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_scrummed_usd",
         "format": MONEY_FORMAT,
     },
@@ -1137,8 +1136,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": FOLDED_TOOLTIP,
         "field_id": "counter.folded",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_folded_usd",
         "format": MONEY_FORMAT,
     },
@@ -1148,8 +1147,8 @@ COUNTER_CARDS = (
         "initial_text": "$0.00",
         "tooltip": ACCUMULATED_TOOLTIP,
         "field_id": "counter.accumulated",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_accrued_usd",
         "format": MONEY_FORMAT,
     },
@@ -1159,8 +1158,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_TRADE_NOW_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_trade_now",
         "format": COUNT_FORMAT,
     },
@@ -1170,8 +1169,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_WAITING_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_waiting",
         "format": COUNT_FORMAT,
     },
@@ -1181,8 +1180,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": ZONE_OUTSIDE_TOOLTIP,
         "field_id": "counter.zone",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "bots_outside_zone",
         "format": COUNT_FORMAT,
     },
@@ -1192,8 +1191,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": CYCLES_TODAY_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "cycles_today",
         "format": COUNT_FORMAT,
     },
@@ -1203,8 +1202,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": CYCLES_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "total_cycles",
         "format": COUNT_FORMAT,
     },
@@ -1214,8 +1213,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": CYCLE_TIME_TOOLTIP,
         "field_id": "counter.cycles",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": CYCLE_LENGTHS_KEY,
         "format": DURATION_FORMAT,
     },
@@ -1225,8 +1224,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": TRADES_TODAY_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": TRADES_TODAY_FIGURE_KEY,
         "format": TRADE_COUNT_FORMAT,
     },
@@ -1236,8 +1235,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": TRADES_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": TRADES_FIGURE_KEY,
         "format": TRADE_COUNT_FORMAT,
     },
@@ -1247,8 +1246,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": TIMER_TOOLTIP,
         "field_id": "counter.trades",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "last_trade_time",
         "format": TIMER_FORMAT,
     },
@@ -1258,8 +1257,8 @@ COUNTER_CARDS = (
         "initial_text": EMPTY_TEXT,
         "tooltip": "",
         "field_id": "kpi.exch",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": EXCHANGE_COUNT_PARAM,
         "format": COUNT_FORMAT,
         "caption_colour": ds.CARD_METRIC_LABEL,
@@ -1271,8 +1270,8 @@ COUNTER_CARDS = (
         "initial_text": "0",
         "tooltip": BOTS_TOOLTIP,
         "field_id": "counter.bots",
-        "clickable": False,
-        "cursor": "arrow",
+        "clickable": True,
+        "cursor": "pointing_hand",
         "source_key": "running",
         "format": COUNT_FORMAT,
     },
@@ -1353,8 +1352,19 @@ MODE_BUTTON = {
     "tooltip": "Pick the asset class every tab filters to",
 }
 
+#: The window method a press on ERRORS runs: the Error Log.
+ERROR_LOG_ACTION = "show_error_log_dialog"
+
+#: The window method a press on any other ``COUNTER_CARDS`` line runs: the Exchanges window.
+VENUE_TREE_ACTION = "show_venue_tree"
+
 ACTIONS = {
-    "errors.clicked": "show_error_log_dialog",
+    **{
+        f"{card['key']}.clicked": (
+            ERROR_LOG_ACTION if card["key"] == "errors" else VENUE_TREE_ACTION
+        )
+        for card in COUNTER_CARDS
+    },
     "mode_button.clicked": "select_asset_class",
 }
 
@@ -1791,66 +1801,63 @@ def pnl_text(value: Any) -> str:
     return f"{MONEY_PREFIX}{amount:{PNL_FORMAT}}"
 
 
-#: A P/L mouse-over for an exchange that gave no breakdown.
-PNL_UNREAD_WORDS = "No reading: {venues} gave no portfolio breakdown."
-
 #: The note ``pnl_notes`` gives a P/L window the fleet aggregate holds no key for.
 ABSENT_NOTE = "absent"
 
 #: A P/L window's mouse-over for a fleet that publishes no window, as Paper and Sim do.
 PNL_ABSENT_WORDS = "This fleet reports no P/L by window, so nothing is shown for it."
 
-#: A P/L mouse-over for a window's start, on this computer's clock.
-PNL_SINCE_FORMAT = "Since %d %b %H:%M."
+#: The ``strftime`` format a P/L mouse-over names a moment in, on this computer's clock.
+PNL_TIME_FORMAT = "%d %b %Y %H:%M"
 
-#: The words a P/L mouse-over opens a window's gaps with.
-PNL_MISSING_OPEN = "No reading:"
+#: The words a P/L mouse-over joins for a figure's start, a waiting window, a gap and exchanges with no total.
+PNL_SINCE_WORDS = "Since {start}."
+PNL_FILLS_WORDS = "Fills {fills}; saved values start {oldest}."
+PNL_GAP_WORDS = "No value was saved near this window's start, {start}."
+PNL_NO_TOTAL_WORDS = "No total from {venues}."
 
 
-def pnl_gaps_text(gaps: dict, masked: bool) -> str:
-    """``PNL_MISSING_OPEN`` and each reason with its assets, within ``DESCRIPTION_WORD_LIMIT``; masked, a count stands for the assets."""
-    from ...exchange.history_read_contract import counted
+def pnl_moment(value: Any) -> str:
+    """``value`` as unix seconds in ``PNL_TIME_FORMAT``, empty where it is no finite number."""
+    stamp = as_finite_float(value)
+    if stamp is None:
+        return ""
+    return datetime.fromtimestamp(stamp).strftime(PNL_TIME_FORMAT)
 
-    left = DESCRIPTION_WORD_LIMIT - words_in(PNL_MISSING_OPEN)
-    parts = []
-    for why in sorted(gaps):
-        assets = sorted({str(one) for one in gaps[why] or ()})
-        names = [counted(len(assets), "asset")] if masked else assets
-        opening = words_in(why) + 1
-        if opening + 1 > left:
-            break
-        left -= opening
-        shown: list = []
-        for at, name in enumerate(names):
-            room = left - (0 if at == len(names) - 1 else 1)
-            if words_in(name) > room:
-                break
-            shown.append(name)
-            left -= words_in(name)
-        if len(shown) < len(names):
-            shown.append(f"+{len(names) - len(shown)}")
-            left -= 1
-        parts.append(f"{why} for {', '.join(shown)}")
-    return f"{PNL_MISSING_OPEN} {'; '.join(parts)}." if parts else PNL_MISSING_OPEN
+
+def pnl_waits_text(waits: dict) -> str:
+    """A waiting window's ``PNL_FILLS_WORDS`` where its note names when it fills, else ``PNL_GAP_WORDS``."""
+    from ...trading.pnl_periods import FILLS_KEY, OLDEST_KEY, START_KEY
+
+    fills = pnl_moment(waits.get(FILLS_KEY))
+    oldest = pnl_moment(waits.get(OLDEST_KEY))
+    if fills and oldest:
+        return PNL_FILLS_WORDS.format(fills=fills, oldest=oldest)
+    return PNL_GAP_WORDS.format(start=pnl_moment(waits.get(START_KEY)))
 
 
 def pnl_note_text(note: Any, masked: bool) -> str:
-    """One P/L figure's mouse-over from its ``NOTES_KEY`` note: its start, the exchanges unread, ``PNL_ABSENT_WORDS`` or ``pnl_gaps_text``."""
+    """One P/L figure's mouse-over from its ``NOTES_KEY`` note, within ``DESCRIPTION_WORD_LIMIT``; ``masked`` counts the exchanges it names."""
+    from ...exchange.history_read_contract import counted
+    from ...trading.pnl_periods import NO_TOTAL_NOTE, WAITS_NOTE
+
     held = note if isinstance(note, dict) else {}
     if ABSENT_NOTE in held:
         return PNL_ABSENT_WORDS
-    if SINCE_NOTE in held:
-        stamp = as_finite_float(held[SINCE_NOTE])
-        return (
-            ""
-            if stamp is None
-            else datetime.fromtimestamp(stamp).strftime(PNL_SINCE_FORMAT)
-        )
-    if UNREAD_NOTE in held:
-        venues = [str(one).capitalize() for one in held[UNREAD_NOTE] or ()]
-        return PNL_UNREAD_WORDS.format(venues=", ".join(venues))
-    gaps = held.get(MISSING_NOTE)
-    return pnl_gaps_text(gaps, masked) if isinstance(gaps, dict) and gaps else ""
+    parts = []
+    start = pnl_moment(held.get(SINCE_NOTE))
+    if start:
+        parts.append(PNL_SINCE_WORDS.format(start=start))
+    waits = held.get(WAITS_NOTE)
+    if isinstance(waits, dict):
+        parts.append(pnl_waits_text(waits))
+    silent = [str(one).capitalize() for one in held.get(NO_TOTAL_NOTE) or ()]
+    if silent:
+        named = PNL_NO_TOTAL_WORDS.format(venues=", ".join(silent))
+        if masked or words_in(" ".join([*parts, named])) > DESCRIPTION_WORD_LIMIT:
+            named = PNL_NO_TOTAL_WORDS.format(venues=counted(len(silent), "exchange"))
+        parts.append(named)
+    return " ".join(parts)
 
 
 def skinned(text: Any, skin: Any, tooltip: Any) -> dict:
@@ -1974,23 +1981,21 @@ def privacy_dot(field_id: str, masked: Optional[bool] = None) -> dict:
     }
 
 
-def exchange_cash_lines(by_exchange: Any) -> str:
-    """One line per exchange in ``by_exchange``, its name and its cash, in name order.
+def exchange_cash_text(cash: Any) -> str:
+    """One exchange's ``cash`` by ``money_text`` through ``mask_or`` under ``kpi.spendable``, or ``SPENDABLE_UNREAD_TEXT`` where ``money_amount`` refuses it."""
+    amount = money_amount(cash)
+    if amount is None:
+        return SPENDABLE_UNREAD_TEXT
+    return mask_or(money_text(amount), "kpi.spendable")
 
-    ``SPENDABLE_UNREAD_TEXT`` stands for a figure ``money_amount`` refuses, and
-    ``mask_or`` hides each figure while ``kpi.spendable`` is masked.
-    """
+
+def exchange_cash_lines(by_exchange: Any) -> str:
+    """One line per exchange in ``by_exchange``, its name and its ``exchange_cash_text``, in name order."""
     held = by_exchange if isinstance(by_exchange, dict) else {}
-    lines = []
-    for exchange_id in sorted(held, key=str):
-        amount = money_amount(held[exchange_id])
-        figure = (
-            SPENDABLE_UNREAD_TEXT
-            if amount is None
-            else mask_or(money_text(amount), "kpi.spendable")
-        )
-        lines.append(f"{str(exchange_id).capitalize()} {figure}")
-    return "\n".join(lines)
+    return "\n".join(
+        f"{str(exchange_id).capitalize()} {exchange_cash_text(held[exchange_id])}"
+        for exchange_id in sorted(held, key=str)
+    )
 
 
 def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
@@ -2020,15 +2025,52 @@ def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
 #: The payload field ``profits_payload`` fills with ``tranche_check``'s answer.
 TRANCHE_CHECK_KEY = "tranche_check"
 
+#: The payload field ``profits_payload`` fills with ``tranche_unread``'s answer.
+TRANCHE_UNREAD_KEY = "tranche_unread"
 
-def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
-    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
+
+def tranche_unread(stats: dict) -> dict:
+    """The aggregate's ``FOLD_UNREAD_KEY`` and ``STACK_UNREAD_KEY`` names, under ``TRANCHE_FOLD_KEY`` and ``TRANCHE_STACK_KEY``."""
+    from ...trading.tranche_budget import FOLD_UNREAD_KEY, STACK_UNREAD_KEY
+
+    return {
+        TRANCHE_FOLD_KEY: list(aggregate_amount(stats, FOLD_UNREAD_KEY) or ()),
+        TRANCHE_STACK_KEY: list(aggregate_amount(stats, STACK_UNREAD_KEY) or ()),
+    }
+
+
+def tranche_note(key: str, unread: Any) -> str:
+    """``unread_note`` of the tranches ``unread`` names that the header line ``key`` leaves out."""
+    from ...trading.tranche_budget import (
+        FOLD_KINDS,
+        STACK_KINDS,
+        TOTAL_KINDS,
+        TrancheBudget,
+        unread_note,
+    )
+
+    held = unread if isinstance(unread, dict) else {}
+    left = TrancheBudget(
+        None,
+        None,
+        tuple(held.get(TRANCHE_FOLD_KEY) or ()),
+        tuple(held.get(TRANCHE_STACK_KEY) or ()),
+    )
+    if key == TRANCHE_FOLD_KEY:
+        return unread_note(FOLD_KINDS, left.fold_unread)
+    if key == TRANCHE_STACK_KEY:
+        return unread_note(STACK_KINDS, left.stack_unread)
+    return unread_note(TOTAL_KINDS, left.total_unread)
+
+
+def tranche_fold_cell(value: Any, verdict: Any, field_id: Any, note: str) -> dict:
+    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``, else with ``note``."""
     from ...trading.tranche_budget import OVER_SPENDABLE
 
     text = mask_or(money_text(value), field_id)
     if verdict == OVER_SPENDABLE:
         return skinned(text, VALUE_SKIN_NEGATIVE, OVER_SPENDABLE_TOOLTIP)
-    return skinned(text, VALUE_SKIN_DEFAULT, "")
+    return skinned(text, VALUE_SKIN_DEFAULT, note)
 
 
 def kpi_cell(
@@ -2041,7 +2083,18 @@ def kpi_cell(
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
     if kind == RENDER_TRANCHE_FOLD:
-        return tranche_fold_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
+        return tranche_fold_cell(
+            raw,
+            data.get(TRANCHE_CHECK_KEY),
+            field_id,
+            tranche_note(line["key"], data.get(TRANCHE_UNREAD_KEY)),
+        )
+    if line["key"] in TRANCHE_SOURCES:
+        return skinned(
+            mask_or(money_text(raw), field_id),
+            VALUE_SKIN_DEFAULT,
+            tranche_note(line["key"], data.get(TRANCHE_UNREAD_KEY)),
+        )
     if kind == RENDER_COIN_TOTAL:
         return coin_total_cell(str(line["coin"]), data, field_id)
     if kind == RENDER_LOCAL_TOTAL:
@@ -2196,11 +2249,12 @@ def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
 
 
 def tranche_check(stats: dict) -> str:
-    """``spendable_check`` of the aggregate's ``FOLD_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads, as ``oldest_over_spendable`` reads it."""
-    from ...trading.tranche_budget import spendable_check
+    """``fold_check`` of the aggregate's ``FOLD_BUDGET_KEY`` and ``FOLD_UNREAD_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads."""
+    from ...trading.tranche_budget import FOLD_UNREAD_KEY, fold_check
 
-    return spendable_check(
+    return fold_check(
         aggregate_amount(stats, FOLD_BUDGET_KEY),
+        aggregate_amount(stats, FOLD_UNREAD_KEY),
         aggregate_amount(stats, "wallet_cash_usd"),
     )
 
@@ -2234,7 +2288,8 @@ def profits_payload(
             for key, source in TRANCHE_SOURCES.items()
         },
         TRANCHE_CHECK_KEY: tranche_check(data),
-        SPENDABLE_BY_EXCHANGE: aggregate_amount(data, "wallet_cash_by_exchange"),
+        TRANCHE_UNREAD_KEY: tranche_unread(data),
+        SPENDABLE_BY_EXCHANGE: aggregate_amount(data, CASH_BY_EXCHANGE_KEY),
         "locked": locked,
         **{key: aggregate_amount(data, key) for key in WINDOW_KEYS.values()},
         NOTES_KEY: pnl_notes(data),

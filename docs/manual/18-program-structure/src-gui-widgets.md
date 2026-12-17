@@ -56,15 +56,13 @@ flowchart LR
 
 ### src/gui/widgets/bot_selection.py
 
-Imported by 7. Imports 2.
+Imported by 5. Imports 2.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_bot_selection_py
-    n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src_gui_widgets_bot_selection_py
     n_src_gui_paper_paper_trading_tab_py["src/gui/paper/paper_trading_tab.py"] --> n_src_gui_widgets_bot_selection_py
-    n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src_gui_widgets_bot_selection_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_widgets_bot_selection_py
     n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"] --> n_src_gui_widgets_bot_selection_py
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui_widgets_bot_selection_py
@@ -181,12 +179,14 @@ flowchart LR
 
 ### src/gui/widgets/extractor_bot_table.py
 
-Imported by 3. Imports 11.
+Imported by 5. Imports 11.
 
 ```mermaid
 flowchart LR
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"]
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_widgets_extractor_bot_table_py
+    n_src_gui_paper_paper_extractor_bot_table_py["src/gui/paper/paper_extractor_bot_table.py"] --> n_src_gui_widgets_extractor_bot_table_py
+    n_src_gui_simulator_sim_extractor_bot_table_py["src/gui/simulator/sim_extractor_bot_table.py"] --> n_src_gui_widgets_extractor_bot_table_py
     n_src_gui_widgets_bot_selection_py["src/gui/widgets/bot_selection.py"] --> n_src_gui_widgets_extractor_bot_table_py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_gui_widgets_extractor_bot_table_py
     n_src_gui_widgets_extractor_bot_table_py --> n_src___init___py["src/__init__.py"]

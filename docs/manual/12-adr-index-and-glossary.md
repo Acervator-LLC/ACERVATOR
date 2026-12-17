@@ -174,7 +174,8 @@ describes all three.
 
 - **Solve et coagula** — dissolve and reform, the sense the epigraph
   *Turbator aequilibrii dissolvendus reformandusque* carries on
-  [01-title.md](01-title.md). No code in the tree holds the phrase.
+  [01-title.md](01-title.md). The splash screen draws the phrase, then its
+  translation (`src/gui/main_tabs/splash_screen_surface.py, in LATIN_PHRASE`).
 
 ## The operator's own words
 
