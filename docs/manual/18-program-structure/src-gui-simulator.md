@@ -667,7 +667,7 @@ flowchart LR
 
 ### src/gui/simulator/sim_trading_tab_surface.py
 
-Imported by 4. Imports 30.
+Imported by 4. Imports 33.
 
 ```mermaid
 flowchart LR
@@ -686,6 +686,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
+    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
@@ -696,7 +697,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
-    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"]
+    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_sim_api_log_py["src/simulator/sim_api_log.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_simulator_validation_py["src/simulator/validation.py"]
@@ -706,4 +707,6 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
+    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_gui_simulator_sim_trading_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```

@@ -228,7 +228,7 @@ flowchart LR
 
 ### src/gui/main_tabs/asset_class_surface.py
 
-Imported by 22. Imports 12.
+Imported by 23. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -254,6 +254,7 @@ flowchart LR
     n_src_gui_react_settings_dialog_py["src/gui/react_settings_dialog.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_settings_dialog_py["src/gui/settings_dialog.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
+    n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_widgets_exchange_tab_py["src/gui/widgets/exchange_tab.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_asset_class_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_asset_class_surface_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
@@ -1608,7 +1609,7 @@ flowchart LR
 
 ### src/gui/main_tabs/simulator_tab_surface.py
 
-Imported by 11. Imports 36.
+Imported by 11. Imports 37.
 
 ```mermaid
 flowchart LR
@@ -1636,6 +1637,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_simulator___init___py["src/gui/simulator/__init__.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_simulator_sim_bot_status_table_surface_py["src/gui/simulator/sim_bot_status_table_surface.py"]
     n_src_gui_main_tabs_simulator_tab_surface_py --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
@@ -1930,7 +1932,7 @@ flowchart LR
 
 ### src/gui/main_tabs/trading_tab_surface.py
 
-Imported by 19. Imports 15.
+Imported by 20. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -1940,6 +1942,7 @@ flowchart LR
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
     n_src_gui_main_tab_book_py["src/gui/main_tab_book.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
     n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
     n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
     n_src_gui_main_tabs_venue_tree_py["src/gui/main_tabs/venue_tree.py"] --> n_src_gui_main_tabs_trading_tab_surface_py
     n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py

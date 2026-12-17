@@ -46,9 +46,9 @@ The pages draw 468 Python modules and 95 scripts.
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
-pydeps reads 14 of them.
+pydeps reads 13 of them.
 
-### Group 1, 73 Modules
+### Group 1, 86 Modules
 
 ```mermaid
 flowchart LR
@@ -111,6 +111,17 @@ flowchart LR
     n_src_exchange_position_health_py["src/exchange/position_health.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -123,6 +134,56 @@ flowchart LR
     n_src_gui_native_chart_py["src/gui/native_chart.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_gui_theme_engine_py["src/gui/theme_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_tooltips_py["src/gui/tooltips.py"] --> n_src_gui_theme_engine_py["src/gui/theme_engine.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_broker_base_py["src/stocks/broker_base.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_broker_base_py["src/stocks/broker_base.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_etrade_connector_py["src/stocks/etrade_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_fidelity_connector_py["src/stocks/fidelity_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
+    n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_gate_chain_py["src/trading/gate_chain.py"]
@@ -141,6 +202,13 @@ flowchart LR
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_ata_spm_py["src/trading/ata_spm.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
+    n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
+    n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"]
+    n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
+    n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"]
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_gui_native_chart_py["src/gui/native_chart.py"]
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_trading_ata_venue_folders_py["src/trading/ata_venue_folders.py"] --> n_src_trading_ata_spm_push_py["src/trading/ata_spm_push.py"]
@@ -363,10 +431,12 @@ flowchart LR
     n_src_trading_smart_wire_py["src/trading/smart_wire.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
-    n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core_state_manager_py["src/core/state_manager.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
@@ -426,6 +496,24 @@ flowchart LR
 
 ```mermaid
 flowchart LR
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"]
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"]
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
+    n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
+    n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+    n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
+    n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
+    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
+    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
+    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
+```
+
+### Group 4, 6 Modules
+
+```mermaid
+flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
@@ -444,21 +532,6 @@ flowchart LR
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-```
-
-### Group 4, 5 Modules
-
-```mermaid
-flowchart LR
-    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"]
-    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"]
-    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
-    n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"] --> n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"]
-    n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
-    n_src_gui_main_tabs_system_status_tab_surface_py["src/gui/main_tabs/system_status_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
-    n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
-    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
-    n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
 ```
 
 ### Group 5, 4 Modules
@@ -516,17 +589,7 @@ flowchart LR
     n_src_gui_widgets_extractor_bot_table_py["src/gui/widgets/extractor_bot_table.py"] --> n_src_gui_widgets_bot_status_table_py["src/gui/widgets/bot_status_table.py"]
 ```
 
-### Group 10, 3 Modules
-
-```mermaid
-flowchart LR
-    n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"] --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
-    n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"] --> n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"]
-    n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_stocks_robinhood_broker_py["src/stocks/robinhood_broker.py"]
-    n_src_trading_ata_spm_signin_py["src/trading/ata_spm_signin.py"] --> n_src_trading_ata_spm_send_py["src/trading/ata_spm_send.py"]
-```
-
-### Group 11, 2 Modules
+### Group 10, 2 Modules
 
 ```mermaid
 flowchart LR
@@ -534,7 +597,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"]
 ```
 
-### Group 12, 2 Modules
+### Group 11, 2 Modules
 
 ```mermaid
 flowchart LR
@@ -542,7 +605,7 @@ flowchart LR
     n_src_gui_main_tabs_quick_routing_surface_py["src/gui/main_tabs/quick_routing_surface.py"] --> n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"]
 ```
 
-### Group 13, 2 Modules
+### Group 12, 2 Modules
 
 ```mermaid
 flowchart LR
@@ -550,7 +613,7 @@ flowchart LR
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"]
 ```
 
-### Group 14, 2 Modules
+### Group 13, 2 Modules
 
 ```mermaid
 flowchart LR

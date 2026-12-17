@@ -373,7 +373,6 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
 | Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
 | The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none on the other ccxt venues, since ccxt declares the portfolio breakdown on Coinbase alone; each broker answers from its own positions route through `src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions` |
@@ -393,6 +392,16 @@ is asked for none, and no other venue's candle stands in.
 ```
 src/exchange/public_market.py, in public_market      the reader of one venue's public market
 src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
+```
+
+The Simulator's back test, its Portfolio Battery and the Stone Tablet catch-up
+read each bot's own venue through the same readers. Each venue has one candle
+adapter. A size the venue does not document is refused before any request, and
+a venue with no candle reader answers a refusal that names it.
+
+```
+src/trading/stone_tablets/fetcher.py, in adapter_builder      the candle adapter of one venue id
+src/simulator/read_only_connector.py, in ReadOnlyConnector    the Simulator's reads of each venue, reported call by call
 ```
 
 Where nothing names a venue, the platform answers no venue. The venue page names
@@ -10799,13 +10808,13 @@ src/exchange/ccxt_connector.py, at CLIENT_ORDER_ID_FIELDS
 src/exchange/ccxt_connector.py, in client_order_id_field
     the field name each venue takes the program's own order id under
 
-src/trading/stone_tablets/fetcher.py, at ADAPTERS_BY_EXCHANGE
-    each candle adapter under the venue it names itself
+src/trading/stone_tablets/fetcher.py, in adapter_builder
+    each venue id's candle adapter, none for an id no record serves
 ```
 
-The adapter record is built from each adapter's own declaration, so no venue is
-named in the function that picks one. `src/simulator/back_test.py, in
-adapter_for` already read the adapters this way, and the two now agree.
+`src/trading/stone_tablets/fetcher.py, in adapter_builder` answers a candle
+adapter for each venue id the platform offers, so no venue is named in the
+function that picks one. `src/simulator/back_test.py, in adapter_for` reads it.
 
 Nothing a venue does changed. Every venue the platform serves was driven on all
 three decisions, before and after, with the sockets refused, no venue contacted,
@@ -10822,8 +10831,8 @@ sides.
 
 ```
 venue       secret converted   order id field     candle adapter
-coinbase    yes                client_order_id    CoinbaseAdapter
-bitstamp    no                 clientOrderId      none
+coinbase    yes                client_order_id    VenueAdapter
+bitstamp    no                 clientOrderId      VenueAdapter
 ```
 
 Two measured facts about the records, carried across unchanged.
@@ -10837,14 +10846,12 @@ The record lists `binance` before `binanceus`, and the first is a part of the
 second, so the `binanceus` row is never the one that answers. It gives the same
 field name either way. The row is kept exactly as the code carried it.
 
-Four more places name a venue in the same two files and decide nothing by it.
-They supply Coinbase when a bot records no venue at all, so adding a venue never
-touches them.
+Where a bot records no venue, the two target readers answer an empty venue, and
+no venue stands in for it.
 
 ```
 src/trading/stone_tablets/fetcher.py, in _parse_bot_state_targets
 src/trading/stone_tablets/fetcher.py, in _parse_bot_manager_targets
-src/trading/stone_tablets/fetcher.py, in main
 ```
 
 ## 2026-10-24 — one rule now matches a venue id against every venue record
@@ -10946,13 +10953,11 @@ https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/orders/create-
 `clientOrderId` reaches that field and `client_order_id` reaches neither, so the
 new answer is the one the venue reads.
 
-### The adapter record, driven and unchanged
+### The adapter record
 
-`src/trading/stone_tablets/fetcher.py, at ADAPTERS_BY_EXCHANGE` already matched
-the whole id. All 35 ids were driven through
-`src/trading/stone_tablets/fetcher.py, in _build_adapter`, and `coinbase` and
-`coingecko` answered an adapter while the other 33 answered none. The file is
-unchanged.
+`src/trading/stone_tablets/fetcher.py, in adapter_builder` matches the whole id.
+Each of the 16 ccxt venue ids, each broker id and Robinhood answer a candle
+adapter, and every other id answers none.
 
 ## 2026-10-26 - the price step reaches every order path, and an order the sizer cannot size refuses
 
