@@ -488,17 +488,6 @@ def record_api(
     )
 
 
-def venue_reads(venue: Any, connectors: Any = None) -> dict:
-    """The reads one named venue answers, ``{venue: public_market.venue_reader}``;
-    no venue named answers no read."""
-    from .public_market import venue_reader
-
-    named = str(venue or "").strip()
-    if not named:
-        return {}
-    return {named: venue_reader(named, dict(connectors or {}))}
-
-
 def rate_limited(exc: BaseException) -> bool:
     """True when ``exc`` is the venue's 429: an ``HTTPError`` with that code, or
     the ``RateLimitExceeded`` ccxt raises. The refusal such an answer leaves

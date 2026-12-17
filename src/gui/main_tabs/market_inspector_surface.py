@@ -4680,7 +4680,7 @@ class MarketInspectorScreenModel:
     def venue_reads_now(self) -> dict:
         """The reads of the venue ``scan_venue`` names, through the connector
         in reach for it or that venue's public reads; none named reads none."""
-        from ...exchange.market_inspector_fetcher import venue_reads
+        from ...exchange.public_market import venue_reads
 
         return venue_reads(self.scan_venue, self.connectors_now())
 

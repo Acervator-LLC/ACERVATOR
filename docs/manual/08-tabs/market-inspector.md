@@ -1442,10 +1442,18 @@ its public reads in the venue layer. A ccxt venue's public reads are a ccxt
 instance built with no key; Robinhood and the brokers answer only through their
 signed-in connector, and with none in reach each read is refused with that cause.
 
-`src/exchange/market_inspector_fetcher.py` — the reads of one named venue, its product list and its volumes
+`src/exchange/public_market.py` — the reads of one named venue, and the source each read goes through
 
 ```python
 def venue_reads(venue: Any, connectors: Any = None) -> dict:
+def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
+class PublicVenue:
+class UnreachedVenue:
+```
+
+`src/exchange/market_inspector_fetcher.py` — the named venue's product list and its volumes
+
+```python
 def trading_products(
     reads: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
 ) -> dict[str, bool]:
@@ -1453,14 +1461,6 @@ async def fetch_quote_volumes(
     reads: dict,
     min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> dict[str, float]:
-```
-
-`src/exchange/public_market.py` — the source each read goes through
-
-```python
-def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
-class PublicVenue:
-class UnreachedVenue:
 ```
 
 A product reaches a walk only while the named venue's market table lists it as

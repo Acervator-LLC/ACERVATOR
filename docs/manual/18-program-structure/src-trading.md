@@ -139,7 +139,7 @@ flowchart LR
 
 ### src/trading/ata_asset_maps.py
 
-Imported by 4. Imports 16.
+Imported by 4. Imports 18.
 
 ```mermaid
 flowchart LR
@@ -154,8 +154,10 @@ flowchart LR
     n_src_trading_ata_asset_maps_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_ata_asset_maps_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_ata_asset_maps_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_trading_ata_asset_maps_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_ata_asset_maps_py --> n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"]
     n_src_trading_ata_asset_maps_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
+    n_src_trading_ata_asset_maps_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_trading_ata_asset_maps_py --> n_src_simulator___init___py["src/simulator/__init__.py"]
     n_src_trading_ata_asset_maps_py --> n_src_simulator_portfolios_py["src/simulator/portfolios.py"]
     n_src_trading_ata_asset_maps_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
@@ -211,7 +213,7 @@ flowchart LR
 
 ### src/trading/ata_spm.py
 
-Imported by 17. Imports 17.
+Imported by 21. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -220,7 +222,11 @@ flowchart LR
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_ata_spm_py
     n_src_gui_main_tabs_market_inspector_surface_py["src/gui/main_tabs/market_inspector_surface.py"] --> n_src_trading_ata_spm_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_ata_spm_py
     n_src_gui_market_inspector_py["src/gui/market_inspector.py"] --> n_src_trading_ata_spm_py
+    n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_trading_ata_spm_py
+    n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_ata_spm_py
+    n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_ata_spm_py
     n_src_stocks_ibkr_connector_py["src/stocks/ibkr_connector.py"] --> n_src_trading_ata_spm_py
     n_src_stocks_schwab_connector_py["src/stocks/schwab_connector.py"] --> n_src_trading_ata_spm_py
     n_src_stocks_tastytrade_connector_py["src/stocks/tastytrade_connector.py"] --> n_src_trading_ata_spm_py

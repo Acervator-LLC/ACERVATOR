@@ -2757,7 +2757,7 @@ if _HAS_QT:
         def _venue_reads_now(self) -> dict:
             """The reads of the venue ``_scan_venue`` names, through the
             connector in reach for it or that venue's public reads."""
-            from ..exchange.market_inspector_fetcher import venue_reads
+            from ..exchange.public_market import venue_reads
 
             return venue_reads(self._scan_venue, self._connectors_now())
 
