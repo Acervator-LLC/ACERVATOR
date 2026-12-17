@@ -945,6 +945,24 @@ PREFLIGHT_URLS: dict[str, str] = {
     "cryptocom": "https://api.crypto.com/exchange/v1/public/get-instruments",
 }
 
+# The status address the API tester's status check reads for each venue.
+STATUS_PAGE_URLS: dict[str, str] = {
+    "coinbase": "https://status.coinbase.com/api/v2/status.json",
+    "binance": (
+        "https://www.binance.com/bapi/composite/v1/public/cms/article/"
+        "list/query?type=1&pageNo=1&pageSize=1"
+    ),
+    "kraken": "https://status.kraken.com/api/v2/status.json",
+}
+
+
+def preflight_host(exchange_id: str) -> str:
+    """The host of ``exchange_id``'s ``PREFLIGHT_URLS`` entry, empty where it holds none."""
+    from urllib.parse import urlsplit
+
+    return urlsplit(PREFLIGHT_URLS.get(exchange_id, "")).hostname or ""
+
+
 # Exchange-specific CCXT options applied during sync_connect
 #
 # ccxt's gemini parser splits a market id against its own quote list rather than
@@ -2680,7 +2698,7 @@ class CCXTConnector(ExchangeInterface):
                 reason=f"Attempt {attempt + 1}/{CONNECT_ATTEMPTS} failed; {next_step}",
                 endpoint="load_markets",
                 params={"attempt": attempt + 1},
-                result=self._format_exchange_error(exc),
+                result=self._format_exchange_error(exc, self._exchange_id),
                 level="warning" if will_retry else "error",
             )
 
@@ -2696,7 +2714,9 @@ class CCXTConnector(ExchangeInterface):
             # Classified here because the wrap below drops the ccxt type.
             self._note_venue_refusal(exc)
             # `from None` keeps the traceback single-frame.
-            raise ConnectionError(self._format_exchange_error(exc)) from None
+            raise ConnectionError(
+                self._format_exchange_error(exc, self._exchange_id)
+            ) from None
 
     def _note_venue_refusal(self, exc: BaseException) -> str:
         """Record one refusal of this connector's venue and name its class."""
@@ -3198,8 +3218,8 @@ class CCXTConnector(ExchangeInterface):
             self._scan_trade_history(because)
 
     @staticmethod
-    def _format_exchange_error(exc: Exception) -> str:
-        """Extract every available detail from a CCXT exception."""
+    def _format_exchange_error(exc: BaseException, exchange_id: str) -> str:
+        """Every detail a CCXT exception carries, its no-answer advice naming ``exchange_id``'s test host."""
         parts = [f"{type(exc).__name__}: {exc}"]
 
         # CCXT puts HTTP details under different attribute names per version.
@@ -3270,11 +3290,13 @@ class CCXTConnector(ExchangeInterface):
                     "DIAGNOSIS: DDoS protection triggered. Wait 30 seconds and retry."
                 )
             elif not code:
+                host = preflight_host(exchange_id)
+                where = f"https://{host}" if host else "the exchange's API address"
                 parts.append(
                     "DIAGNOSIS: No HTTP status received. Likely causes: "
                     "DNS resolution failure, network timeout, firewall blocking outbound HTTPS, "
                     "or the exchange domain is unreachable from your network. "
-                    "Try: 1) Open https://api.coinbase.com in a browser to verify connectivity. "
+                    f"Try: 1) Open {where} in a browser to verify connectivity. "
                     "2) Check if a VPN or corporate firewall is active. "
                     "3) Try again in 60 seconds (transient outage)."
                 )
