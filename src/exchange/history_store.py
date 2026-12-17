@@ -23,9 +23,6 @@ from src.core.log_paths import get_history_store_dir, path_segment
 
 logger = logging.getLogger("acervator.exchange.history_store")
 
-#: The History tab's default From and the start of every year count, as wall-clock parts on this computer's clock.
-YEAR_START_LOCAL = (2026, 4, 1, 0, 0, 0)
-
 #: Seconds before a market's last whole read that ``HistoryStore.read_from`` starts the next read.
 SETTLE_LAG_S = 7 * 24 * 3600.0
 
@@ -85,11 +82,6 @@ PIECE_FIELDS = (
     "filled",
     "timestamp",
 )
-
-
-def year_start_s() -> float:
-    """``YEAR_START_LOCAL`` as unix seconds on this computer's clock."""
-    return datetime(*YEAR_START_LOCAL).timestamp()
 
 
 def unread_units(units: float, filled: float, held: float) -> float:
@@ -747,6 +739,15 @@ class HistoryStore:
                 self._counted[key] = held
             return held
 
+    def holds_whole(self, markets: Iterable[tuple], start_s: float) -> bool:
+        """True when a whole read of each of ``markets`` reaches back to ``start_s``."""
+        with self._lock:
+            return all(
+                covering(self._market(str(exchange), str(symbol)).reads, start_s)
+                is not None
+                for exchange, symbol in markets
+            )
+
     def read_whole_since_open(self, exchange: str, symbol: str, start_s: float) -> bool:
         """True once a whole read reaching back to ``start_s`` ends after ``opened_s``."""
         with self._lock:
@@ -823,7 +824,6 @@ __all__ = [
     "PIECE_KEY",
     "SETTLE_LAG_S",
     "TradeCounts",
-    "YEAR_START_LOCAL",
     "figure_text",
     "get_store",
     "line_counts",
@@ -837,5 +837,4 @@ __all__ = [
     "stats_figure",
     "trade_counts",
     "unread_units",
-    "year_start_s",
 ]

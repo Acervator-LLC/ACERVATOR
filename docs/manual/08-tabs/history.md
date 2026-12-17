@@ -12,7 +12,7 @@ History Tab (React):
 
 ## The screen
 
-The Filters group carries From and To date pickers, then Exchange, Symbol and Side, each filled from the rows in hand. Apply narrows the set, Reset restores it, and Refresh goes back to the venues. Prev, the page counter and Next page the result at the foot, and Export CSV writes the current selection out.
+The Filters group carries From and To date pickers, then Exchange, Symbol and Side, each filled from the rows in hand. Apply narrows or widens the set, Reset restores it, and Refresh goes back to the venues. Prev, the page counter and Next page the result at the foot, and Export CSV writes the current selection out.
 
 The second figure shows the React tab while the fetch runs. Five fixed status strings cover the states before any row exists, and the one on screen is the fetching entry.
 
@@ -37,6 +37,43 @@ FETCH_POLL_INTERVAL_S = 0.4
 ```
 
 The header strip shows on this tab, which marks the screen as a live-trading tab. REALISED and MATURE draw the exchange figures the Live tab draws, because one strip serves every tab that shows it. Where the venue has answered for no bot they stay empty, and Privacy Mode leaves an empty column empty.
+
+## The History start date
+
+The History start date is the day the platform was first launched on this computer. The first launch writes that day to the state folder, and each later launch reads it there, so the day never moves (`src/exchange/history_start.py, in record_first_launch`).
+
+```python
+day = history_start_day()
+if recorded_day() is not None:
+    return day
+path = resolve_first_launch_path()
+```
+
+Both builds open the From picker on that day at 00:00 on the computer's clock, and Reset returns to it. The trade counts of History, the header and the bot table start on the same day (`src/exchange/history_read_contract.py, in default_filters`).
+
+```python
+return HistoryFilters(
+    from_ts=int(history_start_s()),
+```
+
+A From set before the stored record's whole reads asks the venue once, for the span each market lacks, and the rows land when that read ends. The stored record then holds that span, and the same From shows it with no venue call (`src/gui/history_tab.py, in HistoryTab._apply_filters`).
+
+```python
+if self._store_holds(self._since_ts()):
+    self.show_stored()
+else:
+    self.refresh_because(
+```
+
+A launch that finds no recorded day takes the earliest of three moments: the first file in the log folder, the first stored trade from 1 April 2026, and now. Every launch opened History on 1 April 2026 until the day was recorded, so an install keeps every trade its History showed (`src/exchange/history_start.py, in first_launch_s`).
+
+```python
+held = [time.time() if now_s is None else float(now_s)]
+for found in (log_root_first_s(), stored_first_s()):
+    if found is not None:
+        held.append(found)
+return min(held)
+```
 
 ## What builds it
 
@@ -641,7 +678,7 @@ def import_ytd_csv(
 
 ### The orders the Exchanges window lists
 
-The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since 1 April join into one line (`src/exchange/history_store.py, in order_lines`). The line shows the side, the units, the average price, the fees and the fills, and the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market (`src/exchange/history_store.py, in HistoryStore.market_orders`).
+The Exchanges window reads this record for the orders it lists under each bot. The fills and pieces of one venue order since the [History start date](#the-history-start-date) join into one line (`src/exchange/history_store.py, in order_lines`). The line shows the side, the units, the average price, the fees and the fills, and the newest last fill comes first. The window reads a market's lines again only when a fill or a piece reaches that market (`src/exchange/history_store.py, in HistoryStore.market_orders`).
 
 Each order goes to one bot of its market on its exchange. A piece line gives the order to the bot that booked it. An order with no piece, from before that market's first piece, goes to the market's first bot. An order with no piece from after that goes to the exchange's Other orders row. An order that a bot no longer on that market booked goes there too (`src/exchange/history_store.py, in row_holder`).
 

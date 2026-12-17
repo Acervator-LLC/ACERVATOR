@@ -368,7 +368,7 @@ flowchart LR
 
 ### src/trading/bot_container.py
 
-Imported by 26. Imports 32.
+Imported by 26. Imports 33.
 
 ```mermaid
 flowchart LR
@@ -409,6 +409,7 @@ flowchart LR
     n_src_trading_bot_container_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_bot_container_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_trading_bot_container_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
+    n_src_trading_bot_container_py --> n_src_exchange_history_start_py["src/exchange/history_start.py"]
     n_src_trading_bot_container_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_bot_container_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_bot_container_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
