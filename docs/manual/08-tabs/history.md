@@ -544,7 +544,9 @@ The Charts page reads its exchange candles from the same store, and closes the f
 
 ```python
 pool = get_data_pool()
-raw = await pool.get_or_fetch_ohlcv(exchange, eid, symbol, tf, limit=limit)
+raw = await pool.get_or_fetch_ohlcv(
+    reader, venue, symbol, timeframe, limit=limit
+)
 ```
 
 ### The pairs the pairs scout asks for

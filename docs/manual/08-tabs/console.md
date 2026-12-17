@@ -450,7 +450,7 @@ The screen takes its detail line and its refusal line from the window's own decl
 
 ### The prices a locked launch reads
 
-A locked launch reads three prices: the rate strip, the Charts ATA-SMP list and the Market Inspector scans. The venue keys are sealed with the fleet, so each of these reads goes through a route that carries no key. The prices that come through a bot or a venue connection wait for the unlock.
+A locked launch reads two prices: the rate strip and the Market Inspector scans. The Charts ATA-SMP list reads none. The venue keys are sealed with the fleet, so each of these reads goes through a route that carries no key. The prices that come through a bot or a venue connection wait for the unlock.
 
 While the window is latched, each dashboard redraw feeds the two price screens it owns. It rebuilds the Charts ATA-SMP list, fetches the market on screen with no connector, and asks for the rates (`src/gui/main_window.py, in MainWindow._feed_locked_price_screens`).
 
@@ -464,7 +464,7 @@ if self.fleet_locked():
 | the screen | the read | the route, no key |
 | --- | --- | --- |
 | Live tab, the rate strip, on both builds | BTC/USD and ETH/USD | `src/exchange/currency_rate_monitor.py, in CurrencyRateMonitor.refresh_from_feed`, through `src/paper/live_feed_source.py, in LiveFeedSource.ticker` |
-| Charts, the ATA-SMP list | the candles of the market on screen | `src/exchange/chart_data.py, in ChartDataFetcher.fetch`, which reads CoinGecko with no connector |
+| Charts, the ATA-SMP list | none: a market with no call names no exchange, and the chart says so | `src/exchange/chart_data.py, in NO_VENUE_FORMAT` |
 | Market Inspector, Scan Now and Scan All | each scanned market's candles | `src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read`, the public Coinbase route |
 
 | the read | why it waits |
