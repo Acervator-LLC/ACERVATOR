@@ -2,7 +2,7 @@
 
 ``replay`` issues one QPainter call per entry of the list
 ``splash_screen_surface`` returns, which is how the Qt splash in ``main.py``
-draws the mark. ``compose_still`` runs each component generator into its own
+draws each frame. ``compose_still`` runs each component generator into its own
 layer image through ``bake_groups``, applies a bloom, a blur, grain, a grade and
 a vignette, and writes the composed still frame beside the layers.
 """
@@ -10,7 +10,6 @@ a vignette, and writes the composed still frame beside the layers.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -146,11 +145,6 @@ def bake_groups(groups: list, side: int = LAYER_SIDE) -> QImage:
         )
     painter.end()
     return image
-
-
-def mark_ops(cx: Any, cy: Any, alpha: int, spin: Any, pulse: Any, t: Any) -> list:
-    """The mark's painter calls, taken from `sigil_ops` in the surface module."""
-    return surface.sigil_ops(cx, cy, alpha, spin, pulse, t)
 
 
 STILL_SIDE = 1024
