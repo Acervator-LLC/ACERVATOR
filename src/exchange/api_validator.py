@@ -86,10 +86,12 @@ def validate_credentials(
     start = time.monotonic()
 
     if not api_key or not api_secret:
+        from .ccxt_connector import credential_parts_text
+
         return ValidationResult(
             success=False,
             exchange_id=exchange_id,
-            message="API key and secret are required.",
+            message=f"The {credential_parts_text(exchange_id)} are required.",
         )
 
     from .robinhood_connector import crypto_connector_class

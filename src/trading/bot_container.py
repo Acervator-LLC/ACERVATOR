@@ -760,17 +760,17 @@ class BotContainer:
         ]
 
     def stored_trade_stats(self) -> dict:
-        """This bot's ``market_of`` counts in ``history_store`` since ``year_start_s``, under ``ORDERS_KEY``, ``FILLS_KEY`` and ``COMPLETE_KEY``.
+        """This bot's ``market_of`` counts in ``history_store`` since ``history_start_s``, under ``ORDERS_KEY``, ``FILLS_KEY`` and ``COMPLETE_KEY``.
 
         A bot ``market_of`` names no market for keeps ``stats.total_trades`` under both counts.
         """
         from ..exchange.history_helpers import market_of
+        from ..exchange.history_start import history_start_s
         from ..exchange.history_store import (
             COMPLETE_KEY,
             FILLS_KEY,
             ORDERS_KEY,
             get_store,
-            year_start_s,
         )
 
         market = market_of(self)
@@ -778,7 +778,7 @@ class BotContainer:
             booked = int(self.stats.total_trades)
             return {ORDERS_KEY: booked, FILLS_KEY: booked, COMPLETE_KEY: True}
         store = get_store()
-        start = year_start_s()
+        start = history_start_s()
         exchange, symbol = market
         counted = store.counts(exchange, symbol, start)
         return {

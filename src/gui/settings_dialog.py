@@ -564,16 +564,10 @@ if _HAS_QT:
             add_form.addRow("Exchange:", self._chosen_venue)
 
             self._new_api_key = QLineEdit()
-            self._new_api_key.setPlaceholderText(
-                "API Key or organizations/.../.../apiKeys/..."
-            )
             add_form.addRow("API Key:", self._new_api_key)
 
             self._new_api_secret = QTextEdit()
             self._new_api_secret.setMaximumHeight(60)
-            self._new_api_secret.setPlaceholderText(
-                "API Secret or EC Private Key (PEM format with \\n is OK)"
-            )
             add_form.addRow("API Secret:", self._new_api_secret)
 
             # _new_passphrase is built above _pp_check so _sync_passphrase_row
@@ -851,11 +845,13 @@ if _HAS_QT:
             form = sds.credential_form(eid, self._wing)
             typed = bool(form["key_rows"])
             coded = typed and bool(form["code_row"])
-            for row, label in (
-                (self._new_api_key, self._api_key_label),
-                (self._new_api_secret, self._api_secret_label),
+            for row, label, side in (
+                (self._new_api_key, self._api_key_label, "key"),
+                (self._new_api_secret, self._api_secret_label, "secret"),
             ):
                 row.setVisible(typed)
+                row.setPlaceholderText(str(form[f"{side}_placeholder"]))
+                set_description(row, str(form[f"{side}_tip"]))
                 if label is not None:
                     label.setVisible(typed)
             self._pp_check.setVisible(typed)
@@ -961,7 +957,7 @@ if _HAS_QT:
             )
 
             if not key or not secret:
-                self._set_feedback("Enter API key and secret first.", "error")
+                self._set_feedback(sds.missing_credentials_feedback(eid), "error")
                 return
             if self._venue_wait_on_way():
                 return
@@ -1075,7 +1071,9 @@ if _HAS_QT:
                     # The code leg is this venue's own credential test, so the
                     # key and secret are not tested a second time.
                     if not (key and secret):
-                        self._set_feedback(sds.MISSING_CREDENTIALS_FEEDBACK, "error")
+                        self._set_feedback(
+                            sds.missing_credentials_feedback(eid), "error"
+                        )
                         return
                     self._connect_verification_code_venue(eid, key, secret, store)
                     return

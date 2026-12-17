@@ -1228,6 +1228,13 @@ def main() -> int:
         log_manager.set_symbol_resolver(_resolve_bot_symbol)
 
     log_manager.info(f"Acervator v{_acervator_version} starting")
+
+    from src.exchange.history_start import record_first_launch
+
+    log_manager.info(
+        f"History starts on {record_first_launch()}, the day this computer first "
+        "launched the platform"
+    )
     log_manager.info(
         f"Startup cleanup: {PYCACHE_SWEEP_KEPT} compiled file(s) kept, "
         f"{PYCACHE_SWEEP_REBUILT} rebuilt, {PYCACHE_SWEEP_DELETED} deleted, "

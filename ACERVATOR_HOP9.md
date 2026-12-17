@@ -487,7 +487,25 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   none and both builds draw the line saying the bot reads none
   (`src/exchange/timeframes.py, in read_timeframes`). The step-zero answers are
   comment 7793251457.
-  Robinhood's sizes wait on the recorder unit of comment 7793140246.
+  Row 89's gap groups 6 and 12 are built: each broker answers its position
+  figures from its own positions route, and a figure the route does not publish
+  reads None (`src/stocks/broker_exchange.py, in
+  BrokerExchange.get_spot_positions`); the refresh takes each figure the venue
+  reports and the bot's own fills for the rest. The platform's client order id
+  rides in each broker's documented field, and Alpaca reads an order back under
+  it (`src/stocks/alpaca_connector.py, in AlpacaConnector.get_order_by_client_id`).
+  Alpaca reads a crypto pair's quote, latest trade and candles on its crypto
+  data routes, a bot's price is the latest trade, and a crypto bot's units read
+  under its coin's dollar pair with no slash (`src/stocks/alpaca_connector.py,
+  in latest_path`, `in bars_path` and `in position_symbol`). The step-zero
+  answers are comments 7798214404 and 7802480207.
+  Row 89's Robinhood candles are built: each Robinhood market keeps the
+  midpoint of its best bid and ask from the last price read in each UTC minute,
+  one file per market, and every Robinhood bot's chart, vote, paper read and Sim
+  tablet read the 1m to 1d candles built from it, never a Coinbase candle
+  (`src/exchange/price_minutes.py, in PriceMinutes`). The record sends no
+  request of its own, keeps its newest 432,000 minutes, and names each gap in
+  the log. The step-zero answers are comment 7799605327.
   Row 89's gap group 11 is built: the API tester lists the 23 venues +Exchange
   offers (`src/gui/main_tabs/api_tester_tab_surface.py, in offered_exchanges`),
   its Raw HTTP Probe asks each venue's one test address
@@ -498,6 +516,19 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`).
   No window in either build opens the tester. The step-zero answers are comment
   7795431691.
+  Row 89's gap group 8 is built: every venue message reads that venue's own
+  record. A failed connect names the venue's own host, or says none is recorded
+  (`src/exchange/ccxt_connector.py, in host_check`). A rejected key and the
+  Settings and setup prompts name the parts the venue's records ask for
+  (`src/exchange/ccxt_connector.py, in credential_parts`), and the API Key and
+  API Secret words follow the same records in both builds
+  (`src/exchange/ccxt_connector.py, in credential_hints`). The Manual Fire
+  dispatched box names the bot's own venue
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fire_dispatched_text`).
+  OKX connects at the host its page names
+  (`src/exchange/ccxt_connector.py, in VENUE_HOSTNAMES`), and Binance's status
+  check reads its documented system-status call. The step-zero answers are
+  comment 7798137769.
   Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
@@ -696,6 +727,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   order with one function, show the fills after a slash where more, and name the
   orders no bot made (`src/exchange/history_store.py, in trade_counts`). He
   checks the figures against his venue statement after the build.
+  Row 13 is built: History opens on the day the platform was first launched on
+  that computer, which the first launch writes to the state folder
+  (`src/exchange/history_start.py, in record_first_launch`), and the trade
+  counts start on the same day. A From set before the stored record reads the
+  venue once (`src/gui/history_tab.py, in HistoryTab._apply_filters`).
   Next, row 9: his retained record read through the window, which the body
   records he agreed to on 2026-11-26.
 - **#1843, the currency rate strip. Rows 1 and 2 are built.** The shared rate

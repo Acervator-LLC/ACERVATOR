@@ -62,6 +62,16 @@ def resolve_preset_path(state_root: Optional[Path] = None) -> Path:
     return _state_file(PRESET_FILE_NAME, state_root)
 
 
+FIRST_LAUNCH_FILE_NAME = "first_launch.json"
+"""The first-launch file name ``resolve_first_launch_path`` joins under a state root."""
+
+
+def resolve_first_launch_path(state_root: Optional[Path] = None) -> Path:
+    """Return ``FIRST_LAUNCH_FILE_NAME`` under ``state_root``, else under
+    ``resolve_state_root``, creating nothing."""
+    return _state_file(FIRST_LAUNCH_FILE_NAME, state_root)
+
+
 FLEET_BACKUP_SUFFIX = ".backup.json"
 """The suffix ``resolve_fleet_backup_path`` puts on ``FLEET_FILE_NAME``."""
 
@@ -343,6 +353,17 @@ EXCHANGE_VALUES_DIR_NAME = "exchange_values"
 def get_exchange_values_dir() -> Path:
     """Create and return ``trade/exchange_values/``, where ``src.trading.value_record`` keeps one file per exchange."""
     p = get_trade_dir() / EXCHANGE_VALUES_DIR_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+PRICE_MINUTES_DIR_NAME = "price_minutes"
+"""The ``trade/`` subdirectory ``get_price_minutes_dir`` names."""
+
+
+def get_price_minutes_dir() -> Path:
+    """Create and return ``trade/price_minutes/``, where ``src.exchange.price_minutes`` keeps one file per market."""
+    p = get_trade_dir() / PRICE_MINUTES_DIR_NAME
     p.mkdir(parents=True, exist_ok=True)
     return p
 
