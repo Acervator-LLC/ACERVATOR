@@ -2066,6 +2066,8 @@ These sit on the Settings tab beside the wizard's rows.
 
 Fire on the Fold Tranches tab buys with the tranche's own sale dollars, and its confirmation shows that figure as Buy. New Trading Rule 1 refuses that Fire while the forming candle is green, and the Manual Fire refused box names the rule and says to press again when the candle's colour allows the trade (`src/trading/scrumming_bot.py, in ScrummingBot.manual_fire_tranche`). A Fire whose buy the venue holds open with no fill yet shows the Manual Fire placed box in both builds, which names that open order (`src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_PLACED_TITLE`). The tab's Fold Tranche Budget reads the dollars of every open Fold Tranche with the wire credits fed in, and Clear Wire Credits says the credit stops feeding a Fold Tranche.
 
+Each Fire that leaves the window shows the Manual Fire dispatched box in both builds. The box names the bot's own venue as the one whose answer it waits for, and says that orders on that venue may take several seconds in busy windows (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fire_dispatched_text`).
+
 On both builds the Status tab draws Active Buys and Active Sells from the bot's open-order counts each time it is drawn. Qt draws it when the window opens, and the browser build when the page loads and after each press (`src/gui/react_bot_live_settings.py, in tab_payload`).
 
 The Status tab's trade row reads Total Trades / Fills on both builds, over the bot's trades and, after a slash, its fills where an order filled in pieces. It takes those words from the name the header and the bot list read (`src/gui/main_tabs/live_status_tab_surface.py, in TOTAL_TRADES_ROW_LABEL`).

@@ -510,6 +510,19 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`).
   No window in either build opens the tester. The step-zero answers are comment
   7795431691.
+  Row 89's gap group 8 is built: every venue message reads that venue's own
+  record. A failed connect names the venue's own host, or says none is recorded
+  (`src/exchange/ccxt_connector.py, in host_check`). A rejected key and the
+  Settings and setup prompts name the parts the venue's records ask for
+  (`src/exchange/ccxt_connector.py, in credential_parts`), and the API Key and
+  API Secret words follow the same records in both builds
+  (`src/exchange/ccxt_connector.py, in credential_hints`). The Manual Fire
+  dispatched box names the bot's own venue
+  (`src/gui/main_tabs/fold_tranches_tab_surface.py, in fire_dispatched_text`).
+  OKX connects at the host its page names
+  (`src/exchange/ccxt_connector.py, in VENUE_HOSTNAMES`), and Binance's status
+  check reads its documented system-status call. The step-zero answers are
+  comment 7798137769.
   Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).

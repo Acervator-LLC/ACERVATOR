@@ -266,6 +266,10 @@ class PageTextArea(_Held):
         """Empty the box and redraw."""
         self._put("")
 
+    def setPlaceholderText(self, words: Any) -> None:
+        """Show ``words`` in the empty box in place of its spec's placeholder."""
+        self._owner.set_placeholder(self._name, "" if words is None else str(words))
+
 
 class PageToggle(_Held):
     """A tick box, as ``QCheckBox`` reports it."""

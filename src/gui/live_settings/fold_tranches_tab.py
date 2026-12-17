@@ -1461,9 +1461,7 @@ class FoldTranchesTabMixin:
             QMessageBox.information(
                 self,
                 fold_surface.FIRE_DISPATCHED_TITLE,
-                fold_surface.FIRE_DISPATCHED_TEXT_FORMAT.format(
-                    number=_row_no, give_up_s=fold_surface.FIRE_POLL_GIVE_UP_S
-                ),
+                fold_surface.fire_dispatched_text(_row_no, self._bot),
             )
 
             # Polls every 500ms and stops after 120 seconds; the
