@@ -79,6 +79,32 @@ SECDEF_ROUTE = "/trsrv/secdef"
 CONIDS_ROUTE = "/trsrv/all-conids"
 CURRENCY_PAIRS_ROUTE = "/iserver/currency/pairs"
 
+#: The Step Size table of the venue's Historical Market Data page: each period,
+#: then the shortest and longest bar ``HISTORY_ROUTE`` serves over it.
+HISTORY_STEP_SIZES: tuple[tuple[str, str, str], ...] = (
+    ("1min", "1min", "1min"),
+    ("1h", "1min", "8h"),
+    ("1d", "1min", "8h"),
+    ("1w", "10min", "1w"),
+    ("1m", "1h", "1m"),
+    ("3m", "2h", "1m"),
+    ("6m", "4h", "1m"),
+    ("1y", "8h", "1m"),
+    ("2y", "1d", "1m"),
+    ("3y", "1d", "1m"),
+    ("15y", "1w", "1m"),
+)
+
+#: Seconds in each unit ``HISTORY_STEP_SIZES`` names; a month counts 30 days and a year 365.
+HISTORY_UNIT_SECONDS: dict[str, int] = {
+    "min": 60,
+    "h": 3_600,
+    "d": 86_400,
+    "w": 604_800,
+    "m": 2_592_000,
+    "y": 31_536_000,
+}
+
 #: The rows one page of ``POSITIONS_ROUTE`` answers, which its own position
 #: record carries as ``pageSize``. A shorter page is the end of the list.
 POSITION_PAGE_SIZE = 100
@@ -265,6 +291,9 @@ FILL_DAYS_MAX = 7
 
 #: The milliseconds one day holds, which ``fill_days`` divides a floor by.
 DAY_MS = 86_400_000.0
+
+#: A ``HISTORY_ROUTE`` bar's ``t`` above this counts epoch milliseconds, else epoch seconds.
+EPOCH_MS_FLOOR = 100_000_000_000
 
 #: What ``list_fills`` logs so no caller reads a short answer as a whole ledger.
 FILL_WINDOW_NOTE = (
@@ -568,6 +597,14 @@ def fill_moment(moment_ms: Any) -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(held / 1000.0))
 
 
+def bar_moment(stamp: Any) -> str:
+    """One ``HISTORY_ROUTE`` bar's ``t`` through ``fill_moment``, read as seconds at or below ``EPOCH_MS_FLOOR``."""
+    held = rule_number(stamp)
+    if held is None:
+        return ""
+    return fill_moment(held if held > EPOCH_MS_FLOOR else held * 1000)
+
+
 def fill_record(execution: Any) -> dict:
     """One Interactive Brokers execution as the record ``broker_trade`` reads.
 
@@ -604,6 +641,26 @@ def fill_days(since_ms: Any, now_ms: Any) -> int:
     if not math.isfinite(span) or span <= 0.0:
         return 1
     return min(max(int(span // DAY_MS) + 1, 1), FILL_DAYS_MAX)
+
+
+def span_seconds(word: str) -> int:
+    """The seconds one ``HISTORY_STEP_SIZES`` word spans: its count times its unit's ``HISTORY_UNIT_SECONDS``."""
+    count = word.rstrip("abcdefghijklmnopqrstuvwxyz")
+    return int(count) * HISTORY_UNIT_SECONDS[word[len(count) :]]
+
+
+def history_period(bar: str, limit: int) -> str:
+    """The shortest ``HISTORY_STEP_SIZES`` period serving ``bar`` that holds ``limit`` bars, else the longest serving it."""
+    bar_s = span_seconds(bar)
+    serving = [
+        period
+        for period, shortest, longest in HISTORY_STEP_SIZES
+        if span_seconds(shortest) <= bar_s <= span_seconds(longest)
+    ]
+    for period in serving:
+        if span_seconds(period) >= bar_s * max(int(limit), 1):
+            return period
+    return serving[-1]
 
 
 class IbkrConnector(BrokerBase):
@@ -879,9 +936,9 @@ class IbkrConnector(BrokerBase):
     ) -> list[dict]:
         """The bars ``HISTORY_ROUTE`` publishes for ``symbol`` at ``timeframe``.
 
-        That route takes a ``conid``, a ``period`` and a ``bar`` off
-        ``candle_word``, and answers each bar under ``t``, ``o``, ``h``, ``l``,
-        ``c`` and ``v``.
+        Its ``bar`` comes off ``candle_word`` and its ``period`` off
+        ``history_period``; each bar answers ``t``, ``o``, ``h``, ``l``, ``c``
+        and ``v``.
         """
         from ..exchange.timeframes import candle_word
 
@@ -893,7 +950,7 @@ class IbkrConnector(BrokerBase):
         answered = await self._request(
             "GET",
             f"{HISTORY_ROUTE}?conid={int(conid)}&bar={width}"
-            f"&period={max(int(limit), 1)}{width[-1]}",
+            f"&period={history_period(width, limit)}",
         )
         rows = answered.get("data") if isinstance(answered, dict) else None
         built: list[dict] = []
@@ -902,7 +959,7 @@ class IbkrConnector(BrokerBase):
                 continue
             built.append(
                 {
-                    "timestamp": bar.get("t", ""),
+                    "timestamp": bar_moment(bar.get("t")),
                     "open": bar.get("o"),
                     "high": bar.get("h"),
                     "low": bar.get("l"),
@@ -1162,6 +1219,7 @@ __all__ = [
     "CURRENCY_SYMBOL_SEPARATOR",
     "DAY_MS",
     "DEFAULT_TIME_IN_FORCE",
+    "EPOCH_MS_FLOOR",
     "FEE_CURRENCY",
     "FILL_DAYS_MAX",
     "FILL_SIDES",
@@ -1171,6 +1229,8 @@ __all__ = [
     "FUTURES_FAMILY_SECTORS",
     "FUTURES_SECTOR",
     "HISTORY_ROUTE",
+    "HISTORY_STEP_SIZES",
+    "HISTORY_UNIT_SECONDS",
     "LEDGER_ROUTE",
     "LIMIT_ONLY_ASSET_CLASSES",
     "MANUAL_INDICATOR_SECTORS",
@@ -1204,13 +1264,16 @@ __all__ = [
     "asset_rules",
     "asset_sector",
     "asset_session",
+    "bar_moment",
     "currency_pair_symbol",
     "fill_days",
     "fill_moment",
     "fill_record",
+    "history_period",
     "increment_rule",
     "order_body",
     "published_time_in_force",
     "rule_number",
     "size_increment",
+    "span_seconds",
 ]

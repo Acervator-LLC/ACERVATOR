@@ -50,12 +50,15 @@ VENUE_CANDLE_WORDS: dict[str, dict[str, str]] = {
         "1d": "1Day",
         "1w": "1Week",
     },
-    # The bar words IbkrConnector.get_bars sends to HISTORY_ROUTE.
+    # Interactive Brokers' Historical Market Data pages, their bar sizes.
     "ibkr": {
         "1m": "1min",
         "5m": "5min",
         "15m": "15min",
+        "30m": "30min",
         "1h": "1h",
+        "2h": "2h",
+        "4h": "4h",
         "1d": "1d",
         "1w": "1w",
     },
@@ -310,6 +313,14 @@ def read_timeframe(exchange_id: str | None, ta_timeframe: str, chosen: str) -> s
     if chosen in read_timeframes(exchange_id, ta_timeframe):
         return chosen
     return refresh_timeframe(exchange_id, ta_timeframe)
+
+
+def read_rate_notice(exchange_id: str | None, ta_timeframe: str, unserved: str) -> str:
+    """``unserved_timeframe_notice`` of ``unserved``, a saved Read Rate, against the size ``read_timeframes`` offers."""
+    offered = read_timeframes(exchange_id, ta_timeframe)
+    return unserved_timeframe_notice(
+        exchange_id, unserved, offered[0] if offered else ""
+    )
 
 
 def ta_timeframe_notice(

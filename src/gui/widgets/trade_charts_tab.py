@@ -760,6 +760,13 @@ if _HAS_QT:
             entry = self.current_entry()
             if entry:
                 entry["last_fetch"] = 0
+                if not (self._showing_ata() and entry.get("call") is not None):
+                    chart = self._panel.chart
+                    chart.set_candles([])
+                    self._panel.set_source("")
+                    chart.set_error(
+                        AWAITING_FORMAT.format(symbol=entry.get("symbol", ""))
+                    )
             rearmed = bool(
                 entry
                 and entry.get("last_fetch", -1) == 0

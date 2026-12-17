@@ -1608,6 +1608,7 @@ class LiveSettingsTabModel:
         self.timeframe_items: list = []
         self.timeframe_notice = ""
         self.read_timeframe_items: list = []
+        self.read_timeframe_notice = ""
         self.compound_row: list = []
         self.surplus_row: list = []
         self.budget_row: list = []
@@ -1775,13 +1776,15 @@ class LiveSettingsTabModel:
 
         self.timeframe_items = self._timeframe_list(config)
         self.timeframe_notice = self._timeframe_notice(config)
-        from ...exchange.timeframes import read_timeframes
+        from ...exchange.timeframes import read_rate_notice, read_timeframes
 
-        self.read_timeframe_items = list(
-            read_timeframes(
-                str(getattr(config, "exchange_id", "") or ""),
-                str(getattr(config, "ta_timeframe", "") or ""),
-            )
+        exchange_id = str(getattr(config, "exchange_id", "") or "")
+        ta_timeframe = str(getattr(config, "ta_timeframe", "") or "")
+        self.read_timeframe_items = list(read_timeframes(exchange_id, ta_timeframe))
+        self.read_timeframe_notice = read_rate_notice(
+            exchange_id,
+            ta_timeframe,
+            str(getattr(config, "scrum_read_timeframe_unserved", "") or ""),
         )
         scrum_title = SCRUM_GROUP_TITLE if is_scrumming else SHARED_GROUP_TITLE
         self._add_group(SCRUM_GROUP, scrum_title)
@@ -1844,6 +1847,13 @@ class LiveSettingsTabModel:
                 if spec["group"] == EXTRACTOR_GROUP:
                     self._add_control(config, spec)
             self.forms_expected = FORM_COUNT_EXTRACTOR
+
+        for control, notice in (
+            (TIMEFRAME_CONTROL, self.timeframe_notice),
+            (READ_TIMEFRAME_CONTROL, self.read_timeframe_notice),
+        ):
+            if notice and control in self.tooltips_applied:
+                self.tooltips_applied[control] += f"\n{notice}"
 
         self.built = True
         self.calls.append([BUILD_STRETCH])
@@ -2053,6 +2063,13 @@ TIMEFRAME_CONTROL = next(
     spec["name"] for spec in CONTROL_SPECS if spec.get("reading") == TIMEFRAME_READING
 )
 
+#: The control the Read Rate notice draws under, the one ``CONTROL_SPECS`` reads as ``READ_TIMEFRAME_READING``.
+READ_TIMEFRAME_CONTROL = next(
+    spec["name"]
+    for spec in CONTROL_SPECS
+    if spec.get("reading") == READ_TIMEFRAME_READING
+)
+
 #: The style the Qt settings tabs give the TA timeframe notice.
 TIMEFRAME_NOTICE_SHEET = f"color: {ds.WARNING}; font-size: 11px;"
 
@@ -2137,6 +2154,11 @@ def build_view_model(
             "style_sheet": TIMEFRAME_NOTICE_SHEET,
         },
         "read_timeframe_items": list(model.read_timeframe_items),
+        "read_timeframe_notice": {
+            "row": READ_TIMEFRAME_CONTROL,
+            "text": model.read_timeframe_notice,
+            "style_sheet": TIMEFRAME_NOTICE_SHEET,
+        },
         "timeframe_fallback": list(FALLBACK_TIMEFRAMES),
         "timeframe_fallback_choice": TIMEFRAME_FALLBACK_CHOICE,
         "tooltips": dict(TOOLTIPS),

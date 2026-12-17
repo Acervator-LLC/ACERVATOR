@@ -105,7 +105,8 @@ class SettingsTabMixin:
         form.addRow(label, box)
 
     def _add_read_rate_row(self, form: Any, cfg: Any) -> None:
-        """Add the Read Rate drop-down to ``form`` from ``cfg``, with its ``unserved_timeframe_notice`` line when one applies."""
+        """Add the Read Rate drop-down to ``form`` from ``cfg``, with its ``read_rate_notice`` line when one applies."""
+        from ...exchange.timeframes import read_rate_notice
         from ..read_timeframe_combo import fill_read_combo
 
         read = QComboBox()
@@ -120,10 +121,10 @@ class SettingsTabMixin:
         read.currentIndexChanged.connect(self._read_timeframe_picked)
         form.addRow("Read Rate:", read)
         notice = QLabel(
-            unserved_timeframe_notice(
-                getattr(cfg, "exchange_id", None),
-                getattr(cfg, "scrum_read_timeframe_unserved", ""),
-                str(read.currentData() or ""),
+            read_rate_notice(
+                str(getattr(cfg, "exchange_id", "") or ""),
+                str(getattr(cfg, "ta_timeframe", "") or ""),
+                str(getattr(cfg, "scrum_read_timeframe_unserved", "") or ""),
             )
         )
         self._scrum_read_tf_notice = notice
