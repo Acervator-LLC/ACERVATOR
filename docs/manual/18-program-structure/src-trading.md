@@ -1141,13 +1141,14 @@ flowchart LR
 
 ### src/trading/tranche_budget.py
 
-Imported by 12. Imports 5.
+Imported by 13. Imports 5.
 
 ```mermaid
 flowchart LR
     n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading_tranche_budget_py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading_tranche_budget_py
+    n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_tranche_budget_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_tranche_budget_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_tranche_budget_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_tranche_budget_py
