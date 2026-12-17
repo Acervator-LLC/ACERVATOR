@@ -183,7 +183,7 @@ def validate_credentials(
         from .ccxt_connector import CCXTConnector, note_venue_refusal
 
         note_venue_refusal(exchange_id, exc)
-        detail = CCXTConnector._format_exchange_error(exc)
+        detail = CCXTConnector._format_exchange_error(exc, exchange_id)
         return ValidationResult(
             success=False,
             exchange_id=exchange_id,
