@@ -24,7 +24,7 @@ implemented novelty   I = 15.75 / 20.5       = 0.768
 score                 10 x (N + C + I) / 3   = 6.8
 ```
 
-Of the 39 features, none of the five platforms checked offers 12, a related
+Of the 39 features, none of the seven platforms checked offers 12, a related
 form exists for 17, and 10 are offered. 24 features work, and 3 of those are
 complete. 11 work in part, and 4 do not work yet.
 
@@ -69,9 +69,11 @@ One public page of each platform was read for this part.
 | Freqtrade | [freqtrade.io](https://www.freqtrade.io/en/stable/) |
 | Hummingbot | [hummingbot.org](https://hummingbot.org/) |
 | Gunbot | [gunbot.com](https://www.gunbot.com/) |
+| Pionex | [its help center](https://intercom.help/pionex/en/articles/15065306-which-bot-should-i-start-with-on-pionex) |
+| Cryptohopper | [the review by Coin Bureau](https://coinbureau.com/review/cryptohopper) |
 
-The pages of Pionex and Cryptohopper refused the read, so neither platform is
-counted.
+The main sites of Pionex and Cryptohopper refused the read. Pionex is read from
+its help center, and Cryptohopper from a review by Coin Bureau.
 
 A cell names the platform and its feature in the page's own words. Offered means
 that a page names the same function. Related means that a page names a feature
@@ -80,7 +82,7 @@ price steps, and the Harvest-Fold engine holds a dollar target. Not listed means
 that no page read names the function.
 
 A platform that offers a feature its page does not name reads as not listed.
-Five platforms are not the whole market.
+Seven platforms are not the whole market.
 
 ### The status of each feature
 
@@ -102,43 +104,43 @@ window reaches, and 35 of them render in the React build.
 
 | No. | Feature | Offered by a platform checked | Working or complete |
 | --- | --- | --- | --- |
-| 1 | Harvest-Fold and the Scrumming Bot, [Novel Concepts](05-novel-concepts.md) entry 1 | Related: Grid Bot (3Commas); GRID Bot, which "buys lower and sells higher" (Bitsgap) | Working |
+| 1 | Harvest-Fold and the Scrumming Bot, [Novel Concepts](05-novel-concepts.md) entry 1 | Related: Grid Bot (3Commas); GRID Bot, which "buys lower and sells higher" (Bitsgap); Spot Grid Bot (Pionex) | Working |
 | 2 | The Phantom Bot, entry 2 | Related: strategies that "use broader market context alongside shorter execution timeframes" (Gunbot) | Partial: replacing multi-screen monitoring is not built |
 | 3 | The Landing Strip, entry 3 | Not listed | Working |
-| 4 | Bollinger Band Travel Detection, entry 4 | Related: grid steps of a fixed size (Bitsgap, Gunbot) | Complete |
+| 4 | Bollinger Band Travel Detection, entry 4 | Related: grid steps of a fixed size (Bitsgap, Gunbot, Pionex) | Complete |
 | 5 | Position-Aware Technical Analysis, entry 5 | Not listed | Working |
-| 6 | The Market Inspector: opposing pairs, swarm topologies and adopt, entry 6 | Related: Crypto-Signals (3Commas) | Partial: the arbitrage zone draws no panel |
+| 6 | The Market Inspector: opposing pairs, swarm topologies and adopt, entry 6 | Related: Crypto-Signals (3Commas); trading signals (Cryptohopper) | Partial: the arbitrage zone draws no panel |
 | 7 | Bot Swarm and the Smart Wire network with provenance, entry 7 | Not listed | Partial: deploying a pre-connected cluster from the Market Inspector is not built |
 | 8 | Hunger and Satiety, entry 8 | Not listed | Working, and off on each bot until its Hunger box is ticked |
 | 9 | Accumulation Shadows, entry 9 | Not listed | Working |
 | 10 | The Charge Up Permission Gate, entry 10 | Not listed | Not functional: not built |
-| 11 | Fold, Stack, Extractor and Shadow Tranches and the provenance queue, entry 11 | Related: DCA Bot, which "adds safety orders as the price moves against it" (Bitsgap) | Partial: Extractor Tranches wait on the Extractor Bot, feature 33 |
+| 11 | Fold, Stack, Extractor and Shadow Tranches and the provenance queue, entry 11 | Related: DCA Bot, which "adds safety orders as the price moves against it" (Bitsgap); dollar cost averaging (Cryptohopper) | Partial: Extractor Tranches wait on the Extractor Bot, feature 33 |
 | 12 | Indicator Confidence Tiers, entry 12 | Not listed | Not functional: not built as tiers |
 | 13 | The Initial-Purchase-Price Floor on Folds, entry 13 | Not listed | Complete |
 | 14 | The Position Ceiling and Detonation, entry 14 | Related: Multiple Take Profit (3Commas); take profit (ROI) (Freqtrade) | Working |
 | 15 | Proof of Accumulation, the PoA and Quint tabs, entry 15 and [Proof of Accumulation](08-tabs/proof-of-accumulation.md) | Related: the leaderboard (Gunbot) | Not functional: drawn on the bar, and it does not open |
 | 16 | The Confidence Index and goodness of fit, entry 16 | Not listed | Complete |
-| 17 | Tiered strategy validation through the Market Inspector, the Simulator, the Paper Trader and Live, entry 17 and [Promotion Pipeline](08-tabs/promotion-pipeline.md) | Offered: Backtest, Dry-Run mode and Live-Trade mode (Freqtrade) | Partial: no step hands its result to the next |
+| 17 | Tiered strategy validation through the Market Inspector, the Simulator, the Paper Trader and Live, entry 17 and [Promotion Pipeline](08-tabs/promotion-pipeline.md) | Offered: Backtest, Dry-Run mode and Live-Trade mode (Freqtrade); Paper Trading Accounts and a pre-live testing hub (Cryptohopper) | Partial: no step hands its result to the next |
 | 18 | The Live tab: bots on real venues, Fire, the gate activity and the API log, [Trading Tab](06-trading-tab.md) | Offered: Terminal and its bots (3Commas); Trading terminal (Bitsgap) | Working |
-| 19 | The Indicator Voting Panel, twelve weighted voters, [Indicators](07-indicators.md) | Related: "11 indicators in bot logic" (3Commas); Double CCI RSIOMA (Gunbot) | Working |
+| 19 | The Indicator Voting Panel, twelve weighted voters, [Indicators](07-indicators.md) | Related: "11 indicators in bot logic" (3Commas); Double CCI RSIOMA (Gunbot); "more than 130 technical indicators" (Cryptohopper) | Working |
 | 20 | The gate chain that every order passes, [Indicators](07-indicators.md) | Related: advanced risk management in bots (3Commas) | Working |
 | 21 | Asset Charts, [Asset Charts](08-tabs/asset-charts.md) | Offered: Price Charts (3Commas); standard plots (Freqtrade); TradingView charts (Gunbot) | Working |
-| 22 | The Simulator: Validation, Back Test and Portfolio Battery over the Stone Tablets, [Simulator](08-tabs/simulator.md) | Offered: backtesting (3Commas, Bitsgap, Freqtrade, Gunbot) | Partial: in the React build, a later layer that shows a venue has an empty page |
-| 23 | The Paper Trader, [Paper Trader](08-tabs/paper-trader.md) | Offered: Demo mode (Bitsgap); Dry-Run mode (Freqtrade) | Partial: the panel draws no votes, and no screen reads the paper log as history |
+| 22 | The Simulator: Validation, Back Test and Portfolio Battery over the Stone Tablets, [Simulator](08-tabs/simulator.md) | Offered: backtesting (3Commas, Bitsgap, Freqtrade, Gunbot); backtest results (Pionex) | Partial: in the React build, a later layer that shows a venue has an empty page |
+| 23 | The Paper Trader, [Paper Trader](08-tabs/paper-trader.md) | Offered: Demo mode (Bitsgap); Dry-Run mode (Freqtrade); Paper Trading Accounts (Cryptohopper) | Partial: the panel draws no votes, and no screen reads the paper log as history |
 | 24 | History: venue trades with grading and gate analysis, [History](08-tabs/history.md) | Related: Trading Journal (3Commas); trading history (Freqtrade) | Working |
 | 25 | The Console: the log tail and the emitter signal stream, [Console](08-tabs/console.md) | Related: control and monitor by Telegram and WebUI (Freqtrade) | Working |
 | 26 | System Status: the Emitter Network and the Watchdog, [System Status](08-tabs/system-status.md) | Related: the reporting dashboard (Hummingbot) | Working |
-| 27 | Settings, nine pages, [Settings](08-tabs/settings.md) | Offered: secure API connection (Bitsgap) | Partial: the window draws no Profit Folding page and no Logging page |
-| 28 | Notifications and Alerts, [Alerts](08-tabs/alerts.md) | Offered: control and monitor by Telegram (Freqtrade) | Partial: both builds of the screen are complete, and the window opens neither |
+| 27 | Settings, nine pages, [Settings](08-tabs/settings.md) | Offered: secure API connection (Bitsgap); linking the bot to an exchange by API (Cryptohopper) | Partial: the window draws no Profit Folding page and no Logging page |
+| 28 | Notifications and Alerts, [Alerts](08-tabs/alerts.md) | Offered: control and monitor by Telegram (Freqtrade); push alerts (Cryptohopper) | Partial: both builds of the screen are complete, and the window opens neither |
 | 29 | The Main Window: the header strip, the portfolio panels and Start All, [Portfolio Panels](08-tabs/portfolio-panels.md) | Offered: Portfolio (Bitsgap); monitor balances (Gunbot) | Working |
-| 30 | The hedge, a reserve that keeps buying as a position falls, [Trading Tab](06-trading-tab.md) | Related: DCA safety orders (Bitsgap) | Working |
+| 30 | The hedge, a reserve that keeps buying as a position falls, [Trading Tab](06-trading-tab.md) | Related: DCA safety orders (Bitsgap); adding to holdings at set intervals in a bear market (Cryptohopper) | Working |
 | 31 | The circuit breakers, a hard or a soft trip on a fast candle, [Trading Tab](06-trading-tab.md) | Related: rules to "pause buying during adverse trends" (Gunbot) | Working |
-| 32 | Self-Destruct, which sells the position and stops the bot on one press, [Trading Tab](06-trading-tab.md) | Related: Trailing Stop Loss (3Commas); stop-loss (Freqtrade) | Working |
-| 33 | The Extractor Bot, which trades alternate pairs with a chunk of its parent's base currency, [Trading Tab](06-trading-tab.md) | Related: Arbitrage Bot (3Commas); BitRage arbitrage (Gunbot) | Not functional: the Trading Tab page marks it partially built and untested, and a started Extractor places no order yet |
+| 32 | Self-Destruct, which sells the position and stops the bot on one press, [Trading Tab](06-trading-tab.md) | Related: Trailing Stop Loss (3Commas); stop-loss (Freqtrade); trailing stop loss (Cryptohopper) | Working |
+| 33 | The Extractor Bot, which trades alternate pairs with a chunk of its parent's base currency, [Trading Tab](06-trading-tab.md) | Related: Arbitrage Bot (3Commas); BitRage arbitrage (Gunbot); Arbitrage (Pionex) | Not functional: the Trading Tab page marks it partially built and untested, and a started Extractor places no order yet |
 | 34 | The AI review of the running fleet, [Settings](08-tabs/settings.md) | Offered: AI agents that "review recorded activity" (Gunbot); AI Assistant (3Commas, Bitsgap) | Partial: its trade lines read zero, because nothing writes the monitor's journal |
-| 35 | Many venues on one order path, [Settings](08-tabs/settings.md) | Offered: cross-exchange automation (3Commas); 17 exchanges (Bitsgap); all major exchanges (Freqtrade); connectors to numerous exchanges (Hummingbot) | Working |
+| 35 | Many venues on one order path, [Settings](08-tabs/settings.md) | Offered: cross-exchange automation (3Commas); 17 exchanges (Bitsgap); all major exchanges (Freqtrade); connectors to numerous exchanges (Hummingbot); 14 exchanges (Cryptohopper) | Working |
 | 36 | Stocks through brokers, [Executive Summary](03-executive-summary.md) | Not listed | Partial: the platform is developed for the blockchain first, and the stock side's living issue holds 13 open rows |
-| 37 | Venue sign-in with a browser, [Settings](08-tabs/settings.md) | Not listed: Gunbot names exchange API keys | Working |
+| 37 | Venue sign-in with a browser, [Settings](08-tabs/settings.md) | Not listed: Gunbot and Cryptohopper name exchange API keys | Working |
 | 38 | The Fleet Lock, which seals the stored keys under a passphrase, [Settings](08-tabs/settings.md) | Related: secure API connection (Bitsgap) | Working |
 | 39 | The review archetypes that read every change, [Glossary](12-adr-index-and-glossary.md) | Not listed | Working |
 
@@ -197,7 +199,7 @@ Each feature in the table above runs in the module and symbol below.
 | 9.4 | Simulation results across asset classes, the Smart Wire network, and the MR Inspector with the Boosted Fold | Judgement, with no category scores kept |
 | 9.8 | Band Travel Detection, beside Production Readiness at 7.5 | Judgement, with no category scores kept |
 | 9.9 | The hedge rebalance, and the Innovation Assessment section of the earlier manual: thirteen categories | Judgement; the mean of its thirteen categories is 9.19 |
-| 6.8 | The 39 features of the platform today, against five platforms | Computed from the feature table |
+| 6.8 | The 39 features of the platform today, against seven platforms | Computed from the feature table |
 
 No score of 9.6 is recorded.
 
