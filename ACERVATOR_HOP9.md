@@ -511,6 +511,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in VENUE_HOSTNAMES`), and Binance's status
   check reads its documented system-status call. The step-zero answers are
   comment 7798137769.
+  Row 89's gap group 9 is built: where nothing names a venue, the platform
+  answers no venue. The venue page names none and asks the fleet for no bot
+  (`src/gui/main_tabs/exchange_tab_surface.py, in requested_venue`). The bot
+  wizard's checks say that no venue is named, read no venue's rules, and Finish
+  refuses (`src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason`).
+  The live bot window opens with no venue picked, and START refuses until one is
+  picked (`src/gui/main_tabs/live_bot_window_surface.py, in
+  SELECT_EXCHANGE_TEXT`). No window in either build opens it. The step-zero
+  answers are comment 7802797142.
   Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).

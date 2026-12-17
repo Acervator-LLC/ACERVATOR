@@ -2354,7 +2354,7 @@ class BotWizardModel:
             absence = no_pairs_reason(rows, base, self.sector, found)
             self.target_items.append([absence, NO_PAIRS_DATA])
             self.target_symbols.append(EMPTY_TEXT)
-            self.target_reasons.append(EMPTY_TEXT)
+            self.target_reasons.append(unnamed_venue_reason(found))
             self.target_unit_rules.append(EMPTY_TEXT)
             self.target_prices.append(None)
             self.target_expiries.append(False)
@@ -2366,7 +2366,7 @@ class BotWizardModel:
             if any((bag_number(row, MARKET_VOLUME_KEY) or 0.0) > 0 for row in kept)
             else EMPTY_TEXT
         )
-        refused = sum(1 for one in self.target_reasons if one)
+        refused = sum(1 for one in self.target_reasons[: len(kept)] if one)
         held = UNTRADEABLE_COUNT_FORMAT.format(count=refused) if refused else EMPTY_TEXT
         if kept and refused == len(kept):
             sorted_note = f"{sorted_note} {NO_CREATABLE_PAIR_TEXT}".rstrip()
@@ -2379,7 +2379,8 @@ class BotWizardModel:
 
     def target_reason(self) -> str:
         """Why no built bot variant trades the pair the target list shows, empty
-        while one does, and ``unnamed_venue_reason`` of the picked venue while the list holds no row."""
+        while one does, and ``unnamed_venue_reason`` of the picked venue while
+        the list holds no row."""
         if 0 <= self.target_index < len(self.target_reasons):
             return self.target_reasons[self.target_index]
         return unnamed_venue_reason(self.exchange_id_at(self.exchange_index))
