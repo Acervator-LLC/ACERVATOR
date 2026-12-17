@@ -1,33 +1,46 @@
-"""Exits 2 on a gated tool while `STATE_PATH` lists a skill unloaded since the last `SessionStart`.
+"""Exits 2 on a gated tool while a skill named in `RECORD_FILE` has no marker."""
 
-`SessionStart` writes every `SKILL_DIR` name holding `SKILL.md`, and `PostToolUse` on `Skill` strikes the loaded name.
-"""
-
+import hashlib
 import json
 import os
+import secrets
+import shutil
 import sys
 from pathlib import Path
 
 SKILL_DIR = Path.home() / ".claude" / "skills"
-STATE_PATH = Path.home() / ".claude" / "hooks" / "_state" / "skills_unloaded.json"
+STATE_DIR = Path.home() / ".claude" / "hooks" / "_state" / "skills_loaded"
+RECORD_FILE = "record.json"
 REFUSED = 2
 
 
-def read_state() -> dict:
-    """Returns `STATE_PATH` as a mapping of session id to unloaded names."""
+def session_dir(session: str) -> Path:
+    """Returns the `STATE_DIR` folder named by 16 hex digits of `session`'s sha256."""
+    return STATE_DIR / hashlib.sha256(session.encode("utf-8")).hexdigest()[:16]
+
+
+def read_record(session: str) -> dict | None:
+    """Returns `session`'s `RECORD_FILE`, or None when it is missing or unreadable."""
+    path = session_dir(session) / RECORD_FILE
     try:
-        state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-    return state if isinstance(state, dict) else {}
+        return None
+    if not isinstance(record, dict):
+        return None
+    boundary, names = record.get("boundary"), record.get("names")
+    if not isinstance(boundary, str) or not boundary.isalnum():
+        return None
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        return None
+    return record
 
 
-def write_state(state: dict) -> None:
-    """Replaces `STATE_PATH` with `state` in one step."""
-    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temporary = STATE_PATH.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(state), encoding="utf-8")
-    os.replace(temporary, STATE_PATH)
+def write_record(folder: Path, record: dict) -> None:
+    """Replaces `RECORD_FILE` in `folder` with `record` in one `Path.replace` step."""
+    temporary = folder / f"{RECORD_FILE}.{os.getpid()}.tmp"
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    temporary.replace(folder / RECORD_FILE)
 
 
 def all_skills() -> list[str]:
@@ -36,33 +49,45 @@ def all_skills() -> list[str]:
 
 
 def on_session_start(session: str, source: str) -> int:
-    """Marks `all_skills` unloaded for `session` and prints them as context."""
+    """Starts a new boundary in `RECORD_FILE`, drops older ones and prints the names."""
     names = all_skills()
-    state = read_state()
-    state[session] = names
-    write_state(state)
-    print(f"Context boundary ({source}). Load all {len(names)} skills with the Skill tool before other work: {', '.join(names)}")
+    folder = session_dir(session)
+    boundary = secrets.token_hex(8)
+    (folder / boundary).mkdir(parents=True)
+    write_record(folder, {"boundary": boundary, "names": names})
+    for older in folder.iterdir():
+        if older.is_dir() and older.name != boundary:
+            shutil.rmtree(older, ignore_errors=True)
+    print(
+        f"Context boundary ({source}). Load all {len(names)} skills with the "
+        f"Skill tool before other work: {', '.join(names)}",
+    )
     return 0
 
 
 def on_skill_loaded(session: str, tool_input: dict) -> int:
-    """Strikes the skill in `tool_input` from the unloaded names of `session`."""
-    state = read_state()
-    held = state.get(session)
-    if isinstance(held, list):
-        name = str(tool_input.get("skill", "")).rsplit(":", 1)[-1]
-        state[session] = [n for n in held if n != name]
-        write_state(state)
+    """Creates a marker for the `tool_input` skill in the session's boundary folder."""
+    record = read_record(session)
+    name = str(tool_input.get("skill", "")).rsplit(":", 1)[-1]
+    if record is not None and name in record["names"]:
+        (session_dir(session) / record["boundary"] / name).touch()
     return 0
 
 
 def on_tool(session: str) -> int:
-    """Exits 2 while `session` has unloaded names in `STATE_PATH`."""
-    held = read_state().get(session)
-    if isinstance(held, list) and held:
+    """Exits 2 while a name in `session`'s `RECORD_FILE` has no boundary marker."""
+    record = read_record(session)
+    if record is None:
+        return 0
+    try:
+        loaded = {p.name for p in (session_dir(session) / record["boundary"]).iterdir()}
+    except OSError:
+        loaded = set()
+    held = [n for n in record["names"] if n not in loaded]
+    if held:
         print(
-            f"Refused: {len(held)} skills are not loaded since the last context boundary. "
-            f"Load each with the Skill tool first: {', '.join(held)}",
+            f"Refused: {len(held)} skills are not loaded since the last context "
+            f"boundary. Load each with the Skill tool first: {', '.join(held)}",
             file=sys.stderr,
         )
         return REFUSED
