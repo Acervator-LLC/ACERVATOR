@@ -864,6 +864,15 @@ def pem_secret_exchange(exchange_id: str) -> bool:
     return venue_record_key(exchange_id) in PEM_SECRET_EXCHANGES
 
 
+def apply_candle_words(exchange_id: str, instance: Any) -> None:
+    """Set ``instance.timeframes`` to the ``VENUE_CANDLE_WORDS`` record of ``exchange_id``, where one holds words."""
+    from .timeframes import VENUE_CANDLE_WORDS
+
+    words = VENUE_CANDLE_WORDS.get(venue_record_key(exchange_id))
+    if words:
+        instance.timeframes = dict(words)
+
+
 # Date the venue facts below were last measured.
 VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 
@@ -2619,6 +2628,7 @@ class CCXTConnector(ExchangeInterface):
         )
 
         sync_exchange = exchange_class(config)
+        apply_candle_words(self._exchange_id, sync_exchange)
 
         # Disable fetchCurrencies for exchanges with deprecated endpoints
         if self._exchange_id in DISABLE_FETCH_CURRENCIES:
@@ -2645,6 +2655,7 @@ class CCXTConnector(ExchangeInterface):
                 if async_class is None:
                     raise RuntimeError(f"CCXT async has no class for '{self._ccxt_id}'")
                 self._ccxt = async_class(config)
+                apply_candle_words(self._exchange_id, self._ccxt)
                 if self._exchange_id in DISABLE_FETCH_CURRENCIES:
                     self._ccxt.has["fetchCurrencies"] = False
                 self._ccxt.markets = sync_exchange.markets
@@ -3579,8 +3590,12 @@ class CCXTConnector(ExchangeInterface):
         at ``since`` epoch milliseconds; the log line names the cause ``why_now`` holds.
         """
         from .api_logger import why_now
+        from .timeframes import refuse_unserved
 
         self._ensure_connected()
+        refuse_unserved(
+            self._exchange_id, timeframe, getattr(self._ex, "timeframes", None) or {}
+        )
         await self._rate_limit()
         _log = get_api_log()
         with caller_records():

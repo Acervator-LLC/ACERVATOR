@@ -93,7 +93,7 @@ def fold_dollar_cell(tranche: dict, bot: Any) -> str:
 
 
 def budget_rows(bot: Any) -> list:
-    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, then ``fold_check`` of its Fold Tranche Budget."""
+    """The readout's ``[label, text, style, tooltip]`` rows: ``bot_tranche_budget`` of ``bot``, ``wire_field_text``, ``standing_profits_text``, then ``fold_check``."""
     budget = bot_tranche_budget(bot)
     spendable = bot_spendable_usd(bot)
     verdict = fold_check(budget.fold_usd, budget.fold_unread, spendable)
@@ -122,6 +122,12 @@ def budget_rows(bot: Any) -> list:
             unread_note(TOTAL_KINDS, budget.total_unread) or TOTAL_BUDGET_TOOLTIP,
         ],
         [WIRE_FIELD_ROW, wire_field_text(bot), NO_CELL_COLOR, WIRE_FIELD_TOOLTIP],
+        [
+            STANDING_PROFITS_ROW,
+            standing_profits_text(bot),
+            NO_CELL_COLOR,
+            STANDING_PROFITS_TOOLTIP,
+        ],
         [
             SPENDABLE_CHECK_ROW,
             spendable_check_text(verdict, budget.fold_usd, spendable),
@@ -184,6 +190,10 @@ PROJECTED_NO_VWAP = (
 PROJECTED_ABOVE_VWAP_FORMAT = (
     "No growth: Min rebuy ${threshold:.8f} sits at or above the venue VWAP "
     "${vwap:.8f}, so this Fold Tranche's Surplus grows no Target."
+)
+PROJECTED_STANDING = (
+    "No growth: this Standing Tranche's Surplus goes to Standing Profits and "
+    "grows no Target."
 )
 
 VENUE_FEE_ATTRIBUTE = "highest_venue_fee_pct"
@@ -314,10 +324,11 @@ def held_projection(
 def fold_projected_accumulation(
     tranche: dict, reading: ProjectionReading
 ) -> Projection:
-    """``held_projection`` of ``tranche_surplus_usd`` at ``rezero_rebuy_price``, held at zero unless ``tranche_rebuy_price`` is ``below_vwap``."""
+    """``held_projection`` of ``tranche_surplus_usd`` at ``rezero_rebuy_price``, zero for ``is_standing`` or ``tranche_rebuy_price`` not ``below_vwap``."""
     from dataclasses import replace
 
     from ...trading.scrumming.sizing import below_vwap, tranche_rebuy_price
+    from ...trading.stack_math import is_standing
 
     if reading.distance is None:
         return Projection(reason=reading.reason or PROJECTED_NO_SETTINGS)
@@ -335,7 +346,11 @@ def fold_projected_accumulation(
     surplus = tranche_surplus_usd(dollars, restored, price, reading.distance.fee_pct)
     projection = held_projection(reading, [dollars, restored, ref], price, surplus)
     threshold = tranche_rebuy_price(tranche, reading.distance, reading.band)
-    if projection.figure is None or below_vwap(threshold, reading.vwap):
+    if projection.figure is None:
+        return projection
+    if is_standing(tranche):
+        return replace(projection, figure=0.0, held=PROJECTED_STANDING)
+    if below_vwap(threshold, reading.vwap):
         return projection
     held = (
         PROJECTED_NO_VWAP
@@ -601,12 +616,13 @@ ARBITER_TOOLTIP_FORMAT = (
 )
 
 OPEN_COUNT_ROW = "Open tranches:"
-SCRUM_SELLS_ROW = "Standing vs scrums that opened them:"
+SCRUM_SELLS_ROW = "Queued vs scrums that opened them:"
 FOLD_BUDGET_ROW = "Fold Tranche Budget:"
 STACK_BUDGET_ROW = "Stack Tranche Budget:"
 TOTAL_BUDGET_ROW = "Total Tranche Budget:"
 SPENDABLE_CHECK_ROW = "Fold Tranche Budget vs Spendable:"
 WIRE_FIELD_ROW = "Wire Credits (stored / distributed):"
+STANDING_PROFITS_ROW = "Standing Profits:"
 OLDEST_AGE_ROW = "Oldest tranche age:"
 UNITS_MARKED_ROW = "Units marked (queue vs held):"
 DESPAWN_TIMER_ROW = "Tranche despawn timer:"
@@ -622,7 +638,7 @@ CYCLE_CAP_ROW = "Fold budget this cycle:"
 
 OPEN_COUNT_TOOLTIP = "Fold tranches this bot holds in its queue now."
 SCRUM_SELLS_TOOLTIP = (
-    "Standing tranches against the sells that opened them. Standing above sells is "
+    "Queued tranches against the sells that opened them. Queued above sells is "
     "expected only in a strong trend."
 )
 FOLD_BUDGET_TOOLTIP = (
@@ -650,6 +666,12 @@ WIRE_FIELD_TOOLTIP = (
     "open Fold Tranches."
 )
 WIRE_FIELD_FORMAT = "{stored} / {distributed}"
+STANDING_PROFITS_TOOLTIP = (
+    "The Surplus of folds that paid Standing Tranches, under one whole unit's "
+    "price. It funds the Standing Tranche with the lowest Min rebuy $ once it "
+    "buys one whole unit there, buy fee included."
+)
+STANDING_PROFITS_FORMAT = "{profits} for {count} Standing Tranche(s)"
 OLDEST_AGE_TOOLTIP = "Age of the oldest tranche in this queue."
 UNITS_MARKED_TOOLTIP = "Asset units the queue claims, against units held."
 WIRE_DISCARDED_TOOLTIP = "Parked wire credit cleared by this bot, lifetime total."
@@ -682,8 +704,8 @@ UNITS_OVER_ALLOTMENT = 1.0
 
 # The same dash `indicator_panel_surface.absent_cell` draws.
 UNREADABLE_FIGURE = "—"
-SCRUM_SELLS_FORMAT = "{standing} standing / {sells} sell(s) opened them"
-SCRUM_SELLS_NO_RECORD_FORMAT = "{standing} standing / {dash} sells recorded"
+SCRUM_SELLS_FORMAT = "{queued} queued / {sells} sell(s) opened them"
+SCRUM_SELLS_NO_RECORD_FORMAT = "{queued} queued / {dash} sells recorded"
 
 RATIO_NOTHING_LEFT = f"{UNREADABLE_FIGURE}  (nothing left to fold back)"
 RATIO_COUNTER_UNREADABLE = f"{UNREADABLE_FIGURE}  (a counter is unreadable)"
@@ -803,6 +825,7 @@ WIRE_DISCARDED_ATTRIBUTE = "_wire_credits_discarded_lifetime"
 COUNTERS_RESET_ATTRIBUTE = "_tranches_counters_reset_ts"
 CAP_BUDGET_ATTRIBUTE = "cycle_growth_cap_usd"
 CAP_SPENT_ATTRIBUTE = "_fold_cycle_cap_consumed"
+STANDING_PROFITS_ATTRIBUTE = "_standing_profits_usd"
 HOLDINGS_ATTRIBUTE = "_current_holdings"
 BOT_MANAGER_ATTRIBUTE = "_bot_manager"
 ASYNC_LOOP_ATTRIBUTE = "_async_loop"
@@ -1330,6 +1353,17 @@ def wire_field_text(bot: Any) -> str:
     )
 
 
+def standing_profits_text(bot: Any) -> str:
+    """The Standing Profits field: ``STANDING_PROFITS_ATTRIBUTE`` of ``bot`` in ``usd_cell``, and the ``is_standing`` Fold Tranches counted."""
+    from ...trading.stack_math import is_standing
+
+    tranches = getattr(bot, FOLD_TRANCHES_ATTRIBUTE, None) or []
+    count = sum(1 for one in tranches if isinstance(one, dict) and is_standing(one))
+    return STANDING_PROFITS_FORMAT.format(
+        profits=usd_cell(getattr(bot, STANDING_PROFITS_ATTRIBUTE, 0.0)), count=count
+    )
+
+
 def format_age(seconds: float) -> str:
     """One age in the tab's own words: seconds, minutes, hours or days."""
     if seconds < 60:
@@ -1435,34 +1469,34 @@ def cycle_close_ratio(
     return [text, FOLD_RATIO_GREEN_FG_HEX]
 
 
-def scrum_sells_row(standing: Any, sells: Optional[int]) -> list:
-    """The standing tranches against the sells that opened them.
+def scrum_sells_row(queued: Any, sells: Optional[int]) -> list:
+    """The queued tranches against the sells that opened them.
 
-    `standing` counts the rows in `_fold_tranches` and `sells` counts
-    `_scrum_sells_lifetime`; a `standing` above `sells` draws
+    `queued` counts the rows in `_fold_tranches` and `sells` counts
+    `_scrum_sells_lifetime`; a `queued` above `sells` draws
     `FOLD_OVER_ALLOTMENT_FG_HEX`, and a `sells` that `guarded_count` refused
     draws `SCRUM_SELLS_NO_RECORD_FORMAT` with no breach called.
     """
-    standing_rows = int(standing or 0)
+    queued_rows = int(queued or 0)
     if sells is None:
         return [
             SCRUM_SELLS_NO_RECORD_FORMAT.format(
-                standing=standing_rows, dash=UNREADABLE_FIGURE
+                queued=queued_rows, dash=UNREADABLE_FIGURE
             ),
             NO_CELL_COLOR,
         ]
     opening_sells = int(sells)
     # A save written before the field existed restores zero sells, which
     # is not readable as a breach.
-    if opening_sells <= 0 and standing_rows > 0:
+    if opening_sells <= 0 and queued_rows > 0:
         return [
             SCRUM_SELLS_NO_RECORD_FORMAT.format(
-                standing=standing_rows, dash=UNREADABLE_FIGURE
+                queued=queued_rows, dash=UNREADABLE_FIGURE
             ),
             NO_CELL_COLOR,
         ]
-    text = SCRUM_SELLS_FORMAT.format(standing=standing_rows, sells=opening_sells)
-    if standing_rows > opening_sells:
+    text = SCRUM_SELLS_FORMAT.format(queued=queued_rows, sells=opening_sells)
+    if queued_rows > opening_sells:
         return [text, FOLD_OVER_ALLOTMENT_FG_HEX]
     return [text, NO_CELL_COLOR]
 
@@ -3279,6 +3313,7 @@ def build_view_model(
             STACK_BUDGET_ROW,
             TOTAL_BUDGET_ROW,
             WIRE_FIELD_ROW,
+            STANDING_PROFITS_ROW,
             SPENDABLE_CHECK_ROW,
             OLDEST_AGE_ROW,
             UNITS_MARKED_ROW,
@@ -3303,6 +3338,7 @@ def build_view_model(
                     STACK_BUDGET_TOOLTIP,
                     TOTAL_BUDGET_TOOLTIP,
                     WIRE_FIELD_TOOLTIP,
+                    STANDING_PROFITS_TOOLTIP,
                     SPENDABLE_CHECK_TOOLTIP,
                 ]
             ),

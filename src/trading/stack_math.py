@@ -38,6 +38,7 @@ STACK_FLOOR_REF_KEY = "floor_ref_price"
 
 TRANCHE_KIND_KEY = "kind"
 SHADOW_KIND = "shadow"
+STANDING_KIND = "standing"
 
 SPACING_MODES = ("quadratic", "fibonacci", "linear", "exponential")
 DEFAULT_SPACING_MODE = "quadratic"
@@ -70,6 +71,11 @@ def is_shadow(record: object) -> bool:
     """Does the tranche dict ``record`` carry ``SHADOW_KIND`` under
     ``TRANCHE_KIND_KEY``; a row with no kind key answers False."""
     return isinstance(record, dict) and record.get(TRANCHE_KIND_KEY) == SHADOW_KIND
+
+
+def is_standing(record: object) -> bool:
+    """Does the Fold Tranche dict ``record`` carry ``STANDING_KIND`` under ``TRANCHE_KIND_KEY``."""
+    return isinstance(record, dict) and record.get(TRANCHE_KIND_KEY) == STANDING_KIND
 
 
 def _number(name: str, value: object) -> float:
@@ -489,19 +495,13 @@ def unproduced_stack_amount(record: dict) -> str:
     return ""
 
 
-def merge_into_standing_rungs(
-    standing: list[dict],
+def merge_into_pending_tranches(
+    pending: list[dict],
     fresh: list[dict],
     sum_keys: Sequence[str] = (),
     id_key: str = "",
 ) -> tuple[list[dict], int, float]:
-    """Move each `fresh` rung inside `within_merge_distance` of an order-free
-    `standing` rung into that rung.
-
-    A standing rung holding an `order_id` is never a candidate, and the
-    survivor keeps its own `price`, takes the summed `size`, sums every
-    `sum_keys` figure and joins `id_key`.
-    """
+    """Merge each `fresh` Stack Tranche into an order-free `pending` one `within_merge_distance`; answer the unmerged, the count and size merged."""
     kept: list[dict] = []
     merged_n = 0
     merged_size = 0.0
@@ -512,7 +512,7 @@ def merge_into_standing_rungs(
             kept.append(new_rung)
             continue
         target = None
-        for old_rung in standing:
+        for old_rung in pending:
             if not _rung_is_order_free(old_rung):
                 continue
             old_price = _record_float(old_rung.get(STACK_PRICE_KEY))

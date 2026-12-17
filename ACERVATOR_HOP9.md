@@ -474,6 +474,17 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
   comment 7601952494.
+  Row 89's gap group 4 is built: one record holds each venue's documented candle
+  sizes, Coinbase's nine with 4h among them, the words Alpaca, IBKR and Webull
+  take, and an empty record for E*TRADE, Schwab and tastytrade
+  (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`). The ccxt Coinbase
+  instance sends FOUR_HOUR for 4h, and a size outside the record is refused
+  before any request (`src/stocks/broker_exchange.py, in
+  BrokerExchange.get_ohlcv`). Where the record is empty, every size box offers
+  none and both builds draw the line saying the bot reads none
+  (`src/exchange/timeframes.py, in read_timeframes`). The step-zero answers are
+  comment 7793251457.
+  Robinhood's sizes wait on the recorder unit of comment 7793140246.
   Row 89's gap group 11 is built: the API tester lists the 23 venues +Exchange
   offers (`src/gui/main_tabs/api_tester_tab_surface.py, in offered_exchanges`),
   its Raw HTTP Probe asks each venue's one test address
@@ -532,7 +543,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34, 35, 38 and 39 are done, and so is row 33's growth clause.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34 to 36, 38 and 39 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -584,17 +595,34 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   down to the highest one below. With none below, they wait in the bucket
   (`src/trading/scrumming/sizing.py, in wire_landing_shares`). Paper and the
   Simulator read their own fills' VWAP, and their tables read it from the record.
+  Row 36 is done as well. On a market that trades only whole units, a sale's
+  Fold Tranche that cannot buy back its units and one more whole unit is a
+  Standing Tranche (`src/trading/scrumming/sizing.py, in short_of_whole_unit`).
+  A fold that pays it sends its share of the Surplus to Standing Profits, a
+  bucket beside Wire Credits, and grows no Target. Once Standing Profits buys one
+  whole unit at a Standing Tranche's Min rebuy $, that unit's dollars move onto
+  it, lowest first, and it is a normal Fold Tranche
+  (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fund_standing_tranches`).
+  A Standing Tranche takes no Wire Credit and joins no merge, and the save holds
+  Standing Profits and each mark. Each Stack Tranche a buy opens there holds
+  whole units at the higher of its ladder price and the lowest price that sells
+  them, and takes no compounding
+  (`src/trading/scrumming/sizing.py, in whole_unit_rungs`). The Fold-Tranche
+  Cycle Health box shows Standing Profits in both builds of Live, Paper and the
+  Simulator.
   Row 14 is done as well. A Fold Tranche a fold leaves partially filled persists.
   The dollars of a chunk a sale sells at or past the MOTD + BBEx transit go back
   to the originating Fold Tranche, their profit counted as its cycle profit, and
   the sale's other dollars queue its own Fold Tranche
   (`src/trading/scrumming/sizing.py, in route_filled_parts`). So a Fold Tranche
-  grows past its sale's dollars only by Wire Credits or by its chunk's profit,
+  grows past its sale's dollars only by Wire Credits, by its chunk's profit, or,
+  as a Standing Tranche, by the one whole unit Standing Profits funds,
   and Max Growth Per Cycle (Max Target Growth %) caps the Surplus after that
   profit; that is row 33's growth clause. A Stack Tranche a sale leaves unfilled persists, and the next buy
-  that would open one opens none and grows it by that cycle's profit instead
-  (`src/trading/scrumming_bot.py, in ScrummingBot._grow_standing_stack`). A
-  standing Stack Tranche grows in its own size in either visibility.
+  that would open one opens none and grows it by that cycle's profit instead,
+  except on a market that trades only whole units
+  (`src/trading/scrumming_bot.py, in ScrummingBot._grow_unfilled_stack`). An
+  unfilled Stack Tranche grows in its own size in either visibility.
   Rows 17 to 21 are done as well. Each Fold and Stack Tranche row shows its
   Surplus, Re-zero $, Cap room and Wire Credits beside Projected Accumulation,
   and the shown figures check by hand
@@ -616,7 +644,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/simulator/back_test.py, in apply_fold`). Rows 24 to 26 hold the census
   of every other tranche site, posted on the issue.
   Row 28 is done as well. The Fold-Tranche Cycle Health box shows the Fold, Stack
-  and Total Tranche Budgets, the Wire Credits and the Fold Tranche Budget against Spendable, in
+  and Total Tranche Budgets, the Wire Credits, Standing Profits and the Fold Tranche Budget against Spendable, in
   both builds of Live, Paper and the Simulator, and every screen and log reads
   one function (`src/trading/tranche_budget.py, in bot_tranche_budget`). The
   Clear fold tranches confirmation counts only the Fold Tranches the Clear

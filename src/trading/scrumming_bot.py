@@ -571,6 +571,7 @@ class ScrummingBot(
         self._fold_queue_ref_price: float = 0.0
 
         self._standing_surplus_usd: float = 0.0
+        self._standing_profits_usd: float = 0.0
 
         self._hold_tick_counter: int = 0
 
@@ -1095,15 +1096,21 @@ class ScrummingBot(
         paid: Sequence[tuple[Optional[float], float]],
         source: str,
         *,
+        standing_usd: float = 0.0,
         units_bought: float = 0.0,
         units_at_scrum: float = 0.0,
         fill_price: float = 0.0,
         fee_pct: Optional[float] = None,
         wire_share_pct: float = WIRE_ABSENT_PCT,
     ) -> GrowthApplied:
-        """``_apply_fold_target_growth`` of the ``surplus_share_below_vwap`` of ``surplus`` that the ``paid`` ``(threshold, usd)`` pairs hold at ``venue_vwap``, after one ``vwap_growth_line``."""
-        from .scrumming.sizing import surplus_share_below_vwap
+        """``_credit_standing_profits`` of the ``standing_profit_share`` of ``surplus``, then ``_apply_fold_target_growth`` of the rest's ``surplus_share_below_vwap``, after ``vwap_growth_line``."""
+        from .scrumming.sizing import standing_profit_share, surplus_share_below_vwap
 
+        standing_part = surplus * standing_profit_share(paid, standing_usd)
+        self._credit_standing_profits(standing_part)
+        surplus -= standing_part
+        if not paid and standing_usd > 0.0:
+            return GrowthApplied(0.0, None)
         vwap = self.venue_vwap()
         line = vwap_growth_line(
             paid,
@@ -1148,10 +1155,12 @@ class ScrummingBot(
         """What ``_apply_surplus_growth`` would add for ``tranche_surplus_usd`` of ``plan`` past ``rezero_units`` at ``price``, moving no money."""
         from .scrumming.sizing import (
             fold_cap_remaining_usd,
+            standing_profit_share,
             surplus_share_below_vwap,
             target_growth_applied,
             tranche_surplus_usd,
         )
+        from .stack_math import is_standing
 
         _unreadable_refs = 0
         _unreadable_units = 0
@@ -1168,14 +1177,17 @@ class ScrummingBot(
             return 0.0
         if price <= 0 or rezero_units <= 0:
             return 0.0
-        _share = surplus_share_below_vwap(
-            [
-                (self._fold_threshold(source), float(entry["usd"]))
-                for source, entry in zip(
-                    self._planned_fold_sources(plan, None), plan, strict=True
-                )
-            ],
-            self.venue_vwap(),
+        _sources = list(zip(self._planned_fold_sources(plan, None), plan, strict=True))
+        _pairs = [
+            (self._fold_threshold(source), float(entry["usd"]))
+            for source, entry in _sources
+            if not is_standing(source)
+        ]
+        _standing = math.fsum(
+            float(entry["usd"]) for source, entry in _sources if is_standing(source)
+        )
+        _share = surplus_share_below_vwap(_pairs, self.venue_vwap()) * (
+            1.0 - standing_profit_share(_pairs, _standing)
         )
         if _share <= 0.0:
             return 0.0
@@ -1972,6 +1984,7 @@ class ScrummingBot(
             scale_cycle_profit,
             tranche_surplus_usd,
         )
+        from .stack_math import is_standing
 
         rebought_units = float(units)
         _share_filled = min(1.0, rebought_units / asked) if asked > 0 else 1.0
@@ -1989,9 +2002,10 @@ class ScrummingBot(
         _mf_profit = tranche_surplus_usd(
             _cost + _mf_routed, rebought_units, float(fill_price), _mf_fee
         )
+        _mf_standing = is_standing(tranche)
         _mf_paid = (
             [(self._fold_threshold(tranche), _cost + _mf_routed)]
-            if tranche is not None
+            if tranche is not None and not _mf_standing
             else []
         )
         try:
@@ -1999,6 +2013,7 @@ class ScrummingBot(
                 _mf_profit,
                 _mf_paid,
                 TRANCHE_FIRE_SOURCE,
+                standing_usd=_cost + _mf_routed if _mf_standing else 0.0,
                 units_bought=rebought_units,
                 units_at_scrum=_mf_units,
                 fill_price=float(fill_price),
@@ -5159,7 +5174,7 @@ class ScrummingBot(
         return regime
 
     def clear_stack_tranches(self, reason: str = "operator") -> dict:
-        """Discard this bot's standing Stack tranches, trading nothing.
+        """Discard this bot's pending Stack tranches, trading nothing.
 
         Kept:
             A tranche ``holds_live_order`` reads holds a resting LIMIT SELL,
@@ -5168,7 +5183,7 @@ class ScrummingBot(
         Untouched:
             Holdings, ``_main_lots``, the fold queue, wire credits, the target
             and the anchor. Every discarded record moves ``_stack_discarded``
-            and nothing else, keeping ``created - discarded == standing`` true.
+            and nothing else, keeping ``created - discarded == open`` true.
 
         Returns:
             A report of what was discarded. Never raises.
@@ -5262,7 +5277,7 @@ class ScrummingBot(
             already read zero is left alone.
 
         Untouched:
-            The standing ``_stack_tranches``, the fold counters, wire credits,
+            The open ``_stack_tranches``, the fold counters, wire credits,
             holdings, lots and the target.
 
         Returns:
@@ -5343,7 +5358,7 @@ class ScrummingBot(
 
         ``origin`` names the buy, one of ``FOLD_STACK_ORIGINS``. ``floor_ref_price`` is
         written on every rung as ``STACK_FLOOR_REF_KEY``, and a new rung combines only
-        with a standing rung holding the same figure. A new rung that
+        with a pending rung holding the same figure. A new rung that
         ``units_above_target`` does not admit beside every resting sale is not placed.
         ``watch`` names the prices the ladder stands on, the bot's own last price where
         it is None. Where none opens, ``_ladder_refused`` puts why on ``reasons``.
@@ -5371,12 +5386,13 @@ class ScrummingBot(
             EVENT_ID_KEY,
             EVENT_UNITS_KEY,
             EVENT_USD_KEY,
+            SIDE_SELL,
             opposing_event_id,
         )
         from .stack_math import (
             STACK_FLOOR_REF_KEY,
             STACK_PRICE_KEY,
-            merge_into_standing_rungs,
+            merge_into_pending_tranches,
             split_scrum_into_tranches,
         )
 
@@ -5404,6 +5420,7 @@ class ScrummingBot(
                 reasons, f"an old price stopped the ladder: {_watch.aged}", ""
             )
             return LADDER_STOPPED
+        _whole = await self._trades_whole_units(SIDE_SELL)
         # Passed through unmasked: None is the venue publishing no size rule,
         # and split_scrum_into_tranches refuses an unknown floor.
         min_order = rung_floor_units(_rules, float(base_price))
@@ -5463,11 +5480,11 @@ class ScrummingBot(
             for t in tranches
         ]
         _fresh_rungs = self._fresh_tranches_sized_to_target(
-            _fresh_rungs, origin, _rules, reasons
+            _fresh_rungs, origin, _rules, reasons, whole=_whole
         )
         if not _fresh_rungs:
             return 0
-        _fresh_rungs, _combined_n, _combined_size = merge_into_standing_rungs(
+        _fresh_rungs, _combined_n, _combined_size = merge_into_pending_tranches(
             [r for r in self._stack_tranches if rung_floor_ref(r) == _floor_ref],
             _fresh_rungs,
             sum_keys=(EVENT_UNITS_KEY, EVENT_USD_KEY),
@@ -5480,8 +5497,8 @@ class ScrummingBot(
                 message=(
                     f"STACK TRANCHE COMBINED: {_combined_n} new rung(s) "
                     f"holding {_combined_size:.8f} units sat within 0.1% of "
-                    f"a standing rung with no venue order and were combined "
-                    f"into it. No order was placed for them."
+                    f"a pending Stack Tranche with no venue order and were "
+                    f"combined into it. No order was placed for them."
                 ),
             )
         self._stack_tranches.extend(_fresh_rungs)
@@ -5499,7 +5516,7 @@ class ScrummingBot(
                 f"{'…' if len(_fresh_rungs) > 5 else ''}"
             ),
         )
-        # A rung combined into a standing one still holds these units.
+        # A rung combined into a pending one still holds these units.
         return len(_fresh_rungs) + _combined_n
 
     def _resting_sales(self) -> list:
@@ -5580,24 +5597,48 @@ class ScrummingBot(
         origin: str,
         rules: Any,
         reasons: Optional[list[str]] = None,
+        whole: bool = False,
     ) -> list[dict]:
-        """The ``fresh`` Stack Tranches at their ``booked_price``, sized to what ``sales_within_target`` admits, dropping those under ``rung_floor_units``; with none left, why goes on ``reasons`` where given."""
-        from .scrumming.sizing import RestingSale, booked_price, sales_within_target
+        """The ``fresh`` Stack Tranches at ``booked_price``, laid by ``whole_unit_rungs`` where ``whole``, held to ``sales_within_target``, less those under ``rung_floor_units``; with none left, why goes on ``reasons``."""
+        from .scrumming.sizing import (
+            WHOLE_UNITS,
+            RestingSale,
+            booked_price,
+            sales_within_target,
+            sized_units,
+            whole_unit_rungs,
+        )
 
         for rung in fresh:
             rung["price"] = booked_price(rules, rung["price"])
-        standing = math.fsum(sale.units for sale in self._resting_sales())
+        offered = math.fsum(sale.units for sale in self._resting_sales())
         asked = math.fsum(float(r["size"]) for r in fresh)
+        if whole:
+            ascending = sorted(fresh, key=lambda r: float(r["price"]))
+            laid = whole_unit_rungs(
+                [float(r["price"]) for r in ascending],
+                asked,
+                self._current_holdings - offered,
+                self._target_balance,
+                float(self._quote_to_usd or 1.0),
+                getattr(rules, "price_increment", None),
+            )
+            fresh = [
+                dict(rung, price=price, size=size)
+                for rung, (price, size) in zip(ascending, laid)
+            ]
         kept = list(fresh)
         admitted: list[float] = []
         while kept:
             admitted = sales_within_target(
                 [RestingSale(float(r["price"]), float(r["size"]), r) for r in kept],
-                self._current_holdings - standing,
+                self._current_holdings - offered,
                 self._target_balance,
                 float(self._quote_to_usd or 1.0),
                 trim=True,
             )
+            if whole:
+                admitted = [sized_units(units, WHOLE_UNITS) for units in admitted]
             small = [
                 r
                 for r, units in zip(kept, admitted)
@@ -5614,7 +5655,7 @@ class ScrummingBot(
         if not kept and reasons is not None:
             reasons.append(
                 f"the units above the Target at the new Stack Tranche prices, after "
-                f"the {standing:.8f} units this bot's Stack Tranches and open sale "
+                f"the {offered:.8f} units this bot's Stack Tranches and open sale "
                 f"orders already offer, leave no Stack Tranche of the venue's minimum "
                 f"size"
             )
@@ -5626,7 +5667,7 @@ class ScrummingBot(
                     f"STACK TRANCHES HELD TO THE TARGET: {len(kept)} of {len(fresh)} "
                     f"new Stack Tranche(s) from {origin} go out holding {placed:.8f} "
                     f"of {asked:.8f} units, the units above the Target at their "
-                    f"prices after the {standing:.8f} units already resting. The "
+                    f"prices after the {offered:.8f} units already resting. The "
                     f"rest stays in the position."
                 ),
             )
@@ -6219,11 +6260,11 @@ class ScrummingBot(
         return max(0.0, min(units, room))
 
     def _stack_growth(self, price: float) -> tuple[int, Optional[dict], float, str]:
-        """Close the ``LEFT_BY_KEY`` marks of the Stack Tranches a sale left standing, and answer how many stood, the lowest-priced one, the units of that sale's ``sale_surplus_usd`` at ``price`` it takes within ``_growth_room_units``, and why it takes none."""
+        """Close the ``LEFT_BY_KEY`` marks of the Stack Tranches a sale left unfilled, and answer how many, the lowest-priced one, the units of that sale's ``sale_surplus_usd`` at ``price`` it takes within ``_growth_room_units``, and why it takes none."""
         from .scrumming.sizing import (
             open_left_by,
             sale_surplus_usd,
-            tranche_stands,
+            tranche_unfilled,
             units_bought_after_fee,
         )
 
@@ -6231,7 +6272,8 @@ class ScrummingBot(
         left = [
             (rung, held)
             for rung in self._stack_tranches
-            if tranche_stands(rung) and (held := open_left_by(rung, order)) is not None
+            if tranche_unfilled(rung)
+            and (held := open_left_by(rung, order)) is not None
         ]
         if not left:
             return 0, None, 0.0, ""
@@ -6260,16 +6302,25 @@ class ScrummingBot(
         )
         return len(left), grown, units, why
 
-    async def _grow_standing_stack(self, price: float) -> bool:
-        """Grow the Stack Tranche ``_stack_growth`` names by its units, in its own size, unless ``holds_live_order`` reads it; True where one stood."""
-        from .scrumming.sizing import CYCLE_PROFIT_UNITS_KEY, held_cycle_profit
+    async def _grow_unfilled_stack(self, price: float) -> bool:
+        """Grow the Stack Tranche ``_stack_growth`` names, unless it ``holds_live_order`` or ``_trades_whole_units`` reads; True where a sale left one unfilled."""
+        from .scrumming.sizing import (
+            CYCLE_PROFIT_UNITS_KEY,
+            SIDE_SELL,
+            held_cycle_profit,
+        )
         from .stack_math import holds_live_order
 
-        standing, grown, units, why = self._stack_growth(price)
+        unfilled, grown, units, why = self._stack_growth(price)
         if grown is None:
             return False
         at = as_finite_float(grown.get("price")) or 0.0
-        if units > 0.0 and holds_live_order(grown):
+        if units > 0.0 and await self._trades_whole_units(SIDE_SELL):
+            why = (
+                f"the one at ${at:.8f} takes no compounding on a market that trades "
+                f"only whole units, so that sale's profit stays in the position"
+            )
+        elif units > 0.0 and holds_live_order(grown):
             why = (
                 f"the one at ${at:.8f} still holds an open order this bot cancels at its "
                 f"next read, so it does not grow, and that sale's profit stays in the "
@@ -6289,7 +6340,7 @@ class ScrummingBot(
             bot_id=self.bot_id,
             message=(
                 f"CYCLE SPAWNING PROTECTION: this buy at ${float(price):.8f} opens no "
-                f"Stack Tranche, because a sale left {standing} Stack Tranche(s) "
+                f"Stack Tranche, because a sale left {unfilled} Stack Tranche(s) "
                 f"unfilled or part filled; {why}."
             ),
         )
@@ -6303,7 +6354,7 @@ class ScrummingBot(
         path: str,
         shadow_units: float,
     ) -> tuple[int, str]:
-        """The Stack Tranches ``_open_fold_stack`` opens above a filled buy, and why none opened, empty where ``_grow_standing_stack`` wrote it."""
+        """The Stack Tranches ``_open_fold_stack`` opens above a filled buy, and why none opened, empty where ``_grow_unfilled_stack`` wrote it."""
         refusal = buy_ladder_refusal(
             path,
             bool(getattr(self.config, "stack_mode", False)),
@@ -6313,7 +6364,7 @@ class ScrummingBot(
         )
         if refusal:
             return 0, refusal
-        if await self._grow_standing_stack(float(fold_price)):
+        if await self._grow_unfilled_stack(float(fold_price)):
             return 0, ""
         reasons: list[str] = []
         opened = await self._open_fold_stack(
@@ -6344,7 +6395,7 @@ class ScrummingBot(
         rung keeps ``fold_price`` as its floor reference, and ``_fold_piece_laddered``
         reads True only when this fill opened a ladder. Each fill writes one line:
         ``FOLD SPAWNED STACK``, ``FOLD STACK NOT OPENED`` naming why, the Cycle
-        Spawning Protection line of ``_grow_standing_stack``, or ``FOLD STACK SPAWN
+        Spawning Protection line of ``_grow_unfilled_stack``, or ``FOLD STACK SPAWN
         FAILED`` for a raise anywhere in ``_fold_ladder``.
 
         Returns:

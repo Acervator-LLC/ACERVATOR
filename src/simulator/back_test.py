@@ -330,9 +330,9 @@ class SimPosition:
     """What a simulated bot holds as the tape advances: its units and the
     ``main_lots`` they sit in, the cash its scrums left, the fold tranches
     those scrums queued in the shape ``_tick_execute_scrum`` builds them, the
-    target its folds have grown from ``anchor_target_usd``, the growth cycle's
-    consumed cap, standing surplus and side, and the counters
-    ``BotStats`` carries on a live bot."""
+    target its folds grew from ``anchor_target_usd``, the growth cycle's
+    consumed cap, standing surplus and side, ``standing_profits_usd``, and the
+    counters ``BotStats`` carries on a live bot."""
 
     units: float = 0.0
     cash_usd: float = 0.0
@@ -345,6 +345,7 @@ class SimPosition:
     target_usd: float = 0.0
     anchor_target_usd: float = 0.0
     standing_surplus_usd: float = 0.0
+    standing_profits_usd: float = 0.0
     growth_side: Optional[str] = None
     last_trade_side: str = ""
     total_trades: int = 0
@@ -451,6 +452,7 @@ def stats_snapshot(
         "fold_queue_usd": fold_tranche_dollars(position.fold_tranches),
         "fold_cycle_cap_consumed": float(position.cycle_cap_consumed_usd),
         "standing_surplus_usd": float(position.standing_surplus_usd),
+        "standing_profits_usd": float(position.standing_profits_usd),
         RUN_VWAP_KEY: float(position.vwap),
         "target_grow_last_side": position.growth_side,
         "last_trade_price": float(position.last_trade_price),
@@ -1314,7 +1316,7 @@ def apply_scrum(
     on_refusal: Optional[Callable[[str], None]] = None,
     wires: Any = None,
 ) -> Optional[SimTrade]:
-    """Sell ``scrum_units`` of ``delta`` at ``price``, queue one Fold Tranche per lot sold, then ``land_wire_credits``."""
+    """Sell ``scrum_units`` at ``price``, queue Fold Tranches, mark and fund Standing ones, then ``land_wire_credits``."""
     price = booked_price(rules, price)
     if outside_session(getattr(rules, "session", None), float(ts_ms) / 1000.0):
         logger.info(
@@ -1373,6 +1375,7 @@ def apply_scrum(
         key=lambda lot: float(lot.get("initial_buy_price", 0) or 0), reverse=True
     )
     remaining = units
+    queued_before = len(position.fold_tranches)
     for lot in list(position.main_lots):
         if remaining <= 1e-12:
             break
@@ -1393,6 +1396,15 @@ def apply_scrum(
         remaining -= take
         if lot["units"] <= 1e-12:
             position.main_lots.remove(lot)
+    from ..trading.scrumming.sizing import WHOLE_UNITS
+
+    if market_unit_rule(rules, class_name, venue) == WHOLE_UNITS:
+        distance = sim_fold_distance(bot)
+        fee_pct = bot.trading_fee_pct or DEFAULT_TRADING_FEE_PCT
+        mark_standing_tranches(
+            position.fold_tranches[queued_before:], distance, fee_pct
+        )
+        fund_standing_tranches(position, distance, fee_pct)
     position.total_trades += 1
     position.total_sells += 1
     position.scrum_sells += 1
@@ -1467,6 +1479,60 @@ def paid_thresholds(plan: list, distance: DistanceSettings) -> list:
     from ..trading.scrumming.sizing import tranche_rebuy_price
 
     return [(tranche_rebuy_price(one, distance), float(usd)) for one, usd, _u in plan]
+
+
+def paid_split(plan: list, distance: DistanceSettings) -> tuple[list, float]:
+    """``paid_thresholds`` of each ``paid_fold_plan`` entry ``is_standing`` leaves out, and the dollars of those it reads."""
+    from ..trading.stack_math import is_standing
+
+    active = [entry for entry in plan if not is_standing(entry[0])]
+    standing = math.fsum(float(usd) for one, usd, _u in plan if is_standing(one))
+    return paid_thresholds(active, distance), standing
+
+
+def mark_standing_tranches(
+    records: list, distance: DistanceSettings, fee_pct: float
+) -> int:
+    """Mark each unmarked one of ``records`` that ``short_of_whole_unit`` reads at its ``tranche_rebuy_price`` with ``STANDING_KIND``; answer how many."""
+    from ..trading.scrumming.sizing import short_of_whole_unit, tranche_rebuy_price
+    from ..trading.stack_math import STANDING_KIND, TRANCHE_KIND_KEY
+
+    marked = 0
+    for record in records:
+        if TRANCHE_KIND_KEY in record:
+            continue
+        if short_of_whole_unit(record, tranche_rebuy_price(record, distance), fee_pct):
+            record[TRANCHE_KIND_KEY] = STANDING_KIND
+            marked += 1
+    return marked
+
+
+def fund_standing_tranches(
+    position: Any, distance: DistanceSettings, fee_pct: float
+) -> float:
+    """Move one whole unit of ``standing_profits_usd`` onto each Standing Tranche ``standing_funding`` picks; answer the dollars moved."""
+    from ..trading.scrumming.sizing import (
+        CYCLE_PROFIT_KEY,
+        held_cycle_profit,
+        standing_funding,
+        tranche_rebuy_price,
+    )
+    from ..trading.stack_math import TRANCHE_KIND_KEY, is_standing
+
+    standing = [
+        (one, tranche_rebuy_price(one, distance))
+        for one in position.fold_tranches
+        if is_standing(one)
+    ]
+    if not standing:
+        return 0.0
+    funded, left = standing_funding(standing, position.standing_profits_usd, fee_pct)
+    for record, unit_usd in funded:
+        record["usd"] = float(record.get("usd", 0.0) or 0.0) + unit_usd
+        record[CYCLE_PROFIT_KEY] = held_cycle_profit(record) + unit_usd
+        record.pop(TRANCHE_KIND_KEY, None)
+    position.standing_profits_usd = left
+    return math.fsum(unit_usd for _record, unit_usd in funded)
 
 
 def apply_fold(
@@ -1566,7 +1632,7 @@ def apply_fold(
     plan = paid_fold_plan(position.fold_tranches, float(price), distance)
     scrum_price = plan_source_price(plan)
     paid_usd = sum(take_usd for _one, take_usd, _units in plan)
-    paid = paid_thresholds(plan, distance)
+    paid, standing_usd = paid_split(plan, distance)
     position.fold_tranches, removed, _spent = settle_fold_plan(
         position.fold_tranches, plan
     )
@@ -1582,10 +1648,12 @@ def apply_fold(
             tranche_surplus_usd(paid_usd, units, float(price), fee_pct),
             int(ts_ms),
             paid=paid,
+            standing_usd=standing_usd,
         )
         if plan
         else 0.0
     )
+    fund_standing_tranches(position, distance, fee_pct)
     book_vwap_fill(position, units, float(price), bought=True)
     return SimTrade(
         bot_id=bot.bot_id,
@@ -1649,11 +1717,35 @@ def walk_spendable_usd(
 
 
 def grow_target(
-    bot: SimBot, position: SimPosition, surplus: float, ts_ms: int, *, paid: list
+    bot: SimBot,
+    position: SimPosition,
+    surplus: float,
+    ts_ms: int,
+    *,
+    paid: list,
+    standing_usd: float = 0.0,
 ) -> float:
-    """Grow ``position.target_usd`` by ``surplus`` times ``surplus_share_below_vwap`` of ``paid`` at ``position.vwap``, under ``cycle_growth_cap_usd``."""
-    from ..trading.scrumming.sizing import surplus_share_below_vwap
+    """Add ``standing_profit_share`` of ``surplus`` to ``standing_profits_usd``; grow ``position.target_usd`` by the rest's ``surplus_share_below_vwap``."""
+    from ..trading.scrumming.sizing import (
+        standing_profit_share,
+        surplus_share_below_vwap,
+    )
 
+    standing_part = surplus * standing_profit_share(paid, standing_usd)
+    if standing_part > 0.0:
+        position.standing_profits_usd = (
+            float(position.standing_profits_usd) + standing_part
+        )
+        logger.info(
+            "%s: STANDING PROFITS: %.4f of this fold's Surplus, the share its "
+            "Standing Tranches hold, grows no Target; Standing Profits now %.4f",
+            bot.bot_id,
+            standing_part,
+            float(position.standing_profits_usd),
+        )
+    surplus -= standing_part
+    if not paid and standing_usd > 0.0:
+        return 0.0
     if not bot.profit_folding_active:
         return 0.0
     standing_before = float(position.standing_surplus_usd)

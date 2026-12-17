@@ -1482,12 +1482,7 @@ if _HAS_QT:
             """Update UI elements when visibility mode changes."""
 
         def set_exchange_id(self, exchange_id: str | None) -> None:
-            """Refilter the TA Timeframe combo based on the
-            selected exchange's supported granularities (operator
-            directive 2026-04-26: "TF choices for given exchanges
-            should change based on availability. For example, 4h
-            should be disabled for Coinbase").
-            """
+            """Fill the TA Timeframe combo with ``available_timeframes`` of ``exchange_id``, or the current one, greyed, where it serves none."""
             try:
                 from src.exchange.timeframes import (
                     available_timeframes,
@@ -1499,8 +1494,9 @@ if _HAS_QT:
             current = self._ta_timeframe.currentData() or "1h"
             self._ta_timeframe.blockSignals(True)
             self._ta_timeframe.clear()
-            for tf in allowed:
+            for tf in allowed or (current,):
                 self._ta_timeframe.addItem(tf, tf)
+            self._ta_timeframe.setEnabled(bool(allowed))
             idx = self._ta_timeframe.findData(current)
             if idx < 0:
                 idx = self._ta_timeframe.findData("1h")
@@ -1969,7 +1965,7 @@ if _HAS_QT:
                     self._mode_page.is_grid(),
                     is_extractor=self._mode_page.is_extractor(),
                 )
-                # Coinbase offers no 4h. The venue's list replaces the combo's.
+                # The picked venue's documented sizes replace the combo's entries.
                 try:
                     eid = self._asset_page._exchange.currentData()
                     self._params_page.set_exchange_id(eid)

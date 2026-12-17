@@ -379,7 +379,7 @@ The product read keeps the products the venue trades: online, with trading not d
 
 The ticker read answers the last trade's price, with the book's best bid and best ask from the same answer. The last price is empty when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.ticker`).
 
-The candle read takes any of the nine granularity names the venue's candles page lists, at most 350 bars a call. It answers time, open, high, low, close and volume rows, oldest first. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own map lists eight Coinbase granularities and no 4h (`src/exchange/timeframes.py, in _AVAILABILITY`).
+The candle read takes any of the nine granularity names the venue's candles page lists, at most 350 bars a call. It answers time, open, high, low, close and volume rows, oldest first. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own record lists the same nine, 4h among them (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`).
 
 The windows read answers one candle window per timeframe it is asked for. The quote rate answers 1.0 for USD with no call, else the last trade of the quote's USD ticker, or the book's mid when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.quote_rate`).
 
@@ -566,7 +566,7 @@ A fold buys the Target Delta times the Position Ceiling taper, as Live's calibra
 
 The fold pays each Fold Tranche its price reaches, read at the tick's last price. The Surplus of those Fold Tranches is their dollars less what the fold's units cost at the fill with the buy fee, the one rule Live, Paper and the Simulator read (`src/trading/scrumming/sizing.py, in tranche_surplus_usd`).
 
-The Surplus grows the target through the Simulator's own growth step, imported and not forked (`src/simulator/back_test.py, in grow_target`). The step first keeps only the share that the Fold Tranches below the position's VWAP pay, as [Growth below the venue VWAP](../05-novel-concepts.md#growth-below-the-venue-vwap) states. Paper's VWAP opens at the opening fill, and a Paper buy moves it and a Paper sale keeps it. The step holds the Surplus to what the cycle cap leaves, adds the applied figure to the target and to the cycle's consumed cap, keeps the rest for a later fold, and records the step on the target path. The cap is the bot's growth percent of the target per cycle. A record with profit folding off grows nothing.
+The Surplus grows the target through the Simulator's own growth step, imported and not forked (`src/simulator/back_test.py, in grow_target`). The step first sends the share that Standing Tranches hold to Standing Profits, then keeps only the share that the Fold Tranches below the position's VWAP pay, as [Growth below the venue VWAP](../05-novel-concepts.md#growth-below-the-venue-vwap) states. Paper's VWAP opens at the opening fill, and a Paper buy moves it and a Paper sale keeps it. The step holds the Surplus to what the cycle cap leaves, adds the applied figure to the target and to the cycle's consumed cap, keeps the rest for a later fold, and records the step on the target path. The cap is the bot's growth percent of the target per cycle. A record with profit folding off grows nothing.
 
 `src/paper/paper_run.py, in apply_fold`
 
@@ -707,7 +707,7 @@ ammo_readings.append((position_value, bot.live_target_usd, bot.target_usd))
 
 A paper sale sends each wire its share of the sale's Profit, as a live sale does, in whole cents with the rest carried on the wire. Those dollars leave the source's cash for the target's. A paper fold sends no wire (`src/paper/paper_run.py, in route_sale_profit`).
 
-The share raises the dollars of the target's queued Fold Tranches below its VWAP, and joins the target's cash. It lands by the rule a wire credit lands by on a live bot. A share parks on the target's ledger when it finds no Fold Tranche below the VWAP. It also parks when it arrives before the target's balance opens on its first full check. A parked share leaves the source's cash at the sale. It lands when the target opens, or after the target's own scrum or fold, each time only on Fold Tranches below the VWAP (`src/paper/paper_wire.py, in PaperWireManager.land_parked_credits`). A share to a target that trades another wallet books nothing.
+The share raises the dollars of the target's queued Fold Tranches below its VWAP, and joins the target's cash. It lands by the rule a wire credit lands by on a live bot, so a Standing Tranche takes none. A share parks on the target's ledger when it finds no Fold Tranche below the VWAP. It also parks when it arrives before the target's balance opens on its first full check. A parked share leaves the source's cash at the sale. It lands when the target opens, or after the target's own scrum or fold, each time only on Fold Tranches below the VWAP (`src/paper/paper_wire.py, in PaperWireManager.land_parked_credits`). A share to a target that trades another wallet books nothing.
 
 The wire manager owns the topology and one ledger per paper bot. A ledger carries the lifetime sent, the lifetime received, the source of each credit and the parked pool.
 
