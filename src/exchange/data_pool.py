@@ -1234,6 +1234,19 @@ class MarketDataPool:
         finally:
             lock.release()
 
+    async def get_ohlcv_since(
+        self,
+        connector,
+        exchange_id: str,
+        symbol: str,
+        timeframe: str,
+        since: int,
+        limit: int,
+    ) -> list:
+        """``limit`` candles of ``symbol`` from ``since``, asked from a place past ``SPARE_PLACES`` and held in no slot."""
+        await self._await_place(connector, exchange_id, SPARE_PLACES)
+        return await connector.get_ohlcv(symbol, timeframe, limit=limit, since=since)
+
     def _balance_slot(self, exchange_id: str, currency: str) -> BalanceEntry:
         """The slot of ``currency``, made here on its first ask."""
         bkey = _balance_key(exchange_id, currency)
