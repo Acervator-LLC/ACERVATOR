@@ -16,7 +16,7 @@ The Sim tab holds its own fleet. A bot here is a stored record and not a live bo
 
 A frozen build draws the variant stamped into it. A source run reads `ACERVATOR_VARIANT` and draws React when nothing names a variant (`src/_variant.py, in resolve_variant`).
 
-The React page sends its presses to Python (`src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact.run_action`). Two reach nothing there: the panel's Privacy dot and a press on an Extractor row. A press on an Asset or Symbol cell reaches Python and opens nothing. A control that works in one build alone is marked.
+The React page sends its presses to Python (`src/gui/simulator/sim_react_trading_tab.py, in SimTradingTabReact.run_action`). One reaches nothing there: the panel's Privacy dot. A control that works in one build alone is marked.
 
 ### The three run modes
 
@@ -97,7 +97,7 @@ Both tables are Live's. The Scrumming table is Live's own class with three readi
 | --- | --- |
 | Row press, column sort | A row press that changes the panel's bot also moves the Tablet chooser to that bot's tablet. On the React page the sort mark sits at the top of the label, where Live's sits at the bottom, and a scroll leaves the highlight on a row out of view, where Live's drops it. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._follow_bot_tablet`, `src/gui/web/sim_bot_status_table.js, in SortMark` |
 | Round header dots | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
-| Asset, Symbol | The Qt build opens the site, as [Live's rows](../06-trading-tab.md#the-bot-tables) say. On the React page the press opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_cell_clicked`, `src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer` |
+| Asset, Symbol | Nothing. Both builds open the site, as [Live's rows](../06-trading-tab.md#the-bot-tables) say. `src/gui/main_tabs/bot_status_table_surface.py, in open_in_browser`, `src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer` |
 | Trades / Fills, Target | Nothing. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable` |
 | Value | Held units at the row's own last price, which a walk writes. No age check applies. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table.py, in SimBotStatusTable._display_price` |
 | Target A15, Target A14 | The target at the rate of the A15 or A14 row in this table, with no 24-hour drift. It reads pending with no such row or with no price on that row, and it never reads Live's unlisted dash. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_bot_status_table_surface.py, in sim_target_denom_cell` |
@@ -108,14 +108,14 @@ Both tables are Live's. The Scrumming table is Live's own class with three readi
 | Extractor Bots column | What differs from Live |
 | --- | --- |
 | Bot ID, Symbol, Mode, Trades, Pool, Liquid, Fire | Nothing, and a run walks no Extractor. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_extractor_bot_table.py, in SimExtractorBotTable`, `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._run_bots` |
-| Row press | The Qt build selects the row for the command bar, as [Live's](../06-trading-tab.md#the-bot-tables) does. On the React page the press reaches nothing. `src/gui/web/sim_extractor_bot_table.js, in BotRow` |
+| Row press | Nothing. Both builds select the row for the command bar, as [Live's](../06-trading-tab.md#the-bot-tables) does, and a Scrumming row press moves the bar back. `src/gui/simulator/sim_react_trading_tab.py, in SimVenue._select_extractor` |
 | Detail button | Opens the [Bot Settings window](#how-to-use-the-bot-settings-window-on-this-tab) and selects the row for the command bar, in both builds. See [The bot tables](../06-trading-tab.md#the-bot-tables). `src/gui/simulator/sim_extractor_bot_table.py, in SimExtractorBotTable._on_detail`, `src/gui/web/sim_extractor_bot_table.js, in ActionButton` |
 
 ### The command bar
 
 Each command acts on the selected row, as on [The command bar](../06-trading-tab.md#the-command-bar). With no row selected it logs "Select a bot first." This bar has no SHIFT form, connects to no venue and walks nothing (`src/gui/simulator/sim_trading_tab.py, in SimTradingTab._on_bot_command`).
 
-On the React page the bar sends its press to the venue the page drew last, which is the last layer's venue on show. With seated venues that serve different layers, that can be a venue other than the one on show (`src/gui/web/sim_exchange_tab.js, in sendCommand`, `src/gui/web/sim_trading_tab.js, in mountExchanges`). After an Extractor's Detail press, the React bar goes on acting on that Extractor, even after a Scrumming row press (`src/gui/simulator/sim_react_trading_tab.py, in SimVenue.answer`, `src/gui/main_tabs/exchange_tab_surface.py, in ExchangeTabModel.cmd`).
+On the React page the bar sends its press to the venue the page drew last, which is the last layer's venue on show. With seated venues that serve different layers, that can be a venue other than the one on show (`src/gui/web/sim_exchange_tab.js, in sendCommand`, `src/gui/web/sim_trading_tab.js, in mountExchanges`).
 
 | Button | What differs from Live |
 | --- | --- |

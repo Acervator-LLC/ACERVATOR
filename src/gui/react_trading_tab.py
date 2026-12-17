@@ -124,7 +124,6 @@ ACTION_PREFIX = "acervator-live:"
 EDGE_PREFIX = "acervator-edge:"
 
 CELL_PRESS_REFUSED_LOG = "The Live page sent a cell press that names no row: %r"
-CELL_OPEN_FAILED_LOG = "Cell address open failed for %r: %s"
 
 #: The JS expression naming every module whose global reached the page.
 LOADED_MODULES_JS = "window.acervatorTradingPage.modules().join(',')"
@@ -917,11 +916,10 @@ if _HAS_WEBENGINE:
 
         def show_main_tab_height(self, height: Any) -> bool:
             """Hold ``height``, one main tab's height in window pixels, and run ``_run_tab_edges``."""
-            if type(height) not in (int, float) or not math.isfinite(height):
+            held = indicator_panel_surface.as_finite_float(height)
+            if held is None or held <= 0:
                 return False
-            if height <= 0:
-                return False
-            self._main_tab_height = float(height)
+            self._main_tab_height = held
             return self._run_tab_edges()
 
         def follow_main_bar(self, view: Any) -> bool:
@@ -941,8 +939,9 @@ if _HAS_WEBENGINE:
             zoom = view.zoomFactor() or 1.0
 
             def take(height: Any) -> None:
-                if type(height) in (int, float):
-                    self.show_main_tab_height(height * zoom)
+                held = indicator_panel_surface.as_finite_float(height)
+                if held is not None:
+                    self.show_main_tab_height(held * zoom)
 
             view.page().runJavaScript(main_tab_height_script(), take)
             return True
@@ -1098,7 +1097,7 @@ if _HAS_WEBENGINE:
             return True
 
         def _press_extractor(self, venue: Any, params: dict) -> bool:
-            """Run one Extractor row or Detail press on ``venue``."""
+            """Run one Extractor table press on ``venue``."""
             action = params.get(extractor_surface.ACTION_PARAM)
             bot_id = params.get(extractor_surface.BOT_ID_PARAM)
             if action == extractor_surface.DETAIL_ACTION:
@@ -1106,6 +1105,9 @@ if _HAS_WEBENGINE:
                 return True
             if action == extractor_surface.SELECT_ACTION:
                 venue.select_extractor(bot_id)
+                return True
+            if action == extractor_surface.SORT_ACTION:
+                venue.sort_extractor(params.get(extractor_surface.COLUMN_PARAM))
                 return True
             return False
 
@@ -1180,16 +1182,7 @@ if _HAS_WEBENGINE:
             if not 0 <= column < len(cells):
                 return False
             address = scrum_surface.opening_address((cells[column] or {}).get(field))
-            if not address:
-                return False
-            try:
-                import webbrowser
-
-                webbrowser.open(address, new=scrum_surface.BROWSER_NEW_WINDOW)
-            except Exception as exc:
-                logger.warning(CELL_OPEN_FAILED_LOG, address, exc)
-                return False
-            return True
+            return scrum_surface.open_in_browser(address)
 
         def refresh_votes(self) -> bool:
             """Redraw the voting panel from the reading the window holds now.
