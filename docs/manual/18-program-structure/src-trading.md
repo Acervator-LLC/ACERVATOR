@@ -369,7 +369,7 @@ flowchart LR
 
 ### src/trading/bot_container.py
 
-Imported by 25. Imports 32.
+Imported by 26. Imports 32.
 
 ```mermaid
 flowchart LR
@@ -393,6 +393,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_bot_container_py
+    n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_bot_container_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_bot_container_py
@@ -940,7 +941,7 @@ flowchart LR
 
 ### src/trading/stack_math.py
 
-Imported by 13. Imports 0.
+Imported by 14. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -953,6 +954,7 @@ flowchart LR
     n_src_trading_container_registry_py["src/trading/container/registry.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_stack_math_py
+    n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"] --> n_src_trading_stack_math_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_stack_math_py

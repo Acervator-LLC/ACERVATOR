@@ -485,6 +485,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/timeframes.py, in read_timeframes`). The step-zero answers are
   comment 7793251457.
   Robinhood's sizes wait on the recorder unit of comment 7793140246.
+  Row 89's gap group 11 is built: the API tester lists the 23 venues +Exchange
+  offers (`src/gui/main_tabs/api_tester_tab_surface.py, in offered_exchanges`),
+  its Raw HTTP Probe asks each venue's one test address
+  (`src/exchange/ccxt_connector.py, in PREFLIGHT_URLS`) and a venue with none
+  says so, its status check reads the one venue-layer table
+  (`src/exchange/ccxt_connector.py, in STATUS_PAGE_URLS`), and a connect that
+  gets no answer names the tested venue's own host
+  (`src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`).
+  No window in either build opens the tester. The step-zero answers are comment
+  7795431691.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
@@ -533,7 +543,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34 to 36, 38 and 39 are done, and so is row 33's growth clause.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34 to 36 and 38 to 40 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -559,7 +569,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   first tick has counted the held units, each read cancels a Stack Tranche, or an
   open scrum, distribution or Manual Fire sale of the bot, whose fill would cross
   the Target, lowest price first, so a restart keeps every pending Stack Tranche
-  (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). Detonation,
+  (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). Once, at
+  that first tick, each bot matches each Stack Tranche a restart cancelled between
+  23:25:10 and 23:30:00 UTC on 16 December 2026 to its cancel line in the
+  diagnostics log, by units, price and reason, and reads pending again each one
+  that passes that same Target check; the bot's saved state records the run under
+  restart_restore_done
+  (`src/trading/scrumming/restart_restore.py, in restore_restart_cancels`). Detonation,
   Self Destruct and the expiry close pass the door, and each leaves out the units
   in those open sales. A Manual Fire sale takes the same units, and the door
   refuses one that would cross the Target
