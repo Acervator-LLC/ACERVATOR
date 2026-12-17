@@ -13,7 +13,8 @@ from ...core.privacy_mask_registry import (
 )
 from ...core.settings import LOCAL_CURRENCY_SETTING, AppSettings
 from ...exchange.currency_rate_monitor import COIN_RATES_KEY, NO_RATE_CAUSE
-from ...exchange.history_store import TRADES_FILLS_WORDS, YEAR_START_LOCAL
+from ...exchange.history_start import history_start_words
+from ...exchange.history_store import TRADES_FILLS_WORDS
 from ...trading.ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from ...trading.container.aggregation import (
     CASH_BY_EXCHANGE_KEY,
@@ -263,14 +264,19 @@ TRANCHE_SOURCES = {
     TRANCHE_TOTAL_KEY: TOTAL_BUDGET_KEY,
 }
 
-#: ``YEAR_START_LOCAL`` as the trade lines' mouse-overs name it, day then month.
-YEAR_START_WORDS = "{0.day} {0:%B}".format(datetime(*YEAR_START_LOCAL))
+#: The mark a trade line's mouse-over holds where ``start_filled`` names the History start.
+START_MARK = "{start}"
 
 #: The words each trade line's mouse-over names its window by, keyed by the ``published_figure`` it draws.
 TRADE_WINDOW_WORDS = {
-    TRADES_FIGURE_KEY: "since " + YEAR_START_WORDS,
+    TRADES_FIGURE_KEY: "since " + START_MARK,
     TRADES_TODAY_FIGURE_KEY: "since 00:00",
 }
+
+
+def start_filled(text: str) -> str:
+    """``text`` with each ``START_MARK`` replaced by ``history_start_words``."""
+    return text.replace(START_MARK, history_start_words())
 
 
 def panel_bot() -> str:
@@ -353,15 +359,15 @@ def trades_text(figure: Any) -> str:
 def trades_listing(card: dict, figure: Any) -> str:
     """A trade line's mouse-over within ``DESCRIPTION_WORD_LIMIT`` words: ``figure``'s trades, fills, trades no bot made and markets still counting.
 
-    A masked line, or a ``figure`` ``published_counts`` refuses, keeps ``card["tooltip"]``.
+    A masked line, or a ``figure`` ``published_counts`` refuses, keeps ``card["tooltip"]`` through ``start_filled``.
     """
     from ...exchange.history_read_contract import counted
     from ...exchange.history_store import COUNTING_KEY, published_counts
 
     held = published_counts(figure)
     if held is None or is_masked(card["field_id"]):
-        return card["tooltip"]
-    window = TRADE_WINDOW_WORDS[card["source_key"]]
+        return start_filled(card["tooltip"])
+    window = start_filled(TRADE_WINDOW_WORDS[card["source_key"]])
     text = f"{counted(held.orders, 'trade')} in {counted(held.fills, 'fill')} {window}."
     if held.orders_no_bot:
         text += f" {counted(held.orders_no_bot, 'trade')} no bot made."
@@ -1045,7 +1051,7 @@ FOLDED_TOOLTIP = (
     "history. It survives a restart."
 )
 TRADES_TOOLTIP = (
-    f"Trades filled since {YEAR_START_WORDS} on the fleet's markets, then fills "
+    f"Trades filled since {START_MARK} on the fleet's markets, then fills "
     "where they differ; + while still counting."
 )
 TRADES_TODAY_TOOLTIP = (

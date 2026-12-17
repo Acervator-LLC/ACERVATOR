@@ -62,6 +62,16 @@ def resolve_preset_path(state_root: Optional[Path] = None) -> Path:
     return _state_file(PRESET_FILE_NAME, state_root)
 
 
+FIRST_LAUNCH_FILE_NAME = "first_launch.json"
+"""The first-launch file name ``resolve_first_launch_path`` joins under a state root."""
+
+
+def resolve_first_launch_path(state_root: Optional[Path] = None) -> Path:
+    """Return ``FIRST_LAUNCH_FILE_NAME`` under ``state_root``, else under
+    ``resolve_state_root``, creating nothing."""
+    return _state_file(FIRST_LAUNCH_FILE_NAME, state_root)
+
+
 FLEET_BACKUP_SUFFIX = ".backup.json"
 """The suffix ``resolve_fleet_backup_path`` puts on ``FLEET_FILE_NAME``."""
 

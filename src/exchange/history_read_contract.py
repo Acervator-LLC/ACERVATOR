@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Generator, Optional
 
 from src.trading.gate_vocabulary import gate_light_row
@@ -30,7 +29,7 @@ from src.exchange.history_helpers import (
     voting_cell_text,
     voting_cell_tooltip,
 )
-from src.exchange.history_store import YEAR_START_LOCAL
+from src.exchange.history_start import history_start_s
 
 PAGE_SIZE = 100
 """Rows per page, the same 100 ``HistoryTab.PAGE_SIZE`` holds."""
@@ -45,14 +44,6 @@ SIDES = ("BUY", "SELL")
 ROW_ORDER = "timestamp_desc"
 """Newest first. ``fetch_all_history_chunked`` sorts ``reverse=True``,
 ``HistoryTab`` calls no ``setSortingEnabled``, and nothing re-sorts."""
-
-DEFAULT_FROM_LOCAL = YEAR_START_LOCAL
-"""The From date the tab opens and resets to, as LOCAL wall-clock parts.
-
-``HistoryTab`` builds its From ``QDateTime`` from these parts with no timezone
-and reads it back with ``toSecsSinceEpoch()``, which Qt takes as local time.
-``history_helpers.DEFAULT_START_DATE`` is the same wall clock in UTC and a
-different instant everywhere but UTC."""
 
 FETCH_POLL_INTERVAL_S = 0.4
 """``HistoryTab`` polls the fetch future on a 400 ms timer, so an observed
@@ -259,14 +250,11 @@ def sort_trades(trades: list[dict]) -> list[dict]:
 
 
 def default_filters(now_ts: Optional[float] = None) -> HistoryFilters:
-    """The filter state on open, and the state Reset returns to.
-
-    ``from_ts`` is ``DEFAULT_FROM_LOCAL`` as a local instant, not UTC midnight.
-    """
+    """The filter state on open and on Reset: ``from_ts`` is ``history_start_s``, and ``to_ts`` is ``now_ts``."""
     if now_ts is None:
         now_ts = time.time()
     return HistoryFilters(
-        from_ts=int(datetime(*DEFAULT_FROM_LOCAL).timestamp()),
+        from_ts=int(history_start_s()),
         to_ts=int(now_ts),
         exchange=ALL,
         symbol=ALL,
@@ -805,7 +793,6 @@ __all__ = [
     "COLUMNS",
     "COLUMN_KEYS",
     "CSV_HEADER",
-    "DEFAULT_FROM_LOCAL",
     "FETCH_POLL_INTERVAL_S",
     "FETCH_TIMEOUT_S",
     "PAGE_LABEL_IDLE",

@@ -18,10 +18,6 @@ from typing import Any, Optional
 logger = logging.getLogger("acervator.gui.history_helpers")
 
 
-DEFAULT_START_DATE = datetime(2026, 4, 1, 0, 0, 0, tzinfo=timezone.utc)
-"""``fetch_all_history_chunked`` starts from this timestamp when its
-``since_ts`` argument is not positive."""
-
 CHUNK_WINDOW_DAYS = 30
 """Default for the ``chunk_days`` argument of ``fetch_all_history_chunked``,
 which discards it."""
@@ -364,19 +360,20 @@ async def fetch_all_history_chunked(
     chunk_days: int = CHUNK_WINDOW_DAYS,
     max_chunks: int = 48,
 ) -> list[dict]:
-    """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first.
+    """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first, a ``since_ts`` not positive reading from ``history_start_s``.
 
     ``_shared_reads`` serves an exchange's symbols from one call where it can, and
     ``_fetch_paginated`` reads each symbol it leaves out. ``chunk_days`` and
     ``max_chunks`` are accepted and discarded.
     """
+    from .history_start import history_start_s
     from .history_store import get_store
 
     del chunk_days, max_chunks
     if bot_manager is None:
         return []
     if since_ts <= 0:
-        since_ts = DEFAULT_START_DATE.timestamp()
+        since_ts = history_start_s()
     store = get_store()
     for exch_id, (exch, symbols) in _pairs_from_bot_manager(bot_manager).items():
         if not hasattr(exch, "get_my_trades"):
@@ -791,7 +788,6 @@ def grade_tooltip(grade: str, grade_context: Optional[dict] = None) -> str:
 
 
 __all__ = [
-    "DEFAULT_START_DATE",
     "CHUNK_WINDOW_DAYS",
     "CHUNK_PER_CALL_LIMIT",
     "BULK_READ_ATTEMPTS",

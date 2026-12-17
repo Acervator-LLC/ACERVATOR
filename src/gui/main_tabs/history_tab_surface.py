@@ -59,8 +59,8 @@ SYMBOL_LABEL = "Symbol:"
 SIDE_LABEL = "Side:"
 
 FROM_TOOLTIP = (
-    "Start of the trade window. Defaults to the 2026-04-01 launch date. Type or "
-    "drag to widen or narrow it."
+    "Start of the trade window. Defaults to the day this computer first launched "
+    "the platform; an earlier start downloads once."
 )
 TO_TOOLTIP = (
     "End of the trade window. Left alone it follows the clock, so new fills still "

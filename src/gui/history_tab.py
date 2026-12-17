@@ -521,14 +521,10 @@ if _HAS_QT:
             fl = QHBoxLayout(filt)
             fl.setContentsMargins(8, 6, 8, 6)
 
-            # Local-time QDateTime so _default_from reads hrc.DEFAULT_FROM_LOCAL in any time zone.
-            from PySide6.QtCore import QDate, QTime
-
             fl.addWidget(QLabel("From:"))
-            _default_from = QDateTime(
-                QDate(*hrc.DEFAULT_FROM_LOCAL[:3]), QTime(*hrc.DEFAULT_FROM_LOCAL[3:])
+            self._from_dt = QDateTimeEdit(
+                QDateTime.fromSecsSinceEpoch(hrc.default_filters().from_ts)
             )
-            self._from_dt = QDateTimeEdit(_default_from)
             self._from_dt.setCalendarPopup(True)
             self._from_dt.setDisplayFormat("yyyy-MM-dd HH:mm")
             self._from_dt.setMinimumWidth(150)
@@ -682,13 +678,8 @@ if _HAS_QT:
 
         def _reset_filter_values(self) -> None:
             """Return the five filters to the values the tab opens on."""
-            from PySide6.QtCore import QDate, QTime
-
             self._from_dt.setDateTime(
-                QDateTime(
-                    QDate(*hrc.DEFAULT_FROM_LOCAL[:3]),
-                    QTime(*hrc.DEFAULT_FROM_LOCAL[3:]),
-                )
+                QDateTime.fromSecsSinceEpoch(hrc.default_filters().from_ts)
             )
             self._to_dt.setDateTime(QDateTime.currentDateTime())
             self._remember_to_bound()
@@ -899,7 +890,7 @@ if _HAS_QT:
                 )
 
         def _apply_filters(self) -> None:
-            """``_start_view_build``, after ``show_stored`` lands rows from a From bound earlier than ``_loaded_since``."""
+            """``_start_view_build``; a From earlier than ``_loaded_since`` lands ``show_stored`` where ``_store_holds`` it, else one venue read."""
             if (
                 not self._fetch_in_flight
                 and self._bot_manager is not None
@@ -907,9 +898,21 @@ if _HAS_QT:
                     self._loaded_since is None or self._since_ts() < self._loaded_since
                 )
             ):
-                self.show_stored()
+                if self._store_holds(self._since_ts()):
+                    self.show_stored()
+                else:
+                    self.refresh_because(
+                        "the History From was set before the stored record's whole reads"
+                    )
                 return
             self._start_view_build()
+
+        def _store_holds(self, since_ts: float) -> bool:
+            """True when ``history_store`` holds a whole read from ``since_ts`` of every market the fleet trades."""
+            from src.exchange.history_helpers import fleet_markets
+            from src.exchange.history_store import get_store
+
+            return get_store().holds_whole(fleet_markets(self._bot_manager), since_ts)
 
         def _start_landing_build(self, since_ts: float, fetch_s: float) -> None:
             """Run ``landing_steps`` over ``_all_trades``; ``_take_landing``
