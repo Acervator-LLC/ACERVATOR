@@ -380,8 +380,6 @@ venue a bot names.
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
 | The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
-| Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
-| The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
 Coinbase documents no P/L figure for a period. Robinhood publishes no candle
 path, so a Robinhood bot's candles come from the minute record of Robinhood's
@@ -396,6 +394,44 @@ is asked for none, and no other venue's candle stands in.
 ```
 src/exchange/public_market.py, in public_market      the reader of one venue's public market
 src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
+```
+
+### The market fields and the price read each venue publishes
+
+A market carries four fields from the venue's own market record: the step a
+cash amount moves by, the session, the clearing venue and the view-only mark.
+Each one is read under the key that venue's own record uses. A venue that
+publishes a field under no key reads it absent, and an absent field refuses
+nothing.
+
+| venue | the step a cash amount moves by | the session | the clearing venue | the view-only mark |
+| --- | --- | --- | --- | --- |
+| coinbase | `quote_increment` | `fcm_trading_session_details` | `product_venue` | `view_only` |
+| kraken | `cost_decimals`, in decimal places | none | `execution_venue` | none |
+| binance | none | `extendedSession` and `overnightSupported`, on a tokenised-equity row | none | none |
+| bybit | `quotePrecision`, under `lotSizeFilter` | none | none | none |
+| huobi | `value-precision`, in decimal places | none | none | none |
+| poloniex | `amountScale`, under `symbolTradeLimit`, in decimal places | none | none | none |
+| kucoin | `quoteIncrement` | none | none | none |
+| the other nine ccxt venues | none | none | none | none |
+
+```
+src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS   each venue's own keys
+src/exchange/ccxt_connector.py, in market_rules         reads them for the market's own venue
+```
+
+The shared price read names the fleet's markets on each venue whose own ticker
+page documents one read of several markets: Coinbase, Binance and Bitfinex. Each
+read takes that page's form. Every other venue answers one read of every market.
+
+| venue | the parameter | its form | most markets in one read |
+| --- | --- | --- | --- |
+| coinbase | `product_ids` | the parameter once for each market | as many as fit 8,000 characters |
+| binance | `symbols` | one JSON list | 100 |
+| bitfinex | `symbols` | one list joined by commas | as many as fit 8,000 characters |
+
+```
+src/exchange/ccxt_connector.py, in NAMED_TICKERS   each venue's documented form
 ```
 
 ### Candle sizes Coinbase documents
@@ -2320,9 +2356,9 @@ is named below, with the field the venue publishes it under.
 
 | what the row carries | the venue's own field | the reader |
 | --- | --- | --- |
-| the step a cash amount moves by | `quote_increment` | `quote_step` |
+| the step a cash amount moves by | the venue's own key, `quote_increment` on Coinbase | `quote_step` |
 | the units one contract stands for | `contract_size` | `contract_units` |
-| the session the market trades in | `fcm_trading_session_details` | `market_session` |
+| the session the market trades in | the venue's own key, `fcm_trading_session_details` on Coinbase | `market_session` |
 
 ### Why a quote step is a separate rule
 
@@ -10525,9 +10561,9 @@ Read on each venue's own credential-free public endpoint.
 | binance | none, read on its public data host | 0 of 3729 |
 | bybit | not read; three hosts answered HTTP 403 | — |
 
-`src/exchange/ccxt_connector.py, in CLEARING_VENUE_KEYS` holds the two key
-names. Neither name appears on any other venue, so one tuple reads both without
-a venue id in hand.
+`src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS` holds each venue's own
+key, and each market is read under its own venue's key. A venue with no key
+there reads no clearing venue.
 
 Four fields on other venues name a nearby thing and are not a clearing venue.
 `settleCcy`, `settleCoin`, `settleCurrency` and `settlement_date` name the
