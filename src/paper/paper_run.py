@@ -114,8 +114,8 @@ RUN_STATES = (IDLE, STARTED, STOPPED)
 #: The seconds between two passes of the runner: one fleet-clock block, as each Live bot checks.
 TICK_INTERVAL_S = BLOCK_S
 
-#: The venue's taker fee at the default tier, the rate a record with no
-#: ``trading_fee_pct`` fills at; ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
+#: The rate a record with no ``trading_fee_pct`` fills at on every venue;
+#: ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
 TAKER_FEE_PCT = DEFAULT_TRADING_FEE_PCT
 
 #: The name of the worker thread one Start Paper Run starts.
