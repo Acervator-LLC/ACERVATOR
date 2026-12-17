@@ -188,8 +188,8 @@ button.acervator-exchange-tab:focus-visible {
   background: var(--SURFACE_3, var(--grid));
 }
 
-/* A logo's own cell drops its padding and line box, so a logo_size mark keeps
- * the row at the height the surface set. */
+/* A logo's cell drops its top and bottom padding and its line box, keeping
+ * the row height. */
 [data-part="scrum-table"] td[data-logo="true"],
 [data-part="extractor-table"] td[data-logo="true"] {
   padding-top: 0;
@@ -226,8 +226,8 @@ button.acervator-exchange-tab:focus-visible {
   padding: 2px 8px;
 }
 
-/* A Fire or Detail button fills its cell, so its own border draws the column's
- * side lines, which the cell hides. */
+/* A Fire or Detail button fills its cell, and its border draws the column's
+ * side lines. */
 [data-part="scrum-table"] [data-part="fire-button"],
 [data-part="scrum-table"] [data-part="detail-button"],
 [data-part="extractor-table"] [data-part="fire-button"],

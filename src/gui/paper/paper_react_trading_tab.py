@@ -621,19 +621,13 @@ class PaperVenue:
         self.screen.extractor_clicked(bot_id)
 
     def _select_extractor(self, bot_id: str) -> None:
-        """Select ``bot_id``'s Extractor row for the command bar.
-
-        It clears the Scrumming row, as ``ExchangeTabReact.select_extractor`` does.
-        """
+        """Give the command bar ``bot_id``'s Extractor row and clear ``scrum``."""
         self.scrum.clear_selection()
         self.scrum.current_row = venue_surface.live.NO_SELECTION_ROW
         self.screen.select_extractor_row(self._row_of(self.extractor, bot_id))
 
     def _select_scrum(self, bot_id: str) -> None:
-        """Point the command bar at ``bot_id``'s Scrumming row, when it names one.
-
-        It clears the Extractor row, as ``ExchangeTabReact.select_bot`` does.
-        """
+        """Give the command bar ``bot_id``'s Scrumming row and clear ``extractor``."""
         if not bot_id:
             return
         self.extractor.clear_selection()

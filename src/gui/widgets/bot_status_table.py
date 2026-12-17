@@ -189,10 +189,7 @@ if _HAS_QT:
             option.decorationPosition = QStyleOptionViewItem.Top
 
     class GridLineButtonDelegate(QStyledItemDelegate):
-        """Seats each ``indexWidget`` over its cell and the cell's right grid line.
-
-        Beside a cell with no ``indexWidget``, it covers the left grid line too.
-        """
+        """Seats each ``indexWidget`` over its cell and the cell's grid lines."""
 
         def updateEditorGeometry(
             self,
@@ -200,10 +197,7 @@ if _HAS_QT:
             option: QStyleOptionViewItem,
             index: QModelIndex | QPersistentModelIndex,
         ) -> None:
-            """Give ``editor`` the cell's ``option.rect``, widened onto the grid lines.
-
-            ``editor`` keeps its own height.
-            """
+            """Set ``editor`` to ``option.rect`` widened onto the grid lines."""
             view = self.parent()
             grid = 1 if view.showGrid() else 0
             left = index.sibling(index.row(), index.column() - 1)
@@ -1036,10 +1030,7 @@ if _HAS_QT:
 def install_wrapped_header(
     table: ColumnarTableWidget, cells: list, tooltips: list
 ) -> WrappedColumnHeader:
-    """Put ``cells`` on a ``WrappedColumnHeader`` of ``table`` and answer it.
-
-    Each section takes its ``tooltips`` entry, and ``COLUMN_SPEC`` sets the widths.
-    """
+    """Set a ``WrappedColumnHeader`` of ``cells`` and ``tooltips`` on ``table``."""
     header = WrappedColumnHeader(table)
     for column, tip in enumerate(tooltips):
         item = QTableWidgetItem("")

@@ -98,10 +98,7 @@ if _HAS_QT:
             return self._header.cells()
 
         def _refresh_sort_marks(self) -> None:
-            """Draw each column's ``ebts.headings`` sort mark and tooltip.
-
-            The marks follow the order ``_sort_column`` names.
-            """
+            """Draw each column's ``ebts.headings`` sort mark and tooltip."""
             found = ebts.headings(self._sort_column, descending=self._sort_descending)
             cells = self._header.cells()
             for col, (cell, heading) in enumerate(zip(cells, found, strict=True)):
@@ -115,10 +112,7 @@ if _HAS_QT:
             return self._sort_column, self._sort_descending
 
         def _on_header_sorted(self, column: int) -> None:
-            """Order the rows by ``column``, reversing it when it is already chosen.
-
-            A column outside ``SORTABLE_COLUMNS`` changes nothing.
-            """
+            """Order the rows by ``column``, reversing it when chosen again."""
             if column not in ebts.SORTABLE_COLUMNS:
                 return
             if column == self._sort_column:
@@ -143,10 +137,7 @@ if _HAS_QT:
             return hint
 
         def update_bots(self, bot_statuses: list[dict]) -> None:
-            """Rewrite every row from ``bot_statuses`` in the ``_sort_column`` order.
-
-            ``ebts.order_statuses`` sets that order.
-            """
+            """Rewrite each row from ``bot_statuses`` in the ``_sort_column`` order."""
             self._last_statuses = list(bot_statuses)
             bot_statuses = ebts.order_statuses(
                 self._last_statuses, self._sort_column, descending=self._sort_descending

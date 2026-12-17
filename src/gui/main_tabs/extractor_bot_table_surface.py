@@ -361,10 +361,7 @@ def liquid_tooltip(
 def heading(
     column: int, sort_column: int = NO_SORT_COLUMN, *, descending: bool = False
 ) -> dict:
-    """One column's heading: no dot, and a sort mark.
-
-    The mark shows where ``SORTABLE_COLUMNS`` holds ``column``.
-    """
+    """Build the heading of ``column``: no dot, and a sort mark when it sorts."""
     direction = sort_direction(column, sort_column, descending, SORTABLE_COLUMNS)
     tip = COLUMN_TOOLTIPS.get(column, EMPTY_TIP)
     return {
@@ -529,10 +526,7 @@ def row_values(status: dict) -> dict:
 
 
 def sort_value(column: int, status: dict) -> str | float | None:
-    """Answer what ``status`` orders by in ``column``, read through ``row_values``.
-
-    It answers None where the ``row_values`` cell draws no figure.
-    """
+    """Return what ``status`` sorts by in ``column``, or None for a blank cell."""
     kind = SORT_KIND_BY_COL.get(column, SORT_KIND_NONE)
     if kind == SORT_KIND_NONE:
         return None
@@ -550,11 +544,7 @@ def sort_value(column: int, status: dict) -> str | float | None:
 
 
 def order_statuses(statuses: list, column: int, *, descending: bool) -> list:
-    """One Extractor fleet ordered by ``column``, every blank cell beneath the figures.
-
-    A column outside ``SORTABLE_COLUMNS`` answers the list unchanged, and each
-    ``bot_id`` breaks a tie.
-    """
+    """Order ``statuses`` by ``column``, blanks last and ``bot_id`` breaking ties."""
     if column not in SORTABLE_COLUMNS:
         return list(statuses)
     drawn = []
@@ -683,10 +673,7 @@ class ExtractorBotTableModel:
         self.calls.append([UPDATE_RETURN, self.select_path, self.built_row_count])
 
     def on_header_sorted(self, column: int) -> None:
-        """Order the rows by ``column``, reversing the column already chosen.
-
-        A column outside ``SORTABLE_COLUMNS`` changes nothing.
-        """
+        """Order the rows by ``column``, reversing it when chosen again."""
         if column not in SORTABLE_COLUMNS:
             return
         if column == self.sort_column:
@@ -917,10 +904,7 @@ def view_model(params: dict) -> dict:
 
 
 def sorted_column(params: dict) -> int:
-    """Read the ``COLUMN_PARAM`` a sort request names.
-
-    A value that is no whole number reads as ``NO_SORT_COLUMN``.
-    """
+    """Read ``COLUMN_PARAM`` from ``params`` as an int, else ``NO_SORT_COLUMN``."""
     try:
         return int(params.get(COLUMN_PARAM, NO_SORT_COLUMN))
     except (TypeError, ValueError):

@@ -1594,10 +1594,7 @@ def sort_direction(
     descending: bool,
     sortable: tuple = SORTABLE_COLUMNS,
 ) -> str:
-    """Which way one column is ordered, or SORT_UNSORTED when it is not sorted.
-
-    ``sortable`` names the columns its table sorts.
-    """
+    """Which way one column is ordered, or SORT_UNSORTED when it is not sorted."""
     if column != sort_column or column not in sortable:
         return SORT_UNSORTED
     return SORT_DESCENDING if descending else SORT_ASCENDING
@@ -1615,10 +1612,7 @@ def sort_mark(direction: str) -> str:
 def sort_tooltip(
     column: int, direction: str, kinds: dict[int, str] | None = None
 ) -> str:
-    """The line one column's tooltip carries from SORT_TIP_BY_KIND.
-
-    ``kinds`` names each column's sort kind, else SORT_KIND_BY_COL does.
-    """
+    """The line one column's tooltip carries from SORT_TIP_BY_KIND."""
     kind = (SORT_KIND_BY_COL if kinds is None else kinds).get(column, SORT_KIND_NONE)
     return SORT_TIP_BY_KIND[kind][direction]
 

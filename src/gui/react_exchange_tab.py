@@ -533,10 +533,7 @@ if _HAS_WEBENGINE:
             self._publish()
 
         def sort_extractor(self, column: object) -> None:
-            """Order the Extractor rows by ``column``, then publish the fleet again.
-
-            ``ExtractorBotTableModel.on_header_sorted`` sets the order.
-            """
+            """Order the Extractor rows by ``column``, then publish the fleet again."""
             extractor_surface.drive(
                 self._extractor,
                 {
