@@ -1,4 +1,4 @@
-"""Each exchange's saved total value: ``ValueRecord`` keeps one file per exchange, ``thinned`` bounds it, ``value_at`` reads a window's start."""
+"""``ValueRecord`` keeps each exchange's saved total value in one file, ``thinned`` bounds it, and ``value_at`` reads it."""
 
 from __future__ import annotations
 
@@ -22,14 +22,14 @@ DAY_S = 24 * HOUR_S
 #: Seconds between two values ``PnlReader`` saves for one exchange.
 RECORD_INTERVAL_S = MINUTE_S
 
-#: Each age span with the step ``thinned`` keeps one value per: minutes, then hours, then days.
+#: Each age span with the step ``thinned`` keeps one value per, in minutes, then hours, then days.
 TIERS: tuple[tuple[float, float], ...] = (
     (25 * HOUR_S, MINUTE_S),
     (33 * DAY_S, HOUR_S),
     (400 * DAY_S, DAY_S),
 )
 
-#: The most values ``thinned`` keeps: one per step of each ``TIERS`` span, plus one at its edge.
+#: The most values ``thinned`` keeps, one per step of each ``TIERS`` span plus one at its edge.
 MOST_VALUES = sum(
     math.ceil((span - before) / step) + 1
     for (span, step), before in zip(TIERS, (0.0, *(span for span, _ in TIERS[:-1])))
@@ -76,7 +76,7 @@ def value_at(values: list, start_s: float, now_s: float) -> Optional[tuple]:
 
 
 def read_values(path: Path) -> list:
-    """The (seconds, dollars) pairs ``path`` holds, oldest first; none where it is absent or unreadable."""
+    """The (seconds, dollars) pairs ``path`` holds, oldest first, and none where it is absent or unreadable."""
     try:
         held = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:

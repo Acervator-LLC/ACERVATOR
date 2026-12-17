@@ -1,4 +1,4 @@
-"""Each venue's own total value in dollars: its ``VENUE_TOTAL_CALLS`` field, else its balances at its own prices (``balances_value``)."""
+"""Each venue's own total value in dollars, from its ``VENUE_TOTAL_CALLS`` field or else ``balances_value``."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ ACCOUNT_SOURCE = "account equity"
 
 @dataclass(frozen=True)
 class TotalCall:
-    """One venue's documented total call: ccxt ``method``, its ``params``, the ``path`` to the dollars, and whether ``adds`` list entries."""
+    """One venue's documented ccxt ``method`` and ``params``, the ``path`` to its dollars, and whether ``adds`` sums list entries."""
 
     method: str
     params: dict = field(default_factory=dict)
@@ -107,7 +107,7 @@ def dollar_price(code: str, tickers: dict) -> Optional[float]:
 
 
 def balances_value(balances: dict, tickers: dict) -> tuple[Optional[float], tuple]:
-    """``balances`` valued at ``dollar_price``, each ``DOLLAR_PEGGED_CURRENCIES`` unit at one; None and the codes no price reaches."""
+    """``balances`` valued at ``dollar_price`` with each ``DOLLAR_PEGGED_CURRENCIES`` unit at one dollar, else None with the unpriced codes."""
     total = 0.0
     unpriced: list = []
     for code, held in balances.items():

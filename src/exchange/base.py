@@ -453,7 +453,7 @@ class ExchangeInterface(ABC):
     Every method is abstract except ``get_my_trades`` and
     ``get_order_by_client_id``, which raise ``NotImplementedError`` unless a subclass
     overrides them, ``get_spot_positions`` and ``get_total_value``, which return None
-    until a subclass overrides them, ``await_bulk_read_slot`` and ``prepare_order``, which wait for
+    unless overridden, ``await_bulk_read_slot`` and ``prepare_order``, which wait for
     nothing until a subclass overrides them, and ``send_order``, which no connector
     overrides.
     """

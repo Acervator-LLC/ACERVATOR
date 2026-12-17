@@ -4424,8 +4424,7 @@ class CCXTConnector(ExchangeInterface):
     async def get_spot_positions(self) -> Optional[dict]:
         """``SpotPositions`` from each portfolio's ``fetch_portfolio_details``, held ``SPOT_POSITIONS_CACHE_SEC``; None on a raise or no answer.
 
-        A cash row whose code ``FIAT_CURRENCY_CODES`` names goes into ``SpotPositions.cash``; every other cash row is left out.
-        Every row's ``total_balance_fiat``, cash rows included, adds into ``SpotPositions.total_usd``.
+        ``cash`` holds each ``FIAT_CURRENCY_CODES`` cash row, and ``total_usd`` adds every row's ``total_balance_fiat``.
         """
         from .base import SpotPositions
 
@@ -4468,7 +4467,7 @@ class CCXTConnector(ExchangeInterface):
         return answer
 
     async def get_total_value(self) -> Optional[Any]:
-        """This venue's ``VenueTotal``: its breakdown's ``total_usd``, its ``VENUE_TOTAL_CALLS`` field, else ``balances_value``."""
+        """This venue's ``VenueTotal`` from its breakdown's ``total_usd``, its ``VENUE_TOTAL_CALLS`` field, or else ``balances_value``."""
         from .venue_totals import (
             BALANCES_SOURCE,
             BREAKDOWN_SOURCE,

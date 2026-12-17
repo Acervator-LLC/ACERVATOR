@@ -341,7 +341,7 @@ EXCHANGE_VALUES_DIR_NAME = "exchange_values"
 
 
 def get_exchange_values_dir() -> Path:
-    """``trade/exchange_values/``, created: the folder ``src.trading.value_record`` keeps one file per exchange in."""
+    """Create and return ``trade/exchange_values/``, where ``src.trading.value_record`` keeps one file per exchange."""
     p = get_trade_dir() / EXCHANGE_VALUES_DIR_NAME
     p.mkdir(parents=True, exist_ok=True)
     return p

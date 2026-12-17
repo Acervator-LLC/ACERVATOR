@@ -304,14 +304,16 @@ the total value the reader saves for it once a minute
 (`src/trading/pnl_periods.py, in PnlReader._save_total`). Each window is the
 newest saved value less the value saved at its start, added across exchanges.
 
-Each window starts its own length back from the newest saved value, and P/L YTD
-starts at 1 April (`src/trading/pnl_periods.py, in window_starts`).
+Each window starts its own length back from the newest saved value. P/L YTD
+starts at midnight on 1 January of the year that holds the newest saved value,
+on this computer's clock, so it draws the em dash until the saved record covers
+that day (`src/trading/pnl_periods.py, in window_starts`).
 
 `src/trading/pnl_periods.py, in window_starts`
 
 ```python
 starts = {name: at_s - length for name, length in WINDOWS}
-starts[YTD_WINDOW] = year_start_s()
+starts[YTD_WINDOW] = ytd_start_s(at_s)
 return starts
 ```
 

@@ -724,8 +724,8 @@ PNL_FORMAT = "+,.2f"
 
 #: One P/L window's mouse-over, naming the span it covers.
 PNL_WINDOW_TOOLTIP = (
-    "The fleet's P/L {window}: value change plus sales, less purchases and fees, "
-    "from the exchange."
+    "The fleet's P/L {window}: the change in its exchanges' saved total value; "
+    "deposits show as rises."
 )
 
 #: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names, in drawing order.
@@ -735,7 +735,7 @@ PNL_WINDOW_LINES = (
     ("week", "P/L 1 WEEK", "over the last 7 days"),
     ("month", "P/L 1 MONTH", "over the last 30 days"),
     ("year", "P/L 1 YEAR", "over the last 365 days"),
-    (YTD_WINDOW, "P/L YTD", "since " + YEAR_START_WORDS),
+    (YTD_WINDOW, "P/L YTD", "since 1 January"),
 )
 
 ACCUMULATED_LABEL = "ACCUMULATED"
@@ -1810,10 +1810,9 @@ PNL_ABSENT_WORDS = "This fleet reports no P/L by window, so nothing is shown for
 #: The ``strftime`` format a P/L mouse-over names a moment in, on this computer's clock.
 PNL_TIME_FORMAT = "%d %b %Y %H:%M"
 
-#: The words of a P/L mouse-over: a figure's start, a window waiting for saved values, and the exchanges with no total.
+#: The words a P/L mouse-over joins for a figure's start, a waiting window, a gap and exchanges with no total.
 PNL_SINCE_WORDS = "Since {start}."
 PNL_FILLS_WORDS = "Fills {fills}; saved values start {oldest}."
-PNL_WAITS_WORDS = "Saved values start {oldest}, after this window's start {start}."
 PNL_GAP_WORDS = "No value was saved near this window's start, {start}."
 PNL_NO_TOTAL_WORDS = "No total from {venues}."
 
@@ -1827,18 +1826,14 @@ def pnl_moment(value: Any) -> str:
 
 
 def pnl_waits_text(waits: dict) -> str:
-    """A waiting window's ``PNL_FILLS_WORDS`` or ``PNL_WAITS_WORDS``, or ``PNL_GAP_WORDS`` where saved values start before it."""
+    """A waiting window's ``PNL_FILLS_WORDS`` where its note names when it fills, else ``PNL_GAP_WORDS``."""
     from ...trading.pnl_periods import FILLS_KEY, OLDEST_KEY, START_KEY
 
-    start_s = as_finite_float(waits.get(START_KEY))
-    oldest_s = as_finite_float(waits.get(OLDEST_KEY))
-    start = pnl_moment(start_s)
-    if start_s is None or oldest_s is None or oldest_s <= start_s:
-        return PNL_GAP_WORDS.format(start=start)
     fills = pnl_moment(waits.get(FILLS_KEY))
-    if fills:
-        return PNL_FILLS_WORDS.format(fills=fills, oldest=pnl_moment(oldest_s))
-    return PNL_WAITS_WORDS.format(oldest=pnl_moment(oldest_s), start=start)
+    oldest = pnl_moment(waits.get(OLDEST_KEY))
+    if fills and oldest:
+        return PNL_FILLS_WORDS.format(fills=fills, oldest=oldest)
+    return PNL_GAP_WORDS.format(start=pnl_moment(waits.get(START_KEY)))
 
 
 def pnl_note_text(note: Any, masked: bool) -> str:

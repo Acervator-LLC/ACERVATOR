@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
-from ..exchange.history_store import DUST_UNITS, year_start_s
+from ..exchange.history_store import DUST_UNITS
 from .ata_spm import MINUTES_PER_HOUR, SECONDS_PER_MINUTE
 from .container.config import as_finite_float
 from .value_record import RECORD_INTERVAL_S, ValueRecord, record_path, value_at
@@ -34,7 +34,7 @@ WINDOWS: tuple[tuple[str, float], ...] = (
     ("year", YEAR_S),
 )
 
-#: The window from ``year_start_s`` to the newest saved value, drawn after ``WINDOWS``.
+#: The window from ``ytd_start_s`` to the newest saved value, drawn after ``WINDOWS``.
 YTD_WINDOW = "ytd"
 
 #: The aggregate key each window's dollar figure is published under, in drawing order.
@@ -48,12 +48,12 @@ NOTES_KEY = "pnl_notes"
 #: The aggregate key the breakdowns' fiat cash rows publish ``fleet_fiat`` under.
 FIAT_RATES_KEY = "fiat_rates"
 
-#: The note keys: a figure's start, a window still waiting for saved values, and the exchanges with no total.
+#: The note keys for a figure's start, a window waiting for saved values, and exchanges with no total.
 SINCE_NOTE = "since_s"
 WAITS_NOTE = "waits"
 NO_TOTAL_NOTE = "no_total"
 
-#: The keys of a ``WAITS_NOTE``: the window's start, the oldest saved value, and when the window fills.
+#: The ``WAITS_NOTE`` keys for the window's start, the oldest saved value, and when the window fills.
 START_KEY = "start_s"
 OLDEST_KEY = "oldest_s"
 FILLS_KEY = "fills_s"
@@ -81,10 +81,15 @@ class VenuePnl:
     read_s: float = 0.0
 
 
+def ytd_start_s(at_s: float, years_later: int = 0) -> float:
+    """Local midnight on 1 January of the year holding ``at_s``, or ``years_later`` years on, where ``YTD_WINDOW`` starts."""
+    return datetime(datetime.fromtimestamp(at_s).year + years_later, 1, 1).timestamp()
+
+
 def window_starts(at_s: float) -> dict:
-    """Each ``WINDOW_KEYS`` window's start for values up to ``at_s``: its ``WINDOWS`` length back, ``year_start_s`` for ``YTD_WINDOW``."""
+    """Each ``WINDOW_KEYS`` window's start for values up to ``at_s``: its ``WINDOWS`` length back, ``ytd_start_s`` for ``YTD_WINDOW``."""
     starts = {name: at_s - length for name, length in WINDOWS}
-    starts[YTD_WINDOW] = year_start_s()
+    starts[YTD_WINDOW] = ytd_start_s(at_s)
     return starts
 
 
@@ -94,16 +99,18 @@ def current(reading: VenuePnl) -> bool:
 
 
 def waits_note(name: str, start_s: float, oldest_s: float) -> dict:
-    """A ``WAITS_NOTE`` naming ``start_s`` and ``oldest_s``, and for a ``WINDOWS`` length that starts before ``oldest_s``, when it fills."""
+    """A ``WAITS_NOTE`` naming ``start_s`` and ``oldest_s``, and when the window fills where ``oldest_s`` is after ``start_s``."""
     note = {START_KEY: start_s, OLDEST_KEY: oldest_s}
-    lengths = dict(WINDOWS)
-    if name in lengths and oldest_s > start_s:
-        note[FILLS_KEY] = oldest_s + lengths[name]
+    if oldest_s > start_s:
+        lengths = dict(WINDOWS)
+        note[FILLS_KEY] = (
+            ytd_start_s(oldest_s, 1) if name == YTD_WINDOW else oldest_s + lengths[name]
+        )
     return note
 
 
 def window_sum(name: str, held: Iterable[VenuePnl]) -> tuple[Optional[float], dict]:
-    """Window ``name``'s change in saved value added over ``held``, and its note; None while a record does not cover its start."""
+    """Window ``name``'s change in saved value added over ``held``, with its note, and None until each record covers its start."""
     readings = list(held)
     silent = sorted(one.exchange_id for one in readings if not current(one))
     changes: list = []
@@ -149,7 +156,7 @@ def venue_reading(
     values: Iterable[tuple],
     read_s: float,
 ) -> VenuePnl:
-    """``exchange_id``'s ``VenuePnl``: each asset's ``unrealized_pnl_usd`` over ``markets`` and ``fiat_rates`` of ``positions``, with ``values``."""
+    """The ``VenuePnl`` of ``exchange_id`` from each asset's ``unrealized_pnl_usd`` in ``positions``, its ``fiat_rates`` and ``values``."""
     saved = tuple(values)
     if positions is None:
         return VenuePnl(exchange_id, unread=True, values=saved, read_s=read_s)
@@ -214,7 +221,7 @@ def fleet_markets(bots: Iterable[Any], exchange_id: str) -> dict:
 
 
 class PnlReader:
-    """Each exchange's breakdown, asked once each ``SPOT_POSITIONS_CACHE_SEC``, and its total value, saved once each ``RECORD_INTERVAL_S``."""
+    """Each exchange's breakdown, asked once each ``SPOT_POSITIONS_CACHE_SEC``, and total value, saved each ``RECORD_INTERVAL_S``."""
 
     def __init__(
         self, folder: Optional[Path] = None, clock: Callable[[], float] = time.time
