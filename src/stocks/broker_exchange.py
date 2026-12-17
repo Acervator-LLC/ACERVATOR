@@ -477,6 +477,23 @@ class BrokerExchange(ExchangeInterface):
         floor = finite_number(since)
         return [row for row in rows if row[0] >= floor]
 
+    async def get_total_value(self) -> Optional[Any]:
+        """The broker's ``AccountInfo.equity`` from ``get_account`` as a ``VenueTotal``, its ``usd`` None unless above zero."""
+        from ..exchange.venue_totals import ACCOUNT_SOURCE, VenueTotal
+
+        read_s = datetime.now(timezone.utc).timestamp()
+        try:
+            account = await self._broker.get_account()
+        except Exception as exc:
+            logger.warning(
+                "get_total_value: %s account total not read: %s", self.exchange_id, exc
+            )
+            return VenueTotal(None, read_s, "no answer")
+        equity = float(getattr(account, "equity", 0) or 0)
+        if not math.isfinite(equity) or equity <= 0:
+            return VenueTotal(None, read_s, ACCOUNT_SOURCE)
+        return VenueTotal(equity, read_s, ACCOUNT_SOURCE)
+
     async def get_balances(self) -> dict[str, Balance]:
         """One ``Balance`` per position the broker holds, plus the account's
         cash under ``BrokerBase.CASH_CURRENCY``."""
