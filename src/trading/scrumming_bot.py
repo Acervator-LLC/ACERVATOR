@@ -5698,7 +5698,7 @@ class ScrummingBot(
         )
 
     def _sales_to_cancel(self) -> list:
-        """Each Stack Tranche venue order, each Stack Tranche a sale opened, and each ``sales_past_target`` names, paired with why it is cancelled."""
+        """Each Stack Tranche venue order, each Stack Tranche a sale opened, and, once ``_initialised``, each ``sales_past_target`` names, with why."""
         from .scrumming.sizing import FOLD_STACK_ORIGINS, sales_past_target
 
         tranches = self._open_stack_sales()
@@ -5710,11 +5710,16 @@ class ScrummingBot(
             and sale.record.get("origin") not in FOLD_STACK_ORIGINS
         ]
         skipped = {id(sale) for sale in [*ordered, *unanswered]}
-        past = sales_past_target(
-            [sale for sale in tranches if id(sale) not in skipped] + self._held_sales(),
-            self._current_holdings,
-            self._target_balance,
-            float(self._quote_to_usd or 1.0),
+        past = (
+            sales_past_target(
+                [sale for sale in tranches if id(sale) not in skipped]
+                + self._held_sales(),
+                self._current_holdings,
+                self._target_balance,
+                float(self._quote_to_usd or 1.0),
+            )
+            if self._initialised
+            else []
         )
         return (
             [

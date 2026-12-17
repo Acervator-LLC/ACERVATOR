@@ -4437,17 +4437,21 @@ class CCXTConnector(ExchangeInterface):
         if held.balance > 0:
             held.avg_entry_price = held.cost_basis_usd / held.balance
 
+    def _offers_breakdown(self) -> bool:
+        """Whether this venue's ccxt instance serves ``fetch_portfolios`` and ``fetch_portfolio_details``."""
+        return hasattr(self._ex, "fetch_portfolios") and hasattr(
+            self._ex, "fetch_portfolio_details"
+        )
+
     async def get_spot_positions(self) -> Optional[dict]:
         """``SpotPositions`` from each portfolio's ``fetch_portfolio_details``, held ``SPOT_POSITIONS_CACHE_SEC``; None on a raise or no answer.
 
-        A cash row whose code ``FIAT_CURRENCY_CODES`` names goes into ``SpotPositions.cash``; every other cash row is left out.
+        ``cash`` holds each ``FIAT_CURRENCY_CODES`` cash row, and ``total_usd`` adds every row's ``total_balance_fiat``.
         """
         from .base import SpotPositions
 
         self._ensure_connected()
-        if not hasattr(self._ex, "fetch_portfolios") or not hasattr(
-            self._ex, "fetch_portfolio_details"
-        ):
+        if not self._offers_breakdown():
             return None
         cached = self._spot_positions_cache
         if cached is not None and time.time() - cached[0] < SPOT_POSITIONS_CACHE_SEC:
@@ -4455,6 +4459,7 @@ class CCXTConnector(ExchangeInterface):
         try:
             positions: dict = {}
             cash: dict = {}
+            total_usd = 0.0
             answered = 0
             for uuid in await self._portfolio_uuids():
                 await self._rate_limit()
@@ -4464,6 +4469,7 @@ class CCXTConnector(ExchangeInterface):
                     asset = str(row.get("currency", "") or "")
                     if not asset:
                         continue
+                    total_usd += float(row.get("total_balance_fiat", 0) or 0)
                     if not row.get("is_cash"):
                         self._add_spot_row(positions, asset, row)
                     elif asset.upper() in FIAT_CURRENCY_CODES:
@@ -4478,9 +4484,48 @@ class CCXTConnector(ExchangeInterface):
             return None
         if answered == 0:
             return None
-        answer = SpotPositions(positions, time.time(), cash)
+        answer = SpotPositions(positions, time.time(), cash, total_usd)
         self._spot_positions_cache = (answer.read_s, answer)
         return answer
+
+    async def get_total_value(self) -> Optional[Any]:
+        """This venue's ``VenueTotal`` from its breakdown's ``total_usd``, its ``VENUE_TOTAL_CALLS`` field, or else ``balances_value``."""
+        from .venue_totals import (
+            BALANCES_SOURCE,
+            BREAKDOWN_SOURCE,
+            VENUE_TOTAL_CALLS,
+            VenueTotal,
+            balances_value,
+            called_total,
+        )
+
+        if self._offers_breakdown():
+            positions = await self.get_spot_positions()
+            total = getattr(positions, "total_usd", None)
+            read_s = float(getattr(positions, "read_s", 0.0) or time.time())
+            return VenueTotal(total, read_s, BREAKDOWN_SOURCE)
+        call = VENUE_TOTAL_CALLS.get(self._exchange_id)
+        try:
+            if call is not None:
+                self._ensure_connected()
+                await self._rate_limit()
+                raw = await self._call_sync(getattr(self._ex, call.method), call.params)
+                return VenueTotal(called_total(raw, call), time.time(), call.method)
+            balances = await self.get_account_balances()
+            total, unpriced = balances_value(balances, await self._dollar_tickers())
+        except Exception as exc:
+            logger.warning(
+                "get_total_value: %s total value not read: %s", self._exchange_id, exc
+            )
+            return VenueTotal(None, time.time(), "no answer")
+        return VenueTotal(total, time.time(), BALANCES_SOURCE, unpriced)
+
+    async def _dollar_tickers(self) -> dict:
+        """The last every-market ticker answer within ``SPOT_POSITIONS_CACHE_SEC``, else ``get_all_tickers``."""
+        read_s, rows = self.every_ticker_answer()
+        if rows and time.time() - read_s < SPOT_POSITIONS_CACHE_SEC:
+            return rows
+        return await self.get_all_tickers()
 
     def _sector_products(self) -> dict[str, dict]:
         """Every market record this venue serves an extra asset class under.

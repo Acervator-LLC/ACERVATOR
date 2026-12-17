@@ -2798,9 +2798,8 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._ticker_refresh_task = None
         self._ticker_refresh_stop = False
         from .pnl_periods import PnlReader
-        from .stone_tablets.storage import STONE_TABLETS_DIR
 
-        self._pnl_reader = PnlReader(STONE_TABLETS_DIR)
+        self._pnl_reader = PnlReader()
         self._pnl_readings: dict = {}
         self._live_monitor = None  # AI feedback loop (LiveMonitor)
         self._connector = None  # CcxtConnector — set via set_connector()
@@ -3169,7 +3168,7 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
             except Exception as exc:
                 reading = VenuePnl(exch_id, unread=True)
                 logger.warning(
-                    "P/L figures of %s not read (%s: %s); the five P/L figures draw a dash.",
+                    "P/L figures of %s not read (%s: %s); its breakdown and total value wait for the next read.",
                     exch_id,
                     type(exc).__name__,
                     exc,
