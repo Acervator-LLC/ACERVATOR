@@ -6,7 +6,11 @@ import logging
 
 from .. import design_system as ds
 from ..main_tabs import extractor_bot_table_surface as ebts
-from ..main_tabs.bot_status_table_surface import BUTTON_HEIGHT_PX, ROW_HEIGHT_PX
+from ..main_tabs.bot_status_table_surface import (
+    BUTTON_HEIGHT_PX,
+    NO_SORT_COLUMN,
+    ROW_HEIGHT_PX,
+)
 
 logger = logging.getLogger("acervator.gui")
 
@@ -17,7 +21,12 @@ try:
 
     from . import ColumnSpec, ColumnarTableWidget
     from .bot_selection import _reanchor_bot_selection, _select_row_for_bot
-    from .bot_status_table import fit_figures
+    from .bot_status_table import (
+        ColumnHeaderCell,
+        fit_figures,
+        install_wrapped_header,
+        seat_buttons_on_grid,
+    )
     from ..tooltips import set_description
 
     _HAS_QT = True
@@ -58,15 +67,62 @@ if _HAS_QT:
             super().__init__(parent=parent)
             self._on_bot_clicked = on_bot_clicked
             self._bot_ids = []
+            self._last_statuses: list = []
+            self._sort_column = NO_SORT_COLUMN
+            self._sort_descending = False
             # One declared row height for every bot table, so Fire and
             # Detail fill a cell the style would otherwise size.
             self.verticalHeader().setDefaultSectionSize(ROW_HEIGHT_PX)
-            self.horizontalHeader().sectionResized.connect(self._fit_resized_column)
+            self._button_cells = seat_buttons_on_grid(self, ebts.BUTTON_COLUMNS)
+            cells = [
+                ColumnHeaderCell(
+                    label,
+                    "",
+                    on_sort=self._on_header_sorted,
+                    column=col,
+                    sortable=col in ebts.SORTABLE_COLUMNS,
+                )
+                for col, label in enumerate(self.COLUMNS)
+            ]
+            tips = [found["tooltip"] for found in ebts.headings()]
+            self._header = install_wrapped_header(self, cells, tips)
+            self._header.sectionResized.connect(self._fit_resized_column)
 
         def _fit_resized_column(self, column: int, _old: int, _new: int) -> None:
             """Run ``fit_figures`` on ``column`` when it is one of ``FIT_COLUMNS``."""
             if column in ebts.FIT_COLUMNS:
                 fit_figures(self, (column,))
+
+        def header_cells(self) -> list:
+            """Every column's header cell, in column order."""
+            return self._header.cells()
+
+        def _refresh_sort_marks(self) -> None:
+            """Draw each column's ``ebts.headings`` sort mark and tooltip."""
+            found = ebts.headings(self._sort_column, descending=self._sort_descending)
+            cells = self._header.cells()
+            for col, (cell, heading) in enumerate(zip(cells, found, strict=True)):
+                cell.set_sort_mark(heading["sort_mark"])
+                item = self.horizontalHeaderItem(col)
+                if item is not None:
+                    set_description(item, heading["tooltip"])
+
+        def sort_state(self) -> tuple:
+            """Which column this table is ordered by, and which way."""
+            return self._sort_column, self._sort_descending
+
+        def _on_header_sorted(self, column: int) -> None:
+            """Order the rows by ``column``, reversing it when chosen again."""
+            if column not in ebts.SORTABLE_COLUMNS:
+                return
+            if column == self._sort_column:
+                self._sort_descending = not self._sort_descending
+            else:
+                self._sort_column = column
+                self._sort_descending = False
+            self._refresh_sort_marks()
+            if self._last_statuses:
+                self.update_bots(self._last_statuses)
 
         def sizeHint(self):  # noqa: N802
             """The header plus every row, so a stretch of 0 shows whole rows.
@@ -81,6 +137,11 @@ if _HAS_QT:
             return hint
 
         def update_bots(self, bot_statuses: list[dict]) -> None:
+            """Rewrite each row from ``bot_statuses`` in the ``_sort_column`` order."""
+            self._last_statuses = list(bot_statuses)
+            bot_statuses = ebts.order_statuses(
+                self._last_statuses, self._sort_column, descending=self._sort_descending
+            )
             # Read before `setRowCount` and the `_bot_ids` rebuild
             # discard the old row-to-bot mapping.
             _selected_before = self.get_selected_bot_id()
@@ -164,19 +225,17 @@ if _HAS_QT:
                         set_description(item, liquid_tip)
                     self.setItem(row, col, item)
 
-                fire_btn = QPushButton("Fire")
+                fire_btn = QPushButton(ebts.FIRE_LABEL)
                 fire_btn.setFixedHeight(BUTTON_HEIGHT_PX)
                 fire_btn.setFocusPolicy(Qt.NoFocus)
                 fire_btn.setEnabled(False)
-                fire_btn.setStyleSheet(
-                    f"font-size: 10px; padding: 1px 6px; color: {ds.TEXT_PLACEHOLDER};"
-                )
+                fire_btn.setStyleSheet(ebts.FIRE_STYLE_SHEET)
                 set_description(fire_btn, ebts.FIRE_TOOLTIP)
                 self.setCellWidget(row, 6, fire_btn)
 
-                detail_btn = QPushButton("Detail")
+                detail_btn = QPushButton(ebts.DETAIL_LABEL)
                 detail_btn.setFixedHeight(BUTTON_HEIGHT_PX)
-                detail_btn.setStyleSheet("font-size: 10px; padding: 1px 6px;")
+                detail_btn.setStyleSheet(ebts.DETAIL_STYLE_SHEET)
                 set_description(detail_btn, ebts.DETAIL_TOOLTIP)
                 detail_btn.clicked.connect(lambda _checked, b=bid: self._on_detail(b))
                 self.setCellWidget(row, 7, detail_btn)

@@ -1,16 +1,11 @@
 """extractor_bot_table_surface.py -- the Extractor bot dashboard table.
 
-Describes the eight-column table the dashboard paints for the Extractor
-fleet. Four things leave this surface. The column values name the header
-labels, their tooltips and the two fixed widths. ``row_values`` composes
-one row from one fleet status: six text cells, the colour and tooltip the
-Mode and Liquid cells carry, and the two buttons.
-``ExtractorBotTableModel`` holds the whole table and the highlight that
-follows a bot rather than a row. ``view_model`` answers one request.
-
-``src.core.desktop_bridge`` registers ``view_model`` as the handler for
-the ``extractor_bot_table.state`` method, which is how the Electron
-renderer reaches it. Nothing here imports Qt.
+``COLUMN_LABELS``, ``headings`` and ``row_values`` name the eight columns,
+their headings and one row built from one fleet status.
+``ExtractorBotTableModel`` holds the rows, their ``SORT_KIND_BY_COL`` order
+and the highlight on a bot.
+``src.core.desktop_bridge`` registers ``view_model`` for the
+``extractor_bot_table.state`` method, and nothing here imports Qt.
 """
 
 from __future__ import annotations
@@ -23,6 +18,22 @@ from .bot_status_table_surface import (
     BUTTON_HEIGHT_PX,
     CELL_MIN_FONT_PX,
     CELL_TEXT_PAD_PX,
+    DETAIL_STYLE,
+    FIRE_STYLE_DISABLED,
+    HEADER_CELL_PAD_PX,
+    HEADER_DOT_ROW_PX,
+    HEADER_DOT_STYLE,
+    HEADER_LABEL_STYLE,
+    HEADER_LABEL_WRAP,
+    HEADER_SORT_MARK_BOX_PX,
+    HEADER_SORT_MARK_STYLE,
+    NO_SORT_COLUMN,
+    SORT_KIND_NONE,
+    SORT_KIND_NUMBER,
+    SORT_KIND_TEXT,
+    sort_direction,
+    sort_mark,
+    sort_tooltip,
 )
 
 METHOD = "extractor_bot_table.state"
@@ -81,6 +92,23 @@ COLUMN_FIXED_WIDTHS = {
     COL_FIRE: ds.TABLE_COL_FIRE_W,
     COL_DETAIL: ds.TABLE_COL_DETAIL_W,
 }
+
+#: How each column orders on a heading press; Mode holds one word, Fire is always off.
+SORT_KIND_BY_COL = {
+    COL_BOT_ID: SORT_KIND_TEXT,
+    COL_SYMBOL: SORT_KIND_TEXT,
+    COL_MODE: SORT_KIND_NONE,
+    COL_TRADES: SORT_KIND_NUMBER,
+    COL_POOL: SORT_KIND_NUMBER,
+    COL_LIQUID: SORT_KIND_NUMBER,
+    COL_FIRE: SORT_KIND_NONE,
+    COL_DETAIL: SORT_KIND_NONE,
+}
+SORTABLE_COLUMNS = tuple(
+    column
+    for column, kind in sorted(SORT_KIND_BY_COL.items())
+    if kind != SORT_KIND_NONE
+)
 
 COLUMN_COUNT = len(COLUMN_LABELS)
 BUTTON_COLUMNS = (COL_FIRE, COL_DETAIL)
@@ -166,8 +194,8 @@ FIRE_ENABLED = False
 DETAIL_ENABLED = True
 FIRE_FOCUS_POLICY = "NoFocus"
 DETAIL_FOCUS_POLICY = "StrongFocus"
-FIRE_STYLE_SHEET = f"font-size: 10px; padding: 1px 6px; color: {ds.TEXT_PLACEHOLDER};"
-DETAIL_STYLE_SHEET = "font-size: 10px; padding: 1px 6px;"
+FIRE_STYLE_SHEET = FIRE_STYLE_DISABLED
+DETAIL_STYLE_SHEET = DETAIL_STYLE
 FIRE_TOOLTIP = (
     "Manual Fire is per-position for Extractor bots. "
     "Use the Detail dialog's Positions Held tab."
@@ -181,7 +209,7 @@ TIMER_DELAYS_MS: tuple[int, ...] = ()
 BUS_TOPICS: tuple[str, ...] = ()
 
 ACTIONS = {"detail.clicked": "_on_detail"}
-BRIDGE_ACTIONS = ("update_bots", "detail", "select_row")
+BRIDGE_ACTIONS = ("update_bots", "detail", "select_row", "sort")
 
 STATUS_KEYS = (
     "bot_id",
@@ -330,6 +358,34 @@ def liquid_tooltip(
     )
 
 
+def heading(
+    column: int, sort_column: int = NO_SORT_COLUMN, *, descending: bool = False
+) -> dict:
+    """Build the heading of ``column``: no dot, and a sort mark when it sorts."""
+    direction = sort_direction(column, sort_column, descending, SORTABLE_COLUMNS)
+    tip = COLUMN_TOOLTIPS.get(column, EMPTY_TIP)
+    return {
+        "text": COLUMN_LABELS[column],
+        "tooltip": (tip + sort_tooltip(column, direction, SORT_KIND_BY_COL)).strip(),
+        "field_id": EMPTY_TIP,
+        "masked": False,
+        "dot_text": EMPTY_TIP,
+        "dot_tooltip": EMPTY_TIP,
+        "sortable": column in SORTABLE_COLUMNS,
+        "sort_kind": SORT_KIND_BY_COL.get(column, SORT_KIND_NONE),
+        "sort_direction": direction,
+        "sort_mark": sort_mark(direction),
+    }
+
+
+def headings(sort_column: int = NO_SORT_COLUMN, *, descending: bool = False) -> list:
+    """Every column's ``heading``, in column order."""
+    return [
+        heading(column, sort_column, descending=descending)
+        for column in range(COLUMN_COUNT)
+    ]
+
+
 def buttons() -> dict:
     """The two buttons every row carries, keyed by column."""
     return {
@@ -469,6 +525,40 @@ def row_values(status: dict) -> dict:
     }
 
 
+def sort_value(column: int, status: dict) -> str | float | None:
+    """Return what ``status`` sorts by in ``column``, or None for a blank cell."""
+    kind = SORT_KIND_BY_COL.get(column, SORT_KIND_NONE)
+    if kind == SORT_KIND_NONE:
+        return None
+    built = row_values(status)
+    if kind == SORT_KIND_TEXT:
+        return str(built["values"][column] or MISSING_TEXT).casefold()
+    if column == COL_TRADES:
+        stats = status.get("stats") or {}
+        return float(stats.get(TRADES_KEY, MISSING_COUNT) or MISSING_COUNT)
+    if built["chunk_size_usd"] <= MISSING_AMOUNT:
+        return None
+    if column == COL_POOL:
+        return built["chunk_size_usd"]
+    return built["free_usd"]
+
+
+def order_statuses(statuses: list, column: int, *, descending: bool) -> list:
+    """Order ``statuses`` by ``column``, blanks last and ``bot_id`` breaking ties."""
+    if column not in SORTABLE_COLUMNS:
+        return list(statuses)
+    drawn = []
+    blank = []
+    for status in statuses:
+        found = sort_value(column, status)
+        if found is None:
+            blank.append(status)
+        else:
+            drawn.append((found, str(status.get("bot_id", NO_BOT) or NO_BOT), status))
+    drawn.sort(key=lambda row: (row[0], row[1]), reverse=descending)
+    return [row[2] for row in drawn] + blank
+
+
 class ExtractorBotTableModel:
     """The Extractor table: its rows, its buttons and its highlight.
 
@@ -497,11 +587,19 @@ class ExtractorBotTableModel:
         self.detail_path = MISSING_TEXT
         self.detail_calls: list = []
         self.calls: list[ModelCall] = []
+        self.statuses: list = []
+        self.sort_column = NO_SORT_COLUMN
+        self.sort_descending = False
 
     @property
     def bot_ids(self) -> list:
         """The row-to-bot map the last rewrite built."""
         return list(self._bot_ids)
+
+    @property
+    def headers(self) -> list:
+        """Every column's ``heading``, with the sort mark ``sort_column`` earns."""
+        return headings(self.sort_column, descending=self.sort_descending)
 
     @property
     def built_row_count(self) -> int:
@@ -557,18 +655,33 @@ class ExtractorBotTableModel:
         row index means nothing once the rows have moved, and puts the
         highlight back on that bot at the end.
         """
+        self.statuses = list(bot_statuses)
+        ordered = order_statuses(
+            self.statuses, self.sort_column, descending=self.sort_descending
+        )
         selected_before = self.get_selected_bot_id()
         self.calls.append([UPDATE_START, selected_before])
-        self._set_row_count(len(bot_statuses))
+        self._set_row_count(len(ordered))
         self._bot_ids = []
         self.rows = self._resized_rows(self.row_count)
-        for row, status in enumerate(bot_statuses):
+        for row, status in enumerate(ordered):
             self._bot_ids.append(status.get("bot_id", MISSING_TEXT))
             built = row_values(status)
             self.rows[row] = built
             self.calls.append([UPDATE_ROW, row, built["texts"][COL_BOT_ID]])
         self._reanchor(selected_before)
         self.calls.append([UPDATE_RETURN, self.select_path, self.built_row_count])
+
+    def on_header_sorted(self, column: int) -> None:
+        """Order the rows by ``column``, reversing it when chosen again."""
+        if column not in SORTABLE_COLUMNS:
+            return
+        if column == self.sort_column:
+            self.sort_descending = not self.sort_descending
+        else:
+            self.sort_column = column
+            self.sort_descending = False
+        self.update_bots(self.statuses)
 
     def _reanchor(self, previous_bot_id: str) -> None:
         """Put the highlight back on the bot it was on, not on its row."""
@@ -644,10 +757,12 @@ RESET_PARAM = "reset"
 ACTION_PARAM = "action"
 BOT_STATUSES_PARAM = "bot_statuses"
 BOT_ID_PARAM = "bot_id"
+#: The request field naming the column a heading press sorts by.
+COLUMN_PARAM = "column"
 # The request names its exchange under a field no payload key already spells.
 EXCHANGE_ID_PARAM = "for_exchange"
 
-UPDATE_ACTION, DETAIL_ACTION, SELECT_ACTION = BRIDGE_ACTIONS
+UPDATE_ACTION, DETAIL_ACTION, SELECT_ACTION, SORT_ACTION = BRIDGE_ACTIONS
 
 
 def pane_model_for(exchange_id: str) -> ExtractorBotTableModel:
@@ -717,6 +832,18 @@ def build_payload(model: ExtractorBotTableModel) -> dict:
         "fire_tooltip": FIRE_TOOLTIP,
         "detail_tooltip": DETAIL_TOOLTIP,
         "table_style_sheet": TABLE_STYLE_SHEET,
+        "headers": [dict(found) for found in model.headers],
+        "header_label_wrap": HEADER_LABEL_WRAP,
+        "header_label_style": HEADER_LABEL_STYLE,
+        "header_dot_style": HEADER_DOT_STYLE,
+        "header_dot_row_px": HEADER_DOT_ROW_PX,
+        "header_cell_pad_px": HEADER_CELL_PAD_PX,
+        "header_sort_mark_style": HEADER_SORT_MARK_STYLE,
+        "header_sort_mark_box_px": HEADER_SORT_MARK_BOX_PX,
+        "sort_kind_by_col": {str(key): kind for key, kind in SORT_KIND_BY_COL.items()},
+        "sortable_columns": list(SORTABLE_COLUMNS),
+        "sort_column": model.sort_column,
+        "sort_descending": model.sort_descending,
         "skin": dict(SKIN),
         "timers": dict(TIMERS),
         "timer_delays_ms": list(TIMER_DELAYS_MS),
@@ -751,10 +878,12 @@ def build_payload(model: ExtractorBotTableModel) -> dict:
         "action_param": ACTION_PARAM,
         "bot_statuses_param": BOT_STATUSES_PARAM,
         "bot_id_param": BOT_ID_PARAM,
+        "column_param": COLUMN_PARAM,
         "exchange_id_param": EXCHANGE_ID_PARAM,
         "update_action": UPDATE_ACTION,
         "detail_action": DETAIL_ACTION,
         "select_action": SELECT_ACTION,
+        "sort_action": SORT_ACTION,
         **FIT_RULE_FIELDS,
         "calls": [list(call) for call in model.calls],
     }
@@ -774,6 +903,14 @@ def view_model(params: dict) -> dict:
     return drive(PANE_MODEL, params)
 
 
+def sorted_column(params: dict) -> int:
+    """Read ``COLUMN_PARAM`` from ``params`` as an int, else ``NO_SORT_COLUMN``."""
+    try:
+        return int(params.get(COLUMN_PARAM, NO_SORT_COLUMN))
+    except (TypeError, ValueError):
+        return NO_SORT_COLUMN
+
+
 def drive(model: ExtractorBotTableModel, params: dict) -> dict:
     """Apply one request to ``model``, reading each ``*_PARAM`` field.
 
@@ -786,6 +923,8 @@ def drive(model: ExtractorBotTableModel, params: dict) -> dict:
         model._on_detail(str(params.get(BOT_ID_PARAM, NO_BOT)))
     elif action == SELECT_ACTION:
         model._select_row_for_bot(str(params.get(BOT_ID_PARAM, NO_BOT)))
+    elif action == SORT_ACTION:
+        model.on_header_sorted(sorted_column(params))
     return build_payload(model)
 
 
