@@ -8,7 +8,15 @@ Now: the bar draws eleven tabs, and PoA and Quint open no screen, as [Tab bar](0
 
 ![The Acervator mark, the sigil the splash screen paints at launch.](splash-mark.png)
 
-The splash screen paints this mark at launch (`src/gui/main_tabs/splash_screen_painter.py, in compose_still`).
+The splash screen paints this mark at launch. `main.py, in SplashScreen.paintEvent` replays the paint list, and the mark's calls in it come from `src/gui/main_tabs/splash_screen_surface.py, in sigil_ops`.
+
+Under the mark and the ACERVATOR name, the splash screen shows the Latin epigraph of the [title page](01-title.md). Then it fades to the English translation from the same page, which stays until the screen fades out. One line shows at a time, and both builds draw it from one list (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). Each fade in the block below is the second it starts and the seconds it takes.
+
+```python
+LATIN_FADE = (1.5, 0.8)
+LATIN_FADE_OUT = (3.75, 0.4)
+ENGLISH_FADE = (4.15, 0.4)
+```
 
 ## Trading Tab
 
@@ -179,9 +187,9 @@ The touch reads the panel's own Bollinger Bands over the candles the bot holds, 
 
 On the fold side, a band that moves faster than its normal pace marks a large candle, and the fold waits for a read where the band steadies. The normal pace is the median move of that band edge over the last 20 closed candles. The hold stands while the edge's move since the last read, scaled to one candle, is more than 4.58 times that pace (`src/trading/band_touch.py, in BAND_PACE_MULTIPLE`). A scrum at the upper band is never held for the band's pace (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
 
-The vote reads the same candles as the live band, and the Z-Score also reads the 200 before them (`src/trading/ta_engine.py, in VotingEngine.compute_all`). The bot asks its venue for 300 candles of its TA timeframe once per candle, in one request (`src/trading/candle_feed.py, in READ_CANDLES`). An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the read price closes the forming candle. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
+The vote reads the same candles as the live band, and the Z-Score also reads the 200 before them (`src/trading/ta_engine.py, in VotingEngine.compute_all`). After a stop, the Z-Score also reads the candles the stop left. The bot asks its venue for 300 candles of its TA timeframe once per candle, in one request (`src/trading/candle_feed.py, in READ_CANDLES`). Its first read after a stop also asks for the stop's candles. An interval with no trade between two candles the venue sent reads at the close before it, with volume 0, and the read price closes the forming candle. A forming candle the venue has not sent yet opens at the first price the bot read inside it, the open New Trading Rule 1 reads (`src/trading/band_touch.py, in vote_candles`).
 
-The Z-Score also reads the turns its chart remembers from earlier reads, the newest 25 a side, and each read adds every turn it finds whose next candle has closed, with no further request to the venue (`src/trading/indicators/zscore.py, in chart_turns`).
+The Z-Score also reads the turns its chart remembers from earlier reads, the newest 25 a side. Each read adds every turn it finds whose next candle has closed (`src/trading/indicators/zscore.py, in chart_turns`). After a stop, the first read asks the venue for the candles no read saw and adds their turns too (`src/trading/candle_feed.py, in StopRead`).
 
 Inside the zone, the zone timing counts four readings as a vote for the turn: the Vortex line of the move at its ceiling, the MACD histogram turning back toward zero, the Stochastic RSI %K saturated at that band, and a falling ADX with the DI of the move on top (`src/trading/vote_boost.py, in radar_signals`). On the first bar of a new MACD histogram colour, the panel, Net, Comp and every gate read the MACD as a momentum reversal, inside the zone and out. A rising bar votes bullish and a falling bar votes bearish, at the larger of the MACD's own reading that way and how near price stands to the band on that side (`src/trading/vote_boost.py, in colour_turn_signals`). The panel, Net, Comp and every gate outside the zone keep every other indicator's own vote.
 

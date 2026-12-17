@@ -135,7 +135,7 @@ refuses to advance: every page on the path reports itself complete as it opens,
 so an owner who touches none of the 82 reaches Start on the shipped defaults.
 
 The splash closes on its own at 8.5 seconds. `src/gui/main_tabs/splash_screen_surface.py, in paint_ops`
-reports 467 drawing calls at the three second mark, eight lines of text, and the
+reports 455 drawing calls at the three second mark, four lines of text, and the
 sigil's seven layers at 3,500 triangles.
 
 **No walkthrough appears inside the window.** A machine that has never run

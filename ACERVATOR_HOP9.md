@@ -817,6 +817,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   chart and the Charts tab read one memory, a bot's save holds its market's
   turns (`src/trading/scrumming/state_io.py, in StateSerializerMixin.export_scrumming_state`),
   Paper keeps them for its run and the Simulator builds them from its tape.
+  Row 91 is built: the memory keeps the time of the newest candle a read judged,
+  and a save keeps it. After a stop, the first read asks the venue for the
+  candles no read judged, 300 at a time and newest first. The asks end once the
+  candles read hold 25 turns a side, and the Z-Score takes their turns
+  (`src/trading/candle_feed.py, in StopRead`). Live bots, phantoms, Extractors
+  and Paper bots read the same way. Where the venue serves fewer candles than
+  the stop missed, one log line names the candles left unread
+  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
@@ -1087,6 +1095,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   tag, and the bot's tags sit in the price scale (`src/gui/native_chart.py, in
   ChartPainter._draw_scale_tags`). The other open rows follow the body's Build
   order (`gh issue view 55`).
+- **#980, the splash and sound. Row 15 is built.** The launch screen draws the
+  title page's Latin phrase where the credits stood, and fades it to the English
+  translation. Both builds draw it, and neither draws a name
+  (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). The Qt splash
+  replays the whole paint list and reads its clock from the same module
+  (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
+  is next (`gh issue view 980`).
 - The rest of the queue: read each body.
 
 ---
