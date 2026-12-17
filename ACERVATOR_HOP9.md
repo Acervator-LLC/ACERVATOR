@@ -732,6 +732,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/history_start.py, in record_first_launch`), and the trade
   counts start on the same day. A From set before the stored record reads the
   venue once (`src/gui/history_tab.py, in HistoryTab._apply_filters`).
+  Row 12 is built: History names a bot only where it booked the order or trades
+  its symbol on the order's own exchange. The Bot column, Export CSV, the Gates
+  and Voting cells and the Trade Calculator read that one rule
+  (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
   Next, row 9: his retained record read through the window, which the body
   records he agreed to on 2026-11-26.
 - **#1843, the currency rate strip. Rows 1 and 2 are built.** The shared rate
