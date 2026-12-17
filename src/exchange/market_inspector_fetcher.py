@@ -446,7 +446,7 @@ def trading_rules(
 
     quotes = tuple(accepted_quotes)
     found: dict[str, tuple] = {}
-    for _venue, source in (reads or {}).items():
+    for venue, source in (reads or {}).items():
         holder = getattr(source, "_ex", None)
         mode = getattr(holder, "precisionMode", CCXT_DECIMAL_PLACES)
         for symbol, market in market_table(source).items():
@@ -458,7 +458,10 @@ def trading_rules(
             base_u = base.upper()
             if base_u in found:
                 continue
-            found[base_u] = (market_rules(market, mode), record_price(market))
+            found[base_u] = (
+                market_rules(market, mode, exchange_id=str(venue)),
+                record_price(market),
+            )
     return found
 
 

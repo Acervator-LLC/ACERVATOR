@@ -1275,7 +1275,7 @@ def contract_listing(
         form=FORM_PERPETUAL if market.get("swap") else FORM_FUTURE,
         underlying=underlying,
         asset_class=placed_class,
-        rules=market.get("rules") or market_rules(market, mode),
+        rules=market.get("rules") or market_rules(market, mode, exchange_id=str(venue)),
     )
 
 

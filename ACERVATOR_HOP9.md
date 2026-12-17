@@ -380,11 +380,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   and a stuck call's worker is replaced at that limit: every call behind it moves to
   the fresh worker, the first line first, and an order still goes only inside its own
   25 s (`src/exchange/ccxt_connector.py, in CCXTConnector._replace_stuck_worker`). Row 8
-  is built: the shared price read asks Coinbase for the markets the slots hold, and
-  for every market once 15 minutes have passed, for the 24 hour volumes
+  is built: the shared price read asks Coinbase, Binance and Bitfinex for the
+  markets the slots hold, each in the form its own ticker page documents, every
+  other exchange for every market, and every market once 15 minutes have passed,
+  for the 24 hour volumes
   (`src/exchange/ccxt_connector.py, in CCXTConnector._named_ticker_params`). Row 10
-  is built: the pairs scout asks Coinbase for the pairs its rows asked for, in a free
-  place, and rests after each reading
+  is built: the pairs scout asks each exchange that takes names for the pairs its
+  rows asked for, in a free place, and rests after each reading
   (`src/exchange/market_pairs_scout.py, in MarketPairsScout._read`). Row 9 is built: a
   window tick cancels no venue read, and each kind has one on its way and one waiting
   (`src/gui/read_slot.py, in ReadSlot.ask`). Row 4 is
@@ -538,6 +540,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   picked (`src/gui/main_tabs/live_bot_window_surface.py, in
   SELECT_EXCHANGE_TEXT`). No window in either build opens it. The step-zero
   answers are comment 7802797142.
+  Row 89's gap groups 5 and 13 are built: the shared price read names the
+  fleet's markets on Binance and Bitfinex as well as Coinbase, each in its own
+  page's form (`src/exchange/ccxt_connector.py, in NAMED_TICKERS`), and the
+  quote step, session, clearing venue and view-only mark are read under each
+  venue's own key, absent where a venue publishes none
+  (`src/exchange/ccxt_connector.py, in MARKET_RECORD_KEYS`). The connector's
+  attach_backend method, which nothing called, is removed. The step-zero
+  answers are comment 7805211224.
   Row 89's gap group 3 is built: the Market Inspector's Exchange box names the
   one venue every scan, Refresh, contract list, push and adopt takes
   (`src/gui/main_tabs/market_inspector_surface.py, in venue_choices`). Each read
