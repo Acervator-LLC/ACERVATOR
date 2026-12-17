@@ -464,7 +464,7 @@ def compose_cycle_close_ratio(created: Any, closed: Any, discarded: Any) -> tupl
     """`(text, colour_hex_or_None)` for the cycle close ratio.
 
     Of every tranche this bot opened and did not discard, the share that
-    folded back. A tranche still standing stays in the denominator, which
+    folded back. A tranche still queued stays in the denominator, which
     is what makes a stagnating queue show up here. With nothing left to
     fold back there is no denominator, and the row says so rather than
     printing a number whose healthy and broken values are both 100%.

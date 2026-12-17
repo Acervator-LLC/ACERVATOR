@@ -52,12 +52,13 @@ def fleet_target_usd(bots: Sequence[Any]) -> float:
 @dataclass
 class FakeBalance:
     """What one paper bot holds as the run ticks: its units and the
-    ``main_lots`` they sit in, the cash its scrums left and its folds spent,
+    ``main_lots`` they sit in, the cash its scrums left and folds spent,
     the fold tranches those scrums queued in the shape ``_tick_execute_scrum``
     builds them, the target its folds grow from ``anchor_target_usd``, the
-    growth cycle's consumed cap, standing surplus and side, the growth
-    ``grow_target`` has applied and the steps it recorded in ``target_path``,
-    and the counters ``BotStats`` carries on a live bot."""
+    growth cycle's consumed cap, standing surplus and side,
+    ``standing_profits_usd``, the growth ``grow_target`` has applied and the
+    steps it recorded in ``target_path``, and the counters ``BotStats`` carries
+    on a live bot."""
 
     units: float = 0.0
     cash_usd: float = 0.0
@@ -70,6 +71,7 @@ class FakeBalance:
     target_usd: float = 0.0
     anchor_target_usd: float = 0.0
     standing_surplus_usd: float = 0.0
+    standing_profits_usd: float = 0.0
     growth_side: Optional[str] = None
     last_trade_side: str = ""
     total_trades: int = 0

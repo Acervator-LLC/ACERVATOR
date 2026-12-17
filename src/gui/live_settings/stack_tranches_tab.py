@@ -75,7 +75,7 @@ class StackTranchesTabMixin:
     """The Stack Tranches tab of ``BotLiveSettingsDialog``.
 
     ``_create_stack_tranches_tab`` builds the ladder,
-    ``_on_clear_stack_tranches`` discards the standing records and
+    ``_on_clear_stack_tranches`` discards the pending records and
     ``_on_clear_stack_lifetime_counters`` zeroes the two counters.
     """
 
@@ -335,7 +335,7 @@ class StackTranchesTabMixin:
             f"    opened    {_shown['opened']}",
             f"    discarded {_shown['discarded']}",
             "",
-            "This places NO order and removes NO tranche. Standing "
+            "This places NO order and removes NO tranche. Open "
             "stack tranches, holdings, cost basis and target balance "
             "are all unchanged - this clears the record of what "
             "happened, not what the bot holds.",
