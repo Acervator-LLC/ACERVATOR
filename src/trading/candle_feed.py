@@ -27,7 +27,7 @@ VOTE_CANDLES: int = 100
 """Intervals of its TA timeframe every voter but the Z-Score reads, the newest of a read."""
 
 READ_CANDLES: int = 300
-"""Intervals of its TA timeframe a read asks the venue for, the most one ccxt Coinbase candle request returns."""
+"""Intervals of its TA timeframe a read asks for, the most one ccxt Coinbase candle request returns."""
 
 FEED_FAILED: str = "fetch_failed"
 """The ``FeedRead.cause`` of a fetch that raised."""
@@ -416,20 +416,21 @@ class FeedRead:
             )
         if self.sent == 0:
             return (
-                f"TA WAITS: the venue sent no {frame} candle for the last "
+                f"TA WAITS: the read holds no {frame} candle for the last "
                 f"{self.asked} intervals, and a vote needs {need}."
             )
         if not self.votes:
             return (
-                f"TA WAITS: the venue sent {self.sent} {frame} candles over "
+                f"TA WAITS: the read holds {self.sent} {frame} candles over "
                 f"{self.intervals} intervals, and a vote needs {need}. A market "
-                f"listed fewer than {need} intervals ago waits until it has them."
+                f"listed or recorded fewer than {need} intervals ago waits until "
+                f"it has them."
             )
         if self.filled:
             return (
-                f"TA FILLED: the venue sent {self.sent} {frame} candles over "
+                f"TA FILLED: the read holds {self.sent} {frame} candles over "
                 f"{self.intervals} intervals. The {self.filled} intervals with no "
-                f"trade read at the close before them, so the vote reads all "
+                f"candle read at the close before them, so the vote reads all "
                 f"{self.intervals}."
             )
         return ""

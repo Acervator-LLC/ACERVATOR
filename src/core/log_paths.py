@@ -357,6 +357,17 @@ def get_exchange_values_dir() -> Path:
     return p
 
 
+PRICE_MINUTES_DIR_NAME = "price_minutes"
+"""The ``trade/`` subdirectory ``get_price_minutes_dir`` names."""
+
+
+def get_price_minutes_dir() -> Path:
+    """Create and return ``trade/price_minutes/``, where ``src.exchange.price_minutes`` keeps one file per market."""
+    p = get_trade_dir() / PRICE_MINUTES_DIR_NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
 def get_meta_dir() -> Path:
     """``_meta/`` bucket — startup markers + index.json discovery file.
 

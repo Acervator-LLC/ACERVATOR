@@ -74,7 +74,7 @@ flowchart LR
 
 ### src/stocks/broker_exchange.py
 
-Imported by 1. Imports 5.
+Imported by 1. Imports 6.
 
 ```mermaid
 flowchart LR
@@ -82,6 +82,7 @@ flowchart LR
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_broker_exchange_py
     n_src_stocks_broker_exchange_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_stocks_broker_exchange_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_broker_exchange_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_stocks_broker_exchange_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_stocks_broker_exchange_py --> n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"]
     n_src_stocks_broker_exchange_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]

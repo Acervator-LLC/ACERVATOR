@@ -214,8 +214,8 @@ def fleet_markets(bots: Iterable[Any], exchange_id: str) -> dict:
         if str(getattr(config, "exchange_id", "") or "") != exchange_id:
             continue
         symbol = str(getattr(config, "symbol", "") or "")
-        base, _, quote = symbol.partition("/")
-        if base and quote:
+        base = symbol.partition("/")[0]
+        if base:
             markets.setdefault(base.upper(), set()).add(symbol)
     return {asset: tuple(sorted(held)) for asset, held in markets.items()}
 

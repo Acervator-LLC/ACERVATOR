@@ -38,6 +38,7 @@ from .broker_base import (
     OrderSide,
     TimeInForce,
     PositionSide,
+    published_figure,
 )
 
 logger = logging.getLogger("acervator.stocks.alpaca")
@@ -51,6 +52,20 @@ VENUE_ID = "alpaca"
 PAPER_BASE = "https://paper-api.alpaca.markets"
 LIVE_BASE = "https://api.alpaca.markets"
 DATA_BASE = "https://data.alpaca.markets"
+
+#: A crypto pair reads the crypto routes and every other symbol the stock routes.
+STOCK_QUOTE_ROUTE = "/v2/stocks/{symbol}/quotes/latest"
+STOCK_TRADE_ROUTE = "/v2/stocks/{symbol}/trades/latest"
+STOCK_BARS_ROUTE = "/v2/stocks/{symbol}/bars"
+CRYPTO_QUOTE_ROUTE = "/v1beta3/crypto/{location}/latest/quotes"
+CRYPTO_TRADE_ROUTE = "/v1beta3/crypto/{location}/latest/trades"
+CRYPTO_BARS_ROUTE = "/v1beta3/crypto/{location}/bars"
+
+#: The crypto location Alpaca's reference names "Alpaca US".
+CRYPTO_LOCATION = "us"
+
+#: The route that reads one order by the id sent under ``client_order_id``.
+CLIENT_ORDER_ROUTE = "/v2/orders:by_client_order_id"
 
 #: The Create Order statuses Alpaca's own reference names a refusal: 403 for
 #: short buying power or shares, or a crossing order, and 422 for parameters it
@@ -104,6 +119,12 @@ ASSET_CLASS_SECTORS: dict[str, str] = {
 #: Its crypto reference states the pair "BTC/USD was previously referred to as
 #: BTCUSD", and an equity symbol carries no separator at all.
 CRYPTO_SYMBOL_SEPARATOR = "/"
+
+#: The class word Alpaca's asset and position records give a crypto asset.
+CRYPTO_ASSET_CLASS = "crypto"
+
+#: A crypto asset's quote leg; Alpaca's crypto page reads "the symbol appears with USD".
+CRYPTO_ASSET_QUOTE = "USD"
 
 #: The times in force Alpaca publishes for a crypto market. Its own order spec
 #: reads "Crypto trading: gtc, ioc", its Crypto Spot Trading page reads "the
@@ -210,6 +231,97 @@ def published_time_in_force(symbol: Any, time_in_force: Any) -> Any:
     if time_in_force in CRYPTO_TIMES_IN_FORCE:
         return time_in_force
     return CRYPTO_DEFAULT_TIME_IN_FORCE
+
+
+def latest_path(symbol: str, crypto_route: str, stock_route: str) -> str:
+    """The route a latest read of ``symbol`` takes: ``crypto_route`` for a ``crypto_symbol``, else ``stock_route``."""
+    if crypto_symbol(symbol):
+        route = crypto_route.format(location=CRYPTO_LOCATION)
+        return f"{route}?symbols={symbol}"
+    return stock_route.format(symbol=symbol)
+
+
+def latest_record(answered: Any, symbol: str, crypto_key: str, stock_key: str) -> dict:
+    """The record ``answered`` holds for ``symbol``: its ``crypto_key`` entry on the crypto route, its ``stock_key`` on the stock route."""
+    held = answered if isinstance(answered, dict) else {}
+    if crypto_symbol(symbol):
+        entries = held.get(crypto_key)
+        found = entries.get(symbol) if isinstance(entries, dict) else None
+    else:
+        found = held.get(stock_key)
+    return found if isinstance(found, dict) else {}
+
+
+def bars_path(symbol: str, word: str, limit: int) -> str:
+    """The route ``get_bars`` reads ``limit`` bars of ``word`` on: ``CRYPTO_BARS_ROUTE`` for a ``crypto_symbol``, else ``STOCK_BARS_ROUTE``."""
+    query = f"timeframe={word}&limit={limit}"
+    if crypto_symbol(symbol):
+        route = CRYPTO_BARS_ROUTE.format(location=CRYPTO_LOCATION)
+        return f"{route}?symbols={symbol}&{query}"
+    return f"{STOCK_BARS_ROUTE.format(symbol=symbol)}?{query}"
+
+
+def bar_records(answered: Any, symbol: str) -> list[dict]:
+    """The bars ``answered`` holds for ``symbol``: its ``bars`` entry on the crypto route, its ``bars`` list on the stock route."""
+    held = answered if isinstance(answered, dict) else {}
+    bars = held.get("bars")
+    if crypto_symbol(symbol):
+        bars = bars.get(symbol) if isinstance(bars, dict) else None
+    if not isinstance(bars, list):
+        return []
+    return [bar for bar in bars if isinstance(bar, dict)]
+
+
+def legacy_symbol(pair: str) -> str:
+    """``pair`` without ``CRYPTO_SYMBOL_SEPARATOR``, the legacy form Alpaca's crypto page says its API still supports."""
+    return str(pair or "").replace(CRYPTO_SYMBOL_SEPARATOR, "")
+
+
+def position_symbol(asked: str, assets: list) -> str:
+    """The symbol ``get_position`` asks for: ``legacy_symbol`` of a crypto pair or of a coin ``assets`` lists as crypto, else ``asked``."""
+    name = str(asked or "")
+    if crypto_symbol(name):
+        return legacy_symbol(name)
+    pair = f"{name}{CRYPTO_SYMBOL_SEPARATOR}{CRYPTO_ASSET_QUOTE}"
+    for asset in assets:
+        held = asset if isinstance(asset, dict) else {}
+        listed = str(held.get("class") or "").strip().lower() == CRYPTO_ASSET_CLASS
+        if listed and str(held.get("symbol") or "") == pair:
+            return legacy_symbol(pair)
+    return name
+
+
+def pair_symbol(symbol: Any, asset_class: Any) -> str:
+    """``symbol`` as Alpaca's pair: a crypto row's ``legacy_symbol`` ending in ``CRYPTO_ASSET_QUOTE`` gains ``CRYPTO_SYMBOL_SEPARATOR`` before it."""
+    name = str(symbol or "")
+    base = name[: -len(CRYPTO_ASSET_QUOTE)]
+    crypto = str(asset_class or "").strip().lower() == CRYPTO_ASSET_CLASS
+    if (
+        crypto
+        and base
+        and not crypto_symbol(name)
+        and name.endswith(CRYPTO_ASSET_QUOTE)
+    ):
+        return f"{base}{CRYPTO_SYMBOL_SEPARATOR}{CRYPTO_ASSET_QUOTE}"
+    return name
+
+
+def position_record(row: Any) -> StockPosition:
+    """One ``/v2/positions`` record as a ``StockPosition``, its symbol read through ``pair_symbol`` and each figure through ``published_figure``."""
+    held = row if isinstance(row, dict) else {}
+    qty = published_figure(held.get("qty")) or 0.0
+    percent = published_figure(held.get("unrealized_plpc"))
+    return StockPosition(
+        symbol=pair_symbol(held.get("symbol"), held.get("asset_class")),
+        quantity=qty,
+        avg_entry_price=published_figure(held.get("avg_entry_price")),
+        current_price=published_figure(held.get("current_price")) or 0.0,
+        market_value=published_figure(held.get("market_value")),
+        unrealized_pnl=published_figure(held.get("unrealized_pl")),
+        unrealized_pnl_pct=None if percent is None else percent * 100,
+        side=PositionSide.LONG if qty > 0 else PositionSide.SHORT,
+        cost_basis=published_figure(held.get("cost_basis")),
+    )
 
 
 def activity_moment(moment_ms: Any) -> str:
@@ -349,38 +461,15 @@ class AlpacaConnector(BrokerBase):
     async def get_positions(self) -> list[StockPosition]:
         """Get all open positions."""
         data = await self._request("GET", "/v2/positions")
-        positions = []
-        for p in data:
-            qty = float(p.get("qty", 0))
-            positions.append(
-                StockPosition(
-                    symbol=p.get("symbol", ""),
-                    quantity=qty,
-                    avg_entry_price=float(p.get("avg_entry_price", 0)),
-                    current_price=float(p.get("current_price", 0)),
-                    market_value=float(p.get("market_value", 0)),
-                    unrealized_pnl=float(p.get("unrealized_pl", 0)),
-                    unrealized_pnl_pct=float(p.get("unrealized_plpc", 0)) * 100,
-                    side=PositionSide.LONG if qty > 0 else PositionSide.SHORT,
-                )
-            )
-        return positions
+        rows: list[Any] = data if isinstance(data, list) else []
+        return [position_record(row) for row in rows]
 
     async def get_position(self, symbol: str) -> Optional[StockPosition]:
         """Get position for a specific symbol."""
+        asked = position_symbol(symbol, self.held_assets())
         try:
-            p = await self._request("GET", f"/v2/positions/{symbol}")
-            qty = float(p.get("qty", 0))
-            return StockPosition(
-                symbol=p.get("symbol", ""),
-                quantity=qty,
-                avg_entry_price=float(p.get("avg_entry_price", 0)),
-                current_price=float(p.get("current_price", 0)),
-                market_value=float(p.get("market_value", 0)),
-                unrealized_pnl=float(p.get("unrealized_pl", 0)),
-                unrealized_pnl_pct=float(p.get("unrealized_plpc", 0)) * 100,
-                side=PositionSide.LONG if qty > 0 else PositionSide.SHORT,
-            )
+            p = await self._request("GET", f"/v2/positions/{asked}")
+            return position_record(p)
         except Exception:
             return None
 
@@ -393,6 +482,7 @@ class AlpacaConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Place one order via Alpaca, sized as a ``qty`` unit count.
 
@@ -422,6 +512,8 @@ class AlpacaConnector(BrokerBase):
             body["limit_price"] = str(limit_price)
         if order_type in (OrderType.STOP, OrderType.STOP_LIMIT) and stop_price > 0:
             body["stop_price"] = str(stop_price)
+        if client_order_id:
+            body["client_order_id"] = str(client_order_id)
 
         data = await self._request("POST", "/v2/orders", body, refusals=ORDER_REFUSALS)
         return self._parse_order(data)
@@ -439,6 +531,16 @@ class AlpacaConnector(BrokerBase):
         data = await self._request("GET", f"/v2/orders/{order_id}")
         return self._parse_order(data)
 
+    async def get_order_by_client_id(self, client_order_id: str) -> StockOrder:
+        """The order ``CLIENT_ORDER_ROUTE`` answers for ``client_order_id``, read through ``_parse_order``."""
+        from urllib.parse import quote
+
+        asked = quote(str(client_order_id), safe="")
+        data = await self._request(
+            "GET", f"{CLIENT_ORDER_ROUTE}?client_order_id={asked}"
+        )
+        return self._parse_order(data)
+
     async def get_open_orders(self) -> list[StockOrder]:
         """Get all open orders."""
         data = await self._request("GET", "/v2/orders?status=open")
@@ -446,15 +548,23 @@ class AlpacaConnector(BrokerBase):
 
     async def get_quote(self, symbol: str) -> StockQuote:
         """Get latest quote."""
-        data = await self._request(
-            "GET", f"/v2/stocks/{symbol}/quotes/latest", base_url=self._data_url
+        quoted = await self._request(
+            "GET",
+            latest_path(symbol, CRYPTO_QUOTE_ROUTE, STOCK_QUOTE_ROUTE),
+            base_url=self._data_url,
         )
-        quote = data.get("quote", {})
+        traded = await self._request(
+            "GET",
+            latest_path(symbol, CRYPTO_TRADE_ROUTE, STOCK_TRADE_ROUTE),
+            base_url=self._data_url,
+        )
+        quote = latest_record(quoted, symbol, "quotes", "quote")
+        trade = latest_record(traded, symbol, "trades", "trade")
         return StockQuote(
             symbol=symbol,
-            bid=float(quote.get("bp", 0)),
-            ask=float(quote.get("ap", 0)),
-            last=float(quote.get("bp", 0)),  # Approximate
+            bid=published_figure(quote.get("bp")) or 0.0,
+            ask=published_figure(quote.get("ap")) or 0.0,
+            last=published_figure(trade.get("p")) or 0.0,
             volume=0,
             timestamp=time.time(),
         )
@@ -469,12 +579,12 @@ class AlpacaConnector(BrokerBase):
 
         data = await self._request(
             "GET",
-            f"/v2/stocks/{symbol}/bars?timeframe={alpaca_tf}&limit={limit}",
+            bars_path(symbol, alpaca_tf, limit),
             base_url=self._data_url,
         )
 
         bars = []
-        for bar in data.get("bars", []):
+        for bar in bar_records(data, symbol):
             bars.append(
                 {
                     "timestamp": bar.get("t", ""),
@@ -582,6 +692,7 @@ class AlpacaConnector(BrokerBase):
             status=data.get("status", "new"),
             filled_qty=float(data.get("filled_qty", 0) or 0),
             avg_fill_price=float(data.get("filled_avg_price", 0) or 0),
+            client_order_id=str(data.get("client_order_id") or ""),
         )
 
     async def _request(
@@ -695,15 +806,25 @@ def broker_serves_sector(venue_id: Any, sector: Any = "") -> bool:
 __all__ = [
     "ASSET_CLASS_SECTORS",
     "BROKER_CONNECTORS",
+    "CLIENT_ORDER_ROUTE",
+    "CRYPTO_ASSET_CLASS",
+    "CRYPTO_ASSET_QUOTE",
+    "CRYPTO_BARS_ROUTE",
     "CRYPTO_DEFAULT_TIME_IN_FORCE",
+    "CRYPTO_LOCATION",
+    "CRYPTO_QUOTE_ROUTE",
     "CRYPTO_SYMBOL_SEPARATOR",
     "CRYPTO_TIMES_IN_FORCE",
+    "CRYPTO_TRADE_ROUTE",
     "DATA_BASE",
     "FILL_ACTIVITY_TYPE",
     "FILL_PAGES_MAX",
     "FILL_PAGE_SIZE_MAX",
     "LIVE_BASE",
     "PAPER_BASE",
+    "STOCK_BARS_ROUTE",
+    "STOCK_QUOTE_ROUTE",
+    "STOCK_TRADE_ROUTE",
     "SUPPORTED_BROKERS",
     "VENUE_ID",
     "WHOLE_SHARE_INCREMENT",
@@ -711,11 +832,19 @@ __all__ = [
     "activity_moment",
     "asset_rules",
     "asset_sector",
+    "bar_records",
+    "bars_path",
     "broker_connector_class",
     "broker_sectors",
     "broker_serves_sector",
     "crypto_symbol",
     "fill_page_size",
+    "latest_path",
+    "latest_record",
+    "legacy_symbol",
+    "pair_symbol",
+    "position_record",
+    "position_symbol",
     "published_time_in_force",
     "rule_number",
     "size_increment",

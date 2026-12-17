@@ -1293,6 +1293,7 @@ class WebullConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
         count its own schema names.
@@ -1316,6 +1317,7 @@ class WebullConnector(BrokerBase):
                 stop_price=stop_price,
                 time_in_force=time_in_force,
                 account_id=self._account,
+                given_order_id=client_order_id,
             )
         held_tif = published_time_in_force(asset, order_type, time_in_force)
         if held_tif is not time_in_force:
@@ -1716,28 +1718,33 @@ class WebullConnector(BrokerBase):
         """One position record as a ``StockPosition``, and None for a row naming
         no symbol.
 
-        ``cost_basis`` carries the record's own ``cost_price`` and
-        ``unrealized_pnl`` its own ``unrealized_profit_loss``, which are two of
-        the four figures this venue publishes.
+        ``avg_entry_price`` carries the record's own ``cost_price`` and
+        ``unrealized_pnl`` its own ``unrealized_profit_loss``; ``market_value``
+        and ``cost_basis`` are None.
         """
+        from .broker_base import published_figure
+
         if not isinstance(row, dict):
             return None
         symbol = str(row.get("symbol") or "")
         if not symbol:
             return None
         units = rule_number(row.get("quantity")) or 0.0
-        cost = rule_number(row.get("cost_price")) or 0.0
+        cost = published_figure(row.get("cost_price"))
         last = rule_number(row.get("last_price")) or 0.0
-        unrealised = rule_number(row.get("unrealized_profit_loss")) or 0.0
-        basis = abs(cost * units)
+        unrealised = published_figure(row.get("unrealized_profit_loss"))
+        percent: Optional[float] = None
+        if cost is not None and unrealised is not None:
+            basis = abs(cost * units)
+            percent = 0.0 if basis <= 0.0 else unrealised / basis * 100.0
         return StockPosition(
             symbol=symbol,
             quantity=units,
             avg_entry_price=cost,
             current_price=last,
-            market_value=units * last,
+            market_value=None,
             unrealized_pnl=unrealised,
-            unrealized_pnl_pct=0.0 if basis <= 0.0 else unrealised / basis * 100.0,
+            unrealized_pnl_pct=percent,
             side=PositionSide.LONG if units >= 0.0 else PositionSide.SHORT,
         )
 

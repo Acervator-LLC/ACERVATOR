@@ -191,6 +191,34 @@ A cash row whose code names a fiat currency is kept beside the positions, read
 the same way, and every other cash row is left out
 (`src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions`).
 
+A broker answers the same figures from its own positions route. Each figure is
+the broker's own, and a figure its route does not publish has no reading
+(`src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions`). A
+crypto pair's row is filed under the pair's first coin, and a stock's under its
+symbol.
+
+| Broker | Average entry price | Cost basis | Unrealised profit | Dollar value |
+| --- | --- | --- | --- | --- |
+| Alpaca | `avg_entry_price` | `cost_basis` | `unrealized_pl` | `market_value` |
+| E\*TRADE | `pricePaid` | `totalCost` | `totalGain` | `marketValue` |
+| Interactive Brokers, a position in dollars | `avgPrice` | none | `unrealizedPnl` | `mktValue` |
+| tastytrade | `average-open-price` | none | none | none |
+| Webull | `cost_price` | none | `unrealized_profit_loss` | none |
+| Robinhood | `average_price` | none | none | none |
+
+`src/stocks/broker_exchange.py, in spot_row`
+
+```python
+return SpotPosition(
+    asset=asset,
+    cost_basis_usd=published_figure(getattr(position, "cost_basis", None)),
+    avg_entry_price=published_figure(getattr(position, "avg_entry_price", None)),
+    unrealized_pnl_usd=published_figure(getattr(position, "unrealized_pnl", None)),
+    balance=published_figure(getattr(position, "quantity", None)),
+    value_usd=published_figure(getattr(position, "market_value", None)),
+)
+```
+
 Each bot's unrealised profit is written from the same breakdown answer the
 header's P/L windows read, at the same read
 (`src/trading/pnl_periods.py, in write_bot_unrealised`).
@@ -224,9 +252,10 @@ left open, and beside the average-cost basis. It gives each gap in per cent and
 names the closer of the two. A venue whose account uses another matching method
 shows a gap on both.
 
-A venue without a portfolio breakdown gives the unrealised figure no reading.
-The bot then takes the average entry price and the cost basis from its own
-fills once its history is complete, and the check does not run
+A venue that reports no figure gives that figure no reading. The bot takes each
+figure its venue does not report, the average entry price or the cost basis,
+from its own fills once its history is complete, and the check runs only on a
+cost basis the venue reports
 (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_exchange_position_health`).
 
 `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._log_basis_check`

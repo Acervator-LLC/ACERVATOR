@@ -487,7 +487,25 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   none and both builds draw the line saying the bot reads none
   (`src/exchange/timeframes.py, in read_timeframes`). The step-zero answers are
   comment 7793251457.
-  Robinhood's sizes wait on the recorder unit of comment 7793140246.
+  Row 89's gap groups 6 and 12 are built: each broker answers its position
+  figures from its own positions route, and a figure the route does not publish
+  reads None (`src/stocks/broker_exchange.py, in
+  BrokerExchange.get_spot_positions`); the refresh takes each figure the venue
+  reports and the bot's own fills for the rest. The platform's client order id
+  rides in each broker's documented field, and Alpaca reads an order back under
+  it (`src/stocks/alpaca_connector.py, in AlpacaConnector.get_order_by_client_id`).
+  Alpaca reads a crypto pair's quote, latest trade and candles on its crypto
+  data routes, a bot's price is the latest trade, and a crypto bot's units read
+  under its coin's dollar pair with no slash (`src/stocks/alpaca_connector.py,
+  in latest_path`, `in bars_path` and `in position_symbol`). The step-zero
+  answers are comments 7798214404 and 7802480207.
+  Row 89's Robinhood candles are built: each Robinhood market keeps the
+  midpoint of its best bid and ask from the last price read in each UTC minute,
+  one file per market, and every Robinhood bot's chart, vote, paper read and Sim
+  tablet read the 1m to 1d candles built from it, never a Coinbase candle
+  (`src/exchange/price_minutes.py, in PriceMinutes`). The record sends no
+  request of its own, keeps its newest 432,000 minutes, and names each gap in
+  the log. The step-zero answers are comment 7799605327.
   Row 89's gap group 11 is built: the API tester lists the 23 venues +Exchange
   offers (`src/gui/main_tabs/api_tester_tab_surface.py, in offered_exchanges`),
   its Raw HTTP Probe asks each venue's one test address

@@ -637,18 +637,15 @@ class RobinhoodMcpBroker(BrokerBase):
         for row in listed:
             if not isinstance(row, dict):
                 continue
-            held = rule_number(row.get("quantity")) or 0.0
-            cost = rule_number(row.get("average_price")) or 0.0
-            price = rule_number(row.get("price")) or 0.0
             found.append(
                 StockPosition(
                     symbol=str(row.get("symbol", "")),
-                    quantity=held,
-                    avg_entry_price=cost,
-                    current_price=price,
-                    market_value=held * price,
-                    unrealized_pnl=held * (price - cost),
-                    unrealized_pnl_pct=0.0 if cost <= 0 else (price / cost - 1) * 100,
+                    quantity=rule_number(row.get("quantity")) or 0.0,
+                    avg_entry_price=rule_number(row.get("average_price")),
+                    current_price=rule_number(row.get("price")) or 0.0,
+                    market_value=None,
+                    unrealized_pnl=None,
+                    unrealized_pnl_pct=None,
                     side=PositionSide.LONG,
                 )
             )
@@ -671,17 +668,18 @@ class RobinhoodMcpBroker(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Build one ``TOOL_PLACE_ORDER`` body against the route's own schema and
-        send it.
+        send it, ``client_order_id`` unsent since ``ORDER_FIELD_NAMES`` maps no field to it.
 
-        An ``APPROVAL_UNREAD`` state, no bearer, and a body the schema refuses each
-        raise ``OrderRefused`` before the order call, so no order is sized on a
-        venue whose setting is unread. A call the route answers with one of
-        ``ORDER_REFUSALS``, or with ``IS_ERROR_KEY`` set, raises ``OrderRefused``.
+        An ``APPROVAL_UNREAD`` state, no bearer, a body the schema refuses, an answer
+        in ``ORDER_REFUSALS`` and one with ``IS_ERROR_KEY`` set each raise
+        ``OrderRefused``, the first three before the order call.
         """
         from ..exchange.base import OrderRefused
 
+        del client_order_id
         if self._approval not in (APPROVAL_ON, APPROVAL_OFF):
             raise OrderRefused(APPROVAL_NOT_READ)
         held = StockOrder(
