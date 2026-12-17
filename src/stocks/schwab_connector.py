@@ -288,6 +288,7 @@ class SchwabConnector(BrokerBase):
         limit_price: float = 0,
         stop_price: float = 0,
         time_in_force: TimeInForce = TimeInForce.DAY,
+        client_order_id: str = "",
     ) -> StockOrder:
         """Raise ``OrderRefused`` naming ``ORDER_ROUTE`` and
         ``ORDER_BODY_UNPUBLISHED``, before any request.
@@ -298,6 +299,7 @@ class SchwabConnector(BrokerBase):
         from ..exchange.base import OrderRefused
 
         del side, quantity, order_type, limit_price, stop_price, time_in_force
+        del client_order_id
         raise OrderRefused(
             f"Schwab publishes {ORDER_ROUTE} and {ORDER_BODY_UNPUBLISHED}, so "
             f"no order is sent for {symbol}"

@@ -281,7 +281,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 29. Imports 29.
+Imported by 30. Imports 29.
 
 ```mermaid
 flowchart LR
@@ -308,6 +308,7 @@ flowchart LR
     n_src_gui_venue_wait_py["src/gui/venue_wait.py"] --> n_src_exchange_ccxt_connector_py
     n_src_gui_widgets_api_tester_tab_py["src/gui/widgets/api_tester_tab.py"] --> n_src_exchange_ccxt_connector_py
     n_src_simulator_portfolios_py["src/simulator/portfolios.py"] --> n_src_exchange_ccxt_connector_py
+    n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_pnl_periods_py["src/trading/pnl_periods.py"] --> n_src_exchange_ccxt_connector_py
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_ccxt_connector_py
