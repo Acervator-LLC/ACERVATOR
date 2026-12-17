@@ -881,8 +881,9 @@ The window tries three ways, in this order:
 3. No pair. The window then gives the reason, once for the order as the earlier
    order and once as the later order.
 
-The MOTD is the distance of the running bot that trades the market. Where no
-running bot trades it, the window uses the 5% default.
+The MOTD is the distance of the running bot that trades the market on the
+fill's own exchange. Where no running bot trades it there, the window uses the
+5% default.
 
 `src/trading/order_pairing.py, in pair_fill`
 
@@ -980,6 +981,18 @@ Eight methods carry the controls under the table.
 | `_render_page`, `_prev_page`, `_next_page` | Page the result |
 | `_export_csv` | Writes the current selection out |
 
+Export CSV writes each row's Bot field by the rule the Bot column draws with
+(`src/exchange/history_read_contract.py, in csv_rows`). The file and the table
+name the same bot.
+
+`src/gui/history_tab.py, in HistoryTab._export_csv`
+
+```python
+w = csv.writer(f)
+w.writerow(hrc.CSV_HEADER)
+w.writerows(hrc.csv_rows(self._filtered, self._bot_manager))
+```
+
 ## Where the cell values come from
 
 One function returns the rendered page: the rows plus the pager state. It reads the logs only for a caller that hands it neither join index. The tab hands it both, so drawing a page reads no file, and [when the logs are read](#when-the-logs-are-read) says when the tab reads them.
@@ -1031,7 +1044,19 @@ ROW_ORDER = "timestamp_desc"
 ``HistoryTab`` calls no ``setSortingEnabled``, and nothing re-sorts."""
 ```
 
-The Bot column reads `no bot` on an order no bot booked. Before a market's first stored piece, an order on a market a bot trades reads as that bot's (`src/exchange/history_store.py, in market_rows`).
+The Bot column names the bot that booked the order. Before a market's first stored piece, an order on a market a bot trades on the order's own exchange reads as that bot's (`src/exchange/history_store.py, in market_rows`).
+
+A bot that trades the same symbol on another exchange is never named, and every other order reads `no bot` (`src/exchange/history_read_contract.py, in row_bot_label`).
+
+`src/exchange/history_helpers.py, in resolve_bot_id_for_row`
+
+```python
+market = (str(row.get("exchange", "") or ""), str(row.get("symbol", "") or ""))
+for bot in _bots_of(bot_manager):
+    if market_of(bot) == market:
+        return str(getattr(bot, "bot_id", "") or "")
+return ""
+```
 
 The table renders those fields and derives none of them. A cost, a grade, a
 colour or a gate light on screen is always the contract's answer, so no second
@@ -1117,6 +1142,9 @@ of Ds can mean poor trades, or price context that never arrived.
 
 Each trade joins to its bot's nearest gate entry. Four helpers in
 `src/exchange/history_helpers.py` do the join.
+
+A trade's bot is the bot that booked it, else the bot that trades its symbol on
+its own exchange (`src/exchange/history_helpers.py, in resolve_bot_id_for_row`).
 
 | Helper | What it does |
 | ------ | ------------ |
