@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 147. Imports 0.
+Imported by 148. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,7 @@ flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_core___init___py
     n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"] --> n_src_core___init___py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core___init___py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core___init___py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core___init___py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core___init___py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_core___init___py
@@ -419,7 +420,7 @@ flowchart LR
 
 ### src/core/io_utils.py
 
-Imported by 19. Imports 0.
+Imported by 20. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -430,6 +431,7 @@ flowchart LR
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src_core_io_utils_py
     n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"] --> n_src_core_io_utils_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_io_utils_py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core_io_utils_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_io_utils_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_io_utils_py
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_core_io_utils_py
@@ -447,7 +449,7 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 29. Imports 0.
+Imported by 30. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -461,6 +463,7 @@ flowchart LR
     n_src_core_signal_contract_py["src/core/signal_contract.py"] --> n_src_core_log_paths_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_log_paths_py
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core_log_paths_py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core_log_paths_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_log_paths_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_log_paths_py
     n_src_gui_fleet_import_dialog_py["src/gui/fleet_import_dialog.py"] --> n_src_core_log_paths_py

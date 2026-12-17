@@ -883,7 +883,7 @@ flowchart LR
 
 ### src/gui/main_tabs/header_strip_surface.py
 
-Imported by 11. Imports 33.
+Imported by 11. Imports 34.
 
 ```mermaid
 flowchart LR
@@ -907,6 +907,7 @@ flowchart LR
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
+    n_src_gui_main_tabs_header_strip_surface_py --> n_src_exchange_history_start_py["src/exchange/history_start.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_header_strip_surface_py --> n_src_gui_color_alpha_py["src/gui/color_alpha.py"]

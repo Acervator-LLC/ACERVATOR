@@ -89,7 +89,7 @@ flowchart LR
 
 ### src/trading/container/aggregation.py
 
-Imported by 7. Imports 16.
+Imported by 7. Imports 17.
 
 ```mermaid
 flowchart LR
@@ -105,6 +105,7 @@ flowchart LR
     n_src_trading_container_aggregation_py --> n_src_exchange_currency_rate_monitor_py["src/exchange/currency_rate_monitor.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"]
+    n_src_trading_container_aggregation_py --> n_src_exchange_history_start_py["src/exchange/history_start.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_history_store_py["src/exchange/history_store.py"]
     n_src_trading_container_aggregation_py --> n_src_exchange_idempotency_py["src/exchange/idempotency.py"]
     n_src_trading_container_aggregation_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
