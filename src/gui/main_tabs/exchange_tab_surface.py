@@ -313,8 +313,8 @@ def shift_held_after_key(
     return event_has_shift
 
 
-DEFAULT_EXCHANGE_ID = "coinbase"
-DEFAULT_EXCHANGE_NAME = "Coinbase"
+DEFAULT_EXCHANGE_ID = ""
+DEFAULT_EXCHANGE_NAME = ""
 
 MODE_SCRUMMING = "scrumming"
 MODE_EXTRACTOR = "extractor"
@@ -1346,19 +1346,6 @@ def pane_model_for(exchange_id: str, exchange_name: str) -> ExchangeTabModel:
     return held
 
 
-def build_model(
-    exchange_id: str = DEFAULT_EXCHANGE_ID,
-    exchange_name: str = DEFAULT_EXCHANGE_NAME,
-    statuses: Optional[list] = None,
-    **wiring,
-) -> ExchangeTabModel:
-    """One screen driven from one fleet list."""
-    model = ExchangeTabModel(exchange_id, exchange_name, **wiring)
-    if statuses is not None:
-        model.update_bots(statuses)
-    return model
-
-
 def table_view(table: HostedTableModel) -> dict:
     """One hosted table as the screen reads it."""
     return {
@@ -1549,34 +1536,39 @@ def drive(model: ExchangeTabModel, params: dict) -> dict:
     return build_view_model(model)
 
 
+def requested_venue(params: Any) -> tuple:
+    """The venue id and name one request names, empty where it names none, the name falling back to the id."""
+    asked = params if isinstance(params, dict) else {}
+    exchange_id = str(asked.get(EXCHANGE_ID_PARAM) or DEFAULT_EXCHANGE_ID)
+    return exchange_id, str(asked.get(EXCHANGE_NAME_PARAM) or exchange_id)
+
+
 def view_model(params: dict) -> dict:
     """Bridge handler reading each request field a ``*_PARAM`` constant names."""
     global PANE_MODEL
     if params.get(RESET_PARAM, False):
-        PANE_MODEL = screen(
-            params.get(EXCHANGE_ID_PARAM, DEFAULT_EXCHANGE_ID),
-            params.get(EXCHANGE_NAME_PARAM, DEFAULT_EXCHANGE_NAME),
-        )
+        PANE_MODEL = screen(*requested_venue(params))
     return drive(pane_model(), params)
 
 
 def live_view_model(params: dict, live: Any) -> dict:
-    """Build the screen ``EXCHANGE_ID_PARAM`` names from the running fleet.
+    """Build the screen ``requested_venue`` names from the running fleet.
 
-    ``live.bot_manager.list_bots_by_exchange`` names the bots the two
-    tables draw, marked by ``mark_api_access`` against ``live.settings_manager``;
-    ``view_model`` answers while no manager is bound.
+    ``live.bot_manager.list_bots_by_exchange`` lists the bots of a named venue
+    alone, marked by ``mark_api_access``; ``view_model`` answers while no manager
+    is bound.
     """
     manager = getattr(live, "bot_manager", None)
     if manager is None or not hasattr(manager, "list_bots_by_exchange"):
         return view_model(params)
     asked = dict(params or {})
-    exchange_id = str(asked.get(EXCHANGE_ID_PARAM) or DEFAULT_EXCHANGE_ID)
-    exchange_name = str(asked.get(EXCHANGE_NAME_PARAM) or DEFAULT_EXCHANGE_NAME)
+    exchange_id, exchange_name = requested_venue(asked)
     if asked.pop(RESET_PARAM, False):
         PANE_MODELS.pop(exchange_id, None)
     if asked.get(STATUSES_PARAM) is None:
-        statuses = list(manager.list_bots_by_exchange(exchange_id))
+        statuses = (
+            list(manager.list_bots_by_exchange(exchange_id)) if exchange_id else []
+        )
         settings = getattr(live, "settings_manager", None)
         if settings is not None:
             from ...exchange.api_access import mark_api_access
