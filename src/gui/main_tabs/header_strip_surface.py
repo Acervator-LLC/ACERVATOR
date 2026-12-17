@@ -2033,9 +2033,6 @@ TRANCHE_CHECK_KEY = "tranche_check"
 #: The payload field ``profits_payload`` fills with ``tranche_unread``'s answer.
 TRANCHE_UNREAD_KEY = "tranche_unread"
 
-#: FOLD TRANCHES' mouse-over opening while it is over SPENDABLE and leaves a tranche out.
-OVER_SPENDABLE_NOTE = "Over SPENDABLE."
-
 
 def tranche_unread(stats: dict) -> dict:
     """The aggregate's ``FOLD_UNREAD_KEY`` and ``STACK_UNREAD_KEY`` names, under ``TRANCHE_FOLD_KEY`` and ``TRANCHE_STACK_KEY``."""
@@ -2072,13 +2069,12 @@ def tranche_note(key: str, unread: Any) -> str:
 
 
 def tranche_fold_cell(value: Any, verdict: Any, field_id: Any, note: str) -> dict:
-    """FOLD TRANCHES' money text with ``note``, in ``VALUE_SKIN_NEGATIVE`` after ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
+    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``, else with ``note``."""
     from ...trading.tranche_budget import OVER_SPENDABLE
 
     text = mask_or(money_text(value), field_id)
     if verdict == OVER_SPENDABLE:
-        tip = f"{OVER_SPENDABLE_NOTE} {note}" if note else OVER_SPENDABLE_TOOLTIP
-        return skinned(text, VALUE_SKIN_NEGATIVE, tip)
+        return skinned(text, VALUE_SKIN_NEGATIVE, OVER_SPENDABLE_TOOLTIP)
     return skinned(text, VALUE_SKIN_DEFAULT, note)
 
 

@@ -291,11 +291,10 @@ def spendable_check(budget_usd: Any, spendable_usd: Any) -> str:
 
 
 def fold_check(fold_usd: Any, fold_unread: Any, spendable_usd: Any) -> str:
-    """``spendable_check`` of ``fold_usd``, ``SPENDABLE_UNREAD`` where ``fold_unread`` names a Fold Tranche and ``fold_usd`` is within ``spendable_usd``."""
-    verdict = spendable_check(fold_usd, spendable_usd)
-    if fold_unread and verdict == WITHIN_SPENDABLE:
+    """``SPENDABLE_UNREAD`` where ``fold_unread`` names a Fold Tranche, as ``held_folds`` reads it, else ``spendable_check`` of ``fold_usd``."""
+    if fold_unread:
         return SPENDABLE_UNREAD
-    return verdict
+    return spendable_check(fold_usd, spendable_usd)
 
 
 def budget_text(usd: Optional[float]) -> str:
