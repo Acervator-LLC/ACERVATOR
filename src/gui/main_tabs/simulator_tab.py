@@ -2,11 +2,10 @@
 
 ``_build_simulator_tab`` inserts the tab at ``SIMULATOR_BUILD_INDEX``, and
 ``variant_surface`` decides whether it is the Qt clone or the React one. The
-tab reads Stone Tablets through ``TabletSource`` and venue candles through its
-read-only connector, which ``set_connector_source`` hands ``_exchange_connectors``;
-it holds no bot manager and no event bus, and answers no send. A caught
-build seats ``BuildFailureNote`` in the same slot, naming the tab and what the
-build raised.
+tab holds no bot manager or event bus; it reads Stone Tablets through
+``TabletSource``, venue candles through the ``_exchange_connectors``
+``set_connector_source`` hands it, and sends nothing. A caught build seats
+``BuildFailureNote`` in the same slot, naming the tab and what the build raised.
 """
 
 from __future__ import annotations

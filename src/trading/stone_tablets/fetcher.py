@@ -1,11 +1,11 @@
 """Gap-driven Stone Tablet fetching.
 
-``GapFiller`` asks an ``ExchangeAdapter`` for the ``request_windows`` over the gaps
-``missing_ranges`` reports for one asset at one stored size, and ingests what comes back.
-``adapter_builder`` answers the adapter of each venue id the platform offers, each reading
-that venue's own candles through ``PublicCandles`` or, for Robinhood, its minute record.
-``main`` runs ``status`` and ``discover`` offline and ``catch-up`` over each venue's own
-candles; ``build-ytd`` and ``universe`` need a live connector.
+``GapFiller`` asks an ``ExchangeAdapter`` for ``request_windows`` over the
+``missing_ranges`` gaps of one asset and size, and ingests what comes back.
+``adapter_builder`` answers each venue's adapter, reading its candles through
+``PublicCandles`` or Robinhood's minute record. ``main`` runs ``status`` and
+``discover`` offline and ``catch-up`` over venue candles; ``build-ytd`` and
+``universe`` need a live connector.
 """
 
 from __future__ import annotations
@@ -66,9 +66,8 @@ SOURCE_FORMAT: str = "{exchange_id}_candles_{timeframe}"
 def closed_until_ms(
     now_ms: Optional[int] = None, timeframe: str = NATIVE_TIMEFRAME
 ) -> int:
-    """The open time, epoch milliseconds, of the newest closed ``timeframe`` candle at
-    ``now_ms``; for a size dividing no day, ``now_ms`` less one step, by which any
-    candle opened then has closed."""
+    """The newest closed ``timeframe`` candle's open time at ``now_ms``; a size dividing
+    no day answers ``now_ms`` less one step."""
     now = (
         int(datetime.now(timezone.utc).timestamp() * 1000)
         if now_ms is None
@@ -108,10 +107,9 @@ class FetchAttempt:
 class ExchangeAdapter:
     """Base for per-exchange fetching.
 
-    A subclass sets ``chunk_limit``, ``chunk_sleep_s`` and ``page_rows``, the rows one
-    venue request answers, and implements ``fetch_chunk``; ``records_answers`` is True
-    where every step a ``fetch_chunk`` asks comes back as a candle or as none the venue
-    holds.
+    A subclass sets ``chunk_limit``, ``chunk_sleep_s`` and ``page_rows`` and implements
+    ``fetch_chunk``; ``records_answers`` is True where every step ``fetch_chunk`` asks
+    comes back as a candle or as none the venue holds.
     """
 
     exchange_id: str = ""
@@ -145,19 +143,16 @@ class ExchangeAdapter:
 
     @staticmethod
     def is_retryable(exc: BaseException) -> bool:
-        """True when a failed ``fetch_chunk`` is worth another attempt: never for
-        ``UnservedCandle``, a bad request or a market the venue does not list."""
+        """Whether to retry ``exc``: never ``UnservedCandle``, ``BAD_REQUEST_STATUS`` or
+        ``NOT_LISTED_STATUS``."""
         if isinstance(exc, UnservedCandle):
             return False
         return refusal_status(exc) not in (BAD_REQUEST_STATUS, NOT_LISTED_STATUS)
 
 
 class CandleAdapter(ExchangeAdapter):
-    """One venue's candles through ``connector.get_ohlcv``, kept as the venue answered them.
-
-    ``fetch_chunk`` asks ``chunk_limit`` candles from ``since_ms`` in epoch milliseconds
-    and keeps each row opening at or before ``until_ms``.
-    """
+    """One venue's candles through ``connector.get_ohlcv``: ``fetch_chunk`` asks
+    ``chunk_limit`` from ``since_ms``, keeping rows opening by ``until_ms``."""
 
     async def fetch_chunk(
         self,
@@ -286,9 +281,8 @@ class PublicCandles:
     def candle_read(
         self, symbol: str, timeframe: str, limit: int, since: Optional[int]
     ) -> Any:
-        """The reader's ``MarketRead`` of ``limit`` candles from ``since``, the newest
-        ``limit`` where ``since`` is None; ``UnservedCandle`` before any request at a size
-        ``available_timeframes`` does not name for the venue."""
+        """The reader's ``MarketRead`` of ``limit`` candles from ``since``, else the
+        newest; ``refuse_unserved`` first refuses an undocumented size."""
         refuse_unserved(self.venue, str(timeframe), available_timeframes(self.venue))
         step_s = step_ms(str(timeframe)) // 1000
         start_s = (
@@ -416,8 +410,7 @@ def request_windows(
     gaps: list[tuple[int, int]], chunk_limit: int, step: int = STEP_5M_MS
 ) -> list[tuple[int, int]]:
     """One ``[start_ms, end_ms]`` window of at most ``chunk_limit`` steps of ``step``
-    milliseconds from each missing step no earlier window covers, never past the last
-    gap's end."""
+    from each missing step no earlier window covers, never past ``gaps``' end."""
     if not gaps or chunk_limit <= 0:
         return []
     last_end = gaps[-1][1]
@@ -462,13 +455,9 @@ class GapFiller:
         until_ms: int,
         timeframe: str = NATIVE_TIMEFRAME,
     ) -> FillReport:
-        """Fetch every step ``missing_ranges`` reports in ``[since_ms, until_ms]`` at the
-        size ``stored_timeframe`` names for ``timeframe``, and write it; where
-        ``records_answers`` holds at ``NATIVE_TIMEFRAME``, ``record_answered`` keeps each
-        window.
-
-        Returns the ``FillReport``.
-        """
+        """Fetch and write each ``missing_ranges`` step in ``[since_ms, until_ms]`` at
+        ``timeframe``'s stored size; where ``records_answers`` holds, ``record_answered``
+        keeps native windows."""
         exchange_id = self._adapter.exchange_id
         stored = stored_timeframe(timeframe) or NATIVE_TIMEFRAME
         report = FillReport(
@@ -543,11 +532,11 @@ class GapFiller:
 def _parse_bot_state_targets(
     path: Path = BOT_STATE_PATH,
 ) -> list[tuple[str, str]]:
-    """Return sorted ``(asset, exchange_id)`` pairs from the bots in ``path``, an empty
-    venue where a bot names none.
+    """Return sorted ``(asset, exchange_id)`` pairs from ``path``'s bots, an empty venue
+    where none is named.
 
-    An absent ``path``, an unreadable one and one whose fleet payload is sealed
-    each yield an empty list, and the last two say so.
+    An absent or unreadable ``path``, or a sealed fleet payload, yields an empty list,
+    the last two saying so.
     """
     from ...core.state_manager import FLEET_SEALED_NOTE, fleet_sealed, load_state_file
 
@@ -583,7 +572,7 @@ def _parse_bot_manager_targets(
     """Return sorted ``(asset, exchange_id)`` pairs from ``bot_manager._bots``.
 
     Each bot's ``config.symbol`` supplies the asset and ``config.exchange_id``
-    the exchange, an empty venue where the config names none.
+    the venue, empty where unnamed.
     """
     if bot_manager is None:
         return []

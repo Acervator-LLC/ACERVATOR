@@ -1933,10 +1933,9 @@ class SimTradingTab(QWidget):
         self, follow_bot: bool = False, follow_run: bool = False
     ) -> dict:
         """Rebuild the chooser from ``tablet_choices`` over ``replay_source``
-        and the held fleet, each ``group`` under one disabled heading row, keep
-        the chosen key when it is still listed or take ``default_tablet_key`` for
-        the run's last bot under ``follow_run`` and for the selected bot
-        otherwise, then ``_feed_replay``."""
+        and the held fleet, one disabled heading row per ``group``, keeping the
+        chosen key while listed, else ``default_tablet_key`` for the run's last
+        bot under ``follow_run`` or the selected bot, then ``_feed_replay``."""
         from PySide6.QtGui import QStandardItemModel
 
         source = self.replay_source()
@@ -2098,10 +2097,10 @@ class SimTradingTab(QWidget):
         timeframe: str,
     ) -> None:
         """Run ``tablet_retrieval.retrieve`` at ``timeframe`` over ``root``, the replay
-        layer's tablet root at the press, and the connector and hand the
+        layer's root at the press, and the connector and hand the
         ``RetrievalOutcome`` to the GUI thread through ``retrieval_finished``,
         the thread routed to the sim signal sink by ``routed_run`` for the
-        walk's length; a walk that raises hands one carrying the error."""
+        walk; a walk that raises hands one carrying the error."""
         with routed_run(
             RETRIEVAL_RUN, lambda line: self.retrieval_line.emit(line, "info")
         ):

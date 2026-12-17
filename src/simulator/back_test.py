@@ -820,8 +820,8 @@ def uncited_rule_line(result: Any) -> str:
 
 
 def unserved_text(bot: SimBot) -> str:
-    """Why ``bot``'s venue answers no candle at ``bot_timeframe``: the ``refuse_unserved``
-    text where the venue documents no such size, empty where it documents it."""
+    """The ``refuse_unserved`` text where ``bot``'s venue documents no candle at
+    ``bot_timeframe``, empty where it does."""
     from ..exchange.timeframes import (
         UnservedCandle,
         available_timeframes,
@@ -838,8 +838,8 @@ def unserved_text(bot: SimBot) -> str:
 
 
 def no_tablet_line(bot: SimBot, timeframe: str = "") -> str:
-    """The diagnostics line for one ``NO_TABLET`` bot, naming ``timeframe`` when given:
-    the ``unserved_text`` of its venue, a bot that names no venue, or no tablet."""
+    """One ``NO_TABLET`` bot's line: ``unserved_text``, no venue, or no
+    ``timeframe`` tablet."""
     unserved = unserved_text(bot)
     if unserved:
         return f"{bot.bot_id}: {unserved}; nothing walked."
@@ -907,8 +907,8 @@ def rolled_bars(stored_candles: int, timeframe: str) -> int:
 
 def bot_tape(registry: StoneTabletsRegistry, files: Sequence[Any], bot: SimBot) -> list:
     """Every bar across ``files`` at ``bot_timeframe`` for ``bot``'s asset on its venue,
-    in time order, through ``registry.get_candles``; no file, a timeframe outside
-    ``READ_TIMEFRAMES`` or one ``unserved_text`` refuses answers none."""
+    in time order, through ``registry.get_candles``; none without files, outside
+    ``READ_TIMEFRAMES`` or where ``unserved_text`` refuses."""
     timeframe = bot_timeframe(bot)
     if not files or timeframe not in READ_TIMEFRAMES or unserved_text(bot):
         return []
@@ -981,8 +981,8 @@ class FleetCost:
 
 def fleet_cost(bots: Sequence[SimBot], tablets: Any) -> FleetCost:
     """One ``BotCost`` per bot off ``tablets.entries()``: its ``stored_entries`` files,
-    their candles summed, and the bars at its timeframe through ``rolled_bars``, none
-    where ``unserved_text`` refuses; no body is read."""
+    their candles summed, and ``rolled_bars`` at its timeframe unless ``unserved_text``
+    refuses; no body is read."""
     entries = tablets.entries()
     out = []
     for bot in bots:
@@ -2379,9 +2379,8 @@ class BackTestRun:
 
 
 def adapter_for(exchange_id: str, connector: Any) -> Any:
-    """The ``adapter_builder`` adapter of ``exchange_id`` over ``connector.venue`` of the
-    same id, the read-only path's reads of that venue; None where the platform offers none.
-    """
+    """The ``adapter_builder`` adapter of ``exchange_id`` over ``connector.venue``, None
+    where none is offered."""
     from ..trading.stone_tablets.fetcher import adapter_builder
 
     build = adapter_builder(str(exchange_id))
@@ -2393,8 +2392,8 @@ def adapter_for(exchange_id: str, connector: Any) -> Any:
 def missing_pairs(
     bots: Sequence[SimBot], entries: Sequence[Any]
 ) -> list[tuple[str, str]]:
-    """Each ``(asset, exchange_id)`` a bot names that no ``stored_entries`` row in
-    ``entries`` covers at its ``bot_timeframe``."""
+    """Each ``(asset, exchange_id)`` a bot names with no ``stored_entries`` row at its
+    ``bot_timeframe``."""
     out: list[tuple[str, str]] = []
     for bot in bots:
         if not stored_entries(entries, bot.asset, bot.exchange_id, bot_timeframe(bot)):
@@ -2717,8 +2716,8 @@ async def download_missing(
     registry: Any = None,
     timeframe: str = NATIVE_TIMEFRAME,
 ) -> list[Any]:
-    """Fill each ``(asset, exchange_id)`` in ``pairs`` at ``timeframe`` through the
-    shipped ``GapFiller``.
+    """Fill each ``(asset, exchange_id)`` in ``pairs`` at ``timeframe`` through
+    ``GapFiller``.
 
     ``registry`` names the tablet root written into and a None ``connector``
     fills nothing.

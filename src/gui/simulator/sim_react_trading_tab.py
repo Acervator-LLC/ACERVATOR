@@ -2717,11 +2717,11 @@ if _HAS_WEBENGINE:
             timeframe: str,
         ) -> None:
             """Run ``tablet_retrieval.retrieve`` at ``timeframe`` over ``root``, the
-            replay layer's tablet root at the press, and the connector and hand the
+            replay layer's root at the press, and the connector and hand the
             ``RetrievalOutcome`` to the GUI thread through
             ``retrieval_finished``, the thread routed to the sim signal sink by
-            ``routed_run`` for the walk's length; a walk that raises hands one
-            carrying the error."""
+            ``routed_run`` for the walk; a walk that raises hands one carrying the
+            error."""
             with routed_run(
                 RETRIEVAL_RUN, lambda line: self.retrieval_line.emit(line, "info")
             ):

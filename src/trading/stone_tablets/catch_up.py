@@ -1,12 +1,12 @@
-"""``catch_up`` brings one venue's Stone Tablets of a root to the newest closed candle it holds.
+"""``catch_up`` brings one venue's Stone Tablets of a root to its newest closed candle.
 
-``PublicCandleAdapter`` asks that venue's ``adapter_builder`` adapter at most once
-each ``CATCH_UP_SHARE`` turns of the venue's own pace, and only while its ``ready`` answers
-True. ``catch_up`` runs ``GapFiller`` over each tablet of the venue: the steps after its last
-candle, then, where ``records_answers`` holds, the steps before it from ``YTD_START_MS``.
-``TabletKeeper`` runs ``catch_up`` for each venue once after the boot sequence on its own
-thread, and appends each closed candle ``note_closed_candles`` hands it from
-``MarketDataPool``, a market ``hold_markets`` names gaining a tablet.
+``PublicCandleAdapter`` asks the venue's ``adapter_builder`` adapter, waiting
+``CATCH_UP_SHARE`` times its pace between requests, while ``ready`` answers True.
+``catch_up`` runs ``GapFiller`` over each venue tablet: the steps after its last candle,
+then, where ``records_answers`` holds, those before it from ``YTD_START_MS``.
+``TabletKeeper`` runs ``catch_up`` once per venue after the boot sequence, on its own
+thread, and appends each closed ``MarketDataPool`` candle ``note_closed_candles`` hands
+it, a market ``hold_markets`` names gaining a tablet.
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ FILL_LOG = logging.getLogger("acervator.stone_tablets.catch_up.fills")
 FILL_LOG.setLevel(logging.WARNING)
 
 CATCH_UP_SHARE: int = 5
-"""A venue's catch-up waits ``CATCH_UP_SHARE`` times the venue's own pace between requests."""
+"""``catch_up`` waits ``CATCH_UP_SHARE`` venue paces between requests."""
 
 MARGIN_STEPS: int = 1
 """Steps a request asks past each end of its window."""
@@ -54,8 +54,8 @@ PASSED_STATUSES: frozenset[int] = frozenset({BAD_REQUEST_STATUS, NOT_LISTED_STAT
 """The refusals of one market ``catch_up`` passes to the next tablet."""
 
 WINDOW_ANSWER_VENUES: frozenset[str] = frozenset({"coinbase"})
-"""Venues whose candle read takes a start and an end and answers every step between,
-so ``catch_up`` keeps their answered spans: Coinbase's Get Public Product Candles."""
+"""Venues whose candle read, like Coinbase's Get Public Product Candles, answers every
+step of a window; ``catch_up`` keeps their spans."""
 
 TABLET_QUOTES: tuple[str, ...] = ("USD", "USDC")
 """Quote currencies whose candles a tablet named by its base asset holds."""
@@ -116,11 +116,11 @@ def window_rows(
 
 
 class PublicCandleAdapter(ExchangeAdapter):
-    """One venue's adapter ``inner``, asked at most once each ``spacing_s`` and only while
-    ``ready`` answers True, each request ``MARGIN_STEPS`` wider than its window at both ends.
+    """One venue's adapter ``inner``, asked at most once each ``spacing_s`` while ``ready``
+    answers True, each request ``MARGIN_STEPS`` past both ends of its window.
 
-    ``records_answers`` holds for a ``WINDOW_ANSWER_VENUES`` venue and where ``inner``
-    holds it, so every window step comes back as a candle or as none the venue holds.
+    ``records_answers`` holds where ``inner`` holds it or for a ``WINDOW_ANSWER_VENUES``
+    venue, each window step answered as a candle or none.
     """
 
     chunk_sleep_s = 0.0
@@ -215,9 +215,8 @@ def venue_adapter(
     ready: Optional[Callable[[], bool]] = None,
     on_request: Optional[Callable[[str, int, int, float], None]] = None,
 ) -> Optional[PublicCandleAdapter]:
-    """``venue``'s ``adapter_builder`` adapter over ``reads``, one request a window,
-    as a ``PublicCandleAdapter``; None for a venue the platform offers no adapter for.
-    """
+    """``venue``'s ``adapter_builder`` adapter over ``reads``, ``retry_max`` 1, as a
+    ``PublicCandleAdapter``; None where the platform offers none."""
     build = adapter_builder(str(venue))
     if build is None:
         return None
@@ -256,7 +255,7 @@ class TabletReach:
 
 @dataclass
 class CatchUp:
-    """Every tablet's ``TabletReach`` on ``exchange_id``, and the refusal that stopped it."""
+    """Every ``exchange_id`` tablet's ``TabletReach``, and the refusal that stopped it."""
 
     exchange_id: str = ""
     reaches: list[TabletReach] = field(default_factory=list)
@@ -273,7 +272,7 @@ class CatchUp:
         return sum(reach.appended for reach in self.reaches)
 
     def line(self) -> str:
-        """One sentence naming the venue, its tablets, the candles added, the requests and any stop."""
+        """One sentence naming the venue, tablets, candles added, requests and any stop."""
         ends = [reach.last_after_ms for reach in self.reaches if reach.last_after_ms]
         newest = _iso(max(ends))[:16] if ends else "no candle"
         text = (
@@ -447,8 +446,8 @@ def catch_up_venues(
 
 
 class TabletKeeper:
-    """One thread that appends closed pool candles to their tablets and runs ``catch_up``
-    for each venue once after the boot sequence, through one ``StoneTabletsRegistry`` on
+    """One thread appending closed pool candles to tablets and running ``catch_up``
+    once per venue after the boot sequence, through one ``StoneTabletsRegistry`` on
     ``root``."""
 
     def __init__(self, root: Optional[Path] = None) -> None:
@@ -706,9 +705,8 @@ def catch_up_after_boot(
 def run_catch_up(
     root: Optional[Path] = None, assets: Optional[frozenset[str]] = None
 ) -> int:
-    """``catch_up`` over the tablets under ``root`` that ``assets`` names, or every one where
-    ``assets`` is None, venue by venue, printing each ``TabletReach``, each outcome and each
-    venue's closest two requests.
+    """``catch_up`` venue by venue over the tablets under ``root`` that ``assets`` names,
+    all where it is None, printing each ``TabletReach``, outcome and closest two requests.
 
     Returns 1 where any ``CatchUp.stopped`` holds a refusal, else 0.
     """

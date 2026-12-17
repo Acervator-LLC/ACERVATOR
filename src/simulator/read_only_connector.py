@@ -26,8 +26,8 @@ class SendRefused(AttributeError):
 
 @dataclass
 class VenueCall:
-    """One ``get_ohlcv`` call as ``on_call`` reports it: the venue, what was asked, the
-    rows one page holds, what came back, how long it took, and the refusal."""
+    """One ``get_ohlcv`` call as ``on_call`` reports it: the venue, what was asked,
+    ``page_rows``, what came back, how long it took, and any refusal."""
 
     venue: str
     symbol: str
@@ -79,12 +79,8 @@ class VenueCandles:
         limit: int = READ_CANDLES,
         since: Optional[int] = None,
     ) -> list[list[float]]:
-        """``limit`` rows of ``[ts_ms, open, high, low, close, volume]`` from ``since`` in
-        epoch milliseconds, oldest first, paged by ``page_rows``.
-
-        A refusal, one before any request among them, is reported through ``on_call`` and
-        then raised.
-        """
+        """``limit`` candle rows from ``since``, oldest first, paged by ``page_rows``, each
+        call reported to ``on_call`` before any refusal raises."""
         call = VenueCall(
             venue=self.venue,
             symbol=str(symbol),
@@ -123,7 +119,7 @@ class ReadOnlyConnector:
         connectors: Optional[Callable[[], dict]] = None,
         schedule: Optional[Callable[[Any], Any]] = None,
     ) -> None:
-        """Report every call to ``on_call`` when one is given; read a broker through the
+        """Report every call to ``on_call`` when given; read a broker through the
         signed-in connector ``connectors`` holds, run by ``schedule``."""
         self._on_call = on_call
         self._connectors = connectors

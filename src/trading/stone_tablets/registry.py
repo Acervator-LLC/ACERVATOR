@@ -3,9 +3,8 @@
 ``_load_from_manifest`` reads MANIFEST into ``_entries`` at construction and
 ``_tablet`` loads candle bodies on demand. ``ingest_candles`` writes candles through
 ``add_rows`` and rewrites MANIFEST, and ``record_answered`` keeps each span the venue
-answered in ``ANSWERED_FILE``. ``get_candles`` serves ``NATIVE_TIMEFRAME`` and each
-``OWN_TIMEFRAMES`` size from its own tablets and sends every other timeframe through
-``_rollup``.
+answered in ``ANSWERED_FILE``. ``get_candles`` serves ``NATIVE_TIMEFRAME`` and
+``OWN_TIMEFRAMES`` directly, every other timeframe through ``_rollup``.
 """
 
 from __future__ import annotations
@@ -86,8 +85,8 @@ def step_ms(timeframe: str) -> int:
 
 
 def on_grid(ts_ms: int, timeframe: str) -> bool:
-    """True where ``ts_ms`` opens a ``timeframe`` candle on the UTC grid, and for a
-    size that divides no day, whose candle each venue opens on its own day."""
+    """True where ``ts_ms`` opens a ``timeframe`` candle on the UTC grid, and always for
+    a size dividing no day."""
     step = step_ms(timeframe)
     return DAY_MS % step != 0 or ts_ms % step == 0
 
@@ -401,10 +400,8 @@ class StoneTabletsRegistry:
         *,
         exchange_id: str,
     ) -> list[tuple[int, int]]:
-        """Return the ``[start_ms, end_ms]`` gaps in the window, stepped at the size
-        ``stored_timeframe`` names from its stored candles' phase where it divides no
-        day: steps holding no candle, and for ``NATIVE_TIMEFRAME`` outside every
-        ``answered_spans`` span.
+        """Return the ``[start_ms, end_ms]`` window gaps at ``stored_timeframe``'s
+        step: steps holding no candle, outside every native ``answered_spans`` span.
 
         An empty list means every step is covered.
         """
@@ -542,8 +539,8 @@ class StoneTabletsRegistry:
     ) -> list[list[float]]:
         """Return chronological ``[ts, o, h, l, c, v]`` rows inside the window.
 
-        ``NATIVE_TIMEFRAME`` and each ``OWN_TIMEFRAMES`` size return their own tablets'
-        rows unchanged; any other ``SUPPORTED_TIMEFRAMES`` size goes through ``_rollup``.
+        ``NATIVE_TIMEFRAME`` and ``OWN_TIMEFRAMES`` return ``_slice`` unchanged;
+        others go through ``_rollup``.
         """
         stored = stored_timeframe(timeframe)
         if not stored:
@@ -588,11 +585,12 @@ class StoneTabletsRegistry:
         *,
         exchange_id: str,
     ) -> int:
-        """Write each ``rows`` row opening ``on_grid`` into its year tablet through
-        ``add_rows``, which drops open times already stored, then call ``_persist_manifest``.
+        """Write ``rows`` opening ``on_grid`` into their year tablets through
+        ``add_rows``, which drops open times already stored, then call
+        ``_persist_manifest``.
 
-        Returns the number of candles added and raises unless ``timeframe`` is
-        ``NATIVE_TIMEFRAME`` or an ``OWN_TIMEFRAMES`` size.
+        Returns the candles added; raises unless ``timeframe`` is ``NATIVE_TIMEFRAME`` or
+        in ``OWN_TIMEFRAMES``.
         """
         if timeframe != NATIVE_TIMEFRAME and timeframe not in OWN_TIMEFRAMES:
             raise ValueError(

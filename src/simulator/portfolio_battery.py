@@ -14,17 +14,14 @@ own prices and the Harvest-Fold end off what the walk ended holding.
 ``_walk_portfolios``, a report per portfolio and a summary over them, a symbol
 with no tablet as missing weight, a recorded gap through ``gaps_in_span`` and a
 symbol with no ``cited_rule_for`` rule as ``UNCITED_RULE``, missing weight and
-not walked. Nothing here ranks a portfolio or declares a winner.
+not walked; nothing here ranks a portfolio or declares a winner.
 
-``TapeCache.bars`` reads each bot at the timeframe its asset's tablet carries:
-a crypto bot its own venue's files through ``StoneTabletsRegistry.get_candles`` on
-the same root, stored at ``5m``, ``1m`` or ``1w`` and rolled up by the registry for
-every other timeframe in ``bot_timeframes``; a non-crypto bot the
-``TABLET_TIMEFRAME`` file through ``resample``. ``battery_costs`` states, before a
-press, the ``RetrievalCost`` of each crypto bot's asset on its venue at each size its
-walk reads, and ``retrieve_tablets`` fetches them on the Battery's own thread through
-``tablet_retrieval.retrieve`` before the first walk; a crypto asset its venue refuses
-reads ``NO_TABLET`` at that size by name.
+``TapeCache.bars`` reads a crypto bot's venue tablets through
+``StoneTabletsRegistry.get_candles``, which rolls ``5m`` up, and a non-crypto bot's
+``TABLET_TIMEFRAME`` file through ``resample``; ``battery_costs`` states each crypto
+bot's ``RetrievalCost`` before a press, ``retrieve_tablets`` fetches them through
+``tablet_retrieval.retrieve`` before the first walk, and a size the venue refuses
+reads ``NO_TABLET`` by name.
 """
 
 from __future__ import annotations
@@ -115,8 +112,8 @@ SPANS = (FULL_SPAN,) + tuple(PERIODS)
 TABLET_RETRIEVED_SIGNAL = "sim.tablet.retrieved"
 TABLET_REFUSED_SIGNAL = "sim.tablet.refused"
 
-#: The refusal a bot carries when its tablet at the size its walk reads does not
-#: cover the span after retrieval.
+#: The refusal a bot carries when its tablet at the size its walk reads misses
+#: the span after retrieval.
 NO_TABLET_AT_FORMAT = "no {timeframe} tablet for {asset} on {exchange_id} over {span}"
 VENUE_REFUSED_FORMAT = "{exchange_id} refused {asset} at {timeframe}: {error}"
 UNROLLED_FORMAT = (
@@ -458,7 +455,7 @@ def timeframe_rank(timeframe: str) -> int:
 
 def bot_timeframes(bot: SimBot, timeframes: Sequence[str] = TIMEFRAMES) -> tuple:
     """The timeframes the walk evaluates ``bot`` at: a crypto bot its own
-    ``ta_timeframe`` on the tablet of the size it is stored at and then each of
+    ``ta_timeframe`` on its ``stored_timeframe`` tablet, then each of
     ``timeframes`` in ``SUPPORTED_TIMEFRAMES``, the ones the registry rolls
     ``5m`` up to; a non-crypto bot ``timeframes`` as given, folded from its
     daily tablet."""
@@ -499,8 +496,8 @@ def span_bounds(span: str, entries: Sequence[Any]) -> tuple[int, int]:
 
 
 def exchange_for(asset: str, entries: Sequence[Any]) -> str:
-    """The venue a non-crypto ``asset``'s tablets are read from: ``EQUITY_EXCHANGE``
-    where it holds one, else the first other, and empty when it has none."""
+    """The venue ``asset``'s tablets are read from, preferring ``EQUITY_EXCHANGE``;
+    empty when none."""
     held = {one.exchange_id for one in entries if one.asset == str(asset)}
     if not held:
         return ""
@@ -614,10 +611,9 @@ def symbol_targets(
 
 
 def plan_venue(asset: str, entries: Sequence[Any], venue: str = "") -> str:
-    """``venue``, the venue the press names, for a crypto asset, whose tablets are read
-    from and retrieved through it, and none where the press names none; else
-    ``exchange_for`` when ``asset`` holds a tablet, else ``EQUITY_EXCHANGE``, so a bot is
-    seated even when its symbol reads ``NO_TABLET``."""
+    """``venue``, the press's venue, for a crypto asset, its tablets read from and
+    retrieved through it; else ``exchange_for`` when ``asset`` holds a tablet, else
+    ``EQUITY_EXCHANGE``, so a bot is seated even when its symbol reads ``NO_TABLET``."""
     if is_crypto(asset):
         return str(venue)
     return exchange_for(asset, entries) or EQUITY_EXCHANGE
@@ -722,10 +718,9 @@ def plan_run(
     default_usd: float = DEFAULT_TARGET_USD,
     venue: str = "",
 ) -> RunPlan:
-    """The ``RunPlan`` for ``names``, every ``PORTFOLIOS`` name when empty, each crypto
-    symbol on ``venue``, the venue the press names: ``matched_bots`` from ``held`` where
-    the whole portfolio matches, else one ``generated_bot`` per symbol at
-    ``symbol_targets``."""
+    """The ``RunPlan`` for ``names`` or every ``PORTFOLIOS`` name, crypto symbols on
+    ``venue``: ``matched_bots`` from ``held`` where a whole portfolio matches, else
+    ``generated_bot`` per symbol."""
     wanted = [str(one) for one in names if str(one) in PORTFOLIOS] or sorted(PORTFOLIOS)
     entries = tablets.entries()
     venues: dict[str, str] = {}
@@ -1502,9 +1497,9 @@ NO_VENUE_FORMAT = "{asset} names no venue, so no tablet is read"
 class TapeCache:
     """One span's rows and venue per non-crypto asset, read from ``source`` once.
 
-    ``rows`` is the daily side; ``bars`` reads a bot at one timeframe, a crypto bot
-    through ``StoneTabletsRegistry.get_candles`` on ``source``'s root on its own venue and
-    a non-crypto bot through ``resample`` over ``rows``.
+    ``rows`` is the daily side; ``bars`` reads a crypto bot through
+    ``StoneTabletsRegistry.get_candles`` on its venue, a non-crypto bot through
+    ``resample`` over ``rows``.
     """
 
     def __init__(self, source: Any, start_ms: int, end_ms: int) -> None:
@@ -1542,13 +1537,13 @@ class TapeCache:
     def refuse(
         self, asset: str, reason: str, timeframe: str = CRYPTO_TABLET_TIMEFRAME
     ) -> None:
-        """Hold ``reason`` so every ``bars`` read of ``asset`` at a timeframe its
-        ``timeframe`` tablets store answers no bar."""
+        """Hold ``reason`` so ``bars`` of ``asset`` from ``timeframe`` tablets answer
+        none."""
         self._refusals[(str(asset), str(timeframe))] = str(reason)
 
     def refusal(self, asset: str, timeframe: str = CRYPTO_TABLET_TIMEFRAME) -> str:
-        """What ``refuse`` held for ``asset`` at the size ``stored_timeframe`` reads
-        ``timeframe`` from, empty when nothing."""
+        """``refuse``'s reason for ``asset``'s ``stored_timeframe`` tablets, else
+        empty."""
         from ..trading.stone_tablets.registry import stored_timeframe
 
         stored = stored_timeframe(str(timeframe)) or str(timeframe)
@@ -1556,8 +1551,8 @@ class TapeCache:
 
     @staticmethod
     def crypto_refusal(bot: SimBot, timeframe: str) -> str:
-        """Why a crypto ``bot`` reads no bar at ``timeframe`` before any read: it names no
-        venue, its venue documents no such size, or the registry answers none at it."""
+        """Why a crypto ``bot`` reads no bar at ``timeframe``: no venue, an undocumented
+        size, or one outside ``READ_TIMEFRAMES``; else empty."""
         from ..exchange.timeframes import (
             UnservedCandle,
             available_timeframes,
@@ -1580,9 +1575,9 @@ class TapeCache:
         return ""
 
     def bars(self, bot: SimBot, timeframe: str) -> list[list[float]]:
-        """``bot``'s bars at ``timeframe`` inside the span: none for a refused asset or a
-        ``crypto_refusal``, a crypto bot's ``registry().get_candles`` on its own venue,
-        and a non-crypto bot's ``resample`` over ``rows``."""
+        """``bot``'s bars at ``timeframe`` inside the span: none for a ``refusal`` or
+        ``crypto_refusal``, a crypto bot's ``registry().get_candles`` on its venue, a
+        non-crypto bot's ``resample`` over ``rows``."""
         asset = bot.asset
         if self.refusal(asset, timeframe):
             return []
@@ -1602,8 +1597,7 @@ class TapeCache:
 
     def bar_refusal(self, bot: SimBot, timeframe: str, span: str) -> str:
         """Why ``bars`` answered none for ``bot`` at ``timeframe``: the held ``refusal``,
-        a crypto bot's ``crypto_refusal``, else ``NO_TABLET_AT_FORMAT`` at the size its
-        tablet stores."""
+        a crypto bot's ``crypto_refusal``, else ``NO_TABLET_AT_FORMAT``."""
         from ..trading.stone_tablets.registry import stored_timeframe
 
         held = self.refusal(bot.asset, timeframe)
@@ -1624,9 +1618,8 @@ class TapeCache:
         )
 
     def tablets_read(self, bot: SimBot) -> tuple:
-        """The ``TabletRead`` rows ``bars`` reads for ``bot``: the entries on its venue at
-        each size its walk reads, ``TABLET_TIMEFRAME`` for a non-crypto bot, whose year
-        overlaps the span."""
+        """The ``TabletRead`` rows ``bars`` reads for ``bot``: its venue's entries at each
+        size its walk reads, whose year overlaps the span."""
         from ..trading.stone_tablets.registry import stored_timeframe
 
         if is_crypto(bot.asset):
@@ -1761,10 +1754,9 @@ def retrieval_until_ms(
 def battery_costs(
     tablets: Any, bots: Sequence[SimBot], start_ms: int, end_ms: int
 ) -> list[RetrievalCost]:
-    """One ``retrieval_cost`` per crypto bot's asset, own venue and each stored size its
-    ``bot_timeframes`` read among ``bots``, over ``[start_ms, retrieval_until_ms]``, read
-    off a ``StoneTabletsRegistry`` on ``tablets``' root; a bot naming no venue, a size its
-    venue does not document and an empty span cost nothing."""
+    """One ``retrieval_cost`` per crypto bot's asset, venue and documented stored
+    size in ``bots``, over ``start_ms`` to ``retrieval_until_ms``; an empty span
+    costs nothing."""
     from ..exchange.timeframes import available_timeframes
     from ..trading.stone_tablets.registry import stored_timeframe
 
@@ -1798,7 +1790,7 @@ def plan_costs(
     tablets: Any, names: Sequence[str], span: str, venue: str = ""
 ) -> list[RetrievalCost]:
     """``battery_costs`` for the bots ``plan_run`` seats for ``names`` on ``venue`` over
-    ``span_bounds`` of ``span``, what the chooser states before a press."""
+    ``span``, what the chooser states before a press."""
     plan = plan_run(names, tablets, venue=venue)
     start_ms, end_ms = span_bounds(span, tablets.entries())
     return battery_costs(tablets, plan.bots, start_ms, end_ms)
@@ -1807,10 +1799,9 @@ def plan_costs(
 def cost_line(
     costs: Sequence[RetrievalCost], crypto: bool = True, venue: str = ""
 ) -> str:
-    """The chooser's one line over ``costs``: ``NO_CRYPTO_TEXT`` when the choice holds no
-    crypto asset, ``NO_VENUE_TEXT`` when it names no ``venue``, ``NO_COST_TEXT`` when no
-    tablet needs candles, else ``COST_LINE_FORMAT`` naming each asset by venue and size.
-    """
+    """The chooser's one line over ``costs``: ``NO_CRYPTO_TEXT`` without ``crypto``,
+    ``NO_VENUE_TEXT`` without ``venue``, ``NO_COST_TEXT`` when nothing is needed, else
+    ``COST_LINE_FORMAT`` naming each asset by venue and size."""
     if not crypto:
         return NO_CRYPTO_TEXT
     if not venue:
@@ -1870,8 +1861,8 @@ def retrieval_row(
 
 
 def tablet_files_for(tablets: Any, cost: RetrievalCost) -> list:
-    """The file names ``tablets`` holds for ``cost``'s asset on its venue at its
-    timeframe whose year overlaps its span, sorted."""
+    """The files ``tablets`` holds for ``cost``'s asset, venue and timeframe whose year
+    overlaps its span, sorted."""
     first, last = _year_of(cost.since_ms), _year_of(cost.until_ms)
     return sorted(
         entry.file

@@ -721,8 +721,8 @@ def battery_venue_options() -> list:
 
 
 def held_venue(bots: Any) -> str:
-    """The venue the most ``bots`` whose asset ``is_crypto`` sit on, the lowest id on a
-    tie, and empty where no such bot names a venue."""
+    """The venue most ``bots`` whose asset ``is_crypto`` sit on, the lowest id on a
+    tie, else empty."""
     counts: dict[str, int] = {}
     for bot in bots or ():
         venue_id = str(getattr(bot, "exchange_id", "") or "")
@@ -1210,7 +1210,7 @@ def retrieval_started_line(
     until_ms: int,
     timeframe: str,
 ) -> str:
-    """The Trading Gate Activity line for one retrieval press of ``timeframe`` candles."""
+    """The Trading Gate Activity line for one retrieval press."""
     return RETRIEVAL_STARTED_FORMAT.format(
         key=key,
         verb=RETRIEVAL_VERB[bool(on_disk)],

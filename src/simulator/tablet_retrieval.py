@@ -37,8 +37,8 @@ NO_ADAPTER_FORMAT = "no adapter for exchange {exchange_id!r}"
 @dataclass(frozen=True)
 class RetrievalCost:
     """What one walk over ``[since_ms, until_ms]`` at ``timeframe`` would ask the venue
-    for: the ``candles`` the registry does not hold, in ``chunks`` of the adapter's
-    ``chunk_limit`` and ``calls`` pages of its ``page_rows``."""
+    for: the ``candles`` the registry lacks, in ``chunks`` of ``chunk_limit`` and
+    ``calls`` pages of ``page_rows``."""
 
     asset: str
     exchange_id: str
@@ -85,9 +85,9 @@ def tablet_on_disk(root: Any, file: str) -> bool:
 
 
 def venue_pages(call: Any) -> int:
-    """The requests one ``VenueCall`` sent the venue: every page of ``limit`` at its
-    ``page_rows`` when it answered, the pages its ``rows`` filled and the one that raised
-    when refused, and none for a call refused before it named an ``endpoint``."""
+    """The ``page_rows`` pages one ``VenueCall`` sent: every page of ``limit`` when
+    answered, the pages its ``rows`` filled plus the raising one when refused, none
+    without an ``endpoint``."""
     page = int(getattr(call, "page_rows", 0) or 0)
     if page <= 0 or not getattr(call, "endpoint", ""):
         return 0
@@ -97,9 +97,8 @@ def venue_pages(call: Any) -> int:
 
 
 def call_count(candles: int, chunk_limit: int, page_rows: int) -> tuple[int, int]:
-    """``(chunks, calls)`` to fetch ``candles``: chunks of ``chunk_limit`` rows, each
-    answered in pages of ``page_rows``, the last chunk partial; no call where
-    ``page_rows`` is zero, a chunk the adapter reads with no request."""
+    """``(chunks, calls)`` for ``candles``: chunks of ``chunk_limit`` in pages of
+    ``page_rows``, the last partial; no calls at zero ``page_rows``."""
     if candles <= 0 or chunk_limit <= 0:
         return 0, 0
     chunks = -(-candles // chunk_limit)
@@ -120,7 +119,7 @@ def retrieval_cost(
     timeframe: str = NATIVE_TIMEFRAME,
 ) -> RetrievalCost:
     """The ``RetrievalCost`` of ``asset`` on ``exchange_id`` at ``timeframe`` over
-    ``[since_ms, until_ms]``: every step ``registry.missing_ranges`` reports, through
+    ``[since_ms, until_ms]``: each ``registry.missing_ranges`` step, through
     ``adapter_for``'s ``chunk_limit`` and ``page_rows``; an exchange with no adapter costs
     nothing and is refused at the press."""
     asset_u = str(asset).upper()
@@ -152,7 +151,7 @@ def retrieval_cost(
 @dataclass
 class RetrievalOutcome:
     """What one walk did: the span asked at ``timeframe``, the chunks walked, the candles
-    the registry appended, and the first venue error when the walk stopped."""
+    appended, and the first venue error that stopped it."""
 
     asset: str
     exchange_id: str
@@ -174,8 +173,8 @@ class RetrievalOutcome:
 def retrieval_span(
     entry: Any, now_ms: Optional[int] = None, timeframe: str = NATIVE_TIMEFRAME
 ) -> tuple[int, int]:
-    """``(since_ms, until_ms)`` for one press at ``timeframe``: ``YTD_START_MS`` with no
-    ``entry``, else one step past ``entry.last_ts_ms``; up to ``closed_until_ms``."""
+    """``(since_ms, until_ms)`` at ``timeframe``: ``YTD_START_MS`` with no ``entry``,
+    else one step past ``entry.last_ts_ms``; up to ``closed_until_ms``."""
     until = closed_until_ms(now_ms, timeframe)
     if entry is None:
         return int(YTD_START_MS), until
@@ -193,7 +192,7 @@ async def retrieve(
     timeframe: str = NATIVE_TIMEFRAME,
 ) -> RetrievalOutcome:
     """Walk ``since_ms`` to ``until_ms`` for ``asset`` on ``exchange_id`` at ``timeframe``
-    in chunks of the adapter's ``chunk_span_ms``, each through ``download_missing`` over a
+    in chunks of ``adapter.chunk_span_ms``, each through ``download_missing`` over a
     registry on ``root``.
 
     Each chunk's ``FillReport`` reaches ``on_report``; the walk stops at the

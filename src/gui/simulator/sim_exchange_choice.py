@@ -50,7 +50,7 @@ COST_UNREAD_TEXT = "Tablet root not read; the run states its retrieval when it s
 def battery_cost_text(parent: Any, names: Any, span: str, venue: str = "") -> str:
     """``portfolio_battery.cost_line`` over ``plan_costs`` on the parent's
     ``battery_tablet_source`` for ``names``, ``span`` and ``venue``; ``COST_UNREAD_TEXT``
-    when the parent has no such source or the read raises."""
+    when that source is absent or its read raises."""
     source_of = getattr(parent, "battery_tablet_source", None)
     if not callable(source_of):
         return COST_UNREAD_TEXT
@@ -124,9 +124,9 @@ if _HAS_QT:
             return str(self._exchange.currentData() or "")
 
     class SimPortfolioChoiceDialog(QDialog):
-        """One portfolio of ``portfolios``, one span of ``spans`` and one venue of
-        ``battery_venue_options``, ``venue`` chosen at open where listed, picked from
-        combos, Ok or Cancel; ``every`` leaves the portfolio row out."""
+        """One portfolio of ``portfolios``, span of ``spans`` and venue of
+        ``battery_venue_options`` picked, opening on ``venue`` where listed; ``every``
+        drops the portfolio row."""
 
         def __init__(
             self,
@@ -190,8 +190,8 @@ if _HAS_QT:
             return [str(self._portfolio.currentData() or "")]
 
         def _refresh_cost(self, *_args: Any) -> None:
-            """Set the cost label from ``battery_cost_text`` over the parent, the current
-            names, the current span and the current venue."""
+            """Set the cost label from ``battery_cost_text`` over the parent and the
+            current names, span and venue."""
             self._cost.setText(
                 battery_cost_text(
                     self.parent(),
