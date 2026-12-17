@@ -373,7 +373,6 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Paper Trader prices and candles | `src/paper/paper_exchange.py, in PaperExchange` and `src/paper/live_feed_source.py, in LiveFeedSource` | Coinbase's public prices and candles |
 | Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
 | Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
 | The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
@@ -382,12 +381,22 @@ venue a bot names.
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
 | The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
-| Messages | `src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`, `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's API host, Coinbase's key hints and Coinbase's order timing |
+| Messages | `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's key hints and Coinbase's order timing |
 | Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
 | The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
 Coinbase documents no P/L figure for a period. By the connector's reading,
 Robinhood publishes no candle path.
+
+The Paper Trader reads each paper bot's own venue: Coinbase's public endpoints,
+a ccxt instance of the venue id that holds no key, or the connector the window
+holds signed in for Robinhood or a broker. A venue that publishes no candle read
+is asked for none, and no other venue's candle stands in.
+
+```
+src/exchange/public_market.py, in public_market      the reader of one venue's public market
+src/exchange/base.py, in ExchangeInterface           PUBLISHES_CANDLES, False on Robinhood's connector
+```
 
 ### Candle sizes Coinbase documents
 
@@ -398,7 +407,7 @@ ccxt Coinbase instance sends `FOUR_HOUR` for a 4h read.
 ```
 src/exchange/timeframes.py, in VENUE_CANDLE_WORDS     nine Coinbase sizes, 4h read as FOUR_HOUR
 src/exchange/ccxt_connector.py, in apply_candle_words  the ccxt Coinbase instance takes those words
-src/paper/live_feed_source.py, in GRANULARITY          nine, 4h read as FOUR_HOUR
+src/exchange/public_market.py, in CoinbaseMarket      the Paper Trader's Coinbase reader takes those words
 ```
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
@@ -890,8 +899,9 @@ VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 ## 2026-09-25 - a back-tested order obeys the venue that would execute it
 
 The Simulator and the Paper Trader place no order and read no venue's order
-rules. The prices and candles they read come from Coinbase's public endpoints,
-whatever venue a bot names. They sized every order from a two-row table of cited unit
+rules. The Simulator's prices and candles come from Coinbase's public endpoints,
+whatever venue a bot names, and the Paper Trader's come from each bot's own
+venue. They sized every order from a two-row table of cited unit
 rules instead, and that table carries one fact: whether fractions are allowed.
 An order sized that way says nothing about whether the venue would take it.
 

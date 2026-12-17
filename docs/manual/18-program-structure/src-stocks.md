@@ -4,12 +4,13 @@ Reference. One chart for each of the 12 Python modules in `src/stocks/`, read as
 
 ### src/stocks/__init__.py
 
-Imported by 8. Imports 0.
+Imported by 9. Imports 0.
 
 ```mermaid
 flowchart LR
     n_src_stocks___init___py["src/stocks/__init__.py"]
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_stocks___init___py
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_stocks___init___py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_stocks___init___py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_stocks___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks___init___py
@@ -21,12 +22,13 @@ flowchart LR
 
 ### src/stocks/alpaca_connector.py
 
-Imported by 5. Imports 15.
+Imported by 6. Imports 15.
 
 ```mermaid
 flowchart LR
     n_src_stocks_alpaca_connector_py["src/stocks/alpaca_connector.py"]
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_stocks_alpaca_connector_py
+    n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_stocks_alpaca_connector_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_stocks_alpaca_connector_py
