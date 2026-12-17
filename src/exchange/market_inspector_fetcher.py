@@ -47,7 +47,6 @@ PRODUCTS_REASON = "ATA-SPM scan: which products the venue trades"
 CANDLES_RESULT_FORMAT = "{count} candles received"
 NO_CANDLES_RESULT = "No data"
 PRODUCTS_RESULT_FORMAT = "{trading} trading, {dead} not trading"
-PRODUCT_ONLINE = "online"
 API_LEVEL_SUCCESS = "success"
 API_LEVEL_WARNING = "warning"
 API_LEVEL_ERROR = "error"
@@ -382,16 +381,15 @@ def contract_markets(source: Any) -> list:
     return found
 
 
-def _product_trades(status: Any, trading_disabled: Any, active: Any) -> bool:
-    """True while status is PRODUCT_ONLINE and trading_disabled is not set.
-
-    A row carrying neither field reads active, the flag ccxt derives from
-    trading_disabled.
-    """
+def _product_trades(
+    status: Any, trading_disabled: Any, active: Any, online: str
+) -> bool:
+    """True while ``status`` is ``online`` and ``trading_disabled`` is unset,
+    ``active`` where the row carries neither."""
     if status is None and trading_disabled is None:
         return bool(active)
-    online = status is None or str(status).lower() == PRODUCT_ONLINE
-    return online and not bool(trading_disabled)
+    listed = status is None or str(status).lower() == str(online).lower()
+    return listed and not bool(trading_disabled)
 
 
 def trading_products(
@@ -403,9 +401,12 @@ def trading_products(
     A public reader's ``market_table`` loads on this call, and a connector
     holding none answers ``asset_infos``.
     """
+    from .ccxt_connector import market_record_keys
+
     quotes = tuple(accepted_quotes)
     found: dict[str, bool] = {}
-    for _venue, source in (reads or {}).items():
+    for venue, source in (reads or {}).items():
+        keys = market_record_keys(str(venue))
         for symbol, market in market_table(source, load=True).items():
             if not isinstance(symbol, str) or "/" not in symbol:
                 continue
@@ -416,9 +417,10 @@ def trading_products(
             if not isinstance(info, dict):
                 info = {}
             trades = _product_trades(
-                info.get("status"),
-                info.get("trading_disabled"),
+                info.get(keys.trading_status) if keys.trading_status else None,
+                info.get(keys.trading_disabled) if keys.trading_disabled else None,
                 is_listed_market(market),
+                keys.trading_value,
             )
             base_u = base.upper()
             found[base_u] = found.get(base_u, False) or trades

@@ -155,16 +155,24 @@ def candle_row(raw: dict) -> Optional[list[float]]:
 
 def product_row(raw: dict) -> Optional[Product]:
     """One Coinbase product ``raw`` as a ``Product``; None when it names no id."""
+    from .ccxt_connector import market_record_keys
+
     product_id = str(raw.get("product_id") or "").upper()
     if not product_id:
         return None
+    keys = market_record_keys(PUBLIC_EXCHANGE)
     base, _, quote = product_id.partition("-")
     return Product(
         symbol=product_id.replace("-", "/"),
         base=str(raw.get("base_currency_id") or base).upper(),
         quote=str(raw.get("quote_currency_id") or quote).upper(),
         price=_number(raw.get("price")),
-        trades=_product_trades(raw.get("status"), raw.get("trading_disabled"), None),
+        trades=_product_trades(
+            raw.get(keys.trading_status),
+            raw.get(keys.trading_disabled),
+            None,
+            keys.trading_value,
+        ),
     )
 
 

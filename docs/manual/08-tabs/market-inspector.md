@@ -1464,7 +1464,17 @@ async def fetch_quote_volumes(
 ```
 
 A product reaches a walk only while the named venue's market table lists it as
-trading.
+trading. Each venue's record is read under that venue's own keys. Coinbase's
+`status` must read online with `trading_disabled` unset. A venue whose record
+names no such field reads the active flag ccxt parses from that venue's page.
+
+`src/exchange/ccxt_connector.py` — the keys a venue's record names its trading state under
+
+```python
+    trading_status="status",
+    trading_value="online",
+    trading_disabled="trading_disabled",
+```
 
 `src/exchange/market_inspector_fetcher.py` — the week the rollup uses
 
