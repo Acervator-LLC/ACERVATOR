@@ -377,7 +377,6 @@ venue a bot names.
 | Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
 | Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
 | The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
-| Robinhood's candles | `src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.get_ohlcv` | Coinbase's public candles at 1d, 1h and 5m |
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none: ccxt declares the portfolio breakdown on Coinbase alone, and `BrokerExchange` holds no such read |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
@@ -386,8 +385,10 @@ venue a bot names.
 | Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
 | The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
-Coinbase documents no P/L figure for a period. By the connector's reading,
-Robinhood publishes no candle path.
+Coinbase documents no P/L figure for a period. Robinhood publishes no candle
+path, so a Robinhood bot's candles come from the minute record of Robinhood's
+own best price, and no Coinbase candle stands in
+(`src/exchange/price_minutes.py, in PriceMinutes`).
 
 ### Candle sizes Coinbase documents
 
@@ -403,8 +404,8 @@ src/paper/live_feed_source.py, in GRANULARITY          nine, 4h read as FOUR_HOU
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
 ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
-tastytrade hold an empty record. Robinhood holds no row, so the pickers offer
-all eleven sizes there.
+tastytrade hold an empty record. Robinhood's row holds the ten sizes its minute
+record builds, 1m to 1d, so a stored 1w snaps to 1d.
 
 ## How an order names its size
 
