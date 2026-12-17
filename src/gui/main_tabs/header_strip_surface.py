@@ -31,10 +31,8 @@ from ...trading.container.config import (
 from ...trading.market_cycles import mean_cycle_s
 from ...trading.pnl_periods import (
     FIAT_RATES_KEY,
-    MISSING_NOTE,
     NOTES_KEY,
     SINCE_NOTE,
-    UNREAD_NOTE,
     WINDOW_KEYS,
     YTD_WINDOW,
 )
@@ -726,8 +724,8 @@ PNL_FORMAT = "+,.2f"
 
 #: One P/L window's mouse-over, naming the span it covers.
 PNL_WINDOW_TOOLTIP = (
-    "The fleet's P/L {window}: value change plus sales, less purchases and fees, "
-    "from the exchange."
+    "The fleet's P/L {window}: the change in its exchanges' saved total value; "
+    "deposits show as rises."
 )
 
 #: Each ``WINDOW_KEYS`` window's caption and the span ``PNL_WINDOW_TOOLTIP`` names, in drawing order.
@@ -737,7 +735,7 @@ PNL_WINDOW_LINES = (
     ("week", "P/L 1 WEEK", "over the last 7 days"),
     ("month", "P/L 1 MONTH", "over the last 30 days"),
     ("year", "P/L 1 YEAR", "over the last 365 days"),
-    (YTD_WINDOW, "P/L YTD", "since " + YEAR_START_WORDS),
+    (YTD_WINDOW, "P/L YTD", "since 1 January"),
 )
 
 ACCUMULATED_LABEL = "ACCUMULATED"
@@ -1803,66 +1801,63 @@ def pnl_text(value: Any) -> str:
     return f"{MONEY_PREFIX}{amount:{PNL_FORMAT}}"
 
 
-#: A P/L mouse-over for an exchange that gave no breakdown.
-PNL_UNREAD_WORDS = "No reading: {venues} gave no portfolio breakdown."
-
 #: The note ``pnl_notes`` gives a P/L window the fleet aggregate holds no key for.
 ABSENT_NOTE = "absent"
 
 #: A P/L window's mouse-over for a fleet that publishes no window, as Paper and Sim do.
 PNL_ABSENT_WORDS = "This fleet reports no P/L by window, so nothing is shown for it."
 
-#: A P/L mouse-over for a window's start, on this computer's clock.
-PNL_SINCE_FORMAT = "Since %d %b %H:%M."
+#: The ``strftime`` format a P/L mouse-over names a moment in, on this computer's clock.
+PNL_TIME_FORMAT = "%d %b %Y %H:%M"
 
-#: The words a P/L mouse-over opens a window's gaps with.
-PNL_MISSING_OPEN = "No reading:"
+#: The words a P/L mouse-over joins for a figure's start, a waiting window, a gap and exchanges with no total.
+PNL_SINCE_WORDS = "Since {start}."
+PNL_FILLS_WORDS = "Fills {fills}; saved values start {oldest}."
+PNL_GAP_WORDS = "No value was saved near this window's start, {start}."
+PNL_NO_TOTAL_WORDS = "No total from {venues}."
 
 
-def pnl_gaps_text(gaps: dict, masked: bool) -> str:
-    """``PNL_MISSING_OPEN`` and each reason with its assets, within ``DESCRIPTION_WORD_LIMIT``; masked, a count stands for the assets."""
-    from ...exchange.history_read_contract import counted
+def pnl_moment(value: Any) -> str:
+    """``value`` as unix seconds in ``PNL_TIME_FORMAT``, empty where it is no finite number."""
+    stamp = as_finite_float(value)
+    if stamp is None:
+        return ""
+    return datetime.fromtimestamp(stamp).strftime(PNL_TIME_FORMAT)
 
-    left = DESCRIPTION_WORD_LIMIT - words_in(PNL_MISSING_OPEN)
-    parts = []
-    for why in sorted(gaps):
-        assets = sorted({str(one) for one in gaps[why] or ()})
-        names = [counted(len(assets), "asset")] if masked else assets
-        opening = words_in(why) + 1
-        if opening + 1 > left:
-            break
-        left -= opening
-        shown: list = []
-        for at, name in enumerate(names):
-            room = left - (0 if at == len(names) - 1 else 1)
-            if words_in(name) > room:
-                break
-            shown.append(name)
-            left -= words_in(name)
-        if len(shown) < len(names):
-            shown.append(f"+{len(names) - len(shown)}")
-            left -= 1
-        parts.append(f"{why} for {', '.join(shown)}")
-    return f"{PNL_MISSING_OPEN} {'; '.join(parts)}." if parts else PNL_MISSING_OPEN
+
+def pnl_waits_text(waits: dict) -> str:
+    """A waiting window's ``PNL_FILLS_WORDS`` where its note names when it fills, else ``PNL_GAP_WORDS``."""
+    from ...trading.pnl_periods import FILLS_KEY, OLDEST_KEY, START_KEY
+
+    fills = pnl_moment(waits.get(FILLS_KEY))
+    oldest = pnl_moment(waits.get(OLDEST_KEY))
+    if fills and oldest:
+        return PNL_FILLS_WORDS.format(fills=fills, oldest=oldest)
+    return PNL_GAP_WORDS.format(start=pnl_moment(waits.get(START_KEY)))
 
 
 def pnl_note_text(note: Any, masked: bool) -> str:
-    """One P/L figure's mouse-over from its ``NOTES_KEY`` note: its start, the exchanges unread, ``PNL_ABSENT_WORDS`` or ``pnl_gaps_text``."""
+    """One P/L figure's mouse-over from its ``NOTES_KEY`` note, within ``DESCRIPTION_WORD_LIMIT``; ``masked`` counts the exchanges it names."""
+    from ...exchange.history_read_contract import counted
+    from ...trading.pnl_periods import NO_TOTAL_NOTE, WAITS_NOTE
+
     held = note if isinstance(note, dict) else {}
     if ABSENT_NOTE in held:
         return PNL_ABSENT_WORDS
-    if SINCE_NOTE in held:
-        stamp = as_finite_float(held[SINCE_NOTE])
-        return (
-            ""
-            if stamp is None
-            else datetime.fromtimestamp(stamp).strftime(PNL_SINCE_FORMAT)
-        )
-    if UNREAD_NOTE in held:
-        venues = [str(one).capitalize() for one in held[UNREAD_NOTE] or ()]
-        return PNL_UNREAD_WORDS.format(venues=", ".join(venues))
-    gaps = held.get(MISSING_NOTE)
-    return pnl_gaps_text(gaps, masked) if isinstance(gaps, dict) and gaps else ""
+    parts = []
+    start = pnl_moment(held.get(SINCE_NOTE))
+    if start:
+        parts.append(PNL_SINCE_WORDS.format(start=start))
+    waits = held.get(WAITS_NOTE)
+    if isinstance(waits, dict):
+        parts.append(pnl_waits_text(waits))
+    silent = [str(one).capitalize() for one in held.get(NO_TOTAL_NOTE) or ()]
+    if silent:
+        named = PNL_NO_TOTAL_WORDS.format(venues=", ".join(silent))
+        if masked or words_in(" ".join([*parts, named])) > DESCRIPTION_WORD_LIMIT:
+            named = PNL_NO_TOTAL_WORDS.format(venues=counted(len(silent), "exchange"))
+        parts.append(named)
+    return " ".join(parts)
 
 
 def skinned(text: Any, skin: Any, tooltip: Any) -> dict:

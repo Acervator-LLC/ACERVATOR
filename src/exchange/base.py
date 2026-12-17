@@ -389,12 +389,19 @@ class SpotPosition:
 
 
 class SpotPositions(dict):
-    """``SpotPosition`` rows by asset, as ``get_spot_positions`` returns them, ``read_s``, the ``time.time`` the venue answered them, and ``cash``, its fiat cash rows by code."""
+    """``SpotPosition`` rows by asset with ``read_s``, fiat ``cash`` rows by code, and ``total_usd``, every row's dollars added."""
 
-    def __init__(self, rows: dict, read_s: float, cash: Optional[dict] = None) -> None:
+    def __init__(
+        self,
+        rows: dict,
+        read_s: float,
+        cash: Optional[dict] = None,
+        total_usd: Optional[float] = None,
+    ) -> None:
         super().__init__(rows)
         self.read_s = read_s
         self.cash = dict(cash or {})
+        self.total_usd = total_usd
 
 
 class OrderHeld(Exception):
@@ -445,8 +452,8 @@ class ExchangeInterface(ABC):
 
     Every method is abstract except ``get_my_trades`` and
     ``get_order_by_client_id``, which raise ``NotImplementedError`` unless a subclass
-    overrides them, ``get_spot_positions``, which returns None until a subclass
-    overrides it, ``await_bulk_read_slot`` and ``prepare_order``, which wait for
+    overrides them, ``get_spot_positions`` and ``get_total_value``, which return None
+    unless overridden, ``await_bulk_read_slot`` and ``prepare_order``, which wait for
     nothing until a subclass overrides them, and ``send_order``, which no connector
     overrides.
     """
@@ -659,6 +666,10 @@ class ExchangeInterface(ABC):
         None means the venue reports no position figures; this body returns
         None until a subclass overrides it.
         """
+        return None
+
+    async def get_total_value(self) -> Optional[Any]:
+        """The venue's own total value as a ``VenueTotal``, or None where this connector reads none."""
         return None
 
     @abstractmethod

@@ -980,9 +980,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   starts at the Local Currency on the Settings User page, and each press steps
   through the fiat currencies the portfolio scans find
   (`src/gui/main_tabs/header_strip_surface.py, in local_cycle`). P/L 1 HOUR,
-  1 DAY, 1 WEEK, 1 MONTH, 1 YEAR and YTD read each exchange's portfolio
-  breakdown, the stored trade record and the Stone Tablet closes, from one
-  request a minute at most (`src/trading/pnl_periods.py, in venue_pnl`). EXCH
+  1 DAY, 1 WEEK, 1 MONTH, 1 YEAR and YTD read the change in each exchange's own
+  total value, saved once a minute and added across exchanges, and each reads a
+  dash until the saved record covers its start
+  (`src/trading/pnl_periods.py, in window_sum`). EXCH
   draws as EXCHANGES in the grey panel's fifth segment, over BOTS and ERRORS
   under one dot, and the sixth segment is empty
   (`src/gui/main_tabs/header_strip_surface.py, in COUNTER_SEGMENTS`). Only the
