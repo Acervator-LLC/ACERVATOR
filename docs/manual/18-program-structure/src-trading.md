@@ -4,7 +4,7 @@ Reference. One chart for each of the 46 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 125. Imports 0.
+Imported by 124. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,6 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading___init___py
     n_src_paper_fake_balance_py["src/paper/fake_balance.py"] --> n_src_trading___init___py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading___init___py
-    n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_trading___init___py
     n_src_paper_paper_bot_manager_py["src/paper/paper_bot_manager.py"] --> n_src_trading___init___py
     n_src_paper_paper_bot_view_py["src/paper/paper_bot_view.py"] --> n_src_trading___init___py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading___init___py
@@ -484,7 +483,7 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_candle_feed_py
-    n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"] --> n_src_trading_candle_feed_py
+    n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_candle_feed_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_candle_feed_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_candle_feed_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_candle_feed_py
@@ -772,7 +771,7 @@ flowchart LR
 
 ### src/trading/phantom_balance.py
 
-Imported by 16. Imports 15.
+Imported by 17. Imports 15.
 
 ```mermaid
 flowchart LR
@@ -785,6 +784,7 @@ flowchart LR
     n_src_gui_simulator_sim_bot_wizard_py["src/gui/simulator/sim_bot_wizard.py"] --> n_src_trading_phantom_balance_py
     n_src_gui_simulator_sim_trading_tab_surface_py["src/gui/simulator/sim_trading_tab_surface.py"] --> n_src_trading_phantom_balance_py
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_trading_phantom_balance_py
+    n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_phantom_balance_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_phantom_balance_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_phantom_balance_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_trading_phantom_balance_py

@@ -474,6 +474,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
   comment 7601952494.
+  Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
+  candles, Robinhood and the brokers through the window's signed-in connectors
+  (`src/exchange/public_market.py, in public_market`). Gap groups 2 to 13 wait, as
+  comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his

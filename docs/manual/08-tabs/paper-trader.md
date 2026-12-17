@@ -108,7 +108,7 @@ Each venue page holds Privacy Mode at the left of its header row, plain space wh
 
 The panel holds its title, the Bot selector and its privacy dot, the currency rate strip, both indicator tables, both confidence bar graphs, the timeframe-lock line and the staleness banner. It draws its header, bars, pillars and figures as [Live's panel](../06-trading-tab.md#the-indicator-voting-panel-on-this-tab) does, in both builds, and every bar takes its colour from the one gradient (`src/gui/paper/paper_indicator_panel.py, in PaperIndicatorVotingPanel`).
 
-The panel draws no votes. For the selected bot it names why: no bot selected, the bot not running, a bot error, no price yet, or too few candles (`src/gui/paper/paper_trading_tab_surface.py, in ivp_feed`).
+The panel draws no votes. For the selected bot it names why: no bot selected, the bot not running, a bot error, the reason the run refused the bot's last check, no price yet, or too few candles (`src/gui/paper/paper_trading_tab_surface.py, in ivp_feed`). A refused check also writes one Trading Gate Activity line each time the bot's reason changes (`src/paper/paper_run.py, in REFUSAL_LINE_FORMAT`).
 
 The Timing row beside the title names the phase in the strategy's terms, as Live's does, and shows one bar filled to its printed percent. It reads the state the selected bot's newest Paper tick acted on (`src/gui/paper/paper_trading_tab_surface.py, in zone_state_for`). Its trade now words and its phase follow the ZONE count that tick carries, as the header and the solid Fire button do (`src/trading/zone_phase.py, in bot_count`).
 
@@ -151,7 +151,9 @@ ACTION_PREFIX = "acervator-paper:"
 
 ### What the fork does not carry
 
-The copies hold no live bot manager, no connector and no event bus. Every send the Live code makes is cut, not stubbed: the signal-contract emits, the event-bus emit behind the bot selector, the API-log listener on the process-wide log, the watchdog over the live bot manager, the TA snapshot store, the data-pool read behind the display price, and the demo readings the Live panel invents from a random walk. No Paper module imports a live bot, a bot manager, a credential loader or the ccxt library.
+The copies hold no live bot manager and no event bus. Every send the Live code makes is cut, not stubbed: the signal-contract emits, the event-bus emit behind the bot selector, the API-log listener on the process-wide log, the watchdog over the live bot manager, the TA snapshot store, the data-pool read behind the display price, and the demo readings the Live panel invents from a random walk. No Paper module imports a live bot, a bot manager, a credential loader or the ccxt library.
+
+The window hands the tab the connectors it holds signed in. The tab reads a Robinhood or broker paper bot's prices through them and sends nothing through them (`src/gui/main_tabs/paper_trader_tab.py, in PaperTraderTabMixin._build_paper_trader_tab`).
 
 The Simulator's run modes, way-in row, replay layer, Stone Tablet source, Portfolio Battery, retrieval and darkened colours are not carried.
 
@@ -279,7 +281,7 @@ A press on a venue page's + New Bot button opens the Paper Trader's Bot Creation
 
 One registry line names both loaders. The Qt loader answers a five-page window. The React loader answers the dialog that draws those pages from Live's own wizard page, under its own bridge method (`src/gui/paper/paper_react_bot_wizard.py, in PaperBotWizardReactDialog`).
 
-The asset page offers the venue's product list, ordered by name. A product carries a last price and no volume or volatility. Each row shows that price in the currency the pair prices in: two decimal places at one unit or more, else up to eight with the trailing zeros cut. A row the venue priced at nothing shows no price (`src/gui/paper/paper_bot_wizard_surface.py, in price_label`).
+The wizard lists the seated venues, and the asset page offers each venue's own product list, read from that venue and ordered by name (`src/gui/paper/paper_bot_wizard_surface.py, in venue_markets`). A product carries a last price where its venue answers one, and no volume or volatility. Each row shows that price in the currency the pair prices in: two decimal places at one unit or more, else up to eight with the trailing zeros cut. A row the venue priced at nothing shows no price (`src/gui/paper/paper_bot_wizard_surface.py, in price_label`).
 
 `src/gui/variant_surface.py, in register`
 
@@ -321,9 +323,9 @@ The Hedge Balance box opens on the bot's own declaration, $200, the one the Live
 
 The Market Inspector draws a Push to Paper button beside Push to Sim, on an open Opposing Trades entry and in the topology preview. One press spawns one paper scrumming bot per market the candidate names and registers the wires between them (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`).
 
-### A pushed bot takes Paper's venue and timeframe
+### The venue and timeframe a pushed bot takes
 
-Paper has no run mode, and a push adds none. A pushed bot is held idle, as a wizard bot is held, and Start Paper Run works it against the venue's own data. Paper reads the venue live, so a push needs no Stone Tablet. Every pushed bot takes the venue the exchange adapter reads, and the timeframe the bot config declares as its own default (`src/paper/fleet_source.py, in PUSHED_TIMEFRAME_DEFAULT`).
+Paper has no run mode, and a push adds none. A pushed bot is held idle, as a wizard bot is held, and Start Paper Run works it against the venue's own data. Paper reads the venue live, so a push needs no Stone Tablet. A candidate names no venue, so every pushed bot takes the venue the Market Inspector reads with no connector in reach (`src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE`). It takes the timeframe the bot config declares as its own default (`src/paper/fleet_source.py, in PUSHED_TIMEFRAME_DEFAULT`).
 
 A pushed market keeps the quote its symbol names. A symbol naming no pair spawns nothing, and one market named twice spawns one bot.
 
@@ -371,40 +373,39 @@ PUSH_NO_PAPER_TAB_TEXT = (
 
 ## The exchange adapter
 
-The tab holds one paper exchange adapter, its only data path (`src/paper/paper_exchange.py, in PaperExchange`). It answers every read a paper bot asks of the venue from the Coinbase Advanced Trade public market endpoints, which carry no key and no signature, and it answers no write.
+The tab holds one paper exchange adapter, its only data path (`src/paper/paper_exchange.py, in PaperExchange`). Each read names the paper bot's own venue and goes to that venue. The adapter answers no write.
+
+The venue layer gives each venue one reader of its public market (`src/exchange/public_market.py, in public_market`). Coinbase reads its Advanced Trade public market endpoints, which carry no key and no signature. Each other ccxt venue reads through a ccxt instance of its own id that holds no key. Robinhood and each broker read through the connector the window holds signed in for that venue. With none signed in, the read is refused and names that. A venue no reader serves refuses every read, and no other venue answers for it.
 
 ### What the adapter answers
 
-The product read keeps the products the venue trades: online, with trading not disabled, by the rule the Market Inspector states (`src/exchange/market_inspector_fetcher.py, in _product_trades`). The prices read asks the product list for the named markets in one call and answers each one's last price.
+The product read keeps the products the venue trades. On Coinbase that is online, with trading not disabled, by the rule the Market Inspector states (`src/exchange/market_inspector_fetcher.py, in _product_trades`). On a ccxt venue it is each spot market the venue still lists. The prices read asks each venue once for its named markets: Coinbase's product list, a ccxt venue's read of many tickers, or one ticker read per market through a connector.
 
 The ticker read answers the last trade's price, with the book's best bid and best ask from the same answer. The last price is empty when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.ticker`).
 
-The candle read takes any of the nine granularity names the venue's candles page lists, at most 350 bars a call. It answers time, open, high, low, close and volume rows, oldest first. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own map lists eight Coinbase granularities and no 4h (`src/exchange/timeframes.py, in _AVAILABILITY`).
+On Coinbase the candle read takes any of the nine granularity names its candles page lists, at most 350 bars a call. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own map lists eight Coinbase granularities and no 4h (`src/exchange/timeframes.py, in _AVAILABILITY`).
 
-The windows read answers one candle window per timeframe it is asked for. The quote rate answers 1.0 for USD with no call, else the last trade of the quote's USD ticker, or the book's mid when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.quote_rate`).
+On a ccxt venue the candle read takes the candle sizes ccxt declares for the venue id, at most the bars ccxt declares one read returns. A larger ask is read in pages, newest page first. Every candle read answers time, open, high, low, close and volume rows, oldest first.
+
+A venue that publishes no candle read is asked for none. The bot's check is refused with that reason, and no other venue's candle stands in. Robinhood publishes none (`src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector`).
 
 `src/paper/paper_exchange.py, in READ_NAMES`
 
 ```python
 READ_NAMES = (
-    "venue",
-    "product_id",
-    "granularity",
-    "timeframes",
+    "set_connector_source",
+    "publishes_candles",
     "products",
     "prices",
     "ticker",
     "candles",
-    "windows",
-    "quote_rate",
-    "asked_at",
     "calls",
 )
 ```
 
 ### The weekly rollup
 
-The venue lists no weekly granularity. A 1w ask reads daily bars in pages of 350, newest page first, until seven days per week asked are held. It rolls them through the one rollup every derived Stone Tablet timeframe reads. Each timestamp moves back by the Monday offset before the rollup and forward after it, the shift the Market Inspector's weekly rollup makes, so every weekly bucket starts on Monday 00:00 UTC (`src/exchange/market_inspector_fetcher.py, in weekly_from_daily`). A 100-bar weekly window needs 700 daily bars, two calls.
+Where a venue lists no weekly candle size, as Coinbase does, a 1w ask reads daily bars in pages of at most its candle cap, newest page first, until seven days per week asked are held. It rolls them through the one rollup every derived Stone Tablet timeframe reads. Each timestamp moves back by the Monday offset before the rollup and forward after it, the shift the Market Inspector's weekly rollup makes, so every weekly bucket starts on Monday 00:00 UTC (`src/exchange/market_inspector_fetcher.py, in weekly_from_daily`). A 100-bar weekly window on Coinbase needs 700 daily bars, two calls.
 
 `src/paper/paper_exchange.py, in weekly_rows`
 
@@ -421,23 +422,23 @@ def weekly_rows(daily: Sequence[Sequence[float]]) -> list[list[float]]:
 
 ### Cached and paced as Live
 
-The adapter holds each ticker answer and each candle window in the two slot types Live's market data pool holds. A ticker asked again within 5 seconds is served from its slot with no call and no block (`src/exchange/data_pool.py, in TICKER_TTL_SECONDS`). A candle window is served from its slot until the next candle of its timeframe opens, while the slot holds enough rows, as Live's is (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+The adapter holds each ticker answer and each candle window in the two slot types Live's market data pool holds, one slot per venue and market. A ticker asked again within 5 seconds is served from its slot with no call and no block (`src/exchange/data_pool.py, in TICKER_TTL_SECONDS`). A candle window is served from its slot until the next candle of its timeframe opens, while the slot holds enough rows, as Live's is (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
 
-Every venue call waits 0.1 seconds after the call before it, the interval the Market Inspector's public route keeps. One lock holds the calls in order, so two threads asking at once are spaced (`src/exchange/market_inspector_fetcher.py, in PUBLIC_MIN_INTERVAL_S`). A 429 is recorded as a warning block, waited out for the venue's Retry-After seconds where the answer carries them and one interval otherwise, and asked once more (`src/paper/paper_exchange.py, in PaperExchange._call`).
+Each venue's calls wait that venue's own pace after its call before. Coinbase waits 0.1 seconds, the interval the Market Inspector's public route keeps (`src/exchange/market_inspector_fetcher.py, in PUBLIC_MIN_INTERVAL_S`). A ccxt venue waits the request interval ccxt declares for its id. One lock per venue holds that venue's calls in order, so two threads asking at once are spaced. A 429 is recorded as a warning block, waited out for the venue's Retry-After seconds where the answer carries them and one interval otherwise, and asked once more (`src/paper/paper_exchange.py, in PaperExchange._call`).
 
 `src/paper/paper_exchange.py, in PaperExchange._wait`
 
 ```python
-    def _wait(self) -> None:
-        """Sleep until ``_min_interval_s`` has passed since ``_last_call_mono``."""
-        gap = self._min_interval_s - (time.monotonic() - self._last_call_mono)
+    def _wait(self, venue: str, interval_s: float) -> None:
+        """Sleep until ``interval_s`` has passed since ``venue``'s last call."""
+        gap = interval_s - (time.monotonic() - self._last_call_mono.get(venue, 0.0))
         if gap > 0:
             time.sleep(gap)
 ```
 
 ### Every read is a block on the API Interaction Log
 
-The adapter records one entry per venue call on the tab's own API log, never on the process-wide log Live's connector records on, so the Live tab's pane is not written (`src/paper/paper_exchange.py, in PaperExchange._record`). The entry carries Live's fields: the exchange, the action, the reason, the venue path, the params, the result, the response time, the level and the data usage. The action is FETCH_MARKETS, FETCH_TICKERS, FETCH_TICKER or FETCH_OHLCV, the words Live's connector records. Each entry's reason names what the read feeds and why it is asked now.
+The adapter records one entry per venue call on the tab's own API log, never on the process-wide log Live's connector records on (`src/paper/paper_exchange.py, in PaperExchange._record`). A read through a signed-in connector is also recorded by that connector, on the log the Live tab's pane draws. The entry carries Live's fields: the exchange, which is the bot's own venue, the action, the reason, the venue path, the params, the result, the response time, the level and the data usage. The action is FETCH_MARKETS, FETCH_TICKERS, FETCH_TICKER or FETCH_OHLCV, the words Live's connector records. Each entry's reason names what the read feeds and why it is asked now.
 
 Each host carries one signal and one receiver beside its API writer, the crossing the main window carries for Live. An entry recorded on a worker thread lands in the writer on the GUI thread through Qt's queued connection and draws as Live's block.
 
@@ -452,7 +453,7 @@ Each host carries one signal and one receiver beside its API writer, the crossin
 
 ### Import Live Fleet reads the venue once
 
-After Import Live Fleet copies the records, each host starts one worker thread that reads the venue: one product read, then one ticker read per imported record (`src/paper/paper_exchange.py, in read_fleet`). Each read lands on the pane as it completes, and the GUI thread never waits on one. A push to Paper reads the venue the same way for the pushed markets.
+After Import Live Fleet copies the records, each host starts one worker thread that reads the imported venue: one product read, then one ticker read per imported record (`src/paper/paper_exchange.py, in read_fleet`). Each read lands on the pane as it completes, and the GUI thread never waits on one. A push to Paper reads the venue the same way for the pushed markets.
 
 When the reads end, one line lands on the Trading Gate Activity. It names how many products the venue trades, how many of the fleet's products are among them, how many tickers answered and how many calls it took. A fleet product the venue does not trade is named on the line, and a product list the venue did not answer is said so (`src/gui/paper/paper_trading_tab_surface.py, in feed_line`).
 
@@ -489,7 +490,7 @@ The adapter raises a send refusal for every public name outside its read names, 
 
 ### Start Paper Run and Stop Paper Run
 
-Start Paper Run opens a run over the held fleet under the venue's unit rule and starts one runner on its own worker thread (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._start_paper_run`). It writes the started line and turns the run button to Stop Paper Run, at the corner and on the Get Started card. A fleet holding no record writes one line and starts nothing, and so does a venue with no cited unit rule.
+Start Paper Run opens a run over the held fleet and starts one runner on its own worker thread (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._start_paper_run`). It writes the started line and turns the run button to Stop Paper Run, at the corner and on the Get Started card. A fleet holding no record writes one line and starts nothing.
 
 While the run is up, a press on the same seat writes the stopping line and sets the event the runner reads. The loop ends at the tick reached. The host then holds the final figures, saves the run's wires to the paper fleet file, writes the ended line and turns the button back to Start Paper Run (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._take_paper_run`). The balances, the ledger and the trades stay readable after the end. The Qt host relabels its run buttons, and the React host redraws the page with the run marked up.
 
@@ -512,7 +513,7 @@ One worker thread runs each started run (`src/paper/paper_run.py, in PaperRunner
 
 Each pass reads every held record's state from a map the host rebuilds on the GUI thread. A record whose state reads running is checked. A paused, stopped or idle record is skipped, and the pass after the command bar moves it picks it up.
 
-A running bot runs its full check at its first check, at each new candle of its Read Rate, and at each block while the price sits in its band zone. Only the full check reads the ticker and the candles. One prices read per block prices every running bot that runs no full check (`src/paper/paper_run.py, in PaperRunner.advance`).
+A running bot runs its full check at its first check, at each new candle of its Read Rate, and at each block while the price sits in its band zone. Only the full check reads the ticker and the candles, each from the bot's own venue. One prices read per venue in each block prices every running bot on that venue that runs no full check (`src/paper/paper_run.py, in PaperRunner.advance`).
 
 A bot's Read Rate is the refresh size its venue serves for its TA timeframe, read when its record loads (`src/paper/fleet_source.py, in paper_bot_from_record`). Every read runs on the runner's thread, never on the GUI thread.
 
@@ -552,11 +553,11 @@ The higher-timeframe bias is empty, so the two defer flags block nothing. Each c
 
 A scrum fills at the tick's best bid and a fold at its best ask, both from the one ticker read of that check, moved onto the market's price step. Neither fills at the last price, and a fold reads which Fold Tranches it reaches at the last price (`src/paper/paper_run.py, in tick`).
 
-The fee is the record's trading fee where set, else the venue's taker fee at the default tier, 0.6 percent (`src/paper/paper_run.py, in taker_fee_pct`). Each fill carries the bid, the ask and the last price of its read, the inputs its size came from, and the bot's target after the fill, so the paper log can replay it through the same functions. Each fill is stamped with the clock's time at its check.
+The fee is the record's trading fee where set, else 0.6 percent, Coinbase Advanced Trade's taker fee at its default tier, on every venue (`src/paper/paper_run.py, in taker_fee_pct`). Each fill carries the bid, the ask and the last price of its read, the inputs its size came from, and the bot's target after the fill, so the paper log can replay it through the same functions. Each fill is stamped with the clock's time at its check.
 
 ### A scrum
 
-A scrum sizes its sale through one sizing rule: the market's own recorded size step and minimum where the venue published them, else the unit rule cited for its class and venue, fractional on Coinbase (`src/trading/scrumming/sizing.py, in sized_order`). The unit rule is read once per run, and a venue with no cited rule starts nothing.
+A scrum sizes its sale through one sizing rule: the market's own recorded size step and minimum where the venue published them, else the unit rule cited for its class and the bot's own venue, fractional on Coinbase (`src/trading/scrumming/sizing.py, in sized_order`). Each full check reads that rule for the bot's venue. A bot whose market holds no recorded size rule, on a venue with no cited rule, opens no balance and names the reason on its screen (`src/paper/paper_run.py, in refusal_for`).
 
 The sale takes units from the highest-priced lot first. Each wire takes its share of the sale's Profit, and the scrum's cash gains the proceeds net of the fee and of those shares. The sale then queues one Fold Tranche per lot it sold from, carrying that lot's share of the proceeds (`src/paper/paper_run.py, in apply_scrum`).
 

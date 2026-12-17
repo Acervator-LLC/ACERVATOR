@@ -373,7 +373,6 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Paper Trader prices and candles | `src/paper/paper_exchange.py, in PaperExchange` and `src/paper/live_feed_source.py, in LiveFeedSource` | Coinbase's public prices and candles |
 | Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
 | Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
 | The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
@@ -389,6 +388,16 @@ venue a bot names.
 Coinbase documents no P/L figure for a period. By the connector's reading,
 Robinhood publishes no candle path.
 
+The Paper Trader reads each paper bot's own venue: Coinbase's public endpoints,
+a ccxt instance of the venue id that holds no key, or the connector the window
+holds signed in for Robinhood or a broker. A venue that publishes no candle read
+is asked for none, and no other venue's candle stands in.
+
+```
+src/exchange/public_market.py, in public_market      the reader of one venue's public market
+src/exchange/base.py, in ExchangeInterface           PUBLISHES_CANDLES, False on Robinhood's connector
+```
+
 ### Candle sizes Coinbase documents
 
 Coinbase's Get Product Candles page lists nine granularities, `FOUR_HOUR` among
@@ -397,7 +406,7 @@ and no 4h, because the platform's record and ccxt 4.5.97 both hold eight.
 
 ```
 src/exchange/timeframes.py, in available_timeframes   eight Coinbase sizes, no 4h
-src/paper/live_feed_source.py, in GRANULARITY         nine, 4h read as FOUR_HOUR
+src/exchange/public_market.py, in GRANULARITY         nine, 4h read as FOUR_HOUR
 ```
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
@@ -888,8 +897,9 @@ VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 ## 2026-09-25 - a back-tested order obeys the venue that would execute it
 
 The Simulator and the Paper Trader place no order and read no venue's order
-rules. The prices and candles they read come from Coinbase's public endpoints,
-whatever venue a bot names. They sized every order from a two-row table of cited unit
+rules. The Simulator's prices and candles come from Coinbase's public endpoints,
+whatever venue a bot names, and the Paper Trader's come from each bot's own
+venue. They sized every order from a two-row table of cited unit
 rules instead, and that table carries one fact: whether fractions are allowed.
 An order sized that way says nothing about whether the venue would take it.
 
