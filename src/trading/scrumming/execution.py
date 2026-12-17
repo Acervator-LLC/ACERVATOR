@@ -730,9 +730,7 @@ class ExecutionEngineMixin:
         known = set(record_event_ids(self._stack_tranches))
         await self._spawn_stack_from_fold(**spawn)
         self._opened_stack_events = tuple(
-            name
-            for name in record_event_ids(self._stack_tranches)
-            if name not in known
+            name for name in record_event_ids(self._stack_tranches) if name not in known
         )
 
     def _take_opened_stack_events(self) -> tuple[str, ...]:

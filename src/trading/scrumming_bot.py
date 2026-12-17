@@ -1177,9 +1177,7 @@ class ScrummingBot(
             return 0.0
         if price <= 0 or rezero_units <= 0:
             return 0.0
-        _sources = list(
-            zip(self._planned_fold_sources(plan, None), plan, strict=True)
-        )
+        _sources = list(zip(self._planned_fold_sources(plan, None), plan, strict=True))
         _pairs = [
             (self._fold_threshold(source), float(entry["usd"]))
             for source, entry in _sources
