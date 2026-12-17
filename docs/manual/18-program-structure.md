@@ -95,7 +95,6 @@ flowchart LR
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_ta_engine_py["src/trading/ta_engine.py"]
     n_src_exchange_fetch_stall_py["src/exchange/fetch_stall.py"] --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
     n_src_exchange_fill_history_py["src/exchange/fill_history.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
-    n_src_exchange_fill_history_py["src/exchange/fill_history.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_exchange_fill_history_py["src/exchange/fill_history.py"]
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]

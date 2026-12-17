@@ -288,12 +288,13 @@ if _HAS_QT and _HAS_WEBENGINE:
             return float(self._from_ts)
 
         def _to_bound_ts(self) -> int:
-            """The To bound, following the clock while the operator leaves it."""
+            """The To bound, following the clock rounded up while left alone."""
+            import math
             import time
 
             if self._to_ts != self._to_default_ts:
                 return int(self._to_ts)
-            now = int(time.time())
+            now = math.ceil(time.time())
             if now > self._to_ts:
                 self._to_ts = now
                 self._to_default_ts = now

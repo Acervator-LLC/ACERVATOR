@@ -23,6 +23,7 @@ flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"] --> n_src_core___init___py
     n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"] --> n_src_core___init___py
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_core___init___py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core___init___py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core___init___py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_core___init___py
     n_src_exchange_public_market_py["src/exchange/public_market.py"] --> n_src_core___init___py
@@ -431,6 +432,7 @@ flowchart LR
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src_core_io_utils_py
     n_src_core_privacy_mask_registry_py["src/core/privacy_mask_registry.py"] --> n_src_core_io_utils_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_io_utils_py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core_io_utils_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_io_utils_py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_core_io_utils_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_io_utils_py
@@ -463,6 +465,7 @@ flowchart LR
     n_src_core_signal_contract_py["src/core/signal_contract.py"] --> n_src_core_log_paths_py
     n_src_core_state_manager_py["src/core/state_manager.py"] --> n_src_core_log_paths_py
     n_src_exchange_api_logger_py["src/exchange/api_logger.py"] --> n_src_core_log_paths_py
+    n_src_exchange_history_start_py["src/exchange/history_start.py"] --> n_src_core_log_paths_py
     n_src_exchange_history_store_py["src/exchange/history_store.py"] --> n_src_core_log_paths_py
     n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_core_log_paths_py
     n_src_exchange_ytd_trade_store_py["src/exchange/ytd_trade_store.py"] --> n_src_core_log_paths_py
