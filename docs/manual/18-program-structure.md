@@ -22,7 +22,7 @@ It does not read a module that another loads by a name built while the program r
 | Page | Charts |
 | ---- | ------ |
 | [src-core.md](18-program-structure/src-core.md) | 28 modules |
-| [src-exchange.md](18-program-structure/src-exchange.md) | 31 modules |
+| [src-exchange.md](18-program-structure/src-exchange.md) | 32 modules |
 | [src-gui-live_settings.md](18-program-structure/src-gui-live_settings.md) | 12 modules |
 | [src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | 90 modules |
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
@@ -41,14 +41,14 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 465 Python modules and 95 scripts.
+The pages draw 466 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 14 of them.
 
-### Group 1, 72 Modules
+### Group 1, 73 Modules
 
 ```mermaid
 flowchart LR
@@ -110,6 +110,8 @@ flowchart LR
     n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"] --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_position_health_py["src/exchange/position_health.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
+    n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_native_chart_surface_py["src/gui/main_tabs/native_chart_surface.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
@@ -364,6 +366,8 @@ flowchart LR
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"] --> n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_core_state_manager_py["src/core/state_manager.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
+    n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
     n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"] --> n_src_trading_stone_tablets_catch_up_py["src/trading/stone_tablets/catch_up.py"]
     n_src_trading_stone_tablets_ra_fetcher_py["src/trading/stone_tablets/ra_fetcher.py"] --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_core_settings_py["src/core/settings.py"]
