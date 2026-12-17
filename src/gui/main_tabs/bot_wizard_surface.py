@@ -838,10 +838,10 @@ NO_PAIRS_DATA = EMPTY_TEXT
 
 #: What the Target Asset row draws in place of a market, one ground each. The
 #: first names the money leg the Base Currency row is on, the second names the
-#: venue that recorded no market in the sector at all, and the third says no
-#: venue is named.
+#: venue that recorded no market in the sector at all.
 NO_PAIRS_IN_BASE_FORMAT = "No {sector} market quoted in {base}"
 NO_SECTOR_MARKET_FORMAT = "No {sector} market recorded for {exchange}"
+#: What the Target Asset row draws where no venue is named.
 NO_VENUE_MARKET_FORMAT = "No venue is named, so no {sector} market is listed"
 POOL_SIGIL = "*"
 
@@ -851,9 +851,7 @@ UNTRADEABLE_LABEL_FORMAT = "{label} — no bot yet: {reason}"
 UNTRADEABLE_COUNT_FORMAT = " ({count} cannot carry a bot)"
 NO_CREATABLE_PAIR_TEXT = "No pair on this venue can carry a bot yet."
 
-#: What the wizard says when Finish is pressed on such a market. One refusal
-#: carries three grounds: a variant the program does not hold, a clearing
-#: venue its order path does not reach, and no venue named.
+#: What the wizard says when Finish is pressed on a market one refusal names.
 UNTRADEABLE_TITLE = "No bot can be created on this market"
 UNTRADEABLE_FORMAT = (
     "This market is scanned and charted, and no bot can be created on it: "
@@ -861,6 +859,7 @@ UNTRADEABLE_FORMAT = (
     "bot can be created once that variant is built."
 )
 UNTRADEABLE_REFUSAL_FORMAT = "No bot can be created on this market: {reason}."
+#: The refusal each wizard check answers where no venue is picked.
 NO_VENUE_REASON = "no venue is named, so no venue's rules can be read"
 
 NO_INFO_FORMAT = "No info available for {symbol}"
@@ -2378,9 +2377,7 @@ class BotWizardModel:
         self.set_market_groups()
 
     def target_reason(self) -> str:
-        """Why no built bot variant trades the pair the target list shows, empty
-        while one does, and ``unnamed_venue_reason`` of the picked venue while
-        the list holds no row."""
+        """Why no built variant trades the shown pair, empty while one does; ``unnamed_venue_reason`` with no row."""
         if 0 <= self.target_index < len(self.target_reasons):
             return self.target_reasons[self.target_index]
         return unnamed_venue_reason(self.exchange_id_at(self.exchange_index))

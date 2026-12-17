@@ -1552,11 +1552,11 @@ def view_model(params: dict) -> dict:
 
 
 def live_view_model(params: dict, live: Any) -> dict:
-    """Build the screen ``requested_venue`` names from the running fleet, asking it for no bot where no venue is named.
+    """Build the screen ``requested_venue`` names from the running fleet.
 
-    ``live.bot_manager.list_bots_by_exchange`` names the bots the two
-    tables draw, marked by ``mark_api_access`` against ``live.settings_manager``;
-    ``view_model`` answers while no manager is bound.
+    ``live.bot_manager.list_bots_by_exchange`` lists the bots of a named venue
+    alone, marked by ``mark_api_access``; ``view_model`` answers while no manager
+    is bound.
     """
     manager = getattr(live, "bot_manager", None)
     if manager is None or not hasattr(manager, "list_bots_by_exchange"):
