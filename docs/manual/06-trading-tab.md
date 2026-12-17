@@ -8,7 +8,15 @@ Now: the bar draws eleven tabs, and PoA and Quint open no screen, as [Tab bar](0
 
 ![The Acervator mark, the sigil the splash screen paints at launch.](splash-mark.png)
 
-The splash screen paints this mark at launch (`src/gui/main_tabs/splash_screen_painter.py, in compose_still`).
+The splash screen paints this mark at launch. `main.py, in SplashScreen.paintEvent` replays the paint list, and the mark's calls in it come from `src/gui/main_tabs/splash_screen_surface.py, in sigil_ops`.
+
+Under the mark and the ACERVATOR name, the splash screen shows the Latin epigraph of the [title page](01-title.md). Then it fades to the English translation from the same page, which stays until the screen fades out. One line shows at a time, and both builds draw it from one list (`src/gui/main_tabs/splash_screen_surface.py, in phrase_line`). Each fade in the block below is the second it starts and the seconds it takes.
+
+```python
+LATIN_FADE = (1.5, 0.8)
+LATIN_FADE_OUT = (3.75, 0.4)
+ENGLISH_FADE = (4.15, 0.4)
+```
 
 ## Trading Tab
 
