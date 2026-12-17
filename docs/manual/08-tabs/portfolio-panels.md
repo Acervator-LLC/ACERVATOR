@@ -95,8 +95,8 @@ others, so every caption draws whole on one line
 (`src/gui/main_tabs/header_strip_surface.py, in kpi_widths`). QUINT is drawn
 inactive and reads no balance.
 
-The six P/L figures read each exchange's portfolio breakdown and the stored
-trade record (`src/trading/pnl_periods.py, in venue_pnl`). No column draws the
+The six P/L figures read each exchange's saved record of its own total value
+(`src/trading/pnl_periods.py, in window_sum`). No column draws the
 realised figure each bot derives from its fills
 (`src/gui/main_tabs/header_strip_surface.py, in KPI_LINES`).
 
@@ -119,9 +119,9 @@ reading" and "a reading of nothing" stay apart. MATURE comes from the venue,
 and it draws the em dash while the venue has answered for no bot
 (`src/gui/main_tabs/header_strip_surface.py, in exchange_amount`).
 
-Each P/L figure draws the em dash while an exchange of the fleet gives no
-portfolio breakdown, and a window draws it while a market's fills or the price
-at its start are not held (`src/trading/pnl_periods.py, in fleet_figures`).
+A P/L window draws the em dash until each exchange's saved record covers its
+start, and while no exchange of the fleet reports a total value
+(`src/trading/pnl_periods.py, in window_sum`).
 
 `src/gui/main_tabs/header_strip_surface.py, in money_text`
 
@@ -299,13 +299,13 @@ if _complete:
 
 ### The fleet's P/L figures
 
-The six P/L windows read each asset the fleet trades once, from each exchange's
-newest breakdown answer, so two bots on one asset count it once
-(`src/trading/pnl_periods.py, in venue_pnl`). Each asset gives its units and its
-dollar value (`src/trading/pnl_periods.py, in asset_window`).
+The six P/L windows read each exchange once, however many bots trade on it, from
+the total value the reader saves for it once a minute
+(`src/trading/pnl_periods.py, in PnlReader._save_total`). Each window is the
+newest saved value less the value saved at its start, added across exchanges.
 
-Each window starts its own length back from the answer, and P/L YTD starts at 1
-April (`src/trading/pnl_periods.py, in window_starts`).
+Each window starts its own length back from the newest saved value, and P/L YTD
+starts at 1 April (`src/trading/pnl_periods.py, in window_starts`).
 
 `src/trading/pnl_periods.py, in window_starts`
 

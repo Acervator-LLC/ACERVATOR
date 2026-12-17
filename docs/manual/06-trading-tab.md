@@ -513,7 +513,8 @@ Each call the pill counts feeds one figure or one decision, and it runs only whe
 | The rate strip | The two rates of the strip, the Target-denom cells and the header's two coin totals | Each 60 seconds at most | `src/exchange/currency_rate_monitor.py, in DEFAULT_REFRESH_SECONDS` |
 | A bot's YTD windows | The YTD trade count and the YTD dollars | Each hour, when the hourly walk is due | `src/trading/scrumming/reconciliation.py, in ytd_walk_cause` |
 | A bot's open orders | The counts of open buy and sell orders, which this read and every other read of the venue's open orders on the bot's market set from the venue's list | Each 300 seconds for each bot | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.EXCHANGE_HEALTH_REFRESH_COOLDOWN_SEC` |
-| The spot positions | The header's six P/L figures, the rates of the local total's currencies, each bot's Unrealised P/L and the venue's basis | Each 60 seconds at most, one request for each portfolio once the first read has listed them | `src/trading/pnl_periods.py, in PnlReader._answer` |
+| The spot positions | The rates of the local total's currencies, each bot's Unrealised P/L and the venue's basis | Each 60 seconds at most, one request for each portfolio once the first read has listed them | `src/trading/pnl_periods.py, in PnlReader._answer` |
+| The total value | The header's six P/L figures, through each exchange's saved record | Each 60 seconds for each active exchange | `src/trading/pnl_periods.py, in PnlReader._save_total` |
 | The pairs scout | The two Target columns and the Target rows of the Detail window | After a rest of 10 seconds, or of twice the time its answers took | `src/exchange/market_pairs_scout.py, in MarketPairsScout._read` |
 | The Market Inspector | The 24 hour volumes, and a scan | Each 15 minutes, and a scan on a press | `src/exchange/market_inspector_fetcher.py, in DEFAULT_MIN_REFRESH_S` |
 | The market list | The market rules | Once for each connect: Start, Restart, or a key check in Settings | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
@@ -642,8 +643,8 @@ if time.monotonic() - self._fleet_refreshed_s > FLEET_REFRESH_LAPSE_S:
 | TOTAL TRANCHE BUDGET | FOLD TRANCHES plus STACK TRANCHES, under one dot with them, shown and never drawn red. The stored Wire Credits count in none of the three. `src/trading/tranche_budget.py, in budget_figures` |
 | TOTAL A15, TOTAL A14 | SPENDABLE plus LOCKED in that coin, divided by the rate the bot list's Target column for that coin divides by (`src/gui/main_tabs/header_strip_surface.py, in coin_total_cell`). On Live the rate is the rate strip's, and a rate the stopped feed last read draws (held) after the figure (`src/exchange/currency_rate_monitor.py, in live_coin_rates`). |
 | TOTAL and a currency's code | SPENDABLE plus LOCKED in one fiat currency, to two places, and each press steps to the next currency the portfolio scans find (`src/gui/main_tabs/header_strip_surface.py, in local_total_cell`). [Portfolio Information Panels](08-tabs/portfolio-panels.md#the-totals) gives the order and the rates (`src/gui/main_tabs/header_strip_surface.py, in local_cycle`). |
-| P/L 1 HOUR, P/L 1 DAY, P/L 1 WEEK, P/L 1 MONTH, P/L 1 YEAR | The fleet's profit or loss over the last hour, 24 hours, 7 days, 30 days and 365 days, signed, in the panel's plain text colour (`src/trading/pnl_periods.py, in venue_window`). For each asset it is the value now, less the units held at the window's start at that moment's price, plus the window's sales less its purchases and fees (`src/trading/pnl_periods.py, in asset_window`). The mouse-over names the window's start on this computer's clock (`src/gui/main_tabs/header_strip_surface.py, in pnl_note_text`). A dash while a market's fills or the price at the window's start is not held, and the mouse-over names the asset (`src/trading/pnl_periods.py, in fleet_figures`). |
-| P/L YTD | The same reading from 1 April on this computer's clock to the breakdown's answer (`src/trading/pnl_periods.py, in window_starts`). |
+| P/L 1 HOUR, P/L 1 DAY, P/L 1 WEEK, P/L 1 MONTH, P/L 1 YEAR | How much the total value each exchange reports changed over the last hour, 24 hours, 7 days, 30 days and 365 days, added across exchanges, signed, in the panel's plain text colour (`src/trading/pnl_periods.py, in window_sum`). No trade is read, and a deposit counts as a rise. The mouse-over names the window's start on this computer's clock. A dash until each exchange's saved record covers the window's start, and the mouse-over then says when the window fills. An exchange that reports no total value adds nothing, and the mouse-over names it (`src/gui/main_tabs/header_strip_surface.py, in pnl_note_text`). |
+| P/L YTD | The same change from 1 April 2026 on this computer's clock (`src/trading/pnl_periods.py, in window_starts`). The saved record starts after that day, so it reads a dash. |
 | SCRUMMED, FOLDED | Dollars sold and bought this year, read from the exchange's trade history. A zero year shows the app's own running total. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | ACCUMULATED | Each bot's live target less its anchor, summed. `src/trading/container/aggregation.py, in FleetAggregationMixin.get_aggregate_stats` |
 | TRADE NOW | Running Scrumming bots whose order to re-zero the Target Delta the venue answered on their newest read, a late turn and a Manual Fire press among them. Their Fire buttons glow solid and their Timing row reads trade now. `src/trading/zone_phase.py, in next_zone_count` |
@@ -678,23 +679,23 @@ for at in larger_first[: max(left, 0)]:
 
 AMMO TOTAL counts its colour in bots, never in dollars, so a bot inside its parking band, 0.1% of its Target, counts on its side here, while its own Ammo cell in the bot list draws grey (`src/gui/main_tabs/header_strip_surface.py, in majority_side`).
 
-The six P/L figures read one portfolio breakdown from each exchange, asked once a minute at most, and one request answers every asset's units, dollar value and unrealised figure (`src/trading/pnl_periods.py, in PnlReader._answer`). The connector lists the portfolios at the first read and keeps the list, so each later read is one request (`src/exchange/ccxt_connector.py, in CCXTConnector._portfolio_uuids`).
+Each bot's Unrealised P/L and the local total's rates read one portfolio breakdown from each exchange that offers one, asked once a minute at most (`src/trading/pnl_periods.py, in PnlReader._answer`). The connector lists the portfolios at the first read and keeps the list, so each later read is one request (`src/exchange/ccxt_connector.py, in CCXTConnector._portfolio_uuids`).
 
 The same answer's fiat cash rows give the local total the dollar rate of each currency (`src/trading/pnl_periods.py, in fiat_rates`).
 
-A window starts at the newest price held at or before its nominal start, and never more than 10 minutes before it (`src/trading/pnl_periods.py, in MARK_LEAD_S`). That price is a Stone Tablet close, or an earlier breakdown answer's value over its units (`src/trading/pnl_periods.py, in PriceHistory.mark_at`).
+Once a minute, the reader saves each active exchange's own total value in that exchange's record, one file in the trade folder of the runtime tree (`src/trading/pnl_periods.py, in PnlReader._save_total`). The record survives a restart. A window whose start falls in a time the program was closed reads a dash until the record covers it again.
 
-A start older than the 30 days of closes the price history keeps, as P/L 1 YEAR's always is, takes the one tablet close at that start (`src/trading/pnl_periods.py, in anchor_opens`).
+Each venue's total value comes from its own documented call (`src/exchange/venue_totals.py, in VENUE_TOTAL_CALLS`). Coinbase's comes from its portfolio breakdown, each holding's total balance added. Kraken, Bybit, OKX, OKX US, Gate, HTX and Gemini document a total, and the reader asks for it in dollars. Every other exchange's balances are valued at its own last prices in a dollar currency, and a broker's total is its account equity. An exchange whose held currency has no such price reports no total.
 
-The units held at a window's start are the units now, less the units the stored trade record shows bought inside the window, plus the units it shows sold (`src/trading/pnl_periods.py, in window_flows`). A window whose fills sold more units than the exchange holds draws a dash (`src/trading/pnl_periods.py, in asset_window`).
+The record keeps every minute for 25 hours, one value an hour back to 33 days, and one a day back to 400 days, so it holds 2,637 values at most for each exchange. A window's start takes the value saved at or before it, no more than two steps of that age older: 2 minutes, 2 hours or 2 days.
 
-`src/trading/pnl_periods.py, in asset_window`
+`src/trading/value_record.py, in value_at`
 
 ```python
-bought, dollars = window_flows(rows, since_s, until_s)
-units_then = units_now - bought
+step = step_at(now_s - start_s)
 ...
-return value_now - units_then * mark[1] + dollars, ""
+at_s, usd = values[index - 1]
+return (at_s, usd) if start_s - at_s <= 2 * step else None
 ```
 
 Each P/L segment carries a dot, and both dots name one field, so a press on either hides all six P/L figures (`src/gui/main_tabs/header_strip_surface.py, in KPI_COLUMNS`).
