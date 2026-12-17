@@ -129,25 +129,26 @@ When the answer is the second, the row is not dispatched. Where no sentence of
 his states the behaviour, or two of his sentences disagree, the row goes to him
 as one line inside its issue.
 
-## A venue that lacks what his sentence names
+## A figure his sentence names comes from the venue that reports it
 
-When his sentence names a figure a venue does not supply, the gap goes to him as
-one line before any unit builds a substitute. Working the figure out from other
-data is a substitute, and no sentence of his asked for it.
+When his sentence names a figure a venue reports, the brief names the venue's
+documented call and field that carry it, with the page that documents them,
+before any unit builds. Where no documented call is found, the gap goes to him
+as one line before any substitute is built. Working the figure out from other
+data is a substitute, and no sentence of his asked for it. The figure covers
+every active exchange; nothing is built for one venue alone.
 
 Measured on #1866, 2026-12-16. Row 18 said the P/L figures come "from the
-venue's own periods where it offers them". Coinbase's Get Portfolio Breakdown
-reports each holding's balance, cost basis, average entry price and unrealized
-P/L, and no P/L by period. Commit `6463295b` worked the six windows out from the
-stored trade record and prices, and one market without a starting price blanked
-a whole window. He answered: "These values are to be pulled directly from the
-exchange.  There should be no need to evaluate trades or perform local
-arithmetic on them to populate the field."
-
-Before a brief goes out on a figure a venue supplies, name the venue's
-documented field that carries it, with the page that documents it. Where no
-field carries it, the row goes to him as one line, and no unit is dispatched on
-it.
+venue's own periods where it offers them". The code read Coinbase's Get
+Portfolio Breakdown, which reports each holding's balance, cost basis, average
+entry price and unrealized P/L and no period, and commit `6463295b` worked the
+six windows out from the stored trade record and prices; one market without a
+starting price blanked a whole window. No brief named the call that carries
+Coinbase's own figures for those windows. He answered: "These values are to be
+pulled directly from the exchange.  There should be no need to evaluate trades
+or perform local arithmetic on them to populate the field." He then showed
+Coinbase's own portfolio chart offering 1H, 1D, 1W, 1M, YTD and 1Y, and wrote:
+"These fields are meant to SUM all active exchanges and not be Coinbase-specific."
 
 ## A question to him carries his ground, never the code's
 
