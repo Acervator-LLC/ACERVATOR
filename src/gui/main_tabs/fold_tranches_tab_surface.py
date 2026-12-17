@@ -2339,6 +2339,7 @@ class FoldTranchesTabModel:
         self.form_configured = False
         self.health_rows: list = []
         self.health_colors: list = []
+        self.budget_tooltips: list = []
         self.rows: list = []
         self.row_colors: list = []
         self.row_backgrounds: list = []
@@ -2414,6 +2415,7 @@ class FoldTranchesTabModel:
         self.form_configured = HEALTH_FORM_CONFIGURED_BY_HOST
         self.health_rows = []
         self.health_colors = []
+        self.budget_tooltips = []
         self.rows = []
         self.row_colors = []
         self.row_backgrounds = []
@@ -2435,8 +2437,9 @@ class FoldTranchesTabModel:
         self.add_health_row(OPEN_COUNT_ROW, str(len(tranches)), NO_CELL_COLOR)
         sells_text, sells_colour = scrum_sells_row(len(tranches), counts["sells"])
         self.add_health_row(SCRUM_SELLS_ROW, sells_text, sells_colour)
-        for label, text, style, _tooltip in budget_rows(self.bot):
+        for label, text, style, tooltip in budget_rows(self.bot):
             self.add_health_row(label, text, style)
+            self.budget_tooltips.append(tooltip)
         self.add_health_row(
             OLDEST_AGE_ROW, oldest_age_text(tranches, self.now), NO_CELL_COLOR
         )
@@ -3293,11 +3296,16 @@ def build_view_model(
         "health_tooltips": [
             OPEN_COUNT_TOOLTIP,
             SCRUM_SELLS_TOOLTIP,
-            FOLD_BUDGET_TOOLTIP,
-            STACK_BUDGET_TOOLTIP,
-            TOTAL_BUDGET_TOOLTIP,
-            WIRE_FIELD_TOOLTIP,
-            SPENDABLE_CHECK_TOOLTIP,
+            *(
+                model.budget_tooltips
+                or [
+                    FOLD_BUDGET_TOOLTIP,
+                    STACK_BUDGET_TOOLTIP,
+                    TOTAL_BUDGET_TOOLTIP,
+                    WIRE_FIELD_TOOLTIP,
+                    SPENDABLE_CHECK_TOOLTIP,
+                ]
+            ),
             OLDEST_AGE_TOOLTIP,
             UNITS_MARKED_TOOLTIP,
             DESPAWN_ROW_TOOLTIP,
