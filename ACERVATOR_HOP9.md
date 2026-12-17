@@ -522,7 +522,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/container/aggregation.py, in exchange_cash`). He reads it against
   each exchange's own Cash screen after the next build.
 - **#1836, every buy opens its Stack ladder, and each tranche shows its
-  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34, 35 and 38 are done, and so is row 33's growth clause.** On a Stack Mode bot every
+  Projected Accumulation. Rows 1 to 5, 9 to 13, 18, 19, 27, 28, 32, 34, 35, 38 and 39 are done, and so is row 33's growth clause.** On a Stack Mode bot every
   filled buy ladders the units it bought, the first buy, a hedge, a Manual Fire
   and a cartridge buy among them, whether the venue reports the fill at once or at
   a later read, and a buy that opens none writes one bot log line naming why,
@@ -544,9 +544,10 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   No automatic sale takes a bot below its Target. One rule sizes every automatic
   sale: the units above the Target less the units in the open sales the bot
   sent. The order door refuses a sale past it
-  (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). Each read
-  cancels a Stack Tranche, or an open scrum, distribution or Manual Fire sale of
-  the bot, whose fill would cross the Target, lowest price first
+  (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). Once the
+  first tick has counted the held units, each read cancels a Stack Tranche, or an
+  open scrum, distribution or Manual Fire sale of the bot, whose fill would cross
+  the Target, lowest price first, so a restart keeps every pending Stack Tranche
   (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). Detonation,
   Self Destruct and the expiry close pass the door, and each leaves out the units
   in those open sales. A Manual Fire sale takes the same units, and the door
@@ -619,9 +620,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Paper fits after each bot's check and holds while Paper Spendable reads below
   zero; a Simulator walk fits after each fill. FOLD TRANCHES and the readout's
   check read the Fold Tranche Budget against Spendable through the check the fit
-  reads (`src/trading/tranche_budget.py, in spendable_check`), and TOTAL TRANCHE
-  BUDGET is shown and never red. A bot whose settings name no Stack Mode starts
+  reads, a dash while a Fold Tranche's dollars cannot be read
+  (`src/trading/tranche_budget.py, in fold_check`), and TOTAL TRANCHE BUDGET is
+  shown and never red. A bot whose settings name no Stack Mode starts
   with it on (`src/trading/container/config.py, in bot_config_kwargs`).
+  Row 39 is done as well: each tranche row's dollars and each budget come from
+  one function per side (`src/trading/tranche_budget.py, in stack_tranche_usd`),
+  the Stack Tranche window shows a USD column, TOTAL TRANCHE BUDGET adds the two
+  shown figures to the cent, and a tranche whose dollars cannot be read is left
+  out of the sums and named in the hovers and the system log.
   Next, rows 6 to 8 with the Settings control of row 8, as the body orders them.
 - **#1837, the Trade Calculator. Rows 1 to 8 are built.** Each trade log line
   names its venue order and the event ids of the tranches the fill spent and

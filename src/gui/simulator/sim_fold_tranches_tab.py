@@ -1033,11 +1033,10 @@ class SimFoldTranchesTabMixin:
                     set_description(_units_item, _units[1])
                 table.setItem(row, 2, _units_item)
 
-                usd_v = _as_finite_float(t.get("usd", 0))
                 table.setItem(
                     row,
                     3,
-                    QTableWidgetItem(f"${usd_v:,.4f}" if usd_v is not None else "—"),
+                    QTableWidgetItem(fold_surface.fold_dollar_cell(t, self._bot)),
                 )
 
                 ref_v = _as_finite_float(t.get("ref", 0))

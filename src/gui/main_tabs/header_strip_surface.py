@@ -754,8 +754,8 @@ FOLD_TRANCHES_TOOLTIP = (
     "together, drawn red while over SPENDABLE."
 )
 STACK_TRANCHES_TOOLTIP = (
-    "The Stack Tranche Budget: each pending Stack Tranche's open units at its "
-    "own price, added over every bot."
+    "The Stack Tranche Budget: each Stack Tranche's dollars, as its window row "
+    "lists them, added over every bot."
 )
 TOTAL_TRANCHE_BUDGET_TOOLTIP = "FOLD TRANCHES plus STACK TRANCHES."
 OVER_SPENDABLE_TOOLTIP = (
@@ -2030,15 +2030,52 @@ def spendable_cell(value: Any, by_exchange: Any = None) -> dict:
 #: The payload field ``profits_payload`` fills with ``tranche_check``'s answer.
 TRANCHE_CHECK_KEY = "tranche_check"
 
+#: The payload field ``profits_payload`` fills with ``tranche_unread``'s answer.
+TRANCHE_UNREAD_KEY = "tranche_unread"
 
-def tranche_fold_cell(value: Any, verdict: Any, field_id: Any) -> dict:
-    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``."""
+
+def tranche_unread(stats: dict) -> dict:
+    """The aggregate's ``FOLD_UNREAD_KEY`` and ``STACK_UNREAD_KEY`` names, under ``TRANCHE_FOLD_KEY`` and ``TRANCHE_STACK_KEY``."""
+    from ...trading.tranche_budget import FOLD_UNREAD_KEY, STACK_UNREAD_KEY
+
+    return {
+        TRANCHE_FOLD_KEY: list(aggregate_amount(stats, FOLD_UNREAD_KEY) or ()),
+        TRANCHE_STACK_KEY: list(aggregate_amount(stats, STACK_UNREAD_KEY) or ()),
+    }
+
+
+def tranche_note(key: str, unread: Any) -> str:
+    """``unread_note`` of the tranches ``unread`` names that the header line ``key`` leaves out."""
+    from ...trading.tranche_budget import (
+        FOLD_KINDS,
+        STACK_KINDS,
+        TOTAL_KINDS,
+        TrancheBudget,
+        unread_note,
+    )
+
+    held = unread if isinstance(unread, dict) else {}
+    left = TrancheBudget(
+        None,
+        None,
+        tuple(held.get(TRANCHE_FOLD_KEY) or ()),
+        tuple(held.get(TRANCHE_STACK_KEY) or ()),
+    )
+    if key == TRANCHE_FOLD_KEY:
+        return unread_note(FOLD_KINDS, left.fold_unread)
+    if key == TRANCHE_STACK_KEY:
+        return unread_note(STACK_KINDS, left.stack_unread)
+    return unread_note(TOTAL_KINDS, left.total_unread)
+
+
+def tranche_fold_cell(value: Any, verdict: Any, field_id: Any, note: str) -> dict:
+    """FOLD TRANCHES' money text, in ``VALUE_SKIN_NEGATIVE`` with ``OVER_SPENDABLE_TOOLTIP`` where ``verdict`` is ``OVER_SPENDABLE``, else with ``note``."""
     from ...trading.tranche_budget import OVER_SPENDABLE
 
     text = mask_or(money_text(value), field_id)
     if verdict == OVER_SPENDABLE:
         return skinned(text, VALUE_SKIN_NEGATIVE, OVER_SPENDABLE_TOOLTIP)
-    return skinned(text, VALUE_SKIN_DEFAULT, "")
+    return skinned(text, VALUE_SKIN_DEFAULT, note)
 
 
 def kpi_cell(
@@ -2051,7 +2088,18 @@ def kpi_cell(
     if kind == RENDER_SPENDABLE:
         return spendable_cell(raw, data.get(SPENDABLE_BY_EXCHANGE))
     if kind == RENDER_TRANCHE_FOLD:
-        return tranche_fold_cell(raw, data.get(TRANCHE_CHECK_KEY), field_id)
+        return tranche_fold_cell(
+            raw,
+            data.get(TRANCHE_CHECK_KEY),
+            field_id,
+            tranche_note(line["key"], data.get(TRANCHE_UNREAD_KEY)),
+        )
+    if line["key"] in TRANCHE_SOURCES:
+        return skinned(
+            mask_or(money_text(raw), field_id),
+            VALUE_SKIN_DEFAULT,
+            tranche_note(line["key"], data.get(TRANCHE_UNREAD_KEY)),
+        )
     if kind == RENDER_COIN_TOTAL:
         return coin_total_cell(str(line["coin"]), data, field_id)
     if kind == RENDER_LOCAL_TOTAL:
@@ -2206,11 +2254,12 @@ def ammo_figures(stats: Optional[dict], statuses: Any = None) -> Optional[dict]:
 
 
 def tranche_check(stats: dict) -> str:
-    """``spendable_check`` of the aggregate's ``FOLD_BUDGET_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads, as ``oldest_over_spendable`` reads it."""
-    from ...trading.tranche_budget import spendable_check
+    """``fold_check`` of the aggregate's ``FOLD_BUDGET_KEY`` and ``FOLD_UNREAD_KEY`` against its ``wallet_cash_usd``, the cash ``spendable_usd`` reads."""
+    from ...trading.tranche_budget import FOLD_UNREAD_KEY, fold_check
 
-    return spendable_check(
+    return fold_check(
         aggregate_amount(stats, FOLD_BUDGET_KEY),
+        aggregate_amount(stats, FOLD_UNREAD_KEY),
         aggregate_amount(stats, "wallet_cash_usd"),
     )
 
@@ -2244,6 +2293,7 @@ def profits_payload(
             for key, source in TRANCHE_SOURCES.items()
         },
         TRANCHE_CHECK_KEY: tranche_check(data),
+        TRANCHE_UNREAD_KEY: tranche_unread(data),
         SPENDABLE_BY_EXCHANGE: aggregate_amount(data, CASH_BY_EXCHANGE_KEY),
         "locked": locked,
         **{key: aggregate_amount(data, key) for key in WINDOW_KEYS.values()},
