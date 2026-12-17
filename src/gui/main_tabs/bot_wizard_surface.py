@@ -1382,6 +1382,24 @@ def market_is_contract(symbol: Any) -> bool:
     return is_contract(symbol)
 
 
+def asked_venue_first(exchanges: Any, exchange_id: Any) -> list:
+    """``exchanges`` with the row naming ``exchange_id`` first, the venue a
+    wizard opens on; the order stands where ``exchange_id`` is empty."""
+    asked = str(exchange_id or "")
+    rows = list(exchanges or [])
+    if not asked:
+        return rows
+    return sorted(rows, key=lambda one: str(one.get("exchange_id", "")) != asked)
+
+
+def venue_offered(exchanges: Any, exchange_id: Any) -> bool:
+    """True when ``exchange_id`` is empty or a row of ``exchanges`` names it."""
+    asked = str(exchange_id or "")
+    return not asked or any(
+        str(one.get("exchange_id", "")) == asked for one in exchanges or []
+    )
+
+
 def recorded_market_rows(venue: Any, asset_class: Any = "") -> list:
     """One market row per pair the recording holds for ``venue``, in symbol
     order, each carrying its symbol, base and quote and no traded figure.

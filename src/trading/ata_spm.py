@@ -387,6 +387,11 @@ SCAN_FINISHED_TEXT = "ATA-SPM scan finished: {headline} · {meta}. {method}"
 SCAN_NOTE_TEXT = "ATA-SPM scan finished: {note}"
 SCAN_EMPTY_TEXT = "ATA-SPM scan finished: no sector to scan"
 SCAN_FAILED_TEXT = "ATA-SPM scan failed: {error}"
+#: The Trading Gate Activity line a rate refusal mid-scan leaves on its venue.
+SCAN_HOLD_FORMAT = (
+    "ATA-SPM: {venue} refused a read for its rate limit; the scan waits "
+    "{seconds:.0f} s, then reads it once more: {refusal}"
+)
 
 
 def asset_class_named(name: Any) -> str:
@@ -667,6 +672,17 @@ def order_line(order: MarketOrder, read: Any) -> str:
             names=SYMBOL_SEPARATOR.join(str(one) for one in order.unplaced),
         )
     return line
+
+
+#: The key a pushed candidate carries the venue its markets were read from under.
+CANDIDATE_VENUE_KEY = "venue"
+
+
+def candidate_venue(candidate: Any) -> str:
+    """The venue id a pushed ``candidate`` names under ``CANDIDATE_VENUE_KEY``,
+    empty for a candidate naming none."""
+    held = candidate.get(CANDIDATE_VENUE_KEY) if isinstance(candidate, dict) else None
+    return str(held or "").strip()
 
 
 @dataclass(frozen=True)

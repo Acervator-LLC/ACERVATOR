@@ -382,7 +382,7 @@ MARK_GLYPHS = {
 
 ## How far back the chart reaches
 
-One fetch asks for 300 candles, so a fill draws only on a candle that fetch brought back. A fetch is one request at every timeframe. 300 is the lower of the two Coinbase candle routes' one-request ceilings: 300 on Coinbase Exchange (`src/trading/stone_tablets/ra_fetcher.py, in RA_CHUNK_DAYS`) and 350 on Advanced Trade (`src/trading/stone_tablets/ra_fetcher.py, in FUTURES_CANDLE_CAP`).
+One fetch asks for 300 candles, so a fill draws only on a candle that fetch brought back. A fetch is one request at every timeframe. 300 is the lower of the two Coinbase candle routes' one-request ceilings: 300 on Coinbase Exchange (`src/trading/stone_tablets/ra_fetcher.py, in RA_CHUNK_DAYS`) and 350 on Advanced Trade (`src/exchange/public_market.py, in MAX_CANDLES`).
 
 The surface declares the count once, and the Qt tab imports it.
 

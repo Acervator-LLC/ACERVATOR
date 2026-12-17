@@ -1,4 +1,7 @@
-"""``public_market`` answers one venue's reader of ``products``, ``prices``, ``ticker`` and ``candles``, each read a ``MarketRead``."""
+"""``public_market`` answers one venue's reader of ``products``, ``prices``, ``ticker`` and ``candles``, each read a ``MarketRead``.
+
+``venue_reader`` answers the source the Market Inspector reads one venue through.
+"""
 
 from __future__ import annotations
 
@@ -660,6 +663,338 @@ class UnreadMarket:
         return self._refused("candles")
 
 
+#: The venue ``LiveFeedSource`` reads when it is handed none.
+PUBLIC_EXCHANGE = "coinbase"
+
+#: The second ccxt id a venue's contract markets load from, where the venue's
+#: own ccxt id lists spot markets alone.
+CONTRACT_CCXT_IDS: dict[str, str] = {"kraken": "krakenfutures"}
+
+TICKERS_ACTION = "FETCH_TICKERS"
+TICKERS_REASON = "ATA-SPM scan: each market's 24 h quote volume"
+TICKERS_RESULT_FORMAT = "{count} tickers received"
+MARKETS_RESULT_FORMAT = "{count} markets received"
+CONTRACT_KINDS = ("swap", "future")
+
+
+def contract_exchange(ccxt_id: str) -> Any:
+    """A keyless ccxt instance of ``ccxt_id``, built as ``public_exchange``
+    builds a venue's own, for the contract API ``CONTRACT_CCXT_IDS`` names."""
+    import ccxt
+
+    cls = resolve_ccxt_class(ccxt, ccxt_id)
+    if cls is None:
+        raise VenueRefused(NO_ANSWER, NO_CCXT_CLASS_FORMAT.format(venue=ccxt_id))
+    return cls({"enableRateLimit": True, "timeout": CCXT_REQUEST_TIMEOUT_MS})
+
+
+def declared_candle_limit(instance: Any, market: Any) -> Optional[int]:
+    """The most candles one ``fetch_ohlcv`` answers for ``market``, as ccxt's
+    ``features`` declares it for that market's type; None where none is declared."""
+    features = getattr(instance, "features", None) or {}
+    kind = str((market or {}).get("type") or "spot")
+    held = features.get(kind) or {}
+    if kind in CONTRACT_KINDS and isinstance(held, dict):
+        side = "linear" if (market or {}).get("linear") is not False else "inverse"
+        held = held.get(side) or {}
+    declared = ((held or {}).get("fetchOHLCV") or {}).get("limit")
+    try:
+        return int(declared) if declared else None
+    except (TypeError, ValueError):
+        return None
+
+
+class KeylessReads:
+    """One keyless ccxt instance's market, ticker and candle reads for
+    ``venue``, one at a time under a lock, each written to the API log."""
+
+    def __init__(self, venue: str, instance: Any) -> None:
+        self.venue = str(venue)
+        self.instance = instance
+        self._lock = threading.Lock()
+
+    def _logged(
+        self,
+        action: str,
+        params: dict,
+        reason: str,
+        call: Callable[[], Any],
+        result: Callable[[Any], str],
+    ) -> Any:
+        """``call`` under the lock, its answer or its error recorded through ``record_api``."""
+        import time
+
+        from .market_inspector_fetcher import (
+            API_LEVEL_ERROR,
+            API_LEVEL_SUCCESS,
+            API_LEVEL_WARNING,
+            record_api,
+        )
+
+        endpoint = action.lower()
+        started = time.monotonic()
+        try:
+            with self._lock:
+                answered = call()
+        except Exception as exc:
+            elapsed_ms = (time.monotonic() - started) * 1000
+            text = f"{type(exc).__name__}: {exc}"
+            record_api(
+                self.venue,
+                action,
+                reason,
+                endpoint,
+                params,
+                text,
+                elapsed_ms,
+                API_LEVEL_ERROR,
+            )
+            raise
+        elapsed_ms = (time.monotonic() - started) * 1000
+        level = API_LEVEL_SUCCESS if answered else API_LEVEL_WARNING
+        record_api(
+            self.venue,
+            action,
+            reason,
+            endpoint,
+            params,
+            result(answered),
+            elapsed_ms,
+            level,
+        )
+        return answered
+
+    def markets(self) -> dict:
+        """The instance's market records, loaded once; a later call asks no venue."""
+        from .market_inspector_fetcher import FETCH_MARKETS_ACTION, PRODUCTS_REASON
+
+        held = getattr(self.instance, "markets", None)
+        if held:
+            return dict(held)
+        loaded = self._logged(
+            FETCH_MARKETS_ACTION,
+            {},
+            PRODUCTS_REASON,
+            self.instance.load_markets,
+            lambda answered: MARKETS_RESULT_FORMAT.format(count=len(answered or {})),
+        )
+        return dict(loaded or {})
+
+    def holds(self, symbol: Any) -> bool:
+        """True when the loaded markets name ``symbol``."""
+        return str(symbol) in (getattr(self.instance, "markets", None) or {})
+
+    def tickers(self, symbols: Optional[Sequence[str]] = None) -> dict:
+        """One ``fetch_tickers`` read of ``symbols``, every market where None."""
+        asked = list(symbols) if symbols else None
+        answered = self._logged(
+            TICKERS_ACTION,
+            {"symbols": len(asked or [])},
+            TICKERS_REASON,
+            lambda: self.instance.fetch_tickers(asked),
+            lambda held: TICKERS_RESULT_FORMAT.format(count=len(held or {})),
+        )
+        return dict(answered or {})
+
+    def ohlcv(
+        self, symbol: str, timeframe: str, limit: int, since: Optional[int] = None
+    ) -> list:
+        """``limit`` candles of ``timeframe``, held to ``declared_candle_limit``;
+        a size the instance's ``timeframes`` lacks raises ``UnservedCandle`` first."""
+        from .market_inspector_fetcher import (
+            CANDLES_RESULT_FORMAT,
+            FETCH_OHLCV_ACTION,
+            NO_CANDLES_RESULT,
+            SCAN_REASON_FORMAT,
+        )
+        from .timeframes import refuse_unserved
+
+        refuse_unserved(
+            self.venue, str(timeframe), getattr(self.instance, "timeframes", None) or {}
+        )
+        market = (getattr(self.instance, "markets", None) or {}).get(str(symbol))
+        ceiling = declared_candle_limit(self.instance, market)
+        asked = min(int(limit), ceiling) if ceiling else int(limit)
+        answered = self._logged(
+            FETCH_OHLCV_ACTION,
+            {"symbol": symbol, "timeframe": timeframe, "limit": asked},
+            SCAN_REASON_FORMAT.format(bars=asked, timeframe=timeframe, symbol=symbol),
+            lambda: self.instance.fetch_ohlcv(
+                str(symbol), str(timeframe), since, asked
+            ),
+            lambda held: (
+                CANDLES_RESULT_FORMAT.format(count=len(held))
+                if held
+                else NO_CANDLES_RESULT
+            ),
+        )
+        return list(answered or [])
+
+
+class PublicVenue:
+    """One ccxt venue's keyless reads in the shape the Market Inspector
+    fetcher reads a signed-in connector: ``timeframes``, ``market_table``,
+    ``get_all_tickers`` and ``get_ohlcv``."""
+
+    PUBLISHES_CANDLES = True
+
+    def __init__(self, venue: str, build: Callable[[str], Any] = public_exchange):
+        from .ccxt_connector import apply_candle_words
+
+        self.exchange_id = str(venue)
+        self._ex = build(self.exchange_id)
+        apply_candle_words(self.exchange_id, self._ex)
+        self._reads = KeylessReads(self.exchange_id, self._ex)
+
+    @property
+    def timeframes(self) -> dict:
+        """The candle sizes the instance declares, after the venue's candle words."""
+        return dict(getattr(self._ex, "timeframes", None) or {})
+
+    def market_table(self, load: bool = False) -> dict:
+        """The instance's market records, read from the venue only where ``load`` is set."""
+        if load:
+            return self._reads.markets()
+        return dict(getattr(self._ex, "markets", None) or {})
+
+    async def get_all_tickers(self, symbols: Optional[list] = None) -> dict:
+        """``KeylessReads.tickers`` on a worker thread."""
+        import asyncio
+
+        return await asyncio.to_thread(self._reads.tickers, symbols)
+
+    async def get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str = "1h",
+        limit: int = 100,
+        since: Optional[int] = None,
+    ) -> list:
+        """``KeylessReads.ohlcv`` on a worker thread."""
+        import asyncio
+
+        return await asyncio.to_thread(
+            self._reads.ohlcv, symbol, timeframe, limit, since
+        )
+
+
+class VenueWithContracts:
+    """A venue's own reads beside the keyless contract reads of the second
+    ccxt id ``CONTRACT_CCXT_IDS`` names: ``contract_table`` reads that API,
+    and a contract symbol's candles and tickers go to it."""
+
+    def __init__(self, own: Any, contracts: KeylessReads) -> None:
+        self._own = own
+        self._contracts = contracts
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._own, name)
+
+    def contract_table(self) -> dict:
+        """The second API's market records, loaded once."""
+        return self._contracts.markets()
+
+    async def get_all_tickers(self, symbols: Optional[list] = None) -> dict:
+        """The second API's tickers for contract ``symbols``, else the venue's own."""
+        import asyncio
+
+        if symbols and self._contracts.holds(list(symbols)[0]):
+            return await asyncio.to_thread(self._contracts.tickers, symbols)
+        return await self._own.get_all_tickers(symbols)
+
+    async def get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str = "1h",
+        limit: int = 100,
+        since: Optional[int] = None,
+    ) -> list:
+        """A contract symbol's candles from the second API, else the venue's own."""
+        import asyncio
+
+        if self._contracts.holds(symbol):
+            return await asyncio.to_thread(
+                self._contracts.ohlcv, symbol, timeframe, limit, since
+            )
+        return await self._own.get_ohlcv(symbol, timeframe, limit, since)
+
+
+class UnreachedVenue:
+    """A venue the Market Inspector cannot read: each read raises
+    ``VenueRefused`` carrying ``text``, and no other venue answers for it."""
+
+    PUBLISHES_CANDLES = True
+
+    def __init__(self, venue: str, text: str) -> None:
+        self.exchange_id = str(venue)
+        self.text = str(text)
+        self.timeframes: dict = {}
+
+    def market_table(self, load: bool = False) -> dict:
+        """No records; a load raises the refusal."""
+        if load:
+            raise VenueRefused(NO_ANSWER, self.text)
+        return {}
+
+    def contract_table(self) -> dict:
+        """Raises the refusal."""
+        raise VenueRefused(NO_ANSWER, self.text)
+
+    async def get_all_tickers(self, symbols: Optional[list] = None) -> dict:
+        """Raises the refusal for ``symbols``."""
+        del symbols
+        raise VenueRefused(NO_ANSWER, self.text)
+
+    async def get_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str = "1h",
+        limit: int = 100,
+        since: Optional[int] = None,
+    ) -> list:
+        """Raises the refusal for the read asked."""
+        del symbol, timeframe, limit, since
+        raise VenueRefused(NO_ANSWER, self.text)
+
+
+_KEPT_READERS: dict[str, Any] = {}
+_KEPT_LOCK = threading.Lock()
+
+
+def _kept(key: str, build: Callable[[], Any]) -> Any:
+    """The one reader ``_KEPT_READERS`` holds under ``key``, built on first use."""
+    with _KEPT_LOCK:
+        found = _KEPT_READERS.get(key)
+        if found is None:
+            found = build()
+            _KEPT_READERS[key] = found
+        return found
+
+
+def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
+    """The source the Market Inspector reads ``venue`` through: its signed-in
+    connector in ``connectors``, else the kept ``PublicVenue`` of a ccxt id,
+    each beside its ``CONTRACT_CCXT_IDS`` reads, else an ``UnreachedVenue``."""
+    from ..stocks.alpaca_connector import broker_connector_class
+    from .robinhood_connector import crypto_connector_class
+
+    named = str(venue or "")
+    own = (connectors or {}).get(named)
+    if own is None and named in SUPPORTED_EXCHANGES:
+        own = _kept(named, lambda: PublicVenue(named))
+    if own is None:
+        reached = crypto_connector_class(named) or broker_connector_class(named)
+        text = NO_CONNECTOR_FORMAT if reached else NO_PUBLIC_READ_FORMAT
+        return UnreachedVenue(named, text.format(venue=named))
+    second = CONTRACT_CCXT_IDS.get(named)
+    if not second:
+        return own
+    contracts = _kept(
+        f"{named}:{second}", lambda: KeylessReads(named, contract_exchange(second))
+    )
+    return VenueWithContracts(own, contracts)
+
+
 #: The venues whose public reads have a record of their own; every other ccxt id reads through ``CcxtMarket``.
 PUBLIC_MARKETS: dict[str, Callable[[str], Any]] = {"coinbase": CoinbaseMarket}
 
@@ -691,23 +1026,32 @@ def public_market(
 
 
 __all__ = [
+    "CONTRACT_CCXT_IDS",
     "GRANULARITY",
     "MARKET_BASE_URL",
     "MAX_CANDLES",
     "NO_ANSWER",
+    "PUBLIC_EXCHANGE",
     "PUBLIC_MARKETS",
     "TOO_MANY_REQUESTS",
     "CcxtMarket",
     "CoinbaseMarket",
     "ConnectorMarket",
+    "KeylessReads",
     "MarketRead",
     "Product",
+    "PublicVenue",
+    "UnreachedVenue",
     "UnreadMarket",
     "VenueRefused",
+    "VenueWithContracts",
     "candle_row",
+    "contract_exchange",
+    "declared_candle_limit",
     "no_connectors",
     "product_id_for",
     "product_row",
     "public_exchange",
     "public_market",
+    "venue_reader",
 ]

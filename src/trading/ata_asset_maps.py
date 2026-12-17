@@ -311,6 +311,9 @@ FORM_LABELS: dict[str, str] = {
     FORM_PERPETUAL: "perpetual",
 }
 
+#: The forms a contract row ``futures_listings`` reads takes.
+CONTRACT_FORMS: frozenset[str] = frozenset({FORM_FUTURE, FORM_PERPETUAL})
+
 
 @dataclass(frozen=True)
 class AssetListing:
@@ -1571,6 +1574,7 @@ def _candles_of(ticker: str, rows: Any) -> list:
 __all__ = [
     "AssetListing",
     "CLASS_DEPLOYABILITY",
+    "CONTRACT_FORMS",
     "CROSS_ORDER",
     "DELISTED_TICKERS",
     "Deployability",

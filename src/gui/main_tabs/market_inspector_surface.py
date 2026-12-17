@@ -225,7 +225,7 @@ FUTURES_CLASSES = tuple(
 )
 
 #: The list ``futures_listings`` reads, as the note under the field names it.
-FUTURES_PRESS_SOURCE = "Coinbase's futures products on the CDE venue"
+FUTURES_PRESS_SOURCE = "the contract markets of the venue the Exchange box names"
 
 #: The classes whose list a press reads off a venue, and what the note names.
 CLASS_PRESS_SOURCES = {one: FUTURES_PRESS_SOURCE for one in FUTURES_CLASSES}
@@ -259,6 +259,15 @@ SCAN_ALL_PART = "scan-all"
 CLASS_BOX_TOOLTIP = "The asset class this sector holds. It sets the four timeframes."
 #: Wide enough for the longest class name, commodities, beside the menu's arrow.
 CLASS_BOX_WIDTH_PX = 120
+#: The Exchange box beside the class box: the one venue every read names.
+VENUE_BOX_PART = "venue-box"
+VENUE_BOX_TOOLTIP = (
+    "The venue this scan reads: its markets, its volumes, its candles and its "
+    "contract markets. No venue reads nothing."
+)
+VENUE_BOX_WIDTH_PX = CLASS_BOX_WIDTH_PX
+#: The Exchange box's entry naming no venue.
+NO_VENUE_CHOICE_TEXT = "no venue"
 
 #: The confirmation timer tiles, right of the Timeframe row: one per watched
 #: call, its pair line over its countdown, wrapped by the region's width.
@@ -375,9 +384,6 @@ NO_SCAN_AGE = float("inf")
 #: The source name ``sector_candle_read`` answers for candles the universe
 #: scan already holds.
 CANDLES_FROM_SCAN = "universe scan"
-#: The refusal ``sector_candle_read`` answers for a crypto name while no
-#: exchange connector is in reach.
-NO_CONNECTOR_TEXT = "no exchange connected"
 
 #: The pins one Scan Now press leaves on the signal handler, in order;
 #: ``ata_spm.HIT_PIN`` sits between the order and the end.
@@ -395,18 +401,17 @@ LIST_SOURCE_PIN = "inspector.scan.list_source"
 
 #: What ``class_markets`` names as the source of each class's order.
 CRYPTO_ORDER_SOURCE_FORMAT = "24 h quote volume on {venues}"
-CRYPTO_NO_CONNECTOR_SOURCE_TEXT = "name, no exchange connected for a volume figure"
-CRYPTO_PUBLIC_SOURCE_TEXT = (
-    "name on the coinbase public products list, no volume figure"
-)
 CRYPTO_NO_FIGURE_SOURCE_TEXT = "name, the exchange sent no volume figure"
+CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
+CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 VENUE_ORDER_SOURCE_FORMAT = "last complete daily bar volume x close on {venue}"
 STOCKS_SCREENER_SOURCE_FORMAT = "{source}, {sectors} sector(s)"
 STOCKS_PORTFOLIO_SOURCE_FORMAT = (
     "RA portfolio equities in map order, the screener refused: {refusal}"
 )
 FUTURES_ORDER_SOURCE_FORMAT = "{source}, {expiring} expiring, {perpetual} perpetual"
-FUTURES_REFUSED_SOURCE_FORMAT = "no derivatives list, the venue refused: {refusal}"
+FUTURES_REFUSED_SOURCE_FORMAT = "no contract list: {refusal}"
+FUTURES_NONE_IN_CLASS_FORMAT = "{venue} lists no contract market in {asset_class}"
 #: What the order line adds for the futures products one class took on, and
 #: for the products the venue's own record placed in no class at all.
 FUTURES_JOINED_SOURCE_FORMAT = "{source}; {count} futures product(s) joined"
@@ -1030,13 +1035,19 @@ AGE_HOURS_FORMAT = "{hours}h"
 AGE_HOURS_MINUTES_FORMAT = "{hours}h {minutes}m"
 AGE_DAYS_FORMAT = "{count} days"
 
-SOURCE_COINGECKO = "coingecko"
+#: The fetch report sources ``fetch_htf_universe`` writes for a venue read
+#: and for a press naming no venue.
+SOURCE_EXCHANGE = "exchange"
+SOURCE_NO_VENUE = "no-venue"
 SOURCE_CACHE = "cache"
 SOURCE_ERROR = "error"
 SOURCE_NETWORK_PARTIAL = "network-partial"
 SOURCE_UNKNOWN = "?"
 
-STATUS_LIVE_FORMAT = "Live CoinGecko  ·  {count} markets  ·  just now"
+STATUS_VENUE_FORMAT = "Live from {venue}  ·  {count} markets  ·  just now"
+STATUS_NO_VENUE_TEXT = (
+    "Refresh read nothing: no venue is named. Pick one in the Exchange box."
+)
 STATUS_CACHE_FORMAT = "Snapshot {age} old  ·  {count} markets"
 STATUS_CACHE_FALLBACK_FORMAT = "  ·  fallback: {error}"
 STATUS_ERROR_FORMAT = "Fetch failed: {error}"
@@ -1046,15 +1057,6 @@ NO_CANDLES_TEXT = "no OHLC"
 
 NOT_WIRED_TEXT = (
     "Exchange source not wired — restart the app " "after connecting an exchange."
-)
-NO_CONNECTORS_TEXT = (
-    "No exchange connectors — connect an exchange " "on the Trading tab first."
-)
-#: The Refresh line while the saved fleet is sealed: a bot opens the venue
-#: connection, and no bot loads until the password is given.
-SEALED_NO_CONNECTORS_TEXT = (
-    "The saved fleet is sealed, so no bot has opened a venue connection. "
-    "Give the password: Settings, User tab, Unlock the fleet now."
 )
 FETCHING_TEXT = "Fetching…"
 SCHEDULER_ERROR_FORMAT = "Scheduler error: {error}"
@@ -1206,7 +1208,7 @@ SIGNALS_DRAWN = "signals.drawn"
 PAIRS_DRAWN = "pairs.drawn"
 FETCH_BLOCKED = "fetch.blocked"
 FETCH_UNWIRED = "fetch.unwired"
-FETCH_NO_CONNECTORS = "fetch.no_connectors"
+FETCH_NO_VENUE = "fetch.no_venue"
 FETCH_SCHEDULED = "fetch.scheduled"
 FETCH_SCHEDULER_FAILED = "fetch.scheduler_failed"
 FETCH_FAILED = "fetch.failed"
@@ -1231,6 +1233,8 @@ ATA_SOURCES_SET = "ata_sources.set"
 SECTOR_TEXT_SET = "sector.text"
 SECTOR_CLASS_SET = "sector.class"
 SECTOR_CLASS_REFUSED = "sector.class_refused"
+SCAN_VENUE_SET = "sector.venue"
+SCAN_HELD = "scan.held"
 TIMEFRAME_TOGGLED = "sector.timeframe"
 SCAN_NOW_RUN = "scan_now.run"
 SCAN_NOW_UNNAMED = "scan_now.unnamed"
@@ -1249,7 +1253,7 @@ CALL_NAMES = (
     PAIRS_DRAWN,
     FETCH_BLOCKED,
     FETCH_UNWIRED,
-    FETCH_NO_CONNECTORS,
+    FETCH_NO_VENUE,
     FETCH_SCHEDULED,
     FETCH_SCHEDULER_FAILED,
     FETCH_FAILED,
@@ -1274,6 +1278,8 @@ CALL_NAMES = (
     SECTOR_TEXT_SET,
     SECTOR_CLASS_SET,
     SECTOR_CLASS_REFUSED,
+    SCAN_VENUE_SET,
+    SCAN_HELD,
     TIMEFRAME_TOGGLED,
     SCAN_NOW_RUN,
     SCAN_NOW_UNNAMED,
@@ -1349,8 +1355,11 @@ def status_text(meta: Any) -> str:
     age = float(found.get("age_seconds", NO_AGE_S) or NO_AGE_S)
     count = int(found.get("symbol_count", 0) or 0)
     error = found.get("error")
-    if source == SOURCE_COINGECKO:
-        return STATUS_LIVE_FORMAT.format(count=count)
+    if source == SOURCE_EXCHANGE:
+        venue = found.get("venue") or SOURCE_UNKNOWN
+        return STATUS_VENUE_FORMAT.format(venue=venue, count=count)
+    if source == SOURCE_NO_VENUE:
+        return STATUS_NO_VENUE_TEXT
     if source == SOURCE_CACHE:
         line = STATUS_CACHE_FORMAT.format(age=age_text(age), count=count)
         if error:
@@ -1523,18 +1532,13 @@ def market_timeframe_rows(scan: Any) -> list:
 def order_holds_back(scan: Any) -> bool:
     """Whether one scan's order names products it kept off ``listings``.
 
-    ``MarketOrder.dead``, ``MarketOrder.no_candle`` and
-    ``MarketOrder.unplaced`` are the three it keeps back, and a scan with no
-    order holds nothing back.
+    ``MarketOrder.dead`` and ``MarketOrder.unplaced`` are the two it keeps
+    back, and a scan with no order holds nothing back.
     """
     order = getattr(scan, "order", None)
     if order is None:
         return False
-    return bool(
-        getattr(order, "dead", ())
-        or getattr(order, "no_candle", ())
-        or getattr(order, "unplaced", ())
-    )
+    return bool(getattr(order, "dead", ()) or getattr(order, "unplaced", ()))
 
 
 def phase_one_rows(scan: Any) -> list:
@@ -3373,20 +3377,21 @@ def class_tickers(asset_class: Any) -> list:
     return sorted(set(mapped_tickers(asset_class)) | set(futures))
 
 
-def class_volumes(asset_class: Any, connectors: Any) -> dict:
-    """The 24 h quote volume per crypto symbol, read through the fetcher.
+def class_volumes(asset_class: Any, reads: Any) -> dict:
+    """The 24 h quote volume per crypto symbol the venue in ``reads`` answers.
 
-    ``fetch_quote_volumes`` serves the figures the Refresh press already read
-    inside its cache window; every other class, and no connector, answer none.
+    ``fetch_quote_volumes`` serves the figures that venue's Refresh press
+    already read inside its cache window; every other class, and no venue
+    named, answer none.
     """
-    if str(asset_class) != ata_spm.CLASS_CRYPTO or not connectors:
+    if str(asset_class) != ata_spm.CLASS_CRYPTO or not reads:
         return {}
     import asyncio
 
     from ...exchange.market_inspector_fetcher import fetch_quote_volumes
 
     try:
-        return dict(asyncio.run(fetch_quote_volumes(connectors)) or {})
+        return dict(asyncio.run(fetch_quote_volumes(reads)) or {})
     except Exception as exc:  # noqa: BLE001 - the source is off-process
         logger.debug(VOLUME_READ_FAILED_LOG, asset_class, exc)
         return {}
@@ -3474,63 +3479,38 @@ def stocks_markets() -> Any:
     )
 
 
-def paced_candle_read(pace: Any = None) -> Any:
-    """A two-value ``ata_asset_maps.venue_candle_read`` through ``pace``.
-
-    ``ata_spm.paced_read`` keeps the walk's gap on the symbol's host and reads
-    a three-value answer, which this drops back to candles and refusal.
-    """
-
-    def read(symbol: Any, timeframe: Any) -> tuple:
-        host = ata_asset_maps.host_of(symbol)
-        answered = ata_spm.paced_read(
-            pace,
-            host,
-            lambda: (host,)
-            + tuple(ata_asset_maps.venue_candle_read(symbol, timeframe)),
-        )
-        return answered[1], answered[2]
-
-    return read
-
-
-def futures_markets(asset_class: Any, pace: Any = None) -> Any:
+def futures_markets(asset_class: Any, reads: Any = None) -> Any:
     """The futures ``ata_spm.MarketOrder`` for one class: the rows
-    ``futures_listings`` placed under it, ranked by the venue's own figures.
+    ``futures_listings`` read off the venue in ``reads`` and placed under it,
+    ranked by that venue's own figures.
 
-    The source names the venue and how many products expire or are perpetual,
-    ``no_candle`` carries every product the admission read dropped, and
-    ``unplaced`` every product the venue's record placed in no class.
+    The source names the venue and how many contracts expire or are
+    perpetual, and ``unplaced`` every contract the venue's record placed in
+    no class; a venue answering none for the class names why.
     """
-    rows, figures, refusal, silent = ata_asset_maps.futures_listings(
-        read=paced_candle_read(pace)
-    )
+    rows, figures, refusal = ata_asset_maps.futures_listings(reads)
     unplaced = ata_asset_maps.futures_unplaced()
     key = ata_spm.asset_class_named(asset_class)
     mine = [one for one in rows if one.asset_class == key]
-    quiet = [
-        one
-        for one in silent
-        if getattr(ata_asset_maps.listing_of(one), "asset_class", "") == key
-    ]
     if not mine:
+        why = refusal or FUTURES_NONE_IN_CLASS_FORMAT.format(
+            venue=next(iter(reads or {}), ""), asset_class=key
+        )
         return ata_spm.MarketOrder(
-            source=FUTURES_REFUSED_SOURCE_FORMAT.format(refusal=refusal),
-            no_candle=quiet,
+            source=FUTURES_REFUSED_SOURCE_FORMAT.format(refusal=why),
             unplaced=unplaced,
         )
     order = ranked_order(
         mine,
         {one.symbol: figures[one.symbol] for one in mine if one.symbol in figures},
         FUTURES_ORDER_SOURCE_FORMAT.format(
-            source=ata_asset_maps.FUTURES_SOURCE_TEXT,
+            source=ata_asset_maps.FUTURES_SOURCE_FORMAT.format(venue=mine[0].venue),
             expiring=sum(1 for one in mine if one.form == ata_asset_maps.FORM_FUTURE),
             perpetual=sum(
                 1 for one in mine if one.form == ata_asset_maps.FORM_PERPETUAL
             ),
         ),
     )
-    order.no_candle = quiet
     order.unplaced = unplaced
     return order
 
@@ -3551,72 +3531,80 @@ def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
         )
     order = ranked_order(rows, figures, source, source)
     order.dead = list(base.dead) + list(joined.dead)
-    order.no_candle = list(base.no_candle) + list(joined.no_candle)
     order.unplaced = list(base.unplaced) + list(joined.unplaced)
     order.deploy = ata_asset_maps.deployability_line(asset_class)
     return order
 
 
-def crypto_markets(connectors: Any) -> Any:
+def crypto_markets(reads: Any) -> Any:
     """The crypto ``ata_spm.MarketOrder``: the ``mapped_tickers`` names the
-    venue trades, ranked by ``class_volumes``, with the rest on ``dead``.
+    venue in ``reads`` trades, ranked by ``class_volumes``, with the rest on
+    ``dead``.
 
-    ``trading_products`` reads the connectors' loaded tables and
-    ``public_products`` the public route while none is in reach; each row
-    carries ``exchange_timeframes`` as its served table.
+    Each row carries that venue and ``exchange_timeframes`` as its served
+    table; no venue named, a refused list and an empty list name the cause.
     """
     from ...exchange.market_inspector_fetcher import (
+        NO_VENUE_TEXT,
         exchange_timeframes,
-        public_products,
         trading_products,
+        venue_refusal,
     )
 
-    served = exchange_timeframes(connectors)
-    trading = trading_products(connectors) if connectors else public_products()
+    if not reads:
+        return ata_spm.MarketOrder(
+            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=NO_VENUE_TEXT)
+        )
+    venue = str(next(iter(reads)))
+    try:
+        trading = trading_products(reads)
+    except Exception as exc:  # noqa: BLE001 - the venue is off-process
+        refusal = venue_refusal(venue, exc)
+        return ata_spm.MarketOrder(
+            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=refusal)
+        )
+    if not trading:
+        empty = CRYPTO_NO_MARKET_FORMAT.format(
+            venue=venue, quotes=ORDER_VENUE_JOIN.join(DEFAULT_QUOTES)
+        )
+        return ata_spm.MarketOrder(
+            source=CRYPTO_REFUSED_SOURCE_FORMAT.format(refusal=empty)
+        )
+    served = exchange_timeframes(reads)
     names = sorted(mapped_tickers(ata_spm.CLASS_CRYPTO))
-    dead = [one for one in names if trading and not trading.get(one.upper(), False)]
+    dead = [one for one in names if not trading.get(one.upper(), False)]
     rows = [
-        ata_asset_maps.exchange_listing(one, served) for one in names if one not in dead
+        ata_asset_maps.exchange_listing(one, venue, served)
+        for one in names
+        if one not in dead
     ]
-    volumes = class_volumes(ata_spm.CLASS_CRYPTO, connectors)
+    volumes = class_volumes(ata_spm.CLASS_CRYPTO, reads)
     figures = {
         str(one.symbol): float(volumes[str(one.symbol).upper()])
         for one in rows
         if float(volumes.get(str(one.symbol).upper(), 0.0)) > 0.0
     }
-    if not connectors:
-        return ata_spm.MarketOrder(
-            listings=rows,
-            source=(
-                CRYPTO_PUBLIC_SOURCE_TEXT
-                if trading
-                else CRYPTO_NO_CONNECTOR_SOURCE_TEXT
-            ),
-            unfigured=len(rows),
-            dead=dead,
-        )
     order = ranked_order(
         rows,
         figures,
-        CRYPTO_ORDER_SOURCE_FORMAT.format(
-            venues=ORDER_VENUE_JOIN.join(sorted(str(one) for one in connectors))
-        ),
+        CRYPTO_ORDER_SOURCE_FORMAT.format(venues=venue),
         CRYPTO_NO_FIGURE_SOURCE_TEXT,
     )
     order.dead = dead
     return order
 
 
-def class_markets(asset_class: Any, connectors: Any = None, pace: Any = None) -> Any:
+def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
     Crypto is ``crypto_markets`` and stocks ``stocks_markets``, every other
     mapped class ranks ``listing_volumes`` over its ``ata_asset_maps.MAPS``
-    rows through ``pace``, and a ``FUTURES_CLASSES`` class then takes the CDE
-    products ``futures_markets`` placed under it through ``merge_orders``.
+    rows through ``pace``, and a ``FUTURES_CLASSES`` class then takes the
+    contract markets ``futures_markets`` reads off the venue in ``reads``
+    through ``merge_orders``.
     """
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
-        base = crypto_markets(connectors)
+        base = crypto_markets(reads)
     elif str(asset_class) == ata_spm.CLASS_STOCKS:
         base = stocks_markets()
     else:
@@ -3634,7 +3622,7 @@ def class_markets(asset_class: Any, connectors: Any = None, pace: Any = None) ->
     if ata_spm.asset_class_named(asset_class) not in FUTURES_CLASSES:
         base.deploy = ata_asset_maps.deployability_line(asset_class)
         return base
-    return merge_orders(base, futures_markets(asset_class, pace), asset_class)
+    return merge_orders(base, futures_markets(asset_class, reads), asset_class)
 
 
 def fold_ticker(typed: Any) -> str:
@@ -3662,27 +3650,57 @@ def pair_base(folded: Any) -> str:
     return ""
 
 
-def connector_tickers(connectors: Any = None) -> list:
-    """The crypto bases the connector's ticker read listed.
-
-    With no ``connectors`` the fetcher's ``cached_quote_volumes`` answers
-    whatever its age; with them ``class_volumes`` serves the cache while it
-    is fresh and asks the connector once otherwise.
-    """
-    if connectors:
-        return sorted(class_volumes(ata_spm.CLASS_CRYPTO, connectors))
+def venue_tickers(reads: Any = None) -> list:
+    """The crypto bases the last ticker read of the venue in ``reads`` listed,
+    through ``cached_quote_volumes``, which asks no venue."""
     from ...exchange.market_inspector_fetcher import cached_quote_volumes
 
-    return sorted(cached_quote_volumes())
+    found: set = set()
+    for venue in reads or {}:
+        found.update(cached_quote_volumes(venue))
+    return sorted(found)
 
 
-def class_names(asset_class: Any, connectors: Any = None) -> list:
+def class_names(asset_class: Any, reads: Any = None) -> list:
     """Every name one class recognises: ``class_tickers`` plus, for crypto,
-    ``connector_tickers``."""
+    ``venue_tickers``."""
     held = set(class_tickers(asset_class))
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
-        held.update(str(one) for one in connector_tickers(connectors))
+        held.update(str(one) for one in venue_tickers(reads))
     return sorted(held)
+
+
+def scan_venues(asset_class: Any) -> list:
+    """The venues the Exchange box offers for one class, sorted: every venue
+    ``venues_for_class`` names, and every ``crypto_venues`` id for crypto and
+    a ``FUTURES_CLASSES`` class."""
+    from .asset_class_surface import crypto_venues, venues_for_class
+
+    key = ata_spm.asset_class_named(asset_class)
+    held = {str(one) for one in venues_for_class(key)}
+    if key == ata_spm.CLASS_CRYPTO or key in FUTURES_CLASSES:
+        held |= {str(one) for one in crypto_venues()}
+    return sorted(held)
+
+
+def venue_choices(asset_class: Any) -> list:
+    """The Exchange box's entries for one class: ``NO_VENUE_CHOICE_TEXT``,
+    then ``scan_venues``."""
+    return [NO_VENUE_CHOICE_TEXT, *scan_venues(asset_class)]
+
+
+def default_scan_venue(asset_class: Any, connectors: Any) -> str:
+    """The venue the Exchange box opens on: the one connector in reach
+    ``scan_venues`` offers for ``asset_class``, empty where none or several are."""
+    offered = set(scan_venues(asset_class))
+    held = sorted(str(one) for one in (connectors or {}) if str(one) in offered)
+    return held[0] if len(held) == 1 else ""
+
+
+def venue_of_choice(choice: Any) -> str:
+    """The venue id one Exchange box entry names, empty for ``NO_VENUE_CHOICE_TEXT``."""
+    named = str(choice or "").strip()
+    return "" if named == NO_VENUE_CHOICE_TEXT else named
 
 
 def class_walk(asset_class: Any) -> list:
@@ -3696,17 +3714,18 @@ def class_walk(asset_class: Any) -> list:
     return ([chosen] if chosen else []) + rest
 
 
-def class_listing(symbol: Any, asset_class: Any) -> Any:
+def class_listing(symbol: Any, asset_class: Any, venue: Any = "") -> Any:
     """The ``ata_asset_maps.AssetListing`` one class charts ``symbol`` on.
 
-    A name no map holds is the row the last press read, through ``listing_of``.
+    A crypto name is the row ``venue`` charts, a contract row the last press
+    read standing; a name no map holds is that row, through ``listing_of``.
     """
     name = str(symbol)
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         held = ata_asset_maps.listing_of(name)
-        if held is not None and held.venue == ata_asset_maps.VENUE_FUTURES:
+        if held is not None and held.form in ata_asset_maps.CONTRACT_FORMS:
             return held
-        return ata_asset_maps.exchange_listing(name)
+        return ata_asset_maps.exchange_listing(name, venue)
     for sector in ata_asset_maps.sectors_for(asset_class):
         for one in ata_asset_maps.listings_for(sector, asset_class):
             if one.symbol.upper() == name.upper():
@@ -3737,19 +3756,21 @@ def name_in(folded: str, names: Any) -> str:
     return ""
 
 
-def placements_of(typed: Any, asset_class: Any, connectors: Any = None) -> list:
+def placements_of(typed: Any, asset_class: Any, reads: Any = None) -> list:
     """Every ``ata_spm.TickerPlacement`` the typed text names, the chosen
-    class first, then the rest of ``ata_spm.ASSET_CLASSES`` in order."""
+    class first, then the rest of ``ata_spm.ASSET_CLASSES`` in order, each
+    crypto row on the venue in ``reads``."""
     folded = fold_ticker(typed)
     if not folded:
         return []
+    venue = next(iter(reads or {}), "")
     found: list = []
     for one in class_walk(asset_class):
-        named = name_in(folded, class_names(one, connectors))
+        named = name_in(folded, class_names(one, reads))
         if named:
             found.append(
                 ata_spm.TickerPlacement(
-                    listing=class_listing(named, one),
+                    listing=class_listing(named, one, venue),
                     asset_class=one,
                     typed=str(typed or ""),
                 )
@@ -3757,19 +3778,20 @@ def placements_of(typed: Any, asset_class: Any, connectors: Any = None) -> list:
     return found
 
 
-def market_rules_map(connectors: Any = None) -> dict:
-    """Each base's ``(MarketRules, price)`` off the connectors' loaded tables.
+def market_rules_map(reads: Any = None) -> dict:
+    """Each base's ``(MarketRules, price)`` off the market table the venue in
+    ``reads`` already holds.
 
-    Empty while no connector holds a table, which makes a row read
+    Empty while that venue holds no table, which makes a row read
     ``sizing.TRADEABLE_UNKNOWN``.
     """
-    if not connectors:
+    if not reads:
         return {}
     from ...exchange.market_inspector_fetcher import trading_rules
 
     try:
-        return trading_rules(connectors)
-    except Exception as exc:  # noqa: BLE001 - the connector table is off-process
+        return trading_rules(reads)
+    except Exception as exc:  # noqa: BLE001 - the venue table is off-process
         logger.debug(MARKET_RULES_FAILED_LOG, exc)
         return {}
 
@@ -3899,7 +3921,7 @@ class TickerOffers:
     excess_note: str = ""
 
 
-def ticker_offers(typed: Any, asset_class: Any, connectors: Any = None) -> TickerOffers:
+def ticker_offers(typed: Any, asset_class: Any, reads: Any = None) -> TickerOffers:
     """The ``ticker_offer`` rows ``typed`` names across every class, prefix
     matches first and the chosen class first inside each, capped at
     ``TICKER_MATCH_LIMIT``, with a ``sizing.TRADEABLE_NO`` market on
@@ -3916,7 +3938,7 @@ def ticker_offers(typed: Any, asset_class: Any, connectors: Any = None) -> Ticke
     pair_typed = TICKER_JOIN in asked and any(
         one.startswith(quote_part) for one in DEFAULT_QUOTES
     )
-    rules_map = market_rules_map(connectors)
+    rules_map = market_rules_map(reads)
     excess, held = fleet_scrum_excess()
     note = excess_note(excess, held)
     starts: list = []
@@ -4013,22 +4035,22 @@ def ticker_note(
     return f"{held} {tail}" if held else tail
 
 
-def market_listing(ticker: Any, asset_class: Any, connectors: Any = None) -> Any:
-    """The ``ata_spm.TickerPlacement`` a typed ticker names, across every class.
+def market_listing(ticker: Any, asset_class: Any, reads: Any = None) -> Any:
+    """The ``ata_spm.TickerPlacement`` a typed ticker names, across every
+    class, ``placements_of`` walking the chosen class first.
 
-    ``placements_of`` walks the chosen class first; a chosen class that
-    ``class_tickers`` lists nothing for takes any name no class holds, which
-    is what ``TICKER_NO_LIST_FORMAT`` says under the field; a name no class
-    holds under a listing class answers None. A ``CLASS_PRESS_SOURCES`` class
-    with no list read yet reads it first, through ``futures_listings``.
+    A chosen class ``class_tickers`` lists nothing for takes any name no class
+    holds, a name no class holds under a listing class answers None, and a
+    ``CLASS_PRESS_SOURCES`` class with no list read yet reads the venue in
+    ``reads`` first, through ``futures_listings``.
     """
     if (
         ata_spm.asset_class_named(asset_class) in FUTURES_CLASSES
         and fold_ticker(ticker)
         and not ata_asset_maps.futures_tickers()
     ):
-        ata_asset_maps.futures_listings()
-    placed = placements_of(ticker, asset_class, connectors)
+        ata_asset_maps.futures_listings(reads)
+    placed = placements_of(ticker, asset_class, reads)
     if placed:
         return placed[0]
     folded = fold_ticker(ticker)
@@ -4107,63 +4129,51 @@ def inspector_scan_age(inspector: Any) -> float:
     return max(0.0, time.time() - at)
 
 
-def connector_candles(connectors: Any, symbol: Any, timeframe: Any) -> list:
-    """The candles ``fetch_symbol_timeframe`` reads for one symbol now.
-
-    It runs on the connectors already in reach, and no connector answers
-    none, so the timeframe reads unread.
-    """
-    if not connectors:
-        return []
-    import asyncio
-
-    from ...exchange.market_inspector_fetcher import fetch_symbol_timeframe
-
-    return list(
-        asyncio.run(fetch_symbol_timeframe(connectors, symbol, timeframe)) or []
-    )
-
-
 def sector_candle_read(
-    inspector: Any, symbol: Any, timeframe: Any, connectors: Any = None
+    inspector: Any,
+    symbol: Any,
+    timeframe: Any,
+    reads: Any = None,
+    scan_venue: Any = "",
 ) -> tuple:
     """The source, the candles and the refusal for one scanned symbol.
 
-    A symbol ``ata_asset_maps.listing_of`` names reads through that listing's
-    venue; every other symbol takes ``inspector_candles`` while the universe
-    scan is younger than ``CANDLES_FRESH_SECONDS``,
-    ``fetch_symbol_timeframe_read`` once it is older, and
-    ``public_candle_read`` on the public Coinbase route while no connector is
-    in reach; each of those names the venue's refusal when it read nothing.
+    A map or screener row ``listing_of`` names reads through its own venue, a
+    contract row and every crypto name through the venue in ``reads``, a
+    crypto name taking ``inspector_candles`` while the universe scan of that
+    venue, ``scan_venue``, is younger than ``CANDLES_FRESH_SECONDS``, and no
+    venue named answers ``NO_VENUE_TEXT``.
     """
+    import asyncio
+
+    from ...exchange.market_inspector_fetcher import (
+        NO_VENUE_TEXT,
+        fetch_market_timeframe_read,
+        fetch_symbol_timeframe_read,
+    )
+
     listing = ata_asset_maps.listing_of(symbol)
-    if listing is not None:
+    contract = listing is not None and listing.form in ata_asset_maps.CONTRACT_FORMS
+    if listing is not None and not contract:
         candles, refusal = ata_asset_maps.venue_candle_read(symbol, timeframe)
         return listing.venue, candles, refusal
-    if inspector_scan_age(inspector) < CANDLES_FRESH_SECONDS:
+    if not reads:
+        return ata_asset_maps.NO_VENUE, [], NO_VENUE_TEXT
+    venue = str(next(iter(reads)))
+    if listing is not None and contract:
+        candles, refusal = asyncio.run(
+            fetch_market_timeframe_read(reads, listing.ticker, timeframe)
+        )
+        return venue, list(candles or []), refusal
+    fresh = inspector_scan_age(inspector) < CANDLES_FRESH_SECONDS
+    if str(scan_venue or "") == venue and fresh:
         held = inspector_candles(inspector, symbol, timeframe)
         if held:
             return CANDLES_FROM_SCAN, held, ""
-    if not connectors:
-        from ...exchange.market_inspector_fetcher import public_candle_read
-
-        candles, refusal = public_candle_read(symbol, timeframe)
-        return ata_asset_maps.VENUE_EXCHANGE, list(candles), refusal
-    import asyncio
-
-    from ...exchange.market_inspector_fetcher import fetch_symbol_timeframe_read
-
     candles, refusal = asyncio.run(
-        fetch_symbol_timeframe_read(connectors, symbol, timeframe)
+        fetch_symbol_timeframe_read(reads, symbol, timeframe)
     )
-    return ata_asset_maps.VENUE_EXCHANGE, list(candles or []), refusal
-
-
-def sector_candles(
-    inspector: Any, symbol: Any, timeframe: Any, connectors: Any = None
-) -> list:
-    """The candles ``sector_candle_read`` answers for one scanned symbol."""
-    return sector_candle_read(inspector, symbol, timeframe, connectors)[1]
+    return venue, list(candles or []), refusal
 
 
 def timer_tile_rows(push: Any) -> list:
@@ -4224,6 +4234,8 @@ def ata_spm_skin(model: Any) -> dict:
         "field_height_px": FIELD_HEIGHT_PX,
         "class_tooltip": CLASS_BOX_TOOLTIP,
         "class_width_px": CLASS_BOX_WIDTH_PX,
+        "venue_box_tooltip": VENUE_BOX_TOOLTIP,
+        "venue_box_width_px": VENUE_BOX_WIDTH_PX,
         "timeframe_title": TIMEFRAME_TITLE,
         "box_tooltip_format": TIMEFRAME_BOX_TOOLTIP_FORMAT,
         "box_width_px": TIMEFRAME_BOX_WIDTH_PX,
@@ -4316,6 +4328,15 @@ def pair_push_candidates(pair: Any) -> dict:
             seen.add(symbol)
             bots.append({"symbol": symbol, "target_usd": target_usd})
     return {"bots": bots, "wires": []}
+
+
+def stamped_candidate(candidate: Any, meta: Any) -> dict:
+    """``candidate`` carrying, under ``ata_spm.CANDIDATE_VENUE_KEY``, the venue
+    the universe scan report ``meta`` names; a report naming none leaves it
+    empty, which the Paper and Sim pushes refuse."""
+    held = dict(candidate or {})
+    held[ata_spm.CANDIDATE_VENUE_KEY] = str((meta or {}).get("venue") or "")
+    return held
 
 
 def pair_entry(pair: Any) -> dict:
@@ -4513,6 +4534,7 @@ class MarketInspectorScreenModel:
         self.scan_phase = SCAN_NOT_ASKED
         self.connectors_getter: Any = None
         self.scheduler: Any = None
+        self.scan_venue = ""
         self.ata_run_source: Any = None
         self.ata_asset_source: Any = None
         self.ata_candle_source: Any = None
@@ -4638,9 +4660,29 @@ class MarketInspectorScreenModel:
         self.ata_class_source = class_source
         self.calls.append([ATA_SOURCES_SET])
 
+    def venue_reads_now(self) -> dict:
+        """The reads of the venue ``scan_venue`` names, through the connector
+        in reach for it or that venue's public reads; none named reads none."""
+        from ...exchange.market_inspector_fetcher import venue_reads
+
+        return venue_reads(self.scan_venue, self.connectors_now())
+
+    def set_scan_venue(self, choice: Any) -> None:
+        """Take the venue the Exchange box names, ``venue_of_choice`` of ``choice``."""
+        self.scan_venue = venue_of_choice(choice)
+        self.calls.append([SCAN_VENUE_SET, self.scan_venue])
+
+    def hold_line(self, host: Any, hold_s: Any, refusal: Any) -> None:
+        """Record the ``ata_spm.SCAN_HOLD_FORMAT`` line one rate refusal leaves."""
+        line = ata_spm.SCAN_HOLD_FORMAT.format(
+            venue=host, seconds=float(hold_s), refusal=refusal
+        )
+        logger.info(line)
+        self.calls.append([SCAN_HELD, str(host), float(hold_s)])
+
     def class_markets(self, asset_class: Any, pace: Any = None) -> Any:
-        """The ``ata_spm.MarketOrder`` one class holds, on the connectors in reach."""
-        return class_markets(asset_class, self.connectors_now(), pace)
+        """The ``ata_spm.MarketOrder`` one class holds, on ``venue_reads_now``."""
+        return class_markets(asset_class, self.venue_reads_now(), pace)
 
     def scanned_candles(self, symbol: Any, timeframe: Any) -> list:
         """The candles for one scanned symbol, from the source its map names.
@@ -4656,15 +4698,20 @@ class MarketInspectorScreenModel:
         none with the exception as the refusal."""
         try:
             return sector_candle_read(
-                self.inspector(), symbol, timeframe, self.connectors_now()
+                self.inspector(),
+                symbol,
+                timeframe,
+                self.venue_reads_now(),
+                (self.last_meta or {}).get("venue", ""),
             )
         except Exception as exc:  # noqa: BLE001 - the source is off-process
             logger.debug(CANDLE_READ_FAILED_LOG, symbol, timeframe, exc)
-            return ata_asset_maps.host_of(symbol), [], f"{type(exc).__name__}: {exc}"
+            host = ata_asset_maps.host_of(symbol, self.scan_venue)
+            return host, [], f"{type(exc).__name__}: {exc}"
 
     def market_placement(self, ticker: Any, asset_class: Any) -> Any:
-        """``market_listing`` on the connectors in reach, for ``scan_now``."""
-        return market_listing(ticker, asset_class, self.connectors_now())
+        """``market_listing`` on ``venue_reads_now``, for ``scan_now``."""
+        return market_listing(ticker, asset_class, self.venue_reads_now())
 
     def ata_report(self) -> Any:
         """The ATA-SPM zone's own run report, empty until a scan has run.
@@ -4708,9 +4755,10 @@ class MarketInspectorScreenModel:
         when ``market_placement`` cannot place the ticker and the board is
         left carrying ``ata_spm.TICKER_UNHELD_FORMAT``.
         """
+        pace = ata_asset_maps.scan_now_pace(self.scan_venue, self.hold_line)
         added = self.board.scan_now(
             self.ata_asset_source or sector_assets,
-            self.ata_candle_source or self.scanned_candles,
+            self.paced_source(pace),
             self.push.settings.message_format,
             self.push.settings.max_supporting_indicators,
             self.market_placement,
@@ -4734,28 +4782,37 @@ class MarketInspectorScreenModel:
         )
         return self.board.run
 
-    def scan_all(self) -> Any:
-        """Press Scan All: walk every class's markets on every timeframe, with
-        no hit target, and answer the ``ata_spm.AtaSpmRun`` the walk produced.
-
-        Every read goes through ``ata_asset_maps.scan_all_pace``: the
-        screen's own ``candle_read`` answers the refusal a 429 leaves, and an
-        injected candle source is read with none.
-        """
+    def paced_source(self, pace: Any) -> Any:
+        """The candle source a walk reads through ``pace`` on the host
+        ``host_of`` names: an injected ``ata_candle_source`` other than
+        ``scanned_candles`` answers with no refusal, else ``candle_read``
+        answers the refusal a 429 leaves."""
         injected = self.ata_candle_source
-        pace = ata_asset_maps.scan_all_pace()
 
         def read(symbol: Any, timeframe: Any) -> tuple:
-            if injected is not None:
-                return ata_asset_maps.host_of(symbol), injected(symbol, timeframe), ""
+            host = ata_asset_maps.host_of(symbol, self.scan_venue)
+            if injected is not None and injected != self.scanned_candles:
+                return host, injected(symbol, timeframe), ""
             return self.candle_read(symbol, timeframe)
 
         def paced(symbol: Any, timeframe: Any) -> list:
             return ata_spm.paced_read(
                 pace,
-                ata_asset_maps.host_of(symbol),
+                ata_asset_maps.host_of(symbol, self.scan_venue),
                 lambda: read(symbol, timeframe),
             )[1]
+
+        return paced
+
+    def scan_all(self) -> Any:
+        """Press Scan All: walk every class's markets on every timeframe, with
+        no hit target, and answer the ``ata_spm.AtaSpmRun`` the walk produced.
+
+        Every read goes through ``ata_asset_maps.scan_all_pace`` on the venue
+        ``scan_venue`` names, each hold recorded by ``hold_line``.
+        """
+        pace = ata_asset_maps.scan_all_pace(self.scan_venue, self.hold_line)
+        paced = self.paced_source(pace)
 
         sectors, added, found, note = self.board.compute_all(
             self.ata_asset_source or sector_assets,
@@ -4904,6 +4961,8 @@ class MarketInspectorScreenModel:
             "sector_text": self.board.text,
             "sector_class": self.board.asset_class,
             "asset_classes": list(ata_spm.ASSET_CLASSES),
+            "scan_venue": self.scan_venue or NO_VENUE_CHOICE_TEXT,
+            "venue_choices": venue_choices(self.board.asset_class),
             "boxes": self.board.boxes(at),
             "shown": sector_row(sector) if sector is not None else [],
         }
@@ -5042,7 +5101,9 @@ class MarketInspectorScreenModel:
         if adopt_signal is None:
             self.calls.append([ADOPT_UNREACHABLE])
             return
-        adopt_signal.connect(handler)
+        adopt_signal.connect(
+            lambda proposal: handler(stamped_candidate(proposal, self.last_meta))
+        )
         self.calls.append([ADOPT_WIRED])
 
     def current_topology_proposals(self) -> Optional[list]:
@@ -5081,10 +5142,10 @@ class MarketInspectorScreenModel:
             self.set_status(NOT_WIRED_TEXT)
             self.calls.append([FETCH_UNWIRED])
             return
-        connectors = self.connectors_getter() or {}
-        if not connectors:
-            self.set_status(NO_CONNECTORS_TEXT)
-            self.calls.append([FETCH_NO_CONNECTORS])
+        reads = self.venue_reads_now()
+        if not reads:
+            self.set_status(STATUS_NO_VENUE_TEXT)
+            self.calls.append([FETCH_NO_VENUE])
             return
         self.pending_refresh = True
         self.scan_phase = SCAN_RUNNING
@@ -5093,7 +5154,7 @@ class MarketInspectorScreenModel:
         logger.info(
             SCAN_STARTED_LOG,
             bool(force),
-            len(connectors),
+            len(reads),
             len(self.active_symbols),
         )
         self.emitted.append(
@@ -5101,14 +5162,14 @@ class MarketInspectorScreenModel:
                 SCAN_STARTED_TOPIC,
                 {
                     "forced": bool(force),
-                    "connector_count": len(connectors),
+                    "connector_count": len(reads),
                     "active_symbols": len(self.active_symbols),
                 },
             ]
         )
         self.calls.append([SCAN_STARTED, bool(force)])
         try:
-            self.scheduler(self.fetch_call(connectors, force))
+            self.scheduler(self.fetch_call(reads, force))
         except Exception as exc:
             self.pending_refresh = False
             self.scan_phase = SCAN_FINISHED
@@ -5118,17 +5179,18 @@ class MarketInspectorScreenModel:
             return
         self.calls.append([FETCH_SCHEDULED, bool(force)])
 
-    def fetch_call(self, connectors: dict, force: bool) -> list:
+    def fetch_call(self, reads: dict, force: bool) -> list:
         """What the screen hands the scheduler."""
-        found = [connectors, bool(force)]
+        found = [reads, bool(force)]
         self.scheduled.append(found)
         return found
 
-    async def fetch_and_analyze(self, connectors: dict, force: bool = False) -> None:
-        """Fetch the universe, feed the analyzer and redraw the screen."""
+    async def fetch_and_analyze(self, reads: dict, force: bool = False) -> None:
+        """Fetch the universe of the venue in ``reads``, feed the analyzer and
+        redraw the screen."""
         try:
             result = await self.fetch_universe()(
-                connectors,
+                reads,
                 active_symbols=self.active_symbols,
                 progress_cb=self.on_progress,
                 force_network=force,
@@ -5613,14 +5675,16 @@ def build_view_model(
             "days_format": AGE_DAYS_FORMAT,
         },
         "sources": {
-            "coingecko": SOURCE_COINGECKO,
+            "exchange": SOURCE_EXCHANGE,
+            "no_venue": SOURCE_NO_VENUE,
             "cache": SOURCE_CACHE,
             "error": SOURCE_ERROR,
             "network_partial": SOURCE_NETWORK_PARTIAL,
             "unknown": SOURCE_UNKNOWN,
         },
         "status_formats": {
-            "live": STATUS_LIVE_FORMAT,
+            "live": STATUS_VENUE_FORMAT,
+            "no_venue": STATUS_NO_VENUE_TEXT,
             "cache": STATUS_CACHE_FORMAT,
             "cache_fallback": STATUS_CACHE_FALLBACK_FORMAT,
             "error": STATUS_ERROR_FORMAT,
@@ -5630,7 +5694,7 @@ def build_view_model(
         },
         "fetch_texts": {
             "not_wired": NOT_WIRED_TEXT,
-            "no_connectors": NO_CONNECTORS_TEXT,
+            "no_venue": STATUS_NO_VENUE_TEXT,
             "fetching": FETCHING_TEXT,
             "scheduler_error": SCHEDULER_ERROR_FORMAT,
             "analyzer_error": ANALYZER_ERROR_FORMAT,
@@ -5771,6 +5835,8 @@ def view_model(params: dict) -> dict:
         model.set_sector_text(params["sector_text"])
     if params.get("sector_class") is not None:
         model.set_sector_class(params["sector_class"])
+    if params.get("scan_venue") is not None:
+        model.set_scan_venue(params["scan_venue"])
     if params.get("toggle_timeframe"):
         model.toggle_timeframe(params["toggle_timeframe"])
     if params.get("scan_now", False):

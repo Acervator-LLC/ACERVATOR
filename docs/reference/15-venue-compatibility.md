@@ -374,8 +374,6 @@ venue a bot names.
 | What | Where | What every other venue gets |
 | --- | --- | --- |
 | Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
-| Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
-| The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
 | Robinhood's candles | `src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.get_ohlcv` | Coinbase's public candles at 1d, 1h and 5m |
 | Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none: ccxt declares the portfolio breakdown on Coinbase alone, and `BrokerExchange` holds no such read |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |

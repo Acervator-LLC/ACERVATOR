@@ -228,7 +228,10 @@ DETAIL_STYLE = "color: #ccc; font-size: 11px;"
 ### The asset classes and their sectors
 
 Six classes ship: crypto, stocks, commodities, forex, indices and Futures / Perps.
-The class box, the class table and every scan read all six. The published
+The class box, the class table and every scan read all six. The Exchange box
+beside the class box names the one venue a scan and a Refresh read; it lists every
+venue serving the class, opens on the one connected venue serving it, and opens on
+no venue when none or several are connected. The published
 taxonomies name them: the S&P GSCI methodology makes commodities an asset class
 with sectors under it, and ISO 10962, the CFI standard, sorts each product by its
 own form rather than by a class of its own.
@@ -343,12 +346,13 @@ place an order on it. ATA-SMP scans a market either way, for its charts.
 | stocks | yes, a retail broker account takes equity orders over its API | no, no broker connector is reachable |
 | commodities | yes, every listed row is an ETF share a retail broker account buys | no, the same missing broker connector |
 | forex | yes, a retail account at a registered dealer takes spot orders | no, no dealer connector exists |
-| futures_perps | yes, the venue takes orders on its US futures products over the same API | no, the futures adapter reads candles and places none |
+| futures_perps | yes, the venue listing the contract publishes it for trading on its own API | no, no module reads a contract position from its venue |
 
 The four commodity spot pairs carry no venue at all. A futures row in any class is
-reachable and unwired: the venue takes orders on its US futures products, and the
-futures adapter reads candles and places none. Futures / Perps answers the same,
-because `CLASS_DEPLOYABILITY` holds the futures form's own record for it.
+reachable and unwired: the venue listing the contract publishes it for trading, and
+no module reads a contract position, so no bot deploys on one. Futures / Perps
+answers the same, because `CLASS_DEPLOYABILITY` holds the futures form's own record
+for it.
 
 ### The form each listing carries
 
@@ -713,7 +717,24 @@ YAHOO_RATE_LIMIT_WAIT_S = 60.0
 The gap is measured from the end of the last read. A refusal is read as a wait,
 never as a burst: the walk holds that host for the venue's own retry figure when
 the answer carried one, else the table's seconds, and reads that market once more.
-A second refusal stands. Scan Now reads through no pace.
+A second refusal stands. Scan Now keeps no gap and holds the same waits, and each
+wait writes one Trading Gate Activity line naming the venue and the seconds.
+
+`src/trading/ata_asset_maps.py` — the two paces, keyed by the venue the Exchange box names
+
+```python
+def scan_all_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
+def scan_now_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
+```
+
+`src/trading/ata_spm.py` — the line a wait writes
+
+```python
+SCAN_HOLD_FORMAT = (
+    "ATA-SPM: {venue} refused a read for its rate limit; the scan waits "
+    "{seconds:.0f} s, then reads it once more: {refusal}"
+)
+```
 
 `src/trading/ata_spm.py` — the read every walk goes through
 
@@ -740,8 +761,7 @@ read.
 
 | Class | The figure the order uses |
 | ----- | ------------------------ |
-| crypto with a connector | the venue's own 24-hour quote volume |
-| crypto with no connector | name order on the public products list, no volume figure |
+| crypto | the 24-hour quote volume of the venue the Exchange box names |
 | stocks | the screener's own volume ranking |
 | commodities | the last complete daily bar's volume times its close |
 | forex | map order; every pair's bar carries volume 0, so no figure exists |
@@ -749,11 +769,21 @@ read.
 `src/gui/main_tabs/market_inspector_surface.py` — the ranked list one class answers
 
 ```python
-def class_markets(asset_class: Any, connectors: Any = None, pace: Any = None) -> Any:
+def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     """Every market one class holds as an ``ata_spm.MarketOrder``, largest first.
 
-def class_volumes(asset_class: Any, connectors: Any) -> dict:
+def class_volumes(asset_class: Any, reads: Any) -> dict:
 def listing_volumes(rows: Any, pace: Any = None) -> dict:
+```
+
+No venue named, a refused market list and an empty one each end the crypto order
+with no row, and the order line names which.
+
+`src/gui/main_tabs/market_inspector_surface.py` — the three causes a crypto order names
+
+```python
+CRYPTO_REFUSED_SOURCE_FORMAT = "no market list: {refusal}"
+CRYPTO_NO_MARKET_FORMAT = "{venue} lists no market against {quotes}"
 ```
 
 A stablecoin is dropped from a crypto ordering.
@@ -785,29 +815,23 @@ MAP_ORDER_SOURCE_TEXT = "map order, no volume figure"
 ```
 
 A market the venue does not trade goes on the order's own dead list: it never
-reaches the walk and is never fetched. A futures product the venue answers no candle for on any granularity is dropped
-where the list is built, and both counts sit on the order line.
+reaches the walk and is never fetched, and the count sits on the order line.
 
-`src/trading/ata_spm.py` — the two tails the order line carries
+`src/trading/ata_spm.py` — the tail the order line carries
 
 ```python
 ORDER_DEAD_FORMAT = "{line}; {count} not trading, never fetched: {names}"
-ORDER_NO_CANDLE_FORMAT = (
-    "{line}; {count} dropped, the venue answered no candle "
-    "on any granularity: {names}"
-)
 ```
 
-A dropped product stays reachable by name: typed into the ticker field it still
-resolves and still scans. The candle route serves two granularities and the weekly
-line rolls up from the daily one, so the read asks the hourly granularity, then the
-daily one, and stops at the first that answers.
+A candle size the named venue does not serve is refused before any request is
+made, and the market's line names the sizes that venue serves. A weekly read on a
+venue serving no weekly candle reads that venue's daily candles and rolls them up.
 
-`src/trading/ata_asset_maps.py` — the two readings behind the rule
+`src/exchange/market_inspector_fetcher.py` — the refusal and the sizes it reads
 
 ```python
-def venue_granularities(venue: Any) -> tuple:
-def candle_served(symbol: Any, read: Any = None) -> bool:
+def served_sizes(source: Any, venue: Any) -> tuple[str, ...]:
+def unserved_refusal(venue: Any, timeframe: Any, served: Any) -> str:
 ```
 
 ### A hit, and the target that stops a walk
@@ -1361,8 +1385,8 @@ Three helpers do the work inside it.
 
 | Helper | What it does |
 | ------ | ------------ |
-| `_pick_universe` | Ranks each connector's bulk tickers by 24-hour quote volume |
-| `_fetch_one_symbol` | Pulls per-symbol OHLCV on the connector's single-worker executor |
+| `_pick_universe` | Ranks the named venue's bulk tickers by 24-hour quote volume |
+| `_fetch_one_symbol` | Pulls per-symbol OHLCV through the named venue's reads |
 | `weekly_from_daily` | Derives the weekly series when the venue lists no weekly timeframe |
 
 The weekly series is one definition. It calls the stone tablets' own rollup with
@@ -1378,28 +1402,21 @@ def weekly_from_daily(daily: list[_Candle]) -> list[_Candle]:
 
 The scan asks a venue only for what its own table lists.
 
-`src/exchange/market_inspector_fetcher.py` — the timeframes one connector serves
+`src/exchange/market_inspector_fetcher.py` — the timeframes the named venue serves
 
 ```python
 DAILY_TIMEFRAME = "1d"
 WEEKLY_TIMEFRAME = "1w"
 
-def exchange_timeframes(exchange_connectors: Any) -> tuple[str, ...]:
-    """Every timeframe key any connector's _ex.timeframes table lists, plus
-    WEEKLY_TIMEFRAME while DAILY_TIMEFRAME is listed, the key weekly_from_daily
-    serves.
+def exchange_timeframes(reads: Any) -> tuple[str, ...]:
+    """Every size ``served_sizes`` answers for a venue in ``reads``, plus
+    WEEKLY_TIMEFRAME while DAILY_TIMEFRAME is served, the key weekly_from_daily
+    serves; no venue answers no size."""
 ```
 
 Every crypto row carries that table, and a listing answers whether it serves one
-timeframe. Where no table is found, the public route's own granularity set answers
-instead.
-
-`src/trading/stone_tablets/ra_fetcher.py` — the granularities the public route serves
-
-```python
-class CoinbasePublicCandles(ExchangeAdapter):
-    GRANULARITY_S = {"1d": 86_400, "1h": 3_600, "5m": 300}
-```
+timeframe. Where the venue's reads hold no table, the platform's own record of its
+sizes answers, and a venue publishing no candle read serves none.
 
 The Refresh scan reads two series, the daily and the weekly.
 `src/exchange/market_inspector_fetcher.py, in _fetch_one_symbol` puts both in the
@@ -1412,35 +1429,35 @@ also names a monthly entry, and no code reads it.
 HTF_TIMEFRAMES = ("1d", "1w", "1M")
 ```
 
-`src/exchange/market_inspector_fetcher.py` — the two product lists and the volume read
+Every read names one venue. The Exchange box on the ticker line names it, and
+`venue_reads` answers that venue's signed-in connector where one is in reach, else
+its public reads in the venue layer. A ccxt venue's public reads are a ccxt
+instance built with no key; Robinhood and the brokers answer only through their
+signed-in connector, and with none in reach each read is refused with that cause.
+
+`src/exchange/market_inspector_fetcher.py` — the reads of one named venue, its product list and its volumes
 
 ```python
-def public_products(
-    accepted_quotes: Iterable[str] = DEFAULT_QUOTES, timeout_s: float = 20.0
-) -> dict[str, bool]:
+def venue_reads(venue: Any, connectors: Any = None) -> dict:
 def trading_products(
-    exchange_connectors: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
+    reads: Any, accepted_quotes: Iterable[str] = DEFAULT_QUOTES
 ) -> dict[str, bool]:
-def public_candles(
-    symbol: str,
-    timeframe: str,
-    bars: int = DAILY_BARS,
-    accepted_quotes: Iterable[str] = DEFAULT_QUOTES,
-) -> list:
 async def fetch_quote_volumes(
-    exchange_connectors: dict, min_refresh_s: float = DEFAULT_MIN_REFRESH_S
+    reads: dict,
+    min_refresh_s: float = DEFAULT_MIN_REFRESH_S,
 ) -> dict[str, float]:
 ```
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two readers the scan asks after the maps
+`src/exchange/public_market.py` — the source each read goes through
 
 ```python
-def connector_candles(connectors: Any, symbol: Any, timeframe: Any) -> list:
-def inspector_candles(inspector: Any, symbol: Any, timeframe: Any) -> list:
+def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
+class PublicVenue:
+class UnreachedVenue:
 ```
 
-A product reaches a walk only while the venue says its status is online and its
-trading is not disabled.
+A product reaches a walk only while the named venue's market table lists it as
+trading.
 
 `src/exchange/market_inspector_fetcher.py` — the week the rollup uses
 
@@ -1451,14 +1468,13 @@ DAYS_PER_WEEK = 7
 WEEK_MS = DAYS_PER_WEEK * DAY_MS
 ```
 
-A request to the public crypto route is held to 300 candles, and the bars a read
-asks for are held to that ceiling before the start is computed, so the window ends
-at the press.
+A public read asks no more candles than one request answers on that venue, the
+limit ccxt declares for the market's type, so the window ends at the press.
 
-`src/exchange/market_inspector_fetcher.py` — the window one read asks for
+`src/exchange/public_market.py` — the ceiling one read is held to
 
 ```python
-        count = min(int(bars), RA_CHUNK_DAYS)
+def declared_candle_limit(instance: Any, market: Any) -> Optional[int]:
 ```
 
 The market-data cache is shared. A crypto name with a Refresh under fifteen
@@ -1470,17 +1486,21 @@ minutes old uses the candles Refresh read; past that the scan reads again.
 CANDLES_FRESH_SECONDS = DEFAULT_MIN_REFRESH_S
 ```
 
-The scan asks three questions in order and stops at the first that answers: a
-listing in the asset maps, a fresh inspector scan, then the connectors. A crypto
-scan with no exchange connected reads the products list and the candles through the
-application's own public route.
+The scan asks in order and stops at the first that answers: a map or screener row
+reads its own venue; a crypto name takes a Refresh of the same venue under fifteen
+minutes old; every other crypto name and every contract row reads the venue the
+Exchange box names. No venue named reads nothing, and the market's line says so.
 
-`src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read` — the three
+`src/gui/main_tabs/market_inspector_surface.py, in sector_candle_read` — the
 sources, in order
 
 ```python
 def sector_candle_read(
-    inspector: Any, symbol: Any, timeframe: Any, connectors: Any = None
+    inspector: Any,
+    symbol: Any,
+    timeframe: Any,
+    reads: Any = None,
+    scan_venue: Any = "",
 ) -> tuple:
     """The source, the candles and the refusal for one scanned symbol.
 ```
@@ -1566,36 +1586,20 @@ YAHOO_REACH_DAYS: dict[str, int] = {
 }
 ```
 
-The futures route serves an hourly and a daily granularity at 350 candles a
-request, and its weekly line rolls up from its daily one.
-
-`src/trading/stone_tablets/ra_fetcher.py` — the futures candle route
-
-```python
-class CoinbaseFuturesCandles(ExchangeAdapter):
-    exchange_id = "coinbase-futures"
-    chunk_limit = FUTURES_CANDLE_CAP
-    BASE_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
-```
+A contract's candles come from the venue that lists it, through the same reads, on
+that venue's own sizes.
 
 Every venue candle is stamped in seconds, the unit the connector's candles, the
-chart's time axis and the confirmation timer read. The crypto venue's futures list
-is read with its own timeout, and the crypto sector keeps its daily and weekly
-series on the exchange row.
+chart's time axis and the confirmation timer read.
 
-`src/trading/ata_asset_maps.py` — the futures read, and the unit every row is stamped in
+`src/trading/ata_asset_maps.py` — the contract read, and the unit every row is stamped in
 
 ```python
-FUTURES_TIMEOUT_S = 20.0
 MS_PER_S = 1000
-    VENUE_EXCHANGE: (RA_TIMEFRAME, WEEKLY_TIMEFRAME),
 
-def futures_listings(
-    timeout_s: float = FUTURES_TIMEOUT_S, read: Any = None
-) -> tuple[list, dict, str, list]:
-    """The futures rows ``FUTURES_PRODUCTS_URL`` lists as trading and
-    ``candle_served`` admits, their figures by symbol, the refusal when the
-    list answered none, and the symbols the admission dropped.
+def futures_listings(reads: Any) -> tuple[list, dict, str]:
+    """The contract rows the venue in ``reads`` lists as trading, their
+    ``contract_figures`` by symbol, and the refusal where it answered no row.
 ```
 
 ### The asset maps
@@ -1782,16 +1786,25 @@ STOCKS_PORTFOLIO_SOURCE_FORMAT = (
 ### The futures list
 
 Derivatives is not a class. A product on a crypto root takes Futures / Perps, and
-every other product takes the class of its underlying. The product list is read
-at press time from the venue's own public route, ranked by its own 24-hour volume
-times price.
+every other product takes the class of its underlying. The contract list is read
+at press time from the venue the Exchange box names, through its signed-in
+connector or its public reads, and ranked by that venue's own 24-hour quote volume.
+A venue listing no contract market is named on the order line as offering none.
 
-`src/trading/ata_asset_maps.py` — where the futures list comes from
+`src/trading/ata_asset_maps.py` — what the order line names for one venue's list
 
 ```python
-FUTURES_PRODUCTS_URL = "https://api.coinbase.com/api/v3/brokerage/market/products"
-FUTURES_PRODUCT_TYPE = "FUTURE"
-FUTURES_SOURCE_TEXT = "coinbase futures and perpetuals, 24 h volume x price"
+FUTURES_SOURCE_FORMAT = "{venue} contract markets, 24 h quote volume"
+FUTURES_NONE_FORMAT = "{venue} offers no contract market"
+```
+
+Kraken lists its contract markets on a second API. Its record in the venue layer
+names that API, and the list and those contracts' candles read it with no key.
+
+`src/exchange/public_market.py` — the second contract API one venue names
+
+```python
+CONTRACT_CCXT_IDS: dict[str, str] = {"kraken": "krakenfutures"}
 ```
 
 A press reads this list for the classes the placement can answer, and
@@ -1973,9 +1986,12 @@ extended across a restart and the stored set does not grow without bound.
 
 ## Adopt
 
-The pane emits an adopt request and the window handles it. The handler counts the
-new bots and their combined budget, asks which of the proposed wires already exist
-and would change, and shows all of it before anything is created.
+The pane emits an adopt request and the window handles it. The request carries
+the venue of the Refresh scan on show, and the Bot Wizard opens on that venue for
+each new bot. A request naming no venue, or a venue no configured exchange
+serves, makes no bot and leaves one Console line saying why. The handler counts
+the new bots and their combined budget, asks which of the proposed wires already
+exist and would change, and shows all of it before anything is created.
 
 `src/gui/main_window.py` — `_adopt_topology_proposal`
 
@@ -2038,17 +2054,30 @@ def proposal_push_candidates(proposal: Any) -> dict:
     """
 ```
 
-An asset no Stone Tablet names has no tape for Back Test to walk, so the push is
-refused whole. The Trading Gate Activity names the asset, nothing is held, and the run
-mode does not move. The same refusal is written when no Simulator tab is built.
+A candidate carries the venue its markets were read from, the venue of the
+Refresh scan on show. The push takes a tape recorded on that venue alone. A
+candidate naming no venue is refused whole, and so is an asset no Stone Tablet on
+that venue names: the Trading Gate Activity names the cause, nothing is held, and
+the run mode does not move. The same refusal is written when no Simulator tab is
+built.
 
-`src/gui/simulator/sim_trading_tab_surface.py` — the refusal the operator reads
+`src/gui/simulator/sim_trading_tab_surface.py` — the refusals the operator reads
 
 ```python
-PUSH_NO_TABLET_FORMAT = (
-    "Push to Sim refused: no Stone Tablet names {assets}, so Back Test has no "
-    "tape to walk. The run mode is unchanged."
+PUSH_NO_VENUE_TEXT = (
+    "Push to Sim refused: the candidate names no venue its markets were read "
+    "from, so no tape is chosen. The run mode is unchanged."
 )
+PUSH_NO_TABLET_FORMAT = (
+    "Push to Sim refused: no Stone Tablet on {venue} names {assets}, so Back "
+    "Test has no tape to walk. The run mode is unchanged."
+)
+```
+
+`src/gui/main_tabs/market_inspector_surface.py` — the venue a candidate carries
+
+```python
+def stamped_candidate(candidate: Any, meta: Any) -> dict:
 ```
 
 A wire is refused the same way. Its two ends name markets, and the push creates
@@ -2112,10 +2141,10 @@ the steps a candidate moves through.
 ### Push to Paper
 
 Both candidate zones carry a Push to Paper button beside Push to Sim. One press
-hands the payload Push to Sim takes to the Paper Trader, which spawns one paper
-scrumming bot per market the candidate names. [The Paper Trader page](paper-trader.md)
-carries which venue a pushed bot takes, how its wires travel and what each refusal
-says.
+hands the payload Push to Sim takes, with the venue it carries, to the Paper
+Trader, which spawns one paper scrumming bot per market the candidate names on
+that venue. [The Paper Trader page](paper-trader.md) carries how its wires travel
+and what each refusal says.
 
 `src/gui/main_tabs/market_inspector_surface.py` — the two buttons an open entry
 draws

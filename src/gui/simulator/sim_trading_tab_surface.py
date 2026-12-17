@@ -322,9 +322,13 @@ def no_stored_bot_line() -> str:
 
 #: The Trading Gate Activity lines a Push to Sim writes on both hosts.
 PUSH_NO_CANDIDATE_TEXT = "Push to Sim: the candidate names no asset; nothing pushed."
+PUSH_NO_VENUE_TEXT = (
+    "Push to Sim refused: the candidate names no venue its markets were read "
+    "from, so no tape is chosen. The run mode is unchanged."
+)
 PUSH_NO_TABLET_FORMAT = (
-    "Push to Sim refused: no Stone Tablet names {assets}, so Back Test has no "
-    "tape to walk. The run mode is unchanged."
+    "Push to Sim refused: no Stone Tablet on {venue} names {assets}, so Back "
+    "Test has no tape to walk. The run mode is unchanged."
 )
 PUSH_HELD_FORMAT = "Pushed {count} bot(s) to Back Test: {assets}."
 PUSH_WIRED_FORMAT = "Wired {count} of them: {wires}."
@@ -363,18 +367,20 @@ PUSH_WIRE_REFUSED_FORMAT = (
 )
 
 
-def tablet_venues(entries: Any) -> dict[str, tuple]:
-    """Per asset a Stone Tablet manifest names, its newest entry's
-    ``(exchange_id, timeframe)``.
+def tablet_venues(entries: Any, venue: Any = "") -> dict[str, tuple]:
+    """Per asset a Stone Tablet manifest names on ``venue``, its newest entry's
+    ``(exchange_id, timeframe)``; an empty ``venue`` reads every venue's.
 
-    One asset can hold several tablets, and the latest ``last_ts_ms`` wins, so
-    a pushed candidate takes the venue its freshest tape was recorded on.
+    One asset can hold several tablets, and the latest ``last_ts_ms`` wins.
     """
+    named = str(venue or "")
     found: dict[str, tuple] = {}
     newest: dict[str, int] = {}
     for entry in entries or []:
         asset = str(getattr(entry, "asset", "") or "").upper()
         if not asset:
+            continue
+        if named and str(getattr(entry, "exchange_id", "") or "") != named:
             continue
         stamp = int(getattr(entry, "last_ts_ms", 0) or 0)
         if asset in newest and newest[asset] >= stamp:
@@ -411,18 +417,20 @@ def _row(held: Any) -> dict:
     return held if isinstance(held, dict) else {}
 
 
-def push_configs(candidates: Any, entries: Any) -> tuple:
-    """``(configs, missing, refused)`` for one pushed candidate's symbols.
+def push_configs(candidates: Any, entries: Any, venue: Any = "") -> tuple:
+    """``(configs, missing, refused)`` for one pushed candidate's symbols on
+    the ``venue`` the candidate names.
 
     Each candidate is ``{"symbol", "target_usd"}``; a symbol whose ``base_of``
-    asset ``tablet_venues`` names becomes a ``pushed_config`` on that tablet's
-    venue and timeframe at its ``pushed_target_usd`` figure, an asset named a
-    second time is passed over, an asset whose Target Balance
+    asset ``tablet_venues`` names on ``venue`` becomes a ``pushed_config`` on
+    that tablet's venue and timeframe at its ``pushed_target_usd`` figure, an
+    asset named a second time is passed over, an asset whose Target Balance
     ``pushed_target_usd`` refuses is returned in ``refused``, and every asset
-    no tablet names is returned in ``missing``, each list refusing the push
-    whole.
+    no tablet names, every asset where no venue is named, is returned in
+    ``missing``, each list refusing the push whole.
     """
-    venues = tablet_venues(entries)
+    named = str(venue or "")
+    venues = tablet_venues(entries, named) if named else {}
     configs: list[dict] = []
     missing: list[str] = []
     refused: list[str] = []
@@ -433,6 +441,9 @@ def push_configs(candidates: Any, entries: Any) -> tuple:
         if not asset or asset in seen:
             continue
         seen.add(asset)
+        if not named:
+            missing.append(asset)
+            continue
         target_usd = pushed_target_usd(row.get("target_usd"))
         if target_usd is None:
             refused.append(
@@ -448,12 +459,15 @@ def push_configs(candidates: Any, entries: Any) -> tuple:
     return configs, missing, refused
 
 
-def push_refused_line(missing: Any) -> str:
-    """The Trading Gate Activity line for a push whose assets no Stone Tablet names."""
+def push_refused_line(missing: Any, venue: Any = "") -> str:
+    """The Trading Gate Activity line for a push whose assets no Stone Tablet
+    on ``venue`` names, ``PUSH_NO_VENUE_TEXT`` where no venue is named."""
     named = [str(one) for one in (missing or []) if str(one)]
     if not named:
         return PUSH_NO_CANDIDATE_TEXT
-    return PUSH_NO_TABLET_FORMAT.format(assets=", ".join(sorted(named)))
+    if not str(venue or ""):
+        return PUSH_NO_VENUE_TEXT
+    return PUSH_NO_TABLET_FORMAT.format(venue=venue, assets=", ".join(sorted(named)))
 
 
 def push_target_refused_line(reasons: Any) -> str:

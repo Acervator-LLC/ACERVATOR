@@ -111,12 +111,10 @@ from .main_tabs.market_inspector_surface import (
 )
 from .main_tabs.market_inspector_surface import (
     LINK_COLOUR,
-    NO_CONNECTORS_TEXT,
     PAGE_ENDPOINT_LINKS,
     PAGE_HELD_FIELDS,
     PAGE_PREREQUISITE_LINKS,
     PAGE_REGISTRATION_LINKS,
-    SEALED_NO_CONNECTORS_TEXT,
 )
 from .main_tabs.market_inspector_surface import page_links as _page_links
 from .main_tabs.market_inspector_surface import settings_page as _settings_page_view
@@ -265,19 +263,6 @@ try:
     _HAS_QT = True
 except ImportError:
     _HAS_QT = False
-
-
-def _fmt_age(seconds: float) -> str:
-    s = max(0.0, float(seconds))
-    if s < 60:
-        return f"{int(s)}s"
-    if s < 3600:
-        return f"{int(s / 60)} min"
-    if s < 86400:
-        h = int(s / 3600)
-        m = int((s % 3600) / 60)
-        return f"{h}h {m}m" if m else f"{h}h"
-    return f"{int(s / 86400)} days"
 
 
 #: One Level 1A address as rich text. Both halves are escaped before they reach
@@ -986,8 +971,10 @@ if _HAS_QT:
             self.scanFailed.connect(self._take_scan_failure)
             self.followUpRead.connect(self._take_follow_up_read)
             self.handOffDone.connect(self._take_hand_off)
-            #: The pace one Scan All walk reads through; a new one per press.
+            #: The pace one Scan Now or Scan All walk reads through; a new one per press.
             self._scan_pace = None
+            #: The venue the Exchange box names, empty for none.
+            self._scan_venue = ""
             #: Whether the tile region drew a tile at the last redraw.
             self._tiles_drawn = False
             #: The reading thread, the timers it was handed, the one it reads and the
@@ -1006,7 +993,6 @@ if _HAS_QT:
             # Wired by MainWindow's MarketInspectorTabMixin via set_exchange_source().
             self._connectors_getter = None
             self._scheduler = None
-            self._sealed_getter = None
             self._ata_run_source = None
             self._ata_asset_source = None
             self._ata_candle_source = None
@@ -1262,6 +1248,20 @@ if _HAS_QT:
             self._class_box.addItems(list(ata_spm.ASSET_CLASSES))
             self._class_box.currentTextChanged.connect(self._on_class_changed)
             line.addWidget(self._class_box)
+
+            from .main_tabs.market_inspector_surface import (
+                VENUE_BOX_PART,
+                VENUE_BOX_TOOLTIP,
+                VENUE_BOX_WIDTH_PX,
+            )
+
+            self._venue_box = QComboBox()
+            set_description(self._venue_box, VENUE_BOX_TOOLTIP)
+            self._venue_box.setAccessibleName(VENUE_BOX_PART)
+            self._venue_box.setFixedSize(VENUE_BOX_WIDTH_PX, FIELD_HEIGHT_PX)
+            self._fill_venue_box()
+            self._venue_box.currentTextChanged.connect(self._on_venue_changed)
+            line.addWidget(self._venue_box)
             return line
 
         def _build_ticker_note(self) -> "QLabel":
@@ -1287,7 +1287,7 @@ if _HAS_QT:
             asset_class = self._ata_board.asset_class
             self._ticker_model.clear()
             offered = ticker_offers(
-                self._ticker_edit.text(), asset_class, self._connectors_now()
+                self._ticker_edit.text(), asset_class, self._venue_reads_now()
             )
             for symbol, _class_name, offer in offered.rows:
                 item = QStandardItem(offer)
@@ -1967,8 +1967,10 @@ if _HAS_QT:
             return self._zone_at.get(ATA_SPM_MODULE, 0)
 
         def _on_class_changed(self, name: str) -> None:
-            """Take the sector chosen, redraw the four boxes and re-offer tickers."""
+            """Take the sector chosen, refill the Exchange box, redraw the four
+            boxes and re-offer tickers."""
             self._ata_board.set_class(self._ata_at(), name)
+            self._fill_venue_box()
             self._render_ata_row()
 
         def _on_timeframe_toggled(self, key: str) -> None:
@@ -2129,7 +2131,9 @@ if _HAS_QT:
                     "walk_all": True,
                 },
             )
-            self._scan_pace = ata_asset_maps.scan_all_pace()
+            self._scan_pace = ata_asset_maps.scan_all_pace(
+                self._scan_venue, self._say_hold
+            )
             injected = self._ata_class_source
             class_source = (
                 self._paced_class_markets
@@ -2155,7 +2159,7 @@ if _HAS_QT:
             """``_read_candles`` through ``_scan_pace``: the host's gap before the
             read, and one more read after the hold a 429 leaves."""
             source = self._ata_candle_source
-            host = ata_asset_maps.host_of(symbol)
+            host = ata_asset_maps.host_of(symbol, self._scan_venue)
 
             def read() -> tuple:
                 if source is not None and source != self._scanned_candles:
@@ -2232,10 +2236,13 @@ if _HAS_QT:
                     "sectors_held": len(self._ata_board.sectors),
                 },
             )
+            self._scan_pace = ata_asset_maps.scan_now_pace(
+                self._scan_venue, self._say_hold
+            )
             try:
                 answered = self._ata_board.compute(
                     self._ata_asset_source or sector_assets,
-                    self._ata_candle_source or self._scanned_candles,
+                    self._paced_candles,
                     message_format,
                     max_supporting_indicators,
                     self._market_placement,
@@ -2366,11 +2373,11 @@ if _HAS_QT:
 
         def _follow_up_limit_sec(self) -> float:
             """The longest one timer's read takes: one ask for each of ``DEFAULT_QUOTES``
-            at each exchange."""
+            on the venue ``_venue_reads_now`` names."""
             from ..exchange.market_inspector_fetcher import DEFAULT_QUOTES
             from .read_slot import VENUE_CALL_SEC
 
-            exchanges = max(1, len(self._connectors_now() or {}))
+            exchanges = max(1, len(self._venue_reads_now() or {}))
             return len(DEFAULT_QUOTES) * exchanges * VENUE_CALL_SEC
 
         def _follow_up_reading(self) -> bool:
@@ -2595,22 +2602,22 @@ if _HAS_QT:
             self._ata_class_source = class_source
 
         def _market_placement(self, ticker, asset_class):
-            """``market_listing`` on the connectors in reach, for ``compute``."""
-            return market_listing(ticker, asset_class, self._connectors_now())
+            """``market_listing`` on ``_venue_reads_now``, for ``compute``."""
+            return market_listing(ticker, asset_class, self._venue_reads_now())
 
         def _paced_class_markets(self, asset_class):
             """``_class_markets`` through the walk's ``_scan_pace``."""
             return self._class_markets(asset_class, self._scan_pace)
 
         def _class_markets(self, asset_class, pace=None):
-            """The ``ata_spm.MarketOrder`` one class holds, on the connectors in reach.
+            """The ``ata_spm.MarketOrder`` one class holds, on ``_venue_reads_now``.
 
             Each read leaves one ``ORDER_LOG_FORMAT`` line and one
             ``VOLUME_ORDER_PIN`` naming the source, the order and the rows
             with no figure.
             """
             try:
-                order = class_markets(asset_class, self._connectors_now(), pace)
+                order = class_markets(asset_class, self._venue_reads_now(), pace)
             except Exception as exc:  # noqa: BLE001 - the source is off-process
                 logger.debug("class market read failed on %s: %s", asset_class, exc)
                 order = ata_spm.MarketOrder()
@@ -2637,14 +2644,13 @@ if _HAS_QT:
             _pin_emit(
                 LIST_SOURCE_PIN,
                 actual=len(symbols),
-                expected=len(symbols) + len(order.dead) + len(order.no_candle),
+                expected=len(symbols) + len(order.dead),
                 ok=bool(symbols),
                 context={
                     "asset_class": str(asset_class),
                     "source": order.source,
                     "count": len(symbols),
                     "dead": [str(one) for one in order.dead],
-                    "no_candle": [str(one) for one in order.no_candle],
                 },
             )
             return order
@@ -2661,7 +2667,7 @@ if _HAS_QT:
             ``MARKET_READ_PIN``, naming the source and the count or the refusal;
             ``fresh`` skips the universe scan's cache.
             """
-            venue = ata_asset_maps.VENUE_EXCHANGE
+            venue = ata_asset_maps.host_of(symbol, self._scan_venue)
             candles: list = []
             refusal = ""
             try:
@@ -2671,7 +2677,8 @@ if _HAS_QT:
                     None if fresh else get_shared_inspector(),
                     symbol,
                     timeframe,
-                    self._connectors_now(),
+                    self._venue_reads_now(),
+                    (self._last_meta or {}).get("venue", ""),
                 )
             except Exception as exc:  # noqa: BLE001 - the source is off-process
                 refusal = f"{type(exc).__name__}: {exc}"
@@ -2746,6 +2753,60 @@ if _HAS_QT:
             except Exception as exc:  # noqa: BLE001 - optional producer
                 logger.debug("ATA-SPM run read failed: %s", exc)
                 return None
+
+        def _venue_reads_now(self) -> dict:
+            """The reads of the venue ``_scan_venue`` names, through the
+            connector in reach for it or that venue's public reads."""
+            from ..exchange.market_inspector_fetcher import venue_reads
+
+            return venue_reads(self._scan_venue, self._connectors_now())
+
+        def _set_scan_venue(self, choice: Any) -> None:
+            """Take the venue one Exchange box entry names, on the React screen too."""
+            from .main_tabs.market_inspector_surface import venue_of_choice
+
+            self._scan_venue = venue_of_choice(choice)
+            screen = getattr(self, "_screen", None)
+            if screen is not None:
+                screen.scan_venue = self._scan_venue
+
+        def _fill_venue_box(self) -> None:
+            """Refill the Exchange box with ``venue_choices`` for the class
+            shown, keeping ``_scan_venue`` where that class offers it, else
+            taking ``default_scan_venue``."""
+            from .main_tabs.market_inspector_surface import (
+                NO_VENUE_CHOICE_TEXT,
+                default_scan_venue,
+                scan_venues,
+                venue_choices,
+            )
+
+            asset_class = self._ata_board.asset_class
+            if self._scan_venue not in scan_venues(asset_class):
+                self._set_scan_venue(
+                    default_scan_venue(asset_class, self._connectors_now())
+                )
+            box = getattr(self, "_venue_box", None)
+            if box is None:
+                return
+            box.blockSignals(True)
+            box.clear()
+            box.addItems(venue_choices(asset_class))
+            box.setCurrentText(self._scan_venue or NO_VENUE_CHOICE_TEXT)
+            box.blockSignals(False)
+
+        def _on_venue_changed(self, choice: str) -> None:
+            """Take the venue the Exchange box now names."""
+            self._set_scan_venue(choice)
+
+        def _say_hold(self, host: Any, hold_s: Any, refusal: Any) -> None:
+            """Write the ``ata_spm.SCAN_HOLD_FORMAT`` line one rate refusal leaves."""
+            self._say(
+                ata_spm.SCAN_HOLD_FORMAT.format(
+                    venue=host, seconds=float(hold_s), refusal=refusal
+                ),
+                ACTIVITY_WARNING,
+            )
 
         def _connectors_now(self):
             """The exchange connectors in reach, or None while none is wired."""
@@ -2963,14 +3024,25 @@ if _HAS_QT:
                 logger.warning("topology proposals refresh after scan failed: %s", exc)
 
         def set_adopt_handler(self, handler) -> None:
-            """Connect handler, taking one proposal dict, to the pane Adopt signal."""
+            """Take the handler an Adopt press reaches, taking one proposal
+            dict, and connect the pane Adopt signal to ``_adopt_proposal``."""
+            self._adopt_handler = handler
             pane = getattr(self, "_topologies_pane", None)
             if pane is None:
                 return
             adopt_signal = getattr(pane, "adoptRequested", None)
             if adopt_signal is None:
                 return
-            adopt_signal.connect(handler)
+            adopt_signal.connect(self._adopt_proposal)
+
+        def _adopt_proposal(self, proposal: dict) -> None:
+            """Hand ``proposal`` to the adopt handler carrying the venue the
+            universe scan read, through ``stamped_candidate``."""
+            from .main_tabs.market_inspector_surface import stamped_candidate
+
+            handler = getattr(self, "_adopt_handler", None)
+            if handler is not None:
+                handler(stamped_candidate(proposal, self._last_meta))
 
         def set_push_to_sim_handler(self, handler) -> None:
             """Take the handler a Push to Sim press reaches, on both panes.
@@ -3007,6 +3079,8 @@ if _HAS_QT:
             nothing, so the Simulator's run mode cannot move without a
             destination.
             """
+            from .main_tabs.market_inspector_surface import stamped_candidate
+
             handler = getattr(self, "_push_to_sim_handler", None)
             if handler is None:
                 self._say(PUSH_UNWIRED_TEXT, ACTIVITY_WARNING)
@@ -3015,7 +3089,9 @@ if _HAS_QT:
                 self._say(PUSH_NO_CANDIDATE_TEXT, ACTIVITY_WARNING)
                 return
             try:
-                answered = dict(handler(candidate) or {})
+                answered = dict(
+                    handler(stamped_candidate(candidate, self._last_meta)) or {}
+                )
             except Exception as exc:  # noqa: BLE001 - handler is the main window
                 logger.warning("push to sim handler failed: %s", exc)
                 self._say(push_failed_line(exc), ACTIVITY_WARNING)
@@ -3061,6 +3137,8 @@ if _HAS_QT:
             ``PUSH_PAPER_UNWIRED_TEXT`` and spawns nothing, so no paper bot can
             come into being without a destination.
             """
+            from .main_tabs.market_inspector_surface import stamped_candidate
+
             handler = getattr(self, "_push_to_paper_handler", None)
             if handler is None:
                 self._say(PUSH_PAPER_UNWIRED_TEXT, ACTIVITY_WARNING)
@@ -3069,7 +3147,9 @@ if _HAS_QT:
                 self._say(PUSH_PAPER_NO_CANDIDATE_TEXT, ACTIVITY_WARNING)
                 return
             try:
-                answered = dict(handler(candidate) or {})
+                answered = dict(
+                    handler(stamped_candidate(candidate, self._last_meta)) or {}
+                )
             except Exception as exc:  # noqa: BLE001 - handler is the main window
                 logger.warning("push to paper handler failed: %s", exc)
                 self._say(push_paper_failed_line(exc), ACTIVITY_WARNING)
@@ -3101,27 +3181,19 @@ if _HAS_QT:
                 logger.debug("topology proposal read failed: %s", exc)
                 return None
 
-        def set_exchange_source(
-            self, connectors_getter, scheduler, sealed=None
-        ) -> None:
+        def set_exchange_source(self, connectors_getter, scheduler) -> None:
             """Wire the exchange-based data path.
 
             ``connectors_getter`` is a zero-arg callable returning the
             main window's ``{exchange_id: connector}`` dict at call
             time (so the tab always sees the current set).
             ``scheduler`` accepts a coroutine and schedules it on the
-            app's asyncio loop. ``sealed`` is a zero-arg callable that
-            answers True while the saved fleet waits on the unlock.
+            app's asyncio loop.
             """
             self._connectors_getter = connectors_getter
             self._scheduler = scheduler
-            self._sealed_getter = sealed
+            self._fill_venue_box()
             self._render_left_modules()
-
-        def _fleet_sealed(self) -> bool:
-            """Whether ``_sealed_getter`` answers that the saved fleet waits on the unlock."""
-            getter = getattr(self, "_sealed_getter", None)
-            return getter is not None and bool(getter())
 
         def _start_fetch(self, force: bool = False) -> None:
             if self._pending_refresh:
@@ -3132,13 +3204,11 @@ if _HAS_QT:
                     "after connecting an exchange."
                 )
                 return
-            connectors = self._connectors_getter() or {}
-            if not connectors:
-                self._set_status(
-                    SEALED_NO_CONNECTORS_TEXT
-                    if self._fleet_sealed()
-                    else NO_CONNECTORS_TEXT
-                )
+            from .main_tabs.market_inspector_surface import STATUS_NO_VENUE_TEXT
+
+            reads = self._venue_reads_now()
+            if not reads:
+                self._set_status(STATUS_NO_VENUE_TEXT)
                 return
             self._pending_refresh = True
             self._scan_state = SCAN_RUNNING
@@ -3147,20 +3217,20 @@ if _HAS_QT:
             self._render_empty_notes()
             self._render_left_modules()
             logger.info(
-                "market inspector scan started: forced=%s connectors=%d "
+                "market inspector scan started: forced=%s venue=%s "
                 "active_symbols=%d",
                 bool(force),
-                len(connectors),
+                self._scan_venue,
                 len(self._active_symbols),
             )
             _emit_scan(
                 SCAN_STARTED_TOPIC,
                 forced=bool(force),
-                connector_count=len(connectors),
+                connector_count=len(reads),
                 active_symbols=len(self._active_symbols),
             )
             try:
-                self._scheduler(self._fetch_and_analyze(connectors, force=force))
+                self._scheduler(self._fetch_and_analyze(reads, force=force))
             except Exception as exc:  # noqa: BLE001 - scheduler failure
                 self._pending_refresh = False
                 self._scan_state = SCAN_FINISHED
@@ -3170,9 +3240,7 @@ if _HAS_QT:
                 self._render_empty_notes()
                 self._render_left_modules()
 
-        async def _fetch_and_analyze(
-            self, connectors: dict, force: bool = False
-        ) -> None:
+        async def _fetch_and_analyze(self, reads: dict, force: bool = False) -> None:
             import time as _time
 
             started_at = _time.monotonic()
@@ -3185,7 +3253,7 @@ if _HAS_QT:
                     "the Market Inspector's Refresh was pressed",
                 ):
                     res = await fetch_htf_universe(
-                        connectors,
+                        reads,
                         active_symbols=self._active_symbols,
                         progress_cb=self._on_progress,
                         force_network=force,
@@ -3281,22 +3349,10 @@ if _HAS_QT:
             self._render_signals()
 
         def _status_line(self) -> str:
-            meta = self._last_meta or {}
-            src = meta.get("source", "?")
-            age = float(meta.get("age_seconds", 0.0) or 0.0)
-            n = int(meta.get("symbol_count", 0) or 0)
-            err = meta.get("error")
-            if src == "coingecko":
-                return f"Live CoinGecko  ·  {n} markets  ·  just now"
-            if src == "cache":
-                return f"Snapshot {_fmt_age(age)} old  ·  {n} markets" + (
-                    f"  ·  fallback: {err}" if err else ""
-                )
-            if src == "error":
-                return f"Fetch failed: {err or 'unknown'}"
-            if src == "network-partial":
-                return f"Network partial: {err or 'no OHLC'}"
-            return "No data yet — press Refresh."
+            """The Refresh status line ``status_text`` draws for ``_last_meta``."""
+            from .main_tabs.market_inspector_surface import status_text
+
+            return status_text(self._last_meta or {})
 
         def _shown_signals(self, signals: list) -> list:
             """The scored signals the table shows under the active filter."""
