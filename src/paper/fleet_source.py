@@ -37,6 +37,7 @@ from typing import Any, Optional, Sequence
 
 from ..core.io_utils import atomic_write_json
 from ..core.log_paths import FLEET_FILE_NAME, resolve_fleet_path
+from ..exchange.market_inspector_fetcher import PUBLIC_EXCHANGE
 from ..trading.container.config import (
     DETONATION_CONFIDENCE_MIN_DEFAULT,
     LANDING_STRIP_BOOST_PCT_DEFAULT,
@@ -65,7 +66,7 @@ from ..trading.tranche_budget import (
     tranche_budget,
 )
 from ..trading.wallet_reservations import wallet_currency, wallet_key
-from .live_feed_source import VENUE, SendRefused
+from .live_feed_source import SendRefused
 from .paper_paths import PAPER_FLEET_NAME, get_paper_root
 from .paper_wire import PaperWireManager
 
@@ -1254,25 +1255,19 @@ class PaperFleetSource:
         exchange_id: str = "",
         ta_timeframe: str = "",
     ) -> dict:
-        """Spawn one held paper scrumming bot per market a pushed Market
-        Inspector candidate names, register the wires between them, and answer
-        ``{"held", "wires", "wired", "refused", "symbols", "venue"}``.
+        """Spawn one idle paper scrumming bot per market the ``{"bots", "wires"}``
+        ``candidate`` names, on ``exchange_id`` at ``ta_timeframe``, the venue
+        ``PUBLIC_EXCHANGE`` names and ``PUSHED_TIMEFRAME_DEFAULT`` where none is
+        given, register its wires, and answer ``{"held", "wires", "wired",
+        "refused", "symbols", "venue"}``.
 
-        ``candidate`` is the ``{"bots", "wires"}`` payload both Inspector
-        producers build. ``exchange_id`` defaults to ``VENUE``, the venue the
-        Paper Trader reads its live data from, and ``ta_timeframe`` to
-        ``PUSHED_TIMEFRAME_DEFAULT``. The Paper Trader declares no run mode, so
-        a push moves none: the bots are spawned idle and the next Start Paper
-        Run works them against the venue's own data.
-
-        A payload naming no market, a Target Balance ``push_configs`` refused,
-        and a wire ``undeliverable_wires`` refused each decline the whole push,
-        spawn nothing and register nothing. The wires that applied are held on
-        the fleet through ``hold_wire_manager`` and reach the paper fleet file
-        on the next ``save``.
+        A payload naming no market, a Target Balance ``push_configs`` refused, or
+        a wire ``undeliverable_wires`` refused declines the whole push, and the
+        wires that applied reach the paper fleet file through
+        ``hold_wire_manager`` on the next ``save``.
         """
         bots, wires = push_payload(candidate)
-        venue = str(exchange_id or VENUE)
+        venue = str(exchange_id or PUBLIC_EXCHANGE)
         timeframe = str(ta_timeframe or PUSHED_TIMEFRAME_DEFAULT)
         configs, refused_targets = push_configs(bots, venue, timeframe)
         answer = {

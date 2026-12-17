@@ -866,6 +866,7 @@ if _HAS_WEBENGINE:
             self._api_log.add_listener(self._cross_api_event)
             self.feedRead.connect(self._on_feed_read)
             self.run_line.connect(self.log)
+            self.run_line.connect(lambda _line, _level: self._feed_votes())
             self.run_trade.connect(self._take_trade)
             self.run_finished.connect(self._take_paper_run)
             self.run_figures.connect(self._take_figures)
@@ -958,6 +959,10 @@ if _HAS_WEBENGINE:
             """The host's ``PaperExchange``, recording every venue call on ``api_log``."""
             return self._exchange
 
+        def set_connector_source(self, connectors: Any, schedule: Any) -> None:
+            """Hand ``exchange()`` the window's signed-in connectors through ``connectors`` and its ``schedule`` that runs a coroutine on the window's loop."""
+            self._exchange.set_connector_source(connectors, schedule)
+
         def exchange_count(self) -> int:
             """How many venues ``add_exchange_tab`` has seated; EXCH reads it."""
             return len(self._venues)
@@ -982,25 +987,15 @@ if _HAS_WEBENGINE:
             self.log(f"{action} is not a way in.", "error")
 
         def _start_paper_run(self) -> None:
-            """Start Paper Run: ``paper_run.start`` over the held fleet under
-            ``run_rule`` of ``exchange().venue()``, one ``PaperRunner`` on the
-            ``RUN_THREAD_NAME`` thread reading ``_states``, the started line,
-            and the page's run button redrawn Stop; a fleet holding no record
-            or a venue with no cited rule writes one line and starts nothing.
+            """Start Paper Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread reading ``_states`` and routing a fold's share over ``wire_manager``, the started line, and the page's run button redrawn Stop.
 
-            The runner is handed ``wire_manager``, the fleet's saved wire
-            topology and ledgers, so a fold on one paper bot routes its share
-            to another."""
+            A fleet holding no record writes ``RUN_NO_BOT_TEXT`` and starts nothing, and each runner line lands at the level the runner names, ``info`` where it names none.
+            """
             bots = self._fleet_source.bots()
             if not bots:
                 self.log(tab_surface.RUN_NO_BOT_TEXT, "warning")
                 return
-            venue = self._exchange.venue()
-            rule = paper_run.run_rule(venue)
-            if rule is None:
-                self.log(tab_surface.run_no_rule_line(venue), "warning")
-                return
-            run = paper_run.start(bots, rule)
+            run = paper_run.start(bots)
             self._ledger = run.ledger
             self._figures = run.figures()
             self._fills = []
@@ -1013,7 +1008,7 @@ if _HAS_WEBENGINE:
                 on_figures=self.run_figures.emit,
                 on_finished=self.run_finished.emit,
                 on_stats=self.bot_stats.emit,
-                say=lambda line: self.run_line.emit(line, "info"),
+                say=lambda line, level="info": self.run_line.emit(line, level),
                 wires=self._fleet_source.wire_manager(),
             )
             self._runner.start()
@@ -1172,7 +1167,7 @@ if _HAS_WEBENGINE:
             imported = self._fleet_source.import_live_fleet(chosen)
             self.log(tab_surface.imported_line(len(imported), chosen), "success")
             self.fleet_changed.emit()
-            self._read_feed([bot.symbol for bot in imported])
+            self._read_feed(chosen, [bot.symbol for bot in imported])
 
         def push_to_paper(self, candidate: Any) -> dict:
             """Spawn the paper bots one pushed Market Inspector candidate names
@@ -1186,9 +1181,7 @@ if _HAS_WEBENGINE:
             venue tables re-seat, and reads the venue feed for the pushed
             symbols.
             """
-            answered = self._fleet_source.push_candidate(
-                candidate, exchange_id=self._exchange.venue()
-            )
+            answered = self._fleet_source.push_candidate(candidate)
             refusal = str(answered.get("refused") or "")
             if refusal:
                 self.log(refusal, "warning")
@@ -1200,17 +1193,19 @@ if _HAS_WEBENGINE:
             if int(answered.get("wires") or 0):
                 self.log(push_wired_line(answered.get("wired")), "success")
             self.fleet_changed.emit()
-            self._read_feed(list(answered.get("symbols") or []))
+            self._read_feed(
+                str(answered.get("venue") or ""), list(answered.get("symbols") or [])
+            )
             return answered
 
-        def _read_feed(self, symbols: list) -> None:
-            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
+        def _read_feed(self, venue: str, symbols: list) -> None:
+            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on ``venue`` on one
             ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
             if not symbols:
                 return
 
             def run() -> None:
-                summary = read_fleet(self._exchange, symbols)
+                summary = read_fleet(self._exchange, venue, symbols)
                 try:
                     self.feedRead.emit(summary)
                 except RuntimeError:
@@ -1366,8 +1361,10 @@ if _HAS_WEBENGINE:
             and push the payload through ``show_votes``."""
             chosen = str(bot_id or self._panel.selected_bot_id or "")
             self._panel.set_timing(self._timing_reading(chosen))
+            run = self.run()
+            refusal = run.refusals.get(chosen, "") if run is not None else ""
             feed = tab_surface.ivp_feed(
-                self._fleet_source.bot_for(chosen) if chosen else None
+                self._fleet_source.bot_for(chosen) if chosen else None, refusal
             )
             cause = str(feed.get("cause") or "")
             message = (
@@ -1402,9 +1399,9 @@ if _HAS_WEBENGINE:
             defaults_override: Optional[dict] = None,
         ) -> None:
             """Open the Paper Trader's Bot Creation Wizard over
-            ``wizard_exchanges``, the stored defaults, the venue market table and
-            each venue's ``venue_timeframes``; on Finish hand its config to
-            ``PaperFleetSource.create`` and fire ``fleet_changed``.
+            ``seated_exchanges``, the stored defaults, each seated venue's market
+            table and each venue's ``venue_timeframes``; on Finish hand its config
+            to ``PaperFleetSource.create`` and fire ``fleet_changed``.
 
             The window's ``_create_bot``, forked, with no pre-flight, no
             ``ScrummingBot`` and no bot manager; ``defaults_override`` merges over
@@ -1414,11 +1411,11 @@ if _HAS_WEBENGINE:
                 "log", wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
             )
             wizard_class = surface_class(PAPER_BOT_WIZARD)
-            exchanges = wizard_surface.wizard_exchanges(self._venues, self._exchange)
+            exchanges = wizard_surface.seated_exchanges(self._venues)
             defaults = wizard_surface.stored_defaults()
             if defaults_override:
                 defaults = {**defaults, **defaults_override}
-            markets = wizard_surface.venue_markets(self._exchange)
+            markets = wizard_surface.venue_markets(self._exchange, self._venues)
             wizard = wizard_class(
                 exchanges,
                 defaults,

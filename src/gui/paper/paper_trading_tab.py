@@ -205,6 +205,7 @@ class PaperTradingTab(QWidget):
         self._stats_redraw_timer.timeout.connect(self._redraw_stats)
         self._build()
         self.run_line.connect(self._status_log.log)
+        self.run_line.connect(lambda _line, _level: self._feed_votes())
         self.run_trade.connect(self._take_trade)
         self.run_finished.connect(self._take_paper_run)
         self.run_figures.connect(self._take_figures)
@@ -279,6 +280,10 @@ class PaperTradingTab(QWidget):
         """The tab's ``PaperExchange``, recording every venue call on ``api_log``."""
         return self._exchange
 
+    def set_connector_source(self, connectors: Any, schedule: Any) -> None:
+        """Hand ``exchange()`` the window's signed-in connectors through ``connectors`` and its ``schedule`` that runs a coroutine on the window's loop."""
+        self._exchange.set_connector_source(connectors, schedule)
+
     def exchange_count(self) -> int:
         """How many venue sub-tabs ``add_exchange_tab`` has seated; EXCH reads it."""
         return len(self._exchange_tabs)
@@ -325,24 +330,15 @@ class PaperTradingTab(QWidget):
         self._status_log.log(f"{action} is not a way in.", "error")
 
     def _start_paper_run(self) -> None:
-        """Start Paper Run: ``paper_run.start`` over the held fleet under
-        ``run_rule`` of ``exchange().venue()``, one ``PaperRunner`` on the
-        ``RUN_THREAD_NAME`` thread reading ``_states``, the started line,
-        and the run button relabelled Stop; a fleet holding no record or a
-        venue with no cited rule writes one line and starts nothing.
+        """Start Paper Run: ``paper_run.start`` over the held fleet, one ``PaperRunner`` on the ``RUN_THREAD_NAME`` thread reading ``_states`` and routing a fold's share over ``wire_manager``, the started line, and the run button relabelled Stop.
 
-        The runner is handed ``wire_manager``, the fleet's saved wire topology
-        and ledgers, so a fold on one paper bot routes its share to another."""
+        A fleet holding no record writes ``RUN_NO_BOT_TEXT`` and starts nothing, and each runner line lands at the level the runner names, ``info`` where it names none.
+        """
         bots = self._fleet_source.bots()
         if not bots:
             self._status_log.log(tab_surface.RUN_NO_BOT_TEXT, "warning")
             return
-        venue = self._exchange.venue()
-        rule = paper_run.run_rule(venue)
-        if rule is None:
-            self._status_log.log(tab_surface.run_no_rule_line(venue), "warning")
-            return
-        run = paper_run.start(bots, rule)
+        run = paper_run.start(bots)
         self._ledger = run.ledger
         self._figures = run.figures()
         self._fills = []
@@ -355,7 +351,7 @@ class PaperTradingTab(QWidget):
             on_figures=self.run_figures.emit,
             on_finished=self.run_finished.emit,
             on_stats=self.bot_stats.emit,
-            say=lambda line: self.run_line.emit(line, "info"),
+            say=lambda line, level="info": self.run_line.emit(line, level),
             wires=self._fleet_source.wire_manager(),
         )
         self._runner.start()
@@ -527,7 +523,7 @@ class PaperTradingTab(QWidget):
             tab_surface.imported_line(len(imported), chosen), "success"
         )
         self.fleet_changed.emit()
-        self._read_feed([bot.symbol for bot in imported])
+        self._read_feed(chosen, [bot.symbol for bot in imported])
 
     def push_to_paper(self, candidate: Any) -> dict:
         """Spawn the paper bots one pushed Market Inspector candidate names
@@ -540,9 +536,7 @@ class PaperTradingTab(QWidget):
         when the candidate carried wires, fires ``fleet_changed`` so the venue
         tables re-seat, and reads the venue feed for the pushed symbols.
         """
-        answered = self._fleet_source.push_candidate(
-            candidate, exchange_id=self._exchange.venue()
-        )
+        answered = self._fleet_source.push_candidate(candidate)
         refusal = str(answered.get("refused") or "")
         if refusal:
             self._status_log.log(refusal, "warning")
@@ -554,17 +548,19 @@ class PaperTradingTab(QWidget):
         if int(answered.get("wires") or 0):
             self._status_log.log(push_wired_line(answered.get("wired")), "success")
         self.fleet_changed.emit()
-        self._read_feed(list(answered.get("symbols") or []))
+        self._read_feed(
+            str(answered.get("venue") or ""), list(answered.get("symbols") or [])
+        )
         return answered
 
-    def _read_feed(self, symbols: list) -> None:
-        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
+    def _read_feed(self, venue: str, symbols: list) -> None:
+        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on ``venue`` on one
         ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
         if not symbols:
             return
 
         def run() -> None:
-            summary = read_fleet(self._exchange, symbols)
+            summary = read_fleet(self._exchange, venue, symbols)
             try:
                 self.feedRead.emit(summary)
             except RuntimeError:
@@ -1031,14 +1027,16 @@ class PaperTradingTab(QWidget):
 
     def _feed_votes(self, bot_id: str = "") -> dict:
         """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel
-        through ``show_no_data`` with its cause."""
+        through ``show_no_data`` with its cause, or the run's refusal for it."""
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
         self._show_timing(chosen)
         if not chosen:
             panel.show_no_data(cause=tab_surface.NO_SELECTION_CAUSE)
             return {"cause": tab_surface.NO_SELECTION_CAUSE}
-        feed = tab_surface.ivp_feed(self._fleet_source.bot_for(chosen))
+        run = self.run()
+        refusal = run.refusals.get(chosen, "") if run is not None else ""
+        feed = tab_surface.ivp_feed(self._fleet_source.bot_for(chosen), refusal)
         panel.show_no_data(
             bot_id=chosen,
             symbol=feed["symbol"],
@@ -1053,9 +1051,9 @@ class PaperTradingTab(QWidget):
         exchange_id: str = "",
         defaults_override: Optional[dict] = None,
     ) -> None:
-        """Open the Paper Trader's Bot Creation Wizard over ``wizard_exchanges``,
-        the stored defaults and the venue market table; on Finish hand its config
-        to ``PaperFleetSource.create`` and fire ``fleet_changed``.
+        """Open the Paper Trader's Bot Creation Wizard over ``seated_exchanges``,
+        the stored defaults and each seated venue's market table; on Finish hand
+        its config to ``PaperFleetSource.create`` and fire ``fleet_changed``.
 
         The window's ``_create_bot``, forked, with no pre-flight, no
         ``ScrummingBot`` and no bot manager; ``defaults_override`` merges over
@@ -1065,11 +1063,11 @@ class PaperTradingTab(QWidget):
             wizard_surface.OPENING_FORMAT.format(exchange_id=exchange_id)
         )
         wizard_class = surface_class(PAPER_BOT_WIZARD)
-        exchanges = wizard_surface.wizard_exchanges(self._exchange_tabs, self._exchange)
+        exchanges = wizard_surface.seated_exchanges(self._exchange_tabs)
         defaults = wizard_surface.stored_defaults()
         if defaults_override:
             defaults = {**defaults, **defaults_override}
-        markets = wizard_surface.venue_markets(self._exchange)
+        markets = wizard_surface.venue_markets(self._exchange, self._exchange_tabs)
         wizard = wizard_class(exchanges, defaults, self, markets=markets)
         if wizard.exec() != wizard.DialogCode.Accepted:
             self._status_log.log(wizard_surface.CANCELLED_TEXT, "warning")
