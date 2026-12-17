@@ -22,7 +22,7 @@ It does not read a module that another loads by a name built while the program r
 | Page | Charts |
 | ---- | ------ |
 | [src-core.md](18-program-structure/src-core.md) | 28 modules |
-| [src-exchange.md](18-program-structure/src-exchange.md) | 31 modules |
+| [src-exchange.md](18-program-structure/src-exchange.md) | 32 modules |
 | [src-gui-live_settings.md](18-program-structure/src-gui-live_settings.md) | 12 modules |
 | [src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | 90 modules |
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
@@ -41,7 +41,7 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 464 Python modules and 95 scripts.
+The pages draw 465 Python modules and 95 scripts.
 
 ## Cycle Groups
 
