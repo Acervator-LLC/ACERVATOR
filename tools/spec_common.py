@@ -716,7 +716,7 @@ def hiddenimports_for(platform: str) -> list[str]:
 #            frozen application never reaches the import.
 #   PIL      seven functions of src/gui/main_tabs/splash_screen_painter.py that
 #            only `compose_still` calls, which nothing calls. main.py reaches
-#            `mark_ops` in that module, and `mark_ops` is Qt alone.
+#            `replay` in that module, and `replay` is Qt alone.
 # `scipy` and `statsmodels` are deliberately NOT in the list. The Opposing Pairs
 # table is a screen the operator opens, and its test is the only reading either
 # package serves, so the bundle carries both: `CONSUMER_EXTRAS["build"]` installs

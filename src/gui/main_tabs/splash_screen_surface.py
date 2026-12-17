@@ -2,7 +2,7 @@
 
 Describes the frameless window Acervator paints over the main window while
 it starts: the three phases it moves through, the time it spends in each,
-the master fade the whole picture carries, the four element fades that run
+the master fade the whole picture carries, the element fades that run
 inside it, and every colour, font, rectangle and text the painter is given.
 
 It also holds the behaviour the splash owns rather than describes: the
@@ -52,7 +52,9 @@ FULL_ALPHA = 255
 LOGO_FADE = (0.2, 1.0)
 TITLE_FADE = (0.8, 0.7)
 SUBTITLE_FADE = (1.2, 0.6)
-CREDIT_FADE = (1.5, 0.8)
+LATIN_FADE = (1.5, 0.8)
+LATIN_FADE_OUT = (3.75, 0.4)
+ENGLISH_FADE = (4.15, 0.4)
 
 BACKGROUND_STOPS = (
     (0.0, (8, 8, 18)),
@@ -282,24 +284,11 @@ VERSION_FONT = ("Consolas", 9)
 VERSION_RGB = (90, 150, 255)
 VERSION_RECT = (55, 16)
 
-CREDIT_LABEL_RGB = (140, 140, 170)
-CREDIT_LABEL_FONT = ("Segoe UI", 9)
-DESIGNER_LABEL = "Designed, prompted, and engineered by"
-DESIGNER_LABEL_RECT = (90, 16)
-DESIGNER = "Ekthelius the Accumulator"
-DESIGNER_FONT = ("Segoe UI", 13)
-DESIGNER_RGB = AMBER
-DESIGNER_RECT = (108, 24)
-DESIGNER_ALIAS = "a.k.a. Anthony L. Brown"
-DESIGNER_ALIAS_RGB = (180, 170, 140)
-DESIGNER_ALIAS_ALPHA_SHARE = 0.7
-DESIGNER_ALIAS_RECT = (132, 16)
-BUILDER_LABEL = "Built, simulated, tested, and verified by"
-BUILDER_LABEL_RECT = (160, 16)
-BUILDER = "Claude of Anthropic"
-BUILDER_FONT = ("Segoe UI", 12)
-BUILDER_RGB = (120, 160, 255)
-BUILDER_RECT = (178, 20)
+LATIN_PHRASE = "Turbator aequilibrii dissolvendus reformandusque."
+ENGLISH_PHRASE = "The disturber of the balance is to be dissolved and reformed."
+PHRASE_FONT = ("Segoe UI", 13)
+PHRASE_RGB = AMBER
+PHRASE_RECT = (108, 24)
 
 HINT = "click anywhere to continue"
 HINT_FONT = ("Segoe UI", 8)
@@ -407,6 +396,15 @@ def hint_alpha(t: Any) -> int:
 def title_glow(t: Any) -> int:
     """The breathing brightness the title carries at `t`."""
     return int(TITLE_GLOW_BASE + TITLE_GLOW_DEPTH * math.sin(t * TITLE_GLOW_RATE))
+
+
+def phrase_line(t: Any, alpha: int) -> tuple[str, int]:
+    """The text and alpha of the phrase line at `t`: `LATIN_PHRASE` until `ENGLISH_FADE` starts, then `ENGLISH_PHRASE`."""
+    if t < ENGLISH_FADE[0]:
+        shown = element_alpha(t, LATIN_FADE, alpha)
+        faded = element_alpha(t, LATIN_FADE_OUT, FULL_ALPHA)
+        return LATIN_PHRASE, shown * (FULL_ALPHA - faded) // FULL_ALPHA
+    return ENGLISH_PHRASE, element_alpha(t, ENGLISH_FADE, alpha)
 
 
 def slit_half_width(pulse: Any) -> Any:
@@ -1259,7 +1257,6 @@ def paint_ops(t: Any, width: Any, height: Any, version: Optional[str] = None) ->
     logo_a = element_alpha(t, LOGO_FADE, alpha)
     title_a = element_alpha(t, TITLE_FADE, alpha)
     sub_a = element_alpha(t, SUBTITLE_FADE, alpha)
-    cred_a = element_alpha(t, CREDIT_FADE, alpha)
 
     ops: list = [
         ["render_hint", ANTIALIASING],
@@ -1325,45 +1322,10 @@ def paint_ops(t: Any, width: Any, height: Any, version: Optional[str] = None) ->
         )
     )
 
-    ops.append(["pen_colour", _rgba(CREDIT_LABEL_RGB, cred_a)])
-    ops.append(_font(CREDIT_LABEL_FONT))
-    ops.append(
-        _centred_text(
-            [0, cy + DESIGNER_LABEL_RECT[0], width, DESIGNER_LABEL_RECT[1]],
-            DESIGNER_LABEL,
-        )
-    )
-    ops.append(["pen_colour", _rgba(DESIGNER_RGB, cred_a)])
-    ops.append(_font(DESIGNER_FONT, bold=True))
-    ops.append(
-        _centred_text([0, cy + DESIGNER_RECT[0], width, DESIGNER_RECT[1]], DESIGNER)
-    )
-    ops.append(
-        [
-            "pen_colour",
-            _rgba(DESIGNER_ALIAS_RGB, int(cred_a * DESIGNER_ALIAS_ALPHA_SHARE)),
-        ]
-    )
-    ops.append(_font(CREDIT_LABEL_FONT))
-    ops.append(
-        _centred_text(
-            [0, cy + DESIGNER_ALIAS_RECT[0], width, DESIGNER_ALIAS_RECT[1]],
-            DESIGNER_ALIAS,
-        )
-    )
-    ops.append(["pen_colour", _rgba(CREDIT_LABEL_RGB, cred_a)])
-    ops.append(_font(CREDIT_LABEL_FONT))
-    ops.append(
-        _centred_text(
-            [0, cy + BUILDER_LABEL_RECT[0], width, BUILDER_LABEL_RECT[1]],
-            BUILDER_LABEL,
-        )
-    )
-    ops.append(["pen_colour", _rgba(BUILDER_RGB, cred_a)])
-    ops.append(_font(BUILDER_FONT, bold=True))
-    ops.append(
-        _centred_text([0, cy + BUILDER_RECT[0], width, BUILDER_RECT[1]], BUILDER)
-    )
+    phrase, phrase_a = phrase_line(t, alpha)
+    ops.append(["pen_colour", _rgba(PHRASE_RGB, phrase_a)])
+    ops.append(_font(PHRASE_FONT))
+    ops.append(_centred_text([0, cy + PHRASE_RECT[0], width, PHRASE_RECT[1]], phrase))
 
     if t > HINT_AT_S:
         ops.append(["pen_colour", _rgba(HINT_RGB, hint_alpha(t))])
@@ -1487,10 +1449,11 @@ def build_view_model(
             "logo": list(LOGO_FADE),
             "title": list(TITLE_FADE),
             "subtitle": list(SUBTITLE_FADE),
-            "credit": list(CREDIT_FADE),
+            "latin": list(LATIN_FADE),
+            "latin_out": list(LATIN_FADE_OUT),
+            "english": list(ENGLISH_FADE),
         },
-        "texts": [TITLE, SUBTITLE, DESIGNER, DESIGNER_ALIAS, BUILDER, HINT],
-        "labels": [DESIGNER_LABEL, BUILDER_LABEL],
+        "texts": [TITLE, SUBTITLE, LATIN_PHRASE, ENGLISH_PHRASE, HINT],
         "mark": {
             "elements": list(MARK_ELEMENTS),
             "aura_points": AURA_POINTS,
