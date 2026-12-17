@@ -1705,7 +1705,7 @@ flowchart LR
 
 ### src/gui/main_tabs/stack_tranches_tab_surface.py
 
-Imported by 6. Imports 13.
+Imported by 6. Imports 14.
 
 ```mermaid
 flowchart LR
@@ -1729,6 +1729,7 @@ flowchart LR
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
+    n_src_gui_main_tabs_stack_tranches_tab_surface_py --> n_src_trading_tranche_budget_py["src/trading/tranche_budget.py"]
 ```
 
 ### src/gui/main_tabs/start_all_progress_surface.py

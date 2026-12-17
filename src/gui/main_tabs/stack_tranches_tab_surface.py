@@ -22,6 +22,7 @@ from ...trading.scrumming.sizing import (
     sale_proceeds_usd,
     tranche_surplus_usd,
 )
+from ...trading.tranche_budget import LISTED_FORMAT, bot_dollar_rate, stack_tranche_usd
 from .. import design_system as ds
 from ..descriptions import STACK_TRANCHES_TAB_DESCRIPTIONS
 from .fold_tranches_tab_surface import (
@@ -44,6 +45,13 @@ from .fold_tranches_tab_surface import (
     shown_price,
 )
 
+
+def stack_dollar_cell(rung: dict, bot: Any) -> str:
+    """One Stack Tranche's dollar cell: ``stack_tranche_usd`` at ``bot_dollar_rate`` of ``bot`` in ``LISTED_FORMAT``, else ``NO_VALUE``."""
+    usd = stack_tranche_usd(rung, bot_dollar_rate(bot))
+    return NO_VALUE if usd is None else LISTED_FORMAT.format(usd=usd)
+
+
 PROJECTED_STACK_TOOLTIP_FORMAT = (
     "Sale nets ${dollars:,.4f}. Re-zero ${price:.8f}, {fee:g}% fee, leaves "
     "${surplus:,.4f}, buying {gain:,.8f}; Max Growth Per Cycle leaves "
@@ -61,6 +69,7 @@ STACK_COLUMNS = (
     "#",
     "Target Price",
     "Size",
+    "USD",
     "Mode",
     STATUS_COLUMN_HEADER,
     "Fill Price",
@@ -71,6 +80,10 @@ STACK_COLUMN_TOOLTIPS = (
     "This Stack Tranche's place on the ladder its buy opened.",
     "Price this Stack Tranche sells at.",
     "This Stack Tranche's size in units, with the units of any order joined to it.",
+    (
+        "This Stack Tranche's dollars at the bot's dollar rate: unfilled units at "
+        "its Target Price, none once filled or cancelled."
+    ),
     (
         "VISIBLE if the bot traded in Order Book visibility as this Stack Tranche "
         "opened; INVISIBLE if Internal."
@@ -133,8 +146,8 @@ def stack_projection_cells(rung: dict, reading: ProjectionReading) -> list:
     return [cells[PROJECTION_COLUMNS.index(name)] for name in STACK_PROJECTION_COLUMNS]
 
 
-def stack_row_cells(rung: dict, now_ts: float, projection: list) -> list:
-    """The ``STACK_COLUMNS`` cell texts of one Stack Tranche, with its ``projection`` pairs in their places."""
+def stack_row_cells(rung: dict, now_ts: float, projection: list, bot: Any) -> list:
+    """The ``STACK_COLUMNS`` cell texts of one Stack Tranche of ``bot``, with its ``projection`` pairs in their places."""
     index = as_finite_float(rung.get(INDEX_KEY, 0))
     price = as_finite_float(rung.get(PRICE_KEY, 0))
     size = tranche_size(rung)
@@ -145,6 +158,7 @@ def stack_row_cells(rung: dict, now_ts: float, projection: list) -> list:
         NO_VALUE if index is None else CELL_INDEX_FORMAT.format(value=int(index)),
         NO_VALUE if price is None else CELL_PRICE_FORMAT.format(value=price),
         NO_VALUE if size is None else CELL_SIZE_FORMAT.format(value=size),
+        stack_dollar_cell(rung, bot),
         MODE_VISIBLE if rung.get(VISIBLE_KEY) else MODE_INVISIBLE,
         str(rung.get(STATUS_KEY, STATUS_UNKNOWN)),
         NO_VALUE if fill is None else FILL_FORMAT.format(value=fill),
@@ -185,6 +199,7 @@ def shadow_row_cells(bot: Any, now_ts: float) -> list:
                     )
                 ),
                 CELL_SIZE_FORMAT.format(value=units),
+                NO_VALUE,
                 SHADOW_MODE,
                 SHADOW_STATUS,
                 FILL_FORMAT.format(value=paid),
@@ -232,7 +247,7 @@ def stack_table(bot: Any, tranches: list, now_ts: float) -> StackTable:
     marks: list = []
     for rung in tranches:
         projection = stack_projection_cells(rung, reading)
-        rows.append(tuple(stack_row_cells(rung, now_ts, projection)))
+        rows.append(tuple(stack_row_cells(rung, now_ts, projection, bot)))
         marks.append(row_marks(projection[0][1], status_colour(rung)))
     for cells in shadow_row_cells(bot, now_ts):
         rows.append(tuple(cells))
