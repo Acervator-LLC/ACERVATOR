@@ -463,21 +463,9 @@ class AlpacaConnector(BrokerBase):
         self, symbol: str, timeframe: str = "1D", limit: int = 100
     ) -> list[dict]:
         """Get OHLCV bars."""
-        tf_map = {
-            "1Min": "1Min",
-            "5Min": "5Min",
-            "15Min": "15Min",
-            "1H": "1Hour",
-            "1D": "1Day",
-            "1W": "1Week",
-            "1m": "1Min",
-            "5m": "5Min",
-            "15m": "15Min",
-            "1h": "1Hour",
-            "1d": "1Day",
-            "1w": "1Week",
-        }
-        alpaca_tf = tf_map.get(timeframe, "1Day")
+        from ..exchange.timeframes import candle_word
+
+        alpaca_tf = candle_word(VENUE_ID, timeframe)
 
         data = await self._request(
             "GET",

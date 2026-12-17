@@ -392,17 +392,19 @@ Robinhood publishes no candle path.
 ### Candle sizes Coinbase documents
 
 Coinbase's Get Product Candles page lists nine granularities, `FOUR_HOUR` among
-them, and at most 350 candles a request. The pickers offer eight Coinbase sizes
-and no 4h, because the platform's record and ccxt 4.5.97 both hold eight.
+them, and at most 350 candles a request. The pickers offer all nine, and the
+ccxt Coinbase instance sends `FOUR_HOUR` for a 4h read.
 
 ```
-src/exchange/timeframes.py, in available_timeframes   eight Coinbase sizes, no 4h
-src/paper/live_feed_source.py, in GRANULARITY         nine, 4h read as FOUR_HOUR
+src/exchange/timeframes.py, in VENUE_CANDLE_WORDS     nine Coinbase sizes, 4h read as FOUR_HOUR
+src/exchange/ccxt_connector.py, in apply_candle_words  the ccxt Coinbase instance takes those words
+src/paper/live_feed_source.py, in GRANULARITY          nine, 4h read as FOUR_HOUR
 ```
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
-ids. Robinhood and the brokers hold no row, so the pickers offer all eleven
-sizes on them.
+ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
+tastytrade hold an empty record. Robinhood holds no row, so the pickers offer
+all eleven sizes there.
 
 ## How an order names its size
 

@@ -289,24 +289,6 @@ QUOTE_FIELD_LAST = "31"
 QUOTE_FIELD_BID = "84"
 QUOTE_FIELD_ASK = "86"
 
-#: The timeframe each bar width takes on ``GET /iserver/marketdata/history``,
-#: whose own ``bar`` parameter spells them.
-BAR_WIDTHS = {
-    "1Min": "1min",
-    "5Min": "5min",
-    "15Min": "15min",
-    "1H": "1h",
-    "1D": "1d",
-    "1W": "1w",
-    "1m": "1min",
-    "5m": "5min",
-    "15m": "15min",
-    "1h": "1h",
-    "1d": "1d",
-    "1w": "1w",
-}
-DEFAULT_BAR_WIDTH = "1d"
-
 
 def rule_number(value: Any) -> Optional[float]:
     """``value`` as a positive finite float where the record published a number
@@ -896,14 +878,16 @@ class IbkrConnector(BrokerBase):
         """The bars ``HISTORY_ROUTE`` publishes for ``symbol`` at ``timeframe``.
 
         That route takes a ``conid``, a ``period`` and a ``bar`` off
-        ``BAR_WIDTHS``, and answers each bar under ``t``, ``o``, ``h``, ``l``,
+        ``candle_word``, and answers each bar under ``t``, ``o``, ``h``, ``l``,
         ``c`` and ``v``.
         """
+        from ..exchange.timeframes import candle_word
+
+        width = candle_word(VENUE_ID, str(timeframe))
         asset = self._asset(symbol)
         conid = rule_number(asset.get("conid")) if asset else None
         if conid is None:
             return []
-        width = BAR_WIDTHS.get(str(timeframe), DEFAULT_BAR_WIDTH)
         answered = await self._request(
             "GET",
             f"{HISTORY_ROUTE}?conid={int(conid)}&bar={width}"
@@ -1160,7 +1144,6 @@ __all__ = [
     "API_BASE",
     "API_PREFIX",
     "ASSET_CLASS_SECTORS",
-    "BAR_WIDTHS",
     "CANCEL_ROUTE",
     "CONIDS_ROUTE",
     "CONTRACT_ASSET_CLASSES",
@@ -1172,7 +1155,6 @@ __all__ = [
     "CURRENCY_PAIRS_ROUTE",
     "CURRENCY_SYMBOL_SEPARATOR",
     "DAY_MS",
-    "DEFAULT_BAR_WIDTH",
     "DEFAULT_TIME_IN_FORCE",
     "FEE_CURRENCY",
     "FILL_DAYS_MAX",

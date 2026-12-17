@@ -203,7 +203,7 @@ class BotConfig:
     own_ta_weights: dict = field(default_factory=dict)
 
     # The TA-IVP refreshes once per candle of it outside the zone;
-    # read_timeframes(exchange_id, ta_timeframe) holds the one size it takes.
+    # bot_read_timeframe gives the one size it takes.
     scrum_read_timeframe: str = ""
     # The saved length exchange_id does not serve, which _resolve_read_timeframe replaced.
     scrum_read_timeframe_unserved: str = ""
