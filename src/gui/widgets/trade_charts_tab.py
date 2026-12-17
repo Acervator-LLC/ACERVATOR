@@ -827,7 +827,11 @@ if _HAS_QT:
             source_name = ""
             try:
                 raw, source = await self._fetcher.fetch(
-                    symbol, timeframe, exchange=exchange, limit=FETCH_LIMIT
+                    symbol,
+                    timeframe,
+                    exchange=exchange,
+                    limit=FETCH_LIMIT,
+                    venue=entry.get("exchange_id", ""),
                 )
                 elapsed = _time.monotonic() - started
                 raw_count = len(raw or [])

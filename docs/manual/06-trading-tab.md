@@ -609,7 +609,7 @@ WINDOWED_FILLS: dict[str, FillsWindow] = {
 }
 ```
 
-A bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`). A read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes, so no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
+A bot's candles run on one clock for each venue, the moments the venue opens a new candle. The first read of a market after a candle opens asks the venue once for that market's candles, and every later read in that candle takes them from the store. On Robinhood that first read asks the minute record of Robinhood's own prices instead, and no request goes to the venue, as [Robinhood's candles](#robinhoods-candles) sets out. So every bot on one venue refreshes after the same open, each market asks once in each candle, and every vote after a candle closes reads the finished candle. The clock takes its opens from the newest candle the venue sent, so a venue that opens its daily candle at 16:00 UTC refreshes at 16:00 UTC (`src/exchange/data_pool.py, in CacheEntry.candle_open_s`). A read whose stored candles are older than one candle of the bot's timeframe, 300 seconds for 5-minute candles, asks the venue before it votes, so no vote reads candles older than one candle (`src/exchange/data_pool.py, in CacheEntry.can_serve`).
 
 `src/exchange/data_pool.py, in CacheEntry.can_serve`
 
@@ -1650,7 +1650,7 @@ return f"{what} for {cause.feeds}; asked now because {cause.because}"
 
 #### The candle lines
 
-A bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the venue sent and the intervals they cover, and a market listed fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+A bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the read holds and the intervals they cover, and a market listed or recorded fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
 
@@ -1684,7 +1684,7 @@ if self.bad_settled_ms:
     first_ms = max(self.bad_settled_ms) + period_ms
 ```
 
-Every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, the Robinhood candle reader does it for Robinhood, and `src/stocks/broker_base.py, in published_figure` does it for the brokers. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
+Every venue the platform trades hands a candle field the venue left out or blank to the read as no number. ccxt's own parser does it for the ccxt venues, and `src/stocks/broker_base.py, in published_figure` does it for the brokers. Robinhood's candles come from its minute record, which writes no blank field. Two candle paths take no start time, Gemini's candles and every broker's bars, so there the venue may send a known-bad candle again, and the platform drops it before the store (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`).
 
 Alpaca reads a crypto pair's candles on its crypto data route and a stock's candles on its stock data route (`src/stocks/alpaca_connector.py, in bars_path`).
 
@@ -1692,11 +1692,26 @@ Alpaca reads a crypto pair's candles on its crypto data route and a stock's cand
 | --- | --- | --- |
 | Coinbase, Binance, Kraken, KuCoin, Bybit, OKX, OKX US, Gate, Bitget, HTX, MEXC, Bitfinex, Poloniex, Bitstamp, Crypto.com | each venue's own list, Coinbase's nine with 4h among them; a size outside the ccxt instance's map is refused before any request (`src/exchange/ccxt_connector.py, in CCXTConnector.get_ohlcv`) | the window starts after a known-bad candle |
 | Gemini | 1m, 5m, 15m, 30m, 1h, 6h, 1d | the venue sends its whole set, and the parser drops the known-bad candle |
-| Robinhood | 5m, 1h, 1d, read from Coinbase's public candles | the window starts after a known-bad candle |
+| Robinhood | 1m, 5m, 15m, 30m, 1h, 2h, 4h, 6h, 12h and 1d, built from the minute record of Robinhood's best price with no request, as [Robinhood's candles](#robinhoods-candles) sets out (`src/exchange/timeframes.py, in RECORDED_TIMEFRAMES`) | none: the record writes no bad candle |
 | Alpaca, IBKR, Webull | each broker's own words in its record: Alpaca all eleven, IBKR 1m, 5m, 15m, 1h, 1d and 1w, Webull nine; a size outside the record is refused before any request (`src/stocks/broker_exchange.py, in BrokerExchange.get_ohlcv`) | the bar count ends before a known-bad candle while no market close lies after it |
 | Robinhood stocks | every size, its name sent to the route as spelled (`src/stocks/robinhood_broker.py, in RobinhoodMcpBroker.get_bars`) | the bar count ends before a known-bad candle while no market close lies after it |
 | E*TRADE, Schwab, Tastytrade | none: each record is empty, so every size is refused before any request (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`) | none |
 | Fidelity | none: the connector answers no bar (`src/stocks/fidelity_connector.py, in FidelityConnector.get_bars`) | none |
+
+#### Robinhood's candles
+
+Robinhood publishes no candle path, so the platform builds a Robinhood bot's candles from Robinhood's own prices. Each price read of a Robinhood market keeps the midpoint of its best bid and best ask, and the last read in each UTC minute is that minute's price (`src/exchange/price_minutes.py, in PriceMinutes.note`). The record sends no request of its own: a running bot reads its price at each 5-second block, and the record takes its minutes from those reads.
+
+A candle's open, high, low and close are the first, highest, lowest and last minute price inside its span. Its volume is 0, because Robinhood's price record carries no volume, so the Volume voter never reads. A span with no minute price has no candle. A read for a number of candles answers the spans that end at the current one, so after a stop longer than that window a Robinhood bot's vote waits until it holds 30 candles again.
+
+The record keeps one file per market in the `trade/price_minutes` folder of the log tree, and a restart reads it back and goes on. The first read after one or more minutes with no answered read writes one PRICE RECORD GAP line naming the market and the missing minutes, and no other venue fills them. Each market keeps its newest 432,000 minutes, the 300 daily candles one read asks for, and the record rewrites its file with them once it holds a day more.
+
+`src/exchange/price_minutes.py, in RECORD_SPAN_S`
+
+```python
+#: Seconds of recorded minutes one market keeps: ``READ_CANDLES`` candles of ``LARGEST_SIZE``.
+RECORD_SPAN_S = READ_CANDLES * TF_SECONDS[LARGEST_SIZE]
+```
 
 ### The Indicator Voting Panel on this tab
 
@@ -1880,7 +1895,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | BB Proximity Boost (0 to 500%, 0%) | Inside the zone, raises the bar for waiting, the vote's three-indicator line times one plus the boost share. This figure adds its percent times how close price sits to the band edge, from 0 at the zone's far side to 1 at the edge or on a BB Bullseye touch, and more past the edge by the same measure. Reads `proximity_boost_pct`. `src/trading/vote_boost.py, in proximity_scale` |
 | Landing Strip Candles (2 to 10, 3) | Sets the tight Heikin Ashi candles the band check needs. Reads `bb_landing_strip_candles`. `src/trading/indicators/bb_proximity.py, in detect_bb_proximity` |
 | Landing Strip Boost (0 to 500%, 0.13%) | Inside the zone, raises the bar for waiting by this share per tapering candle of a run at least Landing Strip Candles long, every candle of the run counted. Reads `landing_strip_boost_pct`. `src/trading/vote_boost.py, in landing_strip_steps` |
-| TA Timeframe (the venue's list, 1h) | Sets the candle length for votes, bands and breakers. The list is the sizes the venue's own page documents, in both builds. For a venue that serves no candle the wizard keeps the stored size greyed and the running bot's page lists none, each under a line saying the bot reads none, in both builds. Reads `ta_timeframe`. `src/trading/scrumming_bot.py, in ScrummingBot.tick`, `src/exchange/timeframes.py, in available_timeframes`, `src/exchange/timeframes.py, in unserved_timeframe_notice` |
+| TA Timeframe (the venue's list, 1h) | Sets the candle length for votes, bands and breakers. The list is the sizes the venue's own page documents, and on Robinhood the sizes its minute record builds, in both builds. For a venue that serves no candle the wizard keeps the stored size greyed and the running bot's page lists none, each under a line saying the bot reads none, in both builds. Reads `ta_timeframe`. `src/trading/scrumming_bot.py, in ScrummingBot.tick`, `src/exchange/timeframes.py, in available_timeframes`, `src/exchange/timeframes.py, in unserved_timeframe_notice` |
 | Target Balance ($1 to $1,000,000, $200) | Sets the value the bot trades toward. On Apply, a figure above the anchor keeps accrued growth, and one at or below moves both. Reads `target_balance`. `src/trading/scrumming_bot.py, in ScrummingBot.set_target_balance_live` |
 | Max Entry Price (0 to 10,000,000, 0 off) | Refuses fold, hedge, entry and tranche Fire buys above this price. Reads `max_entry_price`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
 | Min Entry Price (0 to 10,000,000, 0 off) | Refuses the same buys below this price. Reads `min_entry_price`. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
