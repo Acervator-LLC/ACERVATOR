@@ -32,7 +32,7 @@ flowchart LR
 
 ### src/simulator/back_test.py
 
-Imported by 13. Imports 31.
+Imported by 13. Imports 32.
 
 ```mermaid
 flowchart LR
@@ -74,6 +74,7 @@ flowchart LR
     n_src_simulator_back_test_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_simulator_back_test_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_simulator_back_test_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_simulator_back_test_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets___init___py["src/trading/stone_tablets/__init__.py"]
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets_fetcher_py["src/trading/stone_tablets/fetcher.py"]
     n_src_simulator_back_test_py --> n_src_trading_stone_tablets_registry_py["src/trading/stone_tablets/registry.py"]

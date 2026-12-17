@@ -53,7 +53,7 @@ from ...trading.gate_chain import (
 TIMING_PHASE_WORDS = {
     phases.PHASE_MOTD: (
         "MOTD + BBEx",
-        "{side} MOTD + BBEx, the Minimum Opposing Trade Distance from the standing tranche",
+        "{side} MOTD + BBEx, the Minimum Opposing Trade Distance from the open tranche",
     ),
     phases.PHASE_APPROACH: (
         "Zone Approach",

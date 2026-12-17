@@ -3398,7 +3398,7 @@ def tranche_wire_usd(record: dict) -> float:
 
 
 CYCLE_PROFIT_KEY = "cycle_profit_usd"
-"""The dollars of a Fold Tranche's ``usd`` that ``route_filled_parts`` sent back as its filled parts' profit."""
+"""The dollars of a Fold Tranche's ``usd`` its sale did not produce: its filled parts' profit ``route_filled_parts`` sent back, and each whole unit ``standing_funding`` funded."""
 
 CYCLE_PROFIT_UNITS_KEY = "cycle_profit_units"
 """The units of a Stack Tranche's ``size`` that a later buy's cycle profit added."""
@@ -3422,7 +3422,7 @@ def scale_cycle_profit(record: dict, kept: float) -> None:
 
 
 def note_left_by(record: dict, order: str, units: float, usd: float) -> None:
-    """Write on ``record`` that the trade ``order`` of ``units`` for ``usd`` left it standing, adding to an open ``LEFT_BY_KEY`` of that ``order``."""
+    """Write on ``record`` that the trade ``order`` of ``units`` for ``usd`` left it unfilled, adding to an open ``LEFT_BY_KEY`` of that ``order``."""
     held = record.get(LEFT_BY_KEY)
     if (
         isinstance(held, dict)
@@ -3451,7 +3451,7 @@ def open_left_by(record: dict, order: str) -> Optional[dict]:
     return None
 
 
-def tranche_stands(record: dict) -> bool:
+def tranche_unfilled(record: dict) -> bool:
     """True where an order of ``order_records`` of ``record`` has ``rung_open_units`` left and no ``CANCEL_SENT_KEY``."""
     from ..stack_math import order_records, rung_open_units
 
@@ -3720,7 +3720,7 @@ def tranche_implied_fee_pct(record: dict) -> Optional[float]:
 
     None answers a record whose units or rate are not a positive finite number,
     or whose wire took the whole sale, and ``unaligned_fold_tranches`` reads it to
-    find the records whose figure no other standing record shares.
+    find the records whose figure no other queued record shares.
     """
     units = as_finite_float(record.get("units", 0.0))
     rate = as_finite_float(tranche_sale_rate(record))
@@ -3753,13 +3753,13 @@ def _fee_reading_shared(record: dict, queue: list) -> bool:
 def unaligned_fold_tranches(
     tranches: list, fee_pct: Optional[float]
 ) -> tuple[list, int]:
-    """The standing records ``unproduced_fold_amount`` condemns, each beside its
+    """The queued records ``unproduced_fold_amount`` condemns, each beside its
     reason, and how many the fee window spared.
 
     A record reading ``FEWER_DOLLARS_THAN_PRODUCED`` stays, and
     ``tranche_rebuy_price`` holds it until its dollars restore its units. A record
     condemned on the other ``FEE_JUDGED_REASONS`` reading is spared where another
-    standing record shares its ``tranche_implied_fee_pct``, or where no record
+    queued record shares its ``tranche_implied_fee_pct``, or where no record
     passed the window.
     """
     judged = [(one, unproduced_fold_amount(one, fee_pct)) for one in tranches or []]
@@ -3814,7 +3814,7 @@ def tranches_beyond_held_total(
     held_units: Optional[float],
     pinned_ids: frozenset = frozenset(),
 ) -> tuple[list, dict]:
-    """The standing records to drop so the units they mark stop exceeding
+    """The queued records to drop so the units they mark stop exceeding
     ``held_units``, oldest first by ``age_key``, each beside its reason.
 
     A record whose ``age_key`` is not a positive finite number sorts as the
@@ -3823,7 +3823,7 @@ def tranches_beyond_held_total(
     its units are charged against ``held_units`` first.
 
     Args:
-      records: one bot's standing fold tranches, or the stack rungs
+      records: one bot's queued fold tranches, or the stack rungs
         ``rung_is_pending`` admits; every record passed counts in ``marked``.
       units_key: ``units`` on the fold side, ``size`` on the stack side.
       age_key: ``created_ts`` on the fold side, ``opened_ts`` on the stack side.
@@ -3834,7 +3834,7 @@ def tranches_beyond_held_total(
 
     Returns:
       ``(dropped, report)``. ``dropped`` is ``(record, reason)`` oldest first.
-      ``report`` carries ``marked``, ``held``, ``standing``, ``ageless``,
+      ``report`` carries ``marked``, ``held``, ``kept``, ``ageless``,
       ``unreadable``, ``pinned``, ``refused`` and ``breached``. ``refused`` is
       True where ``held_units`` gave the reading no ceiling, and ``breached``
       is True where the pinned records alone still mark more than
@@ -3851,7 +3851,7 @@ def tranches_beyond_held_total(
     report = {
         "marked": marked,
         "held": held,
-        "standing": marked,
+        "kept": marked,
         "ageless": ageless,
         "unreadable": unreadable,
         "pinned": 0,
@@ -3870,10 +3870,10 @@ def tranches_beyond_held_total(
     )
     out: list = []
     gone: set = set()
-    standing = marked
+    kept = marked
     dust = units_dust_at(held)
     for i in oldest_first:
-        if standing - held <= dust:
+        if kept - held <= dust:
             break
         if id(rows[i]) in pinned_ids:
             report["pinned"] += 1
@@ -3883,13 +3883,13 @@ def tranches_beyond_held_total(
             out.append((rows[i], NO_READABLE_FIGURE))
             continue
         out.append((rows[i], BEYOND_THE_HELD_TOTAL))
-        standing = math.fsum(
+        kept = math.fsum(
             one
             for n, one in enumerate(figures)
             if n not in gone and one is not None and one >= 0.0
         )
-    report["standing"] = standing
-    report["breached"] = standing - held > dust
+    report["kept"] = kept
+    report["breached"] = kept - held > dust
     return out, report
 
 
@@ -4247,23 +4247,23 @@ def fold_tranche_records(
 
 
 def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, float]:
-    """The standing fold tranches left after every pair inside
+    """The fold tranches left after every pair inside
     ``within_merge_distance`` of each other in ``ref`` combines, with how many
-    combined away and the USD moved.
+    combined and the USD moved.
 
     A survivor keeps the lower ``ref``, sums ``usd``, ``units`` and
     ``held_cycle_profit``, takes the units-weighted ``initial_buy_price``, keeps a
     ``LEFT_BY_KEY`` either record holds and both records' ``FILLED_PARTS_KEY`` parts,
     and carries ``combined_event_reference``, ``combined_wire_share`` and both records'
-    wire credits through ``merge_wire_credit_records``; an ``is_shadow`` record neither
-    combines nor takes one in."""
-    from ..stack_math import within_merge_distance
+    wire credits through ``merge_wire_credit_records``; an ``is_shadow`` or
+    ``is_standing`` record neither combines nor takes one in."""
+    from ..stack_math import is_standing, within_merge_distance
 
     kept: list = []
     merged_n = 0
     merged_usd = 0.0
     for record in tranches:
-        if is_shadow(record):
+        if is_shadow(record) or is_standing(record):
             kept.append(record)
             continue
         ref = as_finite_float(record.get("ref", 0.0))
@@ -4277,17 +4277,17 @@ def merge_fold_tranches_within_distance(tranches: list) -> tuple[list, int, floa
             kept.append(record)
             continue
         target = None
-        for standing in kept:
-            if is_shadow(standing):
+        for candidate in kept:
+            if is_shadow(candidate) or is_standing(candidate):
                 continue
-            standing_ref = as_finite_float(standing.get("ref", 0.0))
-            standing_units = as_finite_float(standing.get("units", 0.0))
-            if standing_ref is None or standing_units is None:
+            candidate_ref = as_finite_float(candidate.get("ref", 0.0))
+            candidate_units = as_finite_float(candidate.get("units", 0.0))
+            if candidate_ref is None or candidate_units is None:
                 continue
-            if standing_units <= 0.0 or standing_ref <= 0.0:
+            if candidate_units <= 0.0 or candidate_ref <= 0.0:
                 continue
-            if within_merge_distance(standing_ref, ref):
-                target = standing
+            if within_merge_distance(candidate_ref, ref):
+                target = candidate
                 break
         if target is None:
             kept.append(record)
@@ -4527,6 +4527,108 @@ def wire_landing_shares(thresholds: Sequence[Any], vwap: Any) -> list[float]:
     for at in range(count):
         shares[at if at in below else top] += 1.0 / count
     return shares
+
+
+#: Why a Wire Credit waits while ``wire_credit_tranches`` keeps none of the open Fold Tranches.
+STANDING_TAKES_NO_WIRE = (
+    "every open Fold Tranche is a Standing Tranche, which takes no Wire Credit"
+)
+
+
+def wire_credit_tranches(records: Sequence[dict]) -> list[dict]:
+    """The Fold Tranches of ``records`` a Wire Credit lands on: each one ``is_standing`` leaves out."""
+    from ..stack_math import is_standing
+
+    return [one for one in records if not is_standing(one)]
+
+
+def short_of_whole_unit(record: dict, threshold: Any, buy_fee_pct: Any) -> bool:
+    """True where ``record``'s readable ``usd`` buys fewer than its ``units_at_scrum`` and one more whole unit at ``threshold``, ``buy_fee_pct`` included."""
+    usd = as_finite_float(record.get("usd"))
+    price = as_finite_float(threshold)
+    fee = as_finite_float(buy_fee_pct)
+    units = units_at_scrum(record)
+    if usd is None or price is None or fee is None or units <= 0.0 or price <= 0.0:
+        return False
+    return usd < restore_cost_usd(units + 1.0, price, fee)
+
+
+def standing_funding(
+    standing: Sequence[tuple[dict, Any]], profits_usd: Any, buy_fee_pct: Any
+) -> tuple[list[tuple[dict, float]], float]:
+    """Each ``(record, unit_usd)`` that ``profits_usd`` funds with one whole unit at its threshold, lowest first, and the dollars left."""
+    held = max(0.0, as_finite_float(profits_usd) or 0.0)
+    fee = as_finite_float(buy_fee_pct)
+    if fee is None:
+        return [], held
+    priced = sorted(
+        (
+            (record, restore_cost_usd(1.0, price, fee))
+            for record, threshold in standing
+            if (price := as_finite_float(threshold)) is not None and price > 0.0
+        ),
+        key=lambda pair: pair[1],
+    )
+    funded: list[tuple[dict, float]] = []
+    for record, unit_usd in priced:
+        if held < unit_usd:
+            break
+        funded.append((record, unit_usd))
+        held -= unit_usd
+    return funded, held
+
+
+def standing_profit_share(
+    paid: Sequence[tuple[Any, float]], standing_usd: Any
+) -> float:
+    """The share of one fill's Surplus that ``standing_usd`` of paid Standing Tranches holds beside the ``paid`` ``(threshold, usd)`` pairs."""
+    standing = max(0.0, as_finite_float(standing_usd) or 0.0)
+    total = standing + math.fsum(
+        max(0.0, as_finite_float(usd) or 0.0) for _threshold, usd in paid
+    )
+    return standing / total if total > 0.0 else 0.0
+
+
+def whole_unit_sale_price(
+    held_units: Any, target_usd: Any, units: float, quote_to_usd: Any = 1.0
+) -> Optional[float]:
+    """The lowest price at which ``units_above_target`` of ``held_units`` reaches ``units``, None where ``held_units`` holds no more than ``units``."""
+    held = as_finite_float(held_units)
+    target = as_finite_float(target_usd)
+    rate = as_finite_float(quote_to_usd)
+    if held is None or target is None or rate is None or target <= 0.0 or rate <= 0.0:
+        return None
+    left = held - float(units)
+    if left <= 0.0:
+        return None
+    return target / (left * rate)
+
+
+def whole_unit_rungs(
+    prices: Sequence[float],
+    units: float,
+    held_units: float,
+    target_usd: float,
+    quote_to_usd: float,
+    tick: Any,
+) -> list[tuple[float, float]]:
+    """``units`` in whole units over the lowest ``prices``, each raised to ``whole_unit_sale_price`` of the units through it, ceiled to ``tick``."""
+    total = int(sized_units(max(0.0, float(units)), WHOLE_UNITS))
+    ladder = sorted(float(one) for one in prices)
+    count = min(len(ladder), total)
+    if count <= 0:
+        return []
+    base, extra = divmod(total, count)
+    rungs: list[tuple[float, float]] = []
+    taken = 0.0
+    for at, price in enumerate(ladder[:count]):
+        size = float(base + (1 if at < extra else 0))
+        taken += size
+        whole = whole_unit_sale_price(held_units, target_usd, taken, quote_to_usd)
+        if whole is None:
+            break
+        rungs.append((max(price, price_toward_side(whole, tick, SIDE_BUY)), size))
+    return rungs
 
 
 def record_event_ids(records: Sequence) -> tuple[str, ...]:

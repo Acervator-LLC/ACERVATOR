@@ -90,6 +90,8 @@ class FoldTrancheAccountingMixin:
     # Annotation only: ScrummingBot supplies each name at runtime and no
     # attribute is created here.
     _bus: Any
+    _fee_pct_read: Callable[..., Optional[float]]
+    _fold_threshold: Callable[..., Optional[float]]
     _fold_tranches: list[dict]
     _last_bb: Any
     _last_trend_bull_candles: int
@@ -99,6 +101,7 @@ class FoldTrancheAccountingMixin:
     _settled_order_id: Callable[[], str]
     _stack_discarded: int
     _stack_tranches: list[dict]
+    _standing_profits_usd: float
     _tranches_closed_lifetime: int
     _tranches_counters_reset_ts: float
     _tranches_created_lifetime: int
@@ -120,12 +123,12 @@ class FoldTrancheAccountingMixin:
                 note_left_by(one, order, units, units * price)
 
     def _note_sale_left(self, units: float, proceeds_usd: float) -> None:
-        """Write ``note_left_by`` of this sale piece's ``units`` and ``proceeds_usd`` on each Stack Tranche ``tranche_stands`` reads standing."""
-        from .sizing import note_left_by, tranche_stands
+        """Write ``note_left_by`` of this sale piece's ``units`` and ``proceeds_usd`` on each Stack Tranche ``tranche_unfilled`` reads unfilled."""
+        from .sizing import note_left_by, tranche_unfilled
 
         order = self._settled_order_id()
         for rung in self._stack_tranches:
-            if tranche_stands(rung):
+            if tranche_unfilled(rung):
                 note_left_by(rung, order, units, proceeds_usd)
 
     def _queue_sale_tranches(
@@ -175,7 +178,7 @@ class FoldTrancheAccountingMixin:
 
         Each removal raises ``_tranches_discarded_lifetime``, which is a
         term of the reconciliation the Fold-Tranche panel prints,
-        ``created - closed - discarded == standing``. It also raises
+        ``created - closed - discarded == queued``. It also raises
         ``_tranches_malformed_dropped``, a sub-count of the discards
         behind the panel row "Tranches dropped as malformed". The closed
         counter stays still: a closed tranche is one that folded back,
@@ -274,13 +277,13 @@ class FoldTrancheAccountingMixin:
         )
 
     def _combine_fold_tranches_within_distance(self) -> tuple[int, float]:
-        """Combine every standing pair whose ``ref`` prices sit inside the
+        """Combine every queued pair whose ``ref`` prices sit inside the
         merge distance, and report how many combined away with the USD moved.
 
         ``merge_fold_tranches_within_distance`` holds the arithmetic and the
         0.1 per cent figure, and each combine lowers
         ``_tranches_created_lifetime`` so ``created - closed - discarded ==
-        standing`` holds.
+        queued`` holds.
         """
         _kept, _merged_n, _merged_usd = merge_fold_tranches_within_distance(
             self._fold_tranches
@@ -302,6 +305,94 @@ class FoldTrancheAccountingMixin:
             ),
         )
         return _merged_n, _merged_usd
+
+    def _mark_standing_tranches(self, first_new_index: int) -> int:
+        """Mark each unmarked Fold Tranche from ``first_new_index`` that ``short_of_whole_unit`` reads at ``_fold_threshold`` with ``STANDING_KIND``; answer how many."""
+        from ..stack_math import STANDING_KIND, TRANCHE_KIND_KEY
+        from .sizing import restore_cost_usd, short_of_whole_unit, units_at_scrum
+
+        fee = self._fee_pct_read()
+        marked = 0
+        for record in self._fold_tranches[first_new_index:]:
+            if TRANCHE_KIND_KEY in record:
+                continue
+            threshold = self._fold_threshold(record)
+            if fee is None or threshold is None:
+                continue
+            if not short_of_whole_unit(record, threshold, fee):
+                continue
+            record[TRANCHE_KIND_KEY] = STANDING_KIND
+            marked += 1
+            units = units_at_scrum(record)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STANDING TRANCHE: the Fold Tranche sold at "
+                    f"${float(record.get('ref', 0.0) or 0.0):.8f} holds "
+                    f"${float(record.get('usd', 0.0) or 0.0):.4f}, under the "
+                    f"${restore_cost_usd(units + 1.0, threshold, fee):.4f} that buys "
+                    f"back its {units:g} units and one more at its Min rebuy "
+                    f"${threshold:.8f}, buy fee included. Its fold's Surplus goes to "
+                    f"Standing Profits, and Standing Profits funds it at "
+                    f"${restore_cost_usd(1.0, threshold, fee):.4f}, one whole unit "
+                    f"there."
+                ),
+            )
+        return marked
+
+    def _credit_standing_profits(self, usd: float) -> None:
+        """Add ``usd`` of a fill's Surplus to ``_standing_profits_usd``, write one line, then run ``_fund_standing_tranches``."""
+        if not usd > 0.0:
+            return
+        self._standing_profits_usd = float(self._standing_profits_usd) + float(usd)
+        self._bus.emit(
+            "bot.log",
+            bot_id=self.bot_id,
+            message=(
+                f"STANDING PROFITS: ${usd:.4f} of this fill's Surplus, the share "
+                f"its Standing Tranches hold, goes to Standing Profits and grows no "
+                f"Target. Standing Profits now ${self._standing_profits_usd:.4f}."
+            ),
+        )
+        self._fund_standing_tranches()
+
+    def _fund_standing_tranches(self) -> float:
+        """Move one whole unit of ``_standing_profits_usd`` onto each Standing Tranche ``standing_funding`` picks, clearing its mark; answer the dollars moved."""
+        from ..stack_math import TRANCHE_KIND_KEY, is_standing
+        from .sizing import CYCLE_PROFIT_KEY, held_cycle_profit, standing_funding
+
+        standing = [
+            (one, self._fold_threshold(one))
+            for one in self._fold_tranches
+            if is_standing(one)
+        ]
+        if not standing:
+            return 0.0
+        held = float(self._standing_profits_usd)
+        funded, left = standing_funding(standing, held, self._fee_pct_read())
+        thresholds = {id(one): threshold for one, threshold in standing}
+        for record, unit_usd in funded:
+            record["usd"] = (as_finite_float(record.get("usd")) or 0.0) + unit_usd
+            record[CYCLE_PROFIT_KEY] = held_cycle_profit(record) + unit_usd
+            record.pop(TRANCHE_KIND_KEY, None)
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"STANDING TRANCHE FUNDED: Standing Profits held ${held:.4f}, "
+                    f"and one whole unit at the Min rebuy "
+                    f"${float(thresholds[id(record)] or 0.0):.8f} of the Standing "
+                    f"Tranche sold at ${float(record.get('ref', 0.0) or 0.0):.8f} "
+                    f"costs ${unit_usd:.4f}, buy fee included. That unit moves onto "
+                    f"it, it is a normal Fold Tranche holding "
+                    f"${float(record['usd']):.4f}, and Standing Profits keeps "
+                    f"${held - unit_usd:.4f}."
+                ),
+            )
+            held -= unit_usd
+        self._standing_profits_usd = left
+        return math.fsum(unit_usd for _record, unit_usd in funded)
 
     def _strong_trend_now(self) -> bool:
         """Is the market in a strong trend, on the TREND-HOLD reading.
@@ -462,7 +553,7 @@ class FoldTrancheAccountingMixin:
 
         _removed = len(_fresh) - 1
         # Never separately opened, so `created` comes back down; leaving
-        # it up breaks `created - closed - discarded == standing`.
+        # it up breaks `created - closed - discarded == queued`.
         _created = int(getattr(self, "_tranches_created_lifetime", 0) or 0)
         self._tranches_created_lifetime = max(0, _created - _removed)
         self._bus.emit(
@@ -617,7 +708,7 @@ class FoldTrancheAccountingMixin:
         four counters are already zero is left alone, stamp included,
         because on that bot the zero is its real history.
 
-        Untouched: the standing `_fold_tranches`,
+        Untouched: the queued `_fold_tranches`,
         `_pending_wire_credits` and its ledger, `_wire_credits_discarded_lifetime`, the stack-side
         `_stack_created` and `_stack_discarded`, and every holding, lot,
         cost basis and target.
@@ -759,7 +850,7 @@ class FoldTrancheAccountingMixin:
         ``_tranches_discarded_lifetime``, never in
         ``_tranches_closed_lifetime``, because a closed tranche is one
         that FOLDED. That split keeps
-        ``created - closed - discarded == standing`` true.
+        ``created - closed - discarded == queued`` true.
 
         This is the only age-driven site that removes a stack tranche;
         ``ScrummingBot.clear_stack_tranches`` is the other remover, and
@@ -924,7 +1015,7 @@ class FoldTrancheAccountingMixin:
         return report
 
     def close_spent_tranches(self) -> float:
-        """Remove each standing tranche whose ``tranche_sale_usd`` is not above zero
+        """Remove each queued tranche whose ``tranche_sale_usd`` is not above zero
         while its ``held_wire_usd`` is, through ``_return_wire_credits_to_pool``.
 
         Each counts as closed in ``_tranches_closed_lifetime``, and the dollars
@@ -951,7 +1042,7 @@ class FoldTrancheAccountingMixin:
         return returned
 
     def retire_unaligned_tranches(self, reason: str = "load") -> dict:
-        """Drop the standing tranches whose amount no sale produced, keep the
+        """Drop the queued tranches whose amount no sale produced, keep the
         aligned ones, and name every drop in ``bot.log`` with its price, its
         units and why it went.
 
@@ -1063,7 +1154,7 @@ class FoldTrancheAccountingMixin:
         if report["refused"]:
             _refusal = (
                 f" {report['fee_spared']} tranche(s) the fee window condemned "
-                f"were KEPT: each shares its implied fee with another standing "
+                f"were KEPT: each shares its implied fee with another queued "
                 f"tranche, or none passed the window at all, so the reading "
                 f"measures a Trading Fee % of {report['fee_pct']} and not the "
                 f"records. Lower that setting after a sale and every tranche "
@@ -1118,7 +1209,7 @@ class FoldTrancheAccountingMixin:
         return total, unreadable
 
     def retire_tranches_above_held(self, reason: str = "load") -> dict:
-        """Drop the oldest standing tranches until the units they mark no longer
+        """Drop the oldest queued tranches until the units they mark no longer
         exceed the units this bot holds, and name every drop in ``bot.log``.
 
         ``tranches_beyond_held_total`` makes the selection against
@@ -1321,8 +1412,8 @@ class FoldTrancheAccountingMixin:
                 f"{report['fold_marked']:.8f} fold units and "
                 f"{report['stack_marked']:.8f} stack units across "
                 f"{report['fold_kept']} fold tranche(s) and "
-                f"{report['stack_kept']} rung(s), every one of them left "
-                f"standing. The exchange supplies this bot's holdings on the "
+                f"{report['stack_kept']} rung(s), every one of them "
+                f"kept. The exchange supplies this bot's holdings on the "
                 f"next tick.{_notes}"
             )
         else:

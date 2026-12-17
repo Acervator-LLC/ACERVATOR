@@ -104,10 +104,14 @@ class SimWireLedger:
 
 
 def spread_over_fold_queue(position: Any, usd: float, credits: list) -> int:
-    """Land ``usd`` and ``credits`` on ``position``'s Fold Tranches by ``wire_landing_shares``; answer how many it credited."""
-    from ..trading.scrumming.sizing import tranche_rebuy_price, wire_landing_shares
+    """Land ``usd`` and ``credits`` on ``wire_credit_tranches`` of ``position`` by ``wire_landing_shares``; answer how many it credited."""
+    from ..trading.scrumming.sizing import (
+        tranche_rebuy_price,
+        wire_credit_tranches,
+        wire_landing_shares,
+    )
 
-    tranches = getattr(position, "fold_tranches", None) or []
+    tranches = wire_credit_tranches(getattr(position, "fold_tranches", None) or [])
     distance = getattr(position, "fold_distance", None)
     shares = wire_landing_shares(
         [
@@ -137,6 +141,8 @@ def spread_over_fold_queue(position: Any, usd: float, credits: list) -> int:
 
 def apply_wire_income(position: Any, usd: float, source: str, ref: str = "") -> dict:
     """Land ``usd`` through ``spread_over_fold_queue`` into ``position.cash_usd``; ``applied`` False, the parked case, while none lands."""
+    from ..trading.scrumming.sizing import STANDING_TAKES_NO_WIRE, wire_credit_tranches
+
     try:
         amount = float(usd)
     except (TypeError, ValueError):
@@ -149,8 +155,11 @@ def apply_wire_income(position: Any, usd: float, source: str, ref: str = "") -> 
         "usd": amount,
         "ref": str(ref or ""),
     }
-    if not (getattr(position, "fold_tranches", None) or []):
-        return {"applied": False, "reason": "no standing fold tranche"}
+    queued = getattr(position, "fold_tranches", None) or []
+    if not queued:
+        return {"applied": False, "reason": "no Fold Tranche is open"}
+    if not wire_credit_tranches(queued):
+        return {"applied": False, "reason": STANDING_TAKES_NO_WIRE}
     credited = spread_over_fold_queue(position, amount, [credit])
     if not credited:
         return {"applied": False, "reason": "no Fold Tranche below the VWAP"}
