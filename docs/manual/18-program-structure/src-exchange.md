@@ -350,19 +350,20 @@ flowchart LR
 
 ### src/exchange/chart_data.py
 
-Imported by 2. Imports 6.
+Imported by 2. Imports 7.
 
 ```mermaid
 flowchart LR
     n_src_exchange_chart_data_py["src/exchange/chart_data.py"]
     n_src_gui_react_charts_tab_py["src/gui/react_charts_tab.py"] --> n_src_exchange_chart_data_py
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_exchange_chart_data_py
-    n_src_exchange_chart_data_py --> n_src_core___init___py["src/core/__init__.py"]
-    n_src_exchange_chart_data_py --> n_src_core_safe_url_py["src/core/safe_url.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
     n_src_exchange_chart_data_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
+    n_src_exchange_chart_data_py --> n_src_stocks___init___py["src/stocks/__init__.py"]
+    n_src_exchange_chart_data_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
+    n_src_exchange_chart_data_py --> n_src_stocks_broker_exchange_py["src/stocks/broker_exchange.py"]
 ```
 
 ### src/exchange/circuit_breaker.py
