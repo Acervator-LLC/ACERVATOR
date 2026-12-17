@@ -864,6 +864,60 @@ def pem_secret_exchange(exchange_id: str) -> bool:
     return venue_record_key(exchange_id) in PEM_SECRET_EXCHANGES
 
 
+# Each venue's API key name form, as its own page gives it, where its keys are names.
+KEY_NAME_FORMS: dict[str, str] = {
+    "coinbase": "organizations/.../apiKeys/...",
+}
+
+# The words each credential part goes by in a prompt, a diagnosis and the Add form.
+API_KEY_PART: str = "API key"
+KEY_NAME_PART: str = "API key name"
+SIGNING_KEY_PART: str = "API secret"
+PEM_KEY_PART: str = "PEM private key"
+PHRASE_PART: str = "API passphrase"
+
+# The Add form's API Key and API Secret mouse-overs and named-key words, by part.
+KEY_TIP: str = "The API key the venue issued."
+KEY_NAME_PROMPT_FORMAT: str = KEY_NAME_PART + ": {form}"
+KEY_NAME_TIP_FORMAT: str = "Paste the API key name, in the form {form}, in full."
+SIGNING_KEY_TIP: str = "The API secret the venue issued with the key."
+PEM_PROMPT: str = PEM_KEY_PART + " (\\n escapes are OK)"
+PEM_TIP: str = (
+    "Paste the whole PEM key with its BEGIN and END lines. Literal newline "
+    "escapes are converted."
+)
+
+
+def credential_parts(exchange_id: str) -> tuple[str, ...]:
+    """The parts ``KEY_NAME_FORMS``, ``PEM_SECRET_EXCHANGES`` and ``PASSPHRASE_EXCHANGES`` ask *exchange_id* for, in entry order."""
+    venue = venue_record_key(exchange_id)
+    key = KEY_NAME_PART if venue in KEY_NAME_FORMS else API_KEY_PART
+    signing = PEM_KEY_PART if venue in PEM_SECRET_EXCHANGES else SIGNING_KEY_PART
+    phrase = (PHRASE_PART,) if venue in PASSPHRASE_EXCHANGES else ()
+    return (key, signing, *phrase)
+
+
+def credential_parts_text(exchange_id: str) -> str:
+    """``credential_parts`` for *exchange_id* joined with commas and a final "and"."""
+    *leading, last = credential_parts(exchange_id)
+    return f"{', '.join(leading)} and {last}"
+
+
+def credential_hints(exchange_id: str) -> dict[str, str]:
+    """The Add form's API Key and API Secret words and mouse-overs that *exchange_id*'s records ask for."""
+    venue = venue_record_key(exchange_id)
+    form = KEY_NAME_FORMS.get(venue, "")
+    pem = venue in PEM_SECRET_EXCHANGES
+    return {
+        "key_placeholder": (
+            KEY_NAME_PROMPT_FORMAT.format(form=form) if form else API_KEY_PART
+        ),
+        "key_tip": KEY_NAME_TIP_FORMAT.format(form=form) if form else KEY_TIP,
+        "secret_placeholder": PEM_PROMPT if pem else SIGNING_KEY_PART,
+        "secret_tip": PEM_TIP if pem else SIGNING_KEY_TIP,
+    }
+
+
 def apply_candle_words(exchange_id: str, instance: Any) -> None:
     """Set ``instance.timeframes`` to the ``VENUE_CANDLE_WORDS`` record of ``exchange_id``, where one holds words."""
     from .timeframes import VENUE_CANDLE_WORDS
@@ -941,7 +995,7 @@ PREFLIGHT_URLS: dict[str, str] = {
     "kraken": "https://api.kraken.com/0/public/SystemStatus",
     "kucoin": "https://api.kucoin.com/api/v1/timestamp",
     "bybit": "https://api.bybit.com/v5/market/time",
-    "okx": "https://www.okx.com/api/v5/public/time",
+    "okx": "https://openapi.okx.com/api/v5/public/time",
     "okxus": "https://us.okx.com/api/v5/public/time",
     "gateio": "https://api.gateio.ws/api/v4/spot/currencies",
     "bitget": "https://api.bitget.com/api/v2/public/time",
@@ -953,6 +1007,62 @@ PREFLIGHT_URLS: dict[str, str] = {
     "bitstamp": "https://www.bitstamp.net/api/v2/ticker/btcusd/",
     "cryptocom": "https://api.crypto.com/exchange/v1/public/get-instruments",
 }
+
+# The status address the API tester's status check reads for each venue.
+STATUS_PAGE_URLS: dict[str, str] = {
+    "coinbase": "https://status.coinbase.com/api/v2/status.json",
+    "binance": "https://api.binance.com/sapi/v1/system/status",
+    "kraken": "https://status.kraken.com/api/v2/status.json",
+}
+
+# The indicator word each status code maps to, where a venue's status answer is a code.
+STATUS_CODE_INDICATORS: dict[str, dict[int, str]] = {
+    "binance": {0: "none", 1: "maintenance"},
+}
+
+# The keys a status answer holds, and the word given where it names no indicator or description.
+STATUS_KEY: str = "status"
+INDICATOR_KEY: str = "indicator"
+DESCRIPTION_KEY: str = "description"
+UNKNOWN_INDICATOR: str = "unknown"
+
+
+def status_words(exchange_id: str, answer: Any) -> Optional[tuple[str, str]]:
+    """The indicator and description pair *exchange_id*'s status answer carries, None where ``answer`` holds no status."""
+    if not isinstance(answer, dict) or STATUS_KEY not in answer:
+        return None
+    held = answer[STATUS_KEY]
+    if isinstance(held, dict):
+        return (
+            str(held.get(INDICATOR_KEY, UNKNOWN_INDICATOR)),
+            str(held.get(DESCRIPTION_KEY, UNKNOWN_INDICATOR)),
+        )
+    codes = STATUS_CODE_INDICATORS.get(venue_record_key(exchange_id), {})
+    indicator = (
+        codes.get(held, UNKNOWN_INDICATOR) if type(held) is int else UNKNOWN_INDICATOR
+    )
+    return indicator, str(answer.get("msg", UNKNOWN_INDICATOR))
+
+
+def preflight_host(exchange_id: str) -> str:
+    """The host of ``exchange_id``'s ``PREFLIGHT_URLS`` entry, empty where it holds none."""
+    from urllib.parse import urlsplit
+
+    return urlsplit(PREFLIGHT_URLS.get(exchange_id, "")).hostname or ""
+
+
+# How a connect diagnosis names the venue's own host, and its words with no host.
+HOST_CHECK_FORMAT: str = "Open https://{host} in a browser to verify connectivity."
+NO_HOST_FORMAT: str = "No host is recorded for {venue}."
+
+
+def host_check(exchange_id: str) -> str:
+    """The sentence a connect diagnosis gives to check ``preflight_host`` of *exchange_id*."""
+    host = preflight_host(exchange_id)
+    if host:
+        return HOST_CHECK_FORMAT.format(host=host)
+    return NO_HOST_FORMAT.format(venue=exchange_id)
+
 
 # Exchange-specific CCXT options applied during sync_connect
 #
@@ -1008,6 +1118,11 @@ EXCHANGE_OPTIONS: dict[str, dict] = {
         },
         "brokenPairs": list(GEMINI_BROKEN_PAIRS),
     },
+}
+
+# Each venue's REST host as its own API page names it, where ccxt's hostname differs.
+VENUE_HOSTNAMES: dict[str, str] = {
+    "okx": "openapi.okx.com",
 }
 
 # Coinbase Advanced Trade is protobuf-strict: send only its own field name.
@@ -2522,6 +2637,10 @@ class CCXTConnector(ExchangeInterface):
         if exch_opts:
             config["options"].update(exch_opts)
 
+        hostname = VENUE_HOSTNAMES.get(venue_record_key(self._exchange_id))
+        if hostname:
+            config["hostname"] = hostname
+
         if self._exchange_id in PASSPHRASE_EXCHANGES:
             if not passphrase:
                 raise ValueError(
@@ -2691,7 +2810,7 @@ class CCXTConnector(ExchangeInterface):
                 reason=f"Attempt {attempt + 1}/{CONNECT_ATTEMPTS} failed; {next_step}",
                 endpoint="load_markets",
                 params={"attempt": attempt + 1},
-                result=self._format_exchange_error(exc),
+                result=self._format_exchange_error(exc, self._exchange_id),
                 level="warning" if will_retry else "error",
             )
 
@@ -2707,7 +2826,9 @@ class CCXTConnector(ExchangeInterface):
             # Classified here because the wrap below drops the ccxt type.
             self._note_venue_refusal(exc)
             # `from None` keeps the traceback single-frame.
-            raise ConnectionError(self._format_exchange_error(exc)) from None
+            raise ConnectionError(
+                self._format_exchange_error(exc, self._exchange_id)
+            ) from None
 
     def _note_venue_refusal(self, exc: BaseException) -> str:
         """Record one refusal of this connector's venue and name its class."""
@@ -3209,8 +3330,8 @@ class CCXTConnector(ExchangeInterface):
             self._scan_trade_history(because)
 
     @staticmethod
-    def _format_exchange_error(exc: Exception) -> str:
-        """Extract every available detail from a CCXT exception."""
+    def _format_exchange_error(exc: BaseException, exchange_id: str) -> str:
+        """Every detail a CCXT exception carries, its advice naming ``exchange_id``'s test host and credential parts."""
         parts = [f"{type(exc).__name__}: {exc}"]
 
         # CCXT puts HTTP details under different attribute names per version.
@@ -3285,7 +3406,7 @@ class CCXTConnector(ExchangeInterface):
                     "DIAGNOSIS: No HTTP status received. Likely causes: "
                     "DNS resolution failure, network timeout, firewall blocking outbound HTTPS, "
                     "or the exchange domain is unreachable from your network. "
-                    "Try: 1) Open https://api.coinbase.com in a browser to verify connectivity. "
+                    f"Try: 1) {host_check(exchange_id)} "
                     "2) Check if a VPN or corporate firewall is active. "
                     "3) Try again in 60 seconds (transient outage)."
                 )
@@ -3295,13 +3416,15 @@ class CCXTConnector(ExchangeInterface):
                 )
         elif "AuthenticationError" in exc_name:
             parts.append(
-                "DIAGNOSIS: API credentials rejected. Verify key, secret, and passphrase. Ensure trading permissions are enabled on the exchange website."
+                f"DIAGNOSIS: API credentials rejected. Verify the {credential_parts_text(exchange_id)}. "
+                "Ensure trading permissions are enabled on the exchange website."
             )
         elif "RateLimitExceeded" in exc_name or "429" in exc_str:
             parts.append("DIAGNOSIS: Rate limited. Application will retry after delay.")
         elif "NetworkError" in exc_name or "Timeout" in exc_name:
             parts.append(
-                "DIAGNOSIS: Network connectivity issue. Check internet connection and firewall."
+                "DIAGNOSIS: Network connectivity issue. Check internet connection and firewall. "
+                + host_check(exchange_id)
             )
         elif "PermissionDenied" in exc_name or "403" in exc_str:
             parts.append("DIAGNOSIS: API key lacks required permissions.")

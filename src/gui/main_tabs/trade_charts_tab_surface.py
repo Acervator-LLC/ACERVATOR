@@ -867,9 +867,10 @@ class FetchSource:
         timeframe: Any,
         exchange: Any = None,
         limit: int = FETCH_LIMIT,
+        venue: Any = DEFAULT_EXCHANGE_ID,
     ) -> tuple:
         """One fetch: the next answer, or the next refusal."""
-        self.asked.append([symbol, timeframe, exchange, limit])
+        self.asked.append([symbol, timeframe, exchange, limit, venue])
         if not self.answers:
             return [], EMPTY_SOURCE
         answer = self.answers.pop(0)
@@ -1625,7 +1626,11 @@ class TradeChartsTabModel:
         source = EMPTY_SOURCE
         try:
             rows, answered = await self.fetcher.fetch(
-                symbol, timeframe, exchange=exchange, limit=FETCH_LIMIT
+                symbol,
+                timeframe,
+                exchange=exchange,
+                limit=FETCH_LIMIT,
+                venue=record.get(EXCHANGE_ID_KEY, DEFAULT_EXCHANGE_ID),
             )
             elapsed = self._tick() - started
             returned = len(rows or [])

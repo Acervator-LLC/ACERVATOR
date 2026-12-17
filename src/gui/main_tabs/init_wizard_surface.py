@@ -1,41 +1,4 @@
-"""init_wizard_surface.py -- the three setup pages the first run shows.
-
-Describes the wizard the application opens on a first run and on a
-version upgrade. Page one asks for a display name and offers a button
-that skips the whole setup. Page two lists every venue
-``asset_class_surface``'s ``known_venues`` holds and marks the ones
-``PASSPHRASE_EXCHANGES`` names. Page three takes an API key, an API
-secret and a passphrase, hides them behind a show-credentials switch,
-and tests them against the venue.
-
-Eighteen widgets are named in ``WIDGET_NAMES``, and every piece of
-wording the wizard paints is held in a table keyed by that name:
-``LABEL_TEXTS``, ``PLACEHOLDERS``, ``TOOL_TIPS``, ``CHECK_TEXTS`` and
-``BUTTON_TEXTS``.
-
-``InitWizardModel`` holds every field the three pages carry.
-``on_skip`` records the refusal the Skip Setup button makes.
-``toggle_visibility`` switches the three secret fields between hidden
-and shown. ``on_page_changed`` shows or hides the passphrase row for
-the selected venue and clears the status line. ``test_api`` runs one
-credential test through a validator handed to it and writes the status
-line on each of its five paths. ``validate_current_page`` refuses to
-leave page one with an empty name. ``get_results`` returns the six
-values the caller collects.
-
-The validator is a parameter, so nothing here opens a connection. No
-credential is read from disk and none is written; the three secret
-fields are held as text for the length of one call.
-
-``src.core.desktop_bridge`` registers ``view_model`` as the handler for
-the ``init_wizard.state`` method, which is how the Electron renderer
-reaches it. Every value below is written out here rather than read from
-``unreached.gui.init_wizard`` or from ``src.gui.design_system``, and nothing
-compares the two copies. The venue list and the passphrase set are not
-written out and so cannot drift: ``exchange_ids`` reads
-``asset_class_surface`` and ``passphrase_exchange_ids`` reads
-``src.exchange.ccxt_connector``. Nothing here imports Qt.
-"""
+"""``InitWizardModel`` holds the ``PAGES`` setup pages, and ``credential_hints`` gives each venue's API key and API secret words."""
 
 from __future__ import annotations
 
@@ -131,8 +94,6 @@ Settings page so both name the API key the phrase was set on."""
 
 PLACEHOLDERS = {
     USERNAME: "Enter your display name",
-    API_KEY: "API key or organizations/.../apiKeys/... (CDP)",
-    API_SECRET: "API secret or EC private key (PEM with \\n is OK)",
     PASSPHRASE: PHRASE_FIELD_PROMPT,
 }
 TOOL_TIPS = {
@@ -141,10 +102,6 @@ TOOL_TIPS = {
         "from the previous version. Useful if you're seeing stale data."
     ),
     SKIP_BUTTON: ("Skip the setup wizard entirely. No exchanges will be configured."),
-    API_SECRET: (
-        "For Coinbase CDP keys, paste the full PEM key.\n"
-        "Literal \\n characters will be auto-converted."
-    ),
 }
 CHECK_TEXTS = {
     FRESH_START: "Start fresh (clear all previous settings and exchanges)",
@@ -201,7 +158,7 @@ NO_EXCHANGE_INDEX = -1
 NO_EXCHANGE_ID = None
 NO_EXCHANGE_LABEL = EMPTY_TEXT
 
-MISSING_CREDENTIALS_TEXT = "Enter API key and secret first."
+MISSING_CREDENTIALS_FORMAT = "Enter the {parts} first."
 NO_EXCHANGE_TEXT = "Choose an exchange first."
 TESTING_FORMAT = "Testing connection to {exchange}..."
 TEST_FAILED_FORMAT = "Test failed: {error}"
@@ -559,11 +516,24 @@ class InitWizardModel:
         self.feedback_text = EMPTY_TEXT
         self.feedback_style = NO_STYLE
         self.test_button_enabled = TEST_BUTTON_ENABLED
+        self.api_key_placeholder = EMPTY_TEXT
+        self.api_secret_placeholder = EMPTY_TEXT
+        self.api_secret_tool_tip = EMPTY_TEXT
+        self._read_credential_hints()
         self._build_welcome_page()
         self._build_exchange_page()
         self._build_credentials_page()
         for name in PAGES:
             self.calls.append([WIZARD_ADD_PAGE, name, PAGE_IDS[name]])
+
+    def _read_credential_hints(self) -> None:
+        """Hold the API key and API secret words ``credential_hints`` gives ``exchange_id``."""
+        from ...exchange.ccxt_connector import credential_hints
+
+        hints = credential_hints(str(self.exchange_id or EMPTY_TEXT))
+        self.api_key_placeholder = hints["key_placeholder"]
+        self.api_secret_placeholder = hints["secret_placeholder"]
+        self.api_secret_tool_tip = hints["secret_tip"]
 
     def _build_welcome_page(self) -> None:
         """Record the calls that lay out page one: the name and the skip."""
@@ -623,7 +593,7 @@ class InitWizardModel:
         self.calls.append([LABEL_CREATE, API_KEY_LABEL, LABEL_TEXTS[API_KEY_LABEL]])
         self.calls.append([LAYOUT_ADD_WIDGET, CREDENTIALS, API_KEY_LABEL])
         self.calls.append([LINE_CREATE, API_KEY, EMPTY_TEXT])
-        self.calls.append([LINE_SET_PLACEHOLDER, API_KEY, PLACEHOLDERS[API_KEY]])
+        self.calls.append([LINE_SET_PLACEHOLDER, API_KEY, self.api_key_placeholder])
         self.calls.append([LINE_SET_ECHO_MODE, API_KEY, ECHO_VALUES[ECHO_PASSWORD]])
         self.calls.append([LAYOUT_ADD_WIDGET, CREDENTIALS, API_KEY])
         self.calls.append([CHECK_CREATE, SHOW_KEY, CHECK_TEXTS[SHOW_KEY]])
@@ -636,8 +606,10 @@ class InitWizardModel:
         self.calls.append(
             [TEXT_SET_MAXIMUM_HEIGHT, API_SECRET, API_SECRET_MAX_HEIGHT_PX]
         )
-        self.calls.append([TEXT_SET_PLACEHOLDER, API_SECRET, PLACEHOLDERS[API_SECRET]])
-        self.calls.append([TEXT_SET_TOOL_TIP, API_SECRET, TOOL_TIPS[API_SECRET]])
+        self.calls.append(
+            [TEXT_SET_PLACEHOLDER, API_SECRET, self.api_secret_placeholder]
+        )
+        self.calls.append([TEXT_SET_TOOL_TIP, API_SECRET, self.api_secret_tool_tip])
         self.calls.append([LAYOUT_ADD_WIDGET, CREDENTIALS, API_SECRET])
         self.calls.append(
             [LABEL_CREATE, PASSPHRASE_LABEL, LABEL_TEXTS[PASSPHRASE_LABEL]]
@@ -738,9 +710,15 @@ class InitWizardModel:
         self.calls.append([TEXT_SET_STYLE_SHEET, API_SECRET, self.api_secret_style])
 
     def on_page_changed(self, page_id: Any) -> None:
-        """Enter one page: show the passphrase row it needs, clear the status."""
+        """Enter one page: the credentials page draws the passphrase row and the words ``_read_credential_hints`` holds for ``exchange_id``."""
         self.current_page_id = page_id
         if page_id == PASSPHRASE_PAGE_ID:
+            self._read_credential_hints()
+            self.calls.append([LINE_SET_PLACEHOLDER, API_KEY, self.api_key_placeholder])
+            self.calls.append(
+                [TEXT_SET_PLACEHOLDER, API_SECRET, self.api_secret_placeholder]
+            )
+            self.calls.append([TEXT_SET_TOOL_TIP, API_SECRET, self.api_secret_tool_tip])
             wanted = needs_passphrase(self.exchange_id)
             self.passphrase_label_visible = wanted
             self.calls.append([LABEL_SET_VISIBLE, PASSPHRASE_LABEL, wanted])
@@ -776,8 +754,13 @@ class InitWizardModel:
         passphrase = self.passphrase_text.strip()
 
         if not key or not secret:
+            from ...exchange.ccxt_connector import credential_parts_text
+
+            parts = credential_parts_text(str(exchange_id or EMPTY_TEXT))
             self.test_path = TEST_PATH_MISSING
-            self._write_feedback(MISSING_CREDENTIALS_TEXT, FEEDBACK_ERROR_COLOR)
+            self._write_feedback(
+                MISSING_CREDENTIALS_FORMAT.format(parts=parts), FEEDBACK_ERROR_COLOR
+            )
             return
 
         if exchange_id is NO_EXCHANGE_ID:
@@ -927,8 +910,12 @@ def build_view_model(is_upgrade: Any = False, steps: Optional[dict] = None) -> d
         "page_orders": page_orders(upgrade),
         "widget_names": list(WIDGET_NAMES),
         "label_texts": dict(LABEL_TEXTS),
-        "placeholders": dict(PLACEHOLDERS),
-        "tool_tips": dict(TOOL_TIPS),
+        "placeholders": {
+            **PLACEHOLDERS,
+            API_KEY: model.api_key_placeholder,
+            API_SECRET: model.api_secret_placeholder,
+        },
+        "tool_tips": {**TOOL_TIPS, API_SECRET: model.api_secret_tool_tip},
         "check_texts": dict(CHECK_TEXTS),
         "button_texts": dict(BUTTON_TEXTS),
         "styles": dict(STYLES),
@@ -1002,7 +989,7 @@ def build_view_model(is_upgrade: Any = False, steps: Optional[dict] = None) -> d
         "test_path": model.test_path,
         "test_paths": list(TEST_PATHS),
         "no_test_path": NO_TEST_PATH,
-        "missing_credentials_text": MISSING_CREDENTIALS_TEXT,
+        "missing_credentials_format": MISSING_CREDENTIALS_FORMAT,
         "testing_format": TESTING_FORMAT,
         "test_failed_format": TEST_FAILED_FORMAT,
         "skip_button_style_format": SKIP_BUTTON_STYLE_FORMAT,

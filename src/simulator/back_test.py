@@ -2337,16 +2337,11 @@ class BackTestRun:
 
 
 def adapter_for(exchange_id: str, connector: Any) -> Any:
-    """The shipped ``ExchangeAdapter`` subclass whose ``exchange_id`` matches.
+    """The ``ADAPTERS_BY_EXCHANGE`` adapter of ``exchange_id`` over ``connector``, None where it holds none."""
+    from ..trading.stone_tablets.fetcher import ADAPTERS_BY_EXCHANGE
 
-    None comes back when no shipped adapter names ``exchange_id``.
-    """
-    from ..trading.stone_tablets.fetcher import CoinbaseAdapter, CoinGeckoAdapter
-
-    for adapter_class in (CoinbaseAdapter, CoinGeckoAdapter):
-        if adapter_class.exchange_id == str(exchange_id):
-            return adapter_class(connector)
-    return None
+    adapter_class = ADAPTERS_BY_EXCHANGE.get(str(exchange_id))
+    return adapter_class(connector) if adapter_class is not None else None
 
 
 def missing_pairs(

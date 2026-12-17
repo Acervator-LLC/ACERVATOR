@@ -373,21 +373,30 @@ venue a bot names.
 
 | What | Where | What every other venue gets |
 | --- | --- | --- |
-| Paper Trader prices and candles | `src/paper/paper_exchange.py, in PaperExchange` and `src/paper/live_feed_source.py, in LiveFeedSource` | Coinbase's public prices and candles |
 | Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
 | Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
 | The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
-| Robinhood's candles | `src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.get_ohlcv` | Coinbase's public candles at 1d, 1h and 5m |
-| Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none: ccxt declares the portfolio breakdown on Coinbase alone, and `BrokerExchange` holds no such read |
+| Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none on the other ccxt venues, since ccxt declares the portfolio breakdown on Coinbase alone; each broker answers from its own positions route through `src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions` |
 | The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
 | The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
 | The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
-| Messages | `src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`, `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's API host, Coinbase's key hints and Coinbase's order timing |
 | Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
 | The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
 
-Coinbase documents no P/L figure for a period. By the connector's reading,
-Robinhood publishes no candle path.
+Coinbase documents no P/L figure for a period. Robinhood publishes no candle
+path, so a Robinhood bot's candles come from the minute record of Robinhood's
+own best price, and no Coinbase candle stands in
+(`src/exchange/price_minutes.py, in PriceMinutes`).
+
+The Paper Trader reads each paper bot's own venue: Coinbase's public endpoints,
+a ccxt instance of the venue id that holds no key, or the connector the window
+holds signed in for Robinhood or a broker. A venue that publishes no candle read
+is asked for none, and no other venue's candle stands in.
+
+```
+src/exchange/public_market.py, in public_market      the reader of one venue's public market
+src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
+```
 
 ### Candle sizes Coinbase documents
 
@@ -398,13 +407,13 @@ ccxt Coinbase instance sends `FOUR_HOUR` for a 4h read.
 ```
 src/exchange/timeframes.py, in VENUE_CANDLE_WORDS     nine Coinbase sizes, 4h read as FOUR_HOUR
 src/exchange/ccxt_connector.py, in apply_candle_words  the ccxt Coinbase instance takes those words
-src/paper/live_feed_source.py, in GRANULARITY          nine, 4h read as FOUR_HOUR
+src/exchange/public_market.py, in CoinbaseMarket      the Paper Trader's Coinbase reader takes those words
 ```
 
 The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
 ids. Alpaca, IBKR and Webull hold their own words in it, and E*TRADE, Schwab and
-tastytrade hold an empty record. Robinhood holds no row, so the pickers offer
-all eleven sizes there.
+tastytrade hold an empty record. Robinhood's row holds the ten sizes its minute
+record builds, 1m to 1d, so a stored 1w snaps to 1d.
 
 ## How an order names its size
 
@@ -890,8 +899,9 @@ VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 ## 2026-09-25 - a back-tested order obeys the venue that would execute it
 
 The Simulator and the Paper Trader place no order and read no venue's order
-rules. The prices and candles they read come from Coinbase's public endpoints,
-whatever venue a bot names. They sized every order from a two-row table of cited unit
+rules. The Simulator's prices and candles come from Coinbase's public endpoints,
+whatever venue a bot names, and the Paper Trader's come from each bot's own
+venue. They sized every order from a two-row table of cited unit
 rules instead, and that table carries one fact: whether fractions are allowed.
 An order sized that way says nothing about whether the venue would take it.
 
@@ -1069,7 +1079,7 @@ and posts it as JSON.
 
 | | Crypto, the fifteen ids | Alpaca, the one broker | Interactive Brokers, Schwab, tastytrade, E\*TRADE | OANDA, FOREX.com, tastyfx | Tradovate, NinjaTrader |
 | --- | --- | --- | --- | --- | --- |
-| What an order must carry | symbol, side, type, amount, optional price, optional client order id | symbol, side, quantity, type, time in force, optional limit and stop prices | not stated by the pages read | not stated by the pages read | not stated by the pages read |
+| What an order must carry | symbol, side, type, amount, optional price, optional client order id | symbol, side, quantity, type, time in force, optional limit and stop prices, optional client order id | not stated by the pages read | not stated by the pages read | not stated by the pages read |
 | Size named as | a count of base units | a share count, sent as a string | a share count | a count of currency units | a whole contract count |
 | Price named as | a float moved to the venue's own tick | a string, only on a limit or stop order | a per-contract minimum increment | not stated by the pages read | the product's own tick |
 | Order types the tree sends | market, limit, limit with immediate-or-cancel | market, limit, stop, stop limit, trailing stop are declared; nothing sends one | none, no connector exists | none, no connector exists | none, no connector exists |
@@ -4448,7 +4458,7 @@ one object per venue and every bot on that broker trades through it.
 ### What a broker answers, member by member
 
 `src/trading/bot_container.py`, in `BotContainer` and `guarded_place_order`, and
-the mixins under `src/trading/scrumming/` read twenty-two members on
+the mixins under `src/trading/scrumming/` read twenty-three members on
 `bot.exchange`. Seven were already on `BrokerBase`; the rest are answered by
 translation.
 
@@ -4469,17 +4479,18 @@ get_balance            get_account, get_position        cash, or a held quantity
 get_balances           get_account, get_positions       cash and every position
 place_order            place_order                      a StockOrder
 get_order              get_order                        a StockOrder
+get_order_by_client_id get_order_by_client_id           a StockOrder, on Alpaca alone
 get_open_orders        get_open_orders                  the book, narrowed here
 cancel_order           cancel_order                     a boolean
 await_bulk_read_slot   nothing                          the interface default
-get_spot_positions     get_positions                    the interface default, None
+get_spot_positions     get_positions                    SpotPositions, each broker's own figures
 get_asset_logo_url     nothing                          an empty string
 get_orderbook          get_quote                        one level, the best bid and ask
 get_my_trades          list_fills                       Trade rows, where PUBLISHES_FILL_HISTORY
 ```
 
-`get_positions` carries each position's average entry and unrealized P/L, and
-`BrokerExchange` reads neither for a position figure.
+`get_spot_positions` reads each figure a broker's `get_positions` publishes, and
+a figure the broker's route does not publish reads None.
 
 `asset_infos` is the build half of `record_markets`, split out so `get_markets`
 reads the markets the session already obtained and leaves the recording
@@ -4488,13 +4499,15 @@ untouched.
 ### Depth, fills and the held amount on a broker
 
 **Depth.** A broker answers one level, the best bid and ask its quote reads,
-and the platform reads no deeper book.
+and the platform reads no deeper book. Alpaca's price is its latest trade, read
+on the trade route beside the quote.
 
 **Fills.** Five brokers publish a fill history and two do not. A broker that
 publishes none answers no fill, so its bot's venue-side realised profit and fee
-total have no reading. No broker's cost basis or unrealised figure has a reading.
-The order path is unaffected: the ladder sizes from the recorded market rules
-and the bot's own lots.
+total have no reading. A broker's cost basis and unrealised figure read off its
+own positions route where the route publishes them, and read None where it does
+not. The order path is unaffected: the ladder sizes from the recorded market
+rules and the bot's own lots.
 
 ```
 src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook   one level from get_quote
@@ -4507,6 +4520,17 @@ robinhood, schwab                                                 raises NO_FILL
 position or on an account, so `_position_balance` and `_cash_balance` answer
 `used` of 0.0 and carry the whole quantity as free. `Balance.used` is carried
 through `src/exchange/data_pool.py` and read for no decision.
+
+**Alpaca crypto.** A crypto bot's held amount is read on Alpaca's positions
+route under its coin's dollar pair written with no slash, the legacy form
+Alpaca's crypto page says its API still supports. A position row in either form
+files under its coin.
+
+```
+src/stocks/alpaca_connector.py, in position_symbol   the symbol a held amount is read under
+src/stocks/alpaca_connector.py, in pair_symbol       a legacy crypto row read as its pair
+src/stocks/alpaca_connector.py, in latest_path       the quote and trade routes of a pair or a stock
+```
 
 ### The refusals that were added, and the ones that did not move
 
@@ -8687,7 +8711,7 @@ control `SGD` is in the set.
 - **a candle route** — **0** of the 84 published paths holds `candle`, `bar` or `ohlc`. The 3 holding `histor` are `/accounts/{n}/net-liq/history` and two `/market-metrics/historic-corporate-events/` routes, and none is a bar route; the control is `quote`, which names 3. The venue's candles are Candle events on its DXLink streamer — "you supply a period and type in the symbol (for example `AAPL{=5m}`) plus a `fromTime` Unix-epoch timestamp" — behind `GET /api-quote-tokens` and capped at **100** Candle subscriptions a session, which is a WebSocket this connector does not open.
 - **a REST quote without a funded account** — `/market-data/by-type` states its own gate: "The combined number of symbols across all type parameters is capped at **100** per request… **Available to funded account holders only; no delayed quotes are served over REST.**"
 - **options, bonds, prediction markets, warrants and liquidity pools** map to no sector this platform draws. tastytrade is an options-first firm — its own pages list 5 futures-option families and 6 option-chain routes — and this connector records neither option type.
-- **an idempotency key** — the venue states its own absence: "tastytrade has **no idempotency-key header and does NOT deduplicate retried submissions**". `external-identifier` is the correlation handle, and `src/stocks/broker_exchange.py, in BrokerExchange.place_order` drops the `client_order_id` it is handed, so a retry has nothing to correlate on. Named here, not fixed.
+- **an idempotency key** — the venue states its own absence: "tastytrade has **no idempotency-key header and does NOT deduplicate retried submissions**". `external-identifier` is the correlation handle, and `src/stocks/broker_exchange.py, in BrokerExchange.place_order` hands it the platform's `client_order_id`, so a retry carries the id of the send it repeats.
 
 ### The paper route, and what it is
 

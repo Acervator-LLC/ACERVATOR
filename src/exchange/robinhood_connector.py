@@ -285,13 +285,6 @@ RATE_LIMIT_WINDOW_S = 60.0
 #: intent names one UUID.
 CLIENT_ORDER_NAMESPACE = uuid.UUID("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
 
-#: Why a read refuses where Robinhood names an endpoint and publishes no path
-#: for it. ``NO_CANDLE_PATH_FORMAT`` is the one case still reached.
-PATH_UNPUBLISHED_FORMAT = (
-    "Robinhood names a {endpoint} endpoint for crypto and publishes no path for "
-    "it, so {asked} is not fetched and nothing is sent"
-)
-
 #: Why ``credential_refusal`` refuses with no API key typed.
 NO_API_KEY = "no Robinhood API key is typed, so no request can be signed"
 
@@ -403,23 +396,11 @@ MISSING_RECORD_KEY_FORMAT = (
     "carries one; the record names {names}"
 )
 
-#: Why a candle read refuses. Robinhood's published document names 14 paths
-#: and no candle path, and the public reader behind this serves three
-#: granularities.
-NO_CANDLE_PATH_FORMAT = (
-    "Robinhood publishes no candle path, and the public candle reader behind "
-    "this serves {served} and not {timeframe}"
-)
-
 #: Why an order refuses on a body naming a field its path's schema omits.
 UNPUBLISHED_ORDER_FIELD_FORMAT = (
     "a {kind} order body for {path} names {fields}, which its published "
     "request schema does not carry, so the body is not sent"
 )
-
-
-class RobinhoodPathUnpublished(RuntimeError):
-    """Raised where Robinhood names an endpoint and publishes no path for it."""
 
 
 class RobinhoodOrderRefused(OrderRefused, RuntimeError):
@@ -1174,9 +1155,12 @@ class RobinhoodCryptoConnector(ExchangeInterface):
 
     ``place_order`` signs the venue's own body and hands it to ``_send``, and
     every read but ``get_ohlcv`` signs a published path through the same
-    transport. ``get_ohlcv`` reads ``CoinbasePublicCandles``, because
-    Robinhood's published document names no candle path.
+    transport. ``get_ohlcv`` answers the candles ``minute_record`` builds from
+    ``get_ticker`` and ``get_orderbook`` reads.
     """
+
+    #: ``get_ohlcv`` answers the candles ``minute_record`` builds from this venue's best-price reads.
+    RECORDED_CANDLES: bool = True
 
     def __init__(self, exchange_id: str = VENUE_ID) -> None:
         from .base import SharedCall
@@ -1241,8 +1225,11 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         self._history_callback = callback
 
     def release(self) -> int:
-        """Clear ``scan_symbols`` and the history callback, mark this connector
-        disconnected, and answer how many scan symbols were cleared."""
+        """Flush ``minute_record``, clear ``scan_symbols`` and the history
+        callback, mark this connector disconnected, and answer the cleared count."""
+        from .price_minutes import minute_record
+
+        minute_record(self._exchange_id).flush()
         cleared = len(self._scan_symbols)
         self._scan_symbols.clear()
         self._history_callback = None
@@ -1294,8 +1281,11 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         return ""
 
     async def disconnect(self) -> None:
-        """Drop the credential, close any session, and make ``is_connected``
-        False."""
+        """Flush ``minute_record``, drop credential and session, and make
+        ``is_connected`` False."""
+        from .price_minutes import minute_record
+
+        minute_record(self._exchange_id).flush()
         self._connected = False
         self._api_key = ""
         self._private_key_b64 = ""
@@ -1683,26 +1673,32 @@ class RobinhoodCryptoConnector(ExchangeInterface):
             )
         )
 
-    async def get_ticker(self, symbol: str) -> Ticker:
-        """The ``Ticker`` Robinhood's published best-price path answers for
-        ``symbol``.
+    def _noted(self, ticker: Ticker) -> Ticker:
+        """``ticker``, after ``minute_record`` keeps its ``last`` for the minute of its ``timestamp``."""
+        from .price_minutes import minute_record
 
-        ``volume_24h`` is zero because neither published best-price schema
-        names a volume.
-        """
+        minute_record(self._exchange_id).note(
+            ticker.symbol, ticker.last, ticker.timestamp
+        )
+        return ticker
+
+    async def get_ticker(self, symbol: str) -> Ticker:
+        """The ``Ticker`` Robinhood's best-price path answers for ``symbol``,
+        passed through ``_noted``; ``volume_24h`` is zero, as neither
+        best-price schema names volume."""
         record = await self._best_price_record(symbol)
-        return price_ticker(record, unified_symbol(symbol), time.time())
+        return self._noted(price_ticker(record, unified_symbol(symbol), time.time()))
 
     async def get_orderbook(self, symbol: str, limit: int = 20) -> OrderBook:
-        """The one-level ``OrderBook`` Robinhood's published best-price path
-        answers for ``symbol``.
-
-        ``limit`` is unread, and Robinhood publishes no path answering its own
-        ``QuoteBook`` depth schema.
-        """
+        """The one-level ``OrderBook`` Robinhood's best-price path answers for
+        ``symbol``, its price passed to ``_noted``; ``limit`` is unread, as no
+        published path answers ``QuoteBook`` depth."""
         del limit
         record = await self._best_price_record(symbol)
-        return price_orderbook(record, unified_symbol(symbol), time.time())
+        named = unified_symbol(symbol)
+        moment_s = time.time()
+        self._noted(price_ticker(record, named, moment_s))
+        return price_orderbook(record, named, moment_s)
 
     async def get_ohlcv(
         self,
@@ -1711,45 +1707,12 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         limit: int = 100,
         since: Optional[int] = None,
     ) -> list[list[float]]:
-        """The candle rows the public Coinbase reader answers for ``symbol``.
+        """The rows ``minute_record`` builds for ``symbol`` from this venue's best-price reads, sending no request."""
+        from .price_minutes import minute_record
 
-        Robinhood's published document names 14 paths and no candle path, so
-        ``CoinbasePublicCandles`` is the source and a timeframe it does not
-        serve raises ``RobinhoodPathUnpublished``; each read writes one Coinbase
-        API log line naming its ``why_now`` cause.
-        """
-        from ..trading.stone_tablets.ra_fetcher import CoinbasePublicCandles
-        from .api_logger import get_api_log, why_now
-
-        reader = CoinbasePublicCandles()
-        if timeframe not in reader.GRANULARITY_S:
-            raise RobinhoodPathUnpublished(
-                NO_CANDLE_PATH_FORMAT.format(
-                    served=sorted(reader.GRANULARITY_S), timeframe=timeframe
-                )
-            )
-        started = time.monotonic()
-        failure = ""
-        try:
-            rows = await reader.get_ohlcv(symbol, timeframe, limit, since)
-        except Exception as refused:
-            failure = f"{type(refused).__name__}: {refused}"
-            raise
-        finally:
-            get_api_log().record(
-                exchange="coinbase",
-                action="FETCH_OHLCV",
-                reason=why_now(
-                    f"Get {limit} candles ({timeframe}) for {symbol} from Coinbase's "
-                    "public candles"
-                ),
-                endpoint="candles",
-                params={"symbol": symbol, "timeframe": timeframe, "limit": limit},
-                result=failure or "answered",
-                elapsed_ms=(time.monotonic() - started) * 1000,
-                level="error" if failure else "success",
-            )
-        return rows
+        return minute_record(self._exchange_id).candles(
+            unified_symbol(symbol), timeframe, limit, since
+        )
 
     async def get_balances(self) -> dict[str, Balance]:
         """Every ``Balance`` Robinhood's published holdings path answers,
@@ -1888,6 +1851,11 @@ def hand_written_crypto_venues() -> frozenset:
     return frozenset(CRYPTO_CONNECTORS)
 
 
+def recorded_candle_venue(venue_id: Any) -> bool:
+    """True where the ``crypto_connector_class`` of ``venue_id`` carries ``RECORDED_CANDLES``."""
+    return bool(getattr(crypto_connector_class(venue_id), "RECORDED_CANDLES", False))
+
+
 __all__ = [
     "ACCOUNT_QUERY_KEY",
     "ADD_ORDER_CONFIG_FIELDS",
@@ -1915,7 +1883,6 @@ __all__ = [
     "MISSING_RECORD_KEY_FORMAT",
     "NOT_API_TRADABLE_FORMAT",
     "NO_API_KEY",
-    "NO_CANDLE_PATH_FORMAT",
     "NO_CREDENTIAL",
     "NO_CREDENTIAL_FOR_READ",
     "NO_IMMEDIATE_OR_CANCEL",
@@ -1948,7 +1915,6 @@ __all__ = [
     "PAIR_REQUIRED_KEYS",
     "PAIR_STATUS_KEY",
     "PAIR_SYMBOL_KEY",
-    "PATH_UNPUBLISHED_FORMAT",
     "PRICE_ASK_INCLUSIVE_KEY",
     "PRICE_ASK_KEY",
     "PRICE_BID_INCLUSIVE_KEY",
@@ -1986,7 +1952,6 @@ __all__ = [
     "VENUE_TIMES_IN_FORCE",
     "RobinhoodCryptoConnector",
     "RobinhoodOrderRefused",
-    "RobinhoodPathUnpublished",
     "RobinhoodReadRefused",
     "RobinhoodResponseUnexpected",
     "best_price_path",
@@ -2021,6 +1986,7 @@ __all__ = [
     "published_order_config_fields",
     "published_order_list_filters",
     "query_string",
+    "recorded_candle_venue",
     "signature",
     "signed_headers",
     "signed_message",

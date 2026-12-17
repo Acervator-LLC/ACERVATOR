@@ -62,9 +62,9 @@ if _HAS_QT:
             row1 = QHBoxLayout()
             row1.addWidget(QLabel("Exchange:"))
             self._exchange = QComboBox()
-            from ...exchange.ccxt_connector import SUPPORTED_EXCHANGES
+            from ..main_tabs.api_tester_tab_surface import offered_exchanges
 
-            for eid in sorted(SUPPORTED_EXCHANGES.keys()):
+            for eid in offered_exchanges():
                 self._exchange.addItem(eid.capitalize(), eid)
             row1.addWidget(self._exchange)
             self._use_stored = QCheckBox("Use stored credentials")
@@ -222,6 +222,19 @@ if _HAS_QT:
             import time as _t
 
             eid = self._exchange.currentData()
+            from ..main_tabs.api_tester_tab_surface import (
+                NO_SESSION_FORMAT,
+                NO_SESSION_TITLE,
+                opens_session,
+            )
+
+            if not opens_session(eid):
+                self._log(
+                    NO_SESSION_TITLE,
+                    NO_SESSION_FORMAT.format(exchange=eid.capitalize()),
+                    level="warning",
+                )
+                return
             # ``_supplied`` and ``_call_s`` are read in the ``finally`` on every exit.
             _supplied = False
             _call_s = None
@@ -321,7 +334,9 @@ if _HAS_QT:
                 self._conn_status.setText("Failed")
                 self._conn_status.setStyleSheet(f"color: {ds.ERROR};")
                 self._log(
-                    "CONNECTION FAILED", CC._format_exchange_error(exc), level="error"
+                    "CONNECTION FAILED",
+                    CC._format_exchange_error(exc, eid),
+                    level="error",
                 )
             finally:
                 if not self._connected:
@@ -554,7 +569,10 @@ if _HAS_QT:
                 from ...exchange.ccxt_connector import CCXTConnector as CC
 
                 self._log(
-                    f"{test} FAILED", CC._format_exchange_error(exc), elapsed, "error"
+                    f"{test} FAILED",
+                    CC._format_exchange_error(exc, self._exchange.currentData()),
+                    elapsed,
+                    "error",
                 )
 
         def _raw_http_probe(self):
@@ -562,17 +580,20 @@ if _HAS_QT:
             import time as _t, json, ssl, socket
 
             eid = self._exchange.currentData()
+            from ..main_tabs.api_tester_tab_surface import (
+                NO_TEST_ADDRESS_FORMAT,
+                NO_TEST_ADDRESS_TITLE,
+                probe_host,
+            )
 
-            host_map = {
-                "coinbase": "api.coinbase.com",
-                "binance": "api.binance.com",
-                "kraken": "api.kraken.com",
-                "kucoin": "api.kucoin.com",
-                "bybit": "api.bybit.com",
-                "okx": "www.okx.com",
-                "okxus": "us.okx.com",
-            }
-            host = host_map.get(eid, f"api.{eid}.com")
+            host = probe_host(eid)
+            if not host:
+                self._log(
+                    NO_TEST_ADDRESS_TITLE,
+                    NO_TEST_ADDRESS_FORMAT.format(exchange=eid.capitalize()),
+                    level="warning",
+                )
+                return
 
             self._log(
                 "SSL DIAGNOSTIC",
@@ -662,47 +683,9 @@ if _HAS_QT:
 
             safe_process_events("legacy processEvents site")
 
-            probes = {
-                "coinbase": [
-                    (
-                        "GET",
-                        "https://api.coinbase.com/api/v3/brokerage/market/products",
-                        "v3 Public Products (what CCXT uses)",
-                    ),
-                    (
-                        "GET",
-                        "https://api.coinbase.com/v2/currencies",
-                        "v2 Currencies (legacy)",
-                    ),
-                    (
-                        "GET",
-                        "https://api.exchange.coinbase.com/products",
-                        "Exchange Products (alt)",
-                    ),
-                ],
-                "binance": [
-                    (
-                        "GET",
-                        "https://api.binance.com/api/v3/exchangeInfo",
-                        "Exchange Info",
-                    ),
-                    ("GET", "https://api.binance.com/api/v3/ping", "Ping"),
-                ],
-                "kraken": [
-                    (
-                        "GET",
-                        "https://api.kraken.com/0/public/SystemStatus",
-                        "System Status",
-                    ),
-                    (
-                        "GET",
-                        "https://api.kraken.com/0/public/AssetPairs",
-                        "Asset Pairs",
-                    ),
-                ],
-            }
-            default_probe = [("GET", f"https://api.{eid}.com", "Root endpoint")]
-            endpoints = probes.get(eid, default_probe)
+            from ..main_tabs.api_tester_tab_surface import probe_endpoints
+
+            endpoints = probe_endpoints(eid)
 
             self._log(
                 "HTTP PROBES", f"Testing {len(endpoints)} endpoints...", level="info"
@@ -731,8 +714,7 @@ if _HAS_QT:
                 _attempted += 1
                 try:
                     start = _t.monotonic()
-                    # SafeRequest refuses a scheme outside its allowlist at
-                    # construction; ``default_probe`` builds ``url`` from ``eid``.
+                    # SafeRequest refuses a scheme outside its allowlist.
                     req = SafeRequest(url)
                     req.add_header("User-Agent", "Acervator/1.8 (diagnostic)")
                     req.add_header("Accept", "application/json")
@@ -852,21 +834,17 @@ if _HAS_QT:
                 )
 
         def _check_exchange_status(self):
-            """Fetch the ``status_urls`` page for ``eid`` and map its indicator."""
+            """Fetch the ``status_page_url`` page for ``eid`` and map its indicator."""
             import time as _t, json
 
-            eid = self._exchange.currentData()
+            from ..main_tabs.api_tester_tab_surface import status_page_url
 
-            status_urls = {
-                "coinbase": "https://status.coinbase.com/api/v2/status.json",
-                "binance": "https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&pageNo=1&pageSize=1",
-                "kraken": "https://status.kraken.com/api/v2/status.json",
-            }
+            eid = self._exchange.currentData()
 
             # ``_mappable`` holds the ``status.indicator`` words Statuspage sends.
             _mappable = ("none", "minor", "major", "critical", "maintenance")
 
-            url = status_urls.get(eid)
+            url = status_page_url(eid)
             if not url:
                 self._log(
                     "STATUS",
@@ -898,11 +876,11 @@ if _HAS_QT:
                     else:
                         body = f"[body is {type(read_back).__name__}, not text]"
                     data = json.loads(body)
+                    from src.exchange.ccxt_connector import status_words
 
-                    if isinstance(data, dict) and "status" in data:
-                        s = data["status"] if isinstance(data["status"], dict) else {}
-                        indicator = s.get("indicator", "unknown")
-                        desc = s.get("description", "unknown")
+                    words = status_words(eid, data)
+                    if words is not None:
+                        indicator, desc = words
                         detail = (
                             f"Exchange: {eid.capitalize()}\n"
                             f"Status: {str(indicator).upper()}\n"
@@ -918,7 +896,7 @@ if _HAS_QT:
                         self._log(f"STATUS: {desc}", detail, elapsed, level)
                         # ``_ind_seen`` is capped at 32 characters of untrusted
                         # venue text.
-                        _ind_seen = str(s.get("indicator", ""))[:32]
+                        _ind_seen = str(indicator)[:32]
                         _fetch_s = _t.monotonic() - start
                         import contextlib
 

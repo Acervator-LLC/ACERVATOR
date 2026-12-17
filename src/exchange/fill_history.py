@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 from .base import Trade
-from .history_helpers import DEFAULT_START_DATE
 
 logger = logging.getLogger("acervator.exchange.fill_history")
+
+DEFAULT_START_DATE = datetime(2026, 4, 1, 0, 0, 0, tzinfo=timezone.utc)
+"""Where ``FillHistory._span_since`` starts a span read before any whole read."""
 
 FILL_PAGE_LIMIT = 500
 """``limit`` of every ``get_my_trades`` page ``FillHistory._page`` asks for."""

@@ -40,7 +40,7 @@ from typing import Any, Optional
 
 from ...core.encryption import looks_like_pem, unescape_pem_newlines, vault_phrase
 from ...core.price_age import PRICE_AGE_SETTING, limit_range_s
-from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES
+from ...exchange.ccxt_connector import FIAT_CURRENCY_CODES, credential_hints
 from ...exchange.timeframes import ALL_TIMEFRAMES
 from ...core.settings import (
     CREDENTIAL_FIELDS,
@@ -62,6 +62,9 @@ from ...trading.ta_engine import DEFAULT_WEIGHTS
 from ..color_alpha import ALPHA_HIGHEST, rgba
 from .indicator_panel_surface import ABSENT_CELL_TEXT
 from .init_wizard_surface import PHRASE_FIELD_PROMPT
+
+#: The API Key and API Secret words the Add form opens with, before a venue press.
+OPENING_CREDENTIAL_HINTS = credential_hints("")
 
 #: The price age box's span, the one ``price_age.usable_limit_s`` takes.
 PRICE_AGE_RANGE = limit_range_s()
@@ -480,7 +483,8 @@ SUCCESS_LEVEL = "success"
 WARNING_LEVEL = "warning"
 ERROR_LEVEL = "error"
 
-MISSING_CREDENTIALS_FEEDBACK = "Enter API key and secret first."
+#: Why Test and Add refuse a blank API Key or API Secret row, naming the venue's parts.
+MISSING_CREDENTIALS_FORMAT = "Enter the {parts} first."
 TESTING_FEEDBACK_FORMAT = "Testing connection to {name}..."
 BALANCES_FEEDBACK_FORMAT = "\nBalances: {details}"
 BALANCES_LOG_FORMAT = "Balances: {details}"
@@ -1123,11 +1127,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "name": "new_api_key",
         "kind": LINE,
         "echo": "password",
-        "placeholder": "API Key or organizations/.../.../apiKeys/...",
-        "tooltip": (
-            "For Coinbase CDP keys, paste the full "
-            "organizations/.../apiKeys/... string"
-        ),
+        "placeholder": OPENING_CREDENTIAL_HINTS["key_placeholder"],
+        "tooltip": OPENING_CREDENTIAL_HINTS["key_tip"],
     },
     {
         "tab": EXCHANGE_TAB,
@@ -1137,11 +1138,8 @@ CONTROL_SPECS: tuple[dict, ...] = (
         "kind": TEXT_AREA,
         "echo": "password",
         "max_height": 60,
-        "placeholder": "API Secret or EC Private Key (PEM format with \\n is OK)",
-        "tooltip": (
-            "For Coinbase CDP keys, paste the whole PEM key with its BEGIN and END "
-            "lines. Literal newline escapes are converted."
-        ),
+        "placeholder": OPENING_CREDENTIAL_HINTS["secret_placeholder"],
+        "tooltip": OPENING_CREDENTIAL_HINTS["secret_tip"],
     },
     {
         "tab": EXCHANGE_TAB,
@@ -2716,13 +2714,13 @@ BROWSER_ADD_TOOLTIP = (
 
 #: The Add form's own prompt per credential kind, which ``venue_form_bound``
 #: writes into the feedback row when a venue button is pressed.
-KEY_FORM_PROMPT = "Enter the API key and secret for {name}."
+KEY_FORM_PROMPT = "Enter the {parts} for {name}."
 BROWSER_FORM_PROMPT = (
     "{name} takes a browser authorization, not an API key and secret. "
     "Press Connect with a Browser to sign in at the venue."
 )
 CODE_FORM_PROMPT = (
-    "Enter the API key and secret for {name}, then press Add. {name} answers "
+    "Enter the {parts} for {name}, then press Add. {name} answers "
     "with a web address. Open it yourself, sign in, and approve this "
     "application. {name} then shows you a short code. Paste that code into "
     "Verification Code and press Add again."
@@ -2912,11 +2910,14 @@ def credential_form(venue_id: Any, wing: Any = "") -> dict:
     ``acs.venue_classes``, and an empty ``venue_id`` keeps the shape the form
     opens with, both presses included.
     """
+    from ...exchange.ccxt_connector import credential_parts_text
+
+    held = str(venue_id or "")
     kind = credential_kind(venue_id, wing)
     browser = kind == CREDENTIAL_BROWSER_AUTHORIZATION
     coded = not browser and takes_verification_code(venue_id)
-    name = str(venue_id or "").capitalize()
-    bound = bool(str(venue_id or "").strip())
+    name = held.capitalize()
+    bound = bool(held.strip())
     route = credential_route_held(venue_id) if bound else True
     built = connector_held(venue_id) if bound else True
     listed = bool(acs.venue_classes(venue_id)) if bound else True
@@ -2944,7 +2945,8 @@ def credential_form(venue_id: Any, wing: Any = "") -> dict:
         "add_tip": BROWSER_ADD_TOOLTIP if browser else ADD_EXCHANGE_TOOLTIP,
         "test_enabled": not browser and route and listed,
         "test_tip": tip,
-        "prompt": prompt.format(name=name),
+        "prompt": prompt.format(name=name, parts=credential_parts_text(held)),
+        **credential_hints(held),
     }
 
 
@@ -2952,6 +2954,15 @@ def venue_form_bound(venue_id: Any, wing: Any) -> str:
     """The feedback words one pressed venue button writes on ``wing``, naming the
     credential ``credential_form`` draws there."""
     return str(credential_form(venue_id, wing)["prompt"])
+
+
+def missing_credentials_feedback(venue_id: Any) -> str:
+    """``MISSING_CREDENTIALS_FORMAT`` naming the parts ``credential_parts_text`` gives *venue_id*."""
+    from ...exchange.ccxt_connector import credential_parts_text
+
+    return MISSING_CREDENTIALS_FORMAT.format(
+        parts=credential_parts_text(str(venue_id or ""))
+    )
 
 
 def browser_credential_fields(venue_id: Any) -> tuple:
@@ -3954,6 +3965,9 @@ class SettingsDialogModel:
         self.enabled["test_btn"] = bool(form["test_enabled"])
         self.tooltips["test_btn"] = str(form["test_tip"])
         self.tooltips["add_btn"] = str(form["add_tip"])
+        for row, side in (("new_api_key", "key"), ("new_api_secret", "secret")):
+            self.placeholders[row] = str(form[f"{side}_placeholder"])
+            self.tooltips[row] = str(form[f"{side}_tip"])
 
     def show_key_rows(self, on: Any) -> None:
         """Show or hide the API Key, API Secret and passphrase-box rows.
@@ -4014,7 +4028,7 @@ class SettingsDialogModel:
         key, secret, phrase = self._typed_credentials()
 
         if not key or not secret:
-            self.set_feedback(MISSING_CREDENTIALS_FEEDBACK, ERROR_LEVEL)
+            self.set_feedback(missing_credentials_feedback(eid), ERROR_LEVEL)
             return None
 
         self.set_feedback(

@@ -371,7 +371,7 @@ class HeaderStripMixin:
                     caption_colour=surface.counter_caption_colour(model),
                 )
                 line.set_value_skin(surface.counter_value_skin(model))
-                set_description(line, model["tooltip"])
+                set_description(line, surface.start_filled(model["tooltip"]))
                 # set_value renders through mask_or once the dot is attached.
                 line.attach_privacy_dot(model["field_id"])
                 self._stat_cards[key] = line
