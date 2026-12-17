@@ -683,6 +683,8 @@ Each bot's Unrealised P/L and the local total's rates read one portfolio breakdo
 
 A broker answers from its own positions route, one request held for the same minute. Each figure is the broker's own, and a figure its route does not publish has no reading (`src/stocks/broker_exchange.py, in BrokerExchange.get_spot_positions`). A stock bot's asset is its whole symbol (`src/trading/pnl_periods.py, in fleet_markets`).
 
+Alpaca names a crypto position by its pair, with or without the slash, and the row files under the pair's first coin (`src/stocks/alpaca_connector.py, in pair_symbol`). A crypto bot's units are read on Alpaca's positions route under its coin's dollar pair, written with no slash (`src/stocks/alpaca_connector.py, in position_symbol`).
+
 The same answer's fiat cash rows give the local total the dollar rate of each currency (`src/trading/pnl_periods.py, in fiat_rates`).
 
 Once a minute, the reader saves each active exchange's own total value in that exchange's record, one file in the trade folder of the runtime tree (`src/trading/pnl_periods.py, in PnlReader._save_total`). The record survives a restart. A window whose start falls in a time the program was closed reads a dash until the record covers it again.
@@ -1288,7 +1290,7 @@ A Stack Tranche sends no order of its own. The sale at its price is the scrum th
 
 Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
 
-Alpaca reads a crypto pair's quote on its crypto data route, at the location it names Alpaca US, and a stock's quote on its stock data route (`src/stocks/alpaca_connector.py, in quote_path`).
+Alpaca reads a crypto pair's quote and latest trade on its crypto data routes, at the location it names Alpaca US, and a stock's on its stock data routes. A bot's price is the latest trade's price, and the bid and the ask are the quote's (`src/stocks/alpaca_connector.py, in AlpacaConnector.get_quote`).
 
 `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
 

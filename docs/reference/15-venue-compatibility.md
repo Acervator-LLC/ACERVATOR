@@ -4499,7 +4499,8 @@ untouched.
 ### Depth, fills and the held amount on a broker
 
 **Depth.** A broker answers one level, the best bid and ask its quote reads,
-and the platform reads no deeper book.
+and the platform reads no deeper book. Alpaca's price is its latest trade, read
+on the trade route beside the quote.
 
 **Fills.** Five brokers publish a fill history and two do not. A broker that
 publishes none answers no fill, so its bot's venue-side realised profit and fee
@@ -4519,6 +4520,17 @@ robinhood, schwab                                                 raises NO_FILL
 position or on an account, so `_position_balance` and `_cash_balance` answer
 `used` of 0.0 and carry the whole quantity as free. `Balance.used` is carried
 through `src/exchange/data_pool.py` and read for no decision.
+
+**Alpaca crypto.** A crypto bot's held amount is read on Alpaca's positions
+route under its coin's dollar pair written with no slash, the legacy form
+Alpaca's crypto page says its API still supports. A position row in either form
+files under its coin.
+
+```
+src/stocks/alpaca_connector.py, in position_symbol   the symbol a held amount is read under
+src/stocks/alpaca_connector.py, in pair_symbol       a legacy crypto row read as its pair
+src/stocks/alpaca_connector.py, in latest_path       the quote and trade routes of a pair or a stock
+```
 
 ### The refusals that were added, and the ones that did not move
 
