@@ -80,7 +80,7 @@ CONIDS_ROUTE = "/trsrv/all-conids"
 CURRENCY_PAIRS_ROUTE = "/iserver/currency/pairs"
 
 #: The Step Size table of the venue's Historical Market Data page: each period,
-#: then the shortest and longest bar ``HISTORY_ROUTE`` serves over it.
+#: its shortest bar and its longest.
 HISTORY_STEP_SIZES: tuple[tuple[str, str, str], ...] = (
     ("1min", "1min", "1min"),
     ("1h", "1min", "8h"),

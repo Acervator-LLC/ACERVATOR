@@ -1,5 +1,5 @@
-"""Chart candles of one venue at the size picked: ``minute_record`` where
-``recorded_candle_venue`` names the venue, else the ``MarketDataPool`` slot."""
+"""Chart candles: a venue ``recorded_candle_venue`` names reads ``minute_record``; every
+other venue reads its ``MarketDataPool`` slot alone."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ class OHLCVCandle:
 
 
 class ChartDataFetcher:
-    """One venue's candles at the size picked, or the line naming why none are drawn."""
+    """One venue's candles, or why none draw."""
 
     async def fetch(
         self,
@@ -54,7 +54,7 @@ class ChartDataFetcher:
         limit: int = 100,
         venue: str = "",
     ) -> tuple[list[OHLCVCandle], str]:
-        """Fetch candles and their source label, or no candle and the line naming the venue and the cause."""
+        """Fetch candles and their source label, or none and the line naming the venue and cause."""
         from .robinhood_connector import recorded_candle_venue
         from .timeframes import UnservedCandle, available_timeframes, refuse_unserved
 
