@@ -890,7 +890,7 @@ if _HAS_QT:
                 )
 
         def _apply_filters(self) -> None:
-            """``_start_view_build``; a From earlier than ``_loaded_since`` lands ``show_stored`` where ``_store_holds`` it, else one venue read."""
+            """``_start_view_build``, after ``show_stored`` or ``refresh_because`` lands rows from before ``_loaded_since``."""
             if (
                 not self._fetch_in_flight
                 and self._bot_manager is not None

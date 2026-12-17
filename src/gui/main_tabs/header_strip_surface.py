@@ -359,7 +359,7 @@ def trades_text(figure: Any) -> str:
 def trades_listing(card: dict, figure: Any) -> str:
     """A trade line's mouse-over within ``DESCRIPTION_WORD_LIMIT`` words: ``figure``'s trades, fills, trades no bot made and markets still counting.
 
-    A masked line, or a ``figure`` ``published_counts`` refuses, keeps ``card["tooltip"]`` through ``start_filled``.
+    A masked line, or a ``figure`` ``published_counts`` refuses, answers ``start_filled(card["tooltip"])``.
     """
     from ...exchange.history_read_contract import counted
     from ...exchange.history_store import COUNTING_KEY, published_counts

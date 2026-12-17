@@ -288,7 +288,7 @@ if _HAS_QT and _HAS_WEBENGINE:
             return float(self._from_ts)
 
         def _to_bound_ts(self) -> int:
-            """The To bound, following the clock to the end of its current second while the operator leaves it."""
+            """The To bound, following the clock rounded up while left alone."""
             import math
             import time
 

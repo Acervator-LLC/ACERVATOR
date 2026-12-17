@@ -360,11 +360,11 @@ async def fetch_all_history_chunked(
     chunk_days: int = CHUNK_WINDOW_DAYS,
     max_chunks: int = 48,
 ) -> list[dict]:
-    """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from ``since_ts``, newest first, a ``since_ts`` not positive reading from ``history_start_s``.
+    """Read each (exchange, symbol) pair from ``HistoryStore.read_from`` into the store; answer every stored row from a positive ``since_ts``, else ``history_start_s``, newest first.
 
     ``_shared_reads`` serves an exchange's symbols from one call where it can, and
-    ``_fetch_paginated`` reads each symbol it leaves out. ``chunk_days`` and
-    ``max_chunks`` are accepted and discarded.
+    ``_fetch_paginated`` reads the rest. ``chunk_days`` and ``max_chunks`` are
+    discarded.
     """
     from .history_start import history_start_s
     from .history_store import get_store

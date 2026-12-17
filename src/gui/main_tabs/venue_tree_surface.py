@@ -250,7 +250,7 @@ def order_cells(line: Any) -> list:
 
 
 def orders_row(parent: str, depth: int, lines: Sequence) -> dict:
-    """The row under the open row ``parent`` listing ``lines``, or ``NO_ORDERS_TEXT`` through ``header.start_filled`` with none."""
+    """The row under the open row ``parent`` listing ``lines``, else the filled ``NO_ORDERS_TEXT``."""
     return {
         "id": f"{ORDERS_ROW}:{parent}",
         "kind": ORDERS_ROW,
