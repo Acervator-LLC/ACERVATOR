@@ -3388,9 +3388,8 @@ def class_tickers(asset_class: Any) -> list:
 def class_volumes(asset_class: Any, reads: Any) -> dict:
     """The 24 h quote volume per crypto symbol the venue in ``reads`` answers.
 
-    ``fetch_quote_volumes`` serves the figures that venue's Refresh press
-    already read inside its cache window; every other class, and no venue
-    named, answer none.
+    ``fetch_quote_volumes`` serves the figures its Refresh press read inside
+    its cache window; every other class, and no venue, answer none.
     """
     if str(asset_class) != ata_spm.CLASS_CRYPTO or not reads:
         return {}
@@ -3489,12 +3488,12 @@ def stocks_markets() -> Any:
 
 def futures_markets(asset_class: Any, reads: Any = None) -> Any:
     """The futures ``ata_spm.MarketOrder`` for one class: the rows
-    ``futures_listings`` read off the venue in ``reads`` and placed under it,
-    ranked by that venue's own figures.
+    ``futures_listings`` reads off the venue in ``reads`` and places under it,
+    ranked by that venue's figures.
 
     The source names the venue and how many contracts expire or are
-    perpetual, and ``unplaced`` every contract the venue's record placed in
-    no class; a venue answering none for the class names why.
+    perpetual, or why it lists none, and ``unplaced`` every contract placed in
+    no class.
     """
     rows, figures, refusal = ata_asset_maps.futures_listings(reads)
     unplaced = ata_asset_maps.futures_unplaced()
@@ -3527,9 +3526,8 @@ def futures_markets(asset_class: Any, reads: Any = None) -> Any:
 def merge_orders(base: Any, joined: Any, asset_class: Any) -> Any:
     """``base`` with ``joined``'s rows and figures folded in, largest first.
 
-    ``ranked_order`` reranks the two lists together, the source names ``joined``'s
-    own source, alone where ``base`` holds no row, and the class's
-    ``deployability_line`` ends the line.
+    ``ranked_order`` reranks both lists, the source carries ``joined``'s source,
+    and the class's ``deployability_line`` ends the line.
     """
     rows = list(base.listings) + list(joined.listings)
     figures = dict(base.figures)
@@ -3556,8 +3554,8 @@ def crypto_markets(reads: Any) -> Any:
     venue in ``reads`` trades, ranked by ``class_volumes``, with the rest on
     ``dead``.
 
-    Each row carries that venue and ``exchange_timeframes`` as its served
-    table; no venue named, a refused list and an empty list name the cause.
+    Each row carries that venue and its ``exchange_timeframes``, and an empty
+    or refused list names its cause.
     """
     from ...exchange.market_inspector_fetcher import (
         NO_VENUE_TEXT,
@@ -3615,8 +3613,7 @@ def class_markets(asset_class: Any, reads: Any = None, pace: Any = None) -> Any:
     Crypto is ``crypto_markets`` and stocks ``stocks_markets``, every other
     mapped class ranks ``listing_volumes`` over its ``ata_asset_maps.MAPS``
     rows through ``pace``, and a ``FUTURES_CLASSES`` class then takes the
-    contract markets ``futures_markets`` reads off the venue in ``reads``
-    through ``merge_orders``.
+    contracts ``futures_markets`` reads off the venue through ``merge_orders``.
     """
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
         base = crypto_markets(reads)
@@ -3686,9 +3683,8 @@ def class_names(asset_class: Any, reads: Any = None) -> list:
 
 
 def scan_venues(asset_class: Any) -> list:
-    """The venues the Exchange box offers for one class, sorted: every venue
-    ``venues_for_class`` names, and every ``crypto_venues`` id for crypto and
-    a ``FUTURES_CLASSES`` class."""
+    """The sorted venues the Exchange box offers for ``asset_class``:
+    ``venues_for_class``, plus ``crypto_venues`` for crypto and ``FUTURES_CLASSES``."""
     from .asset_class_surface import crypto_venues, venues_for_class
 
     key = ata_spm.asset_class_named(asset_class)
@@ -3705,8 +3701,8 @@ def venue_choices(asset_class: Any) -> list:
 
 
 def default_scan_venue(asset_class: Any, connectors: Any) -> str:
-    """The venue the Exchange box opens on: the one connector in reach
-    ``scan_venues`` offers for ``asset_class``, empty where none or several are."""
+    """The one connected venue ``scan_venues`` offers for ``asset_class``,
+    empty where none or several are connected."""
     offered = set(scan_venues(asset_class))
     held = sorted(str(one) for one in (connectors or {}) if str(one) in offered)
     return held[0] if len(held) == 1 else ""
@@ -3732,8 +3728,8 @@ def class_walk(asset_class: Any) -> list:
 def class_listing(symbol: Any, asset_class: Any, venue: Any = "") -> Any:
     """The ``ata_asset_maps.AssetListing`` one class charts ``symbol`` on.
 
-    A crypto name is the row ``venue`` charts, a contract row the last press
-    read standing; a name no map holds is that row, through ``listing_of``.
+    A crypto spot name charts on ``venue``, a name no map holds through
+    ``listing_of``.
     """
     name = str(symbol)
     if str(asset_class) == ata_spm.CLASS_CRYPTO:
@@ -3773,8 +3769,7 @@ def name_in(folded: str, names: Any) -> str:
 
 def placements_of(typed: Any, asset_class: Any, reads: Any = None) -> list:
     """Every ``ata_spm.TickerPlacement`` the typed text names, the chosen
-    class first, then the rest of ``ata_spm.ASSET_CLASSES`` in order, each
-    crypto row on the venue in ``reads``."""
+    class first, crypto rows on the venue in ``reads``."""
     folded = fold_ticker(typed)
     if not folded:
         return []
@@ -3795,11 +3790,7 @@ def placements_of(typed: Any, asset_class: Any, reads: Any = None) -> list:
 
 def market_rules_map(reads: Any = None) -> dict:
     """Each base's ``(MarketRules, price)`` off the market table the venue in
-    ``reads`` already holds.
-
-    Empty while that venue holds no table, which makes a row read
-    ``sizing.TRADEABLE_UNKNOWN``.
-    """
+    ``reads`` holds, else empty, and a row then reads ``sizing.TRADEABLE_UNKNOWN``."""
     if not reads:
         return {}
     from ...exchange.market_inspector_fetcher import trading_rules
@@ -4348,9 +4339,8 @@ def pair_push_candidates(pair: Any) -> dict:
 
 
 def stamped_candidate(candidate: Any, meta: Any) -> dict:
-    """``candidate`` carrying, under ``ata_spm.CANDIDATE_VENUE_KEY``, the venue
-    the universe scan report ``meta`` names; a report naming none leaves it
-    empty, which the Paper and Sim pushes refuse."""
+    """``candidate`` carrying the venue the scan report ``meta`` names under
+    ``ata_spm.CANDIDATE_VENUE_KEY``, empty where it names none."""
     held = dict(candidate or {})
     held[ata_spm.CANDIDATE_VENUE_KEY] = str((meta or {}).get("venue") or "")
     return held
@@ -4678,8 +4668,8 @@ class MarketInspectorScreenModel:
         self.calls.append([ATA_SOURCES_SET])
 
     def venue_reads_now(self) -> dict:
-        """The reads of the venue ``scan_venue`` names, through the connector
-        in reach for it or that venue's public reads; none named reads none."""
+        """The ``venue_reads`` of the venue ``scan_venue`` names, through
+        ``connectors_now`` or its public reads."""
         from ...exchange.public_market import venue_reads
 
         return venue_reads(self.scan_venue, self.connectors_now())
@@ -4800,10 +4790,8 @@ class MarketInspectorScreenModel:
         return self.board.run
 
     def paced_source(self, pace: Any) -> Any:
-        """The candle source a walk reads through ``pace`` on the host
-        ``host_of`` names: an injected ``ata_candle_source`` other than
-        ``scanned_candles`` answers with no refusal, else ``candle_read``
-        answers the refusal a 429 leaves."""
+        """The candle source a walk reads through ``pace``: an injected
+        ``ata_candle_source`` as given, else ``candle_read``."""
         injected = self.ata_candle_source
 
         def read(symbol: Any, timeframe: Any) -> tuple:
@@ -5203,8 +5191,7 @@ class MarketInspectorScreenModel:
         return found
 
     async def fetch_and_analyze(self, reads: dict, force: bool = False) -> None:
-        """Fetch the universe of the venue in ``reads``, feed the analyzer and
-        redraw the screen."""
+        """Fetch the universe, feed the analyzer and redraw the screen."""
         try:
             result = await self.fetch_universe()(
                 reads,

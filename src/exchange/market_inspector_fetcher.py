@@ -72,7 +72,7 @@ _LAST_RESULTS: dict[str, tuple] = {}
 
 _LAST_VOLUMES: dict[str, dict] = {}
 _LAST_VOLUMES_MONO: dict[str, float] = {}
-"""Each venue's last 24 h quote volumes by base symbol and the time.monotonic() they landed at."""
+"""Each venue's 24 h quote volumes by base symbol and the time.monotonic() they landed at."""
 NO_VOLUME_AGE = float("inf")
 DAILY_BARS = 365
 WEEKLY_BARS = 200
@@ -193,13 +193,13 @@ def _quote_volumes(
 
 
 def _record_quote_volumes(venue: str, volumes: dict) -> None:
-    """Keep ``volumes`` as ``venue``'s entry of ``_LAST_VOLUMES`` and stamp it now."""
+    """Keep ``volumes`` as ``venue``'s ``_LAST_VOLUMES`` entry, stamped now."""
     _LAST_VOLUMES[str(venue)] = dict(volumes)
     _LAST_VOLUMES_MONO[str(venue)] = time.monotonic()
 
 
 def quote_volume_age_s(venue: Any) -> float:
-    """Seconds since ``venue``'s ``_LAST_VOLUMES`` entry landed, NO_VOLUME_AGE before any did."""
+    """Seconds since ``venue``'s volumes landed, else NO_VOLUME_AGE."""
     named = str(venue or "")
     if not _LAST_VOLUMES.get(named):
         return NO_VOLUME_AGE
@@ -207,7 +207,7 @@ def quote_volume_age_s(venue: Any) -> float:
 
 
 def cached_quote_volumes(venue: Any) -> dict[str, float]:
-    """A copy of ``venue``'s ``_LAST_VOLUMES`` entry, whatever its age; asks no venue."""
+    """A copy of ``venue``'s ``_LAST_VOLUMES`` entry, whatever its age."""
     return dict(_LAST_VOLUMES.get(str(venue or "")) or {})
 
 
@@ -217,9 +217,8 @@ async def fetch_quote_volumes(
 ) -> dict[str, float]:
     """The 24 h quote volume per base symbol each venue in ``reads`` answers.
 
-    Serves a venue's ``_LAST_VOLUMES`` entry while it is younger than
-    min_refresh_s, which the Refresh press also fills, and asks that venue's
-    get_all_tickers otherwise; a venue holding no such read adds no figure.
+    Serves a venue's ``_LAST_VOLUMES`` entry while younger than min_refresh_s,
+    else asks its get_all_tickers.
     """
     volumes: dict[str, float] = {}
     for venue, source in (reads or {}).items():
@@ -339,7 +338,8 @@ def asset_infos(source: Any) -> list:
 
 
 def contract_markets(source: Any) -> list:
-    """The listed, trading, unexpired contract records ``source`` reads, options left out: a public reader's ``contract_table``, else the contracts in its ``market_table``, plus each ``asset_infos`` row whose rules name an expiry or a contract size."""
+    """The listed, trading, unexpired contract records ``source`` reads, options
+    left out, from ``contract_table``, ``market_table`` or ``asset_infos``."""
     from .ccxt_connector import is_contract_market, is_option_market
 
     reader = getattr(source, "contract_table", None)
@@ -499,8 +499,8 @@ def rate_limited(exc: BaseException) -> bool:
 
 
 def venue_refusal(venue: str, exc: BaseException) -> str:
-    """VENUE_REFUSED_FORMAT for an answer the venue gave, a rate refusal among
-    them, and VENUE_UNREACHABLE_FORMAT for a transport failure."""
+    """VENUE_UNREACHABLE_FORMAT for a transport failure, VENUE_REFUSED_FORMAT
+    for an answer the venue gave; HTTPError is an answer."""
     error = f"{type(exc).__name__}: {exc}"
     if isinstance(exc, HTTPError):
         return VENUE_REFUSED_FORMAT.format(venue=venue, error=error)
@@ -606,11 +606,8 @@ async def fetch_market_timeframe_read(
 async def _read_pairs(
     reads: dict, pairs_of: Any, timeframe: str, bars: int
 ) -> tuple[list, str]:
-    """The first candles a pair ``pairs_of`` names answers on the venue in ``reads``, and the ``venue_refusal`` the last failed call left, a 1w read rolled from 1d through ``weekly_from_daily`` where the venue serves no 1w.
-
-    A size ``served_sizes`` lacks answers ``unserved_refusal`` with no request,
-    a 429 ends the read at once, and no venue answers ``NO_VENUE_TEXT``.
-    """
+    """The first candles a ``pairs_of`` pair answers on the venue in ``reads``,
+    else the ``venue_refusal`` its last failed call left."""
     asked = str(timeframe)
     if not reads:
         return [], NO_VENUE_TEXT

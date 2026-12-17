@@ -1382,8 +1382,8 @@ def market_is_contract(symbol: Any) -> bool:
 
 
 def asked_venue_first(exchanges: Any, exchange_id: Any) -> list:
-    """``exchanges`` with the row naming ``exchange_id`` first, the venue a
-    wizard opens on; the order stands where ``exchange_id`` is empty."""
+    """``exchanges`` with the row naming ``exchange_id`` first, in their own
+    order where ``exchange_id`` is empty."""
     asked = str(exchange_id or "")
     rows = list(exchanges or [])
     if not asked:

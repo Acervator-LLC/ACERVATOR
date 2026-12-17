@@ -1,7 +1,4 @@
-"""``public_market`` answers one venue's reader of ``products``, ``prices``, ``ticker`` and ``candles``, each read a ``MarketRead``.
-
-``venue_reader`` answers the source the Market Inspector reads one venue through.
-"""
+"""``public_market`` answers one venue's reader of ``products``, ``prices``, ``ticker`` and ``candles``, each read a ``MarketRead``."""
 
 from __future__ import annotations
 
@@ -682,7 +679,7 @@ def contract_exchange(ccxt_id: str) -> Any:
 
 def declared_candle_limit(instance: Any, market: Any) -> Optional[int]:
     """The most candles one ``fetch_ohlcv`` answers for ``market``, as ccxt's
-    ``features`` declares it for that market's type; None where none is declared."""
+    ``features`` declares it, else None."""
     features = getattr(instance, "features", None) or {}
     kind = str((market or {}).get("type") or "spot")
     held = features.get(kind) or {}
@@ -698,7 +695,7 @@ def declared_candle_limit(instance: Any, market: Any) -> Optional[int]:
 
 class KeylessReads:
     """One keyless ccxt instance's market, ticker and candle reads for
-    ``venue``, one at a time under a lock, each written to the API log."""
+    ``venue``, each under ``_lock`` and logged through ``record_api``."""
 
     def __init__(self, venue: str, instance: Any) -> None:
         self.venue = str(venue)
@@ -757,7 +754,7 @@ class KeylessReads:
         return answered
 
     def markets(self) -> dict:
-        """The instance's market records, loaded once; a later call asks no venue."""
+        """``instance``'s market records, loaded by the first call alone."""
         from .market_inspector_fetcher import FETCH_MARKETS_ACTION, PRODUCTS_REASON
 
         held = getattr(self.instance, "markets", None)
@@ -791,8 +788,8 @@ class KeylessReads:
     def ohlcv(
         self, symbol: str, timeframe: str, limit: int, since: Optional[int] = None
     ) -> list:
-        """``limit`` candles of ``timeframe``, held to ``declared_candle_limit``;
-        a size the instance's ``timeframes`` lacks raises ``UnservedCandle`` first."""
+        """``limit`` candles of ``timeframe``, held to ``declared_candle_limit``,
+        after ``refuse_unserved`` passes the size."""
         from .market_inspector_fetcher import (
             CANDLES_RESULT_FORMAT,
             FETCH_OHLCV_ACTION,
@@ -824,9 +821,8 @@ class KeylessReads:
 
 
 class PublicVenue:
-    """One ccxt venue's keyless reads in the shape the Market Inspector
-    fetcher reads a signed-in connector: ``timeframes``, ``market_table``,
-    ``get_all_tickers`` and ``get_ohlcv``."""
+    """One ccxt venue's keyless reads in a signed-in connector's shape:
+    ``timeframes``, ``market_table``, ``get_all_tickers`` and ``get_ohlcv``."""
 
     PUBLISHES_CANDLES = True
 
@@ -871,9 +867,8 @@ class PublicVenue:
 
 
 class VenueWithContracts:
-    """A venue's own reads beside the keyless contract reads of the second
-    ccxt id ``CONTRACT_CCXT_IDS`` names: ``contract_table`` reads that API,
-    and a contract symbol's candles and tickers go to it."""
+    """A venue's own reads, with ``contract_table`` and each contract symbol's
+    reads sent to its ``CONTRACT_CCXT_IDS`` id."""
 
     def __init__(self, own: Any, contracts: KeylessReads) -> None:
         self._own = own
@@ -923,7 +918,7 @@ class UnreachedVenue:
         self.timeframes: dict = {}
 
     def market_table(self, load: bool = False) -> dict:
-        """No records; a load raises the refusal."""
+        """No records, and ``VenueRefused`` where ``load`` is set."""
         if load:
             raise VenueRefused(NO_ANSWER, self.text)
         return {}
@@ -964,9 +959,8 @@ def _kept(key: str, build: Callable[[], Any]) -> Any:
 
 
 def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
-    """The source the Market Inspector reads ``venue`` through: its signed-in
-    connector in ``connectors``, else the kept ``PublicVenue`` of a ccxt id,
-    each beside its ``CONTRACT_CCXT_IDS`` reads, else an ``UnreachedVenue``."""
+    """The source ``venue`` is read through: its connector in ``connectors``,
+    else a kept ``PublicVenue``, else an ``UnreachedVenue``."""
     from ..stocks.alpaca_connector import broker_connector_class
     from .robinhood_connector import crypto_connector_class
 
@@ -988,8 +982,8 @@ def venue_reader(venue: str, connectors: Optional[dict] = None) -> Any:
 
 
 def venue_reads(venue: Any, connectors: Any = None) -> dict:
-    """The reads one named venue answers, ``{venue: venue_reader}``; no venue
-    named answers no read."""
+    """The ``{venue: venue_reader}`` reads of one named venue, empty where none
+    is named."""
     named = str(venue or "").strip()
     if not named:
         return {}

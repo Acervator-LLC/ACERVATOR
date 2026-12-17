@@ -6,7 +6,7 @@ carrying ``NO_VENUE`` is reported by ``ata_spm.evaluate`` and never scanned.
 ``screener_listings`` reads the stocks list at press time from Yahoo's
 predefined screener, and ``MAPS[CLASS_STOCKS]`` holds the RA portfolio
 equities the scan walks when that screener refuses. ``futures_listings``
-reads at press time the contract markets of the one venue the press names.
+reads the named venue's contract markets at press time.
 """
 
 from __future__ import annotations
@@ -102,8 +102,8 @@ API_DATA_USAGE = "Fed into the ATA-SPM voters and the live trade gates"
 _SCREENED: dict[str, "AssetListing"] = {}
 """The rows the last ``screener_listings`` read answered, by upper-case symbol."""
 
-#: The record field naming the root of the underlying one contract is written
-#: on, where the venue's own record carries ``FUTURES_DETAILS_KEY``.
+#: The field naming a contract's underlying root, where the venue's record
+#: carries ``FUTURES_DETAILS_KEY``.
 FUTURES_ROOT_KEY = "contract_root_unit"
 FUTURES_UNPLACED_LOG = "ata asset map: %s names root %r, no class holds it"
 SECTOR_MAP_READ_LOG = "ata asset map: crypto sector map read failed: %s"
@@ -176,9 +176,8 @@ VENUE_RETRY_CODES = frozenset(RETRYABLE_HTTP_CODES - {RATE_LIMIT_HTTP_CODE})
 
 
 def scan_all_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
-    """One Scan All ``ReadPace``: ``EXCHANGE_PACE_S`` and
-    ``EXCHANGE_RATE_LIMIT_WAIT_S`` on ``venue``, the Yahoo figures on
-    ``VENUE_YAHOO``, each hold told to ``on_hold``."""
+    """Scan All's ``ReadPace`` over ``venue`` and ``VENUE_YAHOO``, reporting
+    holds to ``on_hold``."""
     named = str(venue or NO_VENUE)
     return ReadPace(
         {named: EXCHANGE_PACE_S, VENUE_YAHOO: YAHOO_PACE_S},
@@ -199,8 +198,7 @@ def scan_now_pace(venue: Any = NO_VENUE, on_hold: Any = None) -> ReadPace:
 
 
 def host_of(symbol: Any, venue: Any = NO_VENUE) -> str:
-    """The venue one scanned symbol reads from: its listing's, else
-    ``venue``, the one the press names."""
+    """The venue one scanned symbol reads from: its listing's, else ``venue``."""
     found = listing_of(symbol)
     if found is not None and found.listed:
         return str(found.venue)
@@ -262,10 +260,6 @@ RETIRED_SECTORS: dict[str, str] = {
 
 #: The published exchange root codes a non-crypto futures contract can carry,
 #: each with the class, the sector and the underlying that root names.
-#: ``futures_placement`` reads it for a root no crypto name holds; a root
-#: outside it, on a record naming no other class, is named by
-#: ``futures_unplaced`` and placed in no class. An index root takes
-#: ``CLASS_INDICES`` and no sector, since ``MAPS`` declares none.
 NON_CRYPTO_ROOTS: dict[str, tuple] = {
     "SI": (CLASS_COMMODITIES, SECTOR_PRECIOUS_METALS, "silver"),
     "GC": (CLASS_COMMODITIES, SECTOR_PRECIOUS_METALS, "gold"),
@@ -1218,8 +1212,7 @@ def futures_unplaced() -> list:
 
 
 def _root_of(market: dict) -> str:
-    """The root ``FUTURES_ROOT_KEY`` names under ``FUTURES_DETAILS_KEY`` in
-    the market's own record, else its base."""
+    """``FUTURES_ROOT_KEY`` off ``FUTURES_DETAILS_KEY``, else the market's base."""
     info = market.get("info") or {}
     details = info.get(FUTURES_DETAILS_KEY) if isinstance(info, dict) else None
     held = details.get(FUTURES_ROOT_KEY) if isinstance(details, dict) else ""
@@ -1287,9 +1280,8 @@ def contract_listing(
 
 
 def contract_figures(venue: Any, source: Any, rows: Any) -> dict:
-    """Each row's 24 h quote volume off ``source``'s own ``get_all_tickers`` of
-    the rows' tickers; a source holding no such read, or refusing it, answers
-    none."""
+    """Each row's 24 h quote volume off ``source``'s ``get_all_tickers`` of the
+    rows, none where it refuses or lacks one."""
     reader = getattr(source, "get_all_tickers", None)
     if reader is None:
         return {}

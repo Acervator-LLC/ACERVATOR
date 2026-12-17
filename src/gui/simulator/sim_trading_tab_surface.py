@@ -419,15 +419,14 @@ def _row(held: Any) -> dict:
 
 def push_configs(candidates: Any, entries: Any, venue: Any = "") -> tuple:
     """``(configs, missing, refused)`` for one pushed candidate's symbols on
-    the ``venue`` the candidate names.
+    ``venue``.
 
     Each candidate is ``{"symbol", "target_usd"}``; a symbol whose ``base_of``
-    asset ``tablet_venues`` names on ``venue`` becomes a ``pushed_config`` on
-    that tablet's venue and timeframe at its ``pushed_target_usd`` figure, an
-    asset named a second time is passed over, an asset whose Target Balance
-    ``pushed_target_usd`` refuses is returned in ``refused``, and every asset
-    no tablet names, every asset where no venue is named, is returned in
-    ``missing``, each list refusing the push whole.
+    asset ``tablet_venues`` names becomes a ``pushed_config`` on that tablet's
+    timeframe at its ``pushed_target_usd`` figure, an asset named twice is
+    passed over, an asset whose Target Balance ``pushed_target_usd`` refuses is
+    returned in ``refused``, and every other asset in ``missing``, each list
+    refusing the push whole.
     """
     named = str(venue or "")
     venues = tablet_venues(entries, named) if named else {}
@@ -460,8 +459,8 @@ def push_configs(candidates: Any, entries: Any, venue: Any = "") -> tuple:
 
 
 def push_refused_line(missing: Any, venue: Any = "") -> str:
-    """The Trading Gate Activity line for a push whose assets no Stone Tablet
-    on ``venue`` names, ``PUSH_NO_VENUE_TEXT`` where no venue is named."""
+    """The Trading Gate Activity line for ``missing`` assets on ``venue``, or
+    for no venue."""
     named = [str(one) for one in (missing or []) if str(one)]
     if not named:
         return PUSH_NO_CANDIDATE_TEXT

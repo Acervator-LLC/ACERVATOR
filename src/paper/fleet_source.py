@@ -1263,10 +1263,10 @@ class PaperFleetSource:
         ta_timeframe: str = "",
     ) -> dict:
         """Spawn one idle paper scrumming bot per market the ``{"bots", "wires"}``
-        ``candidate`` names, on ``exchange_id``, else the venue ``candidate_venue``
-        reads off it, at ``ta_timeframe``, else ``PUSHED_TIMEFRAME_DEFAULT``,
-        register its wires, and answer ``{"held", "wires", "wired", "refused",
-        "symbols", "venue"}``.
+        ``candidate`` names, on ``exchange_id``, else ``candidate_venue`` of it,
+        at ``ta_timeframe``, else ``PUSHED_TIMEFRAME_DEFAULT``, register its
+        wires, and answer ``{"held", "wires", "wired", "refused", "symbols",
+        "venue"}``.
 
         No venue named, a payload naming no market, a Target Balance
         ``push_configs`` refused, or a wire ``undeliverable_wires`` refused

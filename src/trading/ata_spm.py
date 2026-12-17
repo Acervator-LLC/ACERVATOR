@@ -539,8 +539,7 @@ class ReadPace:
 
     def take(self, host: Any, refusal: Any = "") -> float:
         """Book ``host``'s next read from this read's end: ``pace_of`` later, or
-        the hold a 429 refusal leaves, told to ``_on_hold``; answer the hold,
-        ``NO_HOLD_S`` for none."""
+        a 429's hold, told to ``_on_hold``; answer the hold, ``NO_HOLD_S`` for none."""
         key = str(host)
         hold = NO_HOLD_S
         if is_rate_limited(refusal):
@@ -594,7 +593,7 @@ class MarketOrder:
     #: The names the venue lists but does not trade, kept off ``listings``.
     dead: list = field(default_factory=list)
     #: The contract symbols whose underlying no class holds, kept off ``listings``
-    #: and named on the order line rather than guessed into a class.
+    #: and named on the order line.
     unplaced: list = field(default_factory=list)
     #: What the class declares about being reached from home and about a wired
     #: venue, drawn at the end of ``source_line`` so no count sits after it.

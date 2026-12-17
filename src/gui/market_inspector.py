@@ -971,7 +971,7 @@ if _HAS_QT:
             self.scanFailed.connect(self._take_scan_failure)
             self.followUpRead.connect(self._take_follow_up_read)
             self.handOffDone.connect(self._take_hand_off)
-            #: The pace one Scan Now or Scan All walk reads through; a new one per press.
+            #: The pace one Scan Now or Scan All walk reads through, made new each press.
             self._scan_pace = None
             #: The venue the Exchange box names, empty for none.
             self._scan_venue = ""
