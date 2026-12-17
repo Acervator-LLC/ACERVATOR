@@ -71,7 +71,7 @@ ORDER_COLUMNS = ("TIME (UTC)", "SIDE", "SIZE", "PRICE", "FEE", "FILLS")
 ORDER_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 UNITS_FORMAT = ",.8f"
 FEE_FORMAT = ",.6f"
-NO_ORDERS_TEXT = f"No executed order since {header.YEAR_START_WORDS}."
+NO_ORDERS_TEXT = f"No executed order since {header.START_MARK}."
 
 #: The Fold Tranche table's look, which every row of the window takes.
 STYLE = {
@@ -111,7 +111,7 @@ def column_tooltip(card: dict) -> str:
         return EXCHANGES_TOOLTIP
     if card["key"] == "errors":
         return header.ERRORS_TOOLTIP
-    return str(card["tooltip"])
+    return header.start_filled(str(card["tooltip"]))
 
 
 def columns() -> list:
@@ -250,7 +250,7 @@ def order_cells(line: Any) -> list:
 
 
 def orders_row(parent: str, depth: int, lines: Sequence) -> dict:
-    """The row under the open row ``parent`` listing ``lines``, or ``NO_ORDERS_TEXT`` with none."""
+    """The row under the open row ``parent`` listing ``lines``, else the filled ``NO_ORDERS_TEXT``."""
     return {
         "id": f"{ORDERS_ROW}:{parent}",
         "kind": ORDERS_ROW,
@@ -259,7 +259,7 @@ def orders_row(parent: str, depth: int, lines: Sequence) -> dict:
         "orders": {
             "columns": list(ORDER_COLUMNS),
             "rows": [order_cells(line) for line in lines],
-            "empty": "" if lines else NO_ORDERS_TEXT,
+            "empty": "" if lines else header.start_filled(NO_ORDERS_TEXT),
         },
     }
 
