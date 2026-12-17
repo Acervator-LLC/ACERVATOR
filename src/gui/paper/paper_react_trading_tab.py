@@ -1226,7 +1226,7 @@ if _HAS_WEBENGINE:
             return answered
 
         def _read_feed(self, venue: str, symbols: list) -> None:
-            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on ``venue`` on one
+            """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
             ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
             if not symbols:
                 return
@@ -1426,7 +1426,7 @@ if _HAS_WEBENGINE:
             defaults_override: Optional[dict] = None,
         ) -> None:
             """Open the Paper Trader's Bot Creation Wizard over
-            ``seated_exchanges``, the stored defaults, each seated venue's market
+            ``seated_exchanges``, the stored defaults, the venues' market
             table and each venue's ``venue_timeframes``; on Finish hand its config
             to ``PaperFleetSource.create`` and fire ``fleet_changed``.
 

@@ -78,7 +78,7 @@ def view_model(params: dict) -> dict:
 def venue_markets(exchange: Any, venues: Iterable[str]) -> dict[str, list[dict]]:
     """One market row per product ``exchange.products`` answers for each of ``venues``, keyed by venue, each read naming the wizard's opening as its cause.
 
-    A ``Product`` carries a last price where its venue answers one and neither a volume nor a volatility, so each row reads ``NO_VOLUME`` and ``NO_VOLATILITY``.
+    A ``Product`` carries a last price where its venue answers one and no volume or volatility, so each row reads ``NO_VOLUME`` and ``NO_VOLATILITY``.
     """
     from ...exchange.api_logger import asked_because
 

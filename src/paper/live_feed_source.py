@@ -30,14 +30,14 @@ REFUSED_RESULT_FORMAT = "HTTP {status}: {message}"
 
 
 class SendRefused(AttributeError):
-    """Raised when a name outside an adapter's read names is asked of it."""
+    """Raised for a name outside an adapter's ``READ_NAMES``."""
 
 
 class LiveFeedSource:
-    """One venue's last public trade price through ``public_market``, the read a locked window's rate strip takes."""
+    """One venue's last public trade price, read through ``public_market``."""
 
     def __init__(self, venue: str = "", market: Any = None) -> None:
-        """Read ``venue``, ``PUBLIC_EXCHANGE`` where none is named, through ``market`` or ``public_market`` of it."""
+        """Read ``venue``, else ``PUBLIC_EXCHANGE``, through ``market`` or ``public_market``."""
         from ..exchange.market_inspector_fetcher import PUBLIC_EXCHANGE
         from ..exchange.public_market import public_market
 
@@ -49,7 +49,7 @@ class LiveFeedSource:
         return self._venue
 
     def ticker(self, symbol: str) -> Optional[float]:
-        """``symbol``'s last public trade price, None when none is answered; each ask writes one ``get_api_log`` entry."""
+        """``symbol``'s last public trade price, None when none is answered."""
         from ..exchange.api_logger import get_api_log, why_now
         from ..exchange.public_market import VenueRefused
 

@@ -1,8 +1,4 @@
-"""Each venue's public market reads: its ``products``, its ``prices``, one market's ``ticker`` and its ``candles``.
-
-``public_market`` answers the reader ``PUBLIC_MARKETS`` records for a venue, ``CcxtMarket`` for another ccxt venue id, ``ConnectorMarket`` for a broker or Robinhood, and ``UnreadMarket`` for any other id.
-Each reader answers one ``MarketRead`` per read, whose ``run`` raises ``VenueRefused`` where the venue refuses or answers nothing.
-"""
+"""``public_market`` answers one venue's reader of ``products``, ``prices``, ``ticker`` and ``candles``, each read a ``MarketRead``."""
 
 from __future__ import annotations
 

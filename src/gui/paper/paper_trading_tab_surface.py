@@ -766,10 +766,7 @@ def zone_state_for(run: Any, bot_id: Any) -> Any:
 
 
 def ivp_feed(bot: Any, refusal: str = "") -> dict:
-    """The voting panel's feed for ``bot`` with no feed read: ``no_selection`` with no bot, ``not_running`` in ``NOT_RUNNING_STATES``, ``bot_error`` in ``ERROR_STATE``, the run's ``refusal`` as its reason and no cause where a running bot holds one, else the cause ``paper_read_price`` measures.
-
-    ``COLD_START_CAUSE`` is named only where ``paper_read_price`` answers zero, and a running bot with a price is given ``TOO_FEW_CANDLES_CAUSE``.
-    """
+    """The voting panel's feed for ``bot`` with no feed read: ``no_selection`` with no bot, ``not_running`` in ``NOT_RUNNING_STATES``, ``bot_error`` in ``ERROR_STATE``, the run's ``refusal`` as its reason, else the cause ``paper_read_price`` measures, ``COLD_START_CAUSE`` at zero and ``TOO_FEW_CANDLES_CAUSE`` with a price."""
     if bot is None:
         return {"cause": NO_SELECTION_CAUSE, "detail": {}, "reason": "", "symbol": ""}
     detail = {

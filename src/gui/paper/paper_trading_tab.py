@@ -554,7 +554,7 @@ class PaperTradingTab(QWidget):
         return answered
 
     def _read_feed(self, venue: str, symbols: list) -> None:
-        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on ``venue`` on one
+        """Run ``read_fleet`` over ``exchange()`` for ``symbols`` on one
         ``FEED_THREAD_NAME`` worker thread; its summary crosses ``feedRead``."""
         if not symbols:
             return
@@ -1027,7 +1027,7 @@ class PaperTradingTab(QWidget):
 
     def _feed_votes(self, bot_id: str = "") -> dict:
         """Draw ``ivp_feed`` for ``bot_id``, or the selected bot, on the panel
-        through ``show_no_data`` with its cause, or the run's refusal for it."""
+        through ``show_no_data`` with its cause."""
         panel = self._indicator_panel
         chosen = str(bot_id or panel.selected_bot_id or "")
         self._show_timing(chosen)
@@ -1052,7 +1052,7 @@ class PaperTradingTab(QWidget):
         defaults_override: Optional[dict] = None,
     ) -> None:
         """Open the Paper Trader's Bot Creation Wizard over ``seated_exchanges``,
-        the stored defaults and each seated venue's market table; on Finish hand
+        the stored defaults and the venues' market table; on Finish hand
         its config to ``PaperFleetSource.create`` and fire ``fleet_changed``.
 
         The window's ``_create_bot``, forked, with no pre-flight, no

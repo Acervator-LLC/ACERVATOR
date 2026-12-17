@@ -3,10 +3,8 @@
 ``_build_paper_trader_tab`` inserts the tab at ``PAPER_BUILD_INDEX``, and
 ``variant_surface`` decides whether it is the Qt clone or the React one. The
 tab is handed no live bot manager and no event bus: its one data path is
-``PaperExchange``, which reads each paper bot's own venue and answers no send.
-``set_connector_source`` hands it ``_exchange_connectors``, the venues the
-window holds signed in, and ``_schedule_async``, so a broker or Robinhood paper
-bot reads through its venue's signed-in connector.
+``PaperExchange``, which reads each bot's venue and answers no send.
+``set_connector_source`` hands it ``_exchange_connectors``.
 """
 
 from __future__ import annotations
@@ -28,7 +26,7 @@ class PaperTraderTabMixin:
     _schedule_async: Callable[..., Any]
 
     def _build_paper_trader_tab(self) -> None:
-        """Insert the Paper tab at ``PAPER_BUILD_INDEX``, its connector source the window's ``_exchange_connectors``."""
+        """Insert the Paper tab at ``PAPER_BUILD_INDEX``."""
         try:
             from ..variant_surface import PAPER_TRADER, surface_class
 

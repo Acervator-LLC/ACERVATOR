@@ -755,10 +755,7 @@ def refusal_for(
     candle_read: bool = True,
     sized: bool = True,
 ) -> str:
-    """Why ``candles`` and ``book`` cannot be ticked, empty when they can.
-
-    ``candle_read`` False names a venue that publishes no candle read, and ``sized`` False a market neither its recorded rules nor its venue's cited unit rule sizes.
-    """
+    """Why ``bot`` cannot tick ``candles`` and ``book``, empty when it can."""
     if not candle_read:
         return NO_CANDLE_READ_FORMAT.format(venue=bot.exchange_id)
     if not candles:
@@ -1289,9 +1286,8 @@ class PaperRunner:
     def block_prices(
         self, bots: Sequence[PaperBot], block_s: float
     ) -> dict[tuple[str, str], float]:
-        """One ``prices`` read of the markets of ``bots`` for the block at
-        ``block_s``, by ``(venue, symbol)``, each asked of the bot's own venue;
-        empty without a venue call where ``bots`` is."""
+        """One ``prices`` read of ``bots``' markets for the block at ``block_s``,
+        by ``(venue, symbol)``; empty without a venue call where ``bots`` is."""
         from ..exchange.api_logger import asked_because
         from ..exchange.fleet_clock import utc_clock
 

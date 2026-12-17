@@ -96,7 +96,7 @@ REFUSED_FORMAT = (
 
 @dataclass
 class _Call:
-    """One venue call: ``status``, the reader's ``body``, the venue's ``message`` on a
+    """One venue call: ``status``, ``body``, the venue's ``message`` on a
     refusal, ``elapsed_ms``, and ``waited_ms`` on a 429."""
 
     status: int
@@ -122,9 +122,9 @@ def bar_seconds(timeframe: str) -> int:
 
 
 class PaperExchange:
-    """Each venue's public reads through ``public_market``, paced per venue by
-    ``_wait``, cached in ``TickerEntry`` and ``CacheEntry`` slots keyed by venue,
-    recorded by ``_record``, with every write name refused by ``__getattribute__``."""
+    """Each venue's public market reads, paced by ``_wait``, cached in
+    ``TickerEntry`` and ``CacheEntry`` slots, recorded by ``_record``, with
+    every write name refused by ``__getattribute__``."""
 
     def __init__(
         self,
@@ -205,8 +205,8 @@ class PaperExchange:
         return sorted(trading, key=lambda one: one.symbol)
 
     def ticker(self, venue: str, symbol: str) -> Optional[dict]:
-        """``symbol``'s ``last`` on ``venue`` (None when the venue answers no
-        trade), ``best_bid``, ``best_ask`` and ``timestamp``, from the held
+        """``symbol``'s ``last`` (None when the venue answers no trade),
+        ``best_bid``, ``best_ask`` and ``timestamp``, from the held
         ``TickerEntry`` within its window or one ``FETCH_TICKER_ACTION`` call;
         None when the venue answers nothing."""
         named = str(venue or "")
@@ -318,12 +318,11 @@ class PaperExchange:
         count: int = WINDOW_CANDLES,
         since_ms: Optional[int] = None,
     ) -> list[list[float]]:
-        """The newest ``count`` bars of ``symbol`` on ``venue`` at ``timeframe`` as
+        """The newest ``count`` bars of ``symbol`` at ``timeframe`` as
         ``[ts_ms, open, high, low, close, volume]`` rows oldest first, from the held
         ``CacheEntry`` while ``can_serve`` holds, else ``_newest`` asked for the
-        cause ``CacheEntry.why_asked`` names, or with ``since_ms`` one uncached
-        ``_read_candles`` from it; a venue whose reader publishes no candle read
-        answers no row and is asked nothing."""
+        cause ``CacheEntry.why_asked`` names; with ``since_ms``, one uncached
+        ``_read_candles``; none where ``publishes_candles`` is False."""
         from ..exchange.api_logger import asked_because
 
         named = str(venue or "")
@@ -400,9 +399,8 @@ class PaperExchange:
         bars: int,
         end_s: int,
     ) -> list[list[float]]:
-        """The newest ``bars`` rows of ``timeframe`` up to ``end_s``, read in pages of
-        at most the reader's ``max_candles``, newest page first, until ``bars`` rows
-        are held or a page comes back short."""
+        """The newest ``bars`` rows up to ``end_s``, read newest page first in
+        pages of at most ``max_candles``."""
         cap = reader.max_candles or bars
         seconds = bar_seconds(timeframe)
         held: dict[float, list[float]] = {}
@@ -470,15 +468,14 @@ class PaperExchange:
         return rows[-limit:]
 
     def _wait(self, venue: str, interval_s: float) -> None:
-        """Sleep until ``interval_s`` has passed since ``venue``'s last call."""
+        """Sleep until ``interval_s`` has passed since ``_last_call_mono[venue]``."""
         gap = interval_s - (time.monotonic() - self._last_call_mono.get(venue, 0.0))
         if gap > 0:
             time.sleep(gap)
 
     def _run(self, read: MarketRead, interval_s: float) -> _Call:
-        """``read.run`` as a ``_Call``, its ``status`` the ``VenueRefused`` status on a refusal.
-
-        A 429 waits its ``retry_after_s``, else ``interval_s``, the venue's own pace."""
+        """``read.run`` as a ``_Call``: a refusal's ``VenueRefused`` status, and on
+        a 429 ``waited_ms`` from ``retry_after_s`` or ``interval_s``."""
         started = time.monotonic()
         try:
             body = read.run()
@@ -507,10 +504,10 @@ class PaperExchange:
         reason: str,
         data_usage: str,
     ) -> _Call:
-        """One ``_run`` of ``read`` under ``venue``'s pace lock, ``_wait`` before it
-        and its last call stamped after it; a ``TOO_MANY_REQUESTS`` answer is
-        recorded through ``_record``, waited out for its ``waited_ms``, and asked
-        once more."""
+        """One ``_run`` of ``read`` under ``_pace_locks[venue]``, ``_wait`` before
+        it and ``_last_call_mono[venue]`` stamped after it; a ``TOO_MANY_REQUESTS``
+        answer is recorded through ``_record``, waited out for its ``waited_ms``,
+        and asked once more."""
         interval = float(self._reader(venue).min_interval_s or 0.0)
         with self._reader_lock:
             pace = self._pace_locks.setdefault(venue, threading.Lock())
@@ -551,8 +548,8 @@ class PaperExchange:
         result: str = "",
         data_usage: str = "",
     ) -> None:
-        """One ``APIInteractionLog.record`` entry for ``call`` on ``venue`` with Live's
-        fields; at ``API_LEVEL_ERROR`` the result is ``REFUSED_RESULT_FORMAT``."""
+        """One ``APIInteractionLog.record`` entry for ``call`` with Live's fields;
+        at ``API_LEVEL_ERROR`` the result is ``REFUSED_RESULT_FORMAT``."""
         self._api_log.record(
             exchange=venue,
             action=action,
@@ -584,8 +581,8 @@ class PaperExchange:
 
 def read_fleet(exchange: PaperExchange, venue: str, symbols: Sequence[str]) -> dict:
     """One ``products`` read and one ``ticker`` read per symbol in ``symbols``
-    on ``venue`` through ``exchange``, answering the counts and the symbols the
-    venue's trading products do not carry; ``untraded`` stays empty while
+    through ``exchange``, answering the counts and the symbols the venue's
+    trading products do not carry; ``untraded`` stays empty while
     ``products_answered`` is False, an unanswered list naming no product; each
     read names the paper bots just added to the fleet as its cause."""
     from ..exchange.api_logger import asked_because
