@@ -379,7 +379,7 @@ The product read keeps the products the venue trades: online, with trading not d
 
 The ticker read answers the last trade's price, with the book's best bid and best ask from the same answer. The last price is empty when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.ticker`).
 
-The candle read takes any of the nine granularity names the venue's candles page lists, at most 350 bars a call. It answers time, open, high, low, close and volume rows, oldest first. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own map lists eight Coinbase granularities and no 4h (`src/exchange/timeframes.py, in _AVAILABILITY`).
+The candle read takes any of the nine granularity names the venue's candles page lists, at most 350 bars a call. It answers time, open, high, low, close and volume rows, oldest first. A name outside the nine is sent as spelled, so the venue's own 400 answers it and lands on the pane as an error block. Live's own record lists the same nine, 4h among them (`src/exchange/timeframes.py, in VENUE_CANDLE_WORDS`).
 
 The windows read answers one candle window per timeframe it is asked for. The quote rate answers 1.0 for USD with no call, else the last trade of the quote's USD ticker, or the book's mid when the venue answers no trade (`src/paper/paper_exchange.py, in PaperExchange.quote_rate`).
 

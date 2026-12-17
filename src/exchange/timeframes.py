@@ -1,27 +1,4 @@
-"""
-timeframes.py — Per-exchange timeframe availability map
-=======================================================
-Operator directive 2026-04-26:
-  "TF choices for given exchanges should change based on availability.
-   For example, 4h should be disabled for Coinbase."
-
-Coinbase Advanced Trade only ships eight candle granularities through
-its public API (ONE_MINUTE, FIVE_MINUTE, FIFTEEN_MINUTE, THIRTY_MINUTE,
-ONE_HOUR, TWO_HOUR, SIX_HOUR, ONE_DAY). 4h, 12h, 1w are NOT available
-— if the bot requests them, ccxt either rejects the call or silently
-returns an empty candle array, the TA engine sees < 30 candles and
-holds. The result is "phantom 4h does nothing on Coinbase" — silent
-failure that operators have to debug.
-
-This module exposes one function — ``available_timeframes(exchange_id)``
-— that the GUI can call to filter dropdown items so the operator
-cannot pick an unsupported TF in the first place.
-
-Default (unknown exchange) returns the union of all rooms in the
-codebase's ``TIMEFRAME_ORDER``; we are permissive when we don't have
-a confident allowlist. Every id in ``SUPPORTED_EXCHANGES`` now has one,
-so the fallback no longer covers a venue an operator can select.
-"""
+"""Each venue's documented candle sizes: ``available_timeframes`` and each venue connector read this one record."""
 
 from __future__ import annotations
 
@@ -42,20 +19,67 @@ ALL_TIMEFRAMES: tuple[str, ...] = (
     "1w",
 )
 
+#: Each size and the word one venue's own candle route takes for it.
+VENUE_CANDLE_WORDS: dict[str, dict[str, str]] = {
+    # Coinbase's Get Public Product Candles page, its granularity enum.
+    "coinbase": {
+        "1m": "ONE_MINUTE",
+        "5m": "FIVE_MINUTE",
+        "15m": "FIFTEEN_MINUTE",
+        "30m": "THIRTY_MINUTE",
+        "1h": "ONE_HOUR",
+        "2h": "TWO_HOUR",
+        "4h": "FOUR_HOUR",
+        "6h": "SIX_HOUR",
+        "1d": "ONE_DAY",
+    },
+    # Alpaca's Historical bars page, its timeframe parameter.
+    "alpaca": {
+        "1m": "1Min",
+        "5m": "5Min",
+        "15m": "15Min",
+        "30m": "30Min",
+        "1h": "1Hour",
+        "2h": "2Hour",
+        "4h": "4Hour",
+        "6h": "6Hour",
+        "12h": "12Hour",
+        "1d": "1Day",
+        "1w": "1Week",
+    },
+    # The bar words IbkrConnector.get_bars sends to HISTORY_ROUTE.
+    "ibkr": {
+        "1m": "1min",
+        "5m": "5min",
+        "15m": "15min",
+        "1h": "1h",
+        "1d": "1d",
+        "1w": "1w",
+    },
+    # Webull's three Historical Bars pages, their timespan enum.
+    "webull": {
+        "1m": "M1",
+        "5m": "M5",
+        "15m": "M15",
+        "30m": "M30",
+        "1h": "M60",
+        "2h": "M120",
+        "4h": "M240",
+        "1d": "D",
+        "1w": "W",
+    },
+    # Each of these connectors answers no bar.
+    "etrade": {},
+    "schwab": {},
+    "tastytrade": {},
+}
+
 # Per-exchange explicit allow-lists. Keys are normalized to lowercase
 # (use ``available_timeframes`` rather than reading this directly).
 _AVAILABILITY: dict[str, frozenset[str]] = {
-    # Coinbase Advanced Trade — fixed eight granularities. NOT 4h.
-    # Source: Coinbase Advanced Trade API CandleGranularity enum.
-    "coinbase": frozenset({"1m", "5m", "15m", "30m", "1h", "2h", "6h", "1d"}),
-    "coinbasepro": frozenset({"1m", "5m", "15m", "30m", "1h", "2h", "6h", "1d"}),
-    "cb": frozenset({"1m", "5m", "15m", "30m", "1h", "2h", "6h", "1d"}),
-    # Binance / Binance.US — supports 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h,
+    # Binance — supports 1m, 3m, 5m, 15m, 30m, 1h, 2h, 4h,
     # 6h, 8h, 12h, 1d, 3d, 1w, 1M. Acervator only uses the standard set.
     "binance": frozenset(
-        {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
-    ),
-    "binanceus": frozenset(
         {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
     ),
     # Kraken — supports 1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w (no 2h/6h/12h).
@@ -116,6 +140,7 @@ _AVAILABILITY: dict[str, frozenset[str]] = {
     "poloniex": frozenset(
         {"1m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"}
     ),
+    **{venue: frozenset(words) for venue, words in VENUE_CANDLE_WORDS.items()},
 }
 
 
@@ -140,21 +165,58 @@ def is_supported(exchange_id: str | None, timeframe: str) -> bool:
     return timeframe in available_timeframes(exchange_id)
 
 
+UNSERVED_CANDLE_FORMAT = (
+    "{exchange} serves no {timeframe} candle; the sizes it serves are {served}"
+)
+"""The wording ``refuse_unserved`` raises."""
+
+NO_SIZES_TEXT = "none"
+
+
+class UnservedCandle(ValueError):
+    """A candle read ``refuse_unserved`` stopped before any venue request."""
+
+
+def refuse_unserved(
+    exchange_id: str | None, timeframe: str, served: Iterable[str]
+) -> None:
+    """Raise ``UnservedCandle`` naming ``served`` where ``timeframe`` is not one of them."""
+    held = [str(one) for one in served]
+    if timeframe in held:
+        return
+    raise UnservedCandle(
+        UNSERVED_CANDLE_FORMAT.format(
+            exchange=exchange_id,
+            timeframe=timeframe,
+            served=", ".join(held) or NO_SIZES_TEXT,
+        )
+    )
+
+
+def candle_word(exchange_id: str | None, timeframe: str) -> str:
+    """The word ``VENUE_CANDLE_WORDS`` holds for ``timeframe`` on ``exchange_id``, after ``refuse_unserved``."""
+    words = VENUE_CANDLE_WORDS.get((exchange_id or "").strip().lower(), {})
+    refuse_unserved(exchange_id, timeframe, words)
+    return words[timeframe]
+
+
 UNSERVED_TIMEFRAME_FORMAT = (
     "{exchange} does not serve the {chosen} candle. This picker now shows {used}."
 )
 """The wording ``unserved_timeframe_notice`` fills in."""
 
+NO_CANDLE_FORMAT = "{exchange} serves no candle, so this bot reads none."
+"""The wording ``unserved_timeframe_notice`` gives a venue whose record holds no size."""
+
 
 def unserved_timeframe_notice(exchange_id: str | None, chosen: str, used: str) -> str:
-    """The ``UNSERVED_TIMEFRAME_FORMAT`` sentence for a candle length
-    ``exchange_id`` does not serve, naming ``chosen`` and ``used``.
-
-    Empty where ``is_supported`` holds for ``chosen``, where ``exchange_id`` is
-    unnamed, and where ``used`` equals ``chosen``.
-    """
+    """``NO_CANDLE_FORMAT`` for a venue serving none, else ``UNSERVED_TIMEFRAME_FORMAT`` where ``used`` replaced unserved ``chosen``."""
     name = (exchange_id or "").strip()
-    if not name or not chosen or not used or chosen == used:
+    if not name or not chosen:
+        return ""
+    if not available_timeframes(name):
+        return NO_CANDLE_FORMAT.format(exchange=name)
+    if not used or chosen == used:
         return ""
     if is_supported(name, chosen):
         return ""
@@ -232,11 +294,23 @@ def refresh_timeframe(exchange_id: str | None, ta_timeframe: str) -> str:
 
 
 def read_timeframes(exchange_id: str | None, ta_timeframe: str) -> tuple[str, ...]:
-    """The one Read Rate a bot of ``ta_timeframe`` on ``exchange_id`` offers: its ``refresh_timeframe``."""
+    """The Read Rate ``exchange_id`` offers, ``refresh_timeframe``, or none where it serves no size."""
+    if not available_timeframes(exchange_id):
+        return ()
     return (refresh_timeframe(exchange_id, ta_timeframe),)
 
 
 def read_timeframe(exchange_id: str | None, ta_timeframe: str, chosen: str) -> str:
-    """``chosen`` where ``read_timeframes(exchange_id, ta_timeframe)`` offers it, else the ``refresh_timeframe`` it offers."""
-    offered = read_timeframes(exchange_id, ta_timeframe)
-    return chosen if chosen in offered else offered[-1]
+    """``chosen`` where ``read_timeframes`` offers it, else ``refresh_timeframe``."""
+    if chosen in read_timeframes(exchange_id, ta_timeframe):
+        return chosen
+    return refresh_timeframe(exchange_id, ta_timeframe)
+
+
+def ta_timeframe_notice(
+    exchange_id: str | None, unserved: str, chosen: str, shown: str
+) -> str:
+    """``snapped_timeframe_notice`` of ``unserved`` and ``chosen``, else ``unserved_timeframe_notice`` of ``chosen`` and ``shown``."""
+    return snapped_timeframe_notice(
+        exchange_id, unserved, chosen
+    ) or unserved_timeframe_notice(exchange_id, chosen, shown)
