@@ -62,6 +62,7 @@ parts = [
 | [FIGURES.md](FIGURES.md) | 4 | 15 to 44 | The figure inventory |
 | [08-tabs/alerts.md](08-tabs/alerts.md) | 5 | — | Notifications and Alerts: the Event Routing table, which events reach the message channels, and the engine that runs without the screen |
 | [10-live-trade-history.md](10-live-trade-history.md) | 6 | — | The evidence the build draws from the venue export: the charts per base, the pairs and the market cycles |
+| [20-ta-report.md](20-ta-report.md) | 6 | — | The TA Report: where the automatic trades filled against the Bollinger bands, what held them, the twelve voters, one setting change at a time, and each asset against just holding |
 | [19-innovation-score.md](19-innovation-score.md) | 6 | — | The Innovation Score: the numbered feature table, each criterion with its weight and source, and the progress since the first assessment |
 
 The Part column tells the build which part a file belongs to. A row with no
@@ -221,6 +222,9 @@ the Minimum Opposing Trade Distance every base's pairs clear. `--measure` prints
 the export's reading and `--fetch-candles` fills the candle cache, and neither
 builds a PDF.
 
+`--page` renders one markdown page alone to `--page-output`, and builds nothing
+else. The TA Report PDF beside the manual PDF is drawn that way.
+
 The build prints the parts of the Parts table, and every part but the front
 matter opens on its number and its title. It prints a table of contents down to
 the second heading level, and it re-renders until each row names the page its
@@ -231,6 +235,9 @@ names a code file, when the printed contents miss a level 1 or 2 heading, print
 a row for no heading, or name a wrong page, or when markdown reaches a page as
 raw text. A figure a page references and the figures folder does not hold stops
 the build by name.
+
+Each contents row is a link that opens the page it names
+(`tools/build_product_manual.py, in TocRow`).
 
 `tools/build_product_manual.py, in contents_misses`, which pairs each printed
 row with its heading
