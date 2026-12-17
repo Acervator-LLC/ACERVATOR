@@ -396,7 +396,7 @@ is asked for none, and no other venue's candle stands in.
 
 ```
 src/exchange/public_market.py, in public_market      the reader of one venue's public market
-src/exchange/base.py, in ExchangeInterface           PUBLISHES_CANDLES, False on Robinhood's connector
+src/exchange/public_market.py, in ConnectorMarket    Robinhood's and each broker's reads through the signed-in connector
 ```
 
 ### Candle sizes Coinbase documents

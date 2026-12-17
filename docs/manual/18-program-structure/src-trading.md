@@ -4,7 +4,7 @@ Reference. One chart for each of the 47 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 125. Imports 0.
+Imported by 126. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,7 @@ flowchart LR
     n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"] --> n_src_trading___init___py
     n_src_exchange_history_read_contract_py["src/exchange/history_read_contract.py"] --> n_src_trading___init___py
     n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"] --> n_src_trading___init___py
+    n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_trading___init___py
     n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_trading___init___py
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading___init___py
     n_src_gui_bar_gradient_py["src/gui/bar_gradient.py"] --> n_src_trading___init___py
@@ -475,12 +476,13 @@ flowchart LR
 
 ### src/trading/candle_feed.py
 
-Imported by 13. Imports 9.
+Imported by 14. Imports 9.
 
 ```mermaid
 flowchart LR
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_exchange_data_pool_py["src/exchange/data_pool.py"] --> n_src_trading_candle_feed_py
+    n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_candle_feed_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_candle_feed_py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_candle_feed_py

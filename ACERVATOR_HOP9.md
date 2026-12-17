@@ -489,8 +489,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   comment 7793251457.
   Row 89's Robinhood candles are built: each Robinhood market keeps the
   midpoint of its best bid and ask from the last price read in each UTC minute,
-  one file per market, and every Robinhood bot's chart, vote and Sim tablet read
-  the 1m to 1d candles built from it, never a Coinbase candle
+  one file per market, and every Robinhood bot's chart, vote, paper read and Sim
+  tablet read the 1m to 1d candles built from it, never a Coinbase candle
   (`src/exchange/price_minutes.py, in PriceMinutes`). The record sends no
   request of its own, keeps its newest 432,000 minutes, and names each gap in
   the log. The step-zero answers are comment 7799605327.

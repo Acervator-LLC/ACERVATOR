@@ -1687,11 +1687,11 @@ A candle's open, high, low and close are the first, highest, lowest and last min
 
 The record keeps one file per market in the `trade/price_minutes` folder of the log tree, and a restart reads it back and goes on. The first read after one or more minutes with no answered read writes one PRICE RECORD GAP line naming the market and the missing minutes, and no other venue fills them. Each market keeps its newest 432,000 minutes, the 300 daily candles one read asks for, and the record rewrites its file with them once it holds a day more.
 
-`src/exchange/price_minutes.py, in RECORD_MINUTES`
+`src/exchange/price_minutes.py, in RECORD_SPAN_S`
 
 ```python
-#: Recorded minutes one market keeps: ``READ_CANDLES`` candles of ``LARGEST_SIZE``.
-RECORD_MINUTES = READ_CANDLES * TF_SECONDS[LARGEST_SIZE] // MINUTE_S
+#: Seconds of recorded minutes one market keeps: ``READ_CANDLES`` candles of ``LARGEST_SIZE``.
+RECORD_SPAN_S = READ_CANDLES * TF_SECONDS[LARGEST_SIZE]
 ```
 
 ### The Indicator Voting Panel on this tab

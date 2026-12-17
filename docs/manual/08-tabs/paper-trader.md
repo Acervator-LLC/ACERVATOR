@@ -387,7 +387,7 @@ On Coinbase the candle read takes the nine granularity names Live's own record h
 
 On a ccxt venue the candle read takes the candle sizes ccxt declares for the venue id, at most the bars ccxt declares one read returns. A larger ask is read in pages, newest page first. Every candle read answers time, open, high, low, close and volume rows, oldest first.
 
-A venue that publishes no candle read is asked for none. The bot's check is refused with that reason, and no other venue's candle stands in. Robinhood publishes none (`src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector`).
+A venue that publishes no candle read is asked for none. The bot's check is refused with that reason, and no other venue's candle stands in. A Robinhood paper bot reads the candles of Robinhood's minute record through the signed-in connector, as [Robinhood's candles](../06-trading-tab.md#robinhoods-candles) sets out (`src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.get_ohlcv`).
 
 `src/paper/paper_exchange.py, in READ_NAMES`
 
