@@ -1162,12 +1162,11 @@ class TastytradeConnector(BrokerBase):
         client_order_id: str = "",
     ) -> StockOrder:
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
-        count its own leg schema names, ``order_body`` writing ``client_order_id``
-        as the ticket's ``external-identifier``.
+        count its own leg schema names.
 
-        ``order_body``'s refusal of an instrument type ``ORDER_LEG_INSTRUMENT_TYPES``
-        does not hold raises ``OrderRefused`` before any request; an answer in
-        ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
+        ``order_body`` composes the ticket, and its refusal of an instrument type
+        ``ORDER_LEG_INSTRUMENT_TYPES`` does not hold raises ``OrderRefused`` before
+        any request; an answer in ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
         from ..exchange.base import RefusedBeforeSend
 

@@ -131,8 +131,7 @@ class StockOrder:
 
 @dataclass
 class StockPosition:
-    """One open position as the broker's positions read answers it; a figure the
-    broker does not publish is None."""
+    """One open broker position."""
 
     symbol: str
     quantity: float  # Positive = long, negative = short
@@ -410,8 +409,7 @@ class BrokerBase(ABC):
         time_in_force: TimeInForce = TimeInForce.DAY,
         client_order_id: str = "",
     ) -> StockOrder:
-        """Place an order carrying ``client_order_id``, the platform's own id, under
-        the field the broker's order page names, where it names one."""
+        """Place an order."""
         del symbol, side, quantity, order_type
         del limit_price, stop_price, time_in_force, client_order_id
         raise NotImplementedError

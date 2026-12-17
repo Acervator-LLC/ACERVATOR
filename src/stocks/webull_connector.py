@@ -1296,12 +1296,11 @@ class WebullConnector(BrokerBase):
         client_order_id: str = "",
     ) -> StockOrder:
         """Place one order on ``ORDER_ROUTE``, sized as the ``quantity`` unit
-        count its own schema names, ``order_body`` writing ``client_order_id`` as
-        the ticket's own ``client_order_id``.
+        count its own schema names.
 
-        ``order_body``'s refusal of an instrument type outside
-        ``ORDER_INSTRUMENT_TYPES``, an option or an event contract among them,
-        raises ``OrderRefused`` before any request; an answer in
+        ``order_body`` composes the ticket, and its refusal of an instrument type
+        outside ``ORDER_INSTRUMENT_TYPES``, an option or an event contract among
+        them, raises ``OrderRefused`` before any request; an answer in
         ``ORDER_REFUSALS`` raises ``OrderRefused`` too.
         """
         from ..exchange.base import RefusedBeforeSend
@@ -1720,9 +1719,8 @@ class WebullConnector(BrokerBase):
         no symbol.
 
         ``avg_entry_price`` carries the record's own ``cost_price`` and
-        ``unrealized_pnl`` its own ``unrealized_profit_loss``, and the record names
-        no dollar value and no total cost, so ``market_value`` and ``cost_basis``
-        are None.
+        ``unrealized_pnl`` its own ``unrealized_profit_loss``; ``market_value``
+        and ``cost_basis`` are None.
         """
         from .broker_base import published_figure
 

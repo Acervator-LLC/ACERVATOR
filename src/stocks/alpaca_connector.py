@@ -53,8 +53,7 @@ PAPER_BASE = "https://paper-api.alpaca.markets"
 LIVE_BASE = "https://api.alpaca.markets"
 DATA_BASE = "https://data.alpaca.markets"
 
-#: The Market Data routes ``get_quote`` and ``get_bars`` read: a crypto pair on
-#: the crypto routes at ``CRYPTO_LOCATION``, every other symbol on the stock routes.
+#: A crypto pair reads the crypto routes and every other symbol the stock routes.
 STOCK_QUOTE_ROUTE = "/v2/stocks/{symbol}/quotes/latest"
 STOCK_BARS_ROUTE = "/v2/stocks/{symbol}/bars"
 CRYPTO_QUOTE_ROUTE = "/v1beta3/crypto/{location}/latest/quotes"
@@ -418,13 +417,13 @@ class AlpacaConnector(BrokerBase):
         )
 
     async def get_positions(self) -> list[StockPosition]:
-        """Every open position ``/v2/positions`` answers, each read through ``position_record``."""
+        """Get all open positions."""
         data = await self._request("GET", "/v2/positions")
         rows: list[Any] = data if isinstance(data, list) else []
         return [position_record(row) for row in rows]
 
     async def get_position(self, symbol: str) -> Optional[StockPosition]:
-        """The position ``/v2/positions/{symbol}`` answers, read through ``position_record``, and None where the read raises."""
+        """Get position for a specific symbol."""
         try:
             p = await self._request("GET", f"/v2/positions/{symbol}")
             return position_record(p)
@@ -505,7 +504,7 @@ class AlpacaConnector(BrokerBase):
         return [self._parse_order(o) for o in data]
 
     async def get_quote(self, symbol: str) -> StockQuote:
-        """The latest quote on the route ``quote_path`` names for ``symbol``; ``last`` carries the bid, the quote naming no trade price."""
+        """Get latest quote."""
         data = await self._request("GET", quote_path(symbol), base_url=self._data_url)
         quote = quote_record(data, symbol)
         return StockQuote(
@@ -520,7 +519,7 @@ class AlpacaConnector(BrokerBase):
     async def get_bars(
         self, symbol: str, timeframe: str = "1D", limit: int = 100
     ) -> list[dict]:
-        """The bars on the route ``bars_path`` names for ``symbol``, as OHLCV records."""
+        """Get OHLCV bars."""
         from ..exchange.timeframes import candle_word
 
         alpaca_tf = candle_word(VENUE_ID, timeframe)

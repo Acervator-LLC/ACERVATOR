@@ -629,8 +629,7 @@ class RobinhoodMcpBroker(BrokerBase):
         return AccountInfo()
 
     async def get_positions(self) -> list[StockPosition]:
-        """Every position ``TOOL_GET_POSITIONS`` answers, as ``StockPosition``; a
-        row names no dollar value, profit or total cost, so those read None."""
+        """Every position ``TOOL_GET_POSITIONS`` answers, as ``StockPosition``."""
         answered = self.call_tool(TOOL_GET_POSITIONS)
         rows = answered.get("positions")
         listed = rows if isinstance(rows, list) else []

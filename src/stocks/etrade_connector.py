@@ -1271,9 +1271,9 @@ class EtradeConnector(BrokerBase):
         """Preview one order on ``PREVIEW_ROUTE``, the wait ahead of ``place_order``'s
         send, and answer the body and its ids under ``previewed``.
 
-        ``order_body`` writes ``client_order_id`` as the body's ``clientOrderId``,
-        raises on a security type outside ``ORDER_SECURITY_TYPES`` and on a
-        fractional sale, and a preview naming no id raises ``NO_PREVIEW_ID``.
+        ``order_body`` raises on a security type outside
+        ``ORDER_SECURITY_TYPES`` and on a fractional sale, and a preview naming
+        no id raises ``NO_PREVIEW_ID``.
         """
         asset = self._asset(symbol)
         body = order_body(
@@ -1315,7 +1315,7 @@ class EtradeConnector(BrokerBase):
         previewed: tuple = (),
     ) -> StockOrder:
         """Place the body and ids ``prepare_order`` answered in ``previewed`` on
-        ``PLACE_ROUTE``, the body already carrying ``client_order_id``.
+        ``PLACE_ROUTE``, which ``BrokerExchange.place_order`` hands over.
 
         A ``previewed`` that does not unpack raises ``OrderRefused`` before any
         request, and a place answer in ``ORDER_REFUSALS`` raises ``OrderRefused``.
@@ -1625,8 +1625,7 @@ class EtradeConnector(BrokerBase):
         naming no symbol or no quantity.
 
         ``POSITION_GAIN_FIELD``, ``POSITION_COST_FIELD`` and
-        ``POSITION_TOTAL_COST_FIELD`` are read through ``published_figure``, and
-        no realised figure is composed.
+        ``POSITION_TOTAL_COST_FIELD`` are read; no realised figure is composed.
         """
         from .broker_base import published_figure
 

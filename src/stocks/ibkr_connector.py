@@ -1000,11 +1000,7 @@ class IbkrConnector(BrokerBase):
     def _position(row: Any) -> Optional[StockPosition]:
         """One position record as a ``StockPosition``, and None for a row naming
         no symbol; a record whose ``currency`` is not ``CASH_CURRENCY`` reads its
-        ``avgPrice``, ``mktValue`` and ``unrealizedPnl`` as None.
-
-        ``unrealized_pnl_pct`` is read off the record's own ``mktValue`` less its
-        ``unrealizedPnl``, which is the cost the venue published.
-        """
+        ``avgPrice``, ``mktValue`` and ``unrealizedPnl`` as None."""
         from .broker_base import published_figure
 
         if not isinstance(row, dict):

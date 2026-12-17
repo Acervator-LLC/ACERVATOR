@@ -2,7 +2,7 @@
 broker_exchange.py — one broker published under the exchange contract.
 
 ``BrokerExchange`` holds a ``BrokerBase`` and answers ``ExchangeInterface``, so
-``BotContainer`` takes a broker venue's connector through the one order path
+``BotContainer`` takes a broker's connector through the one order path
 every venue uses. ``MainWindow._connect_broker_for_bot`` builds one per broker
 and hands it to the bot. The two classes publish six members under one name
 with different contracts — ``connect``, ``place_order``, ``get_order``,
@@ -267,8 +267,7 @@ def exchange_order(placed: Any, symbol: str = "") -> Order:
     market where the reply named none.
 
     A broker publishes no fee on an order, so ``fee`` is 0.0 and
-    ``fee_currency`` is empty, and the reply's own fields ride in ``raw``,
-    ``client_order_id`` among them.
+    ``fee_currency`` is empty, and the reply's own fields ride in ``raw``.
     """
     quantity = finite_number(getattr(placed, "quantity", 0.0))
     filled = finite_number(getattr(placed, "filled_qty", 0.0))
@@ -524,11 +523,8 @@ class BrokerExchange(ExchangeInterface):
         return VenueTotal(equity, read_s, ACCOUNT_SOURCE)
 
     async def get_spot_positions(self) -> Optional[SpotPositions]:
-        """``SpotPositions`` of ``spot_rows`` from the broker's ``get_positions``, held ``SPOT_POSITIONS_CACHE_SEC``; None with no session open or on a raise.
-
-        An empty list from an open session answers an empty mapping, and the
-        account's cash, which ``get_balance`` reads, adds no row.
-        """
+        """``SpotPositions`` of the broker's ``get_positions``, held
+        ``SPOT_POSITIONS_CACHE_SEC``; None with no session open or on a raise."""
         from ..exchange.ccxt_connector import SPOT_POSITIONS_CACHE_SEC
 
         if not self._broker.is_connected:
@@ -684,11 +680,8 @@ class BrokerExchange(ExchangeInterface):
     async def get_order_by_client_id(
         self, client_order_id: str, symbol: str, sent_at: float
     ) -> Order:
-        """The order ``BrokerBase.get_order_by_client_id`` reads under ``client_order_id``, as an ``Order``, with ``sent_at`` unread.
-
-        An answer naming another id raises ``LookupError`` carrying
-        ``WRONG_CLIENT_ORDER``.
-        """
+        """The order ``BrokerBase.get_order_by_client_id`` reads under
+        ``client_order_id``; an answer naming another id raises ``LookupError``."""
         del sent_at
         asked = str(client_order_id)
         placed = await self._broker.get_order_by_client_id(asked)

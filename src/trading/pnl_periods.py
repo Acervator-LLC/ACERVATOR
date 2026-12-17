@@ -207,7 +207,7 @@ def fleet_figures(readings: dict, venues: Iterable[str]) -> dict:
 
 
 def fleet_markets(bots: Iterable[Any], exchange_id: str) -> dict:
-    """Each asset the bots on ``exchange_id`` trade, upper-cased, with the symbols they trade it on; a stock symbol is its own asset."""
+    """Each asset the bots on ``exchange_id`` trade, upper-cased, with the symbols they trade it on."""
     markets: dict = {}
     for bot in bots:
         config = getattr(bot, "config", None)

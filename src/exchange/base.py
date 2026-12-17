@@ -377,7 +377,7 @@ class AssetInfo:
 
 @dataclass
 class SpotPosition:
-    """One open spot position as the venue reports it: each figure is the venue's own, and None where it reports none."""
+    """One open spot position as the venue reports it: each figure is the venue's own, or None."""
 
     asset: str
     cost_basis_usd: Optional[float]
