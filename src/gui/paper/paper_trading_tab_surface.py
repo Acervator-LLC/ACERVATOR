@@ -9,9 +9,9 @@ API-log listener are not carried in the payload. ``PaperTradingTabState`` owns
 the ``ApiPauseBuffer`` and ``ApiLogPane`` the React host reads and the venues
 it has seated and ``run_running``, which turns the run button's face to
 ``STOP_RUN_BUTTON`` through ``run_buttons``; ``imported_line``,
-``no_stored_bot_line``, ``run_started_line``,
-``run_no_rule_line`` and ``run_ended_line`` are the Trading Gate Activity lines both
-hosts write, ``running_bot_ids`` names the records the runner ticks, and
+``no_stored_bot_line``, ``run_started_line`` and ``run_ended_line`` are the
+Trading Gate Activity lines both hosts write, ``running_bot_ids`` names the
+records the runner ticks, and
 ``exchange_choice_options`` and ``exchange_prompt_text`` what
 ``PaperExchangeChoiceDialog`` lists. ``rate_snapshot`` feeds the voting panel's
 rate strip, ``watchdog_lines`` is the Trading Gate Activity watchdog's tick over the
@@ -394,14 +394,6 @@ def run_started_line(held: int, running: int, target_usd: float) -> str:
     )
 
 
-def run_no_rule_line(venue: str) -> str:
-    """The Trading Gate Activity line for a ``venue`` with no cited unit rule,
-    ``paper_run.NO_UNIT_RULE_FORMAT`` over ``CLASS_CRYPTO``."""
-    from ...trading.scrumming.sizing import CLASS_CRYPTO
-
-    return paper_run.NO_UNIT_RULE_FORMAT.format(asset_class=CLASS_CRYPTO, venue=venue)
-
-
 def run_ended_line(run: Any) -> str:
     """The Trading Gate Activity line the runner's end writes, ``RUN_ENDED_FORMAT``
     over ``run.summary``."""
@@ -773,14 +765,8 @@ def zone_state_for(run: Any, bot_id: Any) -> Any:
     return held.get(str(bot_id or ""))
 
 
-def ivp_feed(bot: Any) -> dict:
-    """The voting panel's feed for ``bot`` with no feed read: ``no_selection``
-    with no bot, ``not_running`` in ``NOT_RUNNING_STATES``, ``bot_error`` in
-    ``ERROR_STATE``, else the cause ``paper_read_price`` measures.
-
-    ``COLD_START_CAUSE`` is named only where ``paper_read_price`` answers zero,
-    and a running bot with a price is given ``TOO_FEW_CANDLES_CAUSE``.
-    """
+def ivp_feed(bot: Any, refusal: str = "") -> dict:
+    """The voting panel's feed for ``bot`` with no feed read: ``no_selection`` with no bot, ``not_running`` in ``NOT_RUNNING_STATES``, ``bot_error`` in ``ERROR_STATE``, the run's ``refusal`` as its reason, else the cause ``paper_read_price`` measures, ``COLD_START_CAUSE`` at zero and ``TOO_FEW_CANDLES_CAUSE`` with a price."""
     if bot is None:
         return {"cause": NO_SELECTION_CAUSE, "detail": {}, "reason": "", "symbol": ""}
     detail = {
@@ -794,6 +780,13 @@ def ivp_feed(bot: Any) -> dict:
         cause = BOT_ERROR_CAUSE
     elif bot.state in NOT_RUNNING_STATES or not bot.state:
         cause = NOT_RUNNING_CAUSE
+    elif refusal:
+        return {
+            "cause": "",
+            "detail": detail,
+            "reason": str(refusal),
+            "symbol": bot.symbol,
+        }
     else:
         price = paper_read_price(bot)
         detail["price"] = price
