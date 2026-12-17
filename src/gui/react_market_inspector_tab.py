@@ -60,6 +60,7 @@ STEP_NEXT_KEY = "step-next"
 ENTRY_KEY = "zone-entry"
 TICKER_FIELD_KEY = surface.TICKER_FIELD_PART
 CLASS_BOX_KEY = "class-box"
+VENUE_BOX_KEY = surface.VENUE_BOX_PART
 TIMEFRAME_BOX_KEY = "timeframe-box"
 SCAN_NOW_KEY = "scan-now"
 SCAN_ALL_KEY = surface.SCAN_ALL_PART
@@ -501,6 +502,10 @@ if _HAS_QT and _HAS_WEBENGINE:
                 self.push()
             elif key == CLASS_BOX_KEY:
                 self._screen.set_sector_class(request.get("value"))
+                self._fill_venue_box()
+                self.push()
+            elif key == VENUE_BOX_KEY:
+                self._set_scan_venue(request.get("value"))
                 self.push()
             elif key == TIMEFRAME_BOX_KEY:
                 self._screen.toggle_timeframe(request.get("value"))
@@ -529,6 +534,7 @@ if _HAS_QT and _HAS_WEBENGINE:
                 self.push()
             elif key == ASSET_CATEGORY_KEY:
                 self._screen.set_sector_class(request.get("value"))
+                self._fill_venue_box()
                 self.push()
             elif key in CREDENTIAL_KEYS:
                 self._take_credential_text(request.get("value"))

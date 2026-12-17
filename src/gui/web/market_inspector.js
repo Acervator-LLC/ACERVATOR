@@ -248,14 +248,16 @@
   ];
 
   var CACHE = "cache";
-  var COINGECKO = "coingecko";
+  var EXCHANGE_SOURCE = "exchange";
+  var NO_VENUE = "no_venue";
   var ERROR_SOURCE = "error";
   var NETWORK_PARTIAL = "network_partial";
   var UNKNOWN_SOURCE = "unknown";
 
   var SOURCE_FIELDS = [
     CACHE,
-    COINGECKO,
+    EXCHANGE_SOURCE,
+    NO_VENUE,
     ERROR_SOURCE,
     NETWORK_PARTIAL,
     UNKNOWN_SOURCE
@@ -273,6 +275,7 @@
     ERROR_SOURCE,
     LIVE,
     NO_CANDLES,
+    NO_VENUE,
     PARTIAL,
     UNKNOWN_ERROR
   ];
@@ -280,7 +283,6 @@
   var ANALYZER_ERROR = "analyzer_error";
   var ANALYZER_UNAVAILABLE = "analyzer_unavailable";
   var FETCHING = "fetching";
-  var NO_CONNECTORS = "no_connectors";
   var NOT_WIRED = "not_wired";
   var SCHEDULER_ERROR = "scheduler_error";
 
@@ -288,7 +290,7 @@
     ANALYZER_ERROR,
     ANALYZER_UNAVAILABLE,
     FETCHING,
-    NO_CONNECTORS,
+    NO_VENUE,
     NOT_WIRED,
     SCHEDULER_ERROR
   ];
@@ -485,6 +487,8 @@
   var TILE_CLOSE_VALUE = "close_value";
   var CLASS_TOOLTIP = "class_tooltip";
   var CLASS_WIDTH_PX = "class_width_px";
+  var VENUE_BOX_TOOLTIP = "venue_box_tooltip";
+  var VENUE_BOX_WIDTH_PX = "venue_box_width_px";
   var BOX_TOOLTIP_FORMAT = "box_tooltip_format";
   var BOX_ROW_PART = "box_row_part";
   var BOX_WIDTH_PX = "box_width_px";
@@ -496,12 +500,18 @@
   var SECTOR_TEXT = "sector_text";
   var SECTOR_CLASS = "sector_class";
   var ASSET_CLASSES = "asset_classes";
+  var SCAN_VENUE = "scan_venue";
+  var VENUE_CHOICES = "venue_choices";
   var BOXES = "boxes";
   var FIELD_PADDING_PX = "field_padding_px";
   var FIELD_BORDER_PX = "field_border_px";
 
   var ATA_SPM_FIELDS = [
     ASSET_CLASSES,
+    SCAN_VENUE,
+    VENUE_CHOICES,
+    VENUE_BOX_TOOLTIP,
+    VENUE_BOX_WIDTH_PX,
     BOXES,
     BOX_GRID_WIDTH_PX,
     BOX_ROW_PART,
@@ -2581,6 +2591,35 @@
   // AtaRow is the ATA-SPM scan page: the sector line, then the timeframe
   // buttons under their heading and Scan Now, Scan All and the way in to
   // Level 1 in a left column, with the timer tiles in the region right of it.
+  var VENUE_BOX_PART = "venue-box";
+
+  // VenueBox names the one venue every read of the scan comes from.
+  function VenueBox(props) {
+    var skin = props.skin;
+    var style = fieldStyle(skin, VENUE_BOX_WIDTH_PX);
+    var boxProps = {
+      style: style,
+      value: text(skin[SCAN_VENUE]),
+      title: label(skin[VENUE_BOX_TOOLTIP]),
+      onChange: function (event) {
+        act(VENUE_BOX_PART, event.target.value);
+      }
+    };
+    boxProps[PART_ATTR] = VENUE_BOX_PART;
+    boxProps[ARIA_LABEL] = label(skin[VENUE_BOX_TOOLTIP]);
+    return element(
+      SELECT_TAG,
+      boxProps,
+      asList(skin[VENUE_CHOICES]).map(function (name) {
+        return element(
+          OPTION_TAG,
+          { key: text(name), value: text(name) },
+          text(name)
+        );
+      })
+    );
+  }
+
   function AtaRow(props) {
     var model = props.model;
     var skin = objectField(model, ATA_SPM);
@@ -2610,7 +2649,8 @@
       rowProps,
       ataLine(skin, skin[SECTOR_ROW_PART], [
         element(TickerField, { key: TICKER_FIELD_PART, skin: skin }),
-        element(ClassBox, { key: CLASS_BOX_PART, skin: skin })
+        element(ClassBox, { key: CLASS_BOX_PART, skin: skin }),
+        element(VenueBox, { key: VENUE_BOX_PART, skin: skin })
       ]),
       element(TickerMatches, { key: TICKER_MATCH_LIST_ID, skin: skin }),
       element(TickerNote, { key: TICKER_NOTE, skin: skin }),
@@ -3646,6 +3686,8 @@
     });
   }
 
+  var SCAN_VENUE_FIELD = "scan_venue";
+
   global.acervatorMarketInspectorAction = function (key, value) {
     if (!global.acervator || typeof global.acervator.call !== FUNCTION_KIND) {
       return null;
@@ -3660,6 +3702,8 @@
       asked[SECTOR_TEXT_FIELD] = value;
     } else if (key === CLASS_BOX_PART) {
       asked[SECTOR_CLASS_FIELD] = value;
+    } else if (key === VENUE_BOX_PART) {
+      asked[SCAN_VENUE_FIELD] = value;
     } else if (key === TIMEFRAME_BOX_PART) {
       asked[TOGGLE_TIMEFRAME_FIELD] = value;
     } else if (key === TIMER_CLOSE_PART) {

@@ -235,11 +235,6 @@ ORDER_UNFIGURED_FORMAT = "{source}, {unfigured} with no figure last by name"
 ORDER_DEPLOY_FORMAT = "{source}. {deploy}"
 #: The order line's tail naming the products the venue does not trade, once.
 ORDER_DEAD_FORMAT = "{line}; {count} not trading, never fetched: {names}"
-#: The order line's tail naming the products the venue answered no candle for.
-ORDER_NO_CANDLE_FORMAT = (
-    "{line}; {count} dropped, the venue answered no candle on any "
-    "granularity: {names}"
-)
 #: The order line's tail naming the products whose underlying no class holds,
 #: so a product the venue lists is reported rather than guessed into a class.
 ORDER_UNPLACED_FORMAT = (
@@ -318,6 +313,8 @@ CLASS_MOVED_TEXT = (
 )
 UNLISTED_TEXT = "No configured venue lists {symbols}."
 UNSERVED_TEXT = "No venue serves {labels}."
+#: The zone line for the sizes the one venue a scan read serves no candle of.
+UNSERVED_VENUE_TEXT = "{venue} serves no {labels} candle, so none is read."
 #: The scan's own sentence for the markets it read that no built bot variant
 #: trades. They stay in ``SectorScan.assets``, so they chart and they report.
 UNTRADEABLE_TEXT = "Read and not traded, no bot variant trades {symbols}: {reason}"
@@ -392,6 +389,11 @@ SCAN_FINISHED_TEXT = "ATA-SPM scan finished: {headline} · {meta}. {method}"
 SCAN_NOTE_TEXT = "ATA-SPM scan finished: {note}"
 SCAN_EMPTY_TEXT = "ATA-SPM scan finished: no sector to scan"
 SCAN_FAILED_TEXT = "ATA-SPM scan failed: {error}"
+#: The Trading Gate Activity line a rate refusal mid-scan leaves on its venue.
+SCAN_HOLD_FORMAT = (
+    "ATA-SPM: {venue} refused a read for its rate limit; the scan waits "
+    "{seconds:.0f} s, then reads it once more: {refusal}"
+)
 
 
 def asset_class_named(name: Any) -> str:
@@ -502,9 +504,7 @@ class ReadPace:
     ``wait`` sleeps until the host's next read may start; ``take``, called
     when a read ends, books the next one ``pace_s`` after that end, or the
     hold a refusal naming a 429 leaves, its ``Retry-After`` or the host's
-    ``hold_s``. Booking from the end keeps every stamp a read leaves at
-    least ``pace_s`` from the last. Scan All reads through one of these;
-    Scan Now reads through none.
+    ``hold_s``.
     """
 
     def __init__(
@@ -513,11 +513,13 @@ class ReadPace:
         hold_s: Any,
         clock: Callable = time.monotonic,
         sleep: Callable = time.sleep,
+        on_hold: Optional[Callable] = None,
     ) -> None:
         self._pace_s = {str(k): float(v) for k, v in dict(pace_s).items()}
         self._hold_s = {str(k): float(v) for k, v in dict(hold_s).items()}
         self._clock = clock
         self._sleep = sleep
+        self._on_hold = on_hold
         self._next_at: dict = {}
         self._lock = threading.Lock()
         self.holds: list = []
@@ -537,12 +539,14 @@ class ReadPace:
 
     def take(self, host: Any, refusal: Any = "") -> float:
         """Book ``host``'s next read from this read's end: ``pace_of`` later, or
-        the hold a 429 refusal leaves; answer the hold, ``NO_HOLD_S`` for none."""
+        a 429's hold, told to ``_on_hold``; answer the hold, ``NO_HOLD_S`` for none."""
         key = str(host)
         hold = NO_HOLD_S
         if is_rate_limited(refusal):
             hold = retry_after_s(refusal) or self._hold_s.get(key, NO_HOLD_S)
             self.holds.append((key, hold))
+            if self._on_hold is not None:
+                self._on_hold(key, hold, str(refusal))
         with self._lock:
             self._next_at[key] = self._clock() + max(hold, self.pace_of(key))
         return hold
@@ -588,11 +592,8 @@ class MarketOrder:
     unfigured: int = 0
     #: The names the venue lists but does not trade, kept off ``listings``.
     dead: list = field(default_factory=list)
-    #: The names the venue trades and answers no candle for, kept off
-    #: ``listings`` at list time so no row is drawn for them.
-    no_candle: list = field(default_factory=list)
-    #: The product ids whose underlying no class holds, kept off ``listings``
-    #: and named on the order line rather than guessed into a class.
+    #: The contract symbols whose underlying no class holds, kept off ``listings``
+    #: and named on the order line.
     unplaced: list = field(default_factory=list)
     #: What the class declares about being reached from home and about a wired
     #: venue, drawn at the end of ``source_line`` so no count sits after it.
@@ -650,8 +651,8 @@ def order_line(order: MarketOrder, read: Any) -> str:
     """``ORDER_LINE_FORMAT`` over the first ``read`` symbols of ``order``.
 
     The symbols after ``read`` are counted into ``ORDER_UNREAD_FORMAT``, and
-    ``order.dead``, ``order.no_candle`` and ``order.unplaced`` are each named
-    once through their own format.
+    ``order.dead`` and ``order.unplaced`` are each named once through their
+    own format.
     """
     symbols = order.symbols
     held = max(0, int(read or 0))
@@ -665,12 +666,6 @@ def order_line(order: MarketOrder, read: Any) -> str:
             count=len(order.dead),
             names=SYMBOL_SEPARATOR.join(str(one) for one in order.dead),
         )
-    if order.no_candle:
-        line = ORDER_NO_CANDLE_FORMAT.format(
-            line=line,
-            count=len(order.no_candle),
-            names=SYMBOL_SEPARATOR.join(str(one) for one in order.no_candle),
-        )
     if order.unplaced:
         line = ORDER_UNPLACED_FORMAT.format(
             line=line,
@@ -678,6 +673,17 @@ def order_line(order: MarketOrder, read: Any) -> str:
             names=SYMBOL_SEPARATOR.join(str(one) for one in order.unplaced),
         )
     return line
+
+
+#: The key a pushed candidate carries the venue its markets were read from under.
+CANDIDATE_VENUE_KEY = "venue"
+
+
+def candidate_venue(candidate: Any) -> str:
+    """The venue id a pushed ``candidate`` names under ``CANDIDATE_VENUE_KEY``,
+    empty for a candidate naming none."""
+    held = candidate.get(CANDIDATE_VENUE_KEY) if isinstance(candidate, dict) else None
+    return str(held or "").strip()
 
 
 @dataclass(frozen=True)

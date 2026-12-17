@@ -65,12 +65,12 @@ flowchart LR
     n_src_paper_fleet_source_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
     n_src_paper_fleet_source_py --> n_src_core_state_manager_py["src/core/state_manager.py"]
     n_src_paper_fleet_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
-    n_src_paper_fleet_source_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_paper_fleet_source_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_paper_fleet_source_py --> n_src_paper_live_feed_source_py["src/paper/live_feed_source.py"]
     n_src_paper_fleet_source_py --> n_src_paper_paper_paths_py["src/paper/paper_paths.py"]
     n_src_paper_fleet_source_py --> n_src_paper_paper_wire_py["src/paper/paper_wire.py"]
     n_src_paper_fleet_source_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_paper_fleet_source_py --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
     n_src_paper_fleet_source_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_paper_fleet_source_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_paper_fleet_source_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
@@ -85,7 +85,7 @@ flowchart LR
 
 ### src/paper/live_feed_source.py
 
-Imported by 4. Imports 4.
+Imported by 4. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -96,7 +96,6 @@ flowchart LR
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_paper_live_feed_source_py
     n_src_paper_live_feed_source_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
-    n_src_paper_live_feed_source_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_paper_live_feed_source_py --> n_src_exchange_public_market_py["src/exchange/public_market.py"]
 ```
 

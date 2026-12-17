@@ -300,7 +300,7 @@ button calls the Qt code makes.
 
 The concept with the Market Inspector Tab is evaluate markets from a higher point of view and provide strategy proposals in three forms: Oppositional Trading Pairs (Trading Pairs w/ Opposing Trends), Bot Swarm Topologies (Bot Swarm Network Proposals), and Exchange Comparison Arbitrage.
 
-Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies carries the proposal cards. Multi-Exchange Arbitrage names the venues in reach and draws no arbitrage panel (`src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`).
+Now: the bar labels this tab Inspector, and it draws six zones. Opposing Trades steps through the opposing pairs one at a time, and Bot Swarm Topologies carries the proposal cards. Multi-Exchange Arbitrage names the venues in reach and draws no arbitrage panel (`src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`). Every scan and Refresh reads the one venue the Exchange box names (`src/gui/main_tabs/market_inspector_surface.py, in venue_choices`).
 
 Detail: [08-tabs/market-inspector.md](08-tabs/market-inspector.md).
 

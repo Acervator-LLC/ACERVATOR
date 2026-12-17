@@ -174,6 +174,11 @@ NO_MATCHING_VENUE_LOG = (
     "No configured venue serves this asset class. "
     "Add one from this class's +Exchange button first."
 )
+#: The line a +Bot or an adopt asked for a venue the wizard does not offer leaves.
+UNOFFERED_VENUE_LOG_FORMAT = (
+    "No configured exchange named {exchange_id} serves this asset class, so "
+    "the Bot Wizard does not open. Add it from this class's +Exchange button."
+)
 
 
 #: The window's own floor, the figure it held before the header strip's own
@@ -2479,9 +2484,19 @@ if _HAS_QT:
             if self._refuse_while_sealed():
                 return
 
+            from ..trading.ata_spm import candidate_venue
+
             new_bots = [
                 b for b in proposal.get("bots", []) if not b.get("existing_bot_id")
             ]
+            venue = candidate_venue(proposal)
+            if new_bots and not venue:
+                self._status_log.log(
+                    "Topology adopt refused: the proposal names no venue its "
+                    "markets were read from, so no bot is made.",
+                    "warning",
+                )
+                return
             wires = list(proposal.get("wires", []))
             new_count = len(new_bots)
             new_budget = sum(
@@ -2565,7 +2580,7 @@ if _HAS_QT:
                 }
                 try:
                     self._create_bot(
-                        exchange_id="",
+                        exchange_id=venue,
                         defaults_override={"default_target_balance": target_usd},
                     )
                     self._wait_for_preflight()
@@ -2591,7 +2606,7 @@ if _HAS_QT:
                 # The wizard can create several bots; the lowest sorted id is mapped.
                 chosen = sorted(new_ids)[0]
 
-                # The wizard opens with exchange_id="" and only the target balance set.
+                # The wizard opens on the proposal's venue with only the target balance set.
                 made: dict = next(
                     (s for s in after if str(s.get("bot_id", "")) == chosen), {}
                 )
@@ -5370,20 +5385,26 @@ if _HAS_QT:
             wing = normalise(getattr(self, "_asset_class", None))
             return [one for one in held if serves(one.get("exchange_id", ""), wing)]
 
-        def _build_wizard(self, wizard_class, exchanges: list, defaults: dict):
-            """The Bot Creation Wizard, handed the pressed sector and each
-            venue's recorded market rows.
+        def _build_wizard(
+            self, wizard_class, exchanges: list, defaults: dict, exchange_id: str = ""
+        ):
+            """The Bot Creation Wizard, opened on ``exchange_id`` through
+            ``asked_venue_first``, handed the pressed sector and each venue's
+            recorded market rows.
 
             The React wizard draws the market list from the payload alone, so the
             rows the local recording holds for the active asset class are passed
-            in; the Qt wizard fetches its own and ignores them. Both are handed
-            the sector, so each opens on the layer +Bot was pressed on.
+            in; the Qt wizard fetches its own and ignores them.
             """
             import inspect
 
             from .main_tabs.asset_class_surface import normalise
-            from .main_tabs.bot_wizard_surface import recorded_market_rows
+            from .main_tabs.bot_wizard_surface import (
+                asked_venue_first,
+                recorded_market_rows,
+            )
 
+            exchanges = asked_venue_first(exchanges, exchange_id)
             _wing = normalise(getattr(self, "_asset_class", None))
             if "markets" not in inspect.signature(wizard_class).parameters:
                 return wizard_class(exchanges, defaults, self, sector=_wing)
@@ -5430,14 +5451,22 @@ if _HAS_QT:
                 from .bot_wizard import BotCreationWizard
 
                 wizard_class = BotCreationWizard
+            from .main_tabs.bot_wizard_surface import venue_offered
+
             exchanges = self._matching_exchanges()
             if not exchanges:
                 self._status_log.log(NO_MATCHING_VENUE_LOG, "warning")
                 return
+            if not venue_offered(exchanges, exchange_id):
+                self._status_log.log(
+                    UNOFFERED_VENUE_LOG_FORMAT.format(exchange_id=exchange_id),
+                    "warning",
+                )
+                return
             defaults = self._settings.get_all() if self._settings else {}
             if defaults_override:
                 defaults = {**defaults, **defaults_override}
-            wizard = self._build_wizard(wizard_class, exchanges, defaults)
+            wizard = self._build_wizard(wizard_class, exchanges, defaults, exchange_id)
             if wizard.exec() == wizard.DialogCode.Accepted:
                 config = wizard.get_bot_config()
                 logger.info("Bot creation config: %s", config)

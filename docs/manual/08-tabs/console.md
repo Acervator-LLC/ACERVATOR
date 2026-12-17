@@ -471,17 +471,10 @@ if self.fleet_locked():
 | --- | --- |
 | the venue page bot rows, the bulk ticker refresher, the Charts live list, the header strip, the voting panel's votes | each one reads a bot, and no bot is loaded |
 | the market pairs scout | it reads its pairs through a venue connection, and only a bot's start opens one |
-| Market Inspector, Refresh | its markets are the connected venue's own list, read through a venue connection |
 
 A venue connection opens only when a bot connects. Every line that writes the window's connector map sits inside a connect step that takes a bot (`src/gui/main_window.py, in MainWindow._connect_exchange_for_bot`). A window that is not latched and holds no venue connection asks for no rate read (`src/gui/main_window.py, in MainWindow._pump_currency_rates`).
 
-On a locked launch the Market Inspector's Refresh line names the seal instead of asking for an exchange.
-
-`src/gui/main_tabs/market_inspector_surface.py, in SEALED_NO_CONNECTORS_TEXT`
-
-```
-The saved fleet is sealed, so no bot has opened a venue connection. Give the password: Settings, User tab, Unlock the fleet now.
-```
+The Market Inspector's Refresh waits on no bot. It reads the venue its Exchange box names through that venue's public reads, and a venue that answers only through a signed-in connector is refused with that cause (`src/exchange/public_market.py, in venue_reader`).
 
 The Paper and Sim tabs read their own public routes for their own bots, and the lock seals neither of those fleets.
 
