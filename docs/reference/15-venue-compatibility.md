@@ -103,8 +103,12 @@ stock window's own files, the broker connector is named once, in a docstring.
 
 ## The venues and the classes they serve
 
-Sixteen crypto venues are offered. One has ever traded. The equity venue list
-holds nine ids for eight firms, and two of those firms have no API to reach.
++Exchange offers twenty-three venues across the six sectors. With nothing
+recorded, the Crypto sector lists 21: the sixteen ids
+`src/exchange/ccxt_connector.py, in SUPPORTED_EXCHANGES` holds, Robinhood's own
+connector, and Alpaca, IBKR, tastytrade and Webull. One venue has ever traded.
+The equity venue list holds nine ids for eight firms, and one of those firms, TD
+Ameritrade, has no API to reach.
 
 | Venue | Classes served | Reachable from the United States | Credential shape | Source |
 | ----- | -------------- | -------------------------------- | ---------------- | ------ |
@@ -339,6 +343,66 @@ an order needs, read from the venue's own product record.
 ZBH/USDC    stock   amount increment 1e-05   minimum 1e-05   tick 0.01
 BTC/USD     crypto  amount increment 1e-08   minimum 1e-08   tick 0.01
 ```
+
+## What the platform reads from each venue
+
+This section sets every call the platform makes against each of the 23 venues.
+ccxt 4.5.97 declares each ccxt venue's capabilities for its id, and each
+hand-written connector calls its own venue's paths.
+
+Every venue answers the core calls through its own connector. The core calls
+are the market load, one market's price, the order book and the balances. They
+also hold an order sent, cancelled or read back, the open orders and the fills.
+The market rules and the order types a venue declares complete them.
+
+Schwab's connector refuses every order until it reads Schwab's order body. By
+the connector's reading, Robinhood takes no immediate-or-cancel order and
+publishes no fill path.
+
+```
+src/exchange/ccxt_connector.py, in CCXTConnector              the 16 ccxt venue ids
+src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector   Robinhood's crypto markets
+src/stocks/broker_exchange.py, in BrokerExchange              each class BROKER_CONNECTORS names
+src/stocks/schwab_connector.py, in SchwabConnector.place_order     raises ORDER_BODY_UNPUBLISHED
+```
+
+### Where the platform reads Coinbase for every venue
+
+Some paths read Coinbase, or take Coinbase's figures and wording, whatever
+venue a bot names.
+
+| What | Where | What every other venue gets |
+| --- | --- | --- |
+| Paper Trader prices and candles | `src/paper/paper_exchange.py, in PaperExchange` and `src/paper/live_feed_source.py, in LiveFeedSource` | Coinbase's public prices and candles |
+| Simulator candles and the candle archive | `src/simulator/read_only_connector.py, in ReadOnlyConnector` and `src/trading/stone_tablets/fetcher.py, in ADAPTERS_BY_EXCHANGE` | Coinbase's public candles for a crypto market; equities read Yahoo |
+| Market Inspector with no connector in reach | `src/exchange/market_inspector_fetcher.py, in PUBLIC_EXCHANGE` | Coinbase's public product list and candles |
+| The Futures / Perps scan list | `src/trading/ata_asset_maps.py, in FUTURES_PRODUCTS_URL` | Coinbase's contracts alone |
+| Robinhood's candles | `src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.get_ohlcv` | Coinbase's public candles at 1d, 1h and 5m |
+| Position figures: cost basis, average entry, unrealized P/L | `src/exchange/ccxt_connector.py, in CCXTConnector.get_spot_positions` | none: ccxt declares the portfolio breakdown on Coinbase alone, and `BrokerExchange` holds no such read |
+| The fee where a bot names none | `src/trading/otd_math.py, in DEFAULT_TRADING_FEE_PCT` | Coinbase Advanced Trade's taker maximum |
+| The pace of the fill scan and of Scan All | `src/core/trade_historian.py, in PUBLISHED_FILLS_RPS` and `src/trading/ata_spm.py, in EXCHANGE_PACE_S` | Coinbase's published limits |
+| The venue used where none is named | `src/gui/main_tabs/exchange_tab_surface.py, in DEFAULT_EXCHANGE_ID`, `src/gui/main_tabs/live_bot_window_surface.py, in DEFAULT_EXCHANGE_ID` and `src/gui/main_tabs/bot_wizard_surface.py, in SECTOR_RULE_VENUE` | coinbase |
+| Messages | `src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`, `src/gui/main_tabs/settings_dialog_surface.py, in CONTROL_SPECS` and `src/gui/main_tabs/fold_tranches_tab_surface.py, in FIRE_DISPATCHED_TEXT_FORMAT` | Coinbase's API host, Coinbase's key hints and Coinbase's order timing |
+| Market-record fields | `src/exchange/ccxt_connector.py, in QUOTE_INCREMENT_KEY`, `in SESSION_DETAILS_KEY`, `in CLEARING_VENUE_KEYS` and `in VIEW_ONLY_KEY` | the field reads absent and refuses nothing; Kraken's clearing venue is the one other key read |
+| The shared price read naming the fleet's markets | `src/exchange/ccxt_connector.py, in NAMED_TICKERS` | every market in one read, though Binance and Bitfinex document a list |
+
+Coinbase documents no P/L figure for a period. By the connector's reading,
+Robinhood publishes no candle path.
+
+### Candle sizes Coinbase documents
+
+Coinbase's Get Product Candles page lists nine granularities, `FOUR_HOUR` among
+them, and at most 350 candles a request. The pickers offer eight Coinbase sizes
+and no 4h, because the platform's record and ccxt 4.5.97 both hold eight.
+
+```
+src/exchange/timeframes.py, in available_timeframes   eight Coinbase sizes, no 4h
+src/paper/live_feed_source.py, in GRANULARITY         nine, 4h read as FOUR_HOUR
+```
+
+The record agrees with ccxt's declared sizes on the other fifteen ccxt venue
+ids. Robinhood and the brokers hold no row, so the pickers offer all eleven
+sizes on them.
 
 ## How an order names its size
 
@@ -823,8 +887,9 @@ VENUE_MEASUREMENT_DATE: str = "2026-08-28"
 
 ## 2026-09-25 - a back-tested order obeys the venue that would execute it
 
-The Simulator and the Paper Trader reach no venue, so they could not read a
-venue's order rules. They sized every order from a two-row table of cited unit
+The Simulator and the Paper Trader place no order and read no venue's order
+rules. The prices and candles they read come from Coinbase's public endpoints,
+whatever venue a bot names. They sized every order from a two-row table of cited unit
 rules instead, and that table carries one fact: whether fractions are allowed.
 An order sized that way says nothing about whether the venue would take it.
 
@@ -2644,8 +2709,9 @@ they stand, because the program now holds a sixth name.
 
 ## 2026-10-08 - Robinhood's crypto sector reaches an order, and its other sectors do not
 
-Robinhood is the sixteenth crypto venue and the first that `ccxt` does not
-carry. `'robinhood' in ccxt.exchanges` answers False on `ccxt` 4.5.85, so no
+Robinhood is the one crypto venue ccxt does not carry, beside the sixteen ids
+`SUPPORTED_EXCHANGES` holds.
+`'robinhood' in ccxt.exchanges` answers False on `ccxt` 4.5.85, so no
 `CCXTConnector` can reach it and the connector is hand-written.
 
 ```python
@@ -4404,29 +4470,36 @@ get_order              get_order                        a StockOrder
 get_open_orders        get_open_orders                  the book, narrowed here
 cancel_order           cancel_order                     a boolean
 await_bulk_read_slot   nothing                          the interface default
-get_spot_positions     no cost basis                    the interface default, None
+get_spot_positions     get_positions                    the interface default, None
 get_asset_logo_url     nothing                          an empty string
-get_orderbook          nothing                          NotImplementedError
-get_my_trades          nothing                          NotImplementedError
+get_orderbook          get_quote                        one level, the best bid and ask
+get_my_trades          list_fills                       Trade rows, where PUBLISHES_FILL_HISTORY
 ```
+
+`get_positions` carries each position's average entry and unrealized P/L, and
+`BrokerExchange` reads neither for a position figure.
 
 `asset_infos` is the build half of `record_markets`, split out so `get_markets`
 reads the markets the session already obtained and leaves the recording
 untouched.
 
-### The three points no broker answers, and what each costs
+### Depth, fills and the held amount on a broker
 
-**No depth.** Neither broker publishes an order book tool.
-`src/stocks/broker_exchange.py`, in `get_orderbook`, raises and names the venue.
-No caller in this tree reads depth, so no sector loses a trade.
+**Depth.** A broker answers one level, the best bid and ask its quote reads,
+and the platform reads no deeper book.
 
-**No fill ledger.** Neither broker publishes a filled-trade history.
-`get_my_trades` raises, and
-`src/trading/scrumming/reconciliation.py`, in
-`refresh_exchange_position_health`, answers False for an exchange that cannot
-serve it. A broker bot's venue-side realised profit, fee total, cost basis and
-unrealised figure therefore have no reading. The order path is unaffected: the
-ladder sizes from the recorded market rules and the bot's own lots.
+**Fills.** Five brokers publish a fill history and two do not. A broker that
+publishes none answers no fill, so its bot's venue-side realised profit and fee
+total have no reading. No broker's cost basis or unrealised figure has a reading.
+The order path is unaffected: the ladder sizes from the recorded market rules
+and the bot's own lots.
+
+```
+src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook   one level from get_quote
+src/stocks/broker_exchange.py, in BrokerExchange.get_my_trades   BrokerBase.list_fills
+alpaca, etrade, ibkr, tastytrade, webull                          PUBLISHES_FILL_HISTORY True
+robinhood, schwab                                                 raises NO_FILL_HISTORY
+```
 
 **No locked figure.** A broker publishes no held-against-orders amount on a
 position or on an account, so `_position_balance` and `_cash_balance` answer
