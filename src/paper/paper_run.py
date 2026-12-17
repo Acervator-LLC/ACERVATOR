@@ -95,9 +95,16 @@ logger = logging.getLogger("acervator.paper.run")
 NO_FEED_TEXT = "The live feed answered no candle."
 NO_BOOK_TEXT = "The venue answered no ticker, so nothing can fill."
 SHORT_FEED_FORMAT = "{symbol} holds {count} candles; {need} are needed."
-NO_UNIT_RULE_FORMAT = (
-    "{asset_class} on {venue} has no cited unit rule; nothing started."
+NO_CANDLE_READ_FORMAT = (
+    "{venue} publishes no candle read, and no other venue's candle stands in."
 )
+NO_SIZE_RULE_FORMAT = (
+    "{asset_class} on {venue} has no cited unit rule and {symbol} has no "
+    "recorded size rule, so nothing is sized."
+)
+#: The Trading Gate Activity line the runner writes when a bot's refusal changes.
+REFUSAL_LINE_FORMAT = "Bot {bot_id} ({symbol} on {venue}): {refusal}"
+REFUSAL_LINE_LEVEL = "warning"
 
 STARTED = "started"
 STOPPED = "stopped"
@@ -107,8 +114,8 @@ RUN_STATES = (IDLE, STARTED, STOPPED)
 #: The seconds between two passes of the runner: one fleet-clock block, as each Live bot checks.
 TICK_INTERVAL_S = BLOCK_S
 
-#: The venue's taker fee at the default tier, the rate a record with no
-#: ``trading_fee_pct`` fills at; ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
+#: The rate a record with no ``trading_fee_pct`` fills at on every venue;
+#: ``DEFAULT_TRADING_FEE_PCT`` in the Simulator.
 TAKER_FEE_PCT = DEFAULT_TRADING_FEE_PCT
 
 #: The name of the worker thread one Start Paper Run starts.
@@ -764,9 +771,15 @@ def apply_fold(
 
 
 def refusal_for(
-    bot: PaperBot, candles: Sequence[Any], book: Optional[dict] = None
+    bot: PaperBot,
+    candles: Sequence[Any],
+    book: Optional[dict] = None,
+    candle_read: bool = True,
+    sized: bool = True,
 ) -> str:
-    """Why ``candles`` and ``book`` cannot be ticked, empty when they can."""
+    """Why ``bot`` cannot tick ``candles`` and ``book``, empty when it can."""
+    if not candle_read:
+        return NO_CANDLE_READ_FORMAT.format(venue=bot.exchange_id)
     if not candles:
         return NO_FEED_TEXT
     if len(candles) < MIN_CANDLES:
@@ -775,6 +788,10 @@ def refusal_for(
         )
     if book is None or not (book.get("best_bid") and book.get("best_ask")):
         return NO_BOOK_TEXT
+    if not sized:
+        return NO_SIZE_RULE_FORMAT.format(
+            asset_class=CLASS_CRYPTO, venue=bot.exchange_id, symbol=bot.symbol
+        )
     return ""
 
 
@@ -821,6 +838,8 @@ def tick(
     rules: Optional[MarketRules] = None,
     wires: Any = None,
     turns: Any = None,
+    candle_read: bool = True,
+    sized: bool = True,
 ) -> PaperTick:
     """Evaluate the shipped chains against ``book``'s last trade over the
     newest bar of ``candles`` and fill what latched at ``book``'s
@@ -839,7 +858,7 @@ def tick(
     bid = float(held.get("best_bid") or 0.0)
     ask = float(held.get("best_ask") or 0.0)
     last = float(held.get("last") or 0.0)
-    refusal = refusal_for(bot, candles, book)
+    refusal = refusal_for(bot, candles, book, candle_read, sized)
     if refusal:
         close = float(candles[-1].close) if candles else 0.0
         return PaperTick(
@@ -955,7 +974,6 @@ class PaperRun:
     bots: tuple[PaperBot, ...] = ()
     state: str = IDLE
     started_at_ms: int = 0
-    rule: str = ""
     ledger: PaperLedger = field(default_factory=PaperLedger)
     balances: dict[str, FakeBalance] = field(default_factory=dict)
     last_price: dict[str, float] = field(default_factory=dict)
@@ -970,8 +988,8 @@ class PaperRun:
     #: The ``MarketRules`` recorded for each bot's market, by ``bot_id``, read
     #: once at ``start`` and handed to every ``tick``.
     market_rules: dict[str, MarketRules] = field(default_factory=dict)
-    #: The ``ChartTurns`` each ``tick`` joins, by ``(symbol, timeframe)``.
-    turns: dict[tuple[str, str], Any] = field(default_factory=dict)
+    #: The ``ChartTurns`` each ``tick`` joins, by ``(venue, symbol, timeframe)``.
+    turns: dict[tuple[str, str, str], Any] = field(default_factory=dict)
 
     @property
     def running(self) -> bool:
@@ -1018,7 +1036,7 @@ def candles_for(feed: Any, bot: PaperBot) -> list[Any]:
     from ..trading.indicators.types import candles_from_raw
     from ..trading.phantom_balance import TIMEFRAME_SECONDS
 
-    raw = feed.candles(bot.symbol, bot.ta_timeframe, READ_CANDLES)
+    raw = feed.candles(bot.exchange_id, bot.symbol, bot.ta_timeframe, READ_CANDLES)
     if not raw:
         return []
     sent = history_candles(raw[:-WINDOW_CANDLES]) + candles_from_raw(
@@ -1052,15 +1070,14 @@ def run_market_rules(bots: Sequence[PaperBot]) -> dict[str, MarketRules]:
     return found
 
 
-def start(bots: Sequence[PaperBot], rule: str) -> PaperRun:
-    """Mark a run started over ``bots`` under ``rule``, asking the feed for
-    nothing yet; ``opening_ledger`` sets Paper Spendable and Paper Locked to
-    the fleet's dollar target and each balance opens on its first worked tick."""
+def start(bots: Sequence[PaperBot]) -> PaperRun:
+    """Mark a run started over ``bots``, asking the feed for nothing yet;
+    ``opening_ledger`` sets Paper Spendable and Paper Locked to the fleet's
+    dollar target and each balance opens on its first worked tick."""
     return PaperRun(
         bots=tuple(bots),
         state=STARTED,
         started_at_ms=wall_clock_ms(),
-        rule=rule,
         market_rules=run_market_rules(bots),
         ledger=opening_ledger(bots),
     )
@@ -1126,7 +1143,7 @@ class PaperRunner:
         on_figures: Optional[Callable[[dict], None]] = None,
         on_finished: Optional[Callable[[PaperRun], None]] = None,
         on_stats: Optional[Callable[[BotStatsSnapshot], None]] = None,
-        say: Optional[Callable[[str], None]] = None,
+        say: Optional[Callable[..., None]] = None,
         clock: Optional[WallClock] = None,
         tick_interval_s: float = TICK_INTERVAL_S,
         wires: Optional[PaperWireManager] = None,
@@ -1269,7 +1286,7 @@ class PaperRunner:
             self._run.ticks_made += 1
             in_zone = False
             if not due[bot.bot_id]:
-                price = float(prices.get(bot.symbol, 0.0))
+                price = float(prices.get((bot.exchange_id, bot.symbol), 0.0))
                 if price > 0.0:
                     self._run.last_price[bot.bot_id] = price
                 balance = self._run.balances.get(bot.bot_id)
@@ -1290,22 +1307,22 @@ class PaperRunner:
 
     def block_prices(
         self, bots: Sequence[PaperBot], block_s: float
-    ) -> dict[str, float]:
-        """One ``prices`` read of the markets of ``bots`` for the block at
-        ``block_s``, by symbol; empty without a venue call where ``bots`` is."""
+    ) -> dict[tuple[str, str], float]:
+        """One ``prices`` read of ``bots``' markets for the block at ``block_s``,
+        by ``(venue, symbol)``; empty without a venue call where ``bots`` is."""
         from ..exchange.api_logger import asked_because
         from ..exchange.fleet_clock import utc_clock
 
-        symbols = sorted({bot.symbol for bot in bots})
-        if not symbols:
+        markets = sorted({(bot.exchange_id, bot.symbol) for bot in bots})
+        if not markets:
             return {}
         feeds = (
-            f"the 5-second check of {len(symbols)} paper market(s): Current "
+            f"the 5-second check of {len(markets)} paper market(s): Current "
             "Position Value, Target Delta and the place against the bands"
         )
         because = f"the paper run's block at {utc_clock(block_s)} UTC began"
         with asked_because(feeds, because):
-            return self._exchange.prices(symbols)
+            return self._exchange.prices(markets)
 
     def fit_fold_budget(self) -> int:
         """``back_test.fit_fold_budget`` of the balances against Paper Spendable, each line on the paper log, and ``FIT_HELD_FORMAT`` once when Paper Spendable falls below zero, where the fit removes nothing."""
@@ -1337,7 +1354,11 @@ class PaperRunner:
             while (since := stop.ask()) is not None:
                 try:
                     rows = self._exchange.candles(
-                        bot.symbol, timeframe, stop.limit(), since_ms=since
+                        bot.exchange_id,
+                        bot.symbol,
+                        timeframe,
+                        stop.limit(),
+                        since_ms=since,
                     )
                 except Exception as exc:
                     stop.fail(exc)
@@ -1362,21 +1383,26 @@ class PaperRunner:
         """
         from ..exchange.api_logger import asked_because
         from ..trading.indicators.zscore import ChartTurns
+        from ..trading.scrumming.sizing import recorded_size_rules
 
         feeds = f"the full check of {bot.symbol}: its gates and its fill price"
+        candle_read = self._exchange.publishes_candles(bot.exchange_id)
         with asked_because(feeds, because):
-            book = self._exchange.ticker(bot.symbol)
-            candles = candles_for(self._exchange, bot)
+            book = self._exchange.ticker(bot.exchange_id, bot.symbol)
+            candles = candles_for(self._exchange, bot) if candle_read else []
         turns = self._run.turns.setdefault(
-            (bot.symbol, str(bot.ta_timeframe or "")), ChartTurns()
+            (bot.exchange_id, bot.symbol, str(bot.ta_timeframe or "")), ChartTurns()
         )
-        candles = self.stop_candles(bot, candles, turns)
+        if candle_read:
+            candles = self.stop_candles(bot, candles, turns)
         balance = self._run.balances.get(bot.bot_id)
         market = self._run.market_rules.get(bot.bot_id)
+        rule = run_rule(bot.exchange_id) or ""
+        sized = bool(rule) or recorded_size_rules(market)
         opened = False
-        if balance is None and not refusal_for(bot, candles, book):
+        if balance is None and not refusal_for(bot, candles, book, candle_read, sized):
             price = float((book or {}).get("last") or candles[-1].close)
-            balance = opening_balance(bot, price, self._run.rule, market)
+            balance = opening_balance(bot, price, rule, market)
             self._run.balances[bot.bot_id] = balance
             opened = True
             if self._wires is not None:
@@ -1388,14 +1414,27 @@ class PaperRunner:
             held,
             candles,
             book,
-            self._run.rule,
+            rule,
             self._clock.now(),
             self._engine,
             market,
             self._wires,
             turns,
+            candle_read,
+            sized,
         )
+        refused_before = self._run.refusals.get(bot.bot_id, "")
         record(self._run, bot, seen)
+        if seen.refusal and seen.refusal != refused_before and self._say is not None:
+            self._say(
+                REFUSAL_LINE_FORMAT.format(
+                    bot_id=bot.bot_id,
+                    symbol=bot.symbol,
+                    venue=bot.exchange_id,
+                    refusal=seen.refusal,
+                ),
+                REFUSAL_LINE_LEVEL,
+            )
         self.fit_fold_budget()
         priced = seen.last or seen.price
         if opened:
@@ -1455,7 +1494,9 @@ __all__ = [
     "BotStatsSnapshot",
     "paper_tape_context",
     "paper_zone_read",
-    "NO_UNIT_RULE_FORMAT",
+    "NO_CANDLE_READ_FORMAT",
+    "NO_SIZE_RULE_FORMAT",
+    "REFUSAL_LINE_FORMAT",
     "RUN_STATES",
     "RUN_THREAD_NAME",
     "RUNNING_STATE",

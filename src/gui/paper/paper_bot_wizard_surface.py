@@ -4,12 +4,12 @@ share.
 
 ``METHOD`` names the method ``bot_wizard.js`` asks and ``view_model`` answers it
 with Live's ``bot_wizard_surface.build_view_model`` under that name.
-``venue_markets`` lists one market row per product the venue trades,
-``seated_exchanges`` builds the venue list from the seated ids,
-``wizard_exchanges`` adds the venue the adapter reads to it, ``venue_timeframes``
-lists each venue's timeframes for the React fork, ``stored_defaults`` reads the
-operator's settings file, and ``extractor_parent_refusal`` is the window's
-parent rule over ``PaperBot`` records.
+``venue_markets`` lists one market row per product each seated venue trades,
+read from that venue, ``seated_exchanges`` builds the venue list from the seated
+ids, ``venue_timeframes`` lists each venue's timeframes for the React fork,
+``stored_defaults`` reads the operator's settings file, and
+``extractor_parent_refusal`` is the window's parent rule over ``PaperBot``
+records.
 """
 
 from __future__ import annotations
@@ -75,41 +75,41 @@ def view_model(params: dict) -> dict:
     return found
 
 
-def venue_markets(exchange: Any) -> dict[str, list[dict]]:
-    """One market row per product ``exchange.products`` answers, keyed by
-    ``exchange.venue``.
+def venue_markets(exchange: Any, venues: Iterable[str]) -> dict[str, list[dict]]:
+    """One market row per product ``exchange.products`` answers for each of ``venues``, keyed by venue, each read naming the wizard's opening as its cause.
 
-    A ``Product`` carries a last price and neither a volume nor a volatility,
-    so each row reads ``NO_VOLUME`` and ``NO_VOLATILITY`` and the asset page
-    labels by price. The product read names the wizard's opening as its cause.
+    A ``Product`` carries a last price where its venue answers one and no volume or volatility, so each row reads ``NO_VOLUME`` and ``NO_VOLATILITY``.
     """
     from ...exchange.api_logger import asked_because
 
-    venue = str(exchange.venue())
-    rows: list[dict] = []
-    seen: set[str] = set()
-    with asked_because(
-        "the market list of the Paper bot wizard", "+ New Bot opened the wizard"
-    ):
-        products = exchange.products()
-    for product in products:
-        base = str(product.base).upper()
-        quote = str(product.quote).upper()
-        symbol = f"{base}/{quote}"
-        if not base or not quote or symbol in seen:
-            continue
-        seen.add(symbol)
-        rows.append(
-            {
-                live.MARKET_SYMBOL_KEY: symbol,
-                live.MARKET_BASE_KEY: base,
-                live.MARKET_QUOTE_KEY: quote,
-                live.MARKET_VOLUME_KEY: NO_VOLUME,
-                live.MARKET_VOLATILITY_KEY: NO_VOLATILITY,
-                live.MARKET_PRICE_KEY: product.price,
-            }
-        )
-    return {venue: rows} if rows else {}
+    found: dict[str, list[dict]] = {}
+    for venue in [str(one) for one in venues if str(one)]:
+        rows: list[dict] = []
+        seen: set[str] = set()
+        with asked_because(
+            "the market list of the Paper bot wizard", "+ New Bot opened the wizard"
+        ):
+            products = exchange.products(venue)
+        for product in products:
+            base = str(product.base).upper()
+            quote = str(product.quote).upper()
+            symbol = f"{base}/{quote}"
+            if not base or not quote or symbol in seen:
+                continue
+            seen.add(symbol)
+            rows.append(
+                {
+                    live.MARKET_SYMBOL_KEY: symbol,
+                    live.MARKET_BASE_KEY: base,
+                    live.MARKET_QUOTE_KEY: quote,
+                    live.MARKET_VOLUME_KEY: NO_VOLUME,
+                    live.MARKET_VOLATILITY_KEY: NO_VOLATILITY,
+                    live.MARKET_PRICE_KEY: product.price,
+                }
+            )
+        if rows:
+            found[venue] = rows
+    return found
 
 
 def price_label(price: Any, quote: str) -> str:
@@ -141,15 +141,6 @@ def seated_exchanges(exchange_ids: Iterable[str]) -> list[dict]:
         for eid in exchange_ids
         if str(eid)
     ]
-
-
-def wizard_exchanges(exchange_ids: Iterable[str], exchange: Any) -> list[dict]:
-    """``seated_exchanges`` over the seated ids, then ``exchange.venue`` when it
-    is not seated."""
-    seated = [str(eid) for eid in exchange_ids if str(eid)]
-    venue = str(exchange.venue())
-    filed = [venue] if venue and venue not in seated else []
-    return seated_exchanges([*seated, *filed])
 
 
 def venue_timeframes(exchanges: Iterable[dict]) -> dict[str, list[str]]:
@@ -239,5 +230,4 @@ __all__ = [
     "venue_markets",
     "venue_timeframes",
     "view_model",
-    "wizard_exchanges",
 ]

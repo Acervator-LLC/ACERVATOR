@@ -474,6 +474,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
   comment 7601952494.
+  Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
+  candles, Robinhood and the brokers through the window's signed-in connectors
+  (`src/exchange/public_market.py, in public_market`).
   Row 89's gap group 4 is built: one record holds each venue's documented candle
   sizes, Coinbase's nine with 4h among them, the words Alpaca, IBKR and Webull
   take, and an empty record for E*TRADE, Schwab and tastytrade
@@ -505,6 +508,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/exchange/ccxt_connector.py, in CCXTConnector._format_exchange_error`).
   No window in either build opens the tester. The step-zero answers are comment
   7795431691.
+  Row 89's other gap groups wait, as comment 7791973272 lists them.
   The body's Status column names each row still unbuilt or partial
   (`gh issue view 1785`).
   His rule for every row is in comment 7141240463. How the fleet behaves on his
