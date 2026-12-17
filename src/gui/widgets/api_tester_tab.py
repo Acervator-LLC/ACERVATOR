@@ -880,8 +880,7 @@ if _HAS_QT:
 
                     words = status_words(eid, data)
                     if words is not None:
-                        indicator = words["indicator"]
-                        desc = words["description"]
+                        indicator, desc = words
                         detail = (
                             f"Exchange: {eid.capitalize()}\n"
                             f"Status: {str(indicator).upper()}\n"

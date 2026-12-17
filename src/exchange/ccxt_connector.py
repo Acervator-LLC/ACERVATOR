@@ -1020,25 +1020,28 @@ STATUS_CODE_INDICATORS: dict[str, dict[int, str]] = {
     "binance": {0: "none", 1: "maintenance"},
 }
 
-# The word a status answer gives where it names no indicator or description.
-UNKNOWN_STATUS_WORD: str = "unknown"
+# The keys a status answer holds, and the word given where it names no indicator or description.
+STATUS_KEY: str = "status"
+INDICATOR_KEY: str = "indicator"
+DESCRIPTION_KEY: str = "description"
+UNKNOWN_INDICATOR: str = "unknown"
 
 
-def status_words(exchange_id: str, answer: Any) -> Optional[dict[str, str]]:
-    """The indicator and description *exchange_id*'s status answer carries, None where ``answer`` holds no status."""
-    if not isinstance(answer, dict) or "status" not in answer:
+def status_words(exchange_id: str, answer: Any) -> Optional[tuple[str, str]]:
+    """The indicator and description pair *exchange_id*'s status answer carries, None where ``answer`` holds no status."""
+    if not isinstance(answer, dict) or STATUS_KEY not in answer:
         return None
-    held = answer["status"]
+    held = answer[STATUS_KEY]
     if isinstance(held, dict):
-        return {
-            "indicator": str(held.get("indicator", UNKNOWN_STATUS_WORD)),
-            "description": str(held.get("description", UNKNOWN_STATUS_WORD)),
-        }
+        return (
+            str(held.get(INDICATOR_KEY, UNKNOWN_INDICATOR)),
+            str(held.get(DESCRIPTION_KEY, UNKNOWN_INDICATOR)),
+        )
     codes = STATUS_CODE_INDICATORS.get(venue_record_key(exchange_id), {})
-    return {
-        "indicator": codes.get(held, UNKNOWN_STATUS_WORD),
-        "description": str(answer.get("msg", UNKNOWN_STATUS_WORD)),
-    }
+    indicator = (
+        codes.get(held, UNKNOWN_INDICATOR) if type(held) is int else UNKNOWN_INDICATOR
+    )
+    return indicator, str(answer.get("msg", UNKNOWN_INDICATOR))
 
 
 def preflight_host(exchange_id: str) -> str:
