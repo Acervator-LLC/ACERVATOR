@@ -598,17 +598,23 @@ An open Stack Tranche order counts against a scrum, a distribution sale and a Ma
 
 Each read, the first after a restart included, cancels a Stack Tranche that holds a venue order and a Stack Tranche a sale opened. After the first tick has counted the held units, each read also cancels each other Stack Tranche, and each open scrum, distribution or Manual Fire sale this bot sent, whose fill would take the held units below the Target, lowest price first. Until then no read cancels a sale for the Target, so a restart keeps every pending Stack Tranche (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). No read cancels any other open sale this bot sent. When the venue closes a cancelled Stack Tranche order, the read books what it filled, and the Stack Tranche keeps its unfilled units with no order (`src/trading/scrumming_bot.py, in ScrummingBot._close_rung`).
 
+Once, at the first tick after the held units are counted, each bot reads its Stack Tranche cancel lines in the diagnostics log from 23:25:10 to 23:30:00 UTC on 16 December 2026, where a restart cancelled them before the held units were counted. It matches each of its cancelled Stack Tranches that holds no venue order to one such line by units, price and reason. It checks the matched ones against the Target with the held units, lowest price first, beside the pending Stack Tranches and open sales each read checks. One whose fill keeps the held units at or above the Target, and takes no other Stack Tranche or open sale past it, reads pending again and writes a RESTORED line in the bot log. One that would take the held units below the Target stays cancelled and writes a STAYS CANCELLED line. A line that matches no Stack Tranche, and a Stack Tranche two lines match, are named in the bot log and left alone. No order is sent, no units move, and no other Stack Tranche changes. The bot's saved state records that the restore ran, so it never runs twice. Where no diagnostics file can be read, nothing changes, and the restore runs at the next launch (`src/trading/scrumming/restart_restore.py, in restore_restart_cancels`).
+
 Each Stack Tranche carries the identity of the buy that opened it and the two amounts that buy produced. The Stack-Tranche Cycle Health box reads the queued size against what those buys acquired, counts the units a later buy's profit added as produced, and draws red while the queued size passes it (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_event_alignment_row`).
 
 `src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`
 
 ```python
-        skipped = {id(sale) for sale in [*ordered, *unanswered]}
-        past = sales_past_target(
-            [sale for sale in tranches if id(sale) not in skipped] + self._held_sales(),
-            self._current_holdings,
-            self._target_balance,
-            float(self._quote_to_usd or 1.0),
+        ordered, unanswered, weighed = self._split_stack_sales()
+        past = (
+            sales_past_target(
+                weighed,
+                self._current_holdings,
+                self._target_balance,
+                float(self._quote_to_usd or 1.0),
+            )
+            if self._initialised
+            else []
         )
 ```
 

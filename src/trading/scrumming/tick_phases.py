@@ -542,6 +542,9 @@ class TickPhaseMixin:
                 f'{chr(44)+chr(32)+f"quote-USD={_qrate:.4f}" if abs(_qrate - 1.0) > 1e-9 else ""})'
             ),
         )
+        from .restart_restore import restore_restart_cancels
+
+        restore_restart_cancels(self)
 
         _init_usd = priced_usd(
             self._current_holdings, ticker.last, float(self._quote_to_usd or 1.0)

@@ -1,6 +1,6 @@
 # Structure Map of src/trading/scrumming
 
-Reference. One chart for each of the 14 Python modules in `src/trading/scrumming/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 15 Python modules in `src/trading/scrumming/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/scrumming/__init__.py
 
@@ -195,6 +195,22 @@ flowchart LR
     n_src_trading_scrumming_reconciliation_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
 ```
 
+### src/trading/scrumming/restart_restore.py
+
+Imported by 2. Imports 5.
+
+```mermaid
+flowchart LR
+    n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"]
+    n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_scrumming_restart_restore_py
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_restart_restore_py
+    n_src_trading_scrumming_restart_restore_py --> n_src_core___init___py["src/core/__init__.py"]
+    n_src_trading_scrumming_restart_restore_py --> n_src_core_log_paths_py["src/core/log_paths.py"]
+    n_src_trading_scrumming_restart_restore_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_restart_restore_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
+    n_src_trading_scrumming_restart_restore_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]
+```
+
 ### src/trading/scrumming/shadow.py
 
 Imported by 4. Imports 11.
@@ -221,7 +237,7 @@ flowchart LR
 
 ### src/trading/scrumming/sizing.py
 
-Imported by 48. Imports 9.
+Imported by 49. Imports 9.
 
 ```mermaid
 flowchart LR
@@ -266,6 +282,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"] --> n_src_trading_scrumming_sizing_py
+    n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_state_io_py["src/trading/scrumming/state_io.py"] --> n_src_trading_scrumming_sizing_py
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_scrumming_sizing_py
@@ -309,7 +326,7 @@ flowchart LR
 
 ### src/trading/scrumming/state_io.py
 
-Imported by 1. Imports 12.
+Imported by 1. Imports 13.
 
 ```mermaid
 flowchart LR
@@ -322,6 +339,7 @@ flowchart LR
     n_src_trading_scrumming_state_io_py --> n_src_trading_indicators_zscore_py["src/trading/indicators/zscore.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_reconciliation_py["src/trading/scrumming/reconciliation.py"]
+    n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_shadow_py["src/trading/scrumming/shadow.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_state_io_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
@@ -345,7 +363,7 @@ flowchart LR
 
 ### src/trading/scrumming/tick_phases.py
 
-Imported by 2. Imports 28.
+Imported by 2. Imports 29.
 
 ```mermaid
 flowchart LR
@@ -373,6 +391,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_otd_math_py["src/trading/otd_math.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_distribution_py["src/trading/scrumming/distribution.py"]
+    n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_restart_restore_py["src/trading/scrumming/restart_restore.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_snapshots_py["src/trading/scrumming/snapshots.py"]
     n_src_trading_scrumming_tick_phases_py --> n_src_trading_scrumming_target_ramp_py["src/trading/scrumming/target_ramp.py"]
