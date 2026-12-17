@@ -5,6 +5,7 @@ Fetches candlestick data with redundancy:
   1. Primary: Exchange OHLCV via connected CCXT connector
   2. Fallback: CoinGecko free API (no auth required)
   3. Cache: Last successful fetch cached in memory
+A venue ``recorded_candle_venue`` names reads its ``minute_record`` alone.
 """
 
 from __future__ import annotations
@@ -141,6 +142,16 @@ CCXT_TIMEFRAMES = {
 }
 
 
+#: The source label of candles ``ChartDataFetcher._fetch_record`` answers.
+RECORD_SOURCE_FORMAT = "{venue} minute record"
+
+#: The line a chart draws where ``minute_record`` holds no candle at the size picked.
+RECORD_WAITS_FORMAT = (
+    "WAITING: the {venue} minute record holds no {timeframe} candle of {symbol} "
+    "yet. It gains one price in each minute a bot reads the price."
+)
+
+
 @dataclass
 class OHLCVCandle:
     time: int  # Unix timestamp (seconds)
@@ -181,13 +192,22 @@ class ChartDataFetcher:
         timeframe: str = "1h",
         exchange=None,
         limit: int = 100,
+        venue: str = "",
     ) -> tuple[list[OHLCVCandle], str]:
         """
         Fetch OHLCV data with fallback chain.
 
+        A ``venue``, else the ``exchange``'s id, that ``recorded_candle_venue``
+        names reads ``_fetch_record`` alone, and no fallback runs for it.
+
         Returns:
             (candles, source_label) where source_label describes where data came from.
         """
+        from .robinhood_connector import recorded_candle_venue
+
+        named = str(venue or getattr(exchange, "exchange_id", "") or "")
+        if recorded_candle_venue(named):
+            return self._fetch_record(named, symbol, timeframe, limit)
         errors = []
 
         if exchange is not None:
@@ -226,6 +246,35 @@ class ChartDataFetcher:
             "All OHLCV sources failed for %s %s: %s", symbol, timeframe, error_detail
         )
         return [], f"FAILED: {error_detail}"
+
+    @staticmethod
+    def _fetch_record(
+        venue: str, symbol: str, timeframe: str, limit: int
+    ) -> tuple[list[OHLCVCandle], str]:
+        """The candles ``minute_record`` of ``venue`` builds now, else none with ``RECORD_WAITS_FORMAT`` or the refusal."""
+        from .price_minutes import minute_record
+        from .timeframes import UnservedCandle
+
+        try:
+            rows = minute_record(venue).candles(symbol, timeframe, limit)
+        except UnservedCandle as refused:
+            return [], str(refused)
+        candles = [
+            OHLCVCandle(
+                time=int(row[0] / 1000),
+                open=row[1],
+                high=row[2],
+                low=row[3],
+                close=row[4],
+                volume=row[5],
+            )
+            for row in rows
+        ]
+        if not candles:
+            return [], RECORD_WAITS_FORMAT.format(
+                venue=venue, timeframe=timeframe, symbol=symbol
+            )
+        return candles, RECORD_SOURCE_FORMAT.format(venue=venue.capitalize())
 
     async def _fetch_exchange(
         self, exchange, symbol: str, timeframe: str, limit: int
