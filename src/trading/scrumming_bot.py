@@ -3501,9 +3501,8 @@ class ScrummingBot(
         return pool.candles_resumed(self.config.exchange_id, symbol, ta_tf)
 
     async def _block_check_runs_full(self, symbol: str) -> bool:
-        """The 5-second check of this block on the shared price and the bands in hand; True where the block runs the
-        full check: a first or Manual Fire check, price in the zone, a candle read the venue answers again, or a new
-        boundary of the bot's Read Rate.
+        """The 5-second check on the shared price and bands in hand; True where the block runs the full check: a first
+        or Manual Fire check, price in the zone, resumed candle reads, or a new Read Rate boundary.
         """
         from ..exchange.fleet_clock import block_runs_full, block_start
         from .container.config import bot_read_timeframe

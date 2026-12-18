@@ -149,7 +149,7 @@ RESUME_WAKE_S = 60.0
 
 
 class CandleCoolOff(RuntimeError):
-    """A candle read the venue refused, or one its refusal's wait holds; the text names venue, error, start and next ask."""
+    """A candle read a venue refused, or its wait holds; the text names venue, error, start and next ask."""
 
 
 def local_clock(wall_s: float) -> str:
@@ -529,7 +529,7 @@ class CacheEntry:
         return f"the slot is older than one {self.timeframe} candle"
 
     def note_ask(self, exc: Optional[BaseException], begun_s: float) -> None:
-        """Record the outcome of one ask begun at monotonic ``begun_s``: ``exc`` starts or doubles ``wait_s``, None ends it."""
+        """Record one ask begun at ``begun_s``: ``exc`` starts or doubles ``wait_s``, None ends it."""
         if self.cool_off is None:
             self.cool_off = ThrottledFault(
                 f"the {self.timeframe} candles for {self.symbol} on {self.exchange_id}",
@@ -1068,7 +1068,7 @@ class MarketDataPool:
         return self._tickers.setdefault(tkey, fresh)
 
     def _price_turn(self, exchange_id: str, symbol: str) -> ReadTurn:
-        """The turn of one market's price asked alone, so a slow ask holds no other market's price."""
+        """One market's turn to ask its price alone; a slow ask holds no other."""
         key = f"price|{_ticker_key(exchange_id, symbol)}"
         return self._slot_turns.setdefault(key, ReadTurn())
 
@@ -1378,11 +1378,7 @@ class MarketDataPool:
         timeframe: str,
         limit: int = 100,
     ) -> list:
-        """Return the last ``limit`` candles, asked at the first read after each ``CacheEntry.candle_open_s``.
-
-        Misses on one ``_candle_key`` queue on one lock. A venue's refusal raises
-        ``CandleCoolOff`` with ``_wait_text``, and so does each read its wait holds.
-        """
+        """The last ``limit`` candles, asked after each ``CacheEntry.candle_open_s`` under one lock per key; ``CandleCoolOff`` names a refusal or its wait."""
         key = _candle_key(exchange_id, symbol, timeframe)
         self._drop_unread_candles(time.time())
         entry = self._candles.get(key)
@@ -1911,7 +1907,7 @@ class MarketDataPool:
 
     def pull_rate_summary(self) -> dict:
         """Return every ``slot_ages`` key plus the ticker, OHLCV and balance
-        slot counts, cache hits, fetch counts and ``candle_waits_text``.
+        slot counts, hits, fetches and ``candle_waits_text``.
 
         ``next_pull_s`` carries ``seconds_until_next_pull``, which no scheduler
         drives. ``wedged_locks_cleared`` is what the Exchange sub-tab's data
