@@ -384,7 +384,11 @@ class FeedRead:
 
     @classmethod
     def failed(cls, timeframe: str, asked: int, exc: BaseException) -> FeedRead:
-        """The read of a fetch that raised ``exc``, named by its type and message."""
+        """The read a raised ``exc`` gives: a ``CandleCoolOff``'s words, else its type and message."""
+        from ..exchange.data_pool import CandleCoolOff
+
+        if isinstance(exc, CandleCoolOff):
+            return cls(timeframe, asked, error=str(exc))
         return cls(timeframe, asked, error=f"{type(exc).__name__}: {exc}")
 
     @property
