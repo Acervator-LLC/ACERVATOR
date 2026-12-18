@@ -1,6 +1,6 @@
 # TA Report
 
-This page holds the newest TA report. It reads every indicator against its published formula and through the TA Archetype, and it measures how each change to the indicators, their weights or the gate settings would move the automatic trades against the Bollinger bands, across all bots. It covers the venue export from 12 April to 17 December 2026, the bots' own gate and voting records, and the five-minute candles. Every asset carries a label and is named nowhere. Each new report replaces this page and the TA Report PDF beside the manual PDF.
+This page holds the newest TA report. It reads every indicator against its published formula and through the TA Archetype, and it measures how each change to the indicators, their weights or the gate settings would move the automatic trades against the Bollinger bands, across all bots. The ten Department Leads, the TA Archetype's simulated reviewers, then read it in their own voices. It covers the venue export from 12 April to 17 December 2026, the bots' own gate and voting records, and the five-minute candles. Every asset carries a label and is named nowhere. Each new report replaces this page and the TA Report PDF beside the manual PDF.
 
 A distance in band widths is the gap to the band divided by the gap between the two bands. 0 is the band itself, a positive distance is inside the band, and a negative distance is past it. A sale is measured against the upper band and a buy against the lower band, so the two sides read as mirrors.
 
@@ -124,6 +124,140 @@ The method is the one behind the manual's holding figures (`tools/build_product_
 
 Across the portfolio, the units held now are worth 1.39 times what the same money would hold from 12 April. 30 of 39 assets hold more units than holding would. A11 took out more than it put in and still holds units.
 
+## The Department Leads' reading
+
+The ten Department Leads are aspects of the TA Archetype. Each is a fictional reviewer with one domain of the published trading canon. Each reads this report and the current code in its own simulated voice. The voice and the verdict are simulated. The figures and the code citations are not. Part 6 is the legacy manual's Department Leads Review. Comment 7825301005 quotes it, with each Lead's last status. Each figure names its source in parentheses: a reading of this report, or of the full report. The full report names markets and stays private.
+
+### L1, Market Structure Lead
+
+Accumulation phases, composite demand, structural reads.
+
+*"The footprint still votes as one cell, it leans one way, and the spring I was closed with has no caller."*
+
+- **Last reading, Part 6.** Pushed back: “volume signals were not composed into a volume-confirmed spring test”. Status: “CLOSED”. It closed with “a spring composite detector (OBV divergence, Landing Strip, band position under 0.2, and a test of swing-low support with a snapback)”.
+- **Satisfied now.** 59% of the 455 automatic buys since 26 November filled at or past the lower band (this report: where the automatic trades filled).
+- **Improved since.** New Trading Rule 1 reads each candle's own colour before a trade, `src/trading/gate_chain.py, in CandleColourGate`. It was added on 3 December. From 6 to 17 December it alone held 35 scrum reads and 1,635 fold reads inside the zone (this report: what held a trade).
+- **Pushes back.** No gate in the fold chain calls the spring detector, `src/trading/gate_chain.py, in build_scrumming_fold_chain`. No voter calls it either, so the composite never reaches a buy. Its effect is not measured. The reading that would measure it is the spring test at each of the 283 anchored buys of the replay window.
+- **Pushes back.** The volume score keeps two one-sided terms, `src/trading/indicators/volume.py, in VolumeAnalysis.compute`. The weak-rally term was on at 628 of 1,828 sales and 120 of 1,848 buys (full report: the mirror check). The capitulation term was on at 2 sales and 2 buys.
+
+### L2, Volatility Bands Lead
+
+Envelopes, bandwidth, percent-position, confirmation discipline.
+
+*"At last you sell at my upper band and buy at my lower one. Now measure the zone in band widths, not in percent of price."*
+
+- **Last reading, Part 6.** Pushed back: “no W-bottom or M-top detector”. Status: “CLOSED”. It closed with “double-bottom and double-top detectors with a neckline-break confirmation”.
+- **Satisfied now.** The median automatic sale filled 0.082 band widths past the upper band. The median buy filled 0.037 past the lower band. 72% of 373 sales and 59% of 455 buys filled at or past their band (this report: where the automatic trades filled).
+- **Improved since.** The export's fills moved onto the band month by month (this report: the export's fills by month). The median sale went from 0.147 band widths inside the upper band in April to 0.065 past it in November. The median buy went from 0.237 inside to 0.002 past.
+- **Improved since.** Band pace holds a band touch while the band races, `src/trading/gate_chain.py, in BandPaceGate`. It was added on 30 November. Alone, it held 997 fold reads (this report: what held a trade).
+- **Pushes back.** BB Tolerance is a share of the price, not of the band. A quarter of the band width moves the firing reads 81% closer to the upper band (this report: what to change). It moves them 69% closer to the lower band. The cost is 4 of 214 sale orders and 8 of 283 buy orders.
+- **Pushes back.** Band pace has no scrum twin. It held 3,294 fold reads inside the zone and none on the scrum side (full report: the mirror check).
+- **Pushes back.** No gate in either chain calls the W-bottom or the M-top detector: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. The effect is not measured. The reading that would measure it is each detector at the 497 anchored trades of the replay window.
+
+### L3, Mean Reversion Lead
+
+Regime-conditional mean reversion, precondition filters, context gates.
+
+*"Your regime gates are built, and not one of them decided a trade. The band decides, and my preconditions stand behind it."*
+
+- **Last reading, Part 6.** Pushed back: “no named detector for an "Anti" reversal after a fresh trend leg”. Status: “closed by construction”, by “the Efficiency Ratio regime gate”.
+- **Satisfied now.** Zone timing holds a trade inside the zone while the vote reads the price going deeper, `src/trading/gate_chain.py, in ZoneTimingGate`. It was added on 27 November.
+- **Improved since.** The continuing trend gate holds a band touch while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. A walk is two newest closed candles that touch the band, the newer with the larger body. The gate was added on 9 December. A fresh trend leg along the band now waits for a touching candle that loses momentum. Alone, the gate held 24 scrum reads and 159 fold reads (this report: what held a trade).
+- **Pushes back.** Over 67,476 chain reads, every refusal by ADX trend suppression came on a read the band proximity gate also refused (this report: what held a trade). The same holds for every refusal by the Efficiency Ratio regime. That is 9,634 and 8,086 refusals, and none of them decided a trade (full report: the gates that never decided).
+- **Pushes back.** Both regime gates stand in the scrum chain only, `src/trading/gate_chain.py, in build_scrumming_scrum_chain`. Part 6 placed the Efficiency Ratio on the fold side. A fold twin's effect is not measured. The reading is the fold chain replayed from 18 November to 2 December with both gates added, counting the changed decisions.
+
+### L4, Oscillators Lead
+
+Momentum oscillators, ATR, trend-strength indices.
+
+*"Twelve voices, and the tally hardly moves where a trade fires. Fix the one that breaks the canon before you weigh any of them."*
+
+- **Last reading, Part 6.** Status: “FULLY CLOSED”, with “three voters added (MACD histogram, Keltner band position, Stochastic RSI extreme)”. Still open: “MACD weight 1.2 unjustified for a lagging confirmer; RSI and Stochastic RSI overlap unmeasured; Vortex exhaustion thresholds hard-coded; the Kaufman ER voter abstains in its most useful regime; eight voters have no direct gate; the volume voter folds its sub-indicators into one cell”.
+- **Satisfied now.** Eleven voters compute their published formula to the last digit (this report: the maths). Supertrend differs only in the ten bars after its seed. `src/trading/scrumming_bot.py, in ScrummingBot.tick` hands ADX, Kaufman ER and Z-Score each to a gate of its own.
+- **Improved since.** The bar zone timing waits at comes from the voters' own weights, `src/trading/vote_boost.py, in zone_timing`. It is the two heaviest voters' share of the voted weight, times one plus the boost. It was added on 27 November.
+- **Pushes back.** MACD still weighs 1.2, `src/trading/ta_engine.py, in DEFAULT_WEIGHTS`. No single voter's weight, set to 0 or doubled, moves the mean firing distance by more than 0.0033 band widths (this report: what to change). None moves more than 5 of the 497 anchored orders.
+- **Pushes back.** The overlap of RSI and Stochastic RSI is still not measured. The reading is the share of fired trades at which the two voted the same way. Its source is the voting records of 14 June to 17 December.
+- **Pushes back.** Stochastic RSI votes at 30, 50 and 70, `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`. The published levels are 0.20 and 0.80. That is a canon defect, not an opinion. Its effect is not measured; the reading is the replay with the published levels.
+- **Pushes back.** Vortex still compares against 0.05, 0.08 and a 1.30 ceiling, the code's own numbers (full report: the constants each vote compares against).
+- **Pushes back.** Kaufman ER pointed neither way at 57% of fired sales and 55% of fired buys (this report: the twelve voters). That is the remainder after its turn and further shares.
+- **Pushes back.** Eight voters still have no gate of their own: Vortex, MACD, Stochastic RSI, Ichimoku, Volume, Slingshot, Supertrend and RSI. Volume still folds its signals into one vote. No Keltner band position voter is among the twelve in `DEFAULT_WEIGHTS`.
+
+### L5, Tail Risk Lead
+
+Fat-tail discipline, anti-fragility, asymmetric payoff design.
+
+*"The middle of your book is healthy. Nine assets trail holding, the worst holds under half, and eight months is not a tail."*
+
+- **Last reading, Part 6.** Pushed back: “one-year windows cannot show multi-year tails”. Status: “CLOSED”. It closed with “a rolling three-year report across three markets”.
+- **Satisfied now.** The units held now are worth 1.39 times what the same money would hold from 12 April (this report: holding against just holding). 30 of 39 assets hold more units. The circuit breaker stands in both chains, `src/trading/gate_chain.py, in CircuitBreakerGate`.
+- **Improved since.** The holding comparison reads every asset with net cash above zero, 39 of them, not three markets (this report: holding against just holding).
+- **Pushes back.** Nine assets hold fewer units than holding would, the lowest at 0.48, 0.62 and 0.66 (this report: holding against just holding). The portfolio figure moves with the price date (full report: holding). It reads 1.393 at the newest logged price and 1.282 at the 2 December candle close.
+- **Pushes back.** The export runs from 12 April to 17 December. Eight months is shorter than the one-year window Part 6 objected to. The deepest fall of each asset's held value below its running peak is not measured. The reading is that fall, from the export and the five-minute candles.
+
+### L6, Systematic Discipline Lead
+
+Trend following, mechanical rules, trader-psychology regulation.
+
+*"Fixed rules hold more trades than the vote does. That is discipline written into the equations."*
+
+- **Last reading, Part 6.** Pushed back: “no classical trend-following primitives (MA crossover, Donchian channels, channel breakout)”. Status: “deliberately not built; it would be a second trading system inside the same engine”.
+- **Satisfied now.** Inside the zone, the interval alone held 1,152 scrum and 2,770 fold reads (this report: what held a trade). New Trading Rule 1 alone held 35 and 1,635. The vote alone held 16 and 206.
+- **Improved since.** Two rules are fixed tests of the candles: `src/trading/gate_chain.py, in CandleColourGate`, added on 3 December, and `ContinuingTrendGate`, added on 9 December.
+- **Pushes back.** The decision not to build trend following stands, and so does the objection. The four trend readers vote and hold nothing. At fired trades, Vortex, Ichimoku, ADX and Supertrend pointed further into the move at 82% to 90% (this report: the twelve voters). The effect of a hold on their majority is not measured. The reading is the replay with that hold added.
+
+### L7, Capital Allocation Lead
+
+Position sizing, risk-first design, asymmetric reward to risk.
+
+*"The opposing-distance rule is the strongest defence you run, and it is the one rule nobody has replayed."*
+
+- **Last reading, Part 6.** Pushed back: “no stop-loss orders”. Status: “deliberately not built; a hard stop would sell units the price floor is designed to carry through a drawdown”.
+- **Satisfied now.** The Minimum Opposing Trade Distance is `src/trading/gate_chain.py, in HysteresisGate`. Inside the zone, it alone held 681 scrum reads and 4,670 fold reads, more than any other hold (this report: what held a trade). The position ceiling holds a fold at the ceiling, `src/trading/gate_chain.py, in SmartCeilingGate`.
+- **Improved since.** No code this report can date after the last reading. The evidence is new: 30 of 39 assets hold more units than holding the same money would (this report: holding against just holding).
+- **Pushes back.** The decision not to build hard stops stands, and so does the objection. The replay did not run the Minimum Opposing Trade Distance or the interval, because both need a holding it does not carry (this report: what to change). Their effect is not measured. The reading is a replay that carries each bot's holding and its last opposing trade.
+
+### L8, Empirical Validation Lead
+
+Statistical edge measurement, pattern performance data, out-of-sample discipline.
+
+*"A change ranked by a replay of the shipped chains, beside a null control. Good. Now show me the same ranking out of sample."*
+
+- **Last reading, Part 6.** Pushed back: “a 94.9% battery win rate is too clean without out-of-sample periods and assets”. Status: “CLOSED”. It closed with “an out-of-sample battery split at a cut date across 11 scenarios”.
+- **Satisfied now.** Each change ran through the shipped chains, one setting at a time: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. A null control changed 0 of 233,093 in-zone decisions (full report: the replay).
+- **Improved since.** Part 6 closed this Lead with a caveat: the battery's engine “did not yet read ADX and the Efficiency Ratio”. The replay ran the shipped scrum chain, which holds both gates (this report: what to change).
+- **Pushes back.** The recommendation is in-sample. One window, 18 November to 2 December, both chose it and measured it (this report: what to change). The baseline missed the recorded sale by more than one candle in 19 of 214 cases (this report: what this page does not claim). It missed the recorded buy in 87 of 283. The report did not trace why.
+- **Pushes back.** The out-of-sample effect is not measured. The reading is the same seven changes, replayed over a two-week window of the export outside 18 November to 2 December.
+
+### L9, Multi-Timeframe Lead
+
+Multi-scale gating, alignment, trader discipline.
+
+*"One screen again. This report reads five-minute candles, so it cannot tell me whether the tide agreed with the ripple."*
+
+- **Last reading, Part 6.** Pushed back: “two phantom timeframes, not three”. Status: “closed”, by “a 30m phantom and a 2-of-3 agreement rule”.
+- **Satisfied now.** The higher-timeframe defer gate stands in both chains, `src/trading/gate_chain.py, in HTFDeferGate`. `src/trading/scrumming_bot.py, in ScrummingBot.tick` sets the sale's higher-timeframe block when the bias reads bullish.
+- **Improved since.** No code this report can date after the last reading.
+- **Pushes back.** The replay and the fill readings use five-minute candles only (this report: the opening). The higher-timeframe gate is not among the holds that stood alone inside the zone, 6 to 17 December (this report: what held a trade). Its effect is not measured. The reading is the share of automatic trades since 26 November fired against the higher-timeframe bias, from the voting records.
+
+### L10, Grand Advisor
+
+The line of least resistance, pyramiding with conviction.
+
+*"Your bots buy against the line of least resistance by design, and they hold more for it. That is patience, not conviction."*
+
+- **Last reading, Part 6.** Pushed back: “the line is best read from tape and order-book depth, and Acervator reads candles and band positions”. Status: “deliberately not built at retail scale”.
+- **Satisfied now.** The portfolio holds 1.39 times the units the same money would hold (this report: holding against just holding).
+- **Improved since.** A buy that touches the lower band now waits while the band walks, `src/trading/gate_chain.py, in ContinuingTrendGate`. It was added on 9 December.
+- **Pushes back.** The decision not to read tape or order-book depth stands, and so does the objection. At fired trades, the trend readers pointed further into the move most of the time (this report: the twelve voters). ADX did so at 90% of sales and 86% of buys, Vortex at 86% and 82%. Whether a buy against that line meets a further fall is not measured. The reading is the share of automatic buys after which the five-minute close fell another band width within the hour.
+
+### Across the ten
+
+- **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
+- **Built and not reached.** The spring detector (L1) and the W-bottom and M-top detectors (L2) have no caller. No Keltner band position voter (L4) is among the twelve.
+- **Mirrors.** Three readings have no twin on the other side of the market. Volume has two one-sided terms (L1). Band pace stands on the fold side only (L2). ADX and the Efficiency Ratio stand on the scrum side only (L3).
+- **Measurement.** The holds that need a holding were not replayed (L7). The recommendation is in-sample (L8). The window is eight months (L5).
+- **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
+
 ## What this page does not claim
 
-The replay reads one price per five-minute candle and stands down the holds that need a holding, so its distances compare one change with the same baseline and are not the distances the bots filled at. The baseline replay fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee.
+The replay reads one price per five-minute candle and stands down the holds that need a holding, so its distances compare one change with the same baseline and are not the distances the bots filled at. The baseline replay fired within one candle of 195 of 214 recorded automatic sales and 196 of 283 recorded automatic buys. The band readings for 2 to 17 December come from the bands the bots recorded, and the charts now carry the fetched candles for those dates. A holding ratio reads units at one price per asset; it is not profit and reads no fee. A Lead's voice and verdict are simulated; its figures and code citations are not.
