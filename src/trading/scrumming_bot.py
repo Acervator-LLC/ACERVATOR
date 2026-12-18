@@ -3492,16 +3492,28 @@ class ScrummingBot(
         self._tick_target_ramp(upper, lower)
         return upper or lower
 
+    def _candle_reads_resume(self, symbol: str) -> bool:
+        """True where ``ta_feed`` failed and ``MarketDataPool.candles_resumed`` names this bot's candle slot."""
+        pool = self._data_pool
+        if pool is None or not getattr(self.ta_feed, "error", ""):
+            return False
+        ta_tf = self.config.ta_timeframe or "1h"
+        return pool.candles_resumed(self.config.exchange_id, symbol, ta_tf)
+
     async def _block_check_runs_full(self, symbol: str) -> bool:
-        """The 5-second check of this block on the shared price and the bands in hand; True where the block runs the
-        full check: a first or Manual Fire check, price in the zone, or a new boundary of the bot's Read Rate.
+        """The 5-second check on the shared price and bands in hand; True where the block runs the full check: a first
+        or Manual Fire check, price in the zone, resumed candle reads, or a new Read Rate boundary.
         """
         from ..exchange.fleet_clock import block_runs_full, block_start
         from .container.config import bot_read_timeframe
 
         block_s = self._fleet_block_s or block_start(time.time())
         read_tf = bot_read_timeframe(self.config)
-        first = self._manual_fire_pending or not self._initialised
+        first = (
+            self._manual_fire_pending
+            or not self._initialised
+            or self._candle_reads_resume(symbol)
+        )
         in_zone = False if first else self._price_zone(await self._get_ticker(symbol))
         full = block_runs_full(
             first,
