@@ -906,7 +906,7 @@ The three add buttons share one width and one height, in both builds. The width 
 | Exchange tab arrows | Show in the last place of the exchange tab row while more exchange tabs exist than fit. A press moves the row one tab; at either end the arrow toward that end greys and moves nothing. `src/gui/main_tab_book.py, in ArrowSlot` |
 | +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
 | +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
-| Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
+| Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. While a venue refuses candle reads, it also names the venue, its error, since when and how many candle slots wait to resume on their own. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
 | DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
 | API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
 | News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines, or over 220 characters, ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`, `src/gui/crypto_news_ticker.py, in open_story` |
@@ -1651,7 +1651,7 @@ return f"{what} for {cause.feeds}; asked now because {cause.because}"
 
 #### The candle lines
 
-A bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the read holds and the intervals they cover, and a market listed or recorded fewer than 30 intervals ago waits and its line says so. After a failed fetch, that market's candles wait out the data pool's cool-off before the next ask: 30 seconds at first, doubling to 300 while fetches keep failing (`src/trading/candle_feed.py, in FeedRead.line`).
+A bot past its interval whose vote cannot read writes one Trading Gate Activity line that says why. A failed candle fetch writes its error. A short answer writes the count of candles the read holds and the intervals they cover, and a market listed or recorded fewer than 30 intervals ago waits and its line says so. A failed fetch names the venue, its error in plain words, since when and the next read. A market whose reads fail while the venue answers other markets waits 30 seconds at first, doubling to 300 while its fetches keep failing. While every market's candle reads on the venue fail, one read tests the venue each 30 seconds, and its first answer ends every market's wait (`src/trading/candle_feed.py, in FeedRead.line`).
 
 `src/trading/candle_feed.py, in FeedRead.line`
 
@@ -1748,6 +1748,18 @@ if feed_cause:
     detail.update(feed_detail)
     detail["symbol"] = getattr(bot.config, "symbol", "") or ""
     return feed_cause, detail
+```
+
+While a venue refuses candle reads, the staleness label names the venue, its error in plain words, since when, and that reads resume on their own. Once the venue answers again, each bot whose read the refusal held reads at the next 5-second block, so its votes refresh within seconds.
+
+`src/trading/scrumming_bot.py, in ScrummingBot._candle_reads_resume`
+
+```python
+pool = self._data_pool
+if pool is None or not getattr(self.ta_feed, "error", ""):
+    return False
+ta_tf = self.config.ta_timeframe or "1h"
+return pool.candles_resumed(self.config.exchange_id, symbol, ta_tf)
 ```
 
 #### The Timing row

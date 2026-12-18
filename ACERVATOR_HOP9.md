@@ -868,8 +868,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   closes the forming candle (`src/trading/band_touch.py, in vote_candles`). A
   failed fetch, a short answer and a market under 30 intervals each write their
   own line (`src/trading/candle_feed.py, in FeedRead.line`), and a failed fetch
-  waits out the pool's cool-off before its next ask
-  (`src/exchange/data_pool.py, in CacheEntry.refused_ask`). Row 68 is built:
+  waits before its next read; while every market on a venue fails, one read tests
+  it each 30 s and its first answer ends every wait
+  (`src/exchange/data_pool.py, in MarketDataPool._candle_wait`). Row 68 is built:
   each voter, Net, Comp and Conf figure draws in its own bar's colour
   (`src/gui/main_tabs/indicator_panel_surface.py, in indicator_cell_colors`).
   Row 69 is built: every header text draws in the selector arrows' colour. The
