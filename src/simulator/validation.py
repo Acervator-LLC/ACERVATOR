@@ -6,7 +6,7 @@ it and ``coverage`` reports how many could not be placed and over what period.
 ``GateRow`` fixture, ``latch`` evaluates the shipped scrum and fold chains on
 it, and ``compare_row`` puts the rerun's eighteen ``gate_vocabulary`` lights
 beside the recorded ones. ``run`` drives the whole pass and reports agreement,
-never profit and never a trade count.
+never profit, then ``holding_replay.tab_replays`` replays each bot with a holding.
 """
 
 from __future__ import annotations
@@ -894,6 +894,8 @@ class ValidationRun:
     #: What ``RunEmitter.close`` answered: the rows emitted per topic and the
     #: ``EmitObserver`` reading; empty when ``run`` was handed no bus.
     emitted: dict = field(default_factory=dict)
+    #: Each bot's ``holding_replay.BotReplay`` from ``holding_replay.tab_replays``.
+    replays: tuple = ()
 
     @property
     def summary(self) -> dict:
@@ -928,7 +930,9 @@ class ValidationRun:
     @property
     def lines(self) -> list[str]:
         """The stop line when ``stopped``, the fleet, the coverage, the
-        latching verdict, then the tape lag."""
+        latching verdict, the tape lag, then each ``replay_line``."""
+        from .holding_replay import replay_line
+
         return (
             ([self.stopped_line] if self.stopped else [])
             + [
@@ -938,6 +942,7 @@ class ValidationRun:
             + coverage_lines(self.coverage)
             + verdict_lines(self.summary)
             + lag_lines(self.lag_offsets, self.lag_interval_ms, self.lag_checked)
+            + [replay_line(one) for one in self.replays]
         )
 
 
@@ -1010,7 +1015,8 @@ def run(
     bus: Any = None,
 ) -> ValidationRun:
     """Snap every bot's YTD trades, rerun each against its recorded gate row,
-    and write the pass through ``write_report`` onto ``ValidationRun.report``.
+    replay each bot through ``tab_replays``, and write the pass through
+    ``write_report`` onto ``ValidationRun.report``.
 
     ``limit`` caps how many matched trades are rerun, ``lag_sample`` how many
     have ``tape_lag`` measured, ``on_trade`` is handed ``rerun_trade`` of each
@@ -1065,7 +1071,8 @@ def _validate(
     emitter: Optional["RunEmitter"] = None,
 ) -> ValidationRun:
     """The pass ``run`` wraps: ``snap_trades``, ``compare_row`` and ``tape_lag``
-    over ``bots``, with no report written; ``on_trade`` is handed
+    over ``bots``, then ``tab_replays`` over ``gates.root``'s trade log, with no
+    report written; ``on_trade`` is handed
     ``rerun_trade`` of each fill at its ``compare_row``, ``emitter`` emits the
     rerun row through ``rerun_row`` and the fill through ``trade_filled``
     there and ``bot_outcome_line`` through ``bot_line`` for each bot not
@@ -1211,6 +1218,11 @@ def _validate(
             if offset is not None:
                 lag_offsets.append(offset)
 
+    replays: tuple = ()
+    if not halted:
+        from .holding_replay import tab_replays
+
+        replays, halted = tab_replays(bots, tablets, gates.root(), stop)
     return ValidationRun(
         exchange_id=exchange_id,
         bots=tuple(bots),
@@ -1225,6 +1237,7 @@ def _validate(
         lag_interval_ms=lag_interval_ms,
         by_bot=by_bot,
         stopped=halted,
+        replays=replays,
     )
 
 
