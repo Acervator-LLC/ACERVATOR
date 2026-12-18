@@ -451,9 +451,17 @@ A bot asks the venue alone where no shared read serves it:
 - shared prices that are lost while the venue answers other calls;
 - an exchange with no such loop.
 
-One price and one account read go out alone at a time for each exchange, outside an
-order's step. Each waits for two free places in the queue, so the last place stays
-for a shared read.
+Outside an order's step, each market's price goes out alone one read at a time, and
+one account read at a time for each exchange. A slow price of one market holds no
+other market's price. Each waits for two free places in the queue, so the last place
+stays for a shared read.
+
+`src/exchange/data_pool.py, in MarketDataPool._price_turn`
+
+```python
+key = f"price|{_ticker_key(exchange_id, symbol)}"
+return self._slot_turns.setdefault(key, ReadTurn())
+```
 
 `src/exchange/data_pool.py, in MarketDataPool._ask_alone`
 
@@ -503,6 +511,9 @@ speed.
   spell.
 - A bot that cooled down after five errors in a row ticks again after its 60 seconds,
   and that tick reads the new store.
+- The first candle answer after a refusal that held every market ends each of those
+  markets' waits, and each bot whose read it held reads again at the next 5-second
+  block, as [The candles a phantom reads](#the-candles-a-phantom-reads) sets out.
 
 `src/exchange/data_pool.py, in SharedReads.note_good`
 
@@ -549,6 +560,28 @@ if self._data_pool is not None:
         limit=limit,
     )
 ```
+
+A venue that refuses a candle read opens a wait on that market's set. A market whose
+reads fail while the venue answers other markets asks again after 30 seconds, and the
+wait doubles to 300 seconds while it keeps failing. While every market's candle reads
+on a venue fail, one read tests the venue each 30 seconds, and its first answer ends
+every market's wait. Each wait names the venue, its error, since when and the next
+read, and the voting panel and the data pool line show those words.
+
+`src/exchange/data_pool.py, in MarketDataPool._candle_wait`
+
+```python
+if self._fails_with_venue(entry):
+    if now >= venue.test_at_s:
+        venue.test_at_s = now + VENUE_TEST_S
+        return ""
+elif now >= entry.retry_at_s:
+    return ""
+```
+
+A set that no bot registered leaves the store once no reader has read it for one of
+its candles, so a chart that moves to another market leaves no set that ages for ever
+(`src/exchange/data_pool.py, in MarketDataPool._drop_unread_candles`).
 
 A phantom reads once a minute, so its reading changes once a candle of its timeframe at
 most, as the bot's own reading does. It reads through the bot's present connection, and
