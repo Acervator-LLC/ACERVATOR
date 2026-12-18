@@ -208,6 +208,8 @@ PULL_RATE_FULL_FORMAT = (
     "oldest {old:>4.0f}s  ·  "
     "{stale} stale  ·  cache-hit {hit:.0f}%"
 )
+#: The tail ``pull_rate_text`` adds for the pool's ``candle_waits`` text.
+CANDLE_WAITS_TAIL_FORMAT = "  ·  {waits}"
 PERCENT_SCALE = 100.0
 NO_SLOTS = 0
 NO_HITS = 0
@@ -645,6 +647,9 @@ def pull_rate_text(summary: dict) -> str:
     old = summary.get("oldest_age_s")
     stale = summary.get("stale_slots", NO_SLOTS)
     cleared = cleared_words(summary.get("wedged_locks_cleared", NO_CLEARANCES))
+    waits = str(summary.get("candle_waits") or "")
+    if waits:
+        cleared += CANDLE_WAITS_TAIL_FORMAT.format(waits=waits)
     if fresh is None:
         return PULL_RATE_AWAITING_FORMAT.format(slots=slots, hit=hit) + cleared
     return (

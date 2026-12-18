@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import email.utils
+import json
 import logging
 import math
 import threading
@@ -23,8 +24,35 @@ from ..trading.ta_engine import MIN_CANDLES_FOR_TA
 from .api_load_monitor import DEFAULT_WINDOW_SECONDS
 from .base import Ticker, in_order_turn
 from .fleet_clock import BLOCK_S
-from .lazy_singleton import BACKOFF_FACTOR, DEFAULT_MAX_COOLOFF_S, ThrottledFault
+from .lazy_singleton import (
+    BACKOFF_FACTOR,
+    DEFAULT_BASE_COOLOFF_S,
+    DEFAULT_MAX_COOLOFF_S,
+    ThrottledFault,
+)
 from .market_pairs_scout import row_quote_volume_24h
+
+#: Seconds between test reads of an exchange while every candle ask on it fails.
+VENUE_TEST_S = DEFAULT_BASE_COOLOFF_S
+
+
+def venue_error_words(exc: BaseException) -> str:
+    """The ``error`` and ``message`` of the JSON body ``exc`` quotes, else its type and text."""
+    text = str(exc)
+    start = text.find("{")
+    try:
+        body, _end = json.JSONDecoder().raw_decode(text, max(start, 0))
+    except ValueError:
+        body = None
+    if (
+        start < 0
+        or not isinstance(body, dict)
+        or not isinstance(body.get("error"), str)
+    ):
+        return f"{type(exc).__name__}: {text}"
+    said = body.get("message") or body.get("error_details") or ""
+    return f"{body['error']}: {said}" if said else body["error"]
+
 
 logger = logging.getLogger("acervator.data_pool")
 
@@ -93,8 +121,45 @@ TF_SECONDS = {
 }
 
 
+#: ``MarketDataPool._wait_text`` for a slot of an exchange every candle ask fails on.
+VENUE_WAIT_FORMAT = (
+    "{venue} has answered the candle reads of {markets} with {error} since {since}. "
+    "One read tests it every {test_s:.0f} s, the next at {next_at}, and every "
+    "market's reads resume on their own at its first answer"
+)
+
+#: ``MarketDataPool._wait_text`` for a slot whose asks fail while its exchange answers others.
+OWN_WAIT_FORMAT = (
+    "{venue} has answered this market's {timeframe} candle reads with {error} since "
+    "{since} while it answers other markets. Its next read asks at {next_at}, its "
+    "wait doubling to {cap_s:.0f} s at most, and resumes on its own at the first answer"
+)
+
+#: One exchange's clause in ``MarketDataPool.candle_waits_text``.
+CANDLE_WAITS_FORMAT = (
+    "{venue} answers {error} since {since}, and {count} candle slots wait and "
+    "resume on their own"
+)
+
+#: Periods past its last read after which a slot no bot registered leaves the pool.
+UNREAD_PERIODS = 1
+
+#: Seconds ``MarketDataPool.candles_resumed`` names a slot after its reads resume: one 1m Read Rate.
+RESUME_WAKE_S = 60.0
+
+
 class CandleCoolOff(RuntimeError):
-    """``MarketDataPool.get_or_fetch_ohlcv`` sent no ask: ``CacheEntry.refused_ask`` names the failure whose window still runs."""
+    """A candle read the venue refused, or one its refusal's wait holds; the text names venue, error, start and next ask."""
+
+
+def local_clock(wall_s: float) -> str:
+    """``wall_s`` as the local time of day, HH:MM:SS, as the voting panel names a read."""
+    return time.strftime("%H:%M:%S", time.localtime(wall_s))
+
+
+def market_count_words(count: int) -> str:
+    """``count`` markets in words, singular for one."""
+    return "1 market" if count == 1 else f"{count} markets"
 
 
 def _row_ticker(symbol: str, row: Any, read_at: ReadMoment) -> Optional[Ticker]:
@@ -259,7 +324,6 @@ class SharedReads:
     refused: set[str] = field(default_factory=set)
     places: LinePlaces = field(default_factory=LinePlaces)
     account_turn: ReadTurn = field(default_factory=ReadTurn)
-    price_turn: ReadTurn = field(default_factory=ReadTurn)
 
     def attend(self, interval_s: float, min_rest_s: float) -> object:
         """Serve callers every ``interval_s`` from now, and answer the token ``leave``
@@ -410,6 +474,14 @@ class CandleWindow:
 
 
 @dataclass
+class VenueCandles:
+    """One exchange's candle asks: ``answered_s`` begins the newest that answered, ``test_at_s`` the next test."""
+
+    answered_s: float = 0.0
+    test_at_s: float = 0.0
+
+
+@dataclass
 class CacheEntry:
     """Candles for one exchange, symbol and timeframe.
 
@@ -432,6 +504,13 @@ class CacheEntry:
     bad_owed_ms: set[float] = field(default_factory=set)
     bad_settled_ms: set[float] = field(default_factory=set)
     rows_kept: int = 0
+    failing_since_s: float = 0.0
+    failed_wall_s: float = 0.0
+    wait_s: float = 0.0
+    retry_at_s: float = 0.0
+    released: bool = False
+    resumed_wall_s: float = 0.0
+    read_wall_s: float = 0.0
 
     def why_asked(self, requested: int, at_s: float) -> str:
         """Why this slot asks the venue at ``at_s`` for ``requested`` rows: none held, a bad candle owed, a candle
@@ -449,26 +528,39 @@ class CacheEntry:
             return f"{requested} rows are asked where {len(self.candles)} are held"
         return f"the slot is older than one {self.timeframe} candle"
 
-    def refused_ask(self) -> str:
-        """``failure`` while ``cool_off`` runs its window, so no ask goes out; else empty."""
-        if not self.failure or self.cool_off is None or not self.cool_off.quiet():
-            return ""
-        self.cool_off.note_skip()
-        return self.failure
-
-    def note_ask(self, exc: Optional[BaseException]) -> None:
-        """Record one ask's outcome on ``cool_off``: ``exc`` opens or widens its window, None closes it."""
+    def note_ask(self, exc: Optional[BaseException], begun_s: float) -> None:
+        """Record the outcome of one ask begun at monotonic ``begun_s``: ``exc`` starts or doubles ``wait_s``, None ends it."""
         if self.cool_off is None:
             self.cool_off = ThrottledFault(
                 f"the {self.timeframe} candles for {self.symbol} on {self.exchange_id}",
                 "Bots on this market vote on no new candles until a fetch answers.",
             )
+        self.released = False
         if exc is None:
+            if self.failure:
+                self.resumed_wall_s = time.time()
             self.failure = ""
+            self.failing_since_s = 0.0
+            self.wait_s = 0.0
+            self.retry_at_s = 0.0
             self.cool_off.note_success()
             return
-        self.failure = f"{type(exc).__name__}: {exc}"
+        if not self.failure:
+            self.failing_since_s = begun_s
+            self.failed_wall_s = time.time()
+            self.wait_s = DEFAULT_BASE_COOLOFF_S
+        else:
+            self.wait_s = min(self.wait_s * BACKOFF_FACTOR, DEFAULT_MAX_COOLOFF_S)
+        stated_s = min(stated_wait_seconds(exc), DEFAULT_MAX_COOLOFF_S)
+        self.retry_at_s = time.monotonic() + max(self.wait_s, stated_s)
+        self.failure = venue_error_words(exc)
         self.cool_off.note_failure(exc)
+
+    def release(self) -> None:
+        """End this slot's wait, so its next read asks the venue."""
+        self.retry_at_s = 0.0
+        self.released = True
+        self.resumed_wall_s = time.time()
 
     @property
     def age_seconds(self) -> float:
@@ -735,6 +827,7 @@ class MarketDataPool:
         self._balance_batch_slots = 0
         self._balance_end_count = 0
         self._shared_reads: dict[str, SharedReads] = {}
+        self._venue_candles: dict[str, VenueCandles] = {}
         self._slot_turns: dict[str, ReadTurn] = {}
         self._wedged_locks_cleared = 0
         self._fetch_lock_fault = ThrottledFault(
@@ -974,10 +1067,8 @@ class MarketDataPool:
         fresh = TickerEntry(exchange_id=exchange_id, symbol=symbol)
         return self._tickers.setdefault(tkey, fresh)
 
-    def _price_turn(self, connector, exchange_id: str, symbol: str) -> ReadTurn:
-        """The turn of a price asked alone: one for a call queue, else one for a slot."""
-        if hasattr(connector, "sync_queue_load"):
-            return self.shared_reads(exchange_id).price_turn
+    def _price_turn(self, exchange_id: str, symbol: str) -> ReadTurn:
+        """The turn of one market's price asked alone, so a slow ask holds no other market's price."""
         key = f"price|{_ticker_key(exchange_id, symbol)}"
         return self._slot_turns.setdefault(key, ReadTurn())
 
@@ -1009,7 +1100,7 @@ class MarketDataPool:
                 return False
             return entry.is_fresh or reads.awaited(PRICES_CALL, ends_at)
 
-        turn = self._price_turn(connector, exchange_id, symbol)
+        turn = self._price_turn(exchange_id, symbol)
         label = f"the price for {symbol} on {exchange_id}"
         token = await self._turn_to_ask(turn, connector, reads, label, served, awaits)
         if token is None:
@@ -1152,6 +1243,133 @@ class MarketDataPool:
         )
         return updated
 
+    def venue_candles(self, exchange_id: str) -> VenueCandles:
+        """The one ``VenueCandles`` of ``exchange_id``."""
+        return self._venue_candles.setdefault(exchange_id, VenueCandles())
+
+    def _drop_unread_candles(self, now: float) -> None:
+        """Drop each slot no bot registered that no caller read for ``UNREAD_PERIODS`` periods past its last read."""
+        for key, entry in list(self._candles.items()):
+            unread_s = now - entry.read_wall_s
+            if entry.subscribers <= 0 and unread_s > UNREAD_PERIODS * entry.ttl_seconds:
+                self._candles.pop(key, None)
+
+    def _fails_with_venue(self, entry: CacheEntry) -> bool:
+        """True where ``entry`` and another slot of its exchange failed since its newest answered candle ask began."""
+        answered_s = self.venue_candles(entry.exchange_id).answered_s
+        if not entry.failure or entry.failing_since_s <= answered_s:
+            return False
+        return any(
+            other is not entry
+            and other.exchange_id == entry.exchange_id
+            and bool(other.failure)
+            and other.failing_since_s > answered_s
+            for other in list(self._candles.values())
+        )
+
+    def _candle_wait(self, entry: CacheEntry) -> str:
+        """``_wait_text`` while ``entry`` waits, else empty; a failing exchange's test read takes ``test_at_s``."""
+        if not entry.failure:
+            return ""
+        now = time.monotonic()
+        venue = self.venue_candles(entry.exchange_id)
+        if self._fails_with_venue(entry):
+            if now >= venue.test_at_s:
+                venue.test_at_s = now + VENUE_TEST_S
+                return ""
+        elif now >= entry.retry_at_s:
+            return ""
+        if entry.cool_off is not None:
+            entry.cool_off.note_skip()
+        return self._wait_text(entry)
+
+    def _wait_text(self, entry: CacheEntry) -> str:
+        """The venue, error, start and next ask of ``entry``'s wait, as ``VENUE_WAIT_FORMAT`` or ``OWN_WAIT_FORMAT`` words it."""
+        venue = self.venue_candles(entry.exchange_id)
+        shared = self._fails_with_venue(entry)
+        next_s = venue.test_at_s if shared else entry.retry_at_s
+        next_at = local_clock(time.time() + max(0.0, next_s - time.monotonic()))
+        since = local_clock(entry.failed_wall_s)
+        name = entry.exchange_id.capitalize()
+        if not shared:
+            return OWN_WAIT_FORMAT.format(
+                venue=name,
+                timeframe=entry.timeframe,
+                error=entry.failure,
+                since=since,
+                next_at=next_at,
+                cap_s=DEFAULT_MAX_COOLOFF_S,
+            )
+        held = {
+            other.symbol
+            for other in list(self._candles.values())
+            if other.exchange_id == entry.exchange_id
+            and other.failure
+            and not other.released
+        }
+        return VENUE_WAIT_FORMAT.format(
+            venue=name,
+            markets=market_count_words(len(held)),
+            error=entry.failure,
+            since=since,
+            test_s=VENUE_TEST_S,
+            next_at=next_at,
+        )
+
+    def _note_candle_failure(
+        self, entry: CacheEntry, exc: BaseException, begun_s: float
+    ) -> None:
+        """Note ``exc`` on ``entry``; a slot failing with its exchange sets that exchange's next ``test_at_s``."""
+        entry.note_ask(exc, begun_s)
+        if self._fails_with_venue(entry):
+            venue = self.venue_candles(entry.exchange_id)
+            stated_s = min(stated_wait_seconds(exc), DEFAULT_MAX_COOLOFF_S)
+            test_at_s = time.monotonic() + max(VENUE_TEST_S, stated_s)
+            venue.test_at_s = max(venue.test_at_s, test_at_s)
+
+    def _note_candle_answer(self, entry: CacheEntry, begun_s: float) -> None:
+        """Note ``entry``'s answer to an ask begun at ``begun_s``, releasing each slot that failed with its exchange before it."""
+        held = [
+            other
+            for other in list(self._candles.values())
+            if other is not entry
+            and other.exchange_id == entry.exchange_id
+            and other.failing_since_s < begun_s
+            and self._fails_with_venue(other)
+        ]
+        for other in held:
+            other.release()
+        entry.note_ask(None, begun_s)
+        venue = self.venue_candles(entry.exchange_id)
+        venue.answered_s = max(venue.answered_s, begun_s)
+        venue.test_at_s = 0.0
+
+    def candles_resumed(self, exchange_id: str, symbol: str, timeframe: str) -> bool:
+        """True for ``RESUME_WAKE_S`` after a venue answer ended this slot's failed reads or their wait."""
+        entry = self._candles.get(_candle_key(exchange_id, symbol, timeframe))
+        if entry is None or entry.resumed_wall_s <= 0.0:
+            return False
+        return time.time() - entry.resumed_wall_s <= RESUME_WAKE_S
+
+    def candle_waits_text(self) -> str:
+        """One ``CANDLE_WAITS_FORMAT`` clause for each exchange whose candle slots wait on a refusal."""
+        waiting: dict[str, list[CacheEntry]] = {}
+        for entry in list(self._candles.values()):
+            if entry.failure and not entry.released:
+                waiting.setdefault(entry.exchange_id, []).append(entry)
+        clauses = []
+        for exchange_id, held in sorted(waiting.items()):
+            first = min(held, key=lambda one: one.failed_wall_s)
+            clauses.append(
+                CANDLE_WAITS_FORMAT.format(
+                    venue=exchange_id.capitalize(),
+                    error=first.failure,
+                    since=local_clock(first.failed_wall_s),
+                    count=len(held),
+                )
+            )
+        return "  ·  ".join(clauses)
+
     async def get_or_fetch_ohlcv(
         self,
         connector,
@@ -1162,12 +1380,15 @@ class MarketDataPool:
     ) -> list:
         """Return the last ``limit`` candles, asked at the first read after each ``CacheEntry.candle_open_s``.
 
-        Misses on one ``_candle_key`` queue on one lock, a connector exception
-        propagates, and ``CandleCoolOff`` answers until ``CacheEntry.cool_off`` ends.
+        Misses on one ``_candle_key`` queue on one lock. A venue's refusal raises
+        ``CandleCoolOff`` with ``_wait_text``, and so does each read its wait holds.
         """
         key = _candle_key(exchange_id, symbol, timeframe)
+        self._drop_unread_candles(time.time())
         entry = self._candles.get(key)
 
+        if entry is not None:
+            entry.read_wall_s = time.time()
         if entry is not None and entry.can_serve(limit):
             self._ohlcv_cache_hits += 1
             return list(entry.candles[-limit:])
@@ -1189,13 +1410,11 @@ class MarketDataPool:
                     exchange_id=exchange_id, symbol=symbol, timeframe=timeframe
                 )
                 self._candles[key] = entry
+            entry.read_wall_s = time.time()
 
-            refused = entry.refused_ask()
-            if refused:
-                raise CandleCoolOff(
-                    f"{refused}; this market's candles wait out the pool's cool-off "
-                    f"before the next ask"
-                )
+            waits = self._candle_wait(entry)
+            if waits:
+                raise CandleCoolOff(waits)
             from ..trading.stone_tablets.catch_up import note_closed_candles
             from .api_logger import asked_because
             from .ccxt_connector import CCXTQueueFullError
@@ -1204,6 +1423,7 @@ class MarketDataPool:
             entry.rows_kept = requested
             await self._await_place(connector, exchange_id, SPARE_PLACES)
             asked_at = time.time()
+            begun_s = time.monotonic()
             because = entry.why_asked(requested, asked_at)
             window = entry.next_window(requested, asked_at)
             try:
@@ -1219,9 +1439,9 @@ class MarketDataPool:
             except CCXTQueueFullError:
                 raise
             except Exception as exc:
-                entry.note_ask(exc)
-                raise
-            entry.note_ask(None)
+                self._note_candle_failure(entry, exc, begun_s)
+                raise CandleCoolOff(self._wait_text(entry)) from exc
+            self._note_candle_answer(entry, begun_s)
             entry.asked_at = asked_at
             entry.merge_fetch(list(candles or []), requested, window)
             note_closed_candles(
@@ -1637,13 +1857,13 @@ class MarketDataPool:
         """
         best = float("inf")
         now = time.time()
-        for te in self._tickers.values():
+        for te in list(self._tickers.values()):
             if te.read_at is None:
                 continue
             remaining = max(0.0, TICKER_TTL_SECONDS - te.age_seconds)
             if remaining < best:
                 best = remaining
-        for ce in self._candles.values():
+        for ce in list(self._candles.values()):
             if ce.fetch_time <= 0:
                 continue
             remaining = max(0.0, ce.ttl_seconds - (now - ce.fetch_time))
@@ -1660,17 +1880,17 @@ class MarketDataPool:
         """
         now = time.time()
         ages: list[tuple[float, bool]] = []  # (age, is_stale)
-        for te in self._tickers.values():
+        for te in list(self._tickers.values()):
             if te.read_at is None:
                 continue
             age = te.age_seconds
             ages.append((age, age > TICKER_TTL_SECONDS))
-        for ce in self._candles.values():
+        for ce in list(self._candles.values()):
             if ce.fetch_time <= 0:
                 continue
             age = now - ce.fetch_time
             ages.append((age, age > ce.ttl_seconds))
-        for be in self._balances.values():
+        for be in list(self._balances.values()):
             if be.fetch_time <= 0:
                 continue
             ages.append((now - be.fetch_time, be.is_stale))
@@ -1691,7 +1911,7 @@ class MarketDataPool:
 
     def pull_rate_summary(self) -> dict:
         """Return every ``slot_ages`` key plus the ticker, OHLCV and balance
-        slot counts, cache hits and fetch counts.
+        slot counts, cache hits, fetch counts and ``candle_waits_text``.
 
         ``next_pull_s`` carries ``seconds_until_next_pull``, which no scheduler
         drives. ``wedged_locks_cleared`` is what the Exchange sub-tab's data
@@ -1714,11 +1934,12 @@ class MarketDataPool:
             "ticker_fetches": self._ticker_fetches,
             "ohlcv_fetches": self._ohlcv_fetches,
             "balance_fetches": self._balance_fetches,
+            "candle_waits": self.candle_waits_text(),
         }
 
     def get_status(self) -> dict:
         unique = len(self._candles)
-        total_subs = sum(e.subscribers for e in self._candles.values())
+        total_subs = sum(e.subscribers for e in list(self._candles.values()))
         saved = max(0, total_subs - unique)
         _t_total = self._ticker_fetches + self._ticker_cache_hits
         _t_savings_pct = round(self._ticker_cache_hits / max(_t_total, 1) * 100, 1)
