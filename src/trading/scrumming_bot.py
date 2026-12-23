@@ -1960,8 +1960,7 @@ class ScrummingBot(
         self, watch: OrderWatch, hold: str, tail: str = ""
     ) -> dict:
         """Write one ``MANUAL TRANCHE FIRE REFUSED`` line naming ``hold`` and ``tail``, else
-        ``OrderWatch.press_again``, and answer what ``manual_fire_tranche`` returns for a
-        press it keeps nothing of."""
+        ``OrderWatch.press_again``, and return ``applied`` False."""
         watch.refusal = hold
         tail = tail or watch.press_again()
         self._bus.emit(
@@ -6001,7 +6000,7 @@ class ScrummingBot(
         return refused
 
     async def _reconcile_resting_orders(self) -> int:
-        """``BotContainer._reconcile_resting_orders`` and ``_reconcile_stack_tranches_visible``, then ``_note_order_zones``, ``_cancel_sales`` and ``_cancel_buys``, raising the first ``HeldOrderUnread`` last."""
+        """``BotContainer._reconcile_resting_orders``, ``_reconcile_stack_tranches_visible``, ``_note_order_zones``, ``_cancel_sales``, ``_cancel_buys``, then raise the first ``HeldOrderUnread``."""
         from .bot_container import HeldOrderUnread
 
         booked = 0

@@ -2557,7 +2557,7 @@ class TickPhaseMixin:
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of each queued ``plan`` Fold Tranche ``_fill_reaches`` at ``fill_price``; answer dollars, units, event ids, count and ``_paid_split``."""
+        """Settle ``share`` of ``plan`` Fold Tranches ``fill_price`` reaches; answer dollars, units, event ids, count and ``_paid_split``."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)

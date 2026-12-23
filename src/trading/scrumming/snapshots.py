@@ -595,9 +595,7 @@ class SnapshotEmitterMixin(_Host):
 
     def _note_press_refusal_row(self, side: str, cause: str) -> None:
         """Emit the REFUSED trade line and ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT``
-        for a refused Manual Fire press on ``side``: the press side's bank reads
-        ``refused_blocker`` of ``cause``, the other bank as ``_last_gate_state`` holds it.
-        """
+        naming ``cause`` for a refused Manual Fire press on ``side``."""
         from ..gate_vocabulary import (
             FOLD_BUY_REFUSED,
             SCRUM_SALE_REFUSED,

@@ -1360,9 +1360,7 @@ class ExecutionEngineMixin:
         self, tag: str, role: str, watch: OrderWatch, pressed: bool = False
     ) -> str:
         """Write ``tag``'s line and, unless ``pressed``, ``role``'s ``REFUSED`` trade line for
-        a send that came back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``,
-        and telling a press an old price held to press again; answer the words after ``tag``.
-        """
+        a send that answered None; return ``words``."""
         reason = watch.refusal or NO_ORDER_BACK
         words = reason
         if pressed and watch.held_by_age:
@@ -2379,7 +2377,7 @@ class ExecutionEngineMixin:
         queued_before: Optional[float] = None,
         paid_events: Optional[list] = None,
     ) -> tuple[float, int]:
-        """Pay ``fill_amount`` units down the ``_fold_discharge_order`` tranches ``fill_price`` reaches; answer the dollars paid and tranches ended, keeping ``_queue_payment``."""
+        """Pay ``fill_amount`` units down ``_fold_discharge_order`` tranches ``fill_price`` reaches; answer dollars paid and tranches ended."""
         from ..stack_math import is_standing
         from .sizing import held_cycle_profit, record_event_ids, scale_cycle_profit
 

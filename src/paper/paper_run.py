@@ -630,10 +630,7 @@ def apply_fold(
     delta: float,
     below_interval: bool = False,
 ) -> Optional[PaperTrade]:
-    """Buy the Target Delta ``delta`` times ``fold_taper`` at ``price``, the tick's ``best_ask``, as ``TickPhaseMixin._tick_calibrating_fold`` buys, and pay each Fold Tranche ``paid_fold_plan`` names at that ``price``.
-
-    ``unsettled_usd`` of ``balance.sale_settlements`` holds the spend to settled cash, and the cash pays the spend plus ``estimated_fee_usd``.
-    """
+    """Buy the Target Delta ``delta`` times ``fold_taper`` at ``price`` and pay each Fold Tranche ``paid_fold_plan`` names at that ``price``."""
     from ..simulator.back_test import (
         book_vwap_fill,
         fund_standing_tranches,

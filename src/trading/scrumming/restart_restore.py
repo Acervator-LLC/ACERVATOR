@@ -231,7 +231,7 @@ def passing_pairs(
     target_usd: float,
     quote_to_usd: float,
 ) -> tuple[list[RestorePair], list[RestorePair]]:
-    """``pairs``, lowest price first, that ``sales_past_target`` admits beside the ``pending`` Stack Tranches with no new failure, and the rest."""
+    """``pairs``, lowest price first, that ``sales_past_target`` admits beside ``pending`` with no new failure, and the rest."""
     base = list(pending)
     failing = {
         id(sale)

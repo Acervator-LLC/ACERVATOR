@@ -2966,13 +2966,8 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
     def force_fire(
         self, bot_id: str, aggressive: bool = False, cancel_resting: bool = False
     ) -> bool:
-        """Call ``force_fire`` on ``bot_id`` with ``aggressive`` and ``cancel_resting``;
-        returns False for an unknown bot or one without ``scrum_target_mode``.
-
-        Raises ``RuntimeError`` naming ``order_hold_reason`` while its orders are held,
-        ``FIRE_NEEDS_A_TICK`` while no tick would run the press, ``manual_press_refusal``,
-        or the bot's own raise, each first written as the bot's ``PRESS_REFUSED`` outcome.
-        """
+        """Call ``force_fire`` on ``bot_id`` and answer ``scrum_target_mode``'s presence, False
+        if unknown; refusals note ``PRESS_REFUSED`` and raise ``RuntimeError``."""
         from .container.press_outcome import PRESS_REFUSED
 
         bot = self._bots.get(bot_id)
