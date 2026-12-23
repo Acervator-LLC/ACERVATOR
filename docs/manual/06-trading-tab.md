@@ -1089,7 +1089,7 @@ COLUMN_LABELS = (
 | Target | The balance the bot returns to: the grown target, else the Target Balance. `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
 | Target A15, Target A14 | The target restated in that asset, with its 24-hour drift. Blank when the asset is that market, a dash when the pair is unlisted, and pending until the rate arrives. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
 | Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It is Current Position Value less the Target, from the same units. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
-| Fire | One press on one bot. The next section covers it. While the hard breaker holds, a press is refused and keeps nothing, so press it again after Reset All Breakers. On a bot no tick runs, it is refused the same way, so press it again after Start. `src/trading/bot_container.py, in BotManager.force_fire`. On a price past its age limit the tick drops the press, so press it again once a fresh price is in. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Fire | One press on one bot. The next section covers it. While the hard breaker holds, a press is refused and keeps nothing, so press it again after Reset All Breakers. On a bot no tick runs, it is refused the same way, so press it again after Start. A press the bot already reads as one that sends nothing is refused the same way, and it names why. `src/trading/bot_container.py, in BotManager.force_fire`. On a price past its age limit the tick drops the press, so press it again once a fresh price is in. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
 | Detail button | Opens the bot settings window and selects the row. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
 | Round header dots | Hides that column behind asterisks. Filled shows and hollow hides. Target's three columns share one field, as do Position Value and Ammo. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 
@@ -1169,11 +1169,13 @@ return held + TOOLTIP_LINE_GAP + line if line else held
 
 A press queues an order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). While the hard breaker holds a bot, a press queues nothing, the status log names the breaker, and the button reads Held, dotted, with a mouse-over that names the hold (`src/gui/main_tabs/bot_status_table_surface.py, in refused_fire`).
 
+A press is refused at once, with no fire sound and nothing queued, where the bot already reads that it would send nothing. New Trading Rule 1 holds the side the press trades, or a press that sells finds no units above the Target past the open sales this bot sent, or too few for the venue's minimum order. The status log, the button's mouse-over and the trade line name why (`src/trading/bot_container.py, in BotManager.force_fire`).
+
 A press that buys counts every open buy this bot sent, at any price, and buys the units below the Target less those. It sends nothing while the venue lists an open buy on the market that the bot did not send, or while that list cannot be read, and the press reads REFUSED with why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
 
 A press that buys spends the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled. No Fold Tranche's dollars or wire credits, this bot's or another's, count against it. A rebalance buy is cut to that figure, and a Fold Tranche's Fire it cannot cover is refused, keeps nothing and asks to be pressed again once the venue reports the cash free (`src/trading/container/order_watch.py, in OrderWatch.press_again`). A press on a Fold Tranche whose fold still waits on the venue's answer sends nothing and reads refused (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
-A press that sells takes the units above the Target less every open sale this bot sent, at any price, its Stack Tranche orders among them, and the order door refuses it where a newer price shows it would take the held units below the Target. A part of a press the venue leaves open counts as an open sale until it fills, the venue closes it, a Yes to a later press's question cancels it, or a read cancels it because its fill would take the held units below the Target. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
+A press that sells takes the units above the Target less every open sale this bot sent, at any price, its Stack Tranche orders among them, and the order door refuses it where a newer price shows it would take the held units below the Target. A part of a press the venue leaves open counts as an open sale until it fills, the venue closes it, a Yes to a later press's question cancels it, or a read cancels it, as [An order's path](#an-orders-path) sets out. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
 
 Where open Stack Tranche orders alone leave a press that sells no units, or fewer than the venue's minimum order, the button reads No Trade, dotted, and the mouse-over names the one with the highest price. With no open sale and no units above the Target, the mouse-over reads "no units stand above the Target past the open sales this bot sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
 
@@ -1236,7 +1238,7 @@ Fire and Ammo use their colours differently. Ammo is green above target, and Fir
 | Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
 | Grey, off | The bot is neither running nor paused. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
 
-A press also will not act while New Trading Rule 1 holds its side: a press that sells while the forming candle is red, and a press that buys while it is green. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule holds reads REFUSED with those words (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
+New Trading Rule 1 reads a press once, at the press, on the side the press trades. A press that sells while the forming candle is red, and a press that buys while it is green, is refused there. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule lets through sends at the next tick, whatever colour the candle turns before it (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
 
 Where the open orders this bot sent leave an automatic scrum or fold no units, or fewer than the venue's minimum order, the Held by line of the Fire button's mouse-over names one of them alone: the one with the highest sale price or the lowest buy price, with its id, its side, its unfilled units and its price. The gate record and the bot log line name it in the same words, and both builds show the same words (`src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`).
 
@@ -1341,10 +1343,20 @@ STEP_LINE_FORMAT = "ORDER {step}: {head}: {words}."
 | OPEN | The venue holds the order open with units unfilled | `src/trading/bot_container.py, in BotContainer._hold_resting_order` |
 | FILLED | A fill the bot books: its units, its price and how it was booked | `src/trading/bot_container.py, in BotContainer._announce_fill` |
 | REFUSED | A check or the venue stopped the trade, and the cause | `src/trading/bot_container.py, in BotContainer.refusal_step` |
-| CANCEL SENT, CANCEL REFUSED | A cancel the bot sent, and whether the venue took it | `src/trading/scrumming_bot.py, in ScrummingBot._cancel_sales` |
+| CANCEL SENT, CANCEL REFUSED | A cancel the bot sent, and whether the venue took it | `src/trading/scrumming_bot.py, in ScrummingBot._cancel_at_venue` |
 | CLOSED | The venue closed an open order the bot held, and what it filled | `src/trading/bot_container.py, in BotContainer._retire_resting_order` |
 | READ | A read of the venue's open orders that differs from the one before: each order it lists, each order the bot's record lacks, and each order the record holds that the read does not find | `src/trading/bot_container.py, in BotContainer._note_listing` |
 | RESTORED | An open order the bot takes back from its saved state when it starts | `src/trading/bot_container.py, in BotContainer._import_resting_orders` |
+
+A bot cancels an order it sent only on a read where price stands outside the BB Tolerance zone on the order's side, the upper zone for a sale and the lower zone for a buy. While price stands inside that zone, or no band is read, the order stays open: a cancel any check calls for waits, and the bot log names it once in a STAYS OPEN line. An order a read found in its zone is cancelled at the first read outside it. An order sent while price stood outside its zone stays until it fills, or until price enters its zone and leaves it (`src/trading/scrumming_bot.py, in ScrummingBot._cancel_at_venue`). A Yes to a Fire press's question cancels the one order it names, as [The Fire button](#the-fire-button) sets out.
+
+`src/trading/scrumming/sizing.py, in zone_cancel_wait`
+
+```python
+if in_zone is None:
+    return ZONE_UNREAD
+return ZONE_HOLDS_CANCEL if in_zone else ""
+```
 
 Each order takes its own id, so the venue cannot hand back an order it has already answered. A lost send keeps its id for a retry of the same decision at any size or price, until an order comes back for it or the holdings audit finds its units and books them. A send the venue refuses gives its id back unless an earlier send under that id went unanswered, and the log names each id as it ends. A rate limit, a refused nonce, a send ccxt stops before the request and a closed connector count as refusals. A timeout, an unreachable venue, an unreadable answer and a plain venue error keep the id, because the order may be open at the venue (`src/exchange/ccxt_connector.py, in order_stayed_home`). A venue that refuses a used id answers with that earlier order, read by client id, and where that read fails the id stays held and each later try reads and sends nothing (`src/exchange/ccxt_connector.py, in CCXTConnector.place_order`).
 
@@ -1379,7 +1391,7 @@ REFUSED_BLOCKER_FORMAT = "{label}({cause})"
 
 A scrum or a fold the gate chain arms that sends no order writes one gate row, and its blocker names why. A fold's blocker reads below_interval(fold), fold-no-deficit, position-ceiling(fold-taper), hedge-budget-spent(fold), the open order that holds it, or fold-buy-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_fold_hold`). A scrum's blocker reads below-minimum(scrum), the open order that holds it, or scrum-sale-refused with the cause in brackets (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._record_scrum_hold`).
 
-An open order this bot sent holds a scrum or a fold when the units it leaves the trade are none, or fewer than the venue's minimum order. The blocker then names that order: its id, its side, its unfilled units and its price. A scrum or a fold that an open order the bot did not send refuses names that order in the same words (`src/trading/gate_vocabulary.py, in open_order_hold`).
+An open order this bot sent holds a scrum or a fold when the units it leaves the trade are none, or fewer than the venue's minimum order. The blocker then names that order: its id, its side, its unfilled units and its price. A scrum or a fold that an open order the bot did not send refuses names that order in the same words (`src/trading/gate_vocabulary.py, in open_order_hold`). A hold by an order this bot sent writes no REFUSED step, because nothing refused the trade and that order's own steps stand in the order log (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_execute_scrum`).
 
 `src/trading/gate_vocabulary.py, in OPEN_ORDER_HOLD_FORMAT`
 
@@ -1387,7 +1399,7 @@ An open order this bot sent holds a scrum or a fold when the units it leaves the
 OPEN_ORDER_HOLD_FORMAT = "open order {order_id}: {side} {units} at ${price}"
 ```
 
-A refused Fire press writes a gate row of its own, and its mouse-over opens with the press time and the cause (`src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._note_press_refusal_row`).
+A refused Fire press writes a gate row of its own and one REFUSED trade line, and its mouse-over opens with the press time and the cause (`src/trading/scrumming/snapshots.py, in SnapshotEmitterMixin._note_press_refusal_row`).
 
 A sale or a buy that the venue holds open with nothing filled is not refused. Its trade line reads PLACED and names that open order (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._note_unfilled_send`).
 

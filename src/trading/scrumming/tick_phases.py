@@ -2015,7 +2015,6 @@ class TickPhaseMixin:
                     ),
                 )
             self._record_scrum_hold(hold)
-            self.refusal_step(SIDE_SELL, self.config.symbol, hold)
             return
 
         _scrum_skipped_below_min = False
@@ -2088,11 +2087,8 @@ class TickPhaseMixin:
             self._record_scrum_hold(
                 SCRUM_BELOW_MINIMUM if farthest is None else open_order_hold(farthest)
             )
-            self.refusal_step(
-                SIDE_SELL,
-                self.config.symbol,
-                UNDER_VENUE_MINIMUM if farthest is None else open_order_hold(farthest),
-            )
+            if farthest is None:
+                self.refusal_step(SIDE_SELL, self.config.symbol, UNDER_VENUE_MINIMUM)
             return
         watch = self.order_watch(ticker)
         sell_fill = await self._execute_sell(
@@ -2646,7 +2642,6 @@ class TickPhaseMixin:
                     ),
                 )
             self._record_fold_hold(hold)
-            self.refusal_step(SIDE_BUY, self.config.symbol, hold)
             return True
         if getattr(self._band_touch_now, "side", "") == FOLD_SIDE:
             where = "price sits at or past the lower band, whatever the vote reads"
