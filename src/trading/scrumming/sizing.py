@@ -2039,8 +2039,8 @@ def shape_unit_rule(shape: Any) -> Optional[str]:
     return None
 
 
-#: The three answers ``tradeable_answer`` gives the Market Inspector's ticker
-#: rows. ``TRADEABLE_UNKNOWN`` is never read as either other.
+#: The three answers ``tradeable_answer`` gives, and ``TRADEABLE_UNKNOWN`` is
+#: never read as either other.
 TRADEABLE_YES = "can size a scrum"
 TRADEABLE_NO = "cannot size a scrum"
 TRADEABLE_UNKNOWN = "size rules not read"
@@ -2150,7 +2150,7 @@ def tradeable_answer(
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> str:
-    """Whether a scrum of ``excess_usd`` meets the smallest order ``rules`` accept.
+    """Whether ``excess_usd`` meets the smallest order ``rules`` accept.
 
     ``TRADEABLE_YES`` while the smallest order the venue accepts costs no more
     than ``excess_usd``, ``TRADEABLE_NO`` while it costs more, and
