@@ -9,10 +9,8 @@ their Live site held, in that site's operand order, holding no state.
 a venue, ``scrum_units`` and ``fold_units`` size under that rule through
 ``sized_units``. ``plan_source_price`` reads the scrum price a fold plan
 re-enters against, and ``opposing_trade_distances`` reads the distance between
-each fold and that scrum over a run's pairs. ``tradeable_answer`` is the one
-place that says whether the built variant can trade one market, measuring
-``smallest_order_usd`` against ``REFERENCE_SCRUM_EXCESS_USD``; the Market
-Inspector's ticker rows read it.
+each fold and that scrum over a run's pairs. ``tradeable_answer`` measures
+``smallest_order_usd`` against an excess for the Market Inspector's ticker rows.
 
 OVERTAKEN: "``unit_rule`` answers the rule ``CITED_UNIT_RULES`` cites for an
 asset class on a venue, ``scrum_units`` and ``fold_units`` size under that rule
@@ -49,7 +47,7 @@ OVERTAKEN: "``venue_variant`` answers ``VARIANT_PERMITTED_SHAPE`` for such a
 market."
 ``sector_variant`` is the one place that names the variant one market trades
 under: ``SECTOR_VARIANTS`` names it off the sector, and ``VARIANT_WHOLE_UNIT``
-answers ahead of the sector while the venue's smallest order costs more than the
+answers ahead of the sector while ``whole_unit_order_usd`` costs more than the
 excess. ``venue_variant`` answers the venue's order-formatting mechanic beside
 it, one ``MECHANIC_MARKETS`` name per market, which ``market_permits_close`` and
 ``market_replaces_market_order`` read on the order path.
@@ -2041,8 +2039,8 @@ def shape_unit_rule(shape: Any) -> Optional[str]:
     return None
 
 
-#: The three answers a market gives about the built variant, the bot that names
-#: a unit count. ``TRADEABLE_UNKNOWN`` is never read as either other.
+#: The three answers ``tradeable_answer`` gives the Market Inspector's ticker
+#: rows. ``TRADEABLE_UNKNOWN`` is never read as either other.
 TRADEABLE_YES = "can size a scrum"
 TRADEABLE_NO = "cannot size a scrum"
 TRADEABLE_UNKNOWN = "size rules not read"
@@ -2137,12 +2135,22 @@ def smallest_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
     return max(floor_usd, float(amount) * float(price))
 
 
+def whole_unit_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
+    """``MarketRules.smallest_amount`` at ``price`` while ``recorded_unit_rule`` reads ``WHOLE_UNITS``, else None."""
+    if recorded_unit_rule(rules) != WHOLE_UNITS:
+        return None
+    amount = getattr(rules, "smallest_amount", None)
+    if amount is None or price is None or not math.isfinite(price) or price <= 0.0:
+        return None
+    return float(amount) * float(price)
+
+
 def tradeable_answer(
     rules: Any,
     price: Optional[float] = None,
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> str:
-    """Whether the built variant can trade the market ``rules`` describes.
+    """Whether a scrum of ``excess_usd`` meets the smallest order ``rules`` accept.
 
     ``TRADEABLE_YES`` while the smallest order the venue accepts costs no more
     than ``excess_usd``, ``TRADEABLE_NO`` while it costs more, and
@@ -2163,13 +2171,6 @@ def tradeable_answer(
         return TRADEABLE_UNKNOWN
     return TRADEABLE_YES if floor_usd <= excess_usd else TRADEABLE_NO
 
-
-# OVERTAKEN in this module's docstring: "``tradeable_answer`` is the one place
-# that says whether the built variant can trade one market, measuring
-# ``smallest_order_usd`` against ``REFERENCE_SCRUM_EXCESS_USD``; the Market
-# Inspector's ticker rows read it."
-# ``variant_trades_market`` is the one place that says whether a built variant
-# trades one market; ``tradeable_answer`` answers the size question it reads.
 
 #: The bot as written, and the three variants the venue comparison names. Each
 #: variant is named by the venue shape it absorbs.
@@ -2195,8 +2196,8 @@ SECTOR_VARIANTS: dict[str, str] = {
     CLASS_FUTURES_PERPS: "Futures Scrumming",
 }
 
-#: The variant a market whose smallest order costs more than the excess trades
-#: under, whatever its sector. The one variant name the operator approved.
+#: The variant a market sized in whole units trades under while
+#: ``whole_unit_order_usd`` costs more than the excess, whatever its sector.
 VARIANT_WHOLE_UNIT = "Whole Unit Scrumming"
 
 #: The variant a market read with no sector named trades under, which the Market
@@ -2214,7 +2215,7 @@ MECHANIC_NONE = "no order-formatting difference"
 MECHANIC_LIMIT_ONLY = "the venue declares no market order"
 MECHANIC_EXPIRY = "the venue expires this market on a date"
 MECHANIC_SMALLEST_ORDER_OVER_EXCESS = (
-    "the venue's smallest order costs more than the excess"
+    "the market's smallest whole-unit order costs more than the excess"
 )
 
 #: A market whose own permission set names which of ``SIZE_SHAPES`` each side
@@ -2226,7 +2227,8 @@ MECHANIC_MARKETS: dict[str, str] = {
     MECHANIC_NONE: "a market naming a unit count on a venue taking a market order",
     MECHANIC_LIMIT_ONLY: "a market on a venue declaring no market order",
     MECHANIC_SMALLEST_ORDER_OVER_EXCESS: (
-        "a market whose smallest order costs more than the excess"
+        "a market sized in whole units whose smallest order costs more than the "
+        "excess"
     ),
     MECHANIC_EXPIRY: "a market the venue expires on a date",
     MECHANIC_PERMITTED_SHAPE: (
@@ -2253,8 +2255,8 @@ UNTRADEABLE_REASON_FORMAT = "{variant} is not built: {market}"
 #: the sector the market names.
 SECTOR_MARKET_FORMAT = "a market the venue serves in its {sector} sector"
 
-#: Why a market ``VARIANT_WHOLE_UNIT`` selects is still not traded: the variant
-#: sizes whole units and this market's own step is a fraction.
+#: What ``untradeable_reason`` names for a ``VARIANT_WHOLE_UNIT`` market that
+#: ``market_unit_rule`` does not read in ``WHOLE_UNITS``.
 WHOLE_UNIT_STEP_IS_A_FRACTION = (
     "Whole Unit Scrumming sizes whole units and this market steps in "
     "fractions, so no built variant sizes an order costing this much"
@@ -2292,7 +2294,13 @@ def venue_variant(
         return MECHANIC_EXPIRY
     if permits_size_shapes(rules):
         return MECHANIC_PERMITTED_SHAPE
-    if tradeable_answer(rules, price, excess_usd) == TRADEABLE_NO:
+    unit_usd = whole_unit_order_usd(rules, price)
+    if (
+        unit_usd is not None
+        and math.isfinite(excess_usd)
+        and excess_usd > 0.0
+        and unit_usd > excess_usd
+    ):
         return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
     if getattr(rules, "order_types", None) == ORDER_TYPES_LIMIT_ONLY:
         return MECHANIC_LIMIT_ONLY
@@ -2400,9 +2408,8 @@ def variant_holds_market(
     """True while the program holds the variant ``venue_variant`` selects for
     one market, reading the pair as well as the variant name.
 
-    ``VARIANTS_BUILT`` answers every name, and ``VARIANT_WHOLE_UNIT`` needs
-    ``market_unit_rule`` to read ``WHOLE_UNITS`` as well, so a market held in
-    fractions is refused although the variant is built.
+    ``VARIANTS_BUILT`` answers every name, and ``VARIANT_WHOLE_UNIT`` holds only
+    a market ``market_unit_rule`` reads in ``WHOLE_UNITS``.
     """
     variant = sector_variant(asset_class, rules, price, excess_usd)
     if not variant_built(variant):
@@ -4935,6 +4942,7 @@ __all__ = [
     "view_only_refusal",
     "wallet_capped_spend_usd",
     "whole_unit_buy_needs_limit",
+    "whole_unit_order_usd",
     "whole_unit_over_fractional_step",
     "whole_unit_position_usd",
 ]
