@@ -707,7 +707,7 @@ A fold from the tick runs four methods, in this order (`src/trading/scrumming/ti
 | `_fold_eligible_tranches` | Selects what may fold at the current price |
 | `_fold_discharge_order` | Fixes the order they discharge in |
 | `_reached_fold_plan` | Builds the plan from each Fold Tranche the fold's price reaches, a marked one only for a Manual Fire buy |
-| `_pay_reached_tranches` | Books the share of the plan the fill paid, through `_settle_fold_plan` |
+| `_pay_reached_tranches` | Books the share of each planned Fold Tranche the fill's own price reaches, through `_settle_fold_plan` |
 
 ### Merge, combine, despawn and clear
 
