@@ -181,6 +181,7 @@ class TickPhaseMixin:
     _offered_dist_set: Optional[dict] = None
     _fold_queue_ref_price: float
     _fill_fee_fields: Callable[..., dict]
+    _fill_reaches: Callable[..., bool]
     _fold_tranches: list[dict]
     _forming_open: Any
     _get_balance: Callable[..., Any]
@@ -2560,15 +2561,30 @@ class TickPhaseMixin:
     def _pay_reached_tranches(
         self, plan: list, share: float, fill_price: float, fee_pct: Optional[float]
     ) -> tuple:
-        """Settle ``share`` of each queued ``plan`` Fold Tranche; answer dollars, units, event ids, count and ``_paid_split``."""
+        """Settle ``share`` of each queued ``plan`` Fold Tranche ``_fill_reaches`` at ``fill_price``; answer dollars, units, event ids, count and ``_paid_split``."""
         from .sizing import record_event_ids
 
         found = self._planned_fold_sources(plan, None)
-        settle = [
-            (src, float(entry["usd"]) * share, float(entry["units"]) * share)
+        queued = [
+            (src, entry)
             for src, entry in zip(found, plan, strict=True)
             if src is not None
         ]
+        settle = [
+            (src, float(entry["usd"]) * share, float(entry["units"]) * share)
+            for src, entry in queued
+            if self._fill_reaches(src, fill_price)
+        ]
+        if len(settle) < len(queued):
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"FOLD TRANCHE NOT REACHED: the fill at ${fill_price:.8f} sits above "
+                    f"the price of {len(queued) - len(settle)} planned Fold Tranche(s), "
+                    f"so each stays queued as it was and grows nothing."
+                ),
+            )
         paid, standing = self._paid_split(settle)
         events = record_event_ids([src for src, _usd, _units in settle])
         removed, _drained = self._settle_fold_plan(settle, fill_price, fee_pct)

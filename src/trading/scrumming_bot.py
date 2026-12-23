@@ -607,6 +607,7 @@ class ScrummingBot(
 
         self._manual_fire_pending: bool = False
         self._manual_fire_cancels_resting: bool = False
+        self._press_passed_rule_one: bool = False
 
         self._anchor_target_balance: float = float(config.target_balance)
 
@@ -1821,6 +1822,7 @@ class ScrummingBot(
             return self._refuse_tranche_fire(_watch, _hold)
 
         from .gate_vocabulary import RULE_ONE_PRESS_AGAIN
+        from .scrumming.sizing import TRANCHE_REACH_PRESS_AGAIN
         from .vote_boost import FOLD_SIDE
 
         _rule_one = self._rule_one_refusal(FOLD_SIDE, price)
@@ -1850,6 +1852,19 @@ class ScrummingBot(
                 "applied": False,
                 "reason": f"tranche #{tranche_index+1} has zero USD of its own sale",
             }
+        if not self._fill_reaches(tranche, price):
+            threshold = self._fold_threshold(tranche)
+            reach = (
+                "cannot be read"
+                if threshold is None
+                else f"is ${threshold:.8f} and price ${price:.8f} has not reached it"
+            )
+            return self._refuse_tranche_fire(
+                _watch,
+                f"tranche #{tranche_index+1}'s rebuy price {reach}, so a fill now "
+                f"would not use it",
+                TRANCHE_REACH_PRESS_AGAIN,
+            )
         try:
             _wire_share = tranche_wire_share_pct(
                 tranche, self.opposing_distance_settings().fee_pct
@@ -1941,11 +1956,14 @@ class ScrummingBot(
             "remaining_tranches": len(self._fold_tranches),
         }
 
-    def _refuse_tranche_fire(self, watch: OrderWatch, hold: str) -> dict:
-        """Write one ``MANUAL TRANCHE FIRE REFUSED`` line naming ``hold``, and answer what
-        ``manual_fire_tranche`` returns for a press it keeps nothing of."""
+    def _refuse_tranche_fire(
+        self, watch: OrderWatch, hold: str, tail: str = ""
+    ) -> dict:
+        """Write one ``MANUAL TRANCHE FIRE REFUSED`` line naming ``hold`` and ``tail``, else
+        ``OrderWatch.press_again``, and answer what ``manual_fire_tranche`` returns for a
+        press it keeps nothing of."""
         watch.refusal = hold
-        tail = watch.press_again()
+        tail = tail or watch.press_again()
         self._bus.emit(
             "bot.log",
             bot_id=self.bot_id,
@@ -1994,6 +2012,21 @@ class ScrummingBot(
         tranche = self._planned_fold_sources(
             [dict(fingerprint, ref=ref, initial_buy_price=ibp)], sources
         )[0]
+        _unreached = tranche is not None and not self._fill_reaches(
+            tranche, float(fill_price)
+        )
+        if _unreached:
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"MANUAL TRANCHE FIRE NOT REACHED: the fill at ${fill_price:.8f} "
+                    f"sits above tranche #{tranche_index+1}'s rebuy price, so it stays "
+                    f"queued as it was, its Wire Credits unspent, and grows nothing."
+                ),
+            )
+            tranche = None
+            ibp = float(fill_price)
         _held_units = (
             float(tranche.get("units", 0.0) or 0.0) if tranche is not None else 0.0
         )
@@ -2038,12 +2071,13 @@ class ScrummingBot(
         )
         _removed_ok = False
         if tranche is None:
-            logger.warning(
-                "Bot %s manual_fire_tranche: tranche disappeared "
-                "between dispatch and post-fill; lots updated, "
-                "tranche cleanup skipped; closed-counter NOT bumped.",
-                self.bot_id,
-            )
+            if not _unreached:
+                logger.warning(
+                    "Bot %s manual_fire_tranche: tranche disappeared "
+                    "between dispatch and post-fill; lots updated, "
+                    "tranche cleanup skipped; closed-counter NOT bumped.",
+                    self.bot_id,
+                )
         elif _share_filled >= 1.0:
             tranche["usd"] = max(
                 0.0, float(tranche.get("usd", 0.0) or 0.0) - _cost - _mf_routed
@@ -2089,7 +2123,7 @@ class ScrummingBot(
             bot_id=self.bot_id,
             message=(
                 f"MANUAL TRANCHE FIRE COMPLETE: tranche "
-                f"#{tranche_index+1} consumed. "
+                f"#{tranche_index+1} {'stays queued' if _unreached else 'consumed'}. "
                 f"${_cost:.4f} → {rebought_units:.6f} units @ "
                 f"${fill_price:.8f}, returned to main_lots with "
                 f"IBP ${ibp:.8f}. Fold Tranche Budget now "
@@ -3281,9 +3315,23 @@ class ScrummingBot(
         except Exception:
             return None
 
+    def _press_side(self) -> str:
+        """``SCRUM_SIDE`` or ``FOLD_SIDE`` for a Fire press past ``manual_fire_dust_band`` of the Target, empty inside it."""
+        from .scrumming.sizing import target_delta_usd
+        from .target_bands import manual_fire_dust_band
+        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
+
+        target = float(self._target_balance or 0.0)
+        delta = target_delta_usd(float(self.stats.position_value or 0.0), target)
+        if abs(delta) <= manual_fire_dust_band(target):
+            return ""
+        return FOLD_SIDE if delta < 0.0 else SCRUM_SIDE
+
     def manual_sale_refusal(self) -> str:
-        """``_manual_sale_plan``'s refusal at ``stats.current_price`` while ``armed_action`` reads scrum and no ``press_covering_order`` offers its cancel, from ``_market_rules_cache``."""
-        if self.armed_action != "scrum" or self.press_covering_order(False):
+        """``_manual_sale_plan``'s refusal at ``stats.current_price`` while ``_press_side`` sells and no ``press_covering_order`` offers its cancel, from ``_market_rules_cache``."""
+        from .vote_boost import SCRUM_SIDE
+
+        if self._press_side() != SCRUM_SIDE or self.press_covering_order(False):
             return ""
         price = as_finite_float(self.stats.current_price) or 0.0
         rules = self._market_rules_cache.get(self.config.symbol)
@@ -3321,10 +3369,8 @@ class ScrummingBot(
         return list(blocked) + ([] if holder is None else [open_order_hold(holder)])
 
     def manual_press_refusal(self) -> str:
-        """Why a Fire press at ``stats.current_price`` sends nothing: ``_rule_one_refusal`` on the ``armed_action`` side, else ``manual_sale_refusal``."""
-        from .vote_boost import FOLD_SIDE, SCRUM_SIDE
-
-        side = {"scrum": SCRUM_SIDE, "fold": FOLD_SIDE}.get(self.armed_action or "")
+        """Why a Fire press at ``stats.current_price`` sends nothing: ``_rule_one_refusal`` on the ``_press_side``, else ``manual_sale_refusal``."""
+        side = self._press_side()
         if not side:
             return ""
         price = as_finite_float(self.stats.current_price) or 0.0
@@ -3411,6 +3457,7 @@ class ScrummingBot(
 
             self._manual_fire_pending = True
             self._manual_fire_cancels_resting = cancel_resting
+            self._press_passed_rule_one = True
             self.note_press(
                 PRESS_QUEUED,
                 PRESS_QUEUED_CANCEL_WORDS if cancel_resting else PRESS_QUEUED_WORDS,
@@ -3424,7 +3471,7 @@ class ScrummingBot(
                     "order that fills at once: a sale of the units above the "
                     "Target past the open sales this bot sent, or a buy of the "
                     "Target Delta past the open buys this bot sent. Bypasses "
-                    f"TA/BB/fold gates, not {RULE_ONE}."
+                    f"TA/BB/fold gates; {RULE_ONE} passed it at the press."
                     + (
                         " It cancels the earlier open order first."
                         if cancel_resting
@@ -5751,7 +5798,7 @@ class ScrummingBot(
         )
 
     def _split_stack_sales(self) -> tuple[list, list, list]:
-        """``_open_stack_sales`` as venue orders, those a sale opened, and the rest with ``_held_sales``, which ``sales_past_target`` weighs."""
+        """``_open_stack_sales`` as venue orders, those a sale opened, and the order-free rest, which ``sales_past_target`` weighs alone."""
         from .scrumming.sizing import FOLD_STACK_ORIGINS
 
         ordered: list = []
@@ -5764,23 +5811,29 @@ class ScrummingBot(
                 unanswered.append(sale)
             else:
                 weighed.append(sale)
-        return ordered, unanswered, weighed + self._held_sales()
+        return ordered, unanswered, weighed
 
     def _sales_to_cancel(self) -> list:
-        """Each Stack Tranche venue order, each Stack Tranche a sale opened, and, once ``_initialised``, each ``sales_past_target`` names, with why."""
-        from .scrumming.sizing import sales_past_target
+        """Stack Tranche venue orders, sale-opened Stack Tranches, ``sales_past_target`` names once ``_initialised``, and ``_left_zone`` held sales, with why."""
+        from .scrumming.sizing import SIDE_SELL, ZONE_LEFT_CANCEL, sales_past_target
 
         ordered, unanswered, weighed = self._split_stack_sales()
+        held = self._held_sales()
+        units = self._current_holdings
+        target = self._target_balance
+        rate = float(self._quote_to_usd or 1.0)
         past = (
-            sales_past_target(
-                weighed,
-                self._current_holdings,
-                self._target_balance,
-                float(self._quote_to_usd or 1.0),
-            )
+            sales_past_target(weighed, units, target, rate)
+            + sales_past_target(held, units, target, rate)
             if self._initialised
             else []
         )
+        named = {id(sale) for sale in past}
+        left = [
+            sale
+            for sale in held
+            if id(sale) not in named and self._left_zone(sale.record, SIDE_SELL)
+        ]
         return (
             [
                 (
@@ -5802,20 +5855,104 @@ class ScrummingBot(
                 )
                 for sale in past
             ]
+            + [(sale, ZONE_LEFT_CANCEL) for sale in left]
         )
+
+    def _order_zone(self, side: str) -> Optional[bool]:
+        """True where ``stats.current_price`` stands in the BB Tolerance zone of ``side``'s band, False outside it, None unread."""
+        from .indicators.bb_proximity import band_zone_at, panel_band
+        from .scrumming.sizing import SIDE_SELL
+
+        summary = self._last_summary
+        band = panel_band(summary.signals) if summary is not None else None
+        price = as_finite_float(self.stats.current_price) or 0.0
+        if band is None or price <= 0.0:
+            return None
+        sells = side == SIDE_SELL
+        upper, lower = band_zone_at(
+            band, price, 1.0 if sells else -1.0, float(self.config.bb_tolerance_pct)
+        )
+        return upper if sells else lower
+
+    def _left_zone(self, record: dict, side: str) -> bool:
+        """True where ``record`` stood in ``side``'s zone at an earlier read and ``_order_zone`` now reads price outside it."""
+        from .scrumming.sizing import ZONE_SEEN_KEY
+
+        return bool(record.get(ZONE_SEEN_KEY)) and self._order_zone(side) is False
+
+    def _note_order_zones(self) -> None:
+        """Mark ``ZONE_SEEN_KEY`` on each open venue order whose side's zone ``_order_zone`` reads holding the price."""
+        from .scrumming.sizing import SIDE_SELL, ZONE_SEEN_KEY
+
+        for side in (SIDE_SELL, SIDE_BUY):
+            if self._order_zone(side):
+                for record in super()._open_orders_of(side):
+                    record[ZONE_SEEN_KEY] = True
+
+    async def _cancel_at_venue(
+        self,
+        record: dict,
+        side: str,
+        name: str,
+        units: float,
+        price: float,
+        reason: str,
+    ) -> Optional[bool]:
+        """Send ``record``'s cancel unless ``zone_cancel_wait`` holds it, write its cancel step, and answer True, False refused, None held."""
+        from ..exchange.api_logger import asked_because
+        from .container.order_path import STEP_CANCEL_REFUSED, STEP_CANCEL_SENT
+        from .scrumming.sizing import CANCEL_SENT_KEY, CANCEL_WAIT_KEY, zone_cancel_wait
+
+        oid = str(record.get("order_id") or "")
+        symbol = str(record.get("symbol") or self.config.symbol)
+        wait = zone_cancel_wait(self._order_zone(side))
+        if wait:
+            if record.get(CANCEL_WAIT_KEY) != wait:
+                record[CANCEL_WAIT_KEY] = wait
+                self._bus.emit(
+                    "bot.log",
+                    bot_id=self.bot_id,
+                    message=(
+                        f"{name} STAYS OPEN: {units:.8f} units at ${price:.8f} keep "
+                        f"order {oid}, because {wait}; its cancel waits, as {reason}."
+                    ),
+                )
+            return None
+        record.pop(CANCEL_WAIT_KEY, None)
+        try:
+            with asked_because(f"the cancel of {name} order {oid}", reason):
+                await self.exchange.cancel_order(oid, symbol)
+        except Exception as exc:
+            self.order_step(
+                STEP_CANCEL_REFUSED,
+                side.upper(),
+                symbol,
+                f"the cancel of {name} at ${price:.8f} raised "
+                f"{type(exc).__name__}: {exc}; the next read books what the venue "
+                f"reports",
+                order_id=oid,
+                screen=True,
+            )
+            return False
+        record[CANCEL_SENT_KEY] = reason
+        self._note_open_order(oid, side, symbol, False)
+        self.order_step(
+            STEP_CANCEL_SENT,
+            side.upper(),
+            symbol,
+            f"the venue took the cancel of {name}, {units:.8f} units at "
+            f"${price:.8f}, because {reason}; the next read books what it filled",
+            order_id=oid,
+            screen=True,
+        )
+        return True
 
     @order_turn
     async def _cancel_sales(self, cancels: list) -> int:
-        """Cancel each ``(RestingSale, reason)`` of ``cancels``, lowest price first, through ``exchange.cancel_order``; answer how many were refused.
-
-        Each venue order writes its ``STEP_CANCEL_SENT`` or ``STEP_CANCEL_REFUSED`` step
-        on the bot log too, and one the venue took leaves the open-order count.
-        """
-        from .container.order_path import STEP_CANCEL_REFUSED, STEP_CANCEL_SENT
-        from .scrumming.sizing import CANCEL_SENT_KEY
+        """Cancel each ``(RestingSale, reason)`` of ``cancels``, lowest price first, a venue order through ``_cancel_at_venue``; answer how many the venue refused."""
+        from .scrumming.sizing import SIDE_SELL
 
         refused = 0
-        symbol = self.config.symbol
         for sale, reason in sorted(cancels, key=lambda pair: pair[0].price):
             record = sale.record
             name = (
@@ -5823,54 +5960,48 @@ class ScrummingBot(
                 if "booker" in record
                 else f"STACK TRANCHE {record.get('index')}"
             )
-            oid = str(record.get("order_id") or "")
-            if not oid:
-                record["status"] = "cancelled"
-                record["cancel_reason"] = reason
-                self._bus.emit(
-                    "bot.log",
-                    bot_id=self.bot_id,
-                    message=(
-                        f"{name} CANCELLED: {sale.units:.8f} units at "
-                        f"${sale.price:.8f}, because {reason}. Its units stay in "
-                        f"the position."
-                    ),
+            if record.get("order_id"):
+                sent = await self._cancel_at_venue(
+                    record, SIDE_SELL, name, sale.units, sale.price, reason
                 )
+                refused += int(sent is False)
                 continue
-            from ..exchange.api_logger import asked_because
-
-            try:
-                with asked_because(f"the cancel of {name} order {oid}", reason):
-                    await self.exchange.cancel_order(oid, symbol)
-            except Exception as exc:
-                refused += 1
-                self.order_step(
-                    STEP_CANCEL_REFUSED,
-                    "SELL",
-                    symbol,
-                    f"the cancel of {name} at ${sale.price:.8f} raised "
-                    f"{type(exc).__name__}: {exc}; the next read books what the venue "
-                    f"reports",
-                    order_id=oid,
-                    screen=True,
-                )
-                continue
-            record[CANCEL_SENT_KEY] = reason
-            self._note_open_order(oid, "sell", symbol, False)
-            self.order_step(
-                STEP_CANCEL_SENT,
-                "SELL",
-                symbol,
-                f"the venue took the cancel of {name}, {sale.units:.8f} units at "
-                f"${sale.price:.8f}, because {reason}; the next read books what it "
-                f"filled",
-                order_id=oid,
-                screen=True,
+            record["status"] = "cancelled"
+            record["cancel_reason"] = reason
+            self._bus.emit(
+                "bot.log",
+                bot_id=self.bot_id,
+                message=(
+                    f"{name} CANCELLED: {sale.units:.8f} units at "
+                    f"${sale.price:.8f}, because {reason}. Its units stay in "
+                    f"the position."
+                ),
             )
         return refused
 
+    @order_turn
+    async def _cancel_buys(self) -> int:
+        """Cancel through ``_cancel_at_venue`` each open venue buy ``_left_zone`` names; answer how many the venue refused."""
+        from .container.press_outcome import unfilled_units
+        from .scrumming.sizing import ZONE_LEFT_CANCEL
+
+        refused = 0
+        for record in list(super()._open_orders_of(SIDE_BUY)):
+            if not self._left_zone(record, SIDE_BUY):
+                continue
+            sent = await self._cancel_at_venue(
+                record,
+                SIDE_BUY,
+                "HELD BUY",
+                unfilled_units(record),
+                as_finite_float(record.get("price")) or 0.0,
+                ZONE_LEFT_CANCEL,
+            )
+            refused += int(sent is False)
+        return refused
+
     async def _reconcile_resting_orders(self) -> int:
-        """``BotContainer._reconcile_resting_orders`` and ``_reconcile_stack_tranches_visible``, then ``_cancel_sales``, raising the first ``HeldOrderUnread`` last."""
+        """``BotContainer._reconcile_resting_orders`` and ``_reconcile_stack_tranches_visible``, then ``_note_order_zones``, ``_cancel_sales`` and ``_cancel_buys``, raising the first ``HeldOrderUnread`` last."""
         from .bot_container import HeldOrderUnread
 
         booked = 0
@@ -5883,7 +6014,9 @@ class ScrummingBot(
                 booked += await read()
             except HeldOrderUnread as exc:
                 unread.append(exc)
+        self._note_order_zones()
         await self._cancel_sales(self._sales_to_cancel())
+        await self._cancel_buys()
         if unread:
             raise unread[0]
         return booked

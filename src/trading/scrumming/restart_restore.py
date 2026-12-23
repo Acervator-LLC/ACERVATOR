@@ -225,14 +225,14 @@ def pair_restart_cancels(records: list[dict], lines: list[CancelLine]) -> Pairin
 
 
 def passing_pairs(
-    open_sales: list,
+    pending: list,
     pairs: list[RestorePair],
     held_units: float,
     target_usd: float,
     quote_to_usd: float,
 ) -> tuple[list[RestorePair], list[RestorePair]]:
-    """``pairs``, lowest price first, that ``sales_past_target`` admits beside ``open_sales`` with no new failure, and the rest."""
-    base = list(open_sales)
+    """``pairs``, lowest price first, that ``sales_past_target`` admits beside the ``pending`` Stack Tranches with no new failure, and the rest."""
+    base = list(pending)
     failing = {
         id(sale)
         for sale in sales_past_target(base, held_units, target_usd, quote_to_usd)

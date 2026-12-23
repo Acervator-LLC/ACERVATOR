@@ -594,9 +594,10 @@ class SnapshotEmitterMixin(_Host):
             logger.debug("Bot %s gate_decision emit failed: %s", self.bot_id, _gate_exc)
 
     def _note_press_refusal_row(self, side: str, cause: str) -> None:
-        """Emit ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT`` for a refused Manual
-        Fire press on ``side``: the press side's bank reads ``refused_blocker`` of
-        ``cause``, the other bank as ``_last_gate_state`` holds it."""
+        """Emit the REFUSED trade line and ``bot.gate_decision`` under ``PRESS_REFUSED_EXIT``
+        for a refused Manual Fire press on ``side``: the press side's bank reads
+        ``refused_blocker`` of ``cause``, the other bank as ``_last_gate_state`` holds it.
+        """
         from ..gate_vocabulary import (
             FOLD_BUY_REFUSED,
             SCRUM_SALE_REFUSED,
@@ -604,6 +605,9 @@ class SnapshotEmitterMixin(_Host):
         )
 
         buys = str(side).upper() == "BUY"
+        self._emit_trade_notification(
+            "MANUAL_FOLD" if buys else "MANUAL_SCRUM", "REFUSED", cause
+        )
         state = self._last_gate_state
         scrum_blockers = list(state.get("scrum_blockers") or [])
         fold_blockers = list(state.get("fold_blockers") or [])

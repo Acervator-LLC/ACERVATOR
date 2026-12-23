@@ -167,6 +167,11 @@ class FoldTrancheAccountingMixin:
         """
         return eligible_fold_tranches(self._fold_tranches, ticker_last, distance, band)
 
+    def _fill_reaches(self, tranche: dict, fill_price: float) -> bool:
+        """True where ``fill_price`` sits at or under ``tranche``'s ``_fold_threshold``; False while that threshold is unreadable."""
+        threshold = self._fold_threshold(tranche)
+        return threshold is not None and float(fill_price) <= threshold
+
     def _drop_malformed_fold_tranches(self) -> int:
         """Remove every queued tranche whose ``ref`` is not above zero.
 

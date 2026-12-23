@@ -2655,6 +2655,33 @@ UNDER_VENUE_MINIMUM = "the units above the Target sit under the venue's minimum 
 #: The reason a sale's venue cancel was sent with, kept on its record until the venue closes it.
 CANCEL_SENT_KEY = "cancel_sent"
 
+#: An open order record's mark once a read finds the price in its side's BB Tolerance zone.
+ZONE_SEEN_KEY = "zone_seen"
+
+#: An open order record's ``zone_cancel_wait`` text while its cancel waits.
+CANCEL_WAIT_KEY = "cancel_waits"
+
+#: Why a bot cancels an open order that stood in its side's zone once the price leaves it.
+ZONE_LEFT_CANCEL = "price left the BB Tolerance zone on its side"
+
+#: Why a cancel waits while the read price stands in the order's side's zone.
+ZONE_HOLDS_CANCEL = "price still stands in the BB Tolerance zone on its side"
+
+#: Why a cancel waits while no band is read.
+ZONE_UNREAD = "no band is read, so nothing shows the price has left its zone"
+
+#: What a Fold Tranche's Fire refused short of its rebuy price says last.
+TRANCHE_REACH_PRESS_AGAIN = (
+    "Nothing is sent, so press it again once the price reaches it"
+)
+
+
+def zone_cancel_wait(in_zone: Optional[bool]) -> str:
+    """``ZONE_HOLDS_CANCEL`` while ``in_zone`` is True, ``ZONE_UNREAD`` while it is None, else empty."""
+    if in_zone is None:
+        return ZONE_UNREAD
+    return ZONE_HOLDS_CANCEL if in_zone else ""
+
 
 def units_above_target(
     held_units: float, target_usd: float, price: float, quote_to_usd: float = 1.0

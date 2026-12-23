@@ -358,7 +358,9 @@ class ExecutionEngineMixin:
     _last_trade_price: float
     _last_trade_side: Optional[str]
     _main_lots: list[dict]
+    _fill_reaches: Callable[..., bool]
     _manual_fire_pending: bool
+    _press_passed_rule_one: bool
     _mark_shadow_rows: Callable[..., int]
     _mark_standing_tranches: Callable[..., int]
     _fund_standing_tranches: Callable[..., float]
@@ -1357,15 +1359,17 @@ class ExecutionEngineMixin:
     def _refused_no_order(
         self, tag: str, role: str, watch: OrderWatch, pressed: bool = False
     ) -> str:
-        """Write ``tag``'s line and ``role``'s ``REFUSED`` trade line for a send that came
-        back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``, and telling a
-        press an old price held to press again; answer the words after ``tag``."""
+        """Write ``tag``'s line and, unless ``pressed``, ``role``'s ``REFUSED`` trade line for
+        a send that came back None, naming ``OrderWatch.refusal``, else ``NO_ORDER_BACK``,
+        and telling a press an old price held to press again; answer the words after ``tag``.
+        """
         reason = watch.refusal or NO_ORDER_BACK
         words = reason
         if pressed and watch.held_by_age:
             words = f"{reason}. {watch.press_again()}"
         self._bus.emit("bot.log", bot_id=self.bot_id, message=f"{tag}: {words}.")
-        self._emit_trade_notification(role, "REFUSED", reason)
+        if not pressed:
+            self._emit_trade_notification(role, "REFUSED", reason)
         return words
 
     def _refused_rebalance(
@@ -1401,11 +1405,11 @@ class ExecutionEngineMixin:
         return units, ""
 
     def _refuse_manual_fire(
-        self, side: str, role: str, reason: str, units: float, price: float
+        self, side: str, reason: str, units: float, price: float
     ) -> None:
-        """Write ``MANUAL_REFUSAL_FORMATS[side]`` naming ``reason``, ``units`` and this
-        bot's open ``side`` orders, ``role``'s REFUSED line, and ``reason`` as the
-        press's ``PRESS_REFUSED`` outcome."""
+        """Write ``reason`` as the press's ``PRESS_REFUSED`` outcome, then
+        ``MANUAL_REFUSAL_FORMATS[side]`` naming ``reason``, ``units`` and this bot's open
+        ``side`` orders."""
         from ..container.press_outcome import PRESS_REFUSED
 
         self.note_press(PRESS_REFUSED, reason)
@@ -1419,7 +1423,6 @@ class ExecutionEngineMixin:
                 open_units=self._open_order_units(side),
             ),
         )
-        self._emit_trade_notification(role, "REFUSED", reason)
 
     def _note_press_fill(
         self, watch: OrderWatch, filled: float, price: float, asked: float, booker: str
@@ -1493,6 +1496,8 @@ class ExecutionEngineMixin:
         _scrum_label, _fold_label, _operator_initiated = _INTENT_MAP[caller_intent]
 
         self._manual_fire_pending = False
+        _passed_rule_one = self._press_passed_rule_one
+        self._press_passed_rule_one = False
         # The hold rate-limits a repeating tick; one deliberate press always answers.
         _announce_every_refusal = caller_intent == "manual_button"
 
@@ -1648,8 +1653,12 @@ class ExecutionEngineMixin:
         from ..gate_vocabulary import RULE_ONE_PRESS_AGAIN
         from ..vote_boost import FOLD_SIDE, SCRUM_SIDE
 
-        _rule_one = self._rule_one_refusal(
-            SCRUM_SIDE if delta_usd > 0 else FOLD_SIDE, price
+        _rule_one = (
+            ""
+            if _passed_rule_one
+            else self._rule_one_refusal(
+                SCRUM_SIDE if delta_usd > 0 else FOLD_SIDE, price
+            )
         )
         if _rule_one:
             _held = f"{_rule_one}. {RULE_ONE_PRESS_AGAIN}"
@@ -1676,9 +1685,7 @@ class ExecutionEngineMixin:
                 return REBALANCE_REFUSED
             sell_amount, _sale_refusal = self._manual_sale_plan(price, _rules)
             if _sale_refusal:
-                self._refuse_manual_fire(
-                    SIDE_SELL, _scrum_label, _sale_refusal, sell_amount, price
-                )
+                self._refuse_manual_fire(SIDE_SELL, _sale_refusal, sell_amount, price)
                 return REBALANCE_REFUSED
 
             if self.held_by_age(_watch, "SELL"):
@@ -1690,7 +1697,7 @@ class ExecutionEngineMixin:
             _spread_check = await self._checked_sale(price)
             if _spread_check.refusal:
                 self._refuse_manual_fire(
-                    SIDE_SELL, _scrum_label, _spread_check.refusal, sell_amount, price
+                    SIDE_SELL, _spread_check.refusal, sell_amount, price
                 )
                 return REBALANCE_REFUSED
 
@@ -1907,7 +1914,7 @@ class ExecutionEngineMixin:
             _judged = await self._counted_book_spread(price)
             if _judged.price is None:
                 self._refuse_manual_fire(
-                    SIDE_BUY, _fold_label, spread_refusal(_judged), _room_units, price
+                    SIDE_BUY, spread_refusal(_judged), _room_units, price
                 )
                 return REBALANCE_REFUSED
             if _growth_preview > 1e-9:
@@ -2372,7 +2379,7 @@ class ExecutionEngineMixin:
         queued_before: Optional[float] = None,
         paid_events: Optional[list] = None,
     ) -> tuple[float, int]:
-        """Pay ``fill_amount`` units down ``_fold_discharge_order``; answer the dollars paid and tranches ended, keeping ``_queue_payment``."""
+        """Pay ``fill_amount`` units down the ``_fold_discharge_order`` tranches ``fill_price`` reaches; answer the dollars paid and tranches ended, keeping ``_queue_payment``."""
         from ..stack_math import is_standing
         from .sizing import held_cycle_profit, record_event_ids, scale_cycle_profit
 
@@ -2403,6 +2410,8 @@ class ExecutionEngineMixin:
             if remaining <= 1e-12:
                 break
             if floor is not None and fill_price > tranche_rebuy_price(t, floor):
+                continue
+            if floor is None and not self._fill_reaches(t, fill_price):
                 continue
             if queued_before is not None and not queued_by(t, queued_before):
                 continue
