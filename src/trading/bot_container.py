@@ -458,6 +458,10 @@ class BotContainer:
         ``CircuitBreakerMixin`` answers the hard breaker."""
         return ""
 
+    def manual_press_refusal(self) -> str:
+        """Why a Fire press now sends nothing, empty here; ``ScrummingBot`` answers its own."""
+        return ""
+
     def tick_stop_reason(self) -> str:
         """Why a send no press made stops now, empty while it may go; ``ScrummingBot``
         answers its pause and its stop."""
@@ -2962,13 +2966,8 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
     def force_fire(
         self, bot_id: str, aggressive: bool = False, cancel_resting: bool = False
     ) -> bool:
-        """Call ``force_fire`` on ``bot_id`` with ``aggressive`` and ``cancel_resting``;
-        returns False for an unknown bot or one without ``scrum_target_mode``.
-
-        Raises ``RuntimeError`` naming ``order_hold_reason`` while its orders are held,
-        ``FIRE_NEEDS_A_TICK`` while no tick would run the press, or the bot's own raise,
-        each first written as the bot's ``PRESS_REFUSED`` outcome.
-        """
+        """Call ``force_fire`` on ``bot_id`` and answer ``scrum_target_mode``'s presence, False
+        if unknown; refusals note ``PRESS_REFUSED`` and raise ``RuntimeError``."""
         from .container.press_outcome import PRESS_REFUSED
 
         bot = self._bots.get(bot_id)
@@ -2981,6 +2980,10 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         if not bot.tick_loop_alive() or bot.tick_stop_reason():
             bot.note_press(PRESS_REFUSED, FIRE_NEEDS_A_TICK)
             raise RuntimeError(f"refused: {FIRE_NEEDS_A_TICK}")
+        refusal = bot.manual_press_refusal()
+        if refusal:
+            bot.note_press(PRESS_REFUSED, refusal)
+            raise RuntimeError(f"refused: {refusal}")
         try:
             bot.force_fire(aggressive=aggressive, cancel_resting=cancel_resting)
         except Exception as exc:

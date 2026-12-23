@@ -527,6 +527,13 @@ reached = [
 ]
 ```
 
+A Fold Tranche counts as paid only where the fill's own price reaches its rebuy price as well. One the fill price sits above stays queued as it was, its Surplus and Wire Credits unused, and the bot log names it in one FOLD TRANCHE NOT REACHED line. A Fold Tranche's Fire is refused while price has not reached its rebuy price, and nothing is sent. Paper reads the same reach at its own fill price, the ask (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fill_reaches`).
+
+```python
+threshold = self._fold_threshold(tranche)
+return threshold is not None and float(fill_price) <= threshold
+```
+
 #### Growth below the venue VWAP
 
 A fold grows the Target only by the Surplus of the Fold Tranches whose Min rebuy $ sits below the position's VWAP. The VWAP is the venue's Avg Entry for the position, read in this run from its position view or its whole fill walk (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.venue_vwap`). The Min rebuy $ is the Fold Tranche's MOTD + BBEx threshold, the price at which a fold reaches it (`src/trading/scrumming/sizing.py, in tranche_rebuy_price`).
@@ -628,9 +635,9 @@ When a Stack Tranche fills, its units leave the bot's lots in the same booking t
 
 An open Stack Tranche order counts against a scrum, a distribution sale and a Manual Fire sale, at any price, as every other open sale this bot sent does: each sale takes the units above the Target less the units in those open sales. No sale cancels a Stack Tranche or its order before it goes out, and a Stack Tranche that holds no venue order counts in no sale (`src/trading/scrumming_bot.py, in ScrummingBot._open_orders_of`).
 
-Each read, the first after a restart included, cancels a Stack Tranche that holds a venue order and a Stack Tranche a sale opened. After the first tick has counted the held units, each read also cancels each other Stack Tranche, and each open scrum, distribution or Manual Fire sale this bot sent, whose fill would take the held units below the Target, lowest price first. Until then no read cancels a sale for the Target, so a restart keeps every pending Stack Tranche (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). No read cancels any other open sale this bot sent. When the venue closes a cancelled Stack Tranche order, the read books what it filled, and the Stack Tranche keeps its unfilled units with no order (`src/trading/scrumming_bot.py, in ScrummingBot._close_rung`).
+Each read, the first after a restart included, cancels a Stack Tranche that holds a venue order and a Stack Tranche a sale opened. After the first tick has counted the held units, each read also cancels each other Stack Tranche whose fill would take the held units below the Target, weighing the Stack Tranches that hold no venue order together, lowest price first. It weighs each open scrum, distribution or Manual Fire sale this bot sent apart from them, so a Stack Tranche never takes a sale's room. Until then no read cancels a sale for the Target, so a restart keeps every pending Stack Tranche (`src/trading/scrumming_bot.py, in ScrummingBot._sales_to_cancel`). A read also cancels an open sale that stood in its zone once price has left it, and every venue cancel goes out only on a read where price stands outside the order's zone, as [An order's path](06-trading-tab.md#an-orders-path) states. When the venue closes a cancelled Stack Tranche order, the read books what it filled, and the Stack Tranche keeps its unfilled units with no order (`src/trading/scrumming_bot.py, in ScrummingBot._close_rung`).
 
-Once, at the first tick after the held units are counted, each bot reads its Stack Tranche cancel lines in the diagnostics log from 23:25:10 to 23:30:00 UTC on 16 December 2026, where a restart cancelled them before the held units were counted. It matches each of its cancelled Stack Tranches that holds no venue order to one such line by units, price and reason. It checks the matched ones against the Target with the held units, lowest price first, beside the pending Stack Tranches and open sales each read checks. One whose fill keeps the held units at or above the Target, and takes no other Stack Tranche or open sale past it, reads pending again and writes a RESTORED line in the bot log. One that would take the held units below the Target stays cancelled and writes a STAYS CANCELLED line. A line that matches no Stack Tranche, and a Stack Tranche two lines match, are named in the bot log and left alone. No order is sent, no units move, and no other Stack Tranche changes. The bot's saved state records that the restore ran, so it never runs twice. Where no diagnostics file can be read, nothing changes, and the restore runs at the next launch (`src/trading/scrumming/restart_restore.py, in restore_restart_cancels`).
+Once, at the first tick after the held units are counted, each bot reads its Stack Tranche cancel lines in the diagnostics log from 23:25:10 to 23:30:00 UTC on 16 December 2026, where a restart cancelled them before the held units were counted. It matches each of its cancelled Stack Tranches that holds no venue order to one such line by units, price and reason. It checks the matched ones against the Target with the held units, lowest price first, beside the other pending Stack Tranches each read checks. One whose fill keeps the held units at or above the Target, and takes no other Stack Tranche past it, reads pending again and writes a RESTORED line in the bot log. One that would take the held units below the Target stays cancelled and writes a STAYS CANCELLED line. A line that matches no Stack Tranche, and a Stack Tranche two lines match, are named in the bot log and left alone. No order is sent, no units move, and no other Stack Tranche changes. The bot's saved state records that the restore ran, so it never runs twice. Where no diagnostics file can be read, nothing changes, and the restore runs at the next launch (`src/trading/scrumming/restart_restore.py, in restore_restart_cancels`).
 
 Each Stack Tranche carries the identity of the buy that opened it and the two amounts that buy produced. The Stack-Tranche Cycle Health box reads the queued size against what those buys acquired, counts the units a later buy's profit added as produced, and draws red while the queued size passes it (`src/gui/main_tabs/stack_tranches_tab_surface.py, in compose_event_alignment_row`).
 
@@ -638,13 +645,13 @@ Each Stack Tranche carries the identity of the buy that opened it and the two am
 
 ```python
         ordered, unanswered, weighed = self._split_stack_sales()
+        held = self._held_sales()
+        units = self._current_holdings
+        target = self._target_balance
+        rate = float(self._quote_to_usd or 1.0)
         past = (
-            sales_past_target(
-                weighed,
-                self._current_holdings,
-                self._target_balance,
-                float(self._quote_to_usd or 1.0),
-            )
+            sales_past_target(weighed, units, target, rate)
+            + sales_past_target(held, units, target, rate)
             if self._initialised
             else []
         )
