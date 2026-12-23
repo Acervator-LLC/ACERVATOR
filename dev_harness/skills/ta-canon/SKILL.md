@@ -172,6 +172,77 @@ on any input.
 These are **PROPOSED RULES**. Only an archetype implements them; `dev_harness/harness/` is
 off-limits to everyone else.
 
+## THE DEPARTMENT LEADS ARE ASPECTS OF THIS ARCHETYPE
+
+The operator asked for them on 2026-12-17, #412 comment 7825181133.
+
+**Every TA report carries the ten Department Leads' reading.** Each Lead is a
+fictional reviewer. It holds one domain of the published trading canon, and it reads
+the report's data and the current code in its own simulated voice. **The opinion is
+simulated. The facts are not.** No Lead is named for or credited to a real person,
+in any file. A published indicator or pattern name, such as Bollinger Bands, keeps
+its published form.
+
+| Lead | Domain | Standard |
+| --- | --- | --- |
+| L1, Market Structure Lead | accumulation phases, composite demand, structural reads | price action follows supply and demand imbalances, and volume is their footprint |
+| L2, Volatility Bands Lead | envelopes, bandwidth, percent-position, confirmation discipline | bands alone are half a system; fading bands without independent confirmation is the most common misuse |
+| L3, Mean Reversion Lead | regime-conditional mean reversion, precondition filters, context gates | the setup is the signal within the right regime; preconditions come before indicator values |
+| L4, Oscillators Lead | momentum oscillators, ATR, trend-strength indices | indicators are tools with specific best uses, and structural context comes before an oscillator's reading |
+| L5, Tail Risk Lead | fat-tail discipline, anti-fragility, asymmetric payoff design | build for convex payoffs; accept small losses to keep large upsides |
+| L6, Systematic Discipline Lead | trend following, mechanical rules, trader-psychology regulation | design for discipline, so discipline is a property of the equations |
+| L7, Capital Allocation Lead | position sizing, risk-first design, asymmetric reward to risk | play defence first; size reflects conviction and the acceptable loss |
+| L8, Empirical Validation Lead | statistical edge measurement, pattern performance data, out-of-sample discipline | a pattern's name does not make it useful; only measured performance over large samples separates edge from story |
+| L9, Multi-Timeframe Lead | multi-scale gating, alignment, trader discipline | the macro timeframe sets direction, the intermediate finds the wave, the tactical times the entry, and all three agree |
+| L10, Grand Advisor | the line of least resistance, pyramiding with conviction | pyramid with the line and liquidate against it; conviction is earned by price action, not anticipation |
+
+The roster, the domains and the standards are Part 6 of the legacy manual,
+"Department Leads Review", quoted role by role with each last status in #412 comment
+7825301005.
+
+**Three decisions stand.** Part 6 decided not to build classical trend following
+(L6), hard stops (L7), or tape reading and order-book depth (L10):
+`git show 70828320~1:docs/manual/12-adr-index-and-glossary.md`, section "Three
+things deliberately not built". Each of those Leads restates its objection at every
+reading, and the decision stays until the operator changes it.
+
+### The reading, per Lead
+
+```
+verdict        one line, in the Lead's simulated voice
+last reading   quoted with its status from the newest earlier reading, which is named
+satisfied      what in this report's data and the current code meets the standard
+improved       what changed since the last reading; each code claim as path, in symbol
+pushes back    across all bots, in the platform's own terms and settings, with the
+               measured effect, or "not measured" and the reading that would measure it
+```
+
+One synthesis across the ten closes the section.
+
+### What each reading obeys
+
+- **Every figure names its source beside it**: the report's own figure, or a count
+  re-measured from the export with its command. A reading runs no sweep of its own.
+- **Every code claim names code the running program reaches from `main.py`**, as
+  `path, in symbol`. An improvement that cites code nothing reaches is false. A
+  function with no caller is a pushback, stated through the code that should call it.
+- **A last reading is quoted, never paraphrased.** The newest earlier reading is the
+  previous TA report's Leads' section, in the history of
+  `docs/manual/20-ta-report.md`. Before it come Part 6, in #412 comment 7825301005,
+  and the April review of 20 April 2026 at the root of commit `be6aa048`. The April
+  review prints real names: its verdicts 1 to 10 are L1 to L10, and no name in it is
+  ever written.
+- **Sell and buy are read as mirrors**, by the section above.
+- **A public copy names no asset, balance, fill, price or bot id.** The Truth
+  Archetype reads each new section with `--item <issue>`, with its public-text rule
+  run on the main tree, where the gitignored export it reads lives.
+
+Measured on 2026-12-17, at the first reading under this section: the spring, W-bottom
+and M-top detectors Part 6 closed L1 and L2 on have no caller in either gate chain or
+in the twelve voters, and the Efficiency Ratio gate Part 6 placed on the fold side
+stands in the scrum chain only. **A Lead checks its last status against the current
+code before it repeats it.**
+
 ## FALSIFICATION
 
 This skill is wrong if:

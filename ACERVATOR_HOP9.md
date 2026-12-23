@@ -476,6 +476,19 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/scrumming/reconciliation.py, in
   ReconciliationEngineMixin._venue_share`); that part's step-zero answers are
   comment 7601952494.
+  Rows 91 to 94 are built: a bot sends a cancel only on a read where price
+  stands outside the BB Tolerance zone on the order's side, and an order a read
+  found in its zone is cancelled at the first read outside it
+  (`src/trading/scrumming_bot.py, in ScrummingBot._cancel_at_venue`). A read
+  weighs the bot's own open sales against the Target apart from the Stack
+  Tranches that hold no venue order (`src/trading/scrumming_bot.py, in
+  ScrummingBot._sales_to_cancel`). A Fire press the bot already reads as
+  sending nothing is refused at the press, and every refused press writes a
+  REFUSED trade line (`src/trading/bot_container.py, in BotManager.force_fire`).
+  With #1836 row 41, a Fold Tranche counts as paid only where the fill's own
+  price reaches its rebuy price (`src/trading/scrumming/fold_tranches.py, in
+  FoldTrancheAccountingMixin._fill_reaches`). The step-zero answers are comment
+  8003196698.
   Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
   candles, Robinhood and the brokers through the window's signed-in connectors
   (`src/exchange/public_market.py, in public_market`).
