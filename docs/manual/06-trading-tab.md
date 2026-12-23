@@ -1888,6 +1888,21 @@ The wizard's title reads Create Auto Trader. [Converting the Interface to React]
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts those that cannot carry a bot. `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 
+A market's bot variant is its sector's Scrumming: Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose own size step is one unit or more. On such a market, it takes its place only while the smallest order in whole units costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. The venue's minimum order cost never picks the variant, so a market that steps in fractions always keeps its sector's variant (`src/trading/scrumming/sizing.py, in venue_variant`). Every order reads the variant again just before it goes out, with the bot's own Target Balance and interval. The bot refuses an order under the venue's minimum for that reason alone (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+
+`src/trading/scrumming/sizing.py, in venue_variant`
+
+```python
+unit_usd = whole_unit_order_usd(rules, price)
+if (
+    unit_usd is not None
+    and math.isfinite(excess_usd)
+    and excess_usd > 0.0
+    and unit_usd > excess_usd
+):
+    return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
+```
+
 ### Trading Parameters rows
 
 The first column gives each row's range and factory opening value. Order Visibility, Target Balance, Enable Phantom Bots and Candles to lock open on your stored default (`src/gui/bot_wizard.py, in TradingParamsPage`). On a running bot the same rows wait for Apply Changes and reach the next tick.
