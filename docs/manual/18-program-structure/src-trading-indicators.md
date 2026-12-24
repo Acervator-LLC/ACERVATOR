@@ -1,6 +1,6 @@
 # Structure Map of src/trading/indicators
 
-Reference. One chart for each of the 24 Python modules in `src/trading/indicators/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 25 Python modules in `src/trading/indicators/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/trading/indicators/__init__.py
 
@@ -61,7 +61,7 @@ flowchart LR
 
 ### src/trading/indicators/adx.py
 
-Imported by 3. Imports 2.
+Imported by 3. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -69,6 +69,7 @@ flowchart LR
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_adx_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_adx_py
     n_src_trading_vote_boost_py["src/trading/vote_boost.py"] --> n_src_trading_indicators_adx_py
+    n_src_trading_indicators_adx_py --> n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"]
     n_src_trading_indicators_adx_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_adx_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
@@ -127,6 +128,20 @@ flowchart LR
     n_src_trading_indicators_bollinger_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
+### src/trading/indicators/exact_quotes.py
+
+Imported by 4. Imports 1.
+
+```mermaid
+flowchart LR
+    n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"]
+    n_src_trading_indicators_adx_py["src/trading/indicators/adx.py"] --> n_src_trading_indicators_exact_quotes_py
+    n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"] --> n_src_trading_indicators_exact_quotes_py
+    n_src_trading_indicators_supertrend_py["src/trading/indicators/supertrend.py"] --> n_src_trading_indicators_exact_quotes_py
+    n_src_trading_indicators_volume_py["src/trading/indicators/volume.py"] --> n_src_trading_indicators_exact_quotes_py
+    n_src_trading_indicators_exact_quotes_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
+```
+
 ### src/trading/indicators/fvg.py
 
 Imported by 2. Imports 0.
@@ -154,7 +169,7 @@ flowchart LR
 
 ### src/trading/indicators/helpers.py
 
-Imported by 16. Imports 1.
+Imported by 16. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -175,6 +190,7 @@ flowchart LR
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_indicators_helpers_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_helpers_py
     n_tools_build_product_manual_py["tools/build_product_manual.py"] --> n_src_trading_indicators_helpers_py
+    n_src_trading_indicators_helpers_py --> n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"]
     n_src_trading_indicators_helpers_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
@@ -307,20 +323,21 @@ flowchart LR
 
 ### src/trading/indicators/supertrend.py
 
-Imported by 2. Imports 2.
+Imported by 2. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_supertrend_py["src/trading/indicators/supertrend.py"]
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_supertrend_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_supertrend_py
+    n_src_trading_indicators_supertrend_py --> n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"]
     n_src_trading_indicators_supertrend_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_supertrend_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```
 
 ### src/trading/indicators/types.py
 
-Imported by 34. Imports 0.
+Imported by 35. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -340,6 +357,7 @@ flowchart LR
     n_src_trading_indicators_adx_py["src/trading/indicators/adx.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_bollinger_py["src/trading/indicators/bollinger.py"] --> n_src_trading_indicators_types_py
+    n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_heikin_ashi_py["src/trading/indicators/heikin_ashi.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"] --> n_src_trading_indicators_types_py
     n_src_trading_indicators_ichimoku_py["src/trading/indicators/ichimoku.py"] --> n_src_trading_indicators_types_py
@@ -363,13 +381,14 @@ flowchart LR
 
 ### src/trading/indicators/volume.py
 
-Imported by 2. Imports 2.
+Imported by 2. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_volume_py["src/trading/indicators/volume.py"]
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_volume_py
     n_src_trading_ta_engine_py["src/trading/ta_engine.py"] --> n_src_trading_indicators_volume_py
+    n_src_trading_indicators_volume_py --> n_src_trading_indicators_exact_quotes_py["src/trading/indicators/exact_quotes.py"]
     n_src_trading_indicators_volume_py --> n_src_trading_indicators_helpers_py["src/trading/indicators/helpers.py"]
     n_src_trading_indicators_volume_py --> n_src_trading_indicators_types_py["src/trading/indicators/types.py"]
 ```

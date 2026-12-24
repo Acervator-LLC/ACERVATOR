@@ -56,15 +56,15 @@ Following the record, these holds stood alone on a read.
 
 | The hold | Scrum, in sample | Fold, in sample | Scrum, out of sample | Fold, out of sample |
 | --- | ---: | ---: | ---: | ---: |
-| Scrumming interval not reached | 12,826 | 18,143 | 10,861 | 17,437 |
-| Minimum Opposing Trade Distance | 3,714 | 3,371 | 1,161 | 1,683 |
+| Scrumming interval not reached | 12,827 | 18,144 | 10,861 | 17,441 |
+| Minimum Opposing Trade Distance | 3,714 | 3,372 | 1,163 | 1,682 |
 | New Trading Rule 1, candle colour | 634 | 897 | 620 | 1,031 |
 | Band pace | none on this side | 314 | none on this side | 510 |
 | Continuing trend | 82 | 33 | 91 | 47 |
-| Zone timing, the vote | 58 | 53 | 62 | 81 |
-| Band proximity | none | 11 | none | 25 |
+| Zone timing, the vote | 57 | 53 | 60 | 83 |
+| Band proximity | none | 2 | none | 2 |
 
-ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,816 and 3,004 reads in sample, each on a read another gate also refused.
+ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,833 and 3,004 reads in sample, each on a read another gate also refused.
 
 ## The gate twins
 
@@ -82,10 +82,10 @@ The replay ran each window with the two fold gates and without them, over the sa
 | --- | ---: | ---: | ---: | ---: |
 | Without the two fold gates | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Every gate in reverse order, the null change | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| The two fold gates, no release rule passing them | 0 / 29,036 | 222 / 390 | 0 / 27,116 | 298 / 583 |
+| The two fold gates, no release rule passing them | 0 / 29,122 | 225 / 391 | 0 / 27,166 | 300 / 583 |
 | Band pace on the scrum side | 3,502 / 0 | 282 / 158 | 3,613 / 0 | 359 / 179 |
 
-With the two fold gates and without them, each of the 41 bots ends both windows holding the same units, and no other gate's holds move on any read. Stood down, the two fold gates refused 24,723 and 8,449 reads from 18 November to 2 December, and 26,934 and 9,979 from 3 to 17 December, none of them alone.
+With the two fold gates and without them, each of the 41 bots ends both windows holding the same units, and no other gate's holds move on any read. Stood down, the two fold gates refused 24,796 and 8,449 reads from 18 November to 2 December, and 27,030 and 9,979 from 3 to 17 December, none of them alone.
 
 The last two rows show that the replay sees a change on each side. On its own fills, a changed fill moves the holding, so later reads on both sides change too.
 
@@ -100,14 +100,14 @@ The replay on its own fills ran the seven changes and a null change over 3 to 17
 | Baseline | none | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
 | The same weights in a new mapping, the null change | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
 | BB Tolerance a quarter of the band width | 177 / 274 | 307 / 402 | -0.106 / +0.054 | 86 / 58 |
-| BB Tolerance a tenth of the band width | 162 / 295 | 302 / 381 | -0.119 / +0.015 | 88 / 57 |
-| BB Tolerance 0.5% | 215 / 315 | 291 / 369 | -0.124 / +0.038 | 86 / 44 |
+| BB Tolerance a tenth of the band width | 160 / 294 | 304 / 382 | -0.119 / +0.015 | 89 / 57 |
+| BB Tolerance 0.5% | 213 / 314 | 293 / 370 | -0.124 / +0.038 | 87 / 44 |
 | BB Tolerance 1.5% | 73 / 170 | 291 / 388 | -0.126 / +0.057 | 83 / 59 |
 | All twelve weights at 0 | 21 / 29 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
 | BB Proximity boost 100% | 19 / 27 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
 | Vote deadband 0.20 | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
 
-No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.021 band widths less far past the upper band. It buys 0.004 band widths further inside the lower band. A tenth of the band width buys 0.035 closer to the lower band and sells 0.007 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
+No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.021 band widths less far past the upper band. It buys 0.004 band widths further inside the lower band. A tenth of the band width buys 0.035 closer to the lower band and sells 0.008 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
 
 ## Where the automatic trades filled against the band
 
@@ -309,7 +309,7 @@ Position sizing, risk-first design, asymmetric reward to risk.
 - **Last reading, Part 6.** Pushed back: “no stop-loss orders”. Status: “deliberately not built; a hard stop would sell units the price floor is designed to carry through a drawdown”.
 - **Satisfied now.** The Minimum Opposing Trade Distance is `src/trading/gate_chain.py, in HysteresisGate`. Inside the zone, it alone held 681 scrum reads and 4,670 fold reads, more than any other hold (this report: what held a trade). The position ceiling holds a fold at the ceiling, `src/trading/gate_chain.py, in SmartCeilingGate`.
 - **Improved since.** No code this report can date after the last reading. The evidence is new: 30 of 39 assets hold more units than holding the same money would (this report: holding against just holding).
-- **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,714 scrum reads and 3,371 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 186 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
+- **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,714 scrum reads and 3,372 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 186 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
 
 ### L8, Empirical Validation Lead
 

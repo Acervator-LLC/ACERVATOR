@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .exact_quotes import quote_sign
 from .types import (
     SignalDirection,
     Signal,
@@ -86,8 +87,13 @@ class ADXIndicator:
 
             up = h - ph
             down = pl - l
-            dm_plus.append(up if up > down and up > 0 else 0.0)
-            dm_minus.append(down if down > up and down > 0 else 0.0)
+            # Each sign is exact; two rises order by the quoted h + l against ph + pl.
+            if up > 0 and down > 0:
+                split = quote_sign((h, l), (ph, pl))
+            else:
+                split = (up > 0) - (down > 0)
+            dm_plus.append(up if split > 0 and up > 0 else 0.0)
+            dm_minus.append(down if split < 0 and down > 0 else 0.0)
 
         s_dmp = self._wilder_smooth(dm_plus, self.period)
         s_dmm = self._wilder_smooth(dm_minus, self.period)
