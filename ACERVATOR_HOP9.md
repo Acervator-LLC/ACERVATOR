@@ -1282,6 +1282,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Target (`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`). The
   bot wizard's Whole-Unit Market notes show it in both builds. Real-money trading
   on a market still waits on row 10 for that market (`gh issue view 571`).
+  Row 28 is partial. Its crypto sector is built: each crypto venue's request
+  carries its own client id, order type and immediate-or-cancel form from one
+  record (`src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`), a market's own
+  order types decide its market order (`src/exchange/ccxt_connector.py, in
+  market_order_types`), and tastytrade is not offered under Crypto. Its stocks
+  and derivative sectors follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
@@ -1306,12 +1312,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
   read in short, plain sentences. The Trading page,
   [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md), reads this way
-  from its opening through its "Trading Tab" section. Each says what the
+  from its opening through its "The tab row" subsection. Each says what the
   operator sees and does. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The Trading page's four later parts and the other 25 rows take the
+  the issue. The Trading page's three later parts and the other 25 rows take the
   same shape, one part to a unit (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20, 23, 24 and 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
