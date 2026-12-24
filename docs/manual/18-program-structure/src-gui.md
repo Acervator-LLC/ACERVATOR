@@ -4,7 +4,7 @@ Reference. One chart for each of the 67 Python modules in `src/gui/`, read as [P
 
 ### src/gui/__init__.py
 
-Imported by 144. Imports 0.
+Imported by 145. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -42,6 +42,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_status_table_surface_py["src/gui/main_tabs/bot_status_table_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_gui___init___py
+    n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_buy_confirmation_surface_py["src/gui/main_tabs/buy_confirmation_surface.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_class_filter_tab_py["src/gui/main_tabs/class_filter_tab.py"] --> n_src_gui___init___py
     n_src_gui_main_tabs_console_log_handler_py["src/gui/main_tabs/console_log_handler.py"] --> n_src_gui___init___py
