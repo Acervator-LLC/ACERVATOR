@@ -986,7 +986,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/candle_feed.py, in StopRead`). Live bots, phantoms, Extractors
   and Paper bots read the same way. Where the venue serves fewer candles than
   the stop missed, one log line names the candles left unread
-  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`).
+  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`). Row 94 is built:
+  Validation replays each bot's own scrum and fold chains at every candle close
+  with a holding. The holding opens worth the bot's Target Balance. Its last
+  recorded trade sets the pivot the Minimum Opposing Trade Distance reads. Each
+  fill re-zeroes it, so the interval and the opposing distance run in it
+  (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
+  window from the command line, with a stood-down pass and the TA report's
+  seven changes (`src/simulator/holding_replay.py, in main`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
@@ -1271,6 +1278,16 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
+- **#2040, the manual in plain language. Rows 14 and 15 are built.** The Charts
+  page, [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
+  and the Bot Swarm page,
+  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), read in
+  short, plain sentences about what the operator sees and does. After each
+  paragraph and Now: line, a line that starts with "Code:" names the module and
+  symbol behind it. Each table keeps its paths in a last column named Code, and
+  no path sits inside a sentence. His sentences on a page take proofreading
+  corrections only, each listed before and after on the issue. The other 27 rows
+  take the same shape, one page to a unit (`gh issue view 2040`).
 - The rest of the queue: read each body.
 
 ---
