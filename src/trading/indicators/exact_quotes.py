@@ -1,4 +1,4 @@
-"""Exact decimal readings of venue-quoted prices, the one place an indicator settles a tie between two values."""
+"""Exact decimal readings of venue-quoted prices, the one source every indicator's tie between two values reads."""
 
 from __future__ import annotations
 
