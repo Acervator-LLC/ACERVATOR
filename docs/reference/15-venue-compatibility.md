@@ -1158,8 +1158,8 @@ and posts it as JSON.
 | | Crypto, the fifteen ids | Alpaca, the one broker | Interactive Brokers, Schwab, tastytrade, E\*TRADE | OANDA, FOREX.com, tastyfx | Tradovate, NinjaTrader |
 | --- | --- | --- | --- | --- | --- |
 | What an order must carry | symbol, side, type, amount, optional price, optional client order id | symbol, side, quantity, type, time in force, optional limit and stop prices, optional client order id | not stated by the pages read | not stated by the pages read | not stated by the pages read |
-| Size named as | a count of base units | a share count, sent as a string | a share count | a count of currency units | a whole contract count |
-| Price named as | a float moved to the venue's own tick | a string, only on a limit or stop order | a per-contract minimum increment | not stated by the pages read | the product's own tick |
+| Size named as | a count of base units | a share count, sent as a plain decimal string | a share count | a count of currency units | a whole contract count |
+| Price named as | a float moved to the venue's own tick | a plain decimal string on a limit order, a string on a stop order | a per-contract minimum increment | not stated by the pages read | the product's own tick |
 | Order types the tree sends | market, limit, limit with immediate-or-cancel | market, limit, stop, stop limit, trailing stop are declared; nothing sends one | none, no connector exists | none, no connector exists | none, no connector exists |
 | How it is submitted | the library's own create-order call | a POST to the broker's orders endpoint | not reached | not reached | not reached |
 | Where it is read | `src/exchange/base.py, in place_order` | `src/stocks/alpaca_connector.py, in place_order` | this page's venue table | this page's venue table | this page's venue table |
@@ -1190,6 +1190,11 @@ Each venue's form is made from that id, so a retry of the decision carries the
 same id at the venue, and a read by client id asks in the same form.
 
 Code: `src/exchange/idempotency.py, in IdempotencyLayer.derive_coid`; `src/exchange/ccxt_connector.py, in venue_client_id`
+
+Bybit's real-time order route answers open orders alone unless asked otherwise,
+so that read lists the open orders and then the closed ones under `orderLinkId`.
+
+Code: `src/exchange/ccxt_connector.py, in client_order_lists`
 
 HTX answers the type ioc for its own immediate-or-cancel order, and the program
 reads that answer as an immediate-or-cancel limit order, with its fill.
@@ -7366,6 +7371,11 @@ and nothing in `src/` writes `notional`, so the size is a unit count on both
 sides and every built variant already sizes one. Alpaca therefore takes no row
 in `src/trading/scrumming/sizing.py, in CITED_CASH_MARKET_BUY`.
 
+Each size and each limit price goes as a plain decimal string, so a price of
+0.00001235 reaches the venue whole and never as 1.235e-05.
+
+Code: `src/stocks/alpaca_connector.py, in plain_decimal`
+
 The whole-share floor is the record's own. `size_increment` reads
 `min_trade_increment` first and `WHOLE_SHARE_INCREMENT` where the record reads
 `fractionable` False, which `recorded_unit_rule` answers whole units for, which
@@ -8012,6 +8022,13 @@ crypto market order onto the record's own tick.
 `src/stocks/ibkr_connector.py, in published_time_in_force` names `IOC` on a
 crypto market order, which is the only value the page allows there.
 
+A crypto bot names its market as `BTC/USD`, and the venue keys every record by
+contract id. The connector asks the search route for the base's contract whose
+sections name `CRYPTO`. It then reads that contract's record and names it with
+the symbol.
+
+Code: `src/stocks/ibkr_connector.py, in IbkrConnector.list_assets`; `src/stocks/ibkr_connector.py, in search_contract_id`
+
 ### A defect this reading found in a shared function
 
 `market_replaces_market_order` read the market's own declaration through
@@ -8319,7 +8336,7 @@ this venue accepts an order from this program. The order **body** is published
 and was read; the **market list** was not, because every `/v1/api/` route answers
 401 without a token. So the product counts above come from ibkr's own retail
 pages and its own FAQ service, not from its API, and
-`IbkrConnector.list_assets` reads `GET /trsrv/secdef` for the contract ids the
+`IbkrConnector.list_assets` reads `GET /trsrv/secdef` for the contracts the
 operator's own bots name rather than guessing a universe. Two sectors need a
 trading permission the operator requests once in Client Portal: Cryptocurrencies,
 whose "final approval will be determined by Cryptocurrency Service Providers",
