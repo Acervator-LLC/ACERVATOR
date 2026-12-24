@@ -232,7 +232,9 @@ Import Live Fleet writes each copied record's state idle, whatever the live file
 
 The Scrumming Bots table holds no Bot ID column. A row's state is the Symbol cell's colour and that cell's tooltip's State: line. The Extractor Bots table keeps its own Bot ID column.
 
-The command bar moves a record's state through the paper bot manager: Start writes running and Live's RUNNING line, Pause paused, Stop stopped, Restart running, and Delete opens Live's Delete box (`src/gui/paper/paper_trading_tab.py, in PaperTradingTab._on_bot_command`). With SHIFT held, the bar runs its verb on every paper bot. Detail opens the seven Bot Settings tabs over the record.
+The command bar moves a record's state through the paper bot manager. Start writes running and Live's RUNNING line. Pause writes paused, Stop writes stopped and Restart writes running. Delete opens Live's Delete box. With SHIFT held, Pause pauses every running paper bot, and Start, Stop and Restart act on every paper bot, on every exchange and class. Each button's mouse-over says so. Detail opens the seven Bot Settings tabs over the record.
+
+Code: `src/gui/paper/paper_trading_tab.py, in PaperTradingTab._on_bot_command`; `src/trading/container/config.py, in PAPER_FLEET_STATES`; `src/gui/main_tabs/exchange_tab_surface.py, in PAPER_COMMAND_TOOLTIPS`
 
 `src/paper/fleet_source.py, in loaded_idle`
 

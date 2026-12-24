@@ -1021,6 +1021,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   typical price, the close location reads 0 at the exact midpoint, and
   Supertrend works its bands out without rounding
   (`src/trading/indicators/exact_quotes.py, in quote_sign`).
+  Row 102 is built: each command button's mouse-over names the bots its SHIFT
+  form takes, in the Live, Paper and Simulator tabs. The forms and the words
+  read one table per fleet (`src/trading/container/config.py, in LIVE_FLEET_STATES`),
+  and one function writes every tab's words
+  (`src/gui/main_tabs/exchange_tab_surface.py, in command_tooltips`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

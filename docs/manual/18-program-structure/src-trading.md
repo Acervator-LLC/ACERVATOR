@@ -4,7 +4,7 @@ Reference. One chart for each of the 48 Python modules in `src/trading/`, read a
 
 ### src/trading/__init__.py
 
-Imported by 127. Imports 0.
+Imported by 128. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -39,6 +39,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_swarm_tab_surface_py["src/gui/main_tabs/bot_swarm_tab_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_bot_visualizer_surface_py["src/gui/main_tabs/bot_visualizer_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_trading___init___py
+    n_src_gui_main_tabs_exchange_tab_surface_py["src/gui/main_tabs/exchange_tab_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_fleet_menu_surface_py["src/gui/main_tabs/fleet_menu_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_fold_tranches_tab_surface_py["src/gui/main_tabs/fold_tranches_tab_surface.py"] --> n_src_trading___init___py
     n_src_gui_main_tabs_header_strip_surface_py["src/gui/main_tabs/header_strip_surface.py"] --> n_src_trading___init___py
