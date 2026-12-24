@@ -176,19 +176,19 @@ var SHARE_FLEX_TAIL = " 1 0";
 
 ### The filter row
 
-The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button, the "Include active markets" checkbox and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on the named exchange. It always reads the markets a bot already trades as well.
+The Opposing Trades zone carries a filter row at its top. The row holds the Refresh button and a status line. Refresh reads the daily and weekly candles of the 100 markets with the most 24-hour trading volume on the named exchange. It always reads the markets a bot already trades as well.
 
 Code: `src/gui/market_inspector.py, in MarketInspectorTab._build_ui`; `src/gui/web/market_inspector.js, in FilterRow`; `src/exchange/market_inspector_fetcher.py, in DEFAULT_TOP_N`
 
-The checkbox starts with no tick. It decides whether the list of scored markets keeps the markets a bot already trades. Neither build draws that list, so the checkbox changes nothing on the screen. The scored markets reach the screen only as the counts on the Opposing Trades line. The pairs show one at a time in the Opposing Trades zone.
+The zone keeps every pair the scan holds, so a pair can set a market a bot already trades against one no bot trades. The scored markets reach the screen only as the counts on the Opposing Trades line. The pairs show one at a time in the Opposing Trades zone.
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._shown_signals`; `src/gui/market_inspector.py, in MarketInspectorTab._fill_signal_rows`; `src/gui/main_tabs/market_inspector_surface.py, in SHOW_ACTIVE_TOOLTIP`
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._render_signals`; `src/gui/main_tabs/market_inspector_surface.py, in scan_counts`
 
 ```python
-def _fill_signal_rows(self, signals: list) -> None:
-    """Take the scored signals; no widget on this tab draws one."""
-    del signals
-    self._render_empty_notes()
+self._scan_counts = _scan_counts(
+    inspector.last_signals, getattr(inspector, "last_tested", [])
+)
+self._fill_pair_rows(list(inspector.last_pairs))
 ```
 
 ### The ATA-SMP control row
@@ -2052,10 +2052,6 @@ REFRESH_WIDTH_PX = 96
 #: Both header lines wrap at a word rather than run past the zone's edge.
 HEADER_WORD_WRAP = True
 ```
-
-The tab can also hand the proposals on display to another screen. It answers nothing when the pane never built or refused the read. It answers a list when the pane answered, so an empty list means the pane holds no proposals. Nothing in the program asks for them.
-
-Code: `src/gui/market_inspector.py, in MarketInspectorTab.current_topology_proposals`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.current_topology_proposals`
 
 ## Dismissal
 
@@ -4366,19 +4362,23 @@ python -m src.trading.logo_library --reads 40
 python -m src.trading.logo_library --list
 ```
 
-The fill refuses while the application runs and holds its lock on the runtime folder.
+The fill refuses while the application runs and holds its lock on the runtime folder. The fill command asks for the lock before it reads anything. While the application holds the lock, the command reads nothing, writes nothing, prints the refusal and stops. The listing command asks for no lock. It reads the recorded market lists and the file of unresolved assets, and it writes nothing.
 
-Code: `src/trading/logo_library.py, in fill_library`
+Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in held_refusal`
 
 ```python
-TRADING_REFUSAL = (
-    "the application is running and holds the instance lock; close it first"
-)
+def held_refusal(config_dir: Optional[Path] = None) -> str:
+    """``TRADING_REFUSAL`` while ``lock_is_held`` on ``config_dir`` or ``runtime_dir``, else empty."""
+    directory = Path(config_dir) if config_dir else runtime_dir()
+    if not lock_is_held(directory):
+        return ""
+    logger.warning(FILL_REFUSED_LOG, TRADING_REFUSAL)
+    return TRADING_REFUSAL
 ```
 
-Before the fill, the command runs a coin lookup for every crypto asset. The lookup runs when no coin index file exists yet, when the operator passes `--coin-index`, or when the operator names a project with `--name`. The lookup does not check the application's lock.
+Before the fill, the command runs a coin lookup for every crypto asset. The lookup runs when no coin index file exists yet, when the operator passes `--coin-index`, or when the operator names a project with `--name`. The fill asks for the lock again before its first read, so an application that starts during the lookup still stops the fill.
 
-Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in build_coin_index`
+Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in build_coin_index`; `src/trading/logo_library.py, in fill_library`
 
 The fill keeps 0.5 seconds between two reads, the figure the market scan keeps for a host that publishes no limit. After a refusal for rate it holds 60 seconds. The coin lookup keeps 8 seconds between its reads and holds 70 seconds after a refusal.
 
@@ -4479,10 +4479,6 @@ def declared_icons(page_url: str, body: bytes) -> tuple[str, ...]:
 A listing whose organisation the map does not name reads nothing, and the fill records the reason. A metal quote has no issuer, and a company that no longer trades publishes no mark.
 
 Code: `src/trading/ata_asset_maps.py, in logo_absence`; `src/trading/ata_asset_maps.py, in asset_logo`
-
-The fill reads no mark from the regulator's company page, because that page answers the regulator's own mark. The asset maps can build that page's address from a ticker, but no screen offers it.
-
-Code: `src/trading/ata_asset_maps.py, in organisation_page`; `src/trading/ata_asset_maps.py, in organisation_url`; `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address`
 
 No logo read reaches a trading exchange's own website.
 
@@ -4778,7 +4774,7 @@ In the shell, the page asks for `market_inspector.state` itself, when it loads a
 
 Code: `src/gui/web/market_inspector.js, in loadScreen`; `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 
-The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh or for the Include active markets checkbox, so a Refresh press in the shell asks the bridge for nothing.
+The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh, so a Refresh press in the shell asks the bridge for nothing.
 
 Code: `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 

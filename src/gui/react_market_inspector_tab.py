@@ -2,8 +2,8 @@
 """The whole Market Inspector tab drawn by React inside ``QWebEngineView``.
 
 ``MarketInspectorReactTab`` replaces every Qt control ``MarketInspectorTab``
-builds and inherits its fetch cycle, its filtering and its analyzer writes.
-``TopologiesPaneHost`` answers the four calls the tab makes on its right pane
+builds and inherits its fetch cycle and its analyzer writes.
+``TopologiesPaneHost`` answers the calls the tab makes on its right pane
 and feeds ``market_inspector_topologies.js``. ``MarketInspectorPage`` carries
 the page's console lines to ``run_action`` and ``run_topology_action``.
 """
@@ -50,7 +50,6 @@ TOPOLOGY_SLOT = "market-inspector-topologies"
 
 #: The action key each page control reports, taken from its own part name.
 REFRESH_KEY = "refresh-button"
-SHOW_ACTIVE_KEY = "switch-box"
 PREVIEW_KEY = "preview-button"
 DISMISS_KEY = "dismiss-button"
 CANCEL_KEY = "cancel-button"
@@ -251,10 +250,10 @@ class PaneSignal:
 class TopologiesPaneHost:
     """The Market Inspector's right pane, drawn by React.
 
-    Answers ``set_dismiss_store``, ``set_proposal_source``,
-    ``current_proposals`` and the ``adoptRequested``,
-    ``pushToSimRequested`` and ``pushToPaperRequested`` connects the tab makes,
-    and holds the ``TopologiesPaneModel`` the page is drawn from.
+    Answers ``set_dismiss_store``, ``set_proposal_source`` and the
+    ``adoptRequested``, ``pushToSimRequested`` and ``pushToPaperRequested``
+    connects the tab makes, and holds the ``TopologiesPaneModel`` the page is
+    drawn from.
     """
 
     def __init__(self) -> None:
@@ -279,10 +278,6 @@ class TopologiesPaneHost:
     def refresh(self) -> None:
         """Ask the detector again, the call ``MarketInspectorTopologies`` answers."""
         self.model.refresh()
-
-    def current_proposals(self) -> list:
-        """The proposals the pane is showing."""
-        return self.model.current_proposals()
 
     @property
     def adoptRequested(self) -> "TopologiesPaneHost":  # noqa: N802 - Qt signal name
@@ -456,8 +451,6 @@ if _HAS_QT and _HAS_WEBENGINE:
             """The whole screen as one payload, chrome and rows together."""
             screen = self._screen
             screen.scan_phase = self._scan_state
-            screen.show_active = self._show_active
-            screen.show_active_checked = self._show_active
             screen.active_symbols = set(self._active_symbols)
             screen.last_meta = dict(self._last_meta)
             screen.pending_refresh = self._pending_refresh
@@ -488,8 +481,6 @@ if _HAS_QT and _HAS_WEBENGINE:
             key = str(request.get("key") or "")
             if key == REFRESH_KEY:
                 self._start_fetch(force=True)
-            elif key == SHOW_ACTIVE_KEY:
-                self._on_toggle_show_active(bool(request.get("value")))
             elif key == STEP_BACK_KEY:
                 self._step_zone(request.get("value"), STEP_BACK)
             elif key == STEP_NEXT_KEY:
@@ -625,14 +616,6 @@ if _HAS_QT and _HAS_WEBENGINE:
         def _set_refresh_enabled(self, enabled: bool) -> None:
             """Let the operator press Refresh, or refuse while a scan runs."""
             self._screen.refresh_enabled = bool(enabled)
-            self.push()
-
-        def _fill_signal_rows(self, signals: list) -> None:
-            """Hold one HTF Signals row per entry of ``signals``."""
-            rows = self._screen.signal_rows
-            surface.set_row_count(rows, len(signals), len(surface.SIGNAL_COLUMNS))
-            for index, found in enumerate(signals):
-                surface.fill_signal_row(rows[index], found)
             self.push()
 
         def _fill_pair_rows(self, pairs: list) -> None:

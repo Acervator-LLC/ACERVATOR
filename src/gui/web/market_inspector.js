@@ -55,11 +55,6 @@
   var REFRESH_TOOLTIP = "refresh_tooltip";
   var SCAN = "scan";
   var SCHEDULED = "scheduled";
-  var SHOW_ACTIVE = "show_active";
-  var SHOW_ACTIVE_CHECKED = "show_active_checked";
-  var SHOW_ACTIVE_DEFAULT = "show_active_default";
-  var SHOW_ACTIVE_LABEL = "show_active_label";
-  var SHOW_ACTIVE_TOOLTIP = "show_active_tooltip";
   var SIGNAL_NAMES = "signal_names";
   var SKIN = "skin";
   var SOURCES = "sources";
@@ -131,11 +126,6 @@
     REFRESH_TOOLTIP,
     SCAN,
     SCHEDULED,
-    SHOW_ACTIVE,
-    SHOW_ACTIVE_CHECKED,
-    SHOW_ACTIVE_DEFAULT,
-    SHOW_ACTIVE_LABEL,
-    SHOW_ACTIVE_TOOLTIP,
     SIGNAL_NAMES,
     SKIN,
     SOURCES,
@@ -296,11 +286,10 @@
   ];
 
   var FETCH_FAILED = "fetch_failed";
-  var PROPOSALS_FAILED = "proposals_failed";
   var SCAN_FAILED = "scan_failed";
   var TOPOLOGIES_MISSING = "topologies_missing";
 
-  var LOG_FIELDS = [FETCH_FAILED, PROPOSALS_FAILED, SCAN_FAILED, TOPOLOGIES_MISSING];
+  var LOG_FIELDS = [FETCH_FAILED, SCAN_FAILED, TOPOLOGIES_MISSING];
 
   var AGE_SECONDS = "age_seconds";
   var SOURCE = "source";
@@ -440,9 +429,8 @@
 
   var ADOPT_REQUESTED = "adopt_requested";
   var REFRESH_CLICKED = "refresh_clicked";
-  var SHOW_ACTIVE_TOGGLED = "show_active_toggled";
 
-  var ACTION_FIELDS = [ADOPT_REQUESTED, REFRESH_CLICKED, SHOW_ACTIVE_TOGGLED];
+  var ACTION_FIELDS = [ADOPT_REQUESTED, REFRESH_CLICKED];
 
   // The ATA-SPM control row: the ticker field, its sector, its four
   // timeframe boxes and Scan Now, published under one bag.
@@ -725,7 +713,6 @@
   var A_TAG = "a";
   var STRONG_TAG = "strong";
   var BUTTON_TAG = "button";
-  var LABEL_TAG = "label";
   var INPUT_TAG = "input";
   var FIELDSET_TAG = "fieldset";
   var LEGEND_TAG = "legend";
@@ -748,7 +735,6 @@
   var SHRINK_ONLY = "0 1 auto";
 
   var BUTTON_TYPE = "button";
-  var CHECKBOX_TYPE = "checkbox";
   var TEXT_TYPE = "text";
 
   // The token the surface's box tooltip format leaves for the box wording.
@@ -759,9 +745,6 @@
   var LEFT_PANE_PART = "left-pane";
   var FILTER_ROW_PART = "filter-row";
   var REFRESH_PART = "refresh-button";
-  var SWITCH_PART = "active-switch";
-  var SWITCH_BOX_PART = "switch-box";
-  var SWITCH_TEXT_PART = "switch-text";
   var FILTER_STRETCH_PART = "filter-stretch";
   var STATUS_PART = "status-line";
   var MODULE_GROUP_PART = "module-group";
@@ -1268,32 +1251,6 @@
     return element(BUTTON_TAG, buttonProps, text(model[REFRESH_LABEL]));
   }
 
-  function ActiveSwitch(props) {
-    var model = props.model;
-    var switchProps = {
-      style: { display: FLEX, alignItems: CENTER, flex: FLEX_NONE },
-      title: label(model[SHOW_ACTIVE_TOOLTIP])
-    };
-    switchProps[PART_ATTR] = SWITCH_PART;
-    var boxProps = {
-      type: CHECKBOX_TYPE,
-      checked: model[SHOW_ACTIVE_CHECKED] === true,
-      onChange: function (event) {
-        act(SWITCH_BOX_PART, event.target.checked === true);
-      }
-    };
-    boxProps[PART_ATTR] = SWITCH_BOX_PART;
-    boxProps[ARIA_LABEL] = label(model[SHOW_ACTIVE_LABEL]);
-    var wordProps = { style: asLabel({}, false) };
-    wordProps[PART_ATTR] = SWITCH_TEXT_PART;
-    return element(
-      LABEL_TAG,
-      switchProps,
-      element(INPUT_TAG, boxProps),
-      element(SPAN_TAG, wordProps, text(model[SHOW_ACTIVE_LABEL]))
-    );
-  }
-
   function StatusLine(props) {
     var model = props.model;
     var lineProps = { style: asLabel(styleOf(model[STATUS_STYLE]), false) };
@@ -1316,7 +1273,6 @@
       DIV_TAG,
       rowProps,
       element(RefreshButton, { key: REFRESH_PART, model: model }),
-      element(ActiveSwitch, { key: SWITCH_PART, model: model }),
       element(Spacer, { key: FILTER_STRETCH_PART, part: FILTER_STRETCH_PART }),
       element(StatusLine, { key: STATUS_PART, model: model })
     );
@@ -3128,7 +3084,6 @@
   var WORD_FIELDS = [
     ACCESSIBLE_NAME,
     REFRESH_LABEL,
-    SHOW_ACTIVE_LABEL,
     SPLITTER_ORIENTATION,
     STATUS_STYLE,
     STATUS_TEXT,
@@ -3138,9 +3093,7 @@
   var FLAG_FIELDS = [
     EXCHANGE_SOURCE_WIRED,
     PENDING_REFRESH,
-    REFRESH_ENABLED,
-    SHOW_ACTIVE,
-    SHOW_ACTIVE_CHECKED
+    REFRESH_ENABLED
   ];
 
   var COUNT_FIELDS = [
@@ -3154,7 +3107,7 @@
 
   function checkTypes(model) {
     var words = model[STATUS_INITIAL_TEXT];
-    var flag = model[SHOW_ACTIVE_DEFAULT];
+    var flag = objectField(model, ELEMENTS)[NO_WORD_WRAP];
     var count = objectField(model, PER_BOT)[HIGHER_LIMIT];
     WORD_FIELDS.forEach(function (field) {
       checkTypeAgainst(null, field, model[field], words);
@@ -3755,7 +3708,6 @@
     LeftPane: LeftPane,
     FilterRow: FilterRow,
     RefreshButton: RefreshButton,
-    ActiveSwitch: ActiveSwitch,
     StatusLine: StatusLine,
     ModuleGroup: ModuleGroup,
     AtaRow: AtaRow,

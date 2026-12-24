@@ -1,10 +1,9 @@
 """market_inspector_surface.py -- the Market Inspector screen, without Qt.
 
 Describes the fleet-wide Market Inspector tab and the per-bot view the
-Live Bot Settings window shows. The screen holds a Refresh button, an
-"Include active markets" switch, a status line, the scored signal and
-opposing-pair rows each scan holds, and a right pane carrying
-the topology proposals. ``left_module_rows`` describes the three regions
+Live Bot Settings window shows. The screen holds a Refresh button, a status
+line, the opposing-pair rows each scan holds, and a right pane carrying the
+topology proposals. ``left_module_rows`` describes the three regions
 above them: ATA-SPM, Opposing Trades and Multi-Exchange Arbitrage, each
 carrying the state its own source answers with.
 ``build_per_bot_model`` describes the per-bot
@@ -77,17 +76,8 @@ REFRESH_TOOLTIP = (
     "venues. Active bot targets are included. Takes 10 to 30 seconds."
 )
 
-SHOW_ACTIVE_LABEL = "Include active markets"
-SHOW_ACTIVE_CHECKED = False
-SHOW_ACTIVE_TOOLTIP = (
-    "By default the table leaves out markets you already trade. Check this to "
-    "include your active bot targets."
-)
-
 STATUS_INITIAL_TEXT = "No data yet — press Refresh."
 STATUS_STYLE = "color: #aaa; font-size: 11px;"
-
-SIGNAL_COLUMNS = ("Asset", "Signal", "Score", "Daily", "Weekly", "Active")
 
 PAIR_COLUMNS = (
     "Long side",
@@ -1073,7 +1063,6 @@ ANALYZER_UNAVAILABLE_TEXT = "Analyzer unavailable."
 
 FETCH_FAILED_LOG = "market inspector fetch failed: %s"
 SCAN_FAILED_LOG = "market inspector scan failed: %s"
-PROPOSALS_FAILED_LOG = "topology proposal read failed: %s"
 TOPOLOGIES_MISSING_LOG = "topologies pane unavailable: %s"
 ATA_RUN_FAILED_LOG = "ATA-SPM run read failed: %s"
 SECTOR_MAP_FAILED_LOG = "sector map read failed: %s"
@@ -1193,7 +1182,6 @@ BUS_TOPICS: tuple = ()
 
 ACTIONS = {
     "refresh_clicked": "start_fetch",
-    "show_active_toggled": "on_toggle_show_active",
     "adopt_requested": "set_adopt_handler",
     "zone_stepped": "step_zone",
     "zone_toggled": "toggle_zone",
@@ -1208,7 +1196,6 @@ SCREEN_BUILT = "screen.built"
 ACTIVE_SYMBOLS_SET = "active.set"
 STATUS_WRITTEN = "status.written"
 ANALYZER_UNREACHABLE = "analyzer.unreachable"
-SIGNALS_DRAWN = "signals.drawn"
 PAIRS_DRAWN = "pairs.drawn"
 FETCH_BLOCKED = "fetch.blocked"
 FETCH_UNWIRED = "fetch.unwired"
@@ -1222,15 +1209,12 @@ SCAN_DONE = "scan.done"
 SCAN_STARTED = "scan.started"
 SCAN_RECORDED = "scan.recorded"
 PROGRESS_WRITTEN = "progress.written"
-SHOW_ACTIVE_TOGGLED = "show_active.toggled"
 STORE_HANDED = "store.handed"
 STORE_UNREACHABLE = "store.unreachable"
 SOURCE_HANDED = "source.handed"
 SOURCE_UNREACHABLE = "source.unreachable"
 ADOPT_WIRED = "adopt.wired"
 ADOPT_UNREACHABLE = "adopt.unreachable"
-PROPOSALS_READ = "proposals.read"
-PROPOSALS_UNREADABLE = "proposals.unreadable"
 EXCHANGE_SOURCE_SET = "exchange.set"
 ATA_SOURCE_SET = "ata_run.set"
 ATA_SOURCES_SET = "ata_sources.set"
@@ -1253,7 +1237,6 @@ CALL_NAMES = (
     ACTIVE_SYMBOLS_SET,
     STATUS_WRITTEN,
     ANALYZER_UNREACHABLE,
-    SIGNALS_DRAWN,
     PAIRS_DRAWN,
     FETCH_BLOCKED,
     FETCH_UNWIRED,
@@ -1267,15 +1250,12 @@ CALL_NAMES = (
     SCAN_STARTED,
     SCAN_RECORDED,
     PROGRESS_WRITTEN,
-    SHOW_ACTIVE_TOGGLED,
     STORE_HANDED,
     STORE_UNREACHABLE,
     SOURCE_HANDED,
     SOURCE_UNREACHABLE,
     ADOPT_WIRED,
     ADOPT_UNREACHABLE,
-    PROPOSALS_READ,
-    PROPOSALS_UNREADABLE,
     EXCHANGE_SOURCE_SET,
     ATA_SOURCE_SET,
     ATA_SOURCES_SET,
@@ -1410,21 +1390,6 @@ def set_row_count(rows: list, count: int, columns: int) -> list:
     while len(rows) < count:
         rows.append([[NO_CELL, NO_CELL] for _ in range(columns)])
     return rows
-
-
-def fill_signal_row(cells: list, found: Any) -> None:
-    """Write the six HTF Signals cells of one row, left to right.
-
-    Each cell is written on its own, so a reading that cannot be worded
-    stops the row where the shipped table stops and leaves the cells to
-    its right holding whatever the previous draw put there.
-    """
-    cells[0] = [found.symbol, NO_COLOR]
-    cells[1] = [found.signal, signal_color(found.signal)]
-    cells[2] = [SCORE_FORMAT.format(score=found.score), NO_COLOR]
-    cells[3] = [timeframe_text(found.per_tf.get(TIMEFRAME_KEYS[0])), NO_COLOR]
-    cells[4] = [timeframe_text(found.per_tf.get(TIMEFRAME_KEYS[1])), NO_COLOR]
-    cells[5] = [ACTIVE_YES, COLOR_ACTIVE] if found.is_active else [ACTIVE_NO, NO_COLOR]
 
 
 def fill_pair_row(cells: list, pair: Any) -> None:
@@ -4369,14 +4334,6 @@ def pair_entry(pair: Any) -> dict:
     )
 
 
-def shown_signals(signals: Any, show_active: bool) -> list:
-    """The signals the screen keeps: scored, and active only on request."""
-    found = list(signals)
-    if not show_active:
-        found = [one for one in found if not one.is_active]
-    return [one for one in found if one.score > NO_SCORE]
-
-
 class TimeframeState:
     """One timeframe reading, as the table cell reads it."""
 
@@ -4495,10 +4452,6 @@ class TopologyPaneModel:
         """Take the callable the pane pulls its proposals from."""
         self.proposal_source = getter
 
-    def current_proposals(self) -> list:
-        """The proposals the pane is showing."""
-        return list(self.proposals)
-
     @property
     def adoptRequested(self) -> Any:
         """The Adopt signal the screen wires the main window onto."""
@@ -4515,7 +4468,7 @@ class MarketInspectorScreenModel:
     ``start_fetch`` refuses in the places the shipped screen refuses and
     hands the fetch to the scheduler otherwise. ``fetch_and_analyze``
     writes the fetch report, feeds the analyzer and redraws.
-    ``render_signals`` fills both row stores from the analyzer's most recent
+    ``render_signals`` fills the pair rows from the analyzer's most recent
     scan. Every step is appended to ``calls`` in the order the shipped
     screen makes it.
     """
@@ -4534,8 +4487,6 @@ class MarketInspectorScreenModel:
         self.accessible_name = ACCESSIBLE_NAME
         self.style_sheet = STYLE_SHEET
         self.active_symbols: set = set()
-        self.show_active = SHOW_ACTIVE_CHECKED
-        self.show_active_checked = SHOW_ACTIVE_CHECKED
         self.last_meta: dict = {}
         self.pending_refresh = False
         self.scan_phase = SCAN_NOT_ASKED
@@ -4557,7 +4508,6 @@ class MarketInspectorScreenModel:
         self.push.set_sender(ata_spm_send.build_sender(self.push.settings))
         self.refresh_enabled = True
         self.status_label_text = STATUS_INITIAL_TEXT
-        self.signal_rows: list = []
         self.pair_rows: list = []
         self.pairs: list = []
         self.scan_counts: dict = {}
@@ -4571,11 +4521,9 @@ class MarketInspectorScreenModel:
         self.build_ui()
 
     def build_ui(self) -> None:
-        """Build the filter row, the status line and two empty row stores."""
+        """Build the filter row, the status line and empty pair rows."""
         self.refresh_enabled = True
-        self.show_active_checked = SHOW_ACTIVE_CHECKED
         self.status_label_text = STATUS_INITIAL_TEXT
-        self.signal_rows = []
         self.pair_rows = []
         self.calls.append([SCREEN_BUILT])
 
@@ -4586,17 +4534,6 @@ class MarketInspectorScreenModel:
     def set_refresh_enabled(self, enabled: bool) -> None:
         """Let the operator press Refresh, or refuse while a scan runs."""
         self.refresh_enabled = bool(enabled)
-
-    def shown_signals(self, signals: Any) -> list:
-        """The scored signals this screen keeps under the active filter."""
-        return shown_signals(signals, self.show_active)
-
-    def fill_signal_rows(self, signals: list) -> None:
-        """Hold one HTF Signals row per entry of ``signals``."""
-        set_row_count(self.signal_rows, len(signals), len(SIGNAL_COLUMNS))
-        for index, found in enumerate(signals):
-            fill_signal_row(self.signal_rows[index], found)
-        self.calls.append([SIGNALS_DRAWN, len(self.signal_rows)])
 
     def fill_pair_rows(self, pairs: Any) -> None:
         """Hold one Opposing Pairs row per entry of ``pairs``."""
@@ -5111,27 +5048,6 @@ class MarketInspectorScreenModel:
         )
         self.calls.append([ADOPT_WIRED])
 
-    def current_topology_proposals(self) -> Optional[list]:
-        """The proposals on display, for a simulator to read.
-
-        ``None`` says the right pane never built or refused the read, and
-        a list says the pane answered, so an empty pane and an absent one
-        never look alike to a caller.
-        """
-        pane = self.topologies_pane
-        getter = getattr(pane, "current_proposals", None)
-        if getter is None:
-            self.calls.append([PROPOSALS_UNREADABLE])
-            return None
-        try:
-            found = list(getter() or [])
-        except Exception as exc:
-            logger.debug(PROPOSALS_FAILED_LOG, exc)
-            self.calls.append([PROPOSALS_UNREADABLE])
-            return None
-        self.calls.append([PROPOSALS_READ, len(found)])
-        return found
-
     def set_exchange_source(self, connectors_getter: Any, scheduler: Any) -> None:
         """Wire the exchange data path the Refresh button runs on."""
         self.connectors_getter = connectors_getter
@@ -5290,29 +5206,12 @@ class MarketInspectorScreenModel:
         self.set_status(message)
         self.calls.append([PROGRESS_WRITTEN])
 
-    def press_show_active(self, checked: bool) -> None:
-        """Click the "Include active markets" switch.
-
-        A switch already holding the asked-for state tells nobody it
-        moved, so the slot below does not run.
-        """
-        if bool(checked) == self.show_active_checked:
-            return
-        self.show_active_checked = bool(checked)
-        self.on_toggle_show_active(checked)
-
-    def on_toggle_show_active(self, checked: bool) -> None:
-        """Flip whether markets the fleet already trades are listed."""
-        self.show_active = bool(checked)
-        self.calls.append([SHOW_ACTIVE_TOGGLED, self.show_active])
-        self.render_signals()
-
     def status_line(self) -> str:
         """The status line for the fetch report the screen last took."""
         return status_text(self.last_meta)
 
     def render_signals(self) -> None:
-        """Rewrite the status line and both row stores from the last scan."""
+        """Rewrite the status line and the pair rows from the last scan."""
         try:
             inspector = self.inspector()
         except Exception:
@@ -5324,7 +5223,6 @@ class MarketInspectorScreenModel:
         self.scan_counts = scan_counts(
             inspector.last_signals, getattr(inspector, "last_tested", [])
         )
-        self.fill_signal_rows(self.shown_signals(inspector.last_signals))
         self.fill_pair_rows(inspector.last_pairs)
 
 
@@ -5584,11 +5482,6 @@ def build_view_model(
         "refresh_label": REFRESH_LABEL,
         "refresh_tooltip": REFRESH_TOOLTIP,
         "refresh_enabled": model.refresh_enabled,
-        "show_active_label": SHOW_ACTIVE_LABEL,
-        "show_active_checked": model.show_active_checked,
-        "show_active_default": SHOW_ACTIVE_CHECKED,
-        "show_active_tooltip": SHOW_ACTIVE_TOOLTIP,
-        "show_active": model.show_active,
         "status_text": model.status_label_text,
         "status_initial_text": STATUS_INITIAL_TEXT,
         "status_style": STATUS_STYLE,
@@ -5708,7 +5601,6 @@ def build_view_model(
         "logs": {
             "fetch_failed": FETCH_FAILED_LOG,
             "scan_failed": SCAN_FAILED_LOG,
-            "proposals_failed": PROPOSALS_FAILED_LOG,
             "topologies_missing": TOPOLOGIES_MISSING_LOG,
             "ata_run_failed": ATA_RUN_FAILED_LOG,
             "connectors_read_failed": CONNECTORS_READ_FAILED_LOG,
@@ -5831,8 +5723,6 @@ def view_model(params: dict) -> dict:
         model.topologies_pane = TopologyPaneModel(params["proposals"])
     if params.get("meta") is not None:
         model.last_meta = dict(params["meta"])
-    if params.get("show_active") is not None:
-        model.press_show_active(params["show_active"])
     if params.get("bot_statuses") is not None:
         model.update_active_symbols(params["bot_statuses"])
     if params.get("sector_text") is not None:

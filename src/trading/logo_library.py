@@ -100,7 +100,7 @@ DEFAULT_READ_LIMIT = 40
 VENUE_SOURCE = "venue"
 MAP_SOURCE = "map"
 
-#: Why ``fill_library`` read nothing: the application holds the instance lock.
+#: Why ``held_refusal`` refuses: the application holds the instance lock.
 TRADING_REFUSAL = (
     "the application is running and holds the instance lock; close it first"
 )
@@ -126,6 +126,15 @@ STOPPED_TEXT = " (stopped)"
 def runtime_dir() -> Path:
     """``store_path``'s own directory, which holds the instance lock, resolved on every call."""
     return store_path().parent
+
+
+def held_refusal(config_dir: Optional[Path] = None) -> str:
+    """``TRADING_REFUSAL`` while ``lock_is_held`` on ``config_dir`` or ``runtime_dir``, else empty."""
+    directory = Path(config_dir) if config_dir else runtime_dir()
+    if not lock_is_held(directory):
+        return ""
+    logger.warning(FILL_REFUSED_LOG, TRADING_REFUSAL)
+    return TRADING_REFUSAL
 
 
 def library_folder(asset_class: Any, sector: Any = "") -> str:
@@ -777,10 +786,9 @@ def fill_library(
     ``read_unresolved`` already answers, and records each failure by name.
     """
     library = Path(library_dir) if library_dir else LIBRARY_DIR
-    directory = Path(config_dir) if config_dir else runtime_dir()
-    if lock_is_held(directory):
-        logger.warning(FILL_REFUSED_LOG, TRADING_REFUSAL)
-        return FillReport(refused=TRADING_REFUSAL, pace_s=LOGO_PACE_S)
+    refused = held_refusal(config_dir)
+    if refused:
+        return FillReport(refused=refused, pace_s=LOGO_PACE_S)
 
     rows = tuple(targets) if targets is not None else library_targets()
     held = read_unresolved(library)
@@ -890,6 +898,10 @@ def given_names(pairs: Iterable[str]) -> dict[str, str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Fill the library, or list what ``library_targets`` covers, answering 1 on a refusal."""
     args = _parser().parse_args(argv)
+    refused = "" if args.list else held_refusal(args.config_dir)
+    if refused:
+        print(REFUSED_FORMAT.format(reason=refused), file=sys.stderr)
+        return 1
     rows = library_targets()
     held = read_unresolved(args.library)
     print(COVER_FORMAT.format(count=len(rows), held=len(held)))
@@ -958,6 +970,7 @@ __all__ = [
     "coin_site",
     "coin_site_answer",
     "given_names",
+    "held_refusal",
     "recorded_name",
     "LOGO_PACE_S",
     "MAP_SOURCE",
