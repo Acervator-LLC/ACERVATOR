@@ -1157,28 +1157,82 @@ VENUE_HOSTNAMES: dict[str, str] = {
     "okx": "openapi.okx.com",
 }
 
-# Coinbase Advanced Trade is protobuf-strict: send only its own field name.
-# ccxt maps clientOrderId onto Kraken's cl_ord_id; its userref takes digits only.
-# Keyed on the whole venue id, as PEM_SECRET_EXCHANGES and EXCHANGE_OPTIONS are.
-CLIENT_ORDER_ID_FIELDS: dict[str, str] = {
-    "coinbase": "client_order_id",
-    "binance": "newClientOrderId",
-    "binanceus": "newClientOrderId",
-}
-
 # Default to ccxt canonical; CCXT translates per-exchange.
 CLIENT_ORDER_ID_FIELD_DEFAULT: str = "clientOrderId"
 
+#: OKX's clOrdId holds at most this many letters and digits.
+CLORDID_CHARS: int = 32
+
+#: Kraken's free-text cl_ord_id holds at most this many characters.
+FREE_TEXT_ID_CHARS: int = 18
+
+#: The hex characters of a hash ``integer_id`` reads, 44 bits under Bitfinex's int45 cid.
+CID_HEX_CHARS: int = 11
+
+
+def same_id(client_order_id: str) -> str:
+    """``client_order_id`` as ``IdempotencyLayer.derive_coid`` issued it."""
+    return client_order_id
+
+
+def letters_and_digits_id(client_order_id: str) -> str:
+    """The letters and digits of ``client_order_id``, cut to ``CLORDID_CHARS``."""
+    import re
+
+    return re.sub(r"[^A-Za-z0-9]", "", client_order_id)[:CLORDID_CHARS]
+
+
+def free_text_id(client_order_id: str) -> str:
+    """The first ``FREE_TEXT_ID_CHARS`` characters of ``client_order_id``."""
+    return client_order_id[:FREE_TEXT_ID_CHARS]
+
+
+def integer_id(client_order_id: str) -> int:
+    """The first ``CID_HEX_CHARS`` hex characters of the SHA-256 of ``client_order_id``, read as one integer."""
+    import hashlib
+
+    digest = hashlib.sha256(client_order_id.encode("utf-8")).hexdigest()
+    return int(digest[:CID_HEX_CHARS], 16)
+
+
+@dataclass(frozen=True)
+class VenueOrderForm:
+    """One venue's client id field, the form its value takes, and its immediate-or-cancel fields."""
+
+    id_field: str = CLIENT_ORDER_ID_FIELD_DEFAULT
+    id_form: Callable[[str], Any] = same_id
+    ioc_fields: tuple[tuple[str, Any], ...] = (("timeInForce", "IOC"),)
+
+
+#: Each venue's documented order form, keyed on the whole venue id as ``PEM_SECRET_EXCHANGES`` is.
+VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
+    "coinbase": VenueOrderForm(id_field="client_order_id"),
+    "binance": VenueOrderForm(id_field="newClientOrderId"),
+    "binanceus": VenueOrderForm(id_field="newClientOrderId"),
+    "okx": VenueOrderForm(id_form=letters_and_digits_id),
+    "okxus": VenueOrderForm(id_form=letters_and_digits_id),
+    "kraken": VenueOrderForm(id_form=free_text_id),
+    "bitfinex": VenueOrderForm(id_form=integer_id),
+    "bitstamp": VenueOrderForm(ioc_fields=(("ioc_order", True),)),
+}
+
+#: The order form of a venue ``VENUE_ORDER_FORMS`` holds no entry for.
+DEFAULT_ORDER_FORM = VenueOrderForm()
+
+
+def venue_order_form(exchange_id: str) -> VenueOrderForm:
+    """The ``VENUE_ORDER_FORMS`` entry of ``exchange_id``, or ``DEFAULT_ORDER_FORM``."""
+    return VENUE_ORDER_FORMS.get(venue_record_key(exchange_id), DEFAULT_ORDER_FORM)
+
+
+def venue_client_id(exchange_id: str, client_order_id: str) -> Any:
+    """``client_order_id`` in the form ``venue_order_form`` names for ``exchange_id``."""
+    return venue_order_form(exchange_id).id_form(client_order_id)
+
 
 def client_order_id_field(exchange_id: str) -> str:
-    """Name the field one venue takes a client order id under.
-
-    ``place_order`` puts the id under this key, and a venue ``CLIENT_ORDER_ID_FIELDS``
-    does not name itself takes ``CLIENT_ORDER_ID_FIELD_DEFAULT``.
-    """
-    return CLIENT_ORDER_ID_FIELDS.get(
-        venue_record_key(exchange_id), CLIENT_ORDER_ID_FIELD_DEFAULT
-    )
+    """Name the field one venue takes a client order id under, ``VenueOrderForm.id_field``."""
+    return venue_order_form(exchange_id).id_field
 
 
 def client_order_read(exchange_id: str, client_order_id: str) -> tuple[str, dict]:
@@ -1189,13 +1243,14 @@ def client_order_read(exchange_id: str, client_order_id: str) -> tuple[str, dict
     Poloniex takes ``cid:`` on the id itself.
     """
     venue = venue_record_key(exchange_id)
+    held = str(venue_client_id(exchange_id, client_order_id))
     if venue == "poloniex":
-        return f"cid:{client_order_id}", {}
+        return f"cid:{held}", {}
     if venue == "bybit":
-        return "", {"orderLinkId": client_order_id, "acknowledged": True}
+        return "", {"orderLinkId": held, "acknowledged": True}
     if venue == "cryptocom":
-        return "", {"client_oid": client_order_id}
-    return "", {CLIENT_ORDER_ID_FIELD_DEFAULT: client_order_id}
+        return "", {"client_oid": held}
+    return "", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}
 
 
 def client_order_lists(
@@ -1212,9 +1267,10 @@ def client_order_lists(
     if venue == "coinbase":
         return (("fetch_orders", {"paginate": True, "product_ids": [market_id]}),)
     if venue == "kraken":
+        held = venue_client_id(exchange_id, client_order_id)
         return (
-            ("fetch_closed_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: client_order_id}),
-            ("fetch_open_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: client_order_id}),
+            ("fetch_closed_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}),
+            ("fetch_open_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}),
         )
     if venue == "bitfinex":
         return (("fetch_closed_orders", {"paginate": True}), ("fetch_open_orders", {}))
@@ -1226,11 +1282,10 @@ def client_order_lists(
 def echoed_client_order_id(exchange_id: str, client_order_id: str) -> str:
     """The ``clientOrderId`` ccxt parses from an order sent under ``client_order_id``:
     gate's ``create_order`` puts ``t-`` before an id not opening with ``t``."""
-    if venue_record_key(exchange_id) == "gateio" and not client_order_id.startswith(
-        "t"
-    ):
-        return f"t-{client_order_id}"
-    return client_order_id
+    held = str(venue_client_id(exchange_id, client_order_id))
+    if venue_record_key(exchange_id) == "gateio" and not held.startswith("t"):
+        return f"t-{held}"
+    return held
 
 
 def names_client_order_id(exchange_id: str, row: Any, client_order_id: str) -> bool:
@@ -1687,7 +1742,7 @@ class QuoteStepKey:
 
 @dataclass(frozen=True)
 class MarketRecordKeys:
-    """The keys one venue's own market record publishes five fields under, each empty where it publishes none."""
+    """The keys one venue's own market record publishes its fields under, each empty where it publishes none."""
 
     quote_step: Optional[QuoteStepKey] = None
     session: str = ""
@@ -1697,6 +1752,8 @@ class MarketRecordKeys:
     trading_status: str = ""
     trading_value: str = ""
     trading_disabled: str = ""
+    order_types: str = ""
+    market_orders: str = ""
 
 
 #: Each venue's own market-record keys, as its page or ccxt's documented row names them.
@@ -1716,7 +1773,10 @@ MARKET_RECORD_KEYS: dict[str, MarketRecordKeys] = {
     ),
     "binance": MarketRecordKeys(
         stock_sessions=("extendedSession", "overnightSupported"),
+        order_types="orderTypes",
     ),
+    "mexc": MarketRecordKeys(order_types="orderTypes"),
+    "bitstamp": MarketRecordKeys(market_orders="instant_and_market_orders"),
     "bybit": MarketRecordKeys(
         quote_step=QuoteStepKey(("lotSizeFilter", "quotePrecision")),
     ),
@@ -2204,6 +2264,36 @@ def size_shapes_published(market: Any) -> tuple:
     return (None, None)
 
 
+#: The words a market record's own order-type list names a market and a limit order by.
+MARKET_ORDER_WORD = "MARKET"
+LIMIT_ORDER_WORD = "LIMIT"
+
+#: The two words a market record's own market-order flag reads.
+MARKET_ORDERS_ON = "Enabled"
+MARKET_ORDERS_OFF = "Disabled"
+
+
+def market_order_types(market: Any, keys: MarketRecordKeys) -> Optional[str]:
+    """The order types one market's own record names under ``keys``, None where it names neither."""
+    from ..trading.scrumming.sizing import (
+        ORDER_TYPES_LIMIT_ONLY,
+        ORDER_TYPES_WITH_MARKET,
+    )
+
+    info = (market or {}).get("info")
+    named = record_value(info, (keys.order_types,)) if keys.order_types else None
+    if isinstance(named, list) and LIMIT_ORDER_WORD in named:
+        if MARKET_ORDER_WORD in named:
+            return ORDER_TYPES_WITH_MARKET
+        return ORDER_TYPES_LIMIT_ONLY
+    flag = record_value(info, (keys.market_orders,)) if keys.market_orders else None
+    if flag == MARKET_ORDERS_ON:
+        return ORDER_TYPES_WITH_MARKET
+    if flag == MARKET_ORDERS_OFF:
+        return ORDER_TYPES_LIMIT_ONLY
+    return None
+
+
 def market_rules(
     market: Any,
     precision_mode: int,
@@ -2211,13 +2301,13 @@ def market_rules(
     *,
     exchange_id: str,
 ) -> MarketRules:
-    """The ``MarketRules`` one loaded CCXT market record publishes under ``exchange_id``'s keys, beside the exchange's ``order_types``."""
+    """The ``MarketRules`` one loaded CCXT market record publishes under ``exchange_id``'s keys, ``order_types`` where it names none."""
     keys = market_record_keys(exchange_id)
     limits = (market or {}).get("limits") or {}
     precision = (market or {}).get("precision") or {}
     buy_shapes, sell_shapes = size_shapes_published(market)
     return MarketRules(
-        order_types=order_types,
+        order_types=market_order_types(market, keys) or order_types,
         min_amount=limit_to_float((limits.get("amount") or {}).get("min")),
         min_cost=limit_to_float((limits.get("cost") or {}).get("min")),
         amount_increment=precision_to_increment(
@@ -4369,13 +4459,15 @@ class CCXTConnector(ExchangeInterface):
 
         extra_params: dict = {}
         if client_order_id:
-            extra_params[client_order_id_field(self._exchange_id)] = client_order_id
+            extra_params[client_order_id_field(self._exchange_id)] = venue_client_id(
+                self._exchange_id, client_order_id
+            )
 
-        # ccxt has no ioc_limit type: send limit with timeInForce=IOC.
+        # ccxt has no ioc_limit type: send limit with the venue's own ``ioc_fields``.
         _ccxt_type = order_type.value
         if order_type == OrderType.IOC_LIMIT:
             _ccxt_type = "limit"
-            extra_params["timeInForce"] = "IOC"
+            extra_params.update(venue_order_form(self._exchange_id).ioc_fields)
 
         _order: list = [symbol, _ccxt_type, side.value, float(amount), exec_price]
         if extra_params:
@@ -5085,7 +5177,10 @@ class CCXTConnector(ExchangeInterface):
             "expired": OrderStatus.CANCELLED,
             "rejected": OrderStatus.FAILED,
         }
+        # HTX answers ``ioc`` for its buy-ioc and sell-ioc immediate-or-cancel limit orders.
+        type_map = {"ioc": OrderType.IOC_LIMIT}
         fee_info = raw.get("fee") or {}
+        _type_word = str(raw.get("type") or "limit")
         # CCXT omits `average` on some venues; derive it from cost / filled.
         _avg = raw.get("average")
         _filled = float(raw.get("filled", 0) or 0)
@@ -5096,7 +5191,7 @@ class CCXTConnector(ExchangeInterface):
             id=str(raw.get("id") or ""),
             symbol=str(raw.get("symbol") or ""),
             side=OrderSide(raw.get("side") or "buy"),
-            type=OrderType(raw.get("type") or "limit"),
+            type=type_map.get(_type_word) or OrderType(_type_word),
             amount=float(raw.get("amount", 0) or 0),
             price=float(raw.get("price", 0) or 0),
             filled=_filled,
