@@ -261,38 +261,54 @@ the browser build draws.
 
 ### Start All
 
-Start All starts the eligible bots one at a time, 3.5 seconds apart, and its
-dialog quotes that one figure
-(`src/trading/container/config.py, in START_ALL_GAP_SECONDS`). A bot that does
-not reach RUNNING inside ten seconds is stopped and started once more, and then
-the sequence moves on whatever happened. The stop makes the second attempt real,
-because a bot still in its starting state refuses a plain second start.
+SHIFT Start All runs the fleet sequence, the same start the platform runs at
+launch. It opens one progress window for that run.
 
-`src/trading/bot_container.py, in BotManager.start_all`
+Code: `src/gui/main_window.py, in MainWindow.run_fleet_sequence`
+
+The window's second line states the run's waits, and it says that no bot is
+started twice. Each bot has up to 8 seconds to start after its exchange answers.
+A bot that has not started by then is listed as timed out. The next bot starts 2
+seconds after a bot starts, times out or is held by a hard breaker. A bot whose
+exchange has no stored API keys is listed as held, and the next bot starts at
+once.
+
+Code: `src/gui/main_tabs/start_all_progress_surface.py, in SUBLINE_TEXT`
+
+The fleet sequence and the window's words read the same values, so a changed
+wait changes the words.
 
 ```python
-            if not verified and not getattr(self, "_start_all_cancel", False):
-                logger.warning(
-                    "Bot %s did not reach RUNNING in %.1fs; retrying once",
-                    bot.bot_id,
-                    verify_timeout_seconds,
-                )
-                await asyncio.sleep(min_gap_seconds)
-                await bot.stop()
-                await bot.start()
-                verified = await self._await_running(bot, verify_timeout_seconds)
+FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
+FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
+FLEET_SEQUENCE_MIN_GAP_MS = 2000
 ```
 
-The log names each event, so a start that loses a bot says so. A bot that comes
-up on the retry writes one warning, and a bot that fails both attempts writes
-two.
+Each run carries its own Cancel. Cancel stops that run before its next bot, and
+bots already started keep running. A second Start All starts a second run with
+its own window, and each window draws only its own run's progress.
+
+Code: `src/gui/main_tabs/start_all_progress_surface.py, in SequenceRun`
+
+```python
+    def emit(self, bus: Any, **fields: Any) -> None:
+        bus.emit(TOPIC, **{RUN_FIELD: self}, **fields)
+
+    def emitted(self, event: Any) -> bool:
+        return getattr(event, "data", {}).get(RUN_FIELD) is self
+```
 
 Under the React build the dialog replaces only the method that builds its
-controls, so the progress handling, the Cancel press and the unsubscribe on
-close run the code the Qt dialog runs
-(`src/gui/react_start_all_progress.py, in StartAllProgressReactDialog`). Each
-control is a small holder over the dialog's store, which answers the list and
-button calls the Qt code makes.
+controls. The progress handling, the Cancel press and the unsubscribe on close
+run the code the Qt dialog runs. Each control is a small holder over the
+dialog's store, which answers the list and button calls the Qt code makes.
+
+Code: `src/gui/react_start_all_progress.py, in StartAllProgressReactDialog`
+
+The bot manager's own start-all routine, which no press runs, is kept in the
+quarantine folder.
+
+Code: `quarantine/src/trading/bot_manager_start_all.py, in BotManagerStartAll`
 
 ## Inspector
 

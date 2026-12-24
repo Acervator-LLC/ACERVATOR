@@ -9,6 +9,7 @@ Imported by 75. Imports 3.
 ```mermaid
 flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"]
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading_container___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container___init___py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container___init___py
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container___init___py
@@ -29,7 +30,6 @@ flowchart LR
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container___init___py
-    n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container___init___py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_container___init___py
@@ -129,6 +129,7 @@ Imported by 74. Imports 5.
 ```mermaid
 flowchart LR
     n_src_trading_container_config_py["src/trading/container/config.py"]
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading_container_config_py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container_config_py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container_config_py
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container_config_py
@@ -149,7 +150,6 @@ flowchart LR
     n_src_gui_main_tabs_phantom_bots_tab_surface_py["src/gui/main_tabs/phantom_bots_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_stack_tranches_tab_surface_py["src/gui/main_tabs/stack_tranches_tab_surface.py"] --> n_src_trading_container_config_py
-    n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_trade_charts_tab_surface_py["src/gui/main_tabs/trade_charts_tab_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_tabs_venue_tree_surface_py["src/gui/main_tabs/venue_tree_surface.py"] --> n_src_trading_container_config_py
     n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_trading_container_config_py
