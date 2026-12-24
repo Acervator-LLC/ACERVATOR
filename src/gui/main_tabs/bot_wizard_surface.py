@@ -224,7 +224,7 @@ PAGE_SUBTITLES = {
     PHANTOM: "One shadow bot, on a timeframe above this bot's own.",
     EXTRACTOR_POOL: (
         "Choose the base currency the pool accumulates and "
-        "select target alt pairs from the exchange scan. "
+        "select target alt pairs from the market record. "
         "Leave all unchecked to use auto-scan (top-N by volume)."
     ),
 }
@@ -882,8 +882,7 @@ FETCH_ERROR_LIMIT = 50
 PAIR_COUNT_FORMAT = "{count} {base} pairs"
 SORTED_BY_VOLUME_SUFFIX = " (sorted by volume)"
 POOL_PAIR_COUNT_FORMAT = (
-    "{count} */{base} pairs available "
-    "(sorted by 24h volume). Leave all unchecked for "
+    "{count} */{base} pairs available. Leave all unchecked for "
     "auto-scan (top-N by volume)."
 )
 NO_PAIRS_DATA = EMPTY_TEXT
@@ -1455,10 +1454,10 @@ def recorded_market_rows(venue: Any, asset_class: Any = "") -> list:
     """One market row per pair the recording holds for ``venue``, in symbol
     order, each carrying its symbol, base and quote and no traded figure.
 
-    The asset page lists these where no live market fetch answered, and
-    ``asset_class`` keeps only the rows recorded under that class. The quote is
-    the money leg ``quote_currency`` reads, so a contract row carries the
-    currency it settles in rather than the settle leg joined to it.
+    Both builds' asset and pool pages list these, and ``asset_class`` keeps only
+    the rows recorded under that class. The quote is the money leg
+    ``quote_currency`` reads, so a contract row carries the currency it settles
+    in rather than the settle leg joined to it.
     """
     asked = str(asset_class or "").strip().lower()
     rows = recorded_venue_rows(venue)
@@ -2665,7 +2664,7 @@ class BotWizardModel:
         if found not in self.markets:
             self.calls.append([MARKET_FETCH, found])
             self.fetched.append(found)
-            self.markets[found] = []
+            self.markets[found] = recorded_market_rows(found, self.sector)
         self.refresh_alt_list()
 
     def refresh_alt_list(self) -> None:

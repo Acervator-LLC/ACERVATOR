@@ -228,12 +228,11 @@ flowchart LR
 
 ### src/gui/main_tabs/asset_class_surface.py
 
-Imported by 24. Imports 12.
+Imported by 23. Imports 12.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
-    n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_fleet_creation_py["src/gui/fleet_creation.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_api_tester_tab_surface_py["src/gui/main_tabs/api_tester_tab_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py
     n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"] --> n_src_gui_main_tabs_asset_class_surface_py

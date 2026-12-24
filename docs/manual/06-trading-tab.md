@@ -518,6 +518,7 @@ Each call the pill counts feeds one figure or one decision, and it runs only whe
 | The pairs scout | The two Target columns and the Target rows of the Detail window | After a rest of 10 seconds, or of twice the time its answers took | `src/exchange/market_pairs_scout.py, in MarketPairsScout._read` |
 | The Market Inspector | The 24 hour volumes, and a scan | Each 15 minutes, and a scan on a press | `src/exchange/market_inspector_fetcher.py, in DEFAULT_MIN_REFRESH_S` |
 | The market list | The market rules | Once for each connect: Start, Restart, or a key check in Settings | `src/exchange/ccxt_connector.py, in CCXTConnector.sync_connect` |
+| The market record | +Bot's market lists, and the rules the Simulator and the Paper Trader size by | At start-up, after the fleet starts, each 24 hours for a venue whose part is that old, and when a venue is added. Each call waits behind every queued order, then rests twice its answer time | `src/exchange/market_record.py, in VenueRead._step` |
 | The trade history scan | The History tab and the stored fills | Once for each market at a connect, and for a market a bot names after the connect. Each request writes one API log line | `src/exchange/ccxt_connector.py, in CCXTConnector._scan_trade_history` |
 | A call asked again | What the first attempt fed | After a refusal a later attempt can clear: up to 3 attempts for a read, 1 and 2 seconds apart | `src/exchange/ccxt_connector.py, in answer_can_change` |
 
@@ -1893,10 +1894,10 @@ The wizard's title reads Create Auto Trader. [Converting the Interface to React]
 
 | Row | What it does and what it reads |
 | --- | --- |
-| Exchange | Lists the stored venues that serve the class. Picking one loads its markets. The load runs off the window's thread, the status line says what it waits for, and Next waits until the markets land. `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets` |
+| Exchange | Lists the stored venues that serve the class. Picking one lists the markets [the market record](#the-market-record) holds for that venue in the class, in both builds, and asks the venue nothing. The Qt build reads the record off the window's thread, the status line says what it waits for, and Next waits until the rows land. `src/gui/bot_wizard.py, in AssetSelectionPage._fetch_markets`, `src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows` |
 | No venue picked | +Bot refuses before the wizard opens where no stored venue serves the class, so only the Electron shell's bridge asks for a wizard with no venue. Its checks say that no venue is named, read no venue's rules, and Finish refuses. `src/gui/main_tabs/bot_wizard_surface.py, in unnamed_venue_reason` |
 | Base Currency | Seven declared money legs, then every other leg the venue quotes a market in, even with one pair. It opens on a leg the venue quotes. `src/gui/main_tabs/bot_wizard_surface.py, in base_items_for`, `src/gui/main_tabs/bot_wizard_surface.py, in opening_base_index` |
-| Target Asset | Markets quoted in that base, highest volume first. A market no bot can trade says so and says why. `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
+| Target Asset | Markets quoted in that base, in the record's symbol order. A market no bot can trade says so and says why. `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts those that cannot carry a bot. `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 
@@ -1913,6 +1914,31 @@ if (
     and unit_usd > excess_usd
 ):
     return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
+```
+
+### The market record
+
+The market record holds every market each stored venue offers. It files each market under its venue and under the sector the venue's own record names, however new the market is. +Bot lists each sector's markets from it in both builds, and the Simulator and the Paper Trader size an order by the rules it holds. The record is the file `market_rules.json` in the program's home folder, and each venue's part keeps the time it was written.
+
+| Moment | What reads the venues again | Code |
+| --- | --- | --- |
+| Start-up, and each restart | The program reads every stored venue once its loop runs. | `main.py, in main` |
+| After the fleet starts | The fleet sequence reads every stored venue when its last bot is through. | `src/gui/main_window.py, in MainWindow.run_fleet_sequence` |
+| Every 24 hours | A timer reads each stored venue whose part is 24 hours old. | `src/exchange/market_record.py, in due_venues` |
+| A venue is added | Closing the settings window reads each venue it added. | `src/gui/main_window.py, in MainWindow._read_added_venues` |
+
+The program reads a ccxt venue on its public market list, with no key. Where the window holds the venue's connector, each call waits behind every queued order on the venue's one worker, and then rests twice the time the call took. The program reads Robinhood and a broker through the window's signed-in connector only. It never signs in for the record, and a read that fails leaves the venue's part as it was.
+
+Coinbase answers its equity list 1,000 products to a page. One walk of the pages misses products that another walk returns. A read follows every page, and it keeps each stock an earlier read recorded that its own walk did not return.
+
+`src/exchange/market_record.py, in due_venues`
+
+```python
+return [
+    venue
+    for venue in venues
+    if now_s - last_read_s(venue, written, asked) >= REFRESH_S
+]
 ```
 
 ### Trading Parameters rows
@@ -2008,7 +2034,7 @@ The Extractor Pool page sets the venue and the base currency, and the parameter 
 | --- | --- |
 | Exchange | The same venue list. Picking one fills the alternate pair list again. `src/gui/bot_wizard.py, in ExtractorPoolPage._on_exchange_changed` |
 | Pool Base Currency | Five declared currencies, opening on the first. It sets what the pool grows and which pairs it may trade. `src/trading/extractor_bot.py, in ExtractorBot._pair_filter_matches` |
-| Alternate pair list | A read-only view of pairs quoted in that base. The bot ranks its own. `src/gui/bot_wizard.py, in ExtractorPoolPage._refresh_alt_list` |
+| Alternate pair list | A read-only view of the crypto pairs the market record holds quoted in that base. The bot ranks its own. `src/gui/bot_wizard.py, in ExtractorPoolPage._fetch_markets`, `src/gui/bot_wizard.py, in ExtractorPoolPage._refresh_alt_list` |
 | Chunk size (USD) ($10 to $10,000,000, $100) | Base currency the bot may put to work, turned into base units on its first run. Reads `extractor_chunk_size_usd`. `src/trading/extractor_bot.py, in ExtractorBot.set_initial_chunk_rate` |
 | Artillery size (USD) ($0.50 to $100,000, $5) | The dollar size of every round. A round larger than the free chunk does not fire. Reads `extractor_artillery_size_usd`. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | Watch list top-N (5 to 10, 8) | How many top-volume pairs it watches. A pair it holds stays listed on top of that. Reads `extractor_scan_top_n`. `src/trading/extractor_bot.py, in ExtractorBot._refresh_watch_list` |

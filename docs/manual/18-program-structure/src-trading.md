@@ -483,7 +483,7 @@ flowchart LR
 
 ### src/trading/candle_feed.py
 
-Imported by 14. Imports 9.
+Imported by 14. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -504,6 +504,7 @@ flowchart LR
     n_src_trading_ta_signal_provider_py["src/trading/ta_signal_provider.py"] --> n_src_trading_candle_feed_py
     n_src_trading_candle_feed_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_trading_candle_feed_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_trading_candle_feed_py --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_trading_candle_feed_py --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_candle_feed_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_candle_feed_py --> n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"]

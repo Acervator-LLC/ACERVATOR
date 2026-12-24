@@ -25,7 +25,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from types import MappingProxyType
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from functools import lru_cache
 from urllib.error import HTTPError, URLError
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -584,7 +584,7 @@ from .api_logger import get_api_log
 from .idempotency import refuses_used_id
 from .lazy_singleton import ThrottledFault
 from .market_pairs_scout import row_quote_volume_24h
-from .market_rules_store import base_currency, quote_currency, record_venue
+from .market_rules_store import base_currency, quote_currency
 
 logger = logging.getLogger("acervator.exchange")
 
@@ -1630,9 +1630,20 @@ VENUE_ASSET_SECTOR_RECORDS: dict[str, tuple[AssetSectorRecord, ...]] = {
 #: The key a products response carries its rows under.
 PRODUCTS_KEY = "products"
 
-#: Rows one products call asks for. Coinbase caps a page at 1000 and ignores
-#: ``offset``, so a second page repeats the first and is not requested.
+#: Rows one products call asks for, the most one Coinbase products page answers.
 PRODUCTS_PAGE_LIMIT = 1000
+
+#: The query name a products call carries the cursor of the page it asks for under.
+PRODUCTS_CURSOR_KEY = "cursor"
+
+#: The key a products response carries its paging under.
+PRODUCTS_PAGING_KEY = "pagination"
+
+#: The paging key naming whether a next page exists.
+PRODUCTS_HAS_NEXT_KEY = "has_next"
+
+#: The paging key carrying the cursor of the next page.
+PRODUCTS_NEXT_CURSOR_KEY = "next_cursor"
 
 #: The record a futures product carries its venue labels under.
 FUTURES_DETAILS_KEY = "future_product_details"
@@ -2438,6 +2449,235 @@ def record_quote_volume(market: Any) -> float:
     if is_contract_market(market) or not isinstance(raw, dict):
         return 0.0
     return row_quote_volume_24h({"quoteVolume": raw.get(QUOTE_VOLUME_KEY)})
+
+
+def listed_records(table: Any, products: Any) -> dict[str, dict]:
+    """Every ``table`` record ``is_listed_market`` holds, plus each ``products``
+    record under a symbol those records lack."""
+    found = {
+        str(symbol): info
+        for symbol, info in (table or {}).items()
+        if is_listed_market(info)
+    }
+    for symbol, info in (products or {}).items():
+        found.setdefault(str(symbol), info)
+    return found
+
+
+def market_infos(exchange_id: str, instance: Any, records: dict) -> list[AssetInfo]:
+    """One ``asset_info`` per record of ``records``, read under ``instance``'s
+    ``precisionMode`` and ``declared_order_types``."""
+    precision_mode = getattr(instance, "precisionMode", CCXT_DECIMAL_PLACES)
+    declared = declared_order_types(instance)
+    return [
+        asset_info(
+            symbol, info, precision_mode, order_types=declared, exchange_id=exchange_id
+        )
+        for symbol, info in records.items()
+    ]
+
+
+def market_classes(exchange_id: str, records: dict, published: Any) -> dict[str, str]:
+    """Each symbol of ``records`` mapped to the class ``market_asset_class`` files
+    it under, with ``published`` naming the venue's own asset sectors."""
+    return {
+        symbol: market_asset_class(
+            info, _published_sector(published, info), exchange_id
+        )
+        for symbol, info in records.items()
+    }
+
+
+def markets_and_classes(
+    exchange_id: str, instance: Any, records: dict, published: Any
+) -> tuple[list[AssetInfo], dict[str, str]]:
+    """``market_infos`` and ``market_classes`` of ``records``, built in one call."""
+    return (
+        market_infos(exchange_id, instance, records),
+        market_classes(exchange_id, records, published),
+    )
+
+
+def _asset_sector_rows(
+    exchange_id: str, method: Any, request: Any, rows_key: str = ASSET_SECTOR_ROWS_KEY
+) -> Optional[list]:
+    """The rows one asset-sector call serves, taking the response itself where
+    it is a list, ``rows_key`` where it is a mapping, and that key under
+    ``ASSET_SECTOR_PAYLOAD_KEY`` where the mapping wraps its payload.
+
+    None where the call raised or served none of the three shapes, which
+    ``_published_asset_sectors`` reads as the venue publishing no record.
+    """
+    try:
+        served = method(request) if request else method()
+    except Exception as exc:
+        logger.warning(
+            "%s served no asset sector list for %s: %s",
+            exchange_id,
+            request or "no request",
+            exc,
+        )
+        return None
+    if isinstance(served, dict):
+        held = served.get(rows_key)
+        if held is None:
+            held = served.get(ASSET_SECTOR_PAYLOAD_KEY)
+        served = held
+    if isinstance(served, dict):
+        served = served.get(rows_key)
+    if not isinstance(served, list):
+        logger.warning(
+            "%s served an asset sector list of %s, so no sector is read",
+            exchange_id,
+            type(served).__name__,
+        )
+        return None
+    return served
+
+
+def _read_asset_sector_rows(
+    rows: Any, record: AssetSectorRecord, found: dict[str, str]
+) -> None:
+    """Each row's own sector written into ``found`` under its asset code,
+    leaving a code a previous row already named untouched.
+
+    A venue naming one code over several product types therefore answers the
+    first sector it published for it, which ``record.requests`` orders.
+    """
+    from ..trading.ata_spm import asset_class_named
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        published_code = str(row.get(record.code_key) or "")
+        if record.code_leg:
+            published_code = published_code.split(record.code_leg)[0]
+        code = published_code.strip().upper()
+        if not code or found.get(code):
+            continue
+        named = row.get(record.sector_key)
+        listed = named if isinstance(named, (list, tuple)) else [named]
+        found[code] = ""
+        for one in listed:
+            word = record.words.get(str(one), str(one or ""))
+            held = asset_class_named(word)
+            if held:
+                found[code] = held
+                break
+
+
+def _published_asset_sectors(
+    exchange_id: str, instance: Any
+) -> Optional[dict[str, str]]:
+    """Every asset code ``exchange_id`` publishes a sector for through
+    ``instance``, mapped onto the platform's own class name, and None where the
+    venue publishes none.
+
+    ``VENUE_ASSET_SECTOR_RECORDS`` names one record per endpoint, read in the
+    order given, so an earlier record's non-empty sector for a code stands.
+    """
+    records = VENUE_ASSET_SECTOR_RECORDS.get(exchange_id) or ()
+    if not records:
+        return None
+    found: dict[str, str] = {}
+    served = 0
+    for record in records:
+        method = getattr(instance, record.method, None)
+        if not callable(method):
+            return None
+        for request in record.requests or ({},):
+            rows = _asset_sector_rows(exchange_id, method, request, record.rows_key)
+            if rows is None:
+                return None
+            served += len(rows)
+            _read_asset_sector_rows(rows, record, found)
+    logger.info(
+        "%s published a sector for %d of its %d asset codes, over %d rows",
+        exchange_id,
+        sum(1 for one in found.values() if one),
+        len(found),
+        served,
+    )
+    return found
+
+
+def fetch_market_table(instance: Any) -> dict:
+    """Every market record ``instance`` loads from its venue, read afresh."""
+    return instance.load_markets(True) or {}
+
+
+def fetch_asset_sectors(exchange_id: str, instance: Any) -> Optional[dict[str, str]]:
+    """``_published_asset_sectors`` of ``instance``, under a name
+    ``READ_CALL_PREFIX`` opens."""
+    return _published_asset_sectors(exchange_id, instance)
+
+
+def fetch_product_page(
+    exchange_id: str, instance: Any, product_type: str, cursor: str = ""
+) -> tuple[dict[str, dict], str]:
+    """One ``product_type`` page at ``cursor``: its ``is_listed_market`` records
+    and the next cursor, empty after the last page or a refusal."""
+    method_name = VENUE_PRODUCTS_METHOD.get(exchange_id, "")
+    method = getattr(instance, method_name, None) if method_name else None
+    parse = getattr(instance, "parse_spot_market", None)
+    if not callable(method) or not callable(parse):
+        return {}, ""
+    asked: dict[str, Any] = {"product_type": product_type, "limit": PRODUCTS_PAGE_LIMIT}
+    if cursor:
+        asked[PRODUCTS_CURSOR_KEY] = cursor
+    try:
+        body = method(asked) or {}
+        rows = body.get(PRODUCTS_KEY) or []
+        paging = body.get(PRODUCTS_PAGING_KEY) or {}
+    except Exception as exc:
+        logger.warning("%s served no %s products: %s", exchange_id, product_type, exc)
+        return {}, ""
+    found: dict[str, dict] = {}
+    for row in rows:
+        record = parse(row, {})
+        symbol = str((record or {}).get("symbol") or "")
+        if symbol and is_listed_market(record):
+            found[symbol] = record
+    following = ""
+    if paging.get(PRODUCTS_HAS_NEXT_KEY):
+        following = str(paging.get(PRODUCTS_NEXT_CURSOR_KEY) or "")
+    logger.info(
+        "%s served %d %s products, %d active",
+        exchange_id,
+        len(rows),
+        product_type,
+        len(found),
+    )
+    return found, following
+
+
+async def venue_markets(
+    exchange_id: str, instance: Any, step: Callable[..., Awaitable[Any]]
+) -> tuple[list[AssetInfo], dict[str, str]]:
+    """Every market ``instance`` lists for ``exchange_id`` and the class each
+    files under, each venue call made through ``step``."""
+    table = await step(fetch_market_table, instance)
+    published = await step(fetch_asset_sectors, exchange_id, instance)
+    products: dict[str, dict] = {}
+    for product_type in sorted(
+        set((VENUE_CLASS_PRODUCT_TYPES.get(exchange_id) or {}).values())
+    ):
+        cursor = ""
+        followed: set[str] = set()
+        while True:
+            page, cursor = await step(
+                fetch_product_page, exchange_id, instance, product_type, cursor
+            )
+            fresh = [symbol for symbol in page if symbol not in products]
+            for symbol in fresh:
+                products[symbol] = page[symbol]
+            if not cursor or cursor in followed or not fresh:
+                break
+            followed.add(cursor)
+    records = listed_records(table, products)
+    return await asyncio.to_thread(
+        markets_and_classes, exchange_id, instance, records, published
+    )
 
 
 def ohlcv_data_usage() -> str:
@@ -4668,216 +4908,47 @@ class CCXTConnector(ExchangeInterface):
         return await self.get_all_tickers()
 
     def _sector_products(self) -> dict[str, dict]:
-        """Every market record this venue serves an extra asset class under.
-
-        ``VENUE_CLASS_PRODUCT_TYPES`` names the ``product_type`` per class, and
-        each row is parsed by the ccxt exchange's own ``parse_spot_market`` so
-        a product carries the same record shape ``load_markets`` builds. The
-        call is the venue's public products endpoint and reads no credential.
-        """
+        """The first page of each ``VENUE_CLASS_PRODUCT_TYPES`` list this venue
+        serves, read through ``fetch_product_page`` with no credential."""
         asked = VENUE_CLASS_PRODUCT_TYPES.get(self._exchange_id) or {}
-        method_name = VENUE_PRODUCTS_METHOD.get(self._exchange_id, "")
-        method = getattr(self._ex, method_name, None) if method_name else None
-        parse = getattr(self._ex, "parse_spot_market", None)
-        if not asked or not callable(method) or not callable(parse):
-            return {}
         found: dict[str, dict] = {}
         for product_type in sorted(set(asked.values())):
-            try:
-                body = method(
-                    {"product_type": product_type, "limit": PRODUCTS_PAGE_LIMIT}
-                )
-                rows = (body or {}).get(PRODUCTS_KEY) or []
-            except Exception as exc:
-                logger.warning(
-                    "%s served no %s products: %s",
-                    self._exchange_id,
-                    product_type,
-                    exc,
-                )
-                continue
-            admitted = 0
-            for row in rows:
-                record = parse(row, {})
-                symbol = str((record or {}).get("symbol") or "")
-                if not symbol or not is_listed_market(record):
-                    continue
-                found[symbol] = record
-                admitted += 1
-            logger.info(
-                "%s served %d %s products, %d active",
-                self._exchange_id,
-                len(rows),
-                product_type,
-                admitted,
+            page, _following = fetch_product_page(
+                self._exchange_id, self._ex, product_type
             )
+            found.update(page)
         return found
 
-    def _published_asset_sectors(self) -> Optional[dict[str, str]]:
-        """Every asset code this venue publishes a sector for, mapped onto the
-        platform's own class name, and None where the venue publishes none.
-
-        ``VENUE_ASSET_SECTOR_RECORDS`` names one record per endpoint the venue
-        publishes a category on, each with its own method, requests and field
-        names, and ``asset_class_named`` resolves each published category once
-        the record's own ``words`` have translated it. The records read in the
-        order given, so an earlier one's non-empty sector for a code stands.
-        """
-        records = VENUE_ASSET_SECTOR_RECORDS.get(self._exchange_id) or ()
-        if not records:
-            return None
-        found: dict[str, str] = {}
-        served = 0
-        for record in records:
-            method = getattr(self._ex, record.method, None)
-            if not callable(method):
-                return None
-            for request in record.requests or ({},):
-                rows = self._asset_sector_rows(method, request, record.rows_key)
-                if rows is None:
-                    return None
-                served += len(rows)
-                self._read_asset_sector_rows(rows, record, found)
-        logger.info(
-            "%s published a sector for %d of its %d asset codes, over %d rows",
-            self._exchange_id,
-            sum(1 for one in found.values() if one),
-            len(found),
-            served,
-        )
-        return found
-
-    def _asset_sector_rows(
-        self, method: Any, request: Any, rows_key: str = ASSET_SECTOR_ROWS_KEY
-    ) -> Optional[list]:
-        """The rows one asset-sector call serves, taking the response itself
-        where it is a list, ``rows_key`` where it is a mapping, and that key
-        under ``ASSET_SECTOR_PAYLOAD_KEY`` where the mapping wraps its payload.
-
-        None where the call raised or served none of the three shapes, which
-        ``_published_asset_sectors`` reads as the venue publishing no record.
-        """
-        try:
-            served = method(request) if request else method()
-        except Exception as exc:
-            logger.warning(
-                "%s served no asset sector list for %s: %s",
-                self._exchange_id,
-                request or "no request",
-                exc,
+    async def queue_read(
+        self, step: Callable[..., Any], *args: Any
+    ) -> tuple[Any, float]:
+        """The answer of ``step`` on ``args``, asked behind every queued order once
+        ``await_bulk_read_slot`` admits it, and the worker's seconds."""
+        name = str(getattr(step, "__name__", "") or "")
+        if not name.startswith(READ_CALL_PREFIX):
+            raise ValueError(
+                f"{name or step!r} does not open with {READ_CALL_PREFIX!r}, so it "
+                "would go ahead of every queued order"
             )
-            return None
-        if isinstance(served, dict):
-            held = served.get(rows_key)
-            if held is None:
-                held = served.get(ASSET_SECTOR_PAYLOAD_KEY)
-            served = held
-        if isinstance(served, dict):
-            served = served.get(rows_key)
-        if not isinstance(served, list):
-            logger.warning(
-                "%s served an asset sector list of %s, so no sector is read",
-                self._exchange_id,
-                type(served).__name__,
-            )
-            return None
-        return served
-
-    def _read_asset_sector_rows(
-        self, rows: Any, record: AssetSectorRecord, found: dict[str, str]
-    ) -> None:
-        """Each row's own sector written into ``found`` under its asset code,
-        leaving a code a previous row already named untouched.
-
-        A venue naming one code over several product types therefore answers the
-        first sector it published for it, which ``record.requests`` orders.
-        """
-        from ..trading.ata_spm import asset_class_named
-
-        for row in rows:
-            if not isinstance(row, dict):
-                continue
-            published_code = str(row.get(record.code_key) or "")
-            if record.code_leg:
-                published_code = published_code.split(record.code_leg)[0]
-            code = published_code.strip().upper()
-            if not code or found.get(code):
-                continue
-            named = row.get(record.sector_key)
-            listed = named if isinstance(named, (list, tuple)) else [named]
-            found[code] = ""
-            for one in listed:
-                word = record.words.get(str(one), str(one or ""))
-                held = asset_class_named(word)
-                if held:
-                    found[code] = held
-                    break
+        await self.await_bulk_read_slot()
+        answer, timing = await self._call_sync_timed(step, *args)
+        return answer, timing.served_ms / 1000.0
 
     @_with_retry()
     async def get_markets(self) -> list[AssetInfo]:
         self._ensure_connected()
         if self._markets_cache is not None:
             return self._markets_cache
-
-        markets = []
-        classes: dict[str, str] = {}
-        published = self._published_asset_sectors()
-        precision_mode = getattr(self._ex, "precisionMode", CCXT_DECIMAL_PLACES)
-        # The capability map belongs to the exchange, not to a market record, so
-        # it is read once here and stamped onto every market of this venue.
-        declared = declared_order_types(self._ex)
-        for sym, info in self._ex.markets.items():
-            if not is_listed_market(info):
-                continue
-
-            markets.append(
-                asset_info(
-                    sym,
-                    info,
-                    precision_mode,
-                    order_types=declared,
-                    exchange_id=self._exchange_id,
-                )
-            )
-            classes[str(sym)] = market_asset_class(
-                info, _published_sector(published, info), self._exchange_id
-            )
-
-        # A symbol load_markets already answered is kept, so no crypto market is
-        # replaced by a product another class serves under the same pair.
-        for sym, info in self._sector_products().items():
-            if sym in classes:
-                continue
-            markets.append(
-                asset_info(
-                    sym,
-                    info,
-                    precision_mode,
-                    order_types=declared,
-                    exchange_id=self._exchange_id,
-                )
-            )
-            classes[sym] = market_asset_class(
-                info, _published_sector(published, info), self._exchange_id
-            )
-
+        records = listed_records(self._ex.markets, self._sector_products())
+        markets = market_infos(self._exchange_id, self._ex, records)
         self._markets_cache = markets
         if not markets:
             # The count tells an empty market map from one whose every market
             # is inactive.
             logger.warning(
-                "%s served no active market out of %d market records, so no "
-                "market rule row is recorded",
+                "%s served no active market out of %d market records",
                 self._exchange_id,
                 len(getattr(self._ex, "markets", None) or {}),
-            )
-        # The Simulator and the Paper Trader reach no venue, so the rules read
-        # here are recorded once per read for them to size an order by.
-        try:
-            record_venue(self._exchange_id, markets, classes=classes)
-        except OSError as exc:
-            logger.warning(
-                "market rules for %s not recorded: %s", self._exchange_id, exc
             )
         return markets
 

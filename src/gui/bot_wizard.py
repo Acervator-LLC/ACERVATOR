@@ -351,94 +351,11 @@ if _HAS_QT:
             self._base.blockSignals(False)
 
         def _fetch_markets(self, exchange_id):
-            from .main_tabs.asset_class_surface import markets_of_class
-            from .main_tabs.bot_wizard_surface import (
-                SECTOR_DEFAULT,
-                recorded_market_rows,
-            )
+            """The market rows the market record holds for *exchange_id* under the
+            pressed sector, read through ``recorded_market_rows``."""
+            from .main_tabs.bot_wizard_surface import recorded_market_rows
 
-            # A sector other than crypto is served by the recording alone,
-            # which recorded_market_rows already narrows.
-            if self._sector != SECTOR_DEFAULT:
-                return recorded_market_rows(exchange_id, self._sector)
-            try:
-                import ccxt as ccxt_sync
-                from src.exchange.ccxt_connector import (
-                    CCXTConnector,
-                    EXCHANGE_OPTIONS,
-                    DISABLE_FETCH_CURRENCIES,
-                    is_listed_market,
-                )
-
-                conn = CCXTConnector(exchange_id)
-                cls = getattr(ccxt_sync, conn._ccxt_id)
-                cfg = {"enableRateLimit": True, "timeout": 15000}
-                opts = EXCHANGE_OPTIONS.get(exchange_id)
-                if opts:
-                    cfg["options"] = dict(opts)
-                exch = cls(cfg)
-                if exchange_id in DISABLE_FETCH_CURRENCIES:
-                    exch.has["fetchCurrencies"] = False
-                exch.load_markets()
-                markets = []
-                for sym, info in exch.markets.items():
-                    if not is_listed_market(info) or info.get("type", "spot") != "spot":
-                        continue
-                    b, q = info.get("base", ""), info.get("quote", "")
-                    if b and q:
-                        markets.append(
-                            {
-                                "symbol": sym,
-                                "base": b,
-                                "quote": q,
-                                "volume": 0,
-                                "volatility": 0,
-                                "price": 0,
-                            }
-                        )
-                try:
-                    tickers = exch.fetch_tickers()
-                    for m in markets:
-                        t = tickers.get(m["symbol"], {})
-                        m["volume"] = float(t.get("quoteVolume", 0) or 0)
-                        h, l, c = (
-                            float(t.get("high", 0) or 0),
-                            float(t.get("low", 0) or 0),
-                            float(t.get("last", 0) or 0),
-                        )
-                        # market_reason measures the venue's smallest order
-                        # against this price.
-                        m["price"] = c
-                        if c > 0:
-                            m["volatility"] = round((h - l) / c * 100, 2)
-                except Exception as _vol_exc:
-                    logger.warning(
-                        "bot_wizard: ticker/volatility enrichment "
-                        "for %s failed (%s): %s — markets returned "
-                        "without volume/volatility metrics",
-                        exchange_id,
-                        type(_vol_exc).__name__,
-                        _vol_exc,
-                    )
-                # OVERTAKEN, quoted whole:
-                #   "A fetched record carries no class, so the recording decides
-                #   each symbol's sector and an unrecorded symbol reads crypto."
-                # True today: markets_of_class reads the recording first and
-                # then the fetched record's own fields.
-                return markets_of_class(markets, exchange_id, self._sector)
-            except Exception as exc:
-                logger.warning("Market fetch failed for %s: %s", exchange_id, exc)
-                try:
-                    # OVERTAKEN, quoted whole:
-                    #   every crypto_assets ASSETS name as "<asset>/USDT"
-                    # True today: the pairs this venue's own recording holds,
-                    # so an unreachable venue offers no pair it does not list.
-                    # The fetch above admits `type == "spot"` only, and this
-                    # branch is reached on the crypto layer alone, so the
-                    # fallback answers the sector the operator pressed.
-                    return recorded_market_rows(exchange_id, self._sector)
-                except Exception:
-                    return []
+            return recorded_market_rows(exchange_id, self._sector)
 
         def _filter_assets(self):
             from .main_tabs.bot_wizard_surface import (
@@ -727,7 +644,7 @@ if _HAS_QT:
             self.setTitle("Extractor Pool")
             self.setSubTitle(
                 "Choose the base currency the pool accumulates and "
-                "select target alt pairs from the exchange scan. "
+                "select target alt pairs from the market record. "
                 "Leave all unchecked to use auto-scan (top-N by volume)."
             )
             self._exchanges = exchanges
@@ -801,58 +718,14 @@ if _HAS_QT:
                 wait.end()
 
         def _fetch_markets(self, exchange_id: str) -> list[dict]:
-            """Reuse the same ccxt-based market scan AssetSelectionPage
-            uses. Returns list of {symbol, base, quote, volume}."""
-            try:
-                import ccxt as ccxt_sync
-                from src.exchange.ccxt_connector import (
-                    CCXTConnector,
-                    EXCHANGE_OPTIONS,
-                    DISABLE_FETCH_CURRENCIES,
-                    is_listed_market,
-                )
+            """The crypto market rows the market record holds for
+            *exchange_id*, read through ``recorded_market_rows``."""
+            from .main_tabs.bot_wizard_surface import (
+                SECTOR_DEFAULT,
+                recorded_market_rows,
+            )
 
-                conn = CCXTConnector(exchange_id)
-                cls = getattr(ccxt_sync, conn._ccxt_id)
-                cfg = {"enableRateLimit": True, "timeout": 15000}
-                opts = EXCHANGE_OPTIONS.get(exchange_id)
-                if opts:
-                    cfg["options"] = dict(opts)
-                exch = cls(cfg)
-                if exchange_id in DISABLE_FETCH_CURRENCIES:
-                    exch.has["fetchCurrencies"] = False
-                exch.load_markets()
-                markets = []
-                for sym, info in exch.markets.items():
-                    if not is_listed_market(info):
-                        continue
-                    if info.get("type", "spot") != "spot":
-                        continue
-                    b = info.get("base", "")
-                    q = info.get("quote", "")
-                    if b and q:
-                        markets.append(
-                            {"symbol": sym, "base": b, "quote": q, "volume": 0.0}
-                        )
-                try:
-                    tickers = exch.fetch_tickers()
-                    for m in markets:
-                        t = tickers.get(m["symbol"], {})
-                        m["volume"] = float(t.get("quoteVolume", 0) or 0)
-                except Exception as _vol_exc:
-                    logger.warning(
-                        "bot_wizard ExtractorPool: ticker fetch failed "
-                        "for %s (%s): %s",
-                        exchange_id,
-                        type(_vol_exc).__name__,
-                        _vol_exc,
-                    )
-                return markets
-            except Exception as exc:
-                logger.warning(
-                    "ExtractorPool market fetch failed for %s: %s", exchange_id, exc
-                )
-                return []
+            return recorded_market_rows(exchange_id, SECTOR_DEFAULT)
 
         def _refresh_alt_list(self) -> None:
             """Repopulate the list with all alts available
@@ -870,7 +743,6 @@ if _HAS_QT:
                 and _market_text(m.get("base"))
                 and _market_text(m.get("symbol"))
             ]
-            # Descending volume matches the auto-scan top-N order.
             filtered.sort(
                 key=lambda m: as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD,
                 reverse=True,
@@ -893,9 +765,8 @@ if _HAS_QT:
                 item.setData(Qt.UserRole, _market_text(m.get("symbol")))
                 self._alt_list.addItem(item)
             self._status.setText(
-                f"{len(filtered)} */{base} pairs available "
-                f"(sorted by 24h volume). The Extractor auto-scans the "
-                f"top-N of them."
+                f"{len(filtered)} */{base} pairs available. The Extractor "
+                f"auto-scans the top-N of them."
             )
 
         def get_config(self) -> dict:
