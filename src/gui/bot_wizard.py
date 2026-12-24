@@ -1458,7 +1458,7 @@ if _HAS_QT:
             self._write_unit_notes()
 
         def _write_unit_notes(self) -> None:
-            """Show the Whole-Unit group for Whole Unit Scrumming alone, and rewrite every unit line, hiding empty ones."""
+            """Rewrite each unit line and gate the Whole-Unit group."""
             from .main_tabs.bot_wizard_surface import (
                 picked_variant,
                 unit_notes,

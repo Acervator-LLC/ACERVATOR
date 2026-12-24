@@ -1342,7 +1342,7 @@ class TickPhaseMixin:
         return single_unit_tolerance_usd(rule, price, float(self._quote_to_usd or 1.0))
 
     async def _trades_whole_units(self, side: str, item: str) -> bool:
-        """True while ``bot_variant`` owns ``item`` and ``market_unit_rule`` reads ``WHOLE_UNITS`` for a ``side`` order now."""
+        """True while ``bot_variant`` owns ``item`` and ``market_unit_rule`` reads ``WHOLE_UNITS`` for ``side`` now."""
         from ..bot_variants import owns
 
         symbol = self.config.symbol
