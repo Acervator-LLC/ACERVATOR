@@ -753,7 +753,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 112.
+Imported by 3. Imports 113.
 
 ```mermaid
 flowchart LR
@@ -813,6 +813,7 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_gui_main_tabs_retired_tabs_py["src/gui/main_tabs/retired_tabs.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_settings_dialog_surface_py["src/gui/main_tabs/settings_dialog_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_simulator_tab_py["src/gui/main_tabs/simulator_tab.py"]
+    n_src_gui_main_window_py --> n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_system_status_tab_py["src/gui/main_tabs/system_status_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_trading_tab_py["src/gui/main_tabs/trading_tab.py"]
     n_src_gui_main_window_py --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]

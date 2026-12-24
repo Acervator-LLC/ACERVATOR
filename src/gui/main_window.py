@@ -93,12 +93,6 @@ logger = logging.getLogger("acervator.gui")
 UNFED_REFRESH_MS = 2000
 FLEET_REFRESH_LAPSE_S = BLOCK_WAIT_S
 
-#: How long the fleet sequence waits for one bot to read running, how often it
-#: looks, and the gap it leaves before the next bot.
-FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
-FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
-FLEET_SEQUENCE_MIN_GAP_MS = 2000
-
 #: The ``ReadSlot`` names of the window's reads; the pairs and the market record keep one for each exchange.
 CHART_SLOT = "chart"
 CURRENCY_SLOT = "currency rates"
@@ -164,9 +158,6 @@ CONNECTION_WANTED_FORMAT = (
     "{venue} has no stored connection for the {sector} sector. Opening the "
     "configuration window."
 )
-
-#: The progress topic ``StartAllProgressDialog`` draws from.
-FLEET_SEQUENCE_TOPIC = "bot_manager.start_all_progress"
 
 #: What the status log carries when no configured venue serves the active class,
 #: so +Bot never opens a wizard with an empty venue list.
@@ -4643,45 +4634,46 @@ if _HAS_QT:
                 command,
                 total,
             )
+            from .main_tabs.start_all_progress_surface import (
+                BEGIN,
+                BOT_HELD,
+                BOT_STARTED,
+                BOT_STARTING,
+                BOT_TIMEOUT,
+                CANCELLED,
+                DONE,
+                FLEET_SEQUENCE_MIN_GAP_MS,
+                FLEET_SEQUENCE_POLL_INTERVAL_MS,
+                FLEET_SEQUENCE_VERIFY_TIMEOUT_S,
+                SequenceRun,
+            )
             from .variant_surface import START_ALL_PROGRESS, surface_class
 
-            dlg = surface_class(START_ALL_PROGRESS)(self._bot_manager, parent=self)
+            run = SequenceRun()
+            dlg = surface_class(START_ALL_PROGRESS)(run, parent=self)
             dlg.show()
             dlg.raise_()
             dlg.activateWindow()
 
-            self._bot_manager._start_all_cancel = False
             bus = self._bot_manager._bus
-            bus.emit(FLEET_SEQUENCE_TOPIC, phase="begin", total=total, started=0)
+            run.emit(bus, phase=BEGIN, total=total, started=0)
 
             def _move_one(idx: int) -> None:
                 if idx >= total:
                     from ..exchange.market_record import FLEET_STARTED
 
-                    bus.emit(
-                        FLEET_SEQUENCE_TOPIC,
-                        phase="done",
-                        total=total,
-                        started=total,
-                    )
+                    run.emit(bus, phase=DONE, total=total, started=total)
                     self._scan_history_after_sequence()
                     self.read_market_record(FLEET_STARTED)
                     return
-                if self.fleet_locked() or getattr(
-                    self._bot_manager, "_start_all_cancel", False
-                ):
-                    bus.emit(
-                        FLEET_SEQUENCE_TOPIC,
-                        phase="cancelled",
-                        total=total,
-                        started=idx,
-                    )
+                if self.fleet_locked() or run.cancelled:
+                    run.emit(bus, phase=CANCELLED, total=total, started=idx)
                     self._scan_history_after_sequence()
                     return
                 bot = eligible[idx]
-                bus.emit(
-                    FLEET_SEQUENCE_TOPIC,
-                    phase="bot_starting",
+                run.emit(
+                    bus,
+                    phase=BOT_STARTING,
                     total=total,
                     started=idx,
                     bot_id=bot.bot_id,
@@ -4698,9 +4690,9 @@ if _HAS_QT:
                 if waits:
                     from ..exchange.api_access import API_ACCESS_REQUIRED
 
-                    bus.emit(
-                        FLEET_SEQUENCE_TOPIC,
-                        phase="bot_held",
+                    run.emit(
+                        bus,
+                        phase=BOT_HELD,
                         total=total,
                         started=idx + 1,
                         bot_id=bot.bot_id,
@@ -4719,29 +4711,24 @@ if _HAS_QT:
                         )
                         return
                     elapsed = time.monotonic() - started_at[0]
-                    if getattr(self._bot_manager, "_start_all_cancel", False):
-                        bus.emit(
-                            FLEET_SEQUENCE_TOPIC,
-                            phase="cancelled",
-                            total=total,
-                            started=idx,
-                        )
+                    if run.cancelled:
+                        run.emit(bus, phase=CANCELLED, total=total, started=idx)
                         self._scan_history_after_sequence()
                         return
                     if bot.start_settled():
                         hold = bot.order_hold_reason()
-                        bus.emit(
-                            FLEET_SEQUENCE_TOPIC,
-                            phase="bot_held" if hold else "bot_started",
+                        run.emit(
+                            bus,
+                            phase=BOT_HELD if hold else BOT_STARTED,
                             total=total,
                             started=idx + 1,
                             bot_id=bot.bot_id,
                             reason=hold,
                         )
                     elif elapsed >= FLEET_SEQUENCE_VERIFY_TIMEOUT_S:
-                        bus.emit(
-                            FLEET_SEQUENCE_TOPIC,
-                            phase="bot_timeout",
+                        run.emit(
+                            bus,
+                            phase=BOT_TIMEOUT,
                             total=total,
                             started=idx + 1,
                             bot_id=bot.bot_id,
