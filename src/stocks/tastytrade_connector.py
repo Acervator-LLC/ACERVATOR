@@ -361,18 +361,8 @@ AUTOMATED_SOURCE = True
 #: so a step of 1e-08 never reaches the venue in exponent form.
 DECIMAL_PLACES = 10
 
-#: The size step a market takes where the venue publishes no finer one: one
-#: whole unit, which is a share, a contract or a fund share.
+#: One whole unit: the Orders page, read 2026-12-24, gives a leg quantity as "Whole number, or decimal for crypto".
 WHOLE_UNIT_INCREMENT = 1.0
-
-#: The field and the step an equity whose own record flags it takes. The grain is
-#: the market and not the venue:
-#: ``Equity.is-fractional-quantity-eligible`` is "Whether the equity can be
-#: traded in fractional share quantities", and the venue's own pricing table
-#: names "Fractional Shares" as a product line at $0 to open and $0 to close. An
-#: equity the recording holds no flag for keeps ``WHOLE_UNIT_INCREMENT``.
-EQUITY_FRACTION_FIELD = "is-fractional-quantity-eligible"
-EQUITY_FRACTION_INCREMENT = 1e-6
 
 #: The collection word ``Equity.market-time-instrument-collection`` carries for a
 #: market whose hours are the US equity session. Its own
@@ -643,51 +633,56 @@ def asset_expiry_ms(asset: Any) -> Optional[float]:
     return None
 
 
-def increment_rule(asset: Any) -> Optional[float]:
-    """The price step one record publishes, off its own ``tick-size``, the
-    smallest value of its own ``tick-sizes`` array, or its own
-    ``price-increments``.
+def tick_rows(asset: Any) -> list[tuple[Optional[float], float]]:
+    """Each (threshold, step) row one record's ``tick-sizes`` or ``price-increments`` names; None marks the unbounded row."""
+    if not isinstance(asset, dict):
+        return []
+    found: list[tuple[Optional[float], float]] = []
+    rows = asset.get("tick-sizes")
+    for row in rows if isinstance(rows, list) else ():
+        held = row if isinstance(row, dict) else {}
+        step = rule_number(held.get("value"))
+        threshold = rule_number(held.get("threshold"))
+        if step is not None and (
+            held.get("threshold") is None or threshold is not None
+        ):
+            found.append((threshold, step))
+    if found:
+        return found
+    written = asset.get("price-increments")
+    for segment in written.split(";") if isinstance(written, str) else ():
+        fields = segment.split()
+        step = rule_number(fields[0]) if fields else None
+        threshold = rule_number(fields[1]) if len(fields) == 2 else None
+        if step is not None and (len(fields) == 1 or threshold is not None):
+            found.append((threshold, step))
+    return found
 
-    ``price-increments`` is the search route's own form, written "0.0001 1;
-    0.01", whose last field is the step above every ``threshold``.
-    """
+
+def increment_rule(asset: Any) -> Optional[float]:
+    """The price step one record publishes: its own ``tick-size``, else the unbounded ``tick_rows`` row."""
     if not isinstance(asset, dict):
         return None
     named = rule_number(asset.get("tick-size"))
     if named is not None:
         return named
-    rows = asset.get("tick-sizes")
-    if isinstance(rows, list):
-        found = [
-            held
-            for held in (
-                rule_number(row.get("value")) for row in rows if isinstance(row, dict)
-            )
-            if held is not None
-        ]
-        if found:
-            return min(found)
-    written = asset.get("price-increments")
-    if isinstance(written, str) and written.strip():
-        tail = written.split(";")[-1].strip().split()
-        if tail:
-            return rule_number(tail[0])
-    return None
+    return next(
+        (step for threshold, step in tick_rows(asset) if threshold is None), None
+    )
+
+
+def tier_rule(asset: Any) -> Optional[tuple]:
+    """The ``price_tiers`` pairs, each a threshold and the step below it, that ``tick_rows`` names."""
+    tiers = sorted(
+        (below, step) for below, step in tick_rows(asset) if below is not None
+    )
+    return tuple(tiers) or None
 
 
 def size_increment(asset: Any) -> Optional[float]:
-    """The size step one record publishes.
-
-    ``EQUITY_FRACTION_INCREMENT`` on an equity whose own
-    ``EQUITY_FRACTION_FIELD`` is True, ``WHOLE_UNIT_INCREMENT`` on every other
-    record naming a sector, and None where ``asset_sector`` names none.
-    """
-    word = instrument_word(asset)
+    """The size step one record publishes: ``WHOLE_UNIT_INCREMENT`` where ``asset_sector`` names a sector, else None."""
     if asset_sector(asset) is None:
         return None
-    held = asset if isinstance(asset, dict) else {}
-    if word == EQUITY_INSTRUMENT_TYPE and held.get(EQUITY_FRACTION_FIELD) is True:
-        return EQUITY_FRACTION_INCREMENT
     return WHOLE_UNIT_INCREMENT
 
 
@@ -749,10 +744,12 @@ def asset_rules(asset: Any) -> MarketRules:
         return MarketRules(read=False)
     nested = asset.get("future-product")
     product = nested if isinstance(nested, dict) else {}
+    priced = asset if increment_rule(asset) or tier_rule(asset) else product
     return MarketRules(
         min_amount=size_increment(asset),
         amount_increment=size_increment(asset),
-        price_increment=increment_rule(asset) or increment_rule(product),
+        price_increment=increment_rule(priced),
+        price_tiers=tier_rule(priced),
         contract_size=(
             rule_number(asset.get("contract-size"))
             or rule_number(asset.get("notional-multiplier"))
@@ -1674,8 +1671,6 @@ __all__ = [
     "DEFAULT_TIME_IN_FORCE",
     "EFFECT_CREDIT",
     "EFFECT_DEBIT",
-    "EQUITY_FRACTION_FIELD",
-    "EQUITY_FRACTION_INCREMENT",
     "EQUITY_INSTRUMENT_TYPE",
     "EQUITY_LIST_ROUTE",
     "EQUITY_SESSION_COLLECTION",
@@ -1746,6 +1741,8 @@ __all__ = [
     "reply_items",
     "rule_number",
     "size_increment",
+    "tick_rows",
+    "tier_rule",
     "total_pages",
     "walked_pages",
     "tradable_market",

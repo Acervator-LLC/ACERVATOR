@@ -2033,7 +2033,7 @@ class BotContainer:
                     f"PRICED ON THE VENUE'S TICK: {_side_str} {symbol} "
                     f"{_amt:.10f} at ${float(_named_px):.8f} books at "
                     f"${float(price):.8f} on a price tick of "
-                    f"{_rules.price_increment}."
+                    f"{_rules.price_step(float(_named_px))}."
                 )
 
         if _rules.min_cost is not None and price is not None:
@@ -2054,7 +2054,7 @@ class BotContainer:
                         f"${_notional:.4f} ({_amt:.10f} \u00d7 ${_px:.8f}) "
                         f"is below min_cost ${_rules.min_cost:.4f}. "
                         f"Priced at ${_booked_px:.8f} on a price tick of "
-                        f"{_rules.price_increment}. "
+                        f"{_rules.price_step(_px)}. "
                         f"API not called.",
                         watch=_watch,
                         side=_side_str,
