@@ -1283,13 +1283,22 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Row 15 is built.** The Charts page,
+- **#2040, the manual in plain language. Rows 14 and 15 are built, and row 13
+  is partial.** The Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
-  reads in short, plain sentences about what the operator sees and does. After
-  each paragraph and Now: line, a line that starts with "Code:" names the module
-  and symbol behind it. Each table keeps its paths in a last column named Code,
-  and no path sits inside a sentence. The other 28 rows take the same shape,
-  one page to a unit (`gh issue view 2040`).
+  and the Bot Swarm page,
+  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), read in
+  short, plain sentences about what the operator sees and does. The Market
+  Inspector page,
+  [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
+  reads that way from its opening through "Fetching". Two more units follow on
+  that page: first the right half and the sections from "Multi-Exchange
+  Arbitrage" to the end, then the section headed "ATA-SMP". After each
+  paragraph and Now: line, a line that starts with "Code:" names the module and
+  symbol behind it. Each table keeps its paths in a last column named Code, and
+  no path sits inside a sentence. His sentences on a page take proofreading
+  corrections only, each listed before and after on the issue. The other 26 rows
+  take the same shape, one page to a unit (`gh issue view 2040`).
 - The rest of the queue: read each body.
 
 ---

@@ -1504,24 +1504,30 @@ class BotContainer:
         ``_held_market_rules`` answers."""
         return bool(getattr(self._held_market_rules(), "expires", False))
 
-    def market_whole_units(self) -> bool:
-        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for ``_held_market_rules``,
-        or ``session_for`` reads ``SESSION_US_EQUITY``."""
-        from .scrumming.sizing import (
-            SESSION_US_EQUITY,
-            WHOLE_UNITS,
-            market_unit_rule,
-            session_for,
+    def bot_variant(self, price: Optional[float] = None, rules: Any = None) -> str:
+        """``bot_variants.bot_variant`` of this bot at ``price`` and ``rules``, else its last price and ``_held_market_rules``."""
+        from .bot_variants import bot_variant
+        from .scrumming.sizing import bot_scrum_excess_usd
+
+        held = (
+            price if price is not None else getattr(self.stats, "current_price", None)
+        )
+        return bot_variant(
+            self.config.mode,
+            self._asset_class(self.config.symbol),
+            rules if rules is not None else self._held_market_rules(),
+            held if type(held) in (int, float) and held > 0 else None,
+            bot_scrum_excess_usd(
+                getattr(self, "_target_balance", None),
+                getattr(self.config, "scrumming_interval_pct", None),
+            ),
         )
 
-        rules = self._held_market_rules()
-        if rules is None:
-            return False
-        sector = self._asset_class(self.config.symbol)
-        venue = self.config.exchange_id
-        if market_unit_rule(rules, sector, venue) == WHOLE_UNITS:
-            return True
-        return session_for(rules, sector, venue) == SESSION_US_EQUITY
+    def variant_reaches(self, item: str, price: Optional[float] = None) -> bool:
+        """``bot_variants.variant_reaches`` of ``item`` for ``bot_variant`` at ``price``, naming this bot."""
+        from .bot_variants import variant_reaches
+
+        return variant_reaches(self.bot_variant(price), item, bot_id=self.bot_id)
 
     # OVERTAKEN, every ``CLASS_CRYPTO`` below: ``_asset_class`` answers the
     # class the recording holds for the symbol, then the class the bot declares.
@@ -1870,7 +1876,6 @@ class BotContainer:
             bot_scrum_excess_usd,
             market_permits_close,
             market_replaces_market_order,
-            sector_variant,
             untradeable_reason,
             variant_holds_market,
             venue_variant,
@@ -2070,11 +2075,13 @@ class BotContainer:
             )
             return None
 
-        # The venue's own rules pick the variant, and both branches run before
-        # the order is sent.
-        # OVERTAKEN, the sentence above: the SECTOR picks the variant through
-        # ``sector_variant``, and the venue's own rules pick the order-formatting
-        # mechanic beside it through ``venue_variant``.
+        from .bot_variants import (
+            EXTRACTOR_EXCESS_USD,
+            OPENING_MINIMUM,
+            SCRUMMING_PREFLIGHT,
+            owns,
+        )
+
         _ref_px = 0.0
         if price is not None and type(price) in (int, float):
             _ref_px = float(price)
@@ -2082,27 +2089,26 @@ class BotContainer:
             _ref_px = float(getattr(self.stats, "current_price", 0.0) or 0.0)
         if not math.isfinite(_ref_px) or _ref_px <= 0.0:
             _ref_px = 0.0
-        # The bot asking is the one whose excess a scrum submits, so its own
-        # Target Balance and interval answer the size question here.
-        _excess = bot_scrum_excess_usd(
-            getattr(self, "_target_balance", None),
-            getattr(self.config, "scrumming_interval_pct", None),
+        _variant = self.bot_variant(_ref_px or None, _rules)
+        _scrumming = owns(_variant, SCRUMMING_PREFLIGHT)
+        # A Scrumming bot's own Target Balance and interval give the excess a scrum submits.
+        _excess = (
+            bot_scrum_excess_usd(
+                getattr(self, "_target_balance", None),
+                getattr(self.config, "scrumming_interval_pct", None),
+            )
+            if _scrumming
+            else EXTRACTOR_EXCESS_USD
         )
         _mechanic = venue_variant(_rules, _ref_px or None, _excess)
-        _variant = sector_variant(_class, _rules, _ref_px or None, _excess)
 
-        # A position already open in an expiring market must still be able to
-        # close, so a SELL passes where a BUY refuses and only that one variant
-        # reaches the exception.
-        # OVERTAKEN, the sentence above reading "only that one variant reaches
-        # the exception": the expiry is a mechanic and ``market_permits_close``
-        # reads it off the market, so the sector variant is not consulted here.
+        # A position open in an expiring market must still close, so a SELL passes where a BUY refuses.
         _closing = (
             market_permits_close(_rules, _ref_px or None, _excess)
             and side == OrderSide.SELL
         )
 
-        _held = variant_holds_market(
+        _held = not _scrumming or variant_holds_market(
             _rules, _class, self.config.exchange_id, _ref_px or None, _excess
         )
         if not _held and not _closing:
@@ -2118,18 +2124,21 @@ class BotContainer:
                 cause="the market needs a bot variant the program does not hold",
             )
 
-        # A whole-unit market is traded only by a position that can give one
-        # unit back and remain a position, so an opening order carries two.
-        # ``whole_unit_opening_units`` raises that floor and never lowers it.
+        # Whole Unit Scrumming opens at two units, so one unit can go back and leave a position.
+        _whole = owns(_variant, OPENING_MINIMUM)
         _opening = position_minimum_refusal(
             symbol,
             _amt,
             _ref_px,
-            _rule,
+            _rule if _whole else None,
             getattr(self.stats, "position_value", 0.0),
             whole_unit_opening_units(self.config),
         )
-        if _opening and side == OrderSide.BUY:
+        if (
+            _opening
+            and side == OrderSide.BUY
+            and self.variant_reaches(OPENING_MINIMUM, _ref_px or None)
+        ):
             self._refuse_order(
                 f"PRE-FLIGHT REJECTED: BUY {_opening} API not called.",
                 watch=_watch,

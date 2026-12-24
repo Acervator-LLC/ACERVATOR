@@ -367,8 +367,8 @@ if _HAS_QT:
                 market_reason,
                 market_unit_rule,
                 no_pairs_reason,
+                recorded_market_rules,
                 recorded_venue_rows,
-                session_takes_whole_units,
             )
 
             eid = self._exchange.currentData()
@@ -380,7 +380,7 @@ if _HAS_QT:
             self._target_unit_rules = []
             self._target_prices = []
             self._target_expiries = []
-            self._target_session_wholes = []
+            self._target_rules = []
             filtered = [
                 m
                 for m in markets
@@ -423,9 +423,7 @@ if _HAS_QT:
                 )
                 self._target_prices.append(as_finite_float(m.get("price")))
                 self._target_expiries.append(market_expires(recorded, m))
-                self._target_session_wholes.append(
-                    session_takes_whole_units(recorded, m, self._sector, eid)
-                )
+                self._target_rules.append(recorded_market_rules(recorded, m))
                 # The cached icon only, since a download here blocks the GUI thread.
                 icon = _get_coin_icon(named)
                 if icon:
@@ -441,7 +439,7 @@ if _HAS_QT:
                 self._target_unit_rules.append("")
                 self._target_prices.append(None)
                 self._target_expiries.append(False)
-                self._target_session_wholes.append(False)
+                self._target_rules.append(None)
             refused = sum(1 for one in self._target_reasons if one)
             self._status.setText(
                 f"{len(filtered)} {base} pairs"
@@ -501,12 +499,11 @@ if _HAS_QT:
             held = getattr(self, "_target_expiries", [])
             return bool(held[at]) if 0 <= at < len(held) else False
 
-        def target_session_whole(self) -> bool:
-            """True while the session governing the pair the target combo shows
-            takes a whole unit alone outside regular hours."""
+        def target_rules(self):
+            """The recorded ``MarketRules`` of the pair the target combo shows, None with none."""
             at = self._target.currentIndex()
-            held = getattr(self, "_target_session_wholes", [])
-            return bool(held[at]) if 0 <= at < len(held) else False
+            held = getattr(self, "_target_rules", [])
+            return held[at] if 0 <= at < len(held) else None
 
         def _update_info(self):
             sym = self._target.currentData()
@@ -957,13 +954,7 @@ if _HAS_QT:
             set_description(self._min_entry_px, BOT_WIZARD_DESCRIPTIONS["min_entry_px"])
             sf.addRow("Min Entry Price:", self._min_entry_px)
 
-            self._trading_fee = QDoubleSpinBox()
-            self._trading_fee.setRange(0.0, 5.0)
-            self._trading_fee.setSuffix(" %")
-            self._trading_fee.setDecimals(2)
-            self._trading_fee.setSingleStep(0.05)
-            self._trading_fee.setValue(0.6)
-            set_description(self._trading_fee, BOT_WIZARD_DESCRIPTIONS["trading_fee"])
+            self._trading_fee = self._fee_box()
             sf.addRow("Trading Fee %:", self._trading_fee)
 
             self._max_target_growth_pct = QDoubleSpinBox()
@@ -1315,6 +1306,9 @@ if _HAS_QT:
             eform.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
             eform.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
 
+            self._ext_trading_fee = self._fee_box()
+            eform.addRow("Trading Fee %:", self._ext_trading_fee)
+
             self._ext_chunk_size_usd = QDoubleSpinBox()
             self._ext_chunk_size_usd.setRange(10.0, 10_000_000.0)
             self._ext_chunk_size_usd.setPrefix("$")
@@ -1450,41 +1444,46 @@ if _HAS_QT:
             price=None,
             picked: bool = True,
             expires: bool = False,
-            session_whole: bool = False,
+            rules=None,
+            sector: str = "",
         ) -> None:
-            """Hold the picked market's unit rule, unit price, expiry and
-            session, then rewrite the unit lines and re-gate the two market
-            groups.
-
-            ``Whole-Unit Market`` shows for a market the engine ever sizes in
-            whole units: one whose own step is a whole unit, and one whose
-            session takes a whole unit alone outside regular hours, which
-            ``session_whole`` carries. ``Contract Expiry`` shows for a market
-            the venue expires on a date.
-            """
-            from .main_tabs.bot_wizard_surface import sizes_in_whole_units
-
+            """Hold the picked market's unit rule, price, expiry, rules and sector, then rewrite the unit lines and groups."""
             self._unit_rule = unit_rule or ""
             self._unit_price = price
             self._unit_market_picked = bool(picked)
+            self._unit_rules = rules
+            self._unit_sector = sector
             self._market_expires = bool(expires) and bool(picked)
-            step_whole = bool(picked) and sizes_in_whole_units(self._unit_rule)
-            whole = step_whole or (bool(picked) and bool(session_whole))
-            self._market_whole_unit = whole
-            self._whole_unit_group.setVisible(whole)
             self._expiry_group.setVisible(self._market_expires)
             self._write_unit_notes()
 
         def _write_unit_notes(self) -> None:
-            """Rewrite every unit line, hiding the ones carrying no text."""
-            from .main_tabs.bot_wizard_surface import unit_notes
+            """Rewrite each unit line and gate the Whole-Unit group."""
+            from .main_tabs.bot_wizard_surface import (
+                picked_variant,
+                unit_notes,
+                whole_unit_offered,
+            )
 
+            picked = getattr(self, "_unit_market_picked", False)
+            whole = picked and whole_unit_offered(
+                picked_variant(
+                    getattr(self, "_unit_rules", None),
+                    getattr(self, "_unit_sector", ""),
+                    getattr(self, "_unit_price", None),
+                    self._target_balance.value(),
+                    self._scrumming_interval.value(),
+                )
+            )
+            self._market_whole_unit = whole
+            self._whole_unit_group.setVisible(whole)
             held = unit_notes(
-                self._unit_rule,
-                self._unit_price,
+                getattr(self, "_unit_rule", ""),
+                getattr(self, "_unit_price", None),
                 self._target_balance.value(),
                 self._scrumming_interval.value(),
                 getattr(self, "_unit_market_picked", True),
+                whole,
             )
             for name, line in self._unit_notes.items():
                 text = held.get(name, "")
@@ -1496,6 +1495,17 @@ if _HAS_QT:
             for a name the page holds no line for."""
             line = self._unit_notes.get(name)
             return line.text() if line is not None else ""
+
+        def _fee_box(self) -> QDoubleSpinBox:
+            """A Trading Fee box: 0 to 5 % in 0.05 steps, opening at 0.6."""
+            box = QDoubleSpinBox()
+            box.setRange(0.0, 5.0)
+            box.setSuffix(" %")
+            box.setDecimals(2)
+            box.setSingleStep(0.05)
+            box.setValue(0.6)
+            set_description(box, BOT_WIZARD_DESCRIPTIONS["trading_fee"])
+            return box
 
         def set_mode(self, is_grid: bool, is_extractor: bool = False):
             """Show the seven Scrumming groups, the Extractor group, or neither.
@@ -1543,11 +1553,8 @@ if _HAS_QT:
 
         def get_config(self):
             """Return one key per widget this page draws, and no other key."""
-            cfg = {
-                "visibility": self._visibility.currentData(),
-            }
             if getattr(self, "_is_extractor", False):
-                cfg.update(
+                return dict(
                     {
                         "extractor_chunk_size_usd": self._ext_chunk_size_usd.value(),
                         "extractor_artillery_size_usd": self._ext_artillery_size_usd.value(),
@@ -1556,9 +1563,10 @@ if _HAS_QT:
                             self._ext_scan_refresh.value()
                         ),
                         "extractor_exit_pct": self._ext_exit_pct.value(),
+                        "trading_fee_pct": self._ext_trading_fee.value(),
                     }
                 )
-                return cfg
+            cfg = {"visibility": self._visibility.currentData()}
             _max_ep = self._max_entry_px.value()
             _min_ep = self._min_entry_px.value()
             cfg.update(
@@ -1910,7 +1918,8 @@ if _HAS_QT:
                         self._asset_page.target_price(),
                         picked=bool(self._asset_page._target.currentData()),
                         expires=self._asset_page.target_expires(),
-                        session_whole=self._asset_page.target_session_whole(),
+                        rules=self._asset_page.target_rules(),
+                        sector=self._asset_page._sector,
                     )
             elif page_id == PAGE_PHANTOM:
                 try:

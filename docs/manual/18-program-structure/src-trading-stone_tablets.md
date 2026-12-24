@@ -4,7 +4,7 @@ Reference. One chart for each of the 7 Python modules in `src/trading/stone_tabl
 
 ### src/trading/stone_tablets/__init__.py
 
-Imported by 18. Imports 1.
+Imported by 19. Imports 1.
 
 ```mermaid
 flowchart LR
@@ -18,6 +18,7 @@ flowchart LR
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_stone_tablets___init___py
     n_src_paper_paper_exchange_py["src/paper/paper_exchange.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_stone_tablets___init___py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_read_only_connector_py["src/simulator/read_only_connector.py"] --> n_src_trading_stone_tablets___init___py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets___init___py
@@ -139,7 +140,7 @@ flowchart LR
 
 ### src/trading/stone_tablets/storage.py
 
-Imported by 12. Imports 3.
+Imported by 13. Imports 3.
 
 ```mermaid
 flowchart LR
@@ -148,6 +149,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_gui_simulator_sim_react_trading_tab_py["src/gui/simulator/sim_react_trading_tab.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"] --> n_src_trading_stone_tablets_storage_py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_simulator_tablet_source_py["src/simulator/tablet_source.py"] --> n_src_trading_stone_tablets_storage_py
     n_src_trading_market_cycles_py["src/trading/market_cycles.py"] --> n_src_trading_stone_tablets_storage_py

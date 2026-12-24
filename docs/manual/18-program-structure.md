@@ -31,24 +31,24 @@ It does not read a module that another loads by a name built while the program r
 | [src-gui-widgets.md](18-program-structure/src-gui-widgets.md) | 19 modules |
 | [src-gui.md](18-program-structure/src-gui.md) | 67 modules |
 | [src-paper.md](18-program-structure/src-paper.md) | 11 modules |
-| [src-simulator.md](18-program-structure/src-simulator.md) | 17 modules |
+| [src-simulator.md](18-program-structure/src-simulator.md) | 18 modules |
 | [src-stocks.md](18-program-structure/src-stocks.md) | 12 modules |
 | [src-trading-container.md](18-program-structure/src-trading-container.md) | 8 modules |
 | [src-trading-indicators.md](18-program-structure/src-trading-indicators.md) | 24 modules |
 | [src-trading-scrumming.md](18-program-structure/src-trading-scrumming.md) | 15 modules |
 | [src-trading-stone_tablets.md](18-program-structure/src-trading-stone_tablets.md) | 7 modules |
-| [src-trading.md](18-program-structure/src-trading.md) | 47 modules |
+| [src-trading.md](18-program-structure/src-trading.md) | 48 modules |
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 469 Python modules and 95 scripts.
+The pages draw 471 Python modules and 95 scripts.
 
 ## Cycle Groups
 
 A cycle group is two or more modules that import each other round a loop.
 pydeps reads 13 of them.
 
-### Group 1, 86 Modules
+### Group 1, 87 Modules
 
 ```mermaid
 flowchart LR
@@ -221,6 +221,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_history_helpers_py["src/exchange/history_helpers.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_ata_spm_py["src/trading/ata_spm.py"]
+    n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_container_order_watch_py["src/trading/container/order_watch.py"]
@@ -235,6 +236,8 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
+    n_src_trading_bot_variants_py["src/trading/bot_variants.py"] --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
+    n_src_trading_bot_variants_py["src/trading/bot_variants.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
     n_src_trading_buy_safety_py["src/trading/buy_safety.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
@@ -327,6 +330,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_buy_safety_py["src/trading/buy_safety.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -338,6 +342,7 @@ flowchart LR
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_vote_boost_py["src/trading/vote_boost.py"]
     n_src_trading_scrumming_execution_py["src/trading/scrumming/execution.py"] --> n_src_trading_wallet_reservations_py["src/trading/wallet_reservations.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_trading_scrumming_fold_tranches_py["src/trading/scrumming/fold_tranches.py"] --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]
@@ -381,6 +386,7 @@ flowchart LR
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_tick_phases_py["src/trading/scrumming/tick_phases.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -410,6 +416,7 @@ flowchart LR
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_trading_scrumming_bot_py["src/trading/scrumming_bot.py"] --> n_src_trading_container_config_py["src/trading/container/config.py"]
@@ -493,7 +500,34 @@ flowchart LR
     n_src_gui_variant_surface_py["src/gui/variant_surface.py"] --> n_src_gui_simulator_sim_trading_tab_py["src/gui/simulator/sim_trading_tab.py"]
 ```
 
-### Group 3, 6 Modules
+### Group 3, 7 Modules
+
+```mermaid
+flowchart LR
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
+    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
+    n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"]
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
+    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
+```
+
+### Group 4, 6 Modules
 
 ```mermaid
 flowchart LR
@@ -509,30 +543,6 @@ flowchart LR
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_main_window_surface_py["src/gui/main_tabs/main_window_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"]
     n_src_gui_paper_paper_trading_tab_surface_py["src/gui/paper/paper_trading_tab_surface.py"] --> n_src_gui_main_tabs_trading_tab_surface_py["src/gui/main_tabs/trading_tab_surface.py"]
-```
-
-### Group 4, 6 Modules
-
-```mermaid
-flowchart LR
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"]
-    n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_simulator_validation_py["src/simulator/validation.py"]
-    n_src_simulator_tablet_retrieval_py["src/simulator/tablet_retrieval.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_back_test_py["src/simulator/back_test.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_parity_report_py["src/simulator/parity_report.py"]
-    n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"]
 ```
 
 ### Group 5, 4 Modules
