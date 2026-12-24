@@ -724,6 +724,11 @@ def recorded_trades(log_root: Path) -> list[RecordedTrade]:
     return sorted(found, key=lambda one: one.ts_ms)
 
 
+def count_text(count: int, noun: str) -> str:
+    """``count`` beside ``noun``, with an ``s`` on ``noun`` unless ``count`` is 1."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def replay_line(one: BotReplay) -> str:
     """What a Validation run writes for ``one``: the holding it opened with, its fills and its hits."""
     opening = (
@@ -733,13 +738,13 @@ def replay_line(one: BotReplay) -> str:
     )
     sales, recorded_sales = one.hits(SCRUM)
     buys, recorded_buys = one.hits(FOLD)
+    made = f"{count_text(one.fired(SCRUM), 'sale')} and {count_text(one.fired(FOLD), 'buy')}"
     return (
         f"{one.bot_id} ({one.symbol}): the replay's holding opened at its Target "
         f"Balance, ${one.target_usd:,.2f}, {one.start_units:.8g} units at "
-        f"${one.start_price:.8g}, {opening}. Over {len(one.stamps)} reads it sold "
-        f"{one.fired(SCRUM)} and bought {one.fired(FOLD)} times, and fired within one "
-        f"candle of {sales} of {recorded_sales} recorded sales and {buys} of "
-        f"{recorded_buys} recorded buys."
+        f"${one.start_price:.8g}, {opening}. Over {len(one.stamps)} reads it made "
+        f"{made}, and fired within one candle of {sales} of {recorded_sales} recorded "
+        f"sales and {buys} of {recorded_buys} recorded buys."
     )
 
 

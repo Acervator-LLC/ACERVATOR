@@ -986,7 +986,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/trading/candle_feed.py, in StopRead`). Live bots, phantoms, Extractors
   and Paper bots read the same way. Where the venue serves fewer candles than
   the stop missed, one log line names the candles left unread
-  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`).
+  (`src/trading/candle_feed.py, in STOP_UNREAD_FORMAT`). Row 94 is built:
+  Validation replays each bot's own scrum and fold chains at every candle close
+  with a holding. The holding opens worth the bot's Target Balance. Its last
+  recorded trade sets the pivot the Minimum Opposing Trade Distance reads. Each
+  fill re-zeroes it, so the interval and the opposing distance run in it
+  (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
+  window from the command line, with a stood-down pass and the TA report's
+  seven changes (`src/simulator/holding_replay.py, in main`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list

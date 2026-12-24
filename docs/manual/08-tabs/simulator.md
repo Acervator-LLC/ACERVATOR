@@ -24,7 +24,7 @@ The tab opens on the mode the sim fleet file names, else Validation (`src/simula
 
 | Mode | What a run does and what it reads |
 | --- | --- |
-| Validation | Puts each trade in the YTD trade files on its Stone Tablet candle, runs the gate chains again on that candle, and sets the new gate lights beside the lights Live recorded. A trade needs a tablet and a recorded gate row within five minutes of it. A pair with files for two years reruns the newest file alone. One press reruns up to 400 trades. `src/simulator/validation.py, in _validate`, `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT` |
+| Validation | Puts each trade in the YTD trade files on its Stone Tablet candle, runs the gate chains again on that candle, and sets the new gate lights beside the lights Live recorded. A trade needs a tablet and a recorded gate row within five minutes of it. A pair with files for two years reruns the newest file alone. One press reruns up to 400 trades. Then it replays each bot over its tablet's newest 288 candles with a holding, as [The replay with a holding](#the-replay-with-a-holding) says. `src/simulator/validation.py, in _validate`, `src/gui/main_tabs/simulator_tab_surface.py, in VALIDATION_RERUN_LIMIT`, `src/simulator/holding_replay.py, in tab_replays` |
 | Back Test | Walks each bot along every stored bar of its asset on its own venue: the 5m tablet rolled up to its TA Timeframe, or a 1m or 1w tablet of its own. A bot whose venue documents no candle at its TA Timeframe, or that names no venue, walks nothing, and its line says why. The bot opens worth its Target Balance at the 30th bar, and each fold spends that bot's own sale proceeds. After each fill the walk removes the bot's oldest Fold Tranches while they mark more dollars than the cash it holds. `src/simulator/back_test.py, in walk`, `src/simulator/back_test.py, in no_tablet_line` |
 | Portfolio Battery | Walks a named historical portfolio over one span and sets each Harvest-Fold end beside the HODL end. No cash cap holds a fold, though a venue's settlement delay can. The budget, the sum of the Target Balances, is a reported figure, and after each fill a walk removes its bot's oldest Fold Tranches while they mark more dollars than that budget. A crypto bot walks its own timeframe and 1d, and any other bot walks 1d, 1w and 1M. `src/simulator/portfolio_battery.py, in bot_timeframes`, `src/simulator/back_test.py, in apply_fold`, `src/simulator/back_test.py, in walk_spendable_usd` |
 
@@ -206,6 +206,23 @@ The recorded row is the one nearest the trade within five minutes, so it can sit
 
 A bot imported from Live matches gate rows by its own id. Any other bot matches on exchange and symbol (`src/simulator/validation.py, in _validate`).
 
+### The replay with a holding
+
+A Validation run ends with one replay for each bot. The replay reads the bot's tablet at each candle close over the newest 288 candles. At each read it runs the bot's own scrum and fold chains (`src/simulator/holding_replay.py, in tab_replays`).
+
+The replay carries a holding. At the first read the holding is worth the bot's Target Balance. The bot's last recorded scrum or fold before that read sets the side and the pivot price that the Minimum Opposing Trade Distance reads. At each read the Target Delta picks the chain. The Scrumming Interval holds a delta under it. The Minimum Opposing Trade Distance holds a trade until price moves far enough from the pivot. A chain that fires fills at the candle's close and re-zeroes the holding there.
+
+`src/simulator/holding_replay.py, in Holding.fill`
+
+```python
+self.units = self.target_usd / float(price)
+self.last_side, self.pivot_price = side, float(price)
+```
+
+One line for each bot names the opening holding and the bot's last trade. It also counts the sales and buys the replay made, and the recorded automatic trades it fired within one candle of. A recorded trade is automatic when its action is SCRUM, CARTRIDGE_SCRUM, FOLD or CARTRIDGE_FOLD. A bot imported from Live matches its trades by its own id, and any other bot by its symbol (`src/simulator/holding_replay.py, in replay_line`).
+
+The same replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes and a null change, each over the same reads (`src/simulator/holding_replay.py, in variants_for`).
+
 ### Which markets a run can walk
 
 Each bot trades under a unit rule, fractional or whole, read from one table by class and venue. A bot whose class and venue hold no row walks nothing. Back Test names it on the Trading Gate Activity. Portfolio Battery names it in `diagnostics.log` and counts its asset on one Trading Gate Activity line (`src/simulator/back_test.py, in cited_rule_for`, `src/trading/scrumming/sizing.py, in CITED_UNIT_RULES`).
@@ -218,7 +235,7 @@ A recorded minimum cost refuses no order in a walk. Live refuses a sale or a fol
 
 | Output | What it holds |
 | --- | --- |
-| Trading Gate Activity | One line per fill a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. `src/gui/simulator/sim_trading_tab_surface.py, in trade_line` |
+| Trading Gate Activity | One line per fill a walk makes or a Validation reruns, and the run's start and end lines. A walk adds progress lines, and a Validation adds none. A Validation's end adds one replay line for each bot. `src/gui/simulator/sim_trading_tab_surface.py, in trade_line`, `src/simulator/validation.py, in ValidationRun.lines` |
 | The bot rows | A walk writes each bot's figures into its record, once per two seconds on screen. Validation and Back Test leave their bots stopped. Under Portfolio Battery a walk's end stops its bot, a bot that walked nothing keeps its state, and Run Every Portfolio clears each fleet. `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._take_bot_stats`, `src/gui/simulator/sim_trading_tab.py, in SimTradingTab._battery_portfolio_finished` |
 | Trade parity report | One Markdown file and one JSON file under `reports/simulator` in the log folder, named for the mode, the subject, the span and the time. The Trading Gate Activity names it. Run Every Portfolio writes one pair per portfolio and one summary pair. A pass that raises writes a partial report where it can, and the Trading Gate Activity gets the failed line in place of the report's name. `src/simulator/parity_report.py, in report_name`, `src/simulator/parity_report.py, in write_partial` |
 | The sim bucket | `trade.log`, `voting.log`, `diagnostics.log` and one `gate/<exchange>/<sector>/gate.log` under `sim` in the log folder. `src/simulator/sim_bus.py, in sim_log_paths` |
@@ -232,6 +249,7 @@ A recorded minimum cost refuses no order in a walk. Live refuses a sale or a fol
 | Stone Tablets | Stored candles by asset, size, year and exchange, tracked in the repository's `stone_tablets` folder. 5m serves every size from 5m to 1d by rollup, and 1m and 1w keep tablets of their own. A frozen build reads `.acervator/stone_tablets` in your home folder instead. Validation and Back Test read these. `src/trading/stone_tablets/storage.py, in _tablet_root`, `src/trading/stone_tablets/registry.py, in OWN_TIMEFRAMES` |
 | RA-StoneTablets | The portfolios' own history in `.acervator_ra_tablets` in your home folder: 5m for crypto and 1d for the rest. Portfolio Battery reads these, and first fetches missing crypto candles from the chosen venue. `src/trading/stone_tablets/ra_paths.py, in RA_STONE_TABLETS_DIR`, `src/simulator/portfolio_battery.py, in retrieve_tablets` |
 | The recorded gate log | Live's gate rows, read only. Validation compares against them. `src/simulator/gate_log_source.py, in GateLogSource` |
+| The recorded trade log | Live's trade log, read only. Validation's replay takes each bot's recorded trades from it. `src/simulator/holding_replay.py, in recorded_trades` |
 | Saved live fleet | The live fleet file, read only, for Import Live Fleet. `src/simulator/fleet_source.py, in FleetSource.stored_records` |
 
 ### The Stone Tablets kept current
