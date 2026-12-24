@@ -104,9 +104,13 @@ stock window's own files, the broker connector is named once, in a docstring.
 ## The venues and the classes they serve
 
 +Exchange offers twenty-three venues across the six sectors. With nothing
-recorded, the Crypto sector lists 21: the sixteen ids
-`src/exchange/ccxt_connector.py, in SUPPORTED_EXCHANGES` holds, Robinhood's own
-connector, and Alpaca, IBKR, tastytrade and Webull. One venue has ever traded.
+recorded, the Crypto sector lists 20: the sixteen ccxt ids, Robinhood's own
+connector, and Alpaca, IBKR and Webull. tastytrade is not listed under Crypto.
+Its own Orders page reads "Cryptocurrency trading is currently disabled through
+the API." One venue has ever traded.
+
+Code: `src/exchange/ccxt_connector.py, in SUPPORTED_EXCHANGES`; `src/stocks/tastytrade_connector.py, in TastytradeConnector.SECTORS_SERVED`
+
 The equity venue list holds nine ids for eight firms, and one of those firms, TD
 Ameritrade, has no API to reach.
 
@@ -130,7 +134,7 @@ Ameritrade, has no API to reach.
 | Alpaca | equities and exchange-traded funds, which is every commodity row this tree carries | yes, US broker | key and secret | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; Alpaca fractional trading documentation, read 2026-09-24 |
 | Interactive Brokers | equities, funds, futures and 100 or more currency pairs | yes, US broker | a TWS session, shape not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; Interactive Brokers TWS API documentation, read 2026-09-24 |
 | Schwab | equities and options, individual accounts | yes, US broker | issued on the Schwab developer portal, shape not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; Schwab Trader API developer portal, read 2026-09-24 |
-| tastytrade | equities, options, futures and crypto, through one API | yes, US broker | not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; tastytrade API documentation, read 2026-09-24 |
+| tastytrade | equities, options and futures through one API; its own Orders page reads "Cryptocurrency trading is currently disabled through the API.", read 2026-12-24 | yes, US broker | not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; tastytrade API documentation, read 2026-09-24 |
 | E\*TRADE | equities | yes, US broker | not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; E\*TRADE developer documentation, read 2026-09-24 |
 | Webull | equities | yes, US broker | not stated by the pages read | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; the fractional-support table TradersPost publishes for the brokers it connects, read 2026-09-24 |
 | TD Ameritrade | none reachable | no, the API was discontinued on 10 May 2024 and registrations did not carry over | none | `src/gui/main_tabs/asset_class_surface.py, in EQUITY_VENUES`; Charles Schwab notice of the discontinuation, read 2026-09-24 |
@@ -260,7 +264,7 @@ process with nothing recorded:
 | poloniex | crypto |
 | robinhood | crypto, stocks, commodities, forex, indices |
 | schwab | stocks, commodities, forex, indices, futures_perps |
-| tastytrade | crypto, stocks, commodities, forex, indices, futures_perps |
+| tastytrade | stocks, commodities, forex, indices, futures_perps |
 | tdameritrade | none |
 | webull | crypto, stocks, commodities, forex, indices, futures_perps |
 
@@ -1160,30 +1164,36 @@ and posts it as JSON.
 | How it is submitted | the library's own create-order call | a POST to the broker's orders endpoint | not reached | not reached | not reached |
 | Where it is read | `src/exchange/base.py, in place_order` | `src/stocks/alpaca_connector.py, in place_order` | this page's venue table | this page's venue table | this page's venue table |
 
-Three differences the crypto path already absorbs per venue, and each is a line
-in one connector rather than a variant.
+The crypto path absorbs each venue's own order fields in one record, so a venue
+cannot take one field in its own form and another in a different one.
+
+Code: `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`
 
 ```
-src/exchange/ccxt_connector.py, in place_order
-    the client-order-id field name per venue
+src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS
+    the client id field, the form of the id, and the immediate-or-cancel fields
         coinbase     client_order_id
         binance      newClientOrderId
-        every other  clientOrderId
+        okx, okxus   the id's letters and digits, 20 characters
+        kraken       the first 18 characters of the id
+        bitfinex     an integer under 2^44, read off the id's hash
+        bitstamp     immediate-or-cancel as ioc_order
+        every other  clientOrderId, the id as issued, and timeInForce IOC
 
-    no venue carries an immediate-or-cancel type, so it is sent as a limit
-    order carrying timeInForce IOC
-
+src/exchange/ccxt_connector.py, in CCXTConnector.prepare_order
     a spot market buy on Coinbase needs a price, so a ticker is fetched first
 ```
 
-OVERTAKEN, and the block above is kept as written. Kraken carried a fourth row
-reading `userref`, which Kraken's own AddOrder page describes as a numeric
-identifier, and the program's own client order id reads `acrv-` followed by a
-hexadecimal digest. Kraken now takes the `clientOrderId` row, which the library
-maps onto Kraken's own alphanumeric `cl_ord_id` field. Driven with the transport
-replaced and no order sent, the body posted to `AddOrder` moved and the other
-fourteen venues' bodies are unchanged. The readings are in
-[../audits/2026-10-09_kraken_sector_order_formats/REPORT.md](../audits/2026-10-09_kraken_sector_order_formats/REPORT.md).
+The program issues one client id per decision, acrv- and 16 hex characters.
+Each venue's form is made from that id, so a retry of the decision carries the
+same id at the venue, and a read by client id asks in the same form.
+
+Code: `src/exchange/idempotency.py, in IdempotencyLayer.derive_coid`; `src/exchange/ccxt_connector.py, in venue_client_id`
+
+HTX answers the type ioc for its own immediate-or-cancel order, and the program
+reads that answer as an immediate-or-cancel limit order, with its fill.
+
+Code: `src/exchange/ccxt_connector.py, in CCXTConnector._parse_order`
 
 ### The order types each crypto venue declares
 
@@ -1231,6 +1241,22 @@ control, the same reader on a capability the library does not carry
 
 The fifth line matters more than its size suggests. A scrum sells, and a cash
 amount reaches the sell side at a third of the offered venues.
+
+A market's own record decides ahead of that map where the venue publishes one.
+MEXC and Binance name each market's order types in orderTypes, and Bitstamp
+names instant_and_market_orders on each market. A market that names no market
+order reads limit only, so the bot's market order goes there as an
+immediate-or-cancel limit order priced off that market's own book.
+
+Code: `src/exchange/ccxt_connector.py, in market_order_types`; `src/trading/scrumming/sizing.py, in market_replaces_market_order`
+
+The public market lists read on 2026-12-24, with no key, give these counts.
+
+```
+mexc       32 of 1536 spot markets name no MARKET and read limit only
+bitstamp   68 of 278 markets read instant_and_market_orders Disabled
+binance    its public endpoint answered 451, so no count is read
+```
 
 ### The size rule shape, and the two venues that publish none
 
@@ -6651,21 +6677,27 @@ rather than a field of its own.
 
 ### Every sector sizes an order, and none is short a point
 
-Driven over all 271 markets with no credential and no order placed:
+Driven over all 278 markets the venue's public list answered on 2026-12-24,
+with no credential and no order placed:
 
 ```
-market_unit_rule        answers for 271 of 271
-variant_holds_market    True for 271 of 271
-order_types_for         "market and limit" for 271 of 271
-venue_variant           "no order-formatting difference" for 271 of 271
+market_unit_rule        answers for 278 of 278
+variant_holds_market    True for 278 of 278
+order_types_for         "market and limit" for 210, "limit only" for 68
+venue_variant           "no order-formatting difference" for 210,
+                        "the venue declares no market order" for 68
 ```
 
-`src/exchange/ccxt_connector.py, in declared_order_types` reads "market and
-limit" off the venue's own capability map, and
-`src/trading/scrumming/sizing.py, at CITED_VENUE_ORDER_TYPES` carries a row in
-each of the five sectors bitstamp records a market in, so a sector answers
-before any market is recorded. Stocks holds no row and the venue records no
-market under it: 0 of 271 markets name a single company, and no row publishes a
+Each market's own instant_and_market_orders decides first, and 68 markets read
+Disabled. Their market order goes as an immediate-or-cancel limit order, which
+carries the venue's own ioc_order flag. Where a market reads Enabled, the
+venue's own capability map answers "market and limit", and a row in each of the
+five sectors bitstamp records a market in answers before any market is
+recorded.
+
+Code: `src/exchange/ccxt_connector.py, in market_order_types`; `src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`; `src/trading/scrumming/sizing.py, in CITED_VENUE_ORDER_TYPES`
+
+Stocks holds no row and the venue records no market under it: 0 of 271 markets name a single company, and no row publishes a
 stock word. That is the one proven no on this venue.
 
 `src/exchange/timeframes.py` needed no change — ccxt publishes twelve
@@ -7161,7 +7193,7 @@ the other four nothing.
 | 3 | the operator can enter its credentials | the Exchanges tab draws a mexc button on all six and the Add form names "Mexc (mexc)" on each |
 | 4 | a Start press builds its connector | `CCXTConnector("mexc")` builds; an invented id raises `ValueError` |
 | 5 | its market rules record on connect | `record_venue` wrote 3087 rows and `recorded_classes` read all six sectors back |
-| 6 | its orders carry the shape the venue publishes | `declared_order_types` reads "market and limit"; `order_types_for` answers it on all six |
+| 6 | its orders carry the shape the venue publishes | `market_order_types` reads each spot market's own orderTypes: 32 of 1536 name no MARKET and read limit only, read 2026-12-24; every other market reads "market and limit" |
 | 7 | a built variant selects for it | `variant_holds_market` reads true on all 3087 markets; 10 inverse perpetuals still refuse on `size_shape_refusal` |
 | 8 | its gate decisions log under it | `gate_log_path` composes `trade/gate/mexc/<sector>/gate.log` for all six |
 
@@ -8571,10 +8603,14 @@ OVERTAKEN, quoted whole:
 
 > "| tastytrade | crypto, stocks, commodities, indices, futures_perps |"
 
-True today: six sectors, with **forex** added.
-`src/gui/main_tabs/asset_class_surface.py, in EXTRA_VENUE_CLASSES` carries five
-of them and stocks arrives from `EQUITY_VENUES`. Forex is the sector the screen
-missed: beside the 11 Foreign Currency contracts the venue's own data names a
+True today: five sectors. **Forex** is added, and crypto is not offered,
+because its own Orders page reads "Cryptocurrency trading is currently disabled
+through the API." `EXTRA_VENUE_CLASSES` carries four of them and stocks arrives
+from `EQUITY_VENUES`.
+
+Code: `src/gui/main_tabs/asset_class_surface.py, in EXTRA_VENUE_CLASSES`; `src/stocks/tastytrade_connector.py, in TastytradeConnector.SECTORS_SERVED`
+
+Forex is the sector the screen missed: beside the 11 Foreign Currency contracts the venue's own data names a
 `Currency Pair` instrument type and six of six probed pairs answer it.
 
 Spot forex is a different firm and takes no order here. Quoted whole from its own
@@ -8802,7 +8838,7 @@ environment does not work in the other.
 
 | sector | verdict | the cost |
 | --- | --- | --- |
-| crypto | yes-if | cryptocurrency trading enabled, individual accounts only |
+| crypto | no | its own Orders page reads "Cryptocurrency trading is currently disabled through the API." |
 | stocks | yes | — |
 | commodities | yes-if | futures needs "The Works" |
 | forex | yes-if | futures needs "The Works"; the spot door is a different firm |
@@ -8815,8 +8851,11 @@ commodities 20 and 20, forex 14 and 14, indices 19 and 19, futures_perps 17 and
 17, a difference of **0** in all six.
 `src/gui/main_tabs/settings_dialog_surface.py, in exchange_status_rows` iterates
 `venues_for_class` itself, so the form cannot differ from the offer.
-`broker_serves_sector("tastytrade", …)` answers True on all six, and before this
-unit it answered False on all six and forex was not offered at all.
+`broker_serves_sector("tastytrade", …)` answers True on the five sectors it
+serves and False on crypto, and the connector composes no order on a
+cryptocurrency leg.
+
+Code: `src/stocks/alpaca_connector.py, in broker_serves_sector`; `src/stocks/tastytrade_connector.py, in ORDER_LEG_INSTRUMENT_TYPES`
 
 ## Webull, read from its own hosts on 2026-10-11
 
@@ -10822,9 +10861,10 @@ that lists the venues, beside the five records the connector already keeps.
 src/exchange/ccxt_connector.py, at PEM_SECRET_EXCHANGES
     the venues whose stored secret is converted again on connect
 
-src/exchange/ccxt_connector.py, at CLIENT_ORDER_ID_FIELDS
+src/exchange/ccxt_connector.py, at VENUE_ORDER_FORMS
 src/exchange/ccxt_connector.py, in client_order_id_field
-    the field name each venue takes the program's own order id under
+    the field name each venue takes the program's own order id under, beside
+    the form of that id and the venue's immediate-or-cancel fields
 
 src/trading/stone_tablets/fetcher.py, in adapter_builder
     each venue id's candle adapter, none for an id no record serves

@@ -285,20 +285,23 @@ line 99:
 > Sixteen crypto venues are offered. One has ever traded. The equity venue list
 > holds nine ids for eight firms, and two of those firms have no API to reach.
 
-### Crypto, 16 venues
+### Crypto, 20 venues
 
 ```
 binance   bitfinex   bitget    bitstamp   bybit
 coinbase  cryptocom  gateio    gemini     huobi
-kraken    kucoin     mexc      okx        poloniex
-robinhood
+kraken    kucoin     mexc      okx        okxus
+poloniex  robinhood  alpaca    ibkr       webull
 ```
 
-Coinbase is the one that has traded. Five of the sixteen refuse a United States
+Coinbase is the one that has traded. Eight of the twenty refuse a United States
 address or account, and [15-venue-compatibility.md](15-venue-compatibility.md)
 carries the refusal per venue with the date it was read. Robinhood is the one
-that is not a `ccxt` venue, and `crypto_venues` reads it off
-`hand_written_crypto_venues` instead.
+crypto connector that is not a ccxt venue. Alpaca, IBKR and Webull reach Crypto
+through their broker connectors. tastytrade does not: its own Orders page reads
+"Cryptocurrency trading is currently disabled through the API."
+
+Code: `src/gui/main_tabs/asset_class_surface.py, in venues_for_class`; `src/exchange/ccxt_connector.py, in US_RESTRICTED_EXCHANGES`; `src/stocks/tastytrade_connector.py, in TastytradeConnector.SECTORS_SERVED`
 
 ### Stocks, 10 venues
 
