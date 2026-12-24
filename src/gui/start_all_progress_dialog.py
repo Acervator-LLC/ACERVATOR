@@ -1,11 +1,11 @@
-"""Progress dialog for ``BotManager.start_all``.
+"""Progress dialog for one fleet ``run``.
 
-``StartAllProgressDialog`` subscribes to ``start_all_progress_surface.TOPIC``
-and re-emits each event on ``_progress_signal`` for the GUI thread.
+``StartAllProgressDialog`` subscribes to that run's ``start_all_progress_surface.TOPIC``
+events, re-emitting each on ``_progress_signal`` for the GUI thread.
 ``_handle_progress_main_thread`` answers the phases begin, bot_starting,
 bot_started, bot_held, bot_timeout, done and cancelled, and ``_on_cancel`` calls
-``cancel_start_all``. Every word, colour, size and delay it paints is read
-from ``start_all_progress_surface`` at the moment it paints it.
+``run.cancel``. Every word, colour, size and delay it paints is read
+from ``start_all_progress_surface`` as it paints.
 """
 
 from __future__ import annotations
@@ -22,18 +22,20 @@ logger = logging.getLogger(surface.LOGGER_NAME)
 
 
 class StartAllProgressDialog(QtWidgets.QDialog):
-    """Progress dialog for BotManager.start_all() staggered runs."""
+    """Progress dialog for one fleet sequence ``run``."""
 
-    def __init__(self, bot_manager, parent: Optional[QtWidgets.QWidget] = None) -> None:
+    def __init__(self, run, parent: Optional[QtWidgets.QWidget] = None) -> None:
         super().__init__(parent)
-        self._bot_manager = bot_manager
+        self._run = run
         self._setup_ui()
 
         try:
             from src.core.event_bus import get_event_bus
 
             self._bus = get_event_bus()
-            self._unsub = self._bus.subscribe(surface.TOPIC, self._on_progress_event)
+            self._unsub = self._bus.subscribe(
+                surface.TOPIC, self._on_progress_event, filter_fn=run.emitted
+            )
         except Exception as _sub_exc:
             logger.exception(surface.SUBSCRIBE_FAILED_LOG, _sub_exc)
             self._bus = None
@@ -175,7 +177,7 @@ class StartAllProgressDialog(QtWidgets.QDialog):
 
     def _on_cancel(self) -> None:
         try:
-            self._bot_manager.cancel_start_all()
+            self._run.cancel()
         except Exception as _c_exc:
             logger.exception(surface.CANCEL_FAILED_LOG, _c_exc)
             self._headline.setText(surface.HEADLINE_CANCEL_FAILED)
