@@ -308,7 +308,7 @@ Code: `src/gui/react_start_all_progress.py, in StartAllProgressReactDialog`
 The bot manager's own start-all routine, which no press runs, is kept in the
 quarantine folder.
 
-Code: `quarantine/bot_manager_start_all.py, in BotManagerStartAll`
+Code: `quarantine/src/trading/bot_manager_start_all.py, in BotManagerStartAll`
 
 ## Inspector
 

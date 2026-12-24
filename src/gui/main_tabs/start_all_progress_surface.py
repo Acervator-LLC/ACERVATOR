@@ -25,8 +25,8 @@ METHOD = "start_all_progress.state"
 TOPIC = "bot_manager.start_all_progress"
 RUN_FIELD = "run"
 
-#: How long the fleet sequence waits for one bot to read running, how often it
-#: looks, and the gap it leaves before the next bot.
+#: The fleet sequence's wait for a bot to run, its poll interval, and its gap
+#: before the next bot.
 FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
 FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
 FLEET_SEQUENCE_MIN_GAP_MS = 2000

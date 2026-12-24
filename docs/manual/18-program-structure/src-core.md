@@ -12,7 +12,7 @@ flowchart LR
     n_acervator_watchdog_py["acervator_watchdog.py"] --> n_src_core___init___py
     n_dev_harness_harness_gui_archetype_py["dev_harness/harness/gui_archetype.py"] --> n_src_core___init___py
     n_main_py["main.py"] --> n_src_core___init___py
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_core___init___py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_core___init___py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_core___init___py
     n_src_core_instance_guard_py["src/core/instance_guard.py"] --> n_src_core___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_core___init___py
@@ -327,7 +327,7 @@ Imported by 21. Imports 0.
 flowchart LR
     n_src_core_event_bus_py["src/core/event_bus.py"]
     n_main_py["main.py"] --> n_src_core_event_bus_py
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_core_event_bus_py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_core_event_bus_py
     n_src_core_notifications_py["src/core/notifications.py"] --> n_src_core_event_bus_py
     n_src_gui_bot_visualizer_py["src/gui/bot_visualizer.py"] --> n_src_core_event_bus_py
     n_src_gui_indicator_panel_py["src/gui/indicator_panel.py"] --> n_src_core_event_bus_py

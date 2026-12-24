@@ -9,7 +9,7 @@ Imported by 75. Imports 3.
 ```mermaid
 flowchart LR
     n_src_trading_container___init___py["src/trading/container/__init__.py"]
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_trading_container___init___py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading_container___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container___init___py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container___init___py
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container___init___py
@@ -129,7 +129,7 @@ Imported by 74. Imports 5.
 ```mermaid
 flowchart LR
     n_src_trading_container_config_py["src/trading/container/config.py"]
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_trading_container_config_py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading_container_config_py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading_container_config_py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading_container_config_py
     n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"] --> n_src_trading_container_config_py

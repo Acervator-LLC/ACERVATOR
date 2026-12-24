@@ -14,8 +14,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("acervator.bot")
 
-#: Seconds `BotManager.start_all` waits between bots. 0.6 drew HTTP 429 on three
-#: of 38 starts.
+#: Seconds `BotManager.start_all` waits between bots; 0.6 drew HTTP 429 on three of
+#: 38 starts.
 START_ALL_GAP_SECONDS: float = 3.5
 
 

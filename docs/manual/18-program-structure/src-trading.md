@@ -11,7 +11,7 @@ flowchart LR
     n_src_trading___init___py["src/trading/__init__.py"]
     n_dev_harness_harness_decision_diff_py["dev_harness/harness/decision_diff.py"] --> n_src_trading___init___py
     n_main_py["main.py"] --> n_src_trading___init___py
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_trading___init___py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading___init___py
     n_src_core_logging_engine_py["src/core/logging_engine.py"] --> n_src_trading___init___py
     n_src_exchange_api_access_py["src/exchange/api_access.py"] --> n_src_trading___init___py
     n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_trading___init___py
@@ -383,7 +383,7 @@ Imported by 27. Imports 34.
 flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_main_py["main.py"] --> n_src_trading_bot_container_py
-    n_quarantine_bot_manager_start_all_py["quarantine/bot_manager_start_all.py"] --> n_src_trading_bot_container_py
+    n_quarantine_src_trading_bot_manager_start_all_py["quarantine/src/trading/bot_manager_start_all.py"] --> n_src_trading_bot_container_py
     n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"] --> n_src_trading_bot_container_py
     n_src_gui_live_settings_bot_swarm_tab_py["src/gui/live_settings/bot_swarm_tab.py"] --> n_src_trading_bot_container_py
     n_src_gui_live_settings_fold_chrome_py["src/gui/live_settings/fold_chrome.py"] --> n_src_trading_bot_container_py
