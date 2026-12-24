@@ -223,6 +223,10 @@ One line for each bot names the opening holding and the bot's last trade. It als
 
 The same replay runs over a window from the command line, `python -m src.simulator.holding_replay`. It takes each bot's Target Balance from the gate log reading nearest the window's start. It takes the Scrumming Interval and the fee from the same gate log, and the trades from the trade log. A run with `--stood-down` adds a pass that reads each chain with the interval and the opposing distance passed. A run with `--changes` adds the TA report's seven changes and a null change, each over the same reads (`src/simulator/holding_replay.py, in variants_for`).
 
+A run with `--twins` replays four gate-chain changes in each pass and counts, for each, the reads whose decision moved on each side, the reads where another gate's holds moved, and the bots that end the window holding fewer or more units.
+
+Code: `src/simulator/holding_replay.py, in TWIN_CHANGES`; `src/simulator/holding_replay.py, in bot_variants`
+
 ### Which markets a run can walk
 
 Each bot trades under a unit rule, fractional or whole, read from one table by class and venue. A bot whose class and venue hold no row walks nothing. Back Test names it on the Trading Gate Activity. Portfolio Battery names it in `diagnostics.log` and counts its asset on one Trading Gate Activity line (`src/simulator/back_test.py, in cited_rule_for`, `src/trading/scrumming/sizing.py, in CITED_UNIT_RULES`).

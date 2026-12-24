@@ -299,8 +299,10 @@ KER -
 Kaufman Efficiency Ratio. It measures how much of the distance the price
 travelled became progress in one direction. A reading near 1.0 is a straight
 move and a reading near 0.0 is noise. A low ratio marks the market Acervator
-prefers. The Efficiency Ratio Regime gate refuses a SCRUM at 0.70 and above,
-and refuses one again at 0.05 and below.
+prefers. The Efficiency Ratio Regime gate refuses a SCRUM or a FOLD at 0.70
+and above, and refuses one again at 0.05 and below.
+
+Code: `src/trading/gate_chain.py, in EfficiencyRatioRegimeGate`
 
 RSI -
 
@@ -643,7 +645,9 @@ for v in values[period:]:
 return result
 ```
 
-**Design intention.** The operator reads ADX for trend strength, and he watches it fall rather than rise, because a falling reading marks a trend running out of road. The engine carries the other half of that: a strong trend holds a scrum back rather than letting it fire into a move that keeps running (`src/trading/gate_chain.py, in ADXTrendSuppressionGate.evaluate`).
+**Design intention.** The operator reads ADX for trend strength, and he watches it fall rather than rise, because a falling reading marks a trend running out of road. The engine carries the other half of that: a strong trend holds a scrum or a fold back rather than letting it fire into a move that keeps running. The reading has no direction, so each side holds at the same 30.
+
+Code: `src/trading/gate_chain.py, in ADXTrendSuppressionGate.evaluate`
 
 Inside the BB Tolerance zone, the zone timing reads a falling ADX with the DI of the move on top as the turn: -DI at the lower band, +DI at the upper band (`src/trading/indicators/adx.py, in reversal_reading`).
 
@@ -1036,8 +1040,8 @@ return GateChain(
         CircuitBreakerGate(side="scrum"),
         HTFDeferGate(side="scrum"),
         HysteresisGate(side="scrum"),
-        ADXTrendSuppressionGate(),
-        EfficiencyRatioRegimeGate(),
+        ADXTrendSuppressionGate(side="scrum"),
+        EfficiencyRatioRegimeGate(side="scrum"),
         ZScoreExtremityGate(side="scrum"),
         ZoneTimingGate(side="scrum"),
         ContinuingTrendGate(side="scrum"),
@@ -1092,6 +1096,8 @@ return GateChain(
         CircuitBreakerGate(side="fold"),
         HTFDeferGate(side="fold"),
         HysteresisGate(side="fold"),
+        ADXTrendSuppressionGate(side="fold"),
+        EfficiencyRatioRegimeGate(side="fold"),
         ZScoreExtremityGate(side="fold"),
         ZoneTimingGate(side="fold"),
         BandPaceGate(side="fold"),
@@ -1102,16 +1108,23 @@ return GateChain(
 )
 ```
 
-**Functional.** The buy side runs twelve gates against the sell side's sixteen. Six of the sell-side gates have no twin here, and the buy side adds two of its own. The fold chain holds no tranche gate, so no queued Fold Tranche, nor the lack of one, refuses or releases a fold.
+**Functional.** The buy side runs fourteen gates against the sell side's sixteen. Four of the sell-side gates have no twin here, and the buy side adds two of its own. The fold chain holds no tranche gate, so no queued Fold Tranche, nor the lack of one, refuses or releases a fold.
 
 ```
 absent on the fold side   delta_positive, interval, trend_hold,
-                          target_fires, adx_trend_suppression,
-                          efficiency_ratio_regime
+                          target_fires
 present only here         smart_ceiling, band_pace_fold
 ```
 
-**Design intention.** The two chains mirror each other, and two of the six absences carry a written reason. The interval gate needs no fold twin, because the tick returns early below the interval while its distribution accumulator is empty, whatever Fold Tranches are queued (`src/trading/gate_chain.py, in IntervalGate`). The trend-hold gate is sell-side only, and the buy side holds no flag and no gate for a trend hold. [06-trading-tab.md](06-trading-tab.md#strategy-gate-flags-rows) lists the flags the Strategy Gate Flags group holds. The other four absences carry no stated reason in the code.
+**Design intention.** The two chains mirror each other, and two of the four absences carry a written reason. The interval gate needs no fold twin, because the tick returns early below the interval while its distribution accumulator is empty, whatever Fold Tranches are queued (`src/trading/gate_chain.py, in IntervalGate`). The trend-hold gate is sell-side only, and the buy side holds no flag and no gate for a trend hold. [06-trading-tab.md](06-trading-tab.md#strategy-gate-flags-rows) lists the flags the Strategy Gate Flags group holds. The other two absences carry no stated reason in the code.
+
+The band-pace gate stands on the buy side only, by the operator's ruling. A scrum at or past the upper band fires at once, however fast the band moves, and a fold waits while the lower band races, because a buy into a fast-falling candle is the risk the gate holds off.
+
+Code: `src/trading/gate_chain.py, in build_scrumming_fold_chain`
+
+ADX trend suppression and the Efficiency Ratio regime stand in both chains, at the same levels. Neither reading has a direction: each reads the same on a price series and on its mirror image, so 30 for ADX, and 0.05 and 0.70 for the ratio, are their own reflections.
+
+Code: `src/trading/gate_chain.py, in ADXTrendSuppressionGate`; `src/trading/gate_chain.py, in EfficiencyRatioRegimeGate`
 
 | Gate | Passes when | Overridden by |
 | ---- | ----------- | ------------- |
@@ -1122,6 +1135,8 @@ present only here         smart_ceiling, band_pace_fold
 | `circuit_breaker_fold` | no soft trip on the fold side | none |
 | `htf_defer_fold` | the higher timeframe is not bearish | `band_touch` |
 | `hysteresis_fold` | the price clears the Minimum Opposing Trade Distance from the previous Scrum or Fold | none |
+| `adx_trend_suppression` | ADX under 30.0 | `band_zone` |
+| `efficiency_ratio_regime` | ER between 0.05 and 0.70 | `band_zone` |
 | `zscore_extremity` | Z below +2.0 | `band_zone` |
 | `zone_timing_fold` | inside the lower zone, the vote does not read price going deeper | `band_touch` |
 | `band_pace_fold` | no touch of the lower band, or the band moves within 4.58 times its normal pace | none |
@@ -1159,7 +1174,7 @@ A held trade writes one bot log line that names New Trading Rule 1 and no other 
 
 | Override | Arms on | Force-passes |
 | -------- | ------- | ------------ |
-| `band_zone` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum `ta_bullish`, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold `ta_bearish` and `zscore_extremity` |
+| `band_zone` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum the TA gate, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold the TA gate, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity` |
 | `band_touch` | price, or a wick of the forming candle, at or past the live band on the Target Delta's side; on a fold, only while the band moves within 4.58 times its normal pace | every gate `band_zone` passes on that side, the zone timing gate and the higher-timeframe defer gate |
 
 **Design intention.** At the band extreme, the band position outranks the vote. Inside the zone the vote sets only when the trade goes. At the band itself the vote sets nothing, because band_touch passes the zone timing as well, so the first read at or past the band fires. Neither rule passes the circuit breaker, the hysteresis or the phantom lock, so those keep their veto, and band_touch alone passes the higher-timeframe defer. On a scrum band_touch arms at any pace, because the scrum chain holds no band-pace gate. On a fold it arms only while the band moves within 4.58 times its normal pace (`src/trading/gate_chain.py, in GateChain.releases`).
