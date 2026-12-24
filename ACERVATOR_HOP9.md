@@ -1312,12 +1312,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
   read in short, plain sentences. The Trading page,
   [docs/manual/06-trading-tab.md](docs/manual/06-trading-tab.md), reads this way
-  from its opening through its "The tab row" subsection. Each says what the
+  from its opening through its "A buy and the venue's book spread" subsection.
+  Each says what the
   operator sees and does. After each paragraph and Now: line, a line that starts
   with "Code:" names the module and symbol behind it. Each table keeps its paths
   in a last column named Code, and no path sits inside a sentence. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The Trading page's three later parts and the other 25 rows take the
+  the issue. The Trading page's two later parts and the other 25 rows take the
   same shape, one part to a unit (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20, 23, 24 and 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
