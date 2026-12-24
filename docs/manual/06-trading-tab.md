@@ -1279,9 +1279,17 @@ def tab_widths(span_px: Any, count: int) -> list:
 
 ### One sub-tab per exchange
 
-On each venue page, the news line and the data pool line under it end at the left edge of the next-to-last main tab. Beside them, the three add buttons fill a block two tab places wide and two rows high: +Exchange under the next-to-last tab and +Bot under the last tab on the news line's row, and +Fleet under +Exchange on the data pool line's row. The news line starts at the data pool line's left margin. All three buttons fill with the colour of the Market Sector the tab shows, and both builds take the sheet from one function. The exchange tab row holds no add button.
+Each exchange has its own page on the Live tab. Two lines of text run across the top of the page: the news line, and the data pool line under it. Both lines end where the next-to-last main tab starts. The news line starts at the same left edge as the data pool line.
 
-`src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_add_buttons`
+
+To the right of the two lines, three add buttons fill a block two tab places wide and two rows high. On the news line's row, the +Exchange button sits under the next-to-last main tab, and the +Bot button under the last one. The +Fleet button sits under the +Exchange button, on the data pool line's row. The exchange tab row holds no add button.
+
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`
+
+All three buttons fill with the colour of the Market Sector the tab shows. Both builds take the buttons' look from one function:
+
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in add_button_style`
 
 ```python
 def add_button_style(asset_class: Any) -> str:
@@ -1295,27 +1303,50 @@ def add_button_style(asset_class: Any) -> str:
     )
 ```
 
-The three add buttons share one width and one height, in both builds. The width is the narrower of the last two tab places, less the 1 pixel each button keeps clear at each side, so two buttons of one colour stay apart. The buttons keep no padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest the bar draws. The two button rows split the height of the news line's row and the data pool line's row, so each row stays as tall as its own line and the buttons move no row below them. The block follows the tabs at each move of the vertical bar (`src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`). A press on +Fleet opens the fleet menu on that venue, described under [The fleet menu](#the-fleet-menu).
+The three buttons have one width and one height, in both builds. Each button is as wide as the narrower of the last two tab places, less 1 pixel at each side. That gap keeps two buttons of one colour apart. The buttons have no padding, so "+Exchange" fits whole on a tab of 72 pixels, the narrowest tab the bar draws.
 
-| Control | What it does and what it reads |
-| --- | --- |
-| Get Started tab | Shows until the class has an exchange, with a heading, an Add Exchange button and a hint. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
-| +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. Opens Settings on the Exchanges tab, and greys when the class has no venue. `src/gui/main_window.py, in MainWindow._add_exchange` |
-| Exchange sub-tabs | One page per stored exchange, seated on every class it serves. Reads the stored exchange list, and the tabs change when a Settings window closes. A press changes the page. An exchange that a saved bot names gets a page too, on the next 2-second refresh, even when Settings does not list it. `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab`, `src/gui/main_window.py, in MainWindow._sync_exchange_tabs` |
-| A page with no venue named | The Electron shell's bridge draws a page that names no venue and lists no bot, and it asks the fleet for none. A page asked for a venue with no name takes the venue's id as its name. `src/gui/main_tabs/exchange_tab_surface.py, in requested_venue` |
-| Exchange tab arrows | Show in the last place of the exchange tab row while more exchange tabs exist than fit. A press moves the row one tab; at either end the arrow toward that end greys and moves nothing. `src/gui/main_tab_book.py, in ArrowSlot` |
-| +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. Opens the Create Auto Trader wizard on this class. It refuses while the fleet is sealed or no stored venue serves the class. `src/gui/main_window.py, in MainWindow._create_bot` |
-| +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. Opens the fleet menu on this venue. It refuses as +Bot refuses, and while a batch or a pre-flight check is on its way. `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
-| Data pool line | Shows cache slots, freshest and oldest ages, stale count and cache-hit share, each second. While a venue refuses candle reads, it also names the venue, its error, since when and how many candle slots wait to resume on their own. `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text` |
-| DATA POOL STOPPED banner | A red line. It shows when this venue made no calls and the newest reading is over 60 seconds old. `src/exchange/fetch_stall.py, in stall_seconds` |
-| API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange, and counts the bots below that wait. `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
-| News line | One headline each 15 seconds from ten RSS feeds, fetched hourly. A long headline wraps onto a second line, and one longer than two lines, or over 220 characters, ends at a word with an ellipsis. Hover pauses it, and a press opens the story. `src/gui/crypto_news_ticker.py, in fitted_lines`, `src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`, `src/gui/crypto_news_ticker.py, in open_story` |
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`; `src/gui/main_tabs/exchange_tab_surface.py, in ADD_CELL_INSET_PX`
+
+The two button rows share the height of the news line's row and the data pool line's row. So each row stays as tall as its own line, and the buttons do not push the rows below them down. When you move the vertical bar, the block moves with the tabs.
+
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_add_buttons`; `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_to_edges`
+
+A press on +Fleet opens the fleet menu on that exchange. [The fleet menu](#the-fleet-menu) describes it.
+
+Code: `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet`
+
+The table lists the controls and lines on an exchange page.
+
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab`; `src/gui/react_exchange_tab.py, in ExchangeTabReact`
+
+| Control | What it does | Code |
+| --- | --- | --- |
+| Get Started tab | Shows until the class has an exchange. It holds a heading that says no exchange is set up, an Add Exchange button and a hint. | `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._build_trading_tab` |
+| +Exchange | Sits under the next-to-last main tab, left of +Bot, in the Market Sector's colour. A press opens Settings on the Exchanges page. The button is grey when no exchange the platform supports serves the class. | `src/gui/main_window.py, in MainWindow._add_exchange`; `src/gui/main_tabs/asset_class_surface.py, in add_exchange_enabled` |
+| Exchange sub-tabs | One page for each stored exchange, on every class layer the exchange serves. The tabs follow the stored exchange list, and they change when a Settings window closes. A press shows that exchange's page. | `src/gui/main_window.py, in MainWindow._sync_exchange_tabs`; `src/gui/main_tabs/trading_tab.py, in TradingTabMixin._show_exchange_tab` |
+| A page for an exchange a saved bot names | Comes even when Settings does not list the exchange. It comes at the next redraw: when the 5-second fleet block lands, or every 2 seconds while no block lands. | `src/gui/main_window.py, in MainWindow._refresh_dashboard`; `src/gui/main_window.py, in MainWindow._setup_refresh_timer` |
+| A page with no exchange named | The desktop shell can ask for a page that names no exchange. Such a page lists no bot, and it asks the fleet for none. A page asked for an exchange with no name takes the exchange's id as its name. | `src/gui/main_tabs/exchange_tab_surface.py, in requested_venue`; `src/gui/main_tabs/exchange_tab_surface.py, in live_view_model` |
+| Exchange tab arrows | Show in the last place of the exchange tab row while there are more exchange tabs than places. A press moves the row one tab. At either end, the arrow toward that end is grey and moves nothing. | `src/gui/main_tab_book.py, in ArrowSlot` |
+| +Bot | Sits under the last main tab, right of +Exchange, in the Market Sector's colour. A press opens the Bot Wizard, titled Create Auto Trader, on this class. It refuses while the fleet is sealed, and while a batch or a pre-flight check is on its way. It also refuses when no stored exchange serves the class, or when the pressed exchange is not one of them. | `src/gui/main_window.py, in MainWindow._create_bot` |
+| +Fleet | Sits under +Exchange, beside the data pool line, in the Market Sector's colour. A press opens the fleet menu on this exchange. It refuses in the same cases as +Bot. | `src/gui/fleet_creation.py, in FleetCreationMixin._create_fleet` |
+| Data pool line | Shows, each second, the cache slots, the freshest and the oldest age, the stale count and the share of reads the cache answered. While an exchange refuses candle reads, the line also names the exchange, its error, when it started and how many candle slots wait. Those slots resume on their own. | `src/gui/main_tabs/exchange_tab_surface.py, in pull_rate_text`; `src/exchange/data_pool.py, in MarketDataPool.candle_waits_text` |
+| DATA POOL STOPPED banner | A red line. It shows when this exchange made no calls in the last minute and its newest reading is over 60 seconds old. | `src/exchange/fetch_stall.py, in stall_seconds` |
+| API ACCESS REQUIRED line | An amber line. It shows while Settings holds no API keys for this exchange. It counts the bots below that wait for the keys. | `src/gui/main_tabs/exchange_tab_surface.py, in access_wait_words` |
+| News line | Shows one headline every 15 seconds, from ten news feeds read once an hour. A long headline wraps onto a second line. A headline longer than two lines, or over 220 characters, ends at a whole word with an ellipsis. Resting the mouse on the line pauses it, and a press opens the story. | `src/gui/crypto_news_ticker.py, in fitted_lines`; `src/gui/main_tabs/crypto_news_ticker_surface.py, in capped_title`; `src/gui/crypto_news_ticker.py, in open_story` |
 
 ### The exchange tab row
 
-Each exchange tab takes the place and the height of the main tab above it, in both builds, and follows it at each move of the vertical bar. The React build reads the height off its main tab bar. The tabs abut, and each keeps 4 pixels of space at each side of its words, as a main tab does. The Get Started tab takes the first place the same way. The last place, under the last main tab, holds the blue arrows of the TA-IVP's Bot selector, with the same glyphs, size and sheet, so ten exchange tabs fit beside eleven main tabs. The arrows show only while more exchange tabs exist than places. A press on the right arrow moves the row one tab, and the left arrow moves it back. At either end, the arrow toward that end greys and a press moves nothing. When the selected exchange is out of view, the row moves the fewest tabs that bring it into view. A venue name wider than its place shrinks one pixel at a time, to 9 pixels at the least, as the bot lists' figures do. The Qt build reads `src/gui/main_tabs/trading_tab_surface.py, in exchange_row`, and the React build reads the same rule in `src/gui/web/trading_tab.js, in exchangeRow`.
+Each exchange tab takes the place and the height of the main tab above it, in both builds. When you move the vertical bar, the exchange tabs move with the main tabs. The React build reads the height from its main tab bar. The tabs touch, with no gap. Each tab keeps 4 pixels of space at each side of its name, as a main tab does. The Get Started tab takes the first place the same way.
 
-`src/gui/main_tabs/trading_tab_surface.py, in exchange_row`
+Code: `src/gui/main_tab_book.py, in ExchangeTabBook._place`; `src/gui/web/trading_tab.js, in exchangeRow`
+
+The last place, under the last main tab, holds two blue arrows. They have the glyphs, the height and the colours of the Bot selector's arrows on the TA-IVP, and they are 24 pixels wide. So ten exchange tabs fit in the row under the eleven main tabs.
+
+Code: `src/gui/main_tab_book.py, in ArrowSlot`; `src/gui/main_tabs/trading_tab_surface.py, in exchange_row_view`
+
+The arrows show only while there are more exchange tabs than places. A press on the right arrow moves the row one tab, and the left arrow moves it back. At either end, the arrow toward that end is grey, and a press moves nothing. Both builds work out the row from the main tabs' edges with one rule. The rule gives each tab's place, the arrows' place, the first tab in view and which arrows can move:
+
+Code: `src/gui/main_tabs/trading_tab_surface.py, in exchange_row`; `src/gui/web/trading_tab.js, in exchangeRow`
 
 ```python
 held = list(edges or [])
@@ -1335,31 +1366,47 @@ return {
 }
 ```
 
+When the selected exchange is out of view, the row moves the fewest tabs that bring it into view. An exchange name wider than its place shrinks one pixel at a time, down to 9 pixels, as the figures in the bot tables do.
+
+Code: `src/gui/main_tabs/trading_tab_surface.py, in first_showing`; `src/gui/main_tab_book.py, in ExchangeTabBar.fitted_px`
+
 ### The fleet menu
 
-+Fleet opens one menu over the venue it was pressed on. Its fields stand in this order: Base Currency, Target Balance, the Hedging box, Preset, the "Show targeted assets" box, and the asset matrix. The Qt build draws it with widgets and the React build draws it in a page, and both read one model.
++Fleet opens the New Fleet menu over the exchange you pressed it on. The menu makes many bots at once, one for each asset you check. Its fields stand in this order: Base Currency, Target Balance, the Hedging box, Preset, the "Show targeted assets" box, and the asset matrix. The Qt build draws the menu with widgets, and the React build draws it in a page. Both read one model, which holds the field order:
 
-`src/gui/main_tabs/fleet_menu_surface.py, in FIELD_ORDER`
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in FIELD_ORDER`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel`
 
 ```python
 FIELD_ORDER = ("base", "target_balance", "hedging", "preset", "show_targeted", "matrix")
 ```
 
-The Base Currency list and the asset matrix are the New Bot wizard's own lists for that venue and sector, read from the venue's recorded markets (`src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.filter_assets`). While the "Show targeted assets" box is off, the matrix leaves out each asset a Scrumming bot of the fleet trades, on any venue and in any Base Currency. The box is off at each open, and a tick lists every asset again. A Base Currency the venue quotes no market in draws the wizard's no-market line.
+The Base Currency list and the asset matrix are the Bot Wizard's own lists for that exchange and sector. They come from the exchange's recorded markets. A Base Currency in which the exchange quotes no market shows the wizard's no-market line.
 
-`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.shown`
+Code: `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.filter_assets`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.empty_text`
+
+While the "Show targeted assets" box is clear, the matrix leaves out each asset that a Scrumming bot of the fleet already trades. That holds for a bot on any exchange and in any Base Currency. The box is clear each time the menu opens. A tick in the box lists every asset again:
+
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.shown`; `src/gui/main_tabs/fleet_menu_surface.py, in traded_assets`
 
 ```python
 def shown(self) -> list:
     """The ``listed`` markets the matrix draws: untargeted ones, or all with ``show_targeted``."""
-    return [one for one in self.listed() if self.show_targeted or not one["targeted"]]
+    return [
+        one for one in self.listed() if self.show_targeted or not one["targeted"]
+    ]
 ```
 
-Target Balance takes a figure from 1 to 1,000,000 dollars, the span of the wizard's own box. Zero, a negative figure, an empty entry, NaN and an infinite figure turn Create off, and the line under the matrix names the refusal (`src/gui/main_tabs/fleet_menu_surface.py, in entered_figure`).
+Target Balance takes a figure from 1 to 1,000,000 dollars, the same span as the wizard's own box. Zero, a negative figure, an empty box, a value that is not a number and an infinite figure each turn Create off. The line under the matrix then says why.
 
-The Hedging box is checked at each open. While a batch is on its way it is locked, as the other fields are. Each bot a batch makes takes every setting of the Preset but its two hedging settings, the menu's venue, Base Currency, asset, Target Balance and Hedging box, and the tab's sector. It takes the Target Balance as its Hedge Balance, and while the box is checked the bot's hedging is on, and while it is clear the bot's hedging is off, whatever the Preset holds. Its voting weights start where a wizard bot's start, and a phantom timeframe the wizard would refuse is dropped (`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`).
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in entered_figure`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.create_refusal`
 
-`src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`
+The Hedging box is ticked each time the menu opens. While a batch is on its way, the box is locked, as the other fields are.
+
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.set_hedging`
+
+Each bot a batch makes takes every setting of the Preset except its two hedging settings. From the menu it takes the exchange, the Base Currency, the asset, the Target Balance and the Hedging box. From the tab it takes the sector. Its Hedge Balance is its Target Balance. With the Hedging box ticked, the bot's hedging is on. With the box clear, the bot's hedging is off, whatever the Preset holds. Its voting weights start where a wizard bot's weights start. A phantom timeframe the wizard would refuse is dropped:
+
+Code: `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.bot_config`; `src/gui/main_tabs/fleet_menu_surface.py, in phantom_kept`
 
 ```python
 target = self.target_balance()
@@ -1378,11 +1425,17 @@ config.update(
 )
 ```
 
-Create takes the checked markets one at a time, in matrix order, and names each one made or refused in the menu (`src/gui/fleet_creation.py, in FleetBatch`). A market first meets the wizard's own checks: a readable Preset in the Scrumming mode, a sector that offers its Scrumming variant, and no refusal from the wizard's market rule. A refused market is skipped, and the rest of the batch goes on.
+Create takes the checked markets one at a time, in matrix order. The menu names each market as made or refused. Each market first meets the wizard's own checks. The Preset must be readable and set to the Scrumming mode. The sector must offer its Scrumming variant. The wizard's market rule must not refuse the market. A refused market is skipped, and the rest of the batch goes on.
 
-The pre-flight check then reads each symbol from one market read of the venue (`src/gui/preflight_check.py, in market_check`). A failed check, a pre-flight warning and the phantom call-load warning each refuse the market, because a batch asks no Yes or No for one market. A market that passes is made idle through the wizard's own creation step (`src/gui/main_window.py, in MainWindow._create_from_config`). The fleet file is written once when the batch ends with a bot made.
+Code: `src/gui/fleet_creation.py, in FleetBatch`; `src/gui/main_tabs/fleet_menu_surface.py, in FleetMenuModel.market_refusal`
 
-`src/gui/fleet_creation.py, in FleetBatch._checked`
+At its start, the batch reads the exchange's markets once. When that one read fails, every checked market is refused, with the error. The pre-flight check then reads each market from that one read.
+
+Code: `src/gui/fleet_creation.py, in FleetBatch.start`; `src/gui/fleet_creation.py, in FleetBatch._load_failed`; `src/gui/preflight_check.py, in market_check`
+
+A failed check refuses the market. A pre-flight warning and the phantom call-load warning refuse it too, because a batch asks no Yes or No question for one market. A market that passes becomes a new bot, stopped until you start it, through the wizard's own creation step:
+
+Code: `src/gui/fleet_creation.py, in FleetBatch._checked`; `src/gui/main_window.py, in MainWindow._create_from_config`
 
 ```python
 if not result.success:
@@ -1397,15 +1450,27 @@ else:
     )
 ```
 
-While a batch is on its way, a second +Fleet or +Bot press writes one Trading Gate Activity line and opens nothing (`src/gui/main_window.py, in MainWindow._held_preflight`). Close ends the batch: each market not yet reached is named and is not made, and each bot already made stays.
+When the batch ends with at least one bot made, the fleet file is written once.
+
+Code: `src/gui/fleet_creation.py, in FleetBatch._finish`
+
+While a batch is on its way, a press on +Fleet or +Bot opens nothing. It writes one line on the Trading Gate Activity pane instead. Close ends the batch. Each market not yet reached is named and is not made. Each bot already made stays.
+
+Code: `src/gui/main_window.py, in MainWindow._held_preflight`; `src/gui/fleet_creation.py, in FleetBatch.end`
 
 ### The bot tables
 
-On the Scrumming table, a press on a row draws that bot on the Indicator Voting Panel, and a second press on the same row clears the panel (`src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`). A press on a column label sorts that column, and blanks sink (`src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`). A press on an Extractor row only selects it for the command bar (`src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`). A held bot's Symbol cell turns red, and it and the Fire button name the hold in their mouse-over (`src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`).
+Each exchange page has two bot tables: Scrumming Bots and Extractor Bots. On the Scrumming table, a press on a row shows that bot on the Indicator Voting Panel. A second press on the same row clears the panel. A press on a column label sorts by that column, and empty cells go to the bottom.
 
-The Extractor list draws its column labels, its selected row and its cells as the Scrumming list does, in both builds. A press on an Extractor column label sorts that column, a second press reverses it, and blanks sink. Bot ID, Symbol, Trades, Pool and Liquid sort, and a press on Mode, Fire or Detail changes nothing (`src/gui/main_tabs/extractor_bot_table_surface.py, in order_statuses`).
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in selection_after_press`; `src/gui/main_tabs/bot_status_table_surface.py, in order_statuses`
 
-`src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`
+A press on an Extractor row only selects that bot for the command bar. While the hard breaker holds a bot, its Symbol cell turns red. The Symbol cell and the Fire button then name the hold in their mouse-over.
+
+Code: `src/gui/react_exchange_tab.py, in ExchangeTabReact.select_extractor`; `src/gui/main_tabs/bot_status_table_surface.py, in held_tooltip`
+
+The Extractor table draws its column labels, its selected row and its cells as the Scrumming table does, in both builds. A press on an Extractor column label sorts by that column. A second press turns the order around, and empty cells go to the bottom. Bot ID, Symbol, Trades, Pool and Liquid sort. A press on Mode, Fire or Detail changes nothing:
+
+Code: `src/gui/main_tabs/extractor_bot_table_surface.py, in SORT_KIND_BY_COL`; `src/gui/main_tabs/extractor_bot_table_surface.py, in order_statuses`
 
 ```python
 SORT_KIND_BY_COL = {
@@ -1420,9 +1485,17 @@ SORT_KIND_BY_COL = {
 }
 ```
 
-The columns of both lists line up with the main tabs' edges in both builds, and follow them at each move of the vertical bar. The Scrumming list fills its row and leaves no empty space beside it. Its first seven columns take one tab place each, Ammo takes the places under Quint and History, and Fire and Detail take the places under Status and Console, below +Exchange and +Bot. The list runs to the frame line beside the vertical bar. While its rows pass its height, its scroll bar takes the right end of the place under Console, and Detail ends at the scroll bar's left edge. The Extractor list's eight columns take the first eight places. The first column starts on the first pixel inside the main tab book's frame. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both lists draws its right rule in both builds (`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`, `src/gui/web/exchange_tab.js, in TableSpace`).
+The columns of both tables line up with the edges of the main tabs, in both builds. When you move the vertical bar, the columns move with the tabs. The Scrumming table fills its row, with no empty space beside it. Its first seven columns take one tab place each. Ammo takes the places under Quint and History. Fire and Detail take the places under Status and Console, below +Exchange and +Bot.
 
-`src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in filling_rights`; `src/gui/main_tabs/exchange_tab_surface.py, in venue_layout`
+
+The Scrumming table runs to the frame line beside the vertical bar. When its rows are taller than the table, its scroll bar takes the right end of the place under Console. Detail then ends at the scroll bar's left edge. The Extractor table's eight columns take the first eight places.
+
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._place_list`
+
+In both tables, the first column starts on the first pixel inside the frame of the main tab book. That frame's line runs down from the first tab's left edge, so nothing lies between the line and the column. The Live page keeps no left margin, and in Qt the layer's tab book draws no left frame line. The last column of both tables draws its right rule in both builds. Each column gets a fixed width that ends on a tab edge:
+
+Code: `src/gui/widgets/exchange_tab.py, in ExchangeTab._fix_columns`; `src/gui/web/exchange_tab.js, in TableSpace`
 
 ```python
 left = table.viewport().mapTo(self.window(), QPoint(0, 0)).x()
@@ -1435,9 +1508,9 @@ for column in range(len(widths), table.columnCount()):
     header.setSectionResizeMode(column, QHeaderView.Stretch)
 ```
 
-The Fire and Detail buttons fill their cells in both builds. Each button's border draws its column's lines in every look the Fire button takes. Where the Fire and Detail columns meet, the two borders touch. The rows keep their height (`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate`, `src/gui/web/bot_status_table.js, in BodyCell`).
+The Fire and Detail buttons fill their cells in both builds. Each button's border draws its column's lines, whatever look the Fire button takes. Where the Fire and Detail columns meet, the two borders touch. The rows keep their height. Each button reaches out over its cell's grid lines:
 
-`src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate.updateEditorGeometry`
+Code: `src/gui/widgets/bot_status_table.py, in GridLineButtonDelegate.updateEditorGeometry`; `src/gui/web/bot_status_table.js, in BodyCell`
 
 ```python
 left = index.sibling(index.row(), index.column() - 1)
@@ -1454,12 +1527,13 @@ editor.setGeometry(
 )
 ```
 
-Each figure in both lists shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor list's Trades, Pool and Liquid. A figure starts at its list's own size and steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the one rule. A figure still wider than its cell at 9 pixels draws on two lines in Qt and ends with an ellipsis in React.
+Each figure in both tables shrinks its text as its digits grow, so the whole figure stays on one line in its cell. The figures are Value, Trades / Fills, Target, Target A15, Target A14 and Ammo, and the Extractor table's Trades, Pool and Liquid. A figure starts at its table's own text size. It steps down one pixel at a time, to 9 pixels at the least, and keeps 3 pixels clear of each cell edge. Both builds run the same rule. A figure still wider than its cell at 9 pixels draws on two lines in Qt, and ends with an ellipsis in React:
 
-`src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in fitted_font_px`; `src/gui/main_tabs/bot_status_table_surface.py, in CELL_TEXT_PAD_PX`
 
 ```python
 def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
+    """The largest size from ``start_px`` down to ``CELL_MIN_FONT_PX`` whose ``width_at`` fits ``room_px``, else ``CELL_MIN_FONT_PX``."""
     if start_px <= CELL_MIN_FONT_PX:
         return start_px
     for size in range(start_px, CELL_MIN_FONT_PX, -1):
@@ -1468,9 +1542,9 @@ def fitted_font_px(width_at: Any, room_px: float, start_px: int) -> int:
     return CELL_MIN_FONT_PX
 ```
 
-Every caption in the bot list draws on one line, in both builds. The Trades column reads Trades / Fills, the two figures it prints, and its mouse-over names both. The Current Position Value column reads Value.
+Every column label in the Scrumming table draws on one line, in both builds. The Trades column reads Trades / Fills, for the two figures it shows, and its mouse-over names both. The Current Position Value column reads Value:
 
-`src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in COLUMN_LABELS`
 
 ```python
 COLUMN_LABELS = (
@@ -1480,28 +1554,43 @@ COLUMN_LABELS = (
     TRADES_FILLS_WORDS,
 ```
 
-| Scrumming Bots column | What it shows and what it reads |
-| --- | --- |
-| Asset | The asset's kept logo, else its name. A press opens the asset's organisation site over https, and an asset with no address opens nothing. `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address` |
-| Symbol | The pair, coloured by bot state. A press opens the pair's chart on the exchange's site. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._symbol_cell` |
-| Value | The Current Position Value: held units at a fresh exchange price. Blank when the price is missing or over 20 seconds old. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`. The 20 is the stored limit an order reads too. `src/core/price_age.py, in price_age_limit_s`. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. |
-| Trades / Fills | The bot's trade count. It is its market's orders since the [History start date](08-tabs/history.md#the-history-start-date) from the stored trade record, then the fills after a slash where more, and a + while the market has had no whole read since launch. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`, `src/exchange/history_store.py, in stats_figure` |
-| Target | The balance the bot returns to: the grown target, else the Target Balance. `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
-| Target A15, Target A14 | The target restated in that asset, with its 24-hour drift. Blank when the asset is that market, a dash when the pair is unlisted, and pending until the rate arrives. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
-| Ammo | Distance from target, unsigned. Green above target, red below, grey when stale. It is Current Position Value less the Target, from the same units. `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
-| Fire | One press on one bot. The next section covers it. While the hard breaker holds, a press is refused and keeps nothing, so press it again after Reset All Breakers. On a bot no tick runs, it is refused the same way, so press it again after Start. A press the bot already reads as one that sends nothing is refused the same way, and it names why. `src/trading/bot_container.py, in BotManager.force_fire`. On a price past its age limit the tick drops the press, so press it again once a fresh price is in. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
-| Detail button | Opens the bot settings window and selects the row. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
-| Round header dots | Hides that column behind asterisks. Filled shows and hollow hides. Target's three columns share one field, as do Position Value and Ammo. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
+The table lists what each Scrumming column shows.
 
-When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices, on every fill path, so both cells show the fill in the same redraw (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`). After a sale is booked, the bot reads the exchange once, and that reading stands with every fill of the bot's own it does not count yet applied (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`).
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel`
 
-A balance reading moves the units the Ammo cell reads only through the holdings audit and the start-up read, and each reading first has the fills of the bot's own it does not count yet applied, so a reading that still holds the units from before a sale cannot put the old figure back in the cell (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`). Stop and Start leave the figure as it is, and with no exchange price the Ammo figure is marked stale (`src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`).
+| Scrumming Bots column | What it shows | Code |
+| --- | --- | --- |
+| Asset | The asset's logo, where one is kept, else its name. A press opens the asset's own website over https. An asset with no address opens nothing. | `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address` |
+| Symbol | The pair, coloured by the bot's state. A press opens the pair's chart on the exchange's website. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._symbol_cell` |
+| Value | The Current Position Value: the bot's units at a fresh exchange price. It is blank when the price is missing or past the price age limit, 20 seconds at the start. An order reads the same limit. The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets it. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.position_value_cell`; `src/core/price_age.py, in price_age_limit_s` |
+| Trades / Fills | The bot's trade count: its market's orders since the [History start date](08-tabs/history.md#the-history-start-date), from the stored trade record. Where the orders hold more fills, the fills follow a slash. A + follows while the market has had no whole read since launch. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._write_row`; `src/exchange/history_store.py, in stats_figure` |
+| Target | The balance the bot returns to: the grown Target, else the Target Balance. | `src/gui/main_tabs/bot_status_table_surface.py, in target_value` |
+| Target A15, Target A14 | The Target counted in that coin, with its 24-hour drift. Blank when the bot's asset is that coin, a dash when the pair is not listed, and pending until the rate arrives. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.target_denom_cell` |
+| Ammo | The distance from the Target, with no sign. Green above the Target, red below it, grey when the price is stale. It is the Current Position Value less the Target, from the same units. | `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell` |
+| Fire | One press on one bot. [The Fire button](#the-fire-button) covers it. While the hard breaker holds the bot, a press is refused and nothing is kept, so press it again after Reset All Breakers. On a bot whose checks do not run, a press is refused the same way, so press it again after Start. A press the bot already reads as one that sends nothing is refused the same way, and the refusal says why. | `src/trading/bot_container.py, in BotManager.force_fire` |
+| Fire, on an old price | When the price is past its age limit, the bot's check drops the press. Press it again once a fresh price is in. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Detail button | Opens the bot's settings window and selects the row. | `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
+| Round header dots | Hide that column behind asterisks. A filled dot shows the column, and a hollow dot hides it. The three Target columns hide together, and so do Value and Ammo. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel.on_privacy_toggled` |
 
-The bot keeps each fill it books in a list until a balance reading counts it, for up to 300 seconds, and saves the list with its state (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._note_uncounted_fill`).
+When the exchange confirms a fill, the units the Ammo cell reads move in the same step as the units Current Position Value prices. That holds on every fill path, so both cells show the fill in the same redraw.
 
-Each read of the coin's balance applies the newest fills the reading does not count yet, of this bot and of the other bots on the coin at that venue (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._units_caught_up`). A reading that leaves fills out writes one VENUE BEHIND line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._name_venue_behind`).
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_sale`
 
-`src/trading/scrumming/reconciliation.py, in fills_left_out`
+After a sale is booked, the bot reads the exchange once. Before that reading stands, the bot adds each fill of its own that the reading does not count yet.
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.refresh_priced_figures_after_fill`
+
+Only two reads can move the units the Ammo cell reads: the holdings audit and the start-up read. Each of them first adds the bot's own fills that the reading does not count yet. So a reading that still holds the units from before a sale cannot put the old figure back in the cell. Stop and Start leave the figure as it is. With no exchange price, the Ammo figure is marked stale.
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._held_units`; `src/gui/main_tabs/table_cells_surface.py, in TableCellsModel.ammo_cell`
+
+The bot keeps each fill it books in a list until a balance reading counts it, for up to 300 seconds. It saves the list with its state.
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._note_uncounted_fill`
+
+Each read of the coin's balance adds the newest fills that the reading does not count yet. These fills belong to this bot and to the other bots on the same coin at the same exchange. A reading that leaves fills out writes one VENUE BEHIND line on the bot log. The bot finds how many of the newest fills the reading leaves out:
+
+Code: `src/trading/scrumming/reconciliation.py, in fills_left_out`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._units_caught_up`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._name_venue_behind`
 
 ```python
 for left_out in range(len(units), -1, -1):
@@ -1510,11 +1599,13 @@ for left_out in range(len(units), -1, -1):
         best = (gap, left_out)
 ```
 
-The holdings audit and the start-up read hold a reading that the fill of an open order explains before the order read reports it, so the order read books that fill once (`src/trading/scrumming/reconciliation.py, in open_orders_explain`). They also hold a reading that differs from the booked units while a fill on the coin is less than 300 seconds old (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`).
+The holdings audit and the start-up read hold back a reading that the fill of an open order can explain. They hold it until the order read reports that fill. So the order read books that fill once. They also hold back a reading that differs from the booked units while a fill on the coin is less than 300 seconds old.
 
-A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`). The audit adopts at once a reading that no fill of the bot's own and no unanswered send of another bot explains, and a held reading after 300 seconds (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`).
+Code: `src/trading/scrumming/reconciliation.py, in open_orders_explain`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
 
-`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`
+A hold keeps the holdings as booked and writes one ADOPTION HELD line on the bot log. The audit adopts at once a reading that neither a fill of the bot's own nor an unanswered send of another bot explains. It adopts a held reading after 300 seconds:
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._adoption_hold`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._emit_adoption_held`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`
 
 ```python
 if not open_orders_explain(reading, internal + siblings, moves, tolerance):
@@ -1526,11 +1617,13 @@ if now - self._venue_hold_since >= FILL_COUNT_WAIT_S:
     return ""
 ```
 
-Where other bots hold the same coin at the same venue, the holdings audit and the start-up read compare the book with this bot's share of the balance, not with the whole of it (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._venue_share`). The share is a range. Its least takes off the units the other bots there hold and the buys they sent with no answer yet, and its most adds back every unit their unanswered sends may have moved.
+Other bots can hold the same coin at the same exchange. Then the holdings audit and the start-up read compare the bot's booked units with this bot's share of the balance, not with the whole balance. The share is a range. Its low end takes off the units the other bots there hold, and the buys they sent with no answer yet. Its high end adds back every unit their unanswered sends may have moved.
 
-A book above the most adopts the shortfall, and a book below the least claims the surplus. The first bot to audit adopts a shortfall that no order explains, as the first bot to audit claims such a surplus. A book inside the range stays as booked, so a buy or a sale another bot sent with no answer yet stays for that bot's own audit to book. Bots on another venue never count (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._claimable_exchange_units`).
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._venue_share`
 
-`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`
+Where the booked units sit above the high end, the audit books the shortfall. Where they sit below the low end, the audit claims the surplus. A shortfall that no order explains goes to the first bot to audit, and so does such a surplus. Booked units inside the range stay as booked. So a buy or a sale that another bot sent with no answer yet waits for that bot's own audit to book it. Bots on another exchange never count:
+
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._audit_holdings`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._claimable_exchange_units`
 
 ```python
 _drift_down = share.most <= internal_units
@@ -1538,15 +1631,21 @@ venue_units = share.most if _drift_down else share.least
 drift_units = venue_units - internal_units
 ```
 
-The start-up read sets the holdings to the most of that share, up to the book. Where that sits below the book, the next tick runs the holdings audit before it decides (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._pull_exchange_state`).
+The start-up read sets the holdings to the high end of that share, but never above the booked units. Where that sits below the booked units, the next check runs the holdings audit before it decides.
 
-A bot that has never traded takes as its opening position the units its own venue holds past the other bots there (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`).
+Code: `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._pull_exchange_state`
 
-When the exchange confirms a buy with Stack Mode on, the Trades count and the other figures the fill settles are written before its Stack Tranches open, so Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and names the ones it opened (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`).
+A bot that has never traded takes as its first position the units its exchange holds beyond what the other bots there hold.
 
-While a new bot's first buy waits, the mouse-over of its Symbol cell has one more line that names the hold. The line under the header of its Detail window names it too, and an open Detail window reads it again at each bot tick. The words change at the tick the hold changes. They clear at the tick the first buy goes out, at the tick the position stops reading empty, and at the tick the first buy reads made. The Symbol cell keeps its state colour.
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_initialise`
 
-`src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip`
+When the exchange confirms a buy with Stack Mode on, the figures the fill settles are written first. The Trades count is one of them. The Stack Tranches open after them. So Trades moves in the same redraw as Current Position Value. The fill is announced once, after the Stack Tranches open, and the announcement names the ones it opened.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._book_then_ladder`
+
+While a new bot's first buy waits, the mouse-over of its Symbol cell has one more line that names the hold. The line under the header of its Detail window names it too. An open Detail window reads it again at each check of the bot. The words change at the check where the hold changes. They clear at the check where the first buy goes out, where the position stops reading empty, or where the first buy reads made. The Symbol cell keeps its state colour:
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in symbol_tooltip`; `src/gui/main_tabs/bot_status_table_surface.py, in first_buy_line`
 
 ```python
 held = held_tooltip(tooltip, status)
@@ -1554,43 +1653,77 @@ line = first_buy_line(first_buy_hold_of(status))
 return held + TOOLTIP_LINE_GAP + line if line else held
 ```
 
-| Extractor Bots column | What it shows and what it reads |
-| --- | --- |
-| Bot ID | The bot's id. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
-| Symbol | The pool's base currency, with a coin mark. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
-| Mode | The word extractor, coloured by state. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
-| Trades | The bot's trade count. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
-| Pool | The pool budget in dollars, from the configured chunk size. `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
-| Liquid | The pool's share not in a position, in green, yellow or red. The mouse-over counts positions. `src/gui/main_tabs/extractor_bot_table_surface.py, in deployment_split` |
-| Fire | Always off. Manual Fire sits per position in the Detail window. `src/gui/main_tabs/extractor_bot_table_surface.py, in buttons` |
-| Detail button | Opens the bot settings window. `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
+The table lists what each Extractor column shows.
+
+Code: `src/gui/main_tabs/extractor_bot_table_surface.py, in ExtractorBotTableModel`
+
+| Extractor Bots column | What it shows | Code |
+| --- | --- | --- |
+| Bot ID | The bot's id. | `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
+| Symbol | The pool's Base Currency, with a coin mark. | `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
+| Mode | The word extractor, coloured by the bot's state. | `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
+| Trades | The bot's trade count. | `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
+| Pool | The pool budget in dollars, from the bot's Chunk size setting. | `src/gui/main_tabs/extractor_bot_table_surface.py, in row_values` |
+| Liquid | The share of the pool not in a position, in green, yellow or red. The mouse-over counts the positions. | `src/gui/main_tabs/extractor_bot_table_surface.py, in deployment_split` |
+| Fire | Always off. Manual Fire sits on each position in the Detail window. | `src/gui/main_tabs/extractor_bot_table_surface.py, in buttons` |
+| Detail button | Opens the bot's settings window. | `src/gui/main_window.py, in MainWindow._on_bot_clicked` |
 
 ### The Fire button
 
-A press queues an order to target on the next tick, past the gates, and it refuses inside 1% of target (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`). While the hard breaker holds a bot, a press queues nothing, the status log names the breaker, and the button reads Held, dotted, with a mouse-over that names the hold (`src/gui/main_tabs/bot_status_table_surface.py, in refused_fire`).
+A press on Fire asks the bot to trade back to its Target at its next check, past the gates. A press does nothing while the distance sits inside 1% of the Target.
 
-A press is refused at once, with no fire sound and nothing queued, where the bot already reads that it would send nothing. New Trading Rule 1 holds the side the press trades, or a press that sells finds no units above the Target past the open sales this bot sent, or too few for the venue's minimum order. The status log, the button's mouse-over and the trade line name why (`src/trading/bot_container.py, in BotManager.force_fire`).
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`; `src/trading/target_bands.py, in manual_fire_dust_band`
 
-A press that buys counts every open buy this bot sent, at any price, and buys the units below the Target less those. It sends nothing while the venue lists an open buy on the market that the bot did not send, or while that list cannot be read, and the press reads REFUSED with why (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`).
+While the hard breaker holds a bot, a press queues nothing. The Trading Gate Activity pane names the breaker. The button reads Held, with a dotted border, and its mouse-over names the hold.
 
-A press that buys spends the cash the venue reports free, less the orders sent and not yet answered and the sale cash the venue has not settled. No Fold Tranche's dollars or wire credits, this bot's or another's, count against it. A rebalance buy is cut to that figure, and a Fold Tranche's Fire it cannot cover is refused, keeps nothing and asks to be pressed again once the venue reports the cash free (`src/trading/container/order_watch.py, in OrderWatch.press_again`). A press on a Fold Tranche whose fold still waits on the venue's answer sends nothing and reads refused (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in refused_fire`
 
-A press that sells takes the units above the Target less every open sale this bot sent, at any price, its Stack Tranche orders among them, and the order door refuses it where a newer price shows it would take the held units below the Target. A part of a press the venue leaves open counts as an open sale until it fills, the venue closes it, a Yes to a later press's question cancels it, or a read cancels it, as [An order's path](#an-orders-path) sets out. The venue count a press checks leaves out the units other bots on that venue hold (`src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`).
+A press is refused at once, with no fire sound and nothing queued, when the bot can already tell that it would send nothing. That happens in two cases. In the first, New Trading Rule 1 holds the side the press trades. In the second, a press that sells finds too few units above the Target, beyond the open sales this bot sent. Too few means none, or fewer than the exchange's minimum order. The Trading Gate Activity pane, the button's mouse-over and the trade line say why.
 
-Where open Stack Tranche orders alone leave a press that sells no units, or fewer than the venue's minimum order, the button reads No Trade, dotted, and the mouse-over names the one with the highest price. With no open sale and no units above the Target, the mouse-over reads "no units stand above the Target past the open sales this bot sent" (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`).
+Code: `src/trading/bot_container.py, in BotManager.force_fire`; `src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`
 
-A press sends one order that fills at once, and the table names the order each market receives. An immediate-or-cancel limit order is priced off the venue's own book, read at the send. A buy takes the offers and a sale the bids, from the best level on, until the levels read hold its units. The venue fills what it can at once and cancels what it cannot fill, so the press leaves no open order (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+A press that buys counts every open buy this bot sent, at any price. It buys the units below the Target, less those. It sends nothing while the exchange lists an open buy on the market that this bot did not send. It also sends nothing while that list cannot be read. The press then reads REFUSED, with why.
 
-| Market | The order the venue receives |
-| --- | --- |
-| A whole-unit spot buy on Binance, Bitget, Bybit, Coinbase, Gate, HTX, MEXC or Poloniex, whose market buy names a cash amount | An immediate-or-cancel limit buy in whole units. `src/trading/scrumming/sizing.py, in whole_unit_buy_needs_limit` |
-| Any other spot buy on those venues | A market buy of the cash its units cost at the venue's last price. `src/exchange/ccxt_connector.py, in CCXTConnector.prepare_order` |
-| A market that takes no market order, such as Gemini and Interactive Brokers crypto | An immediate-or-cancel limit order of the same size. `src/trading/scrumming/sizing.py, in market_replaces_market_order` |
-| Every other market | A market order of the same size. |
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
 
-With no book read, nothing goes out, and the press reads REFUSED with why. A US equity press outside the regular session sends nothing, and the press reads REFUSED, the market is outside the venue's session. Self-Destruct, the expiry close, detonation, the sale and buy of a bot that trades invisible, and an Extractor's exit and buy send their market orders the same way.
+A press that buys spends the cash the exchange reports free. From that figure it takes off the orders sent and not answered yet, and the sale cash the exchange has not settled. No Fold Tranche's dollars and no wire credits count against it, this bot's or another bot's. A buy back to the Target is cut to that figure.
 
-`src/trading/scrumming/sizing.py, in taker_limit_price`
+Code: `src/trading/container/order_watch.py, in OrderWatch.press_again`
+
+A Fire on a Fold Tranche that the cash cannot cover is refused and keeps nothing. Its words ask you to press it again once the exchange reports the cash free. A press on a Fold Tranche whose fold still waits for the exchange's answer sends nothing and reads refused.
+
+Code: `src/trading/container/order_watch.py, in PRESS_AGAIN_CASH`; `src/trading/bot_container.py, in BotContainer.guarded_place_order`
+
+A press that sells takes the units above the Target, less every open sale this bot sent, at any price. Its open Stack Tranche orders count among those sales. The last check before the order leaves refuses the sale when a newer price shows that it would take the bot's units below the Target.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`; `src/trading/bot_container.py, in BotContainer.guarded_place_order`
+
+A part of a press that the exchange leaves open counts as an open sale until one of four things happens. It fills, the exchange closes it, a Yes to a later press's question cancels it, or a read cancels it. [An order's path](#an-orders-path) sets out those steps. The exchange's unit count that a press checks leaves out the units other bots on that exchange hold.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._resting_sales`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
+
+Open Stack Tranche orders alone can leave a press that sells no units, or fewer than the exchange's minimum order. The button then reads No Trade, with a dotted border, and the mouse-over names the one with the highest price. With no open sale and no units above the Target, the mouse-over names that case. It reads "no units stand above the Target past the open sales this bot sent".
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._manual_sale_plan`
+
+A press sends one order that fills at once. The table below names the order each market receives. An immediate-or-cancel limit order is priced from the exchange's own order book, read when the order is sent. A buy takes the offers and a sale takes the bids, from the best price on, until the prices read hold all its units. The exchange fills what it can at once and cancels the rest, so the press leaves no open order.
+
+Code: `src/trading/bot_container.py, in BotContainer.guarded_place_order`; `src/trading/bot_container.py, in BotContainer._book_taker_price`
+
+| Market | The order the exchange receives | Code |
+| --- | --- | --- |
+| A whole-unit spot buy on Binance, Bitget, Bybit, Coinbase, Gate, HTX, MEXC or Poloniex, whose market buy names a cash amount | An immediate-or-cancel limit buy in whole units. | `src/trading/scrumming/sizing.py, in whole_unit_buy_needs_limit` |
+| Any other spot buy on those exchanges | A market buy of the cash its units cost at the exchange's last price. | `src/exchange/ccxt_connector.py, in CCXTConnector.prepare_order` |
+| A market that takes no market order, such as Gemini and Interactive Brokers crypto | An immediate-or-cancel limit order of the same size. | `src/trading/scrumming/sizing.py, in market_replaces_market_order` |
+| Every other market | A market order of the same size. | `src/trading/bot_container.py, in BotContainer.guarded_place_order` |
+
+When the order book cannot be read, nothing goes out, and the press reads REFUSED, with why. A press on a US stock outside the regular trading session sends nothing. The press then reads REFUSED, the market is outside the venue's session.
+
+Code: `src/trading/bot_container.py, in BotContainer._book_taker_price`; `src/trading/scrumming/sizing.py, in market_replaces_market_order`
+
+Other orders that go at market follow the same table. They are Self-Destruct, the expiry close, detonation, the sale and the buy of a bot that trades invisible, and an Extractor's exit and buy. Each walks the book from the best price until the prices read hold its units:
+
+Code: `src/trading/scrumming/sizing.py, in taker_limit_price`
 
 ```python
 priced.sort(key=lambda level: level[0], reverse=side != SIDE_BUY)
@@ -1604,17 +1737,17 @@ for price, size in priced:
 return price_toward_side(reached, tick, side)
 ```
 
-The Fire button's mouse-over opens with the newest press, its time and what became of it: QUEUED, SENT, FILLED, HELD or REFUSED. A refused press reads refused and names its cause there, cut to fit the mouse-over's 20 words (`src/gui/main_tabs/bot_status_table_surface.py, in press_tooltip`). The bot's Detail window shows the whole line under its header, with why. Both builds show the same words. A held press names the earlier open order, its units and its price (`src/gui/main_tabs/bot_status_table_surface.py, in press_line`).
+The Fire button's mouse-over starts with the newest press. It gives the time of the press and what became of it, in small letters: queued, sent, filled, held or refused. A refused press names its cause there, cut to fit the mouse-over's 20 words. The bot's Detail window shows the whole line under its header, with the outcome in capitals and why. Both builds show the same words. A held press names the earlier open order, its units and its price:
 
-`src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in PRESS_LINE_FORMAT`; `src/gui/main_tabs/bot_status_table_surface.py, in press_tooltip`; `src/gui/main_tabs/bot_status_table_surface.py, in press_line`
 
 ```python
 PRESS_LINE_FORMAT = "LAST FIRE PRESS {at}, {kind}: {words}."
 ```
 
-A press while the bot has an earlier open order asks first, in both builds. The order it asks about is an earlier press's order. Where none is open, and the open orders this bot sent on the press's side leave the press no units or fewer than the venue's minimum order, it is the one of them with the highest sale price or the lowest buy price, and the box never names an open Stack Tranche order (`src/trading/bot_container.py, in BotContainer.order_holding_press`). Yes cancels that one order at the venue, books what it filled, and sends this press at the bot's next tick for what the other open orders leave. No sends nothing, and the line reads HELD, as it does for a press that reaches its tick while such an order is open (`src/gui/main_window.py, in MainWindow._on_bot_fire`).
+When the bot has an earlier open order, a press asks first, in both builds. The order it asks about is an earlier press's order. Where none is open, it can be one of the open orders this bot sent on the press's side. That happens when those orders leave the press no units, or fewer than the exchange's minimum order. The box then names the one with the highest sale price or the lowest buy price. It never names an open Stack Tranche order:
 
-`src/trading/scrumming_bot.py, in ScrummingBot.press_covering_order`
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.press_covering_order`; `src/trading/bot_container.py, in BotContainer.order_holding_press`
 
 ```python
 side = SIDE_BUY if buys else SIDE_SELL
@@ -1624,25 +1757,38 @@ if self._target_trade_holder(buys, at or 0.0) is None:
 return farthest_from_market(super()._open_orders_of(side), side)
 ```
 
-Fire and Ammo use their colours differently. Ammo is green above target, and Fire is red to sell above target.
+Yes cancels that one order at the exchange, books what it filled, and sends this press at the bot's next check. The press then trades what the other open orders leave. No sends nothing, and the line reads HELD. A press that reaches the bot's check while such an order is open reads HELD too.
 
-| What the button shows | What it means |
-| --- | --- |
-| Solid red, glowing | Above target, and the venue answered the bot's order to sell back to target on its newest read, so the header counts it in TRADE NOW. A press sells what still stands above target, and the mouse-over says when nothing does. `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
-| Dashed red | Above target, and no order to sell went out on this read: a gate or a later check holds the sale, or the order went out on an earlier read. The mouse-over names any gate that holds it, and for a refused sale it reads Auto-scrum refused with the cause. A press sells anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
-| Solid green, glowing | Below target, and the venue answered the bot's order to buy back to target on its newest read, so the header counts it in TRADE NOW. A press buys what still stands below target, and the mouse-over says when nothing does. `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
-| Dashed green | Below target, and no order to buy went out on this read: a gate or a later check holds the buy, or the order went out on an earlier read. A press buys anyway. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire`. A press does not pass a price past its age limit. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
-| Muted, dashed, glowing | The position ceiling stops automatic buys. A press buys past it. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
-| Amber fill, amber text or red text | Parked at target: at the band, tracking or searching. A press does nothing. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
-| No Trade, dotted | A press will not act. The distance sits inside 1% of target, or the exchange disputes the bot's unit count. A press that sells also will not act while no units stand above the Target less the open sales this bot sent, or too few for the venue's minimum order, and the mouse-over names which. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
-| Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
-| Grey, off | The bot is neither running nor paused. `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
+Code: `src/gui/main_window.py, in MainWindow._on_bot_fire`
 
-New Trading Rule 1 reads a press once, at the press, on the side the press trades. A press that sells while the forming candle is red, and a press that buys while it is green, is refused there. The button then reads No Trade, dotted, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule lets through sends at the next tick, whatever colour the candle turns before it (`src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`).
+Fire and Ammo use their colours in different ways. Ammo is green above the Target, and Fire is red to sell above the Target.
 
-Where the open orders this bot sent leave an automatic scrum or fold no units, or fewer than the venue's minimum order, the Held by line of the Fire button's mouse-over names one of them alone: the one with the highest sale price or the lowest buy price, with its id, its side, its unfilled units and its price. The gate record and the bot log line name it in the same words, and both builds show the same words (`src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`).
+Code: `src/gui/main_tabs/table_cells_surface.py, in TERRITORY_COLORS`; `src/gui/main_tabs/bot_status_table_surface.py, in FIRE_STYLES`
 
-`src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`
+The table lists each look of the Fire button.
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button`
+
+| What the button shows | What it means | Code |
+| --- | --- | --- |
+| Solid red, glowing | Above the Target, and the exchange answered the bot's order to sell back to the Target on its newest read. So the header counts the bot in TRADE NOW. A press sells what still stands above the Target, and the mouse-over says when nothing does. | `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
+| Dashed red | Above the Target, and no order to sell went out on this read. A gate or a later check holds the sale, or the order went out on an earlier read. The mouse-over names any gate that holds the sale. For a refused sale it reads Auto-scrum refused, with the cause. A press sells anyway. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
+| Solid green, glowing | Below the Target, and the exchange answered the bot's order to buy back to the Target on its newest read. So the header counts the bot in TRADE NOW. A press buys what still stands below the Target, and the mouse-over says when nothing does. | `src/gui/main_tabs/bot_status_table_surface.py, in armed_fire` |
+| Dashed green | Below the Target, and no order to buy went out on this read. A gate or a later check holds the buy, or the order went out on an earlier read. A press buys anyway. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
+| Dashed, red or green, on an old price | A press does not pass a price past its age limit. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Muted, dashed, glowing | The Position Ceiling stops automatic buys. A press buys past it. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
+| Amber fill, amber text or red text | Parked at the Target: at the band, tracking or searching. A press does nothing. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._armed_fire` |
+| No Trade, dotted | A press will not act. The distance sits inside 1% of the Target, or the exchange disputes the bot's unit count. A press that sells also will not act while no units stand above the Target beyond the open sales this bot sent, or too few for the exchange's minimum order. The mouse-over names which. | `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
+| Held, dotted | A press will not act. The hard breaker holds every order, and the mouse-over names the hold. | `src/gui/main_tabs/bot_status_table_surface.py, in manual_fire_verdict` |
+| Grey, off | The bot is neither running nor paused. | `src/gui/main_tabs/bot_status_table_surface.py, in BotStatusTableModel._fire_button` |
+
+New Trading Rule 1 reads a press once, at the press, on the side the press trades. A press that sells while the forming candle is red is refused there. So is a press that buys while the candle is green. The button then reads No Trade, with a dotted border, and its mouse-over reads MANUAL FIRE WILL NOT ACT with the rule's words. A press the rule lets through is sent at the next check, whatever colour the candle turns before then.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.manual_press_refusal`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance`
+
+The open orders this bot sent can leave an automatic scrum or fold no units, or fewer than the exchange's minimum order. The Held by line of the Fire button's mouse-over then names one of those orders alone. It names the one with the highest sale price or the lowest buy price. The line gives its id, its side, its unfilled units and its price. The gate record and the bot log line name it in the same words, and both builds show the same words:
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in blockers_text`
 
 ```python
 holds = open_order_holds(blockers)
@@ -1652,50 +1798,76 @@ if holds:
 
 ### An order and the age of its price
 
-An order starts on a price at most 20 seconds old, the start figure of the Price Age Limit row. The age counts from the moment the venue answered, whichever read brought the price. The bot's own read, the shared read and a price kept after a refused read all keep that moment (`src/exchange/data_pool.py, in TickerEntry.take`). On Robinhood and on a broker it is the moment the program read the answer (`src/exchange/base.py, in Ticker`).
+An order starts only on a price that is at most 20 seconds old, the start figure of the Price Age Limit row. The age counts from the moment the exchange answered, whichever read brought the price. The bot's own read, the shared read and a price kept after a refused read all keep that moment. On Robinhood and on a broker, it is the moment the program read the answer.
 
-Two clocks count the age, and the larger figure stands. A wall clock that steps back cannot make a price young (`src/core/price_age.py, in ReadMoment.age_s`).
+Code: `src/exchange/data_pool.py, in TickerEntry.take`; `src/exchange/base.py, in Ticker`
 
-The bot reads the age at its decision, after each wait, and at the last moment before the order leaves. An order that waits behind other calls is read at its turn, and once more at its own request to the venue (`src/exchange/ccxt_connector.py, in reads_hold_at_post`).
+Two clocks count the age, and the larger figure stands. So a computer clock that steps back cannot make a price look young.
 
-Past the limit the order does not start. Nothing is booked, spent or queued, and no error is counted. The bot's log reads HELD or PRICE WAIT with the age and the limit, and the Fire button's mouse-over names the wait. The bot decides again at its next read of the price, which its Read Rate sets (`src/trading/bot_container.py, in BotContainer.order_refusal`).
+Code: `src/core/price_age.py, in ReadMoment.age_s`
 
-A bot whose quote is not a dollar sizes its orders with the quote's dollar rate. The rate keeps the moment it was read, and the same limit holds the order (`src/trading/scrumming_bot.py, in ScrummingBot.price_reads`).
+The bot reads the age when it decides, after each wait, and at the last moment before the order leaves. An order that waits behind other calls is read at its turn, and once more at its own request to the exchange.
 
-The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets the limit, and the Current Position Value cell reads the same figure (`src/core/price_age.py, in price_age_limit_s`).
+Code: `src/exchange/ccxt_connector.py, in reads_hold_at_post`
 
-| Path | On a price past the limit |
-| --- | --- |
-| An order a tick sends on its own | Not sent. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
-| Fire on a bot's row | Dropped by the tick it asked for, and the status log says to press it again. `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
-| Fire on a queued Fold Tranche | Refused in words, and the tranche stays as it is. `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
-| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, it goes as an immediate-or-cancel limit order priced off the venue's book, read at the send. With no book read nothing goes out: the close tries again at the next tick, and Self-Destruct reads failed and leaves the bot as it was. `src/trading/bot_container.py, in BotContainer._book_taker_price` |
-| The start handshake, the start-up pull, the holdings audit | No unit is adopted and no lot is booked at it. The audit reads the price again first. Each says so and tries again. `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lot_price` |
-| An Extractor's buy, exit and Fire | Held the same way. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
-| A resend of an order with no answer | Waits and keeps its id. `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
-| A cancel | Always sent, because it carries no price. `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
+Past the limit, the order does not start. Nothing is booked, spent or queued, and no error is counted. The bot's log reads HELD or PRICE WAIT, with the age and the limit, and the Fire button's mouse-over names the wait. The bot decides again at its next read of the price, which its Read Rate sets.
+
+Code: `src/trading/bot_container.py, in BotContainer.order_refusal`
+
+A bot whose pair is not quoted in dollars sizes its orders with the quote currency's dollar rate. That rate keeps the moment it was read, and the same limit holds the order.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.price_reads`
+
+The Price Age Limit row of [Settings > Trading](08-tabs/settings.md#settings--trading) sets the limit. The Current Position Value cell reads the same figure.
+
+Code: `src/core/price_age.py, in price_age_limit_s`
+
+The table shows what each path does with a price past the limit.
+
+Code: `src/core/price_age.py, in past_age_limit`
+
+| Path | On a price past the limit | Code |
+| --- | --- | --- |
+| An order a check sends on its own | Not sent. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Fire on a bot's row | Dropped by the check it asked for, and the Trading Gate Activity pane says to press it again. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_waits_for_price` |
+| Fire on a queued Fold Tranche | Refused in words, and the tranche stays as it is. | `src/trading/scrumming_bot.py, in ScrummingBot._refuse_tranche_fire` |
+| Self-Destruct, the expiry close | Sent at market, at any age. Where the market takes no market order, it goes as an immediate-or-cancel limit order, priced from the exchange's book read at the send. With no book read, nothing goes out. The close then tries again at the next check, and Self-Destruct reads failed and leaves the bot as it was. | `src/trading/bot_container.py, in BotContainer._book_taker_price` |
+| The start handshake, the start-up pull, the holdings audit | No unit is adopted and no lot is booked at that price. The audit reads the price again first. Each says so and tries again. | `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin._lot_price` |
+| An Extractor's buy, exit and Fire | Held the same way. | `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
+| A resend of an order with no answer | Waits, and keeps its id. | `src/exchange/idempotency.py, in IdempotencyLayer.withdraw_send` |
+| A cancel | Always sent, because it carries no price. | `src/exchange/ccxt_connector.py, in CCXTConnector.cancel_order` |
 
 ### A sale and the venue's book spread
 
-Before a sale goes out, the bot reads the venue's best bid and ask. The slippage check judges their spread against the tolerance of the asset's class (`src/core/execution_discipline.py, in verify_book_spread`).
+Before a sale goes out, the bot reads the exchange's best bid and best ask. The gap between them is the spread. The slippage check judges the spread against the tolerance of the asset's class.
 
-The asset's class is the bot's own class, the class its gate record names (`src/trading/bot_container.py, in BotContainer._asset_class`). It is the class the venue recorded for the market, else the class the bot was created with, else crypto. Crypto tolerates a spread of 4% of the mid price and stocks 2%, and a class with no figure of its own tolerates 2% (`src/trading/scrumming/sizing.py, in class_tolerance`). No asset's name decides its class.
+Code: `src/core/execution_discipline.py, in verify_book_spread`; `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
 
-A saved bot whose config names no class takes its venue's class when the app restores it. That is stocks where the venue's broker route serves stocks and none of its routes serves crypto, and crypto on every other venue (`src/exchange/api_access.py, in venue_class`).
+The class the check uses is the bot's class, the one its gate record names. Where the exchange records the market under the class the bot was created with, that class stands. Else it is the class the exchange recorded for the market. Else it is the class the bot was created with, and else crypto. No asset's name decides its class.
 
-| Sale | Order | What the check does |
-| --- | --- | --- |
-| A scrum, a distribution sale | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the sale is not sent, and the log reads SELL CANCELED (VH). With no book read the sale is held, and the log reads SELL HELD (no book spread). `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
-| A Fire press that sells | Market (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
-| Detonation, Self-Destruct, the expiry close | Market (an immediate-or-cancel limit where the venue takes no market order) | The log names the spread and the tolerance in a SPREAD line, or says no spread was read, and the exit sells all the same. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+Code: `src/trading/bot_container.py, in BotContainer._asset_class`; `src/exchange/market_rules_store.py, in recorded_class`
 
-A Stack Tranche sends no order of its own. The sale at its price is the scrum the gates call for, the table's first row (`src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`).
+Crypto tolerates a spread of 4% of the mid price, and stocks 2%. A class with no figure of its own tolerates 2%.
 
-Each venue's connector answers the book. A venue reached through ccxt answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held (`src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`).
+Code: `src/trading/scrumming/sizing.py, in class_tolerance`; `src/trading/scrumming/sizing.py, in SPREAD_TOLERANCE_BY_CLASS`
 
-Alpaca reads a crypto pair's quote and latest trade on its crypto data routes, at the location it names Alpaca US, and a stock's on its stock data routes. A bot's price is the latest trade's price, and the bid and the ask are the quote's (`src/stocks/alpaca_connector.py, in AlpacaConnector.get_quote`).
+A saved bot whose settings name no class takes its exchange's class when the app restores it. That is stocks where the exchange's broker route serves stocks and none of its routes serves crypto. It is crypto on every other exchange.
 
-`src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
+Code: `src/exchange/api_access.py, in venue_class`
+
+The table shows what the check does for each kind of sale.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
+
+| Sale | Order | What the check does | Code |
+| --- | --- | --- | --- |
+| A scrum, a distribution sale | A limit order at the bot's price, or a market order while the bot trades invisible. Where the exchange takes no market order, an immediate-or-cancel limit order. | Past the tolerance, the sale is not sent, and the log reads SELL CANCELED (VH). With no book read, the sale is held, and the log reads SELL HELD (no book spread). | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale` |
+| A Fire press that sells | A market order, or an immediate-or-cancel limit order where the exchange takes no market order. | Past the tolerance, or with no book read, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+| Detonation, Self-Destruct, the expiry close | A market order, or an immediate-or-cancel limit order where the exchange takes no market order. | The log names the spread and the tolerance in a SPREAD line, or says no spread was read. The exit sells all the same. | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._exit_spread_note` |
+
+With no spread read, a scrum's check holds the sale:
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._checked_sale`
 
 ```python
 judged = await self._counted_book_spread(price)
@@ -1703,18 +1875,23 @@ if judged.spread_pct is None:
     return SaleCheck(judged.status, None, SPREAD_UNREAD_REFUSAL)
 ```
 
+A Stack Tranche sends no order of its own. The sale at its price is the scrum the gates call for, in the table's first row.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot._open_fold_stack`
+
+Each exchange's connection answers the book. An exchange reached through the exchange library answers its order book. Robinhood and each broker answer the best bid and ask of their quote, one level deep. A broker whose quote names no price answers no book, so a sale it would send is held.
+
+Code: `src/stocks/broker_exchange.py, in BrokerExchange.get_orderbook`
+
+Alpaca reads a crypto pair's quote and latest trade on its crypto data routes, at the location it names Alpaca US. It reads a stock's quote and latest trade on its stock data routes. A bot's price is the latest trade's price, and the bid and the ask are the quote's.
+
+Code: `src/stocks/alpaca_connector.py, in AlpacaConnector.get_quote`
+
 ### A buy and the venue's book spread
 
-Before a buy goes out, the bot reads the venue's best bid and ask, and the slippage check judges their spread against the same tolerance of the bot's own class (`src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`).
+Before a buy goes out, the bot reads the exchange's best bid and best ask too. The slippage check judges their spread against the same tolerance of the bot's class:
 
-| Buy | Order | What the check does |
-| --- | --- | --- |
-| A fold, an entry, a hedge buy, a Fire on a queued tranche | Limit at the bot's price, or market while the bot trades invisible (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the buy is not sent, and the log reads BUY CANCELED (VH). With no book read the buy goes out. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
-| A Fire press that buys | Market (an immediate-or-cancel limit where the venue takes no market order) | Past the tolerance the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. With no book read the buy goes out. `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
-
-A refusal on either side names the class and the tolerance the check used, as in "the venue book spread 5.0000% is past the crypto class tolerance of 4.00%". The bot log, Trading Gate Activity, the gate log, the order log, the REFUSED trade line, the Fire button's mouse-over and the Detail window's LAST FIRE PRESS line read the same words (`src/trading/scrumming/execution.py, in spread_refusal`). Each exit's SPREAD line names the same class and tolerance.
-
-`src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._judged_book_spread`
 
 ```python
 symbol = self.config.symbol
@@ -1724,6 +1901,19 @@ kept, status, spread = verify_book_spread(
     price, await self._book_spread_pct(symbol), tolerance
 )
 ```
+
+The table shows what the check does for each kind of buy.
+
+Code: `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy`
+
+| Buy | Order | What the check does | Code |
+| --- | --- | --- | --- |
+| A fold, an entry, a hedge buy, a Fire on a queued tranche | A limit order at the bot's price, or a market order while the bot trades invisible. Where the exchange takes no market order, an immediate-or-cancel limit order. | Past the tolerance, the buy is not sent, and the log reads BUY CANCELED (VH). With no book read, the buy goes out. | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_buy` |
+| A Fire press that buys | A market order, or an immediate-or-cancel limit order where the exchange takes no market order. | Past the tolerance, the press sends nothing. The log and the trade line read MANUAL FIRE WILL NOT ACT and say why. With no book read, the buy goes out. | `src/trading/scrumming/execution.py, in ExecutionEngineMixin._execute_manual_rebalance` |
+
+A refusal on either side names the class and the tolerance the check used. An example is "the venue book spread 5.0000% is past the crypto class tolerance of 4.00%". The same words show in the bot log, Trading Gate Activity, the gate log, the order log and the REFUSED trade line. They also show in the Fire button's mouse-over and the Detail window's LAST FIRE PRESS line. Each exit's SPREAD line names the same class and tolerance.
+
+Code: `src/trading/scrumming/execution.py, in spread_refusal`; `src/trading/scrumming/execution.py, in SPREAD_PAST_TOLERANCE_FORMAT`
 
 ### An order's path
 
