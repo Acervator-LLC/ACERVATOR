@@ -2145,6 +2145,19 @@ def whole_unit_order_usd(rules: Any, price: Optional[float]) -> Optional[float]:
     return float(amount) * float(price)
 
 
+def smallest_whole_order_over_excess(
+    rules: Any, price: Optional[float], excess_usd: float
+) -> bool:
+    """True while ``whole_unit_order_usd`` at ``price`` costs more than a positive finite ``excess_usd``."""
+    unit_usd = whole_unit_order_usd(rules, price)
+    return (
+        unit_usd is not None
+        and math.isfinite(excess_usd)
+        and excess_usd > 0.0
+        and unit_usd > excess_usd
+    )
+
+
 def tradeable_answer(
     rules: Any,
     price: Optional[float] = None,
@@ -2294,13 +2307,7 @@ def venue_variant(
         return MECHANIC_EXPIRY
     if permits_size_shapes(rules):
         return MECHANIC_PERMITTED_SHAPE
-    unit_usd = whole_unit_order_usd(rules, price)
-    if (
-        unit_usd is not None
-        and math.isfinite(excess_usd)
-        and excess_usd > 0.0
-        and unit_usd > excess_usd
-    ):
+    if smallest_whole_order_over_excess(rules, price, excess_usd):
         return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
     if getattr(rules, "order_types", None) == ORDER_TYPES_LIMIT_ONLY:
         return MECHANIC_LIMIT_ONLY
@@ -2314,14 +2321,14 @@ def sector_variant(
     excess_usd: float = REFERENCE_SCRUM_EXCESS_USD,
 ) -> str:
     """The variant one market trades under: ``SECTOR_VARIANTS`` names it, and
-    ``VARIANT_WHOLE_UNIT`` answers ahead of the sector while ``venue_variant``
-    reads ``MECHANIC_SMALLEST_ORDER_OVER_EXCESS``.
+    ``VARIANT_WHOLE_UNIT`` answers first while ``smallest_whole_order_over_excess``
+    reads True.
 
     ``VARIANT_SECTOR_UNNAMED`` where no sector is asked, and
     ``SECTOR_VARIANT_UNBUILT_FORMAT`` for a sector ``SECTOR_VARIANTS`` has no
     row for, which ``VARIANTS_BUILT`` lacks.
     """
-    if venue_variant(rules, price, excess_usd) == MECHANIC_SMALLEST_ORDER_OVER_EXCESS:
+    if smallest_whole_order_over_excess(rules, price, excess_usd):
         return VARIANT_WHOLE_UNIT
     named = str(asset_class or "")
     if not named:

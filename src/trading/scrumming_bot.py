@@ -5478,7 +5478,9 @@ class ScrummingBot(
                 reasons, f"an old price stopped the ladder: {_watch.aged}", ""
             )
             return LADDER_STOPPED
-        _whole = await self._trades_whole_units(SIDE_SELL)
+        from .bot_variants import WHOLE_UNIT_STACK
+
+        _whole = await self._trades_whole_units(SIDE_SELL, WHOLE_UNIT_STACK)
         # Passed through unmasked: None is the venue publishing no size rule,
         # and split_scrum_into_tranches refuses an unknown floor.
         min_order = rung_floor_units(_rules, float(base_price))
@@ -5658,6 +5660,7 @@ class ScrummingBot(
         whole: bool = False,
     ) -> list[dict]:
         """The ``fresh`` Stack Tranches at ``booked_price``, laid by ``whole_unit_rungs`` where ``whole``, held to ``sales_within_target``, less those under ``rung_floor_units``; with none left, why goes on ``reasons``."""
+        from .bot_variants import WHOLE_UNIT_STACK
         from .scrumming.sizing import (
             WHOLE_UNITS,
             RestingSale,
@@ -5667,6 +5670,7 @@ class ScrummingBot(
             whole_unit_rungs,
         )
 
+        whole = whole and self.variant_reaches(WHOLE_UNIT_STACK)
         for rung in fresh:
             rung["price"] = booked_price(rules, rung["price"])
         offered = math.fsum(sale.units for sale in self._resting_sales())
@@ -6455,6 +6459,7 @@ class ScrummingBot(
 
     async def _grow_unfilled_stack(self, price: float) -> bool:
         """Grow the Stack Tranche ``_stack_growth`` names, unless it ``holds_live_order`` or ``_trades_whole_units`` reads; True where a sale left one unfilled."""
+        from .bot_variants import GROWTH_HOLD
         from .scrumming.sizing import (
             CYCLE_PROFIT_UNITS_KEY,
             SIDE_SELL,
@@ -6466,7 +6471,7 @@ class ScrummingBot(
         if grown is None:
             return False
         at = as_finite_float(grown.get("price")) or 0.0
-        if units > 0.0 and await self._trades_whole_units(SIDE_SELL):
+        if units > 0.0 and await self._trades_whole_units(SIDE_SELL, GROWTH_HOLD):
             why = (
                 f"the one at ${at:.8f} takes no compounding on a market that trades "
                 f"only whole units, so that sale's profit stays in the position"

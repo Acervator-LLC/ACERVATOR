@@ -464,7 +464,7 @@ flowchart LR
 
 ### src/gui/main_tabs/bot_wizard_surface.py
 
-Imported by 19. Imports 19.
+Imported by 19. Imports 20.
 
 ```mermaid
 flowchart LR
@@ -502,6 +502,7 @@ flowchart LR
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_gui_main_tabs_live_settings_tab_surface_py["src/gui/main_tabs/live_settings_tab_surface.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_bot_wizard_surface_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
@@ -1100,7 +1101,7 @@ flowchart LR
 
 ### src/gui/main_tabs/live_settings_tab_surface.py
 
-Imported by 11. Imports 11.
+Imported by 11. Imports 12.
 
 ```mermaid
 flowchart LR
@@ -1124,6 +1125,7 @@ flowchart LR
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_gui_main_tabs_indicator_panel_surface_py["src/gui/main_tabs/indicator_panel_surface.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
+    n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
     n_src_gui_main_tabs_live_settings_tab_surface_py --> n_src_trading_stack_math_py["src/trading/stack_math.py"]

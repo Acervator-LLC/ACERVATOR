@@ -4,7 +4,7 @@ Reference. One chart for each of the 28 Python modules in `src/core/`, read as [
 
 ### src/core/__init__.py
 
-Imported by 148. Imports 0.
+Imported by 149. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -105,6 +105,7 @@ flowchart LR
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_core___init___py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_core___init___py
     n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"] --> n_src_core___init___py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_core___init___py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_core___init___py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core___init___py
@@ -450,7 +451,7 @@ flowchart LR
 
 ### src/core/log_paths.py
 
-Imported by 31. Imports 0.
+Imported by 32. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -477,6 +478,7 @@ flowchart LR
     n_src_paper_fleet_source_py["src/paper/fleet_source.py"] --> n_src_core_log_paths_py
     n_src_simulator_fleet_source_py["src/simulator/fleet_source.py"] --> n_src_core_log_paths_py
     n_src_simulator_gate_log_source_py["src/simulator/gate_log_source.py"] --> n_src_core_log_paths_py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_core_log_paths_py
     n_src_simulator_parity_report_py["src/simulator/parity_report.py"] --> n_src_core_log_paths_py
     n_src_simulator_sim_bus_py["src/simulator/sim_bus.py"] --> n_src_core_log_paths_py
     n_src_simulator_ytd_trade_source_py["src/simulator/ytd_trade_source.py"] --> n_src_core_log_paths_py

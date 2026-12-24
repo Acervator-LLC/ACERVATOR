@@ -2130,9 +2130,11 @@ class ExecutionEngineMixin:
         new_tranches_count -= self._bound_new_fold_tranches(
             _manual_tranche_count_before
         )
+        from ..bot_variants import STANDING_TRANCHES
+
         if not operator_initiated:
             self._mark_shadow_rows(_manual_tranche_count_before)
-        if await self._trades_whole_units(SIDE_BUY):
+        if await self._trades_whole_units(SIDE_BUY, STANDING_TRANCHES):
             self._mark_standing_tranches(_manual_tranche_count_before)
 
         _combined_n, _ = self._combine_fold_tranches_within_distance()

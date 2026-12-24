@@ -112,6 +112,7 @@ class FoldTrancheAccountingMixin:
     opposing_distance_settings: Callable[[], DistanceSettings]
     order_hold_reason: Callable[[], str]
     stats: Any
+    variant_reaches: Callable[..., bool]
 
     def _note_fold_left(self, units: float, price: float) -> None:
         """Write ``note_left_by`` of this fold piece's ``units`` at ``price`` on each unmarked Fold Tranche still queued."""
@@ -313,9 +314,12 @@ class FoldTrancheAccountingMixin:
 
     def _mark_standing_tranches(self, first_new_index: int) -> int:
         """Mark each unmarked Fold Tranche from ``first_new_index`` that ``short_of_whole_unit`` reads at ``_fold_threshold`` with ``STANDING_KIND``; answer how many."""
+        from ..bot_variants import STANDING_TRANCHES
         from ..stack_math import STANDING_KIND, TRANCHE_KIND_KEY
         from .sizing import restore_cost_usd, short_of_whole_unit, units_at_scrum
 
+        if not self.variant_reaches(STANDING_TRANCHES):
+            return 0
         fee = self._fee_pct_read()
         marked = 0
         for record in self._fold_tranches[first_new_index:]:
