@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from ..trading.container.config import BotState
+from ..trading.container.config import PAPER_FLEET_STATES, BotState, fleet_takes
 from .fleet_source import PaperBot, PaperFleetSource
 
 logger = logging.getLogger("acervator.paper.fleet")
@@ -81,27 +81,27 @@ class PaperBotManager:
         """Run ``start`` over every held bot and answer how many landed on
         ``running``. A paper bot moves a saved state and connects to nothing,
         so the fleet needs no staggering."""
-        return self._over_fleet(self.start, BotState.RUNNING.value)
+        return self._over_fleet("start", self.start, BotState.RUNNING.value)
 
     def pause_all(self) -> int:
         """Run ``pause`` over every held bot that reads ``running`` and answer
         how many landed on ``paused``."""
-        return self._over_fleet(
-            self.pause, BotState.PAUSED.value, only=(BotState.RUNNING.value,)
-        )
+        return self._over_fleet("pause", self.pause, BotState.PAUSED.value)
 
     def stop_all(self) -> int:
         """Run ``stop`` over every held bot and answer how many landed on
         ``stopped``."""
-        return self._over_fleet(self.stop, BotState.STOPPED.value)
+        return self._over_fleet("stop", self.stop, BotState.STOPPED.value)
 
     def restart_all(self) -> int:
         """Run ``restart`` over every held bot and answer how many landed on
         ``running``."""
-        return self._over_fleet(self.restart, BotState.RUNNING.value)
+        return self._over_fleet("restart", self.restart, BotState.RUNNING.value)
 
-    def _over_fleet(self, verb, wanted: str, only: Optional[tuple] = None) -> int:
-        bots = [b for b in self.bots() if only is None or b.state in only]
+    def _over_fleet(self, command: str, verb, wanted: str) -> int:
+        bots = [
+            b for b in self.bots() if fleet_takes(PAPER_FLEET_STATES, command, b.state)
+        ]
         landed = 0
         for bot in bots:
             try:

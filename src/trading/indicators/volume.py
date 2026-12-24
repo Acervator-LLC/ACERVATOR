@@ -118,20 +118,24 @@ class VolumeAnalysis:
         ]
 
         price_near_low = curr_close <= past_close * 1.03
-        ind_higher = curr_ind > past_ind_at_price_low * 1.01
-        if price_near_low and ind_higher:
-            return "bullish"
+        ind_higher = (
+            curr_ind > past_ind_at_price_low + abs(past_ind_at_price_low) * 0.01
+        )
 
         past_high = max(closes[-lookback:])
         past_ind_at_price_high = indicator[
             -lookback + closes[-lookback:].index(past_high)
         ]
         price_near_high = curr_close >= past_high * 0.97
-        ind_lower = curr_ind < past_ind_at_price_high * 0.99
-        if price_near_high and ind_lower:
-            return "bearish"
+        ind_lower = (
+            curr_ind < past_ind_at_price_high - abs(past_ind_at_price_high) * 0.01
+        )
 
-        return "none"
+        bullish = price_near_low and ind_higher
+        bearish = price_near_high and ind_lower
+        if bullish == bearish:
+            return "none"
+        return "bullish" if bullish else "bearish"
 
     def compute(self, candles: list, timeframe: str = "1h") -> Signal:
         """The suite's ``Signal`` over ``reported_volume_run`` of ``candles``, abstaining short of ``min_len``."""
@@ -166,7 +170,9 @@ class VolumeAnalysis:
         _obv_s = obv_ema_s[-1]
         _obv_l = obv_ema_l[-1]
         obv_rising = _obv_s is not None and _obv_l is not None and _obv_s > _obv_l
+        obv_falling = _obv_s is not None and _obv_l is not None and _obv_s < _obv_l
         obv_accel = obv[-1] > obv[-2]
+        obv_decel = obv[-1] < obv[-2]
 
         obv_div = self._detect_divergence(closes, obv, self.div_lookback)
 
@@ -230,15 +236,17 @@ class VolumeAnalysis:
         is_high = vol_ratio > 1.5
         is_low = vol_ratio < 0.6
 
-        candle_up = candles[-1].close >= candles[-1].open
-        candle_dn = not candle_up
+        candle_up = candles[-1].close > candles[-1].open
+        candle_dn = candles[-1].close < candles[-1].open
 
         capitulation = is_spike and candle_dn and obv_accel
+        buying_climax = is_spike and candle_up and obv_decel
 
         weak_rally = candle_up and is_low and obv_rising
+        weak_decline = candle_dn and is_low and obv_falling
 
         vol_confirms_bull = is_high and candle_up and obv_accel
-        vol_confirms_bear = is_high and candle_dn and not obv_accel
+        vol_confirms_bear = is_high and candle_dn and obv_decel
 
         score = 0.0
 
@@ -268,17 +276,21 @@ class VolumeAnalysis:
 
         if obv_rising:
             score += 0.10
-        else:
+        elif obv_falling:
             score -= 0.10
 
         if capitulation:
             score += 0.20
+        elif buying_climax:
+            score -= 0.20
         elif vol_confirms_bull:
             score += 0.10
         elif vol_confirms_bear:
             score -= 0.10
         elif weak_rally:
             score -= 0.08
+        elif weak_decline:
+            score += 0.08
 
         if score > 0.1:
             direction = SignalDirection.BULLISH
@@ -298,6 +310,7 @@ class VolumeAnalysis:
             weight=self.weight,
             details={
                 "obv_rising": obv_rising,
+                "obv_falling": obv_falling,
                 "obv_divergence": obv_div,
                 "mfi": mfi,
                 "mfi_rising": mfi_rising,
@@ -315,7 +328,9 @@ class VolumeAnalysis:
                 "vol_high": is_high,
                 "vol_low": is_low,
                 "capitulation": capitulation,
+                "buying_climax": buying_climax,
                 "weak_rally": weak_rally,
+                "weak_decline": weak_decline,
                 "vol_confirms_bull": vol_confirms_bull,
                 "vol_confirms_bear": vol_confirms_bear,
             },

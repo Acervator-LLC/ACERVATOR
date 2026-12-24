@@ -55,6 +55,7 @@ from .container.config import (
     EXPIRY_LEAD_MODES,
     FIRE_NEEDS_A_TICK,
     HOLD_PASSED,
+    LIVE_FLEET_STATES,
     PRESS_AGAIN,
     STACK_MODE_DEFAULT,
     START_ALL_GAP_SECONDS,
@@ -73,6 +74,7 @@ from .container.config import (
     despawn_preview,
     despawn_threshold_days,
     expiry_close_decision,
+    fleet_takes,
     make_bot_config,
     phantom_init_kwargs,
     whole_position_units,
@@ -2031,7 +2033,7 @@ class BotContainer:
                     f"PRICED ON THE VENUE'S TICK: {_side_str} {symbol} "
                     f"{_amt:.10f} at ${float(_named_px):.8f} books at "
                     f"${float(price):.8f} on a price tick of "
-                    f"{_rules.price_increment}."
+                    f"{_rules.price_step(float(_named_px))}."
                 )
 
         if _rules.min_cost is not None and price is not None:
@@ -2052,7 +2054,7 @@ class BotContainer:
                         f"${_notional:.4f} ({_amt:.10f} \u00d7 ${_px:.8f}) "
                         f"is below min_cost ${_rules.min_cost:.4f}. "
                         f"Priced at ${_booked_px:.8f} on a price tick of "
-                        f"{_rules.price_increment}. "
+                        f"{_rules.price_step(_px)}. "
                         f"API not called.",
                         watch=_watch,
                         side=_side_str,
@@ -3608,12 +3610,16 @@ class BotManager(StateRestoreMixin, BotRegistryMixin, FleetAggregationMixin):
         self._start_all_cancel = True
 
     async def stop_all(self) -> None:
-        tasks = [bot.stop() for bot in self._bots.values()]
+        tasks = [
+            bot.stop()
+            for bot in self._bots.values()
+            if fleet_takes(LIVE_FLEET_STATES, "stop", bot.state)
+        ]
         await asyncio.gather(*tasks, return_exceptions=True)
 
     async def pause_all(self) -> None:
         for bot in self._bots.values():
-            if bot.state == BotState.RUNNING:
+            if fleet_takes(LIVE_FLEET_STATES, "pause", bot.state):
                 await bot.pause()
 
     async def resume_all(self) -> None:

@@ -18,10 +18,10 @@ from .. import design_system as ds
 from ..main_tabs.exchange_tab_surface import (
     ADD_BOT_TOOLTIP,
     COMMAND_BUTTONS,
-    COMMAND_TOOLTIPS,
     DANGER_COMMAND_LABEL,
     EXTRACTOR_TABLE_STRETCH,
     FLEET_COMMANDS,
+    PAPER_COMMAND_TOOLTIPS,
     PRIVACY_TOOLTIP,
     SCRUM_TABLE_STRETCH,
     shift_held_after_key,
@@ -178,7 +178,7 @@ if _HAS_QT:
             cmd_bar = QHBoxLayout()
             for label, cmd in COMMAND_BUTTONS:
                 btn = QPushButton(label)
-                set_description(btn, COMMAND_TOOLTIPS[cmd])
+                set_description(btn, PAPER_COMMAND_TOOLTIPS[cmd])
                 if label == DANGER_COMMAND_LABEL:
                     btn.setProperty("danger", True)
                 btn.clicked.connect(lambda _checked, c=cmd: self._cmd(c))
