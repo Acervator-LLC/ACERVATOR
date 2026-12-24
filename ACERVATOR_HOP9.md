@@ -1276,12 +1276,14 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   Target (`src/trading/scrumming/sizing.py, in single_unit_tolerance_usd`). The
   bot wizard's Whole-Unit Market notes show it in both builds. Real-money trading
   on a market still waits on row 10 for that market (`gh issue view 571`).
-  Row 28 is partial. Its crypto sector is built: each crypto venue's request
-  carries its own client id, order type and immediate-or-cancel form from one
-  record (`src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS`), a market's own
-  order types decide its market order (`src/exchange/ccxt_connector.py, in
-  market_order_types`), and tastytrade is not offered under Crypto. Its stocks
-  and derivative sectors follow.
+  Row 28 is partial. Its crypto sector is built and driven on all 20 venues. Each
+  crypto venue's request carries its own client id, order type and
+  immediate-or-cancel form from one record (`src/exchange/ccxt_connector.py, in
+  VENUE_ORDER_FORMS`). A market's own order types decide its market order
+  (`src/exchange/ccxt_connector.py, in market_order_types`). Interactive Brokers
+  finds a crypto contract's id before its record (`src/stocks/ibkr_connector.py,
+  in IbkrConnector.list_assets`). The Crypto sector does not offer tastytrade. Its
+  stocks and derivative sectors follow.
 - **#55, the Charts tab. Rows 7 and 13 are built.** Each trade the History holds
   marks the chart with its hermetic character, its ink a twentieth of the price
   pane tall and never clipped. One function draws every mark, in both builds,
