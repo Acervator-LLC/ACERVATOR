@@ -58,7 +58,9 @@ from .main_tabs.market_inspector_topologies_surface import (
     WIRES_COLUMN_TOOLTIPS,
     WIRES_COLUMNS,
     WIRES_TOOLTIP,
+    dismiss_confirmed,
     pane_view,
+    start_auto_refresh,
     status_count,
     status_error,
     status_save_failed,
@@ -94,7 +96,6 @@ except ImportError:  # pragma: no cover - GUI-only guard
 DISMISS_TTL_SECONDS: int = 24 * 60 * 60
 # Settings key whose value is {proposal_id: expiry_epoch_seconds}.
 DISMISS_SETTINGS_KEY: str = "topology_dismissed_proposals"
-AUTO_REFRESH_MS: int = 10 * 60 * 1000
 SCORE_HIGH: float = 80.0
 SCORE_MID: float = 50.0
 
@@ -355,10 +356,7 @@ if _HAS_QT:
             self._stepper.actionPressed.connect(self._on_action)
             layout.addWidget(self._stepper, 1)
 
-            self._timer = QTimer(self)
-            self._timer.setInterval(AUTO_REFRESH_MS)
-            self._timer.timeout.connect(self.refresh)
-            self._timer.start()
+            self._timer = start_auto_refresh(QTimer(self), self.refresh)
 
             # The first refresh is one interval away. Without this the zone's
             # first paint carries the stepper's own blank headline and its
@@ -563,22 +561,12 @@ if _HAS_QT:
             dlg.exec()
 
         def _on_dismiss(self, proposal_id: str) -> None:
-            if not proposal_id:
-                return
-            reply = QMessageBox.question(
-                self,
-                "Dismiss proposal",
-                f"Suppress this proposal for 24 h?\n\nId: {proposal_id}",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
-            )
-            if reply == QMessageBox.Yes:
+            if proposal_id and dismiss_confirmed(QMessageBox, self, proposal_id):
                 self.dismiss(proposal_id)
 
 
 __all__ = [
     "DISMISS_TTL_SECONDS",
-    "AUTO_REFRESH_MS",
     "SCORE_HIGH",
     "SCORE_MID",
 ]

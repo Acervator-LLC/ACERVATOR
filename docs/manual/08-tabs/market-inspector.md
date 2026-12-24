@@ -1993,9 +1993,34 @@ Each new bot a proposal names takes its suggested Target Balance from the asset 
 
 Code: `src/trading/topology_proposals.py, in suggested_target_usd`; `src/trading/topology_proposals.py, in load_sector_map`
 
-The pane reads the detectors again after each Refresh scan that ends with no error, and on each press of its own Refresh button. The Qt build also reads them every ten minutes. The React build runs no such timer, though both builds draw the footer "Auto-refresh: every 10 min".
+The pane reads the detectors again every ten minutes. Both builds start that timer through one function, and the function reads the one interval. The footer over the zone says so: "Auto-refresh: every 10 min".
 
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._fetch_and_analyze`; `src/gui/market_inspector_topologies.py, in AUTO_REFRESH_MS`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in FOOTER_TEXT`
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in start_auto_refresh`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in AUTO_REFRESH_MS`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in FOOTER_TEXT`
+
+```python
+def start_auto_refresh(timer: Any, refresh: Callable[[], Any]) -> Any:
+    """Point ``timer`` at ``refresh`` every ``AUTO_REFRESH_MS``, start it, and return it."""
+    timer.setInterval(AUTO_REFRESH_MS)
+    timer.setSingleShot(TIMER_SINGLE_SHOT)
+    timer.timeout.connect(refresh)
+    timer.start()
+    return timer
+```
+
+The pane also reads them after each Refresh scan that ends with no error, and at each press of its own Refresh button. In the React build, the timer's read and the read after a scan each redraw the page at once.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._fetch_and_analyze`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost.refresh`
+
+```python
+    def refresh(self) -> None:
+        """Ask the detector again, then redraw the page."""
+        self.model.refresh()
+        self.redraw()
+```
+
+A read that raises an error writes a warning to the log, and the scan's own result stands.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._refresh_proposals`
 
 ```python
         def _refresh_proposals(self) -> None:
@@ -2012,10 +2037,6 @@ Code: `src/gui/market_inspector.py, in MarketInspectorTab._fetch_and_analyze`; `
             except Exception as exc:  # noqa: BLE001 - detector surface
                 logger.warning("topology proposals refresh after scan failed: %s", exc)
 ```
-
-A read that raises an error writes a warning to the log, and the scan's own result stands.
-
-Code: `src/gui/market_inspector.py, in MarketInspectorTab._refresh_proposals`
 
 An empty pane shows one of three sentences, by the state of the scan.
 
@@ -2055,9 +2076,9 @@ HEADER_WORD_WRAP = True
 
 ## Dismissal
 
-Dismiss hides a proposal for one day. The Qt build first asks "Suppress this proposal for 24 h?" with Yes and No, and No is the default. The React build hides the proposal at once.
+Dismiss hides a proposal for one day. Both builds first ask "Suppress this proposal for 24 h?" with Yes and No, and No is the default. A No keeps the proposal. Both builds ask through one function, and in the React build it asks about the proposal on show.
 
-Code: `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies._on_dismiss`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in TopologiesPaneModel.on_dismiss`
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in dismiss_confirmed`; `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies._on_dismiss`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost.act`
 
 ```python
 CONFIRM_TITLE = "Dismiss proposal"
