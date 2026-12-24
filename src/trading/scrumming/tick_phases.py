@@ -265,6 +265,7 @@ class TickPhaseMixin:
     _voting_engine: VotingEngine
     _zone_state: Any
     bot_id: Any
+    bot_variant: Callable[..., str]
     opposing_distance_settings: Callable[..., Any]
     config: Any
     exchange: Any
@@ -1324,9 +1325,12 @@ class TickPhaseMixin:
     async def _single_unit_tolerance(
         self, symbol: str, price: float, delta: float
     ) -> float:
-        """``single_unit_tolerance_usd`` at ``price`` under the ``market_unit_rule`` an order for ``delta`` is sized by now."""
+        """``single_unit_tolerance_usd`` at ``price`` under the ``market_unit_rule`` sizing ``delta`` now; 0.0 where ``bot_variant`` lacks it."""
+        from ..bot_variants import SINGLE_UNIT_TOLERANCE, owns
         from .sizing import SIDE_SELL, single_unit_tolerance_usd
 
+        if not owns(self.bot_variant(price), SINGLE_UNIT_TOLERANCE):
+            return 0.0
         rules = await self._get_market_rules(symbol)
         rule = market_unit_rule(
             rules,
@@ -1337,10 +1341,14 @@ class TickPhaseMixin:
         )
         return single_unit_tolerance_usd(rule, price, float(self._quote_to_usd or 1.0))
 
-    async def _trades_whole_units(self, side: str) -> bool:
-        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for an order on ``side`` of ``config.symbol`` now."""
+    async def _trades_whole_units(self, side: str, item: str) -> bool:
+        """True while ``bot_variant`` owns ``item`` and ``market_unit_rule`` reads ``WHOLE_UNITS`` for ``side`` now."""
+        from ..bot_variants import owns
+
         symbol = self.config.symbol
         rules = await self._get_market_rules(symbol)
+        if not owns(self.bot_variant(), item):
+            return False
         return WHOLE_UNITS == market_unit_rule(
             rules,
             self._asset_class(symbol),
@@ -2205,9 +2213,11 @@ class TickPhaseMixin:
                 ),
             )
 
+        from ..bot_variants import STANDING_TRANCHES
+
         self._bound_new_fold_tranches(_tranche_count_before)
         self._mark_shadow_rows(_tranche_count_before)
-        if await self._trades_whole_units(SIDE_BUY):
+        if await self._trades_whole_units(SIDE_BUY, STANDING_TRANCHES):
             self._mark_standing_tranches(_tranche_count_before)
 
         self._combine_fold_tranches_within_distance()
@@ -3253,8 +3263,10 @@ class TickPhaseMixin:
                         f"bought back."
                     ),
                 )
+            from ..bot_variants import STANDING_TRANCHES
+
             self._bound_new_fold_tranches(_dist_tranche_count_before)
-            if await self._trades_whole_units(SIDE_BUY):
+            if await self._trades_whole_units(SIDE_BUY, STANDING_TRANCHES):
                 self._mark_standing_tranches(_dist_tranche_count_before)
             self._combine_fold_tranches_within_distance()
             self._fund_standing_tranches()

@@ -994,6 +994,11 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   (`src/simulator/holding_replay.py, in replay_bot`). The same module runs a
   window from the command line, with a stood-down pass and the TA report's
   seven changes (`src/simulator/holding_replay.py, in main`).
+  Row 95 is built: ADX trend suppression and the Efficiency Ratio regime stand
+  in both chains at the same levels, and both release rules pass them on a fold
+  as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
+  Band pace stays on the fold side by his ruling. `--twins` replays the chains
+  with and without the fold twins (`src/simulator/holding_replay.py, in TWIN_CHANGES`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
@@ -1278,13 +1283,21 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Row 15 is built.** The Charts page,
+- **#2040, the manual in plain language. Rows 14 and 15 are built, and row 13
+  is partial.** The Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
-  reads in short, plain sentences about what the operator sees and does. After
-  each paragraph and Now: line, a line that starts with "Code:" names the module
-  and symbol behind it. Each table keeps its paths in a last column named Code,
-  and no path sits inside a sentence. The other 28 rows take the same shape,
-  one page to a unit (`gh issue view 2040`).
+  and the Bot Swarm page,
+  [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), read in
+  short, plain sentences about what the operator sees and does. The Market
+  Inspector page,
+  [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
+  reads that way in every section but the one headed "ATA-SMP", which one more
+  unit takes next. After each paragraph and Now: line, a line that starts with
+  "Code:" names the module and symbol behind it. Each table keeps its paths in
+  a last column named Code, and no path sits inside a sentence. His sentences
+  on a page take proofreading corrections only, each listed before and after on
+  the issue. The other 26 rows take the same shape, one page to a unit
+  (`gh issue view 2040`).
 - The rest of the queue: read each body.
 
 ---
