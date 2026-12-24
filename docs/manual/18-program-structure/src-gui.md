@@ -291,7 +291,7 @@ flowchart LR
 
 ### src/gui/bot_wizard.py
 
-Imported by 6. Imports 27.
+Imported by 6. Imports 25.
 
 ```mermaid
 flowchart LR
@@ -308,7 +308,6 @@ flowchart LR
     n_src_gui_bot_wizard_py --> n_src_core_settings_py["src/core/settings.py"]
     n_src_gui_bot_wizard_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_gui_bot_wizard_py --> n_src_exchange_api_load_monitor_py["src/exchange/api_load_monitor.py"]
-    n_src_gui_bot_wizard_py --> n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"]
     n_src_gui_bot_wizard_py --> n_src_exchange_crypto_assets_py["src/exchange/crypto_assets.py"]
     n_src_gui_bot_wizard_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
     n_src_gui_bot_wizard_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
@@ -318,7 +317,6 @@ flowchart LR
     n_src_gui_bot_wizard_py --> n_src_gui_descriptions_py["src/gui/descriptions.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_main_tabs___init___py["src/gui/main_tabs/__init__.py"]
-    n_src_gui_bot_wizard_py --> n_src_gui_main_tabs_asset_class_surface_py["src/gui/main_tabs/asset_class_surface.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_main_tabs_bot_wizard_surface_py["src/gui/main_tabs/bot_wizard_surface.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_qt_safe_events_py["src/gui/qt_safe_events.py"]
     n_src_gui_bot_wizard_py --> n_src_gui_read_timeframe_combo_py["src/gui/read_timeframe_combo.py"]
@@ -754,7 +752,7 @@ flowchart LR
 
 ### src/gui/main_window.py
 
-Imported by 3. Imports 108.
+Imported by 3. Imports 110.
 
 ```mermaid
 flowchart LR
@@ -785,6 +783,8 @@ flowchart LR
     n_src_gui_main_window_py --> n_src_exchange_fleet_clock_py["src/exchange/fleet_clock.py"]
     n_src_gui_main_window_py --> n_src_exchange_lazy_singleton_py["src/exchange/lazy_singleton.py"]
     n_src_gui_main_window_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
+    n_src_gui_main_window_py --> n_src_exchange_market_record_py["src/exchange/market_record.py"]
+    n_src_gui_main_window_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_gui_main_window_py --> n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"]
     n_src_gui_main_window_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_window_py --> n_src_gui_bot_wizard_py["src/gui/bot_wizard.py"]

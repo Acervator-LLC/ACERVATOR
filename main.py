@@ -1838,6 +1838,10 @@ def main() -> int:
         except Exception:
             QTimer.singleShot(9500, _offer_fleet_import)
 
+    from src.exchange.market_record import START_UP
+
+    crypto_window.read_market_record(START_UP)
+
     from src.gui.main_tabs import start_all_progress_surface as _start_all
     from src.trading.stone_tablets.catch_up import catch_up_after_boot, get_keeper
 
