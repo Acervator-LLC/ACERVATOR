@@ -95,11 +95,31 @@ VISIBILITY_ITEMS = (
     ("Order Book (Visible)", "orderbook"),
     ("Internal (Invisible)", "internal"),
 )
-SPACING_ITEMS = (
-    ("Linear (1, 2, 3, 4…)", "linear"),
-    ("Quadratic (1, 2, 4, 7…)", "quadratic"),
-    ("Exponential (1, 2, 4, 8…)", "exponential"),
+#: Each Spacing entry's words, and the mode ``level_multipliers`` names.
+SPACING_ENTRIES = (
+    ("Linear", "linear"),
+    ("Quadratic", "quadratic"),
+    ("Exponential", "exponential"),
 )
+
+#: How many ``level_multipliers`` figures each Spacing entry names.
+SPACING_SHOWN_LEVELS = 4
+
+
+def spacing_items() -> tuple:
+    """Each ``SPACING_ENTRIES`` row's words with the first ``SPACING_SHOWN_LEVELS`` figures ``level_multipliers`` gives its mode, beside that mode."""
+    from ...trading.stack_math import level_multipliers
+
+    held = []
+    for words, mode in SPACING_ENTRIES:
+        figures = level_multipliers(mode, SPACING_SHOWN_LEVELS)
+        named = ", ".join(f"{one:g}" for one in figures)
+        held.append((f"{words} ({named}…)", mode))
+    return tuple(held)
+
+
+#: The Spacing entries every Spacing drop-down draws, on both pages and in both builds.
+SPACING_ITEMS = spacing_items()
 DETONATION_ITEMS = ("1d", "1w")
 EXPIRY_CLOSE_ITEMS = (
     ("Finish the sell ladder", "finish_ladder"),
@@ -274,6 +294,8 @@ RESET_BREAKER_METHOD = "reset_circuit_breaker"
 FLOAT_SAFE_INT = 2**1023
 DESPAWN_FIELD = "tranche_despawn_days"
 DESPAWN_OFF = 0
+#: The Open Position At control, which writes ``BotConfig.whole_unit_opening_units``.
+WHOLE_UNIT_CONTROL = "whole_unit_open_units"
 
 #: The Hunger rows' words, which the Qt tab and the React page both draw.
 HUNGER_SWITCH_TEXT = "Hunger (idle candles ease the TA floor)"
@@ -481,6 +503,7 @@ ADMITTED_READING = "admitted"
 HUNGER_SWITCH_READING = "hunger_switch"
 HUNGER_PACE_READING = "hunger_pace"
 SHADOW_SWITCH_READING = "shadow_switch"
+WHOLE_UNIT_READING = "whole_unit_opening"
 
 #: What a dollar box draws in place of a stored figure `as_box_figure`
 #: refuses. The dash the indicator panel's absent cells draw, so one
@@ -558,6 +581,10 @@ def read_number(
         return despawn_days(config)
     if kind == HUNGER_PACE_READING:
         return hunger_pace(config)
+    if kind == WHOLE_UNIT_READING:
+        from ...trading.container.config import whole_unit_opening_units
+
+        return whole_unit_opening_units(config)
     raw = read_config_field(config, field, default, no_default)
     if kind == BARE_READING:
         return raw
@@ -1014,6 +1041,18 @@ CONTROL_SPECS = (
         "step": 0.05,
     },
     {
+        "name": WHOLE_UNIT_CONTROL,
+        "kind": SPIN,
+        "group": RISK_GROUP,
+        "row_label": "Open Position At:",
+        "field": "whole_unit_opening_units",
+        "reading": WHOLE_UNIT_READING,
+        "default": None,
+        "no_default": True,
+        "range": (0, 1000),
+        "suffix": " units",
+    },
+    {
         "name": "expiry_action",
         "kind": COMBO_DATA,
         "group": RISK_GROUP,
@@ -1236,6 +1275,13 @@ def bot_market_expires(bot: Any) -> bool:
     """True while ``bot`` answers ``market_expires`` with True, and False for a
     ``bot`` carrying no such method."""
     asked = getattr(bot, "market_expires", None)
+    return bool(asked()) if callable(asked) else False
+
+
+def bot_market_whole_units(bot: Any) -> bool:
+    """True while ``bot`` answers ``market_whole_units`` with True, the market the
+    ``WHOLE_UNIT_CONTROL`` row draws for, and False for a ``bot`` lacking it."""
+    asked = getattr(bot, "market_whole_units", None)
     return bool(asked()) if callable(asked) else False
 
 
@@ -1526,10 +1572,12 @@ class BotSource:
         reset_applied: Any = None,
         reset_raises: Optional[BaseException] = None,
         expires: bool = False,
+        whole_units: bool = False,
     ) -> None:
         self.config = config if config is not None else BotConfigSource()
         self.bot_id = bot_id
         self._expires = bool(expires)
+        self._whole_units = bool(whole_units)
         if symbol is not None:
             self.config.symbol = symbol
         setattr(self, LIVE_TARGET_ATTRIBUTE, live_target)
@@ -1550,6 +1598,10 @@ class BotSource:
     def market_expires(self) -> bool:
         """The ``expires`` flag this bot was built with."""
         return self._expires
+
+    def market_whole_units(self) -> bool:
+        """The ``whole_units`` flag this bot was built with."""
+        return self._whole_units
 
     def _self_destruct(self, confirmation_token: Any = None) -> Any:
         self.destruct_phrases.append(confirmation_token)
@@ -1634,7 +1686,12 @@ class LiveSettingsTabModel:
         return getattr(self.bot, "config", None)
 
     def _shows(
-        self, spec: dict, is_scrumming: bool, is_extractor: bool, expires: bool
+        self,
+        spec: dict,
+        is_scrumming: bool,
+        is_extractor: bool,
+        expires: bool,
+        whole: bool,
     ) -> bool:
         if spec.get("scrumming_only") and not is_scrumming:
             return False
@@ -1645,6 +1702,8 @@ class LiveSettingsTabModel:
         if spec["group"] == EXTRACTOR_GROUP and not is_extractor:
             return False
         if spec["name"] in EXPIRY_CONTROL_NAMES and not expires:
+            return False
+        if spec["name"] == WHOLE_UNIT_CONTROL and not whole:
             return False
         return True
 
@@ -1765,6 +1824,7 @@ class LiveSettingsTabModel:
         is_scrumming = mode == SCRUMMING_MODE
         is_extractor = mode == EXTRACTOR_MODE
         expires = bot_market_expires(self.bot)
+        whole = bot_market_whole_units(self.bot)
         self.calls.append([BUILD_INFO, INFO_TEXT])
 
         self._add_group(MODE_GROUP, MODE_GROUP_TITLE)
@@ -1792,7 +1852,7 @@ class LiveSettingsTabModel:
         for spec in CONTROL_SPECS:
             if spec["group"] != SCRUM_GROUP:
                 continue
-            if not self._shows(spec, is_scrumming, is_extractor, expires):
+            if not self._shows(spec, is_scrumming, is_extractor, expires, whole):
                 continue
             if spec["name"] == "max_entry_px":
                 self._add_read_only_rows(config)
@@ -1829,7 +1889,7 @@ class LiveSettingsTabModel:
         for spec in CONTROL_SPECS:
             if spec["group"] != RISK_GROUP:
                 continue
-            if self._shows(spec, is_scrumming, is_extractor, expires):
+            if self._shows(spec, is_scrumming, is_extractor, expires, whole):
                 self._add_control(config, spec)
 
         self._add_group(GATES_GROUP, GATES_GROUP_TITLE)
@@ -1837,7 +1897,7 @@ class LiveSettingsTabModel:
         for spec in CONTROL_SPECS:
             if spec["group"] != GATES_GROUP:
                 continue
-            if self._shows(spec, is_scrumming, is_extractor, expires):
+            if self._shows(spec, is_scrumming, is_extractor, expires, whole):
                 self._add_control(config, spec)
 
         if is_extractor:
@@ -2334,6 +2394,7 @@ def view_model(params: dict) -> dict:
             has_reset=bot.get("has_reset", True),
             reset_applied=bot.get("reset_applied"),
             expires=bot.get("market_expires", False),
+            whole_units=bot.get("market_whole_units", False),
         )
     scout = params.get("scout")
     if scout is not None:

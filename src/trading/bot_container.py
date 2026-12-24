@@ -1479,25 +1479,50 @@ class BotContainer:
         self._asset_class_cache[symbol] = resolved
         return resolved
 
-    def market_expires(self) -> bool:
-        """True while ``MarketRules.expires`` holds for ``config.symbol``: the rules
-        ``_get_market_rules`` cached, else the row ``recorded_rules`` holds."""
+    def _held_market_rules(self) -> Optional["MarketRules"]:
+        """The rules ``_get_market_rules`` cached for ``config.symbol``, else the
+        row ``recorded_rules`` holds, None where that read raises."""
         symbol = self.config.symbol
         rules = self._market_rules_cache.get(symbol)
-        if rules is None:
-            try:
-                from ..exchange.market_rules_store import recorded_rules
+        if rules is not None:
+            return rules
+        try:
+            from ..exchange.market_rules_store import recorded_rules
 
-                rules = recorded_rules(self.config.exchange_id, symbol)
-            except Exception as exc:
-                logger.debug(
-                    "Bot %s could not read the recorded rules for %s: %s",
-                    self.bot_id,
-                    symbol,
-                    exc,
-                )
-                return False
-        return bool(getattr(rules, "expires", False))
+            return recorded_rules(self.config.exchange_id, symbol)
+        except Exception as exc:
+            logger.debug(
+                "Bot %s could not read the recorded rules for %s: %s",
+                self.bot_id,
+                symbol,
+                exc,
+            )
+            return None
+
+    def market_expires(self) -> bool:
+        """True while ``MarketRules.expires`` holds for the rules
+        ``_held_market_rules`` answers."""
+        return bool(getattr(self._held_market_rules(), "expires", False))
+
+    def market_whole_units(self) -> bool:
+        """True while ``market_unit_rule`` reads ``WHOLE_UNITS`` for the rules
+        ``_held_market_rules`` answers, or ``session_for`` reads the
+        ``SESSION_US_EQUITY`` that takes a whole unit alone after hours."""
+        from .scrumming.sizing import (
+            SESSION_US_EQUITY,
+            WHOLE_UNITS,
+            market_unit_rule,
+            session_for,
+        )
+
+        rules = self._held_market_rules()
+        if rules is None:
+            return False
+        sector = self._asset_class(self.config.symbol)
+        venue = self.config.exchange_id
+        if market_unit_rule(rules, sector, venue) == WHOLE_UNITS:
+            return True
+        return session_for(rules, sector, venue) == SESSION_US_EQUITY
 
     # OVERTAKEN, every ``CLASS_CRYPTO`` below: ``_asset_class`` answers the
     # class the recording holds for the symbol, then the class the bot declares.
