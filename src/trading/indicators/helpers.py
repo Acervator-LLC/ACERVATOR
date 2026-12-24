@@ -11,11 +11,17 @@ published formulae are each built from.
 from __future__ import annotations
 
 import math
-from typing import Optional
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Optional, overload
 
 from .types import (
     Candle,
 )
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+    from .exact_quotes import QuotedBar
 
 
 # Math helpers
@@ -191,7 +197,15 @@ def _window_has_no_range(values: list[float]) -> bool:
     return max(values) == min(values)
 
 
-def _true_range(candles: list[Candle]) -> list[float]:
+@overload
+def _true_range(candles: Sequence[Candle]) -> list[float]: ...
+
+
+@overload
+def _true_range(candles: Sequence[QuotedBar]) -> list[Decimal]: ...
+
+
+def _true_range(candles: Sequence[Any]) -> list[Any]:
     """True Range series, ONE bar per candle, candle-aligned.
 
     THE PUBLISHED DEFINITION. Wilder, *New Concepts in Technical

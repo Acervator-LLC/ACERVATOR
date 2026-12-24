@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+from .exact_quotes import quote_sign
 from .types import (
     PERCENT_PER_RATIO_UNIT,
     VOLUME_SPIKE_PCT,
@@ -52,20 +53,30 @@ class VolumeAnalysis:
             return math.nan
         pos_mf = neg_mf = 0.0
         for i in range(len(candles) - period, len(candles)):
-            tp = (candles[i].high + candles[i].low + candles[i].close) / 3.0
-            ptp = (
-                candles[i - 1].high + candles[i - 1].low + candles[i - 1].close
-            ) / 3.0
-            mf = tp * candles[i].volume
-            if tp > ptp:
+            now, before = candles[i], candles[i - 1]
+            tp = (now.high + now.low + now.close) / 3.0
+            mf = tp * now.volume
+            # ``flow`` orders the two typical prices by their quoted sums of high, low and close.
+            flow = quote_sign(
+                (now.high, now.low, now.close), (before.high, before.low, before.close)
+            )
+            if flow > 0:
                 pos_mf += mf
-            elif tp < ptp:
+            elif flow < 0:
                 neg_mf += mf
         # `pos_mf` and `neg_mf` sum non-negative terms, exact at every scale.
         total_mf = pos_mf + neg_mf
         if total_mf <= 0.0:
             return math.nan
         return 100.0 * (pos_mf / total_mf)
+
+    @staticmethod
+    def _close_location(candle) -> float:
+        """Chaikin's close location value of ``candle``, 0.0 on no range and on a close at the exact midpoint."""
+        high, low, close = candle.high, candle.low, candle.close
+        if high - low <= 0 or quote_sign((close, close), (high, low)) == 0:
+            return 0.0
+        return ((close - low) - (high - close)) / (high - low)
 
     @staticmethod
     def _cmf(candles: list, period: int = 20) -> float:
@@ -75,12 +86,7 @@ class VolumeAnalysis:
         window = candles[-period:]
         num = denom = 0.0
         for c in window:
-            hl = c.high - c.low
-            if hl > 0:
-                clv = ((c.close - c.low) - (c.high - c.close)) / hl
-            else:
-                clv = 0.0
-            num += clv * c.volume
+            num += VolumeAnalysis._close_location(c) * c.volume
             denom += c.volume
         return num / denom if denom > 0 else 0.0
 
@@ -200,9 +206,7 @@ class VolumeAnalysis:
 
         ad: list[float] = []
         for c in candles:
-            hl = c.high - c.low
-            clv = ((c.close - c.low) - (c.high - c.close)) / hl if hl > 0 else 0.0
-            ad.append(clv * c.volume + (ad[-1] if ad else 0.0))
+            ad.append(self._close_location(c) * c.volume + (ad[-1] if ad else 0.0))
 
         ad_trend = ad[-1] - ad[-self.period]
         ad_rising = ad[-1] > ad[-2]

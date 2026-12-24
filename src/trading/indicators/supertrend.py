@@ -8,6 +8,9 @@ the close last crossed.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
+from .exact_quotes import exact_context, quoted, quoted_bars
 from .types import (
     SignalDirection,
     Signal,
@@ -19,6 +22,21 @@ from .helpers import (
 #: One entry per candle, ``None`` before ``period`` bars.
 _Line = list[float | None]
 _Side = list[bool | None]
+
+#: An exact value held as ``(numerator, denominator)``, the denominator above zero.
+_Ratio = tuple[Decimal, Decimal]
+
+
+def _below(left: _Ratio, right: _Ratio) -> bool:
+    """True where ``left`` is under ``right``, by cross products in the caller's ``exact_context``."""
+    return left[0] * right[1] < right[0] * left[1]
+
+
+def _value(ratio: _Ratio) -> float:
+    """``ratio`` as the nearest float."""
+    top, top_under = ratio[0].as_integer_ratio()
+    bottom, bottom_under = ratio[1].as_integer_ratio()
+    return (top * bottom_under) / (top_under * bottom)
 
 
 class SupertrendIndicator:
@@ -59,55 +77,34 @@ class SupertrendIndicator:
         if n < self.period + 1:
             return line, side, atr_series
 
-        # Wilder's ATR averages every True Range, bar 0 included.
-        tr_list = _true_range(candles)
-
-        first_atr = sum(tr_list[: self.period]) / self.period
-        atr = [first_atr]
-        for tr in tr_list[self.period :]:
-            atr.append((atr[-1] * (self.period - 1) + tr) / self.period)
-
-        # atr[j] is the ATR at candle period - 1 + j; see idx_atr below.
-        start = self.period
-
-        ub = [0.0]
-        lb = [0.0]
-        st = [True]  # True = bullish
-        for i in range(start, n):
-            idx_atr = i - (self.period - 1)
-            if idx_atr >= len(atr):
-                idx_atr = len(atr) - 1
-            a = atr[idx_atr]
-            hl2 = (candles[i].high + candles[i].low) / 2.0
-            raw_ub = hl2 + self.multiplier * a
-            raw_lb = hl2 - self.multiplier * a
-
-            # Sticky bands
-            prev_ub = ub[-1] if ub else raw_ub
-            prev_lb = lb[-1] if lb else raw_lb
-            final_ub = (
-                raw_ub
-                if raw_ub < prev_ub or candles[i - 1].close > prev_ub
-                else prev_ub
-            )
-            final_lb = (
-                raw_lb
-                if raw_lb > prev_lb or candles[i - 1].close < prev_lb
-                else prev_lb
-            )
-
-            prev_bull = st[-1]
-            if prev_bull:
-                curr_bull = candles[i].close >= final_lb
-            else:
-                curr_bull = candles[i].close > final_ub
-
-            ub.append(final_ub)
-            lb.append(final_lb)
-            st.append(curr_bull)
-            line[i] = final_lb if curr_bull else final_ub
-            side[i] = curr_bull
-            atr_series[i] = a
+        bars = quoted_bars(candles)
+        reach = quoted(self.multiplier)
+        with exact_context():
+            # Wilder's ATR averages every True Range, bar 0 included.
+            tr_list = _true_range(bars)
+            # ``atr_total / scale`` is the ATR at candle ``i``, held exact.
+            atr_total = sum(tr_list[: self.period], Decimal(0))
+            scale = Decimal(self.period)
+            upper: _Ratio = (Decimal(0), Decimal(1))
+            lower: _Ratio = (Decimal(0), Decimal(1))
+            bull = True
+            for i in range(self.period, n):
+                atr_total = atr_total * (self.period - 1) + tr_list[i] * scale
+                scale *= self.period
+                middle = (bars[i].high + bars[i].low) * scale
+                spread = 2 * reach * atr_total
+                basic_upper = (middle + spread, 2 * scale)
+                basic_lower = (middle - spread, 2 * scale)
+                prev_close = (bars[i - 1].close, Decimal(1))
+                if _below(basic_upper, upper) or _below(upper, prev_close):
+                    upper = basic_upper
+                if _below(lower, basic_lower) or _below(prev_close, lower):
+                    lower = basic_lower
+                close = (bars[i].close, Decimal(1))
+                bull = not _below(close, lower) if bull else _below(upper, close)
+                line[i] = _value(lower if bull else upper)
+                side[i] = bull
+                atr_series[i] = _value((atr_total, scale))
         return line, side, atr_series
 
     def compute(self, candles: list, timeframe: str = "1h") -> Signal:
@@ -132,8 +129,7 @@ class SupertrendIndicator:
         price = candles[-1].close
         st_line = line[-1]
 
-        # `raw_lb` is `hl2 - multiplier * a` and goes at or below zero once
-        # `a` passes `hl2 / multiplier`.
+        # The final lower band reaches zero once the ATR passes the midpoint over ``multiplier``.
         if st_line is None or st_line <= 0.0:
             return Signal(
                 "supertrend",
