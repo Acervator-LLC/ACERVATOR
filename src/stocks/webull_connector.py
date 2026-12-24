@@ -1510,6 +1510,7 @@ class WebullConnector(BrokerBase):
         names = sorted(self._scan_symbols)
         found: list[dict] = []
         refused: list[str] = []
+        self._assets_complete = True
         for route, category in (
             (STOCK_LIST_ROUTE, STOCK_CATEGORY),
             (CRYPTO_LIST_ROUTE, CRYPTO_CATEGORY),
@@ -1643,30 +1644,30 @@ class WebullConnector(BrokerBase):
             )
 
     async def _instruments(self, route: str, category: str, names: list) -> list:
-        """Every instrument record one route publishes for ``names``, walked on
-        its own ``pagination_key``.
+        """``walk_pages`` over one route's ``pagination_key`` pages for ``names``, a short walk logged and held in ``assets_complete``."""
+        from ..exchange.product_pages import walk_pages
 
-        A route that refuses the batch logs and answers no record, so one
-        product the account has no permission for does not stop the other two.
-        """
-        found: list[dict] = []
-        key = ""
-        for _page in range(INSTRUMENT_PAGES_MAX):
+        async def ask_page(key: str) -> tuple[list, str]:
             query = [("category", category)]
             if names:
                 query.append(("symbols", ",".join(names)))
             if key:
                 query.append((PAGINATION_FIELD, key))
-            try:
-                answered = await self._request("GET", route, query=query)
-            except Exception as exc:
-                logger.info("Webull served no record on %s: %s", route, exc)
-                return found
-            found.extend(reply_items(answered))
-            key = next_page_key(answered)
-            if not key:
-                break
-        return found
+            answered = await self._request("GET", route, query=query)
+            return reply_items(answered), next_page_key(answered)
+
+        walk = await walk_pages(
+            ask_page, lambda row: row.get("symbol"), INSTRUMENT_PAGES_MAX
+        )
+        if not walk.complete:
+            self._assets_complete = False
+            logger.info(
+                "Webull ended the walk on %s after %d pages: %s",
+                route,
+                walk.pages,
+                walk.failure or walk.ended,
+            )
+        return list(walk.products.values())
 
     def _asset(self, symbol: Any) -> dict:
         """The held instrument record naming ``symbol``, and {} where no record

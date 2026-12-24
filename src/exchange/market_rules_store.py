@@ -56,6 +56,10 @@ SHAPE_RULE_FIELDS = ("buy_size_shapes", "sell_size_shapes")
 #: ``recorded_classes`` answers an empty class for it.
 CLASS_FIELD = "asset_class"
 
+#: The paged product list a row was read from, and the venue's own product id on it.
+PRODUCT_LIST_FIELD = "product_list"
+PRODUCT_ID_FIELD = "product_id"
+
 
 #: What divides the base from the quote in a recorded market symbol.
 SYMBOL_SEPARATOR = "/"
@@ -236,21 +240,22 @@ def record_venue(
     markets: Iterable[Any],
     path: Optional[Path] = None,
     classes: Optional[dict] = None,
-    kept_classes: Iterable[str] = (),
+    complete: bool = True,
+    product_ids: Optional[dict] = None,
 ) -> int:
     """Write each ``AssetInfo`` of ``markets`` under ``venue`` with its
-    ``classes`` sector and the write time, keep the other venues' parts, and
-    answer the rows the part holds.
+    ``classes`` sector, ``product_ids`` list and id, and the write time, keep
+    the other venues' parts, and answer the rows the part holds.
 
-    A row of the earlier part whose ``CLASS_FIELD`` ``kept_classes`` names stays
-    where ``markets`` holds no row for its symbol, and an empty ``markets``
-    writes nothing.
+    Where ``complete`` is False every earlier row ``markets`` lacks stays, and
+    an empty ``markets`` writes nothing.
     """
     name = str(venue or "")
     if not name:
         return 0
     target = path or store_path()
     held_classes = dict(classes or {})
+    held_ids = dict(product_ids or {})
     rows: dict[str, dict] = {}
     for market in markets:
         symbol = str(getattr(market, "symbol", "") or "")
@@ -260,19 +265,21 @@ def record_venue(
         asset_class = str(held_classes.get(symbol, "") or "")
         if asset_class:
             rows[symbol][CLASS_FIELD] = asset_class
+        if symbol in held_ids:
+            listing, product_id = held_ids[symbol]
+            rows[symbol][PRODUCT_LIST_FIELD] = str(listing)
+            rows[symbol][PRODUCT_ID_FIELD] = str(product_id)
     if not rows:
         logger.warning(
             "read no market for %s, so its recorded market rule rows stand", name
         )
         return 0
-    kept = frozenset(str(one) for one in kept_classes)
     with _FILE_LOCK:
         document = stored_document(target)
         standing = document.get(name)
         for symbol, row in (standing if isinstance(standing, dict) else {}).items():
-            if symbol not in rows and isinstance(row, dict):
-                if str(row.get(CLASS_FIELD, "") or "") in kept:
-                    rows[symbol] = row
+            if not complete and symbol not in rows and isinstance(row, dict):
+                rows[symbol] = row
         document[name] = rows
         written = document.get(WRITTEN_KEY)
         document[WRITTEN_KEY] = {
@@ -336,10 +343,28 @@ def recorded_classes(venue: str, path: Optional[Path] = None) -> dict[str, str]:
     }
 
 
+def recorded_product_ids(
+    venue: str, path: Optional[Path] = None
+) -> dict[str, list[str]]:
+    """Each ``PRODUCT_LIST_FIELD`` list ``venue``'s rows name, mapped to the ``PRODUCT_ID_FIELD`` ids its rows carry."""
+    rows = load_document(path).get(str(venue or "")) or {}
+    found: dict[str, list[str]] = {}
+    for row in rows.values() if isinstance(rows, dict) else ():
+        if not isinstance(row, dict):
+            continue
+        listing = str(row.get(PRODUCT_LIST_FIELD) or "")
+        product_id = str(row.get(PRODUCT_ID_FIELD) or "")
+        if listing and product_id:
+            found.setdefault(listing, []).append(product_id)
+    return found
+
+
 __all__ = [
     "CLASS_FIELD",
     "EXPIRY_SEPARATOR",
     "FLAG_RULE_FIELDS",
+    "PRODUCT_ID_FIELD",
+    "PRODUCT_LIST_FIELD",
     "RULE_FIELDS",
     "SETTLE_SEPARATOR",
     "SHAPE_RULE_FIELDS",
@@ -353,6 +378,7 @@ __all__ = [
     "quote_currency",
     "record_venue",
     "recorded_classes",
+    "recorded_product_ids",
     "recorded_rules",
     "recorded_shapes",
     "rule_flag",

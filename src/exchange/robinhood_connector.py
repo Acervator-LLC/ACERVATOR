@@ -1391,11 +1391,28 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         page serves no record, and where the chain outruns ``MAX_PAIR_PAGES``.
         Each page's ``_send`` writes its own reason line.
         """
+        from .product_pages import walk_pages
+
         first = trading_pairs_path(self._account_number)
-        held = await self._read_pages(first, reader=page_records)
-        if not held:
+
+        async def ask_page(path: str) -> tuple[list, str]:
+            asked = path or first
+            raw = await self._read(asked)
+            records = page_records(raw, asked)
+            return records, page_next_path(raw, asked, records)
+
+        walk = await walk_pages(ask_page, pair_symbol, MAX_PAIR_PAGES)
+        if walk.failure is not None:
+            raise walk.failure
+        if not walk.complete:
+            raise RobinhoodResponseUnexpected(
+                PAGES_EXHAUSTED_FORMAT.format(
+                    path=first, pages=walk.pages, key=PAGE_NEXT_KEY
+                )
+            )
+        if not walk.products:
             raise RobinhoodResponseUnexpected(NO_PAIR_SERVED_FORMAT.format(path=first))
-        return held
+        return list(walk.products.values())
 
     async def _read(self, path: str) -> Any:
         """Send one signed GET to ``path`` and answer the JSON it replies.
@@ -1628,22 +1645,19 @@ class RobinhoodCryptoConnector(ExchangeInterface):
             if not line_written:
                 record_venue_call(self._exchange_id, method, path, status, elapsed_ms)
 
-    async def _read_pages(
-        self, path: str, reader: Any = None, cap: int = MAX_PAIR_PAGES
-    ) -> list[dict]:
+    async def _read_pages(self, path: str, cap: int = MAX_PAIR_PAGES) -> list[dict]:
         """Every record ``path`` serves, following each page the published
         ``PAGE_NEXT_KEY`` names.
 
-        ``reader`` reads one page's records and defaults to ``page_list``, and
-        ``RobinhoodResponseUnexpected`` names what was expected where a page
-        departs from the published shape or the chain outruns ``cap``.
+        ``page_list`` reads one page's records, and ``RobinhoodResponseUnexpected``
+        names what was expected where a page departs from the published shape or
+        the chain outruns ``cap``.
         """
-        read_page = reader or page_list
         first = path
         held: list[dict] = []
         for _ in range(cap):
             raw = await self._read(path)
-            records = read_page(raw, path)
+            records = page_list(raw, path)
             held.extend(records)
             following = page_next_path(raw, path, records)
             if not following:

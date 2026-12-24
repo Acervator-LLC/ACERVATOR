@@ -208,12 +208,18 @@ class BrokerBase(ABC):
         self._scan_symbols: set[str] = set()
         self._history_callback: Any = None
         self._assets: list[dict] = []
+        self._assets_complete = True
         self._session_refusal = ""
         self._session_mode = SESSION_MODE_NONE
 
     @property
     def connected(self) -> bool:
         return self._connected
+
+    @property
+    def assets_complete(self) -> bool:
+        """False after a ``list_assets`` read that ended early, which ``record_markets`` hands ``record_venue``."""
+        return self._assets_complete
 
     @property
     def exchange_id(self) -> str:
@@ -540,5 +546,10 @@ class BrokerBase(ABC):
         held = list(assets)
         built = self.asset_infos(held)
         if built:
-            record_venue(self.broker_id, built, classes=self.asset_sectors(held))
+            record_venue(
+                self.broker_id,
+                built,
+                classes=self.asset_sectors(held),
+                complete=self._assets_complete,
+            )
         return built

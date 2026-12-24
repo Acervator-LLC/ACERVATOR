@@ -1645,6 +1645,15 @@ PRODUCTS_HAS_NEXT_KEY = "has_next"
 #: The paging key carrying the cursor of the next page.
 PRODUCTS_NEXT_CURSOR_KEY = "next_cursor"
 
+#: Pages one product walk asks before it ends early; the longest of nine measured Coinbase equity walks read 40.
+PRODUCTS_PAGES_MAX = 100
+
+#: Walks one product read makes while each finds new products; eight measured Coinbase equity walks added none after six.
+PRODUCTS_WALKS_MAX = 8
+
+#: The key a parsed product record carries the venue's own product id under.
+PRODUCT_ID_KEY = "id"
+
 #: The record a futures product carries its venue labels under.
 FUTURES_DETAILS_KEY = "future_product_details"
 
@@ -2612,72 +2621,164 @@ def fetch_asset_sectors(exchange_id: str, instance: Any) -> Optional[dict[str, s
     return _published_asset_sectors(exchange_id, instance)
 
 
-def fetch_product_page(
-    exchange_id: str, instance: Any, product_type: str, cursor: str = ""
-) -> tuple[dict[str, dict], str]:
-    """One ``product_type`` page at ``cursor``: its ``is_listed_market`` records
-    and the next cursor, empty after the last page or a refusal."""
+def products_call(exchange_id: str, instance: Any) -> tuple[Any, Any]:
+    """The ``VENUE_PRODUCTS_METHOD`` method of ``instance`` and its spot parser, ``ValueError`` where either is absent."""
     method_name = VENUE_PRODUCTS_METHOD.get(exchange_id, "")
     method = getattr(instance, method_name, None) if method_name else None
     parse = getattr(instance, "parse_spot_market", None)
     if not callable(method) or not callable(parse):
-        return {}, ""
+        raise ValueError(f"{exchange_id} names no products method with a spot parser")
+    return method, parse
+
+
+def parsed_products(parse: Any, rows: Any) -> list[dict]:
+    """Each of ``rows`` read by the spot parser ``parse``, keeping every record that names a symbol."""
+    found: list[dict] = []
+    for row in rows or []:
+        record = parse(row, {})
+        if str((record or {}).get("symbol") or ""):
+            found.append(record)
+    return found
+
+
+def fetch_product_page(
+    exchange_id: str, instance: Any, product_type: str, cursor: str = ""
+) -> tuple[list[dict], str]:
+    """One ``product_type`` page at ``cursor``: its parsed records and the next cursor, empty after the last page."""
+    method, parse = products_call(exchange_id, instance)
     asked: dict[str, Any] = {"product_type": product_type, "limit": PRODUCTS_PAGE_LIMIT}
     if cursor:
         asked[PRODUCTS_CURSOR_KEY] = cursor
-    try:
-        body = method(asked) or {}
-        rows = body.get(PRODUCTS_KEY) or []
-        paging = body.get(PRODUCTS_PAGING_KEY) or {}
-    except Exception as exc:
-        logger.warning("%s served no %s products: %s", exchange_id, product_type, exc)
-        return {}, ""
-    found: dict[str, dict] = {}
-    for row in rows:
-        record = parse(row, {})
-        symbol = str((record or {}).get("symbol") or "")
-        if symbol and is_listed_market(record):
-            found[symbol] = record
+    body = method(asked) or {}
+    records = parsed_products(parse, body.get(PRODUCTS_KEY))
+    paging = body.get(PRODUCTS_PAGING_KEY) or {}
     following = ""
     if paging.get(PRODUCTS_HAS_NEXT_KEY):
         following = str(paging.get(PRODUCTS_NEXT_CURSOR_KEY) or "")
     logger.info(
         "%s served %d %s products, %d active",
         exchange_id,
-        len(rows),
+        len(records),
         product_type,
-        len(found),
+        sum(1 for record in records if is_listed_market(record)),
     )
-    return found, following
+    return records, following
+
+
+def product_ids_query(exchange_id: str, product_type: str, ids: list[str]) -> dict:
+    """The products call query asking ``ids`` of ``product_type`` under the ``NAMED_TICKERS`` id key."""
+    named = NAMED_TICKERS[exchange_id]
+    return {
+        "product_type": product_type,
+        "limit": PRODUCTS_PAGE_LIMIT,
+        **named.params(list(ids)),
+    }
+
+
+def product_id_batches(
+    exchange_id: str, product_type: str, ids: list[str]
+) -> list[list[str]]:
+    """``ids`` cut into runs whose products call keeps its address within ``REQUEST_URI_OCTETS``, one id a run at least."""
+    named = NAMED_TICKERS[exchange_id]
+    bare = urlencode(product_ids_query(exchange_id, product_type, []), doseq=True)
+    room = REQUEST_URI_OCTETS - len(f"{named.address}?{bare}")
+    batches: list[list[str]] = []
+    used = room
+    for one in ids:
+        cost = len("&" + urlencode({named.ids_param: one}))
+        if batches and used + cost <= room:
+            batches[-1].append(one)
+            used += cost
+        else:
+            batches.append([one])
+            used = cost
+    return batches
+
+
+def fetch_products_by_id(
+    exchange_id: str, instance: Any, product_type: str, ids: list[str]
+) -> list[dict]:
+    """The parsed ``product_type`` records the venue answers for the product ``ids``."""
+    method, parse = products_call(exchange_id, instance)
+    body = method(product_ids_query(exchange_id, product_type, ids)) or {}
+    return parsed_products(parse, body.get(PRODUCTS_KEY))
+
+
+def product_record_id(record: Any) -> str:
+    """The venue's own product id one parsed record carries under ``PRODUCT_ID_KEY``."""
+    return str((record or {}).get(PRODUCT_ID_KEY) or "")
+
+
+@dataclass(frozen=True)
+class VenueMarkets:
+    """One venue's markets, their classes, each paged product's list and id, and whether every call answered."""
+
+    markets: list[AssetInfo]
+    classes: dict[str, str]
+    product_ids: dict[str, tuple[str, str]]
+    complete: bool
 
 
 async def venue_markets(
-    exchange_id: str, instance: Any, step: Callable[..., Awaitable[Any]]
-) -> tuple[list[AssetInfo], dict[str, str]]:
-    """Every market ``instance`` lists for ``exchange_id`` and the class each
-    files under, each venue call made through ``step``."""
+    exchange_id: str,
+    instance: Any,
+    step: Callable[..., Awaitable[Any]],
+    known: Mapping[str, list[str]] = MappingProxyType({}),
+) -> VenueMarkets:
+    """Every market ``instance`` lists for ``exchange_id``, each call through ``step``, each paged list through ``read_list``."""
+    from .product_pages import read_list
+
     table = await step(fetch_market_table, instance)
     published = await step(fetch_asset_sectors, exchange_id, instance)
+    taken = {str(symbol) for symbol, info in table.items() if is_listed_market(info)}
+
+    def kept(record: Any) -> bool:
+        return is_listed_market(record) and str(record.get("symbol")) not in taken
+
     products: dict[str, dict] = {}
+    listed: dict[str, tuple[str, str]] = {}
+    complete = True
     for product_type in sorted(
         set((VENUE_CLASS_PRODUCT_TYPES.get(exchange_id) or {}).values())
     ):
-        cursor = ""
-        followed: set[str] = set()
-        while True:
-            page, cursor = await step(
+
+        async def ask_page(cursor: str, product_type: str = product_type) -> Any:
+            return await step(
                 fetch_product_page, exchange_id, instance, product_type, cursor
             )
-            fresh = [symbol for symbol in page if symbol not in products]
-            for symbol in fresh:
-                products[symbol] = page[symbol]
-            if not cursor or cursor in followed or not fresh:
-                break
-            followed.add(cursor)
+
+        async def ask_ids(ids: list[str], product_type: str = product_type) -> Any:
+            return await step(
+                fetch_products_by_id, exchange_id, instance, product_type, ids
+            )
+
+        read = await read_list(
+            f"market record: {exchange_id} {product_type}",
+            ask_page,
+            product_record_id,
+            known.get(product_type, ()),
+            ask_ids,
+            functools.partial(product_id_batches, exchange_id, product_type),
+            PRODUCTS_PAGES_MAX,
+            PRODUCTS_WALKS_MAX,
+            kept,
+        )
+        complete = complete and read.complete
+        for named, record in read.products.items():
+            symbol = str(record.get("symbol") or "")
+            if is_listed_market(record) and symbol not in products:
+                products[symbol] = record
+                listed[symbol] = (product_type, named)
     records = listed_records(table, products)
-    return await asyncio.to_thread(
+    markets, classes = await asyncio.to_thread(
         markets_and_classes, exchange_id, instance, records, published
     )
+    held = {
+        symbol: listed[symbol]
+        for symbol in listed
+        if records.get(symbol) is products[symbol]
+    }
+    return VenueMarkets(markets, classes, held, complete)
 
 
 def ohlcv_data_usage() -> str:
@@ -4913,10 +5014,18 @@ class CCXTConnector(ExchangeInterface):
         asked = VENUE_CLASS_PRODUCT_TYPES.get(self._exchange_id) or {}
         found: dict[str, dict] = {}
         for product_type in sorted(set(asked.values())):
-            page, _following = fetch_product_page(
-                self._exchange_id, self._ex, product_type
-            )
-            found.update(page)
+            try:
+                records, _following = fetch_product_page(
+                    self._exchange_id, self._ex, product_type
+                )
+            except Exception as exc:
+                logger.warning(
+                    "%s served no %s products: %s", self._exchange_id, product_type, exc
+                )
+                continue
+            for record in records:
+                if is_listed_market(record):
+                    found[str(record["symbol"])] = record
         return found
 
     async def queue_read(

@@ -3401,6 +3401,7 @@ Each message names what the venue publishes and what the reply held.
 | a `next` on another host | `RobinhoodResponseUnexpected`, under `FOREIGN_NEXT_HOST_FORMAT` |
 | an unfiltered read serving no record | `RobinhoodResponseUnexpected`, under `NO_PAIR_SERVED_FORMAT` |
 | more pages than `MAX_PAIR_PAGES` | `RobinhoodResponseUnexpected`, under `PAGES_EXHAUSTED_FORMAT` |
+| a `next` naming a page the read already followed | `RobinhoodResponseUnexpected`, under `PAGES_EXHAUSTED_FORMAT` |
 
 `MAX_PAIR_PAGES` is this reader's own loop guard. Robinhood publishes no
 maximum page size, so no venue figure stands behind it.

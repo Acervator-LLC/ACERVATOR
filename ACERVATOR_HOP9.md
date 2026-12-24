@@ -497,7 +497,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   broker through the signed-in connector alone (`src/exchange/market_record.py,
   in VenueRead`). +Bot lists each sector's markets from it in both builds
   (`src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`). The
-  step-zero answers are comment 8010191404.
+  step-zero answers are comment 8010191404. A paged product list is walked
+  until the venue names no next page, each product once by its own id; a
+  Coinbase read walks again while a walk finds a new product, asks by id for
+  each recorded product no walk returned, and replaces the venue's part only
+  when every call answered (`src/exchange/product_pages.py, in read_list`). The
+  step-zero answers are comment 8022043830.
   Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
   candles, Robinhood and the brokers through the window's signed-in connectors
   (`src/exchange/public_market.py, in public_market`).
