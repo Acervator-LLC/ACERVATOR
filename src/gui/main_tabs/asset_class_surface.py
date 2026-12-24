@@ -422,9 +422,9 @@ EXTRA_VENUE_CLASSES = {
     # Index and Volatility, forex 11 under Foreign Currency, crypto 5 under
     # Cryptocurrency, and 11 under Interest Rate, a family naming no sector this
     # screen draws, which leaves each of those 11 recording under futures_perps
-    # alone. 27 + 14 + 11 + 5 + 11 = 68. Crypto also holds 26 spot coins its own
-    # Available Cryptocurrencies page names, all 26 live. "stocks" arrives from
-    # EQUITY_VENUES, so this entry carries the other five.
+    # alone. 27 + 14 + 11 + 5 + 11 = 68.
+    # Crypto is absent: its own Orders page reads "Cryptocurrency trading is currently disabled through the API."
+    # "stocks" arrives from EQUITY_VENUES, so this entry carries the other four.
     # forex is added here, and it is the sector the screen was missing: beside
     # the 11 Foreign Currency contracts the venue's own data names a
     # "Currency Pair" instrument type, and SGD/JPY, EUR/USD, USD/JPY, GBP/USD,
@@ -443,11 +443,9 @@ EXTRA_VENUE_CLASSES = {
     # order leg and an index is not.
     # No eligibility rule names a state. Quoted whole from its own International
     # Accounts page: "International customers are welcome to open individual
-    # margin, individual cash, and joint accounts with tastytrade." Two
-    # permissions are per product: futures needs "The Works", and
-    # "Cryptocurrency trading is currently available exclusively for individual
-    # accounts".
-    "tastytrade": ("crypto", "commodities", "forex", "indices", "futures_perps"),
+    # margin, individual cash, and joint accounts with tastytrade."
+    # One permission is per product: futures needs "The Works".
+    "tastytrade": ("commodities", "forex", "indices", "futures_perps"),
     # Webull's own futures page names the ten product groups it sells: "Nano
     # Futures Micro Futures Equity Index Futures FX Futures Metals Futures
     # Energy Futures Interest Rates Futures Agricultural Futures CME Crypto
