@@ -1290,8 +1290,8 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), and the
   Market Inspector page,
   [docs/manual/08-tabs/market-inspector.md](docs/manual/08-tabs/market-inspector.md),
-  read in short, plain sentences about what the operator sees and does. After
-  each paragraph and Now: line, a line that starts with
+  read in short, plain sentences. Each says what the operator sees and does.
+  After each paragraph and Now: line, a line that starts with
   "Code:" names the module and symbol behind it. Each table keeps its paths in
   a last column named Code, and no path sits inside a sentence. His sentences
   on a page take proofreading corrections only, each listed before and after on
