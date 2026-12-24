@@ -1891,200 +1891,288 @@ FUTURES_CLASSES = tuple(
 
 ## Right half: topology proposals
 
-`MarketInspectorTopologies` in `src/gui/market_inspector_topologies.py` renders one
-card per proposal and opens a preview dialog on Preview.
+The middle zone of the right half is Bot Swarm Topologies. It proposes small groups of bots wired together, one proposal at a time, with the same arrows as every other zone. Each entry names the proposal, its score, how many assets, wires and new bots it holds, and the test it passed.
 
-The engine behind the cards takes a plain dictionary, which keeps it free of any
-exchange or bot-manager coupling. It unions the detectors, drops overlapping
-proposals by asset and caps the result.
-
-`src/trading/topology_proposals.py` — `detect_all_topologies`
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in proposal_entry`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in pane_view`
 
 ```python
-def detect_all_topologies(
-    context: dict[str, Any],
-    cap: int = PROPOSAL_CAP,
-) -> list[dict[str, Any]]:
-    """Union every detector's proposals, dedupe them and cap at ``cap``.
+CARD_META_FORMAT = (
+    "score {score}  •  {assets} assets  •  " "{wires} wires  •  {new_bots} new bot(s)"
+)
 ```
 
-Four detectors feed it.
+A click on the entry opens it. The open entry carries two buttons, Preview and Dismiss. Preview shows the proposal's bots and wires, in a window of its own in the Qt build and inside the tab in the React build. It counts the new bots and their combined Target Balance. It carries Cancel, Adopt, Push to Sim and Push to Paper, and Cancel is the default.
 
-| Detector | Shape | Members it needs |
-| -------- | ----- | ---------------- |
-| `detect_momentum_funnel` | Correlated cluster, leader into laggers | 3 |
-| `detect_mean_reversion_pair` | Anti-correlated pair, wired both ways | 2 |
-| `detect_sector_cluster` | Same-sector star, hub into spokes | 4 |
-| `detect_distance_to_band` | One asset, scrum-deep into fold-deep | 2 |
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in proposal_actions`; `src/gui/market_inspector_topologies.py, in TopologyPreviewDialog`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost.act`
 
-Three of the four read the closes a finished Inspector scan writes. The fourth
-reads the bot roster alone and pairs a scrum-deep bot with a fold-deep bot on the
-same asset.
+```python
+def proposal_actions() -> list:
+    """Preview and Dismiss, the two buttons one proposal's expansion carries."""
+    return [
+        action_row(PREVIEW_PART, PREVIEW_TEXT, PREVIEW_TOOLTIP, PREVIEW_WIDTH_PX),
+        action_row(DISMISS_PART, DISMISS_TEXT, DISMISS_TOOLTIP, DISMISS_WIDTH_PX),
+    ]
+```
 
-Each detector runs in an arm of its own. `detect_mean_reversion_pair` is the only
-one that reads the cointegration test, so in a build without `statsmodels` it
-answers nothing and the other three still answer. Every proposal returned carries
-one sentence naming the contribution that did not run.
+Four detectors build the proposals. Each time the pane asks, the main window gathers what they read. That is the 24-hour volume of each market the scout polls, the bot list, and the last Refresh scan's closes and pairs. The detectors ask no exchange and change no bot.
 
-`src/trading/topology_proposals.py` — the sentence a proposal carries
+Code: `src/gui/main_window.py, in MainWindow._build_topology_proposals`; `src/trading/topology_proposals.py, in detect_all_topologies`
+
+The detectors rank the proposals by score. A proposal can share two or more assets with a better one. When the shared assets make up half or more of the smaller group, the detectors drop it. The pane keeps at most 20 proposals.
+
+Code: `src/trading/topology_proposals.py, in detect_all_topologies`
+
+```python
+            if len(overlap) >= 2 and (len(overlap) / smaller) >= 0.5:
+                clash = True
+                break
+```
+
+Each detector proposes one shape.
+
+Code: `src/trading/topology_proposals.py, in detect_all_topologies`
+
+| Detector | What it proposes | Bots it needs | Code |
+| -------- | ---------------- | ------------- | ---- |
+| Momentum funnel | Markets that move together. The busiest one wires profit to each of the others. | 3 or more | `src/trading/topology_proposals.py, in detect_momentum_funnel` |
+| Mean-reversion pair | Two markets that move against each other, wired both ways. | 2 | `src/trading/topology_proposals.py, in detect_mean_reversion_pair` |
+| Sector cluster | Four to six markets of one sector. The busiest one wires profit to each of the others. | 4 to 6 | `src/trading/topology_proposals.py, in detect_sector_cluster` |
+| Distance handoff | Two bots on one asset, one at least 10 percent above its Target Balance and one at least 10 percent below. The first wires profit to the second. | 2 | `src/trading/topology_proposals.py, in detect_distance_to_band` |
+
+Three of the four test the closes a finished Refresh scan writes. The distance handoff reads the bot list alone.
+
+Code: `src/trading/topology_proposals.py, in detect_all_topologies`; `src/gui/main_window.py, in MainWindow._build_topology_proposals`
+
+Each detector runs on its own. The mean-reversion pair is the only one that needs the cointegration test. In a build without statsmodels or scipy, that detector answers nothing and the other three still answer. Each proposal then carries one sentence that names the part that did not run.
+
+Code: `src/trading/topology_proposals.py, in UNAVAILABLE_FORMAT`; `src/trading/pair_selection.py, in COINTEGRATION_REQUIREMENTS`
 
 ```python
 UNAVAILABLE_KEY: str = "unavailable_tests"
 UNAVAILABLE_FORMAT: str = "{detector} needs {package}, which this build left out"
 ```
 
-The pane prints that sentence after its count, so a reading the application
-cannot take is named beside Refresh and not in the log alone. `unavailable_tests`
-keeps the first of each repeated sentence the proposals on display carry.
+The pane prints that sentence after its count, beside Refresh. The operator then reads it on the screen, not only in the log. A sentence that more than one proposal carries shows once.
 
-`src/gui/main_tabs/market_inspector_topologies_surface.py` — the count and what follows it
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in status_count`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in unavailable_tests`
 
 ```python
 STATUS_COUNT_FORMAT = "{proposals} proposal(s); {dismissed} dismissed"
+#: Appended to the count so a contribution that did not run is named on the pane
+#: and not in the log alone.
 STATUS_UNAVAILABLE_FORMAT = "{count}  ·  {sentences}"
+STATUS_UNAVAILABLE_JOIN = "; "
 ```
 
-With `statsmodels` absent the line reads "2 proposal(s); 0 dismissed  ·
-Mean-reversion pair needs statsmodels, which this build left out". With every
-package present it reads the count alone.
+With statsmodels absent, the line reads "2 proposal(s); 0 dismissed  ·  Mean-reversion pair needs statsmodels, which this build left out". With every package present, it reads the count alone.
 
-Where no proposal on display carries the sentence, `unavailable_tests` reads it off
-the import path, so the count names it with no proposal on display as well. The Qt
-pane and the React model both call that one helper, so both report one string.
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in status_count`
 
-`src/trading/topology_proposals.py, in unavailable_sentences` — the sentence with no
-proposal to carry it
+With no proposal on display, the pane reads the missing package off the build itself. The count then names it with nothing to show as well. Both builds call one function for this, so both show the same sentence.
+
+Code: `src/trading/topology_proposals.py, in unavailable_sentences`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in unavailable_tests`
 
 ```python
 def unavailable_sentences() -> list[str]:
-    """Each unrun-contribution sentence read off the import path, importing nothing."""
+    """Each unrun-contribution sentence read off the import path, importing nothing.
+
+    ``detect_all_topologies`` stamps these on the proposals it returns, and a
+    refresh returning none leaves the pane this function to read.
+    """
+    absent_package = missing_cointegration_package()
+    if not absent_package:
+        return []
+    return [
+        UNAVAILABLE_FORMAT.format(
+            detector=MEAN_REVERSION_DETECTOR_NAME, package=absent_package
+        )
+    ]
 ```
 
-Two helpers read from disk under `src/trading/`. `suggested_target_usd` sizes each
-proposed bot from the asset target defaults, and the sector map names each asset's
-sector.
+Each new bot a proposal names takes its suggested Target Balance from the asset target defaults, a file that ships with the program. The sector cluster reads each asset's sector from the shipped sector map.
 
-The pane reads the detector again the moment a scan finishes, on its own Refresh
-press, and on its ten-minute timer. Both panes answer that read under one name, so
-the Qt widget and the React host take the same call. A pane whose read raises is
-asked once, the tab logs a warning, and the scan still finishes.
+Code: `src/trading/topology_proposals.py, in suggested_target_usd`; `src/trading/topology_proposals.py, in load_sector_map`
 
-`src/gui/market_inspector.py` — the one refresh both hosts call
+The pane reads the detectors again after each Refresh scan that ends with no error, and on each press of its own Refresh button. The Qt build also reads them every ten minutes. The React build runs no such timer, though both builds draw the footer "Auto-refresh: every 10 min".
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._fetch_and_analyze`; `src/gui/market_inspector_topologies.py, in AUTO_REFRESH_MS`; `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in FOOTER_TEXT`
 
 ```python
-def _refresh_proposals(self) -> None:
-    """Read the detectors again and redraw the pane, at most once per trigger."""
+        def _refresh_proposals(self) -> None:
+            """Ask the proposals pane to read the detector again.
+
+            Called once a scan has written its closes, which is the moment
+            the detector's own inputs change.
+            """
+            pane = getattr(self, "_topologies_pane", None)
+            if pane is None or not hasattr(pane, "refresh"):
+                return
+            try:
+                pane.refresh()
+            except Exception as exc:  # noqa: BLE001 - detector surface
+                logger.warning("topology proposals refresh after scan failed: %s", exc)
 ```
 
-An empty pane says which of three states it is in.
+A read that raises an error writes a warning to the log, and the scan's own result stands.
 
-`src/gui/main_tabs/market_inspector_topologies_surface.py` — the three sentences
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._refresh_proposals`
+
+An empty pane shows one of three sentences, by the state of the scan.
+
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in empty_proposals_text`
 
 ```python
 def empty_proposals_text(scan_state: Any) -> str:
-    """The sentence an empty proposals pane carries for one scan state."""
+    """The sentence an empty pane carries for one Inspector scan state.
+
+    ``SCAN_NOT_ASKED`` answers ``EMPTY_NO_SCAN_TEXT``, ``SCAN_RUNNING`` answers
+    ``EMPTY_SCANNING_TEXT``, and every other state answers ``EMPTY_TEXT``.
+    """
+    if scan_state == SCAN_NOT_ASKED:
+        return EMPTY_NO_SCAN_TEXT
+    if scan_state == SCAN_RUNNING:
+        return EMPTY_SCANNING_TEXT
+    return EMPTY_TEXT
 ```
 
-Before any scan it reads "No proposals yet. The detector reads the closes the
-scanner writes, so press Refresh on the left half first." While a scan runs it
-reads "A scan is running. Proposals are built from what it finds." Afterwards it
-reads "No proposals right now.  Try Refresh, or wait for market state to shift."
+Before any scan, it reads "No proposals yet. The detector reads the closes the scanner writes, so press Refresh on the left half first." While a scan runs, it reads "A scan is running. Proposals are built from what it finds." After a scan, it reads "No proposals right now.  Try Refresh, or wait for market state to shift."
 
-The pane's button reads Refresh, because the zone title already says what is being
-refreshed.
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in EMPTY_NO_SCAN_TEXT`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in EMPTY_SCANNING_TEXT`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in EMPTY_TEXT`
 
-`src/gui/main_tabs/market_inspector_topologies_surface.py` — the label and its width
+The pane's button reads Refresh. Its tooltip reads "Rerun topology detectors on current market state."
+
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in REFRESH_TEXT`
 
 ```python
 REFRESH_TEXT = "Refresh"
 REFRESH_TOOLTIP = "Rerun topology detectors on current market state."
+#: The Refresh button's own width. The header's two lines take an equal share
+#: of what is left of the row, so neither is sized by its own text.
 REFRESH_WIDTH_PX = 96
+#: Both header lines wrap at a word rather than run past the zone's edge.
 HEADER_WORD_WRAP = True
 ```
 
-`current_topology_proposals` answers two different things. It answers `None` when
-the right pane never built or refused the read, and a list when the pane answered,
-so an empty list means the pane holds no proposals. The reader in the Simulator tab
-passes both answers on rather than flattening them.
+The tab can also hand the proposals on display to another screen. It answers nothing when the pane never built or refused the read. It answers a list when the pane answered, so an empty list means the pane holds no proposals. Nothing in the program asks for them.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two answers a reader gets
-
-```python
-    def current_topology_proposals(self) -> Optional[list]:
-        """The proposals on display, for a simulator to read and wire.
-
-        ``None`` says the right pane never built or refused the read,
-        and a list says the pane answered, so an empty pane and an absent
-        one never look alike to a caller.
-        """
-```
+Code: `src/gui/market_inspector.py, in MarketInspectorTab.current_topology_proposals`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.current_topology_proposals`
 
 ## Dismissal
 
-Dismissing a card hides it for a day, and the dismissal survives a restart. The
-pane writes each held id against the second it lapses at into the operator's
-settings, under `topology_dismissed_proposals`.
+Dismiss hides a proposal for one day. The Qt build first asks "Suppress this proposal for 24 h?" with Yes and No, and No is the default. The React build hides the proposal at once.
 
-`src/gui/market_inspector_topologies.py` — `_persist_dismissed`
+Code: `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies._on_dismiss`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in TopologiesPaneModel.on_dismiss`
 
 ```python
-def _persist_dismissed(self) -> None:
-    """Write ``_dismissed`` to the store, recording a refusal."""
-    if self._dismiss_store is None:
-        return
-    try:
-        self._dismiss_store.set(DISMISS_SETTINGS_KEY, dict(self._dismissed))
+CONFIRM_TITLE = "Dismiss proposal"
+CONFIRM_TEXT_FORMAT = "Suppress this proposal for 24 h?\n\nId: {proposal_id}"
+CONFIRM_BUTTONS = ("Yes", "No")
+CONFIRM_DEFAULT_BUTTON = "No"
+CONFIRM_YES = "Yes"
 ```
 
-A write the store refuses leaves the card hidden for the session and puts the
-cause on the line beside Refresh, which reads `Dismissal NOT saved:` in place of
-the count until the next write lands. The pane stays up either way.
+The pane saves each hidden proposal with the second its day ends, in the operator's settings under `topology_dismissed_proposals`. A hidden proposal stays hidden after a restart.
 
-`src/core/settings.py` — `AppSettings.topology_dismissed_proposals` is the field
-the write lands in. `set_dismiss_store` hands the pane the settings manager it
-persists through, and the pane never resolves settings itself. Entries already
-lapsed are dropped at load and written back out, so a day's suppression is not
-extended across a restart and the stored set does not grow without bound.
+Code: `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies._persist_dismissed`; `src/core/settings.py, in AppSettings`
+
+```python
+        def _persist_dismissed(self) -> None:
+            """Write ``_dismissed`` to the store, recording a refusal."""
+            if self._dismiss_store is None:
+                return
+            try:
+                self._dismiss_store.set(DISMISS_SETTINGS_KEY, dict(self._dismissed))
+            except Exception as exc:  # _save_error carries it to the status line
+                self._save_error = str(exc)
+                logger.warning(
+                    "topology dismissal could not be persisted (%s); it "
+                    "will not survive restart",
+                    exc,
+                )
+            else:
+                self._save_error = ""
+```
+
+When the settings refuse the save, the proposal stays hidden only until the program closes. The line beside Refresh then reads "Dismissal NOT saved:" with the cause, in place of the count, until a later save lands. The pane stays up either way.
+
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in STATUS_SAVE_FAILED_FORMAT`; `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies._status_line`
+
+```python
+STATUS_SAVE_FAILED_FORMAT = (
+    "Dismissal NOT saved: {error_text} — this card returns on the next launch."
+)
+```
+
+The tab builder hands the pane the operator's settings, and the pane never looks the settings up itself. At load, the pane drops each saved entry whose day has ended and saves the rest back. One day stays one day across a restart, and the saved list does not grow without end.
+
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/market_inspector_topologies.py, in MarketInspectorTopologies.set_dismiss_store`
 
 ## Adopt
 
-The pane emits an adopt request and the window handles it. The request carries
-the venue of the Refresh scan on show, and the Bot Wizard opens on that venue for
-each new bot. A request naming no venue, or a venue no configured exchange
-serves, makes no bot and leaves one Console line saying why. The handler counts
-the new bots and their combined budget, asks which of the proposed wires already
-exist and would change, and shows all of it before anything is created.
+The Adopt button sits in the preview. A press hands the proposal to the main window, marked with the exchange the Refresh scan on show read. The Bot Wizard then opens on that exchange for each new bot.
 
-`src/gui/main_window.py` — `_adopt_topology_proposal`
+Code: `src/gui/market_inspector.py, in MarketInspectorTab._adopt_proposal`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
+
+Before it makes anything, the main window shows one box. The box names the proposal, the new bots with their combined Target Balance, and the wires to draw. It lists each proposed wire that already exists and the rate it would change, and says the old rates go to a snapshot file first. The main window makes nothing until the operator presses OK.
+
+Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/gui/main_window.py, in MainWindow._topology_wire_collisions`
 
 ```python
-def _adopt_topology_proposal(self, proposal: dict) -> None:
-    """Confirm, open the wizard for each new bot, then emit `wire.created`."""
+        def _adopt_topology_proposal(self, proposal: dict) -> None:
+            """Confirm, open the wizard for each new bot, then emit `wire.created`."""
 ```
 
-An adopt that aborts part way calls `_report_adopt_orphans`, which names the bot
-ids it created and left unwired. Adopt is the only control on this screen that
-creates anything.
+A proposal that names no exchange makes no bot, and one line in the Trading Gate Activity pane says why. A proposal whose exchange no configured exchange of that class serves opens no wizard. The pane names the exchange, and the adopt stops with no wire drawn.
 
-While the saved fleet is sealed, Adopt shows none of that. The handler asks
-`src/gui/main_window.py, in _refuse_while_sealed` first, so the press puts one
-box over the window and one Console line saying to unlock first. No confirm box,
-no wizard, no wire and no snapshot file follow. The words are on
-[the Console page](console.md).
+Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/gui/main_window.py, in UNOFFERED_VENUE_LOG_FORMAT`
 
 ```python
-if self._refuse_while_sealed():
-    return
+            if new_bots and not venue:
+                self._status_log.log(
+                    "Topology adopt refused: the proposal names no venue its "
+                    "markets were read from, so no bot is made.",
+                    "warning",
+                )
+                return
+```
+
+The adopt stops when the operator cancels a wizard, or when a wizard makes a bot on another market. The pane then names the bots already made, which stay in place with no wire. When making a bot raises an error, the adopt stops with no wire drawn, and its line names no bot.
+
+Code: `src/gui/main_window.py, in MainWindow._report_adopt_orphans`; `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`
+
+```python
+        def _report_adopt_orphans(self, created_ids: list) -> None:
+            """Log the bot ids an aborted adopt created and left unwired."""
+            if not created_ids:
+                return
+            self._status_log.log(
+                f"Topology adopt: {len(created_ids)} bot(s) were already "
+                f"created before the abort and remain: "
+                f"{', '.join(str(b)[:8] for b in created_ids)}. "
+                f"They are not wired. Remove them from the Bot Swarm tab "
+                f"if they are not wanted.",
+                "warning",
+            )
+```
+
+Adopt is the only control on this screen that makes a live bot or a live wire. Push to Sim and Push to Paper make simulated and paper bots.
+
+Code: `src/gui/main_window.py, in MainWindow._adopt_topology_proposal`; `src/gui/paper/paper_trading_tab.py, in PaperTradingTab.push_to_paper`
+
+While the saved fleet is sealed, Adopt makes none of that. The main window checks the seal first. The press puts one box over the window and one line in the Trading Gate Activity pane, saying to unlock the fleet first. No confirm box, wizard, wire or snapshot file follows. The words are on [the Console page](console.md).
+
+Code: `src/gui/main_window.py, in MainWindow._refuse_while_sealed`
+
+```python
+            if self._refuse_while_sealed():
+                return
 ```
 
 ## Push to the Simulator, the Paper Trader and Live
 
-Both candidate zones carry a Push to Sim button. An open Opposing Trades entry
-draws it under the pair's headline, and the topology preview draws it beside
-Adopt. One press sends the candidate's bots to the Simulator, which holds them
-under its Back Test mode and leaves that mode in force.
+Both candidate zones carry a Push to Sim button. An open Opposing Trades entry draws it under the pair's headline, and the topology preview draws it beside Adopt. One press sends the candidate's bots to the Simulator. The Simulator holds them under its Back Test mode and stays in that mode.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the one button both zones draw
+Code: `src/gui/main_tabs/market_inspector_surface.py, in push_to_sim_actions`; `src/gui/main_tabs/market_inspector_surface.py, in PUSH_TO_SIM_TOOLTIP`
 
 ```python
 def push_to_sim_actions() -> list:
@@ -2099,12 +2187,9 @@ def push_to_sim_actions() -> list:
     ]
 ```
 
-A topology names several bots and the wires between them; an opposing pair names
-two assets and no wire. Both reduce to the same payload — rows of one market and
-one dollar target, plus the wires — and the Simulator turns each row into a held
-bot on the venue its Stone Tablet records.
+A topology names two or more bots and the wires between them. An opposing pair names two markets and no wire. Both become the same payload: one row per market with a dollar target, and the wires. The Simulator turns each row into a held bot on the exchange its Stone Tablet records.
 
-`src/gui/main_tabs/market_inspector_topologies_surface.py` — a proposal's payload
+Code: `src/gui/main_tabs/market_inspector_topologies_surface.py, in proposal_push_candidates`; `src/gui/main_tabs/market_inspector_surface.py, in pair_push_candidates`
 
 ```python
 def proposal_push_candidates(proposal: Any) -> dict:
@@ -2116,14 +2201,22 @@ def proposal_push_candidates(proposal: Any) -> dict:
     """
 ```
 
-A candidate carries the venue its markets were read from, the venue of the
-Refresh scan on show. The push takes a tape recorded on that venue alone. A
-candidate naming no venue is refused whole, and so is an asset no Stone Tablet on
-that venue names: the Trading Gate Activity names the cause, nothing is held, and
-the run mode does not move. The same refusal is written when no Simulator tab is
-built.
+A candidate carries the exchange the Refresh scan on show read its markets from. The Inspector marks it on the candidate at the press.
 
-`src/gui/simulator/sim_trading_tab_surface.py` — the refusals the operator reads
+Code: `src/gui/main_tabs/market_inspector_surface.py, in stamped_candidate`
+
+```python
+def stamped_candidate(candidate: Any, meta: Any) -> dict:
+    """``candidate`` carrying the venue the scan report ``meta`` names under
+    ``ata_spm.CANDIDATE_VENUE_KEY``, empty where it names none."""
+    held = dict(candidate or {})
+    held[ata_spm.CANDIDATE_VENUE_KEY] = str((meta or {}).get("venue") or "")
+    return held
+```
+
+The push walks tapes recorded on that exchange alone. It refuses the whole candidate when the candidate names no exchange. It also refuses it when no Stone Tablet on that exchange names one of its markets. The Trading Gate Activity pane names the cause, the Simulator holds nothing, and the run mode stays.
+
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in push_configs`; `src/gui/simulator/sim_trading_tab_surface.py, in push_refused_line`
 
 ```python
 PUSH_NO_VENUE_TEXT = (
@@ -2136,41 +2229,55 @@ PUSH_NO_TABLET_FORMAT = (
 )
 ```
 
-`src/gui/main_tabs/market_inspector_surface.py` — the venue a candidate carries
+A push is also refused when the Sim tab did not build, and when a run is in flight. Each refusal writes its own line.
+
+Code: `src/gui/main_window.py, in MainWindow._push_candidate_to_sim`; `src/gui/simulator/sim_trading_tab_surface.py, in PUSH_IN_FLIGHT_TEXT`
 
 ```python
-def stamped_candidate(candidate: Any, meta: Any) -> dict:
+PUSH_NO_SIM_TAB_TEXT = (
+    "Push to Sim refused: the Sim tab did not build. The run mode is unchanged."
+)
+PUSH_IN_FLIGHT_TEXT = (
+    "Push to Sim refused: a run is in flight, so the run mode did not move to "
+    "Back Test. Nothing was pushed."
+)
 ```
 
-A wire is refused the same way. Its two ends name markets, and the push creates
-one simulated bot per market, so a wire whose source or target names a market
-the push did not create has no bot to reach. A wire naming one market at both
-ends has only one bot to reach, which is what `detect_distance_to_band` builds:
-it pairs a scrum-deep live bot with a fold-deep live bot on the same market, and
-those two collapse to one simulated bot. Either gap refuses the whole push,
-names the wire and says why.
+The push checks each wire as well. A wire's two ends name markets, and the push makes one simulated bot per market. A wire with an end on a market the push did not make has no bot to reach. A wire with both ends on one market has one bot to reach. The distance handoff builds that kind, because its two live bots trade one market and the push makes one simulated bot for both.
 
-`src/gui/simulator/sim_trading_tab_surface.py` — the wire refusals
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in undeliverable_wires`
+
+The push also refuses a wire that names no end. It refuses a wire whose rate is not a number, is 0 or less, or is above 100. Any one of these refuses the whole push, and the line names each wire and why.
+
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in undeliverable_wires`; `src/gui/simulator/sim_trading_tab_surface.py, in push_wire_refused_line`
 
 ```python
+PUSH_WIRE_UNNAMED_TEXT = "a wire naming no source or no target"
 PUSH_WIRE_UNHELD_FORMAT = "{source} to {target}: nothing was pushed for {asset}"
 PUSH_WIRE_SELF_FORMAT = (
     "{source} to {target}: both ends are the one bot pushed for {source}"
 )
+PUSH_WIRE_TWICE_FORMAT = (
+    "{source} to {target} is named twice, and one pair holds one rate"
+)
+PUSH_WIRE_RATE_FORMAT = "{source} to {target}: {pct} is not a rate in (0, 100]"
 ```
 
-A Target Balance is refused the same way, and on both destinations by the same
-rule. Each candidate row names one market and one dollar target, and both
-pushes read that target through one admission: an endless figure, a figure that
-is not a number, a stored flag, a negative figure and text no dollar can be
-read from are each refused, the Trading Gate Activity names every market refused,
-nothing is held and the run mode does not move. A row naming no target, or
-naming zero, takes the configured default instead, which is the
-`target_balance` field default `BotConfig` itself declares, so a push and the
-Bot Wizard cannot name two different dollars.
+One rule checks each row's dollar target, and Push to Paper reads the same rule. The rule refuses a figure that is endless, not a number, a true or false flag, below zero, or text with no number in it. The line names every market refused, the Simulator holds nothing, and the run mode stays.
 
-`src/trading/container/config.py, in pushed_target_usd` — the one admission
-both destinations read
+Code: `src/trading/container/config.py, in pushed_target_usd`; `src/gui/simulator/sim_trading_tab_surface.py, in push_target_refused_line`
+
+```python
+PUSH_TARGET_FORMAT = "{asset}: {target} is not a Target Balance a bot can trade"
+PUSH_TARGET_REFUSED_FORMAT = (
+    "Push to Sim refused: {count} market(s) name no usable Target Balance: "
+    "{reasons}. Nothing was pushed and the run mode is unchanged."
+)
+```
+
+A row with no figure, or with zero, takes the Target Balance a new bot's settings start with. The Bot Wizard's own Target Balance box opens at the same figure, from its own copy of it.
+
+Code: `src/trading/container/config.py, in PUSHED_TARGET_DEFAULT`; `src/gui/main_tabs/bot_wizard_surface.py, in NUMBER_FIELDS`
 
 ```python
 PUSHED_TARGET_DEFAULT: float = float(
@@ -2178,38 +2285,23 @@ PUSHED_TARGET_DEFAULT: float = float(
 )
 ```
 
-A repeated name is refused too. One pair holds one rate, so a topology naming
-the same source and target twice refuses the whole push, and a candidate naming
-the same market twice holds one bot for it rather than two.
+The push refuses a repeated name too. One pair of bots holds one rate, so a topology that names the same two ends twice refuses the whole push. A candidate that names the same market twice holds one bot for it.
 
-`src/gui/simulator/sim_trading_tab_surface.py` — the target and repeated-pair
-refusals
+Code: `src/gui/simulator/sim_trading_tab_surface.py, in undeliverable_wires`; `src/gui/simulator/sim_trading_tab_surface.py, in push_configs`
 
-```python
-PUSH_TARGET_FORMAT = "{asset}: {target} is not a Target Balance a bot can trade"
-PUSH_WIRE_TWICE_FORMAT = (
-    "{source} to {target} is named twice, and one pair holds one rate"
-)
-```
+A pushed bot is a simulated record in the Simulator's own fleet. It is never a live bot and never an order. A pushed wire goes on the Simulator's own wire manager, never on the live one. The live engine sees none of it. The press leaves one outcome line in the Live tab's Trading Gate Activity pane and in the system log.
 
-A pushed bot is a simulated record, never a live bot and never an order. It
-reaches the Simulator's own fleet file and its own bus, and the live engine and
-the live logs see nothing of it. A pushed wire is the same: it is registered on
-the Simulator's own `SimWireManager` and never on the live `SmartWireManager`.
+Code: `src/gui/simulator/sim_trading_tab.py, in SimTradingTab.push_to_back_test`; `src/simulator/fleet_source.py, in FleetSource.wire_manager`; `src/gui/market_inspector.py, in MarketInspectorTab._send_to_sim`
 
-Live takes no push. [The promotion pipeline page](promotion-pipeline.md) names
-the steps a candidate moves through.
+Live takes no push. [The promotion pipeline page](promotion-pipeline.md) names the steps a candidate moves through.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`
 
 ### Push to Paper
 
-Both candidate zones carry a Push to Paper button beside Push to Sim. One press
-hands the payload Push to Sim takes, with the venue it carries, to the Paper
-Trader, which spawns one paper scrumming bot per market the candidate names on
-that venue. [The Paper Trader page](paper-trader.md) carries how its wires travel
-and what each refusal says.
+Both candidate zones carry a Push to Paper button beside Push to Sim. One press hands the same payload, with its exchange, to the Paper Trader. The Paper Trader makes one idle paper scrumming bot for each market the candidate names, on that exchange. [The Paper Trader page](paper-trader.md) says how its wires travel and what each refusal says.
 
-`src/gui/main_tabs/market_inspector_surface.py` — the two buttons an open entry
-draws
+Code: `src/gui/main_tabs/market_inspector_surface.py, in candidate_push_actions`; `src/paper/fleet_source.py, in PaperFleetSource.push_candidate`
 
 ```python
 def candidate_push_actions() -> list:
@@ -3958,85 +4050,82 @@ Charts tab does with the list is on [the Charts tab page](asset-charts.md).
 
 ## Multi-Exchange Arbitrage
 
-`unreached/trading/arbitrage.py` holds the cross-exchange price monitor and its spread
-tracking. No module under `src/` imports it. The zone names the venues in reach and
-stops there: it draws no arbitrage panel. The first two proposal forms are on screen;
-the third is not.
+The zone names the exchanges connected and stops there. With one exchange connected, it names that exchange and says a second is needed to compare. The zone draws no arbitrage panel.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in arbitrage_text`
+
+The tab proposes trades in three forms: opposing pairs, swarm topologies and arbitrage between exchanges. The first two are on the screen, and the third is not. A price monitor that compares exchanges and tracks their spreads sits in a folder the program does not load. No module of the program imports it.
+
+Code: `unreached/trading/arbitrage.py, in ArbitrageMonitor`
 
 In development.
 
 ## Phantom Bot HTF Signals
 
-The zone reads the fleet. It steps through one entry for each bot that runs a
-phantom timeframe, in fleet order. A bot whose phantom bots are off gets no entry.
-The Indicator Voting Panel does the same: it adds no phantom row for that bot.
+A phantom bot reads a bot's market on a second, longer timeframe and places no order. The zone reads the fleet and steps through one entry for each bot that runs a phantom timeframe, in fleet order. A bot with its phantom bots off gets no entry. The Indicator Voting Panel does the same, and adds no phantom row for that bot.
 
-`src/gui/main_tabs/market_inspector_surface.py` — `phantom_entries`
+Code: `src/gui/main_tabs/market_inspector_surface.py, in phantom_entries`; `src/trading/phantom_balance.py, in PhantomBot._tick`; `src/gui/main_window.py, in MainWindow._refresh_dashboard`
 
 ```python
-return [phantom_entry(one) for one in bots or [] if phantom_timeframe(one)]
+def phantom_entries(bots: Any) -> list:
+    """One ``phantom_entry`` per bot of ``bots`` that runs a ``phantom_timeframe``,
+    in fleet order."""
+    return [phantom_entry(one) for one in bots or [] if phantom_timeframe(one)]
 ```
 
-The tab builder hands the zone one lookup into the bot manager. On each two-second
-refresh the zone looks up the bots the other tabs are fed, and draws them again.
+The tab builder hands the zone a way to look up a bot by its id. Each time the window redraws its dashboard with bots in the fleet, it hands the Inspector the bot list the other tabs get. The zone then draws its entries again. The window redraws on each fleet refresh, and every 2 seconds while no fleet refresh arrives.
 
-`src/gui/main_tabs/market_inspector_tab.py` — `MarketInspectorTabMixin._build_market_inspector_tab`
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_window.py, in MainWindow._setup_refresh_timer`; `src/gui/market_inspector.py, in MarketInspectorTab.update_active_symbols`
 
 ```python
-self._market_inspector.set_phantom_source(self._fleet_bot)
+        self._market_inspector.set_phantom_source(self._fleet_bot)
 ```
 
-One entry names the market, the bot's own timeframe and its phantom timeframe. The
-line under it gives Comp and Conf for each of the two. The next line gives the gate
-sentence for each, in the words of the bot's own GATES line.
+One entry names the market, the bot's own timeframe and its phantom timeframe. The line under it gives Comp, the combined vote, and Conf, its confidence, for each of the two. The next line gives the gate sentence of each, in the words of the bot's own GATES line. Before the phantom's first read, its part reads "the phantom has not read yet."
 
-`src/gui/main_tabs/market_inspector_surface.py, in PHANTOM_HEADLINE_FORMAT` — the
-lines one entry carries
+Code: `src/gui/main_tabs/market_inspector_surface.py, in phantom_entry`
 
 ```python
+#: One Phantom Bot HTF Signals entry: the bot's market and its two timeframes.
 PHANTOM_HEADLINE_FORMAT = "{symbol} {primary} with phantom {phantom}"
+PHANTOM_PANEL_LABEL_FORMAT = "{primary} with phantom {phantom}"
+PHANTOM_PANEL_TOOLTIP_FORMAT = (
+    "The Indicator Voting Panel of {symbol}, at the bot's timeframe and at its "
+    "phantom's."
+)
 PHANTOM_READ_FORMAT = "{timeframe} Comp {comp} Conf {conf}"
 PHANTOM_CONF_FORMAT = "{value:.0%}"
 PHANTOM_PART_JOIN = " · "
 PHANTOM_GATES_NAME_FORMAT = "{timeframe} gates"
+PHANTOM_POSITION_NAME_FORMAT = "{timeframe} position"
+PHANTOM_NOT_READ_TEXT = "the phantom has not read yet."
 ```
 
-Clicking the entry opens two grids. The first is the Indicator Voting Panel, with one
-row for each timeframe. The second is the eighteen gate lights, ten in the scrum bank
-above eight in the fold bank, with one row for each timeframe. Each light keeps the
-colour the History tab gives it.
+A click on the entry opens two grids. The first is the Indicator Voting Panel, with one row for each timeframe. The second is the eighteen gate lights, with the scrum bank's ten above the fold bank's eight, and one row for each timeframe. Each light takes the colour the History tab gives it.
 
-The bot's row comes from its last tick. The phantom's row comes from the phantom's
-last read. On each pass of its loop, the phantom runs both of the bot's gate chains
-over the candles it read, at the bot's own settings. That reading is the gate scan
-above, run at the phantom's timeframe, so its band, FIRE and zone timing lights
-follow the scan's rules and MID does not block: a phantom holds no lock of its own.
+Code: `src/gui/main_tabs/market_inspector_surface.py, in lights_panel`; `src/trading/gate_vocabulary.py, in gate_light_row`
 
-`src/trading/phantom_balance.py` — `PhantomBot._tick`
+The bot's row comes from its last tick, and the phantom's row comes from the phantom's last read. On each pass of its loop, the phantom runs both of the bot's gate chains over the candles it read, at the bot's own settings. That reading is the gate scan of the ATA-SMP section, run at the phantom's timeframe. Its band, FIRE and zone timing lights follow the scan's rules. MID does not block, because a phantom holds no lock of its own.
+
+Code: `src/trading/phantom_balance.py, in PhantomBot._tick`; `src/trading/ata_gate_scan.py, in timeframe_gates`; `src/trading/ata_gate_scan.py, in PHANTOM_LOCKED`
 
 ```python
-self.last_gates = timeframe_gates(
-    self.symbol, self.timeframe, candles, summary, self.settings
-)
+        self.last_gates = timeframe_gates(
+            self.symbol, self.timeframe, candles, summary, self.settings
+        )
 ```
 
-The phantom's reading changes no trade. The bot reads a phantom through its summary
-and the lock list alone.
+The phantom's reading changes no trade. The bot reads a phantom only through its vote summary and its lock list.
 
-`src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`
+Code: `src/trading/phantom_balance.py, in TimeframeCoordinator.get_higher_tf_bias`
 
 ```python
-higher = [p for p in registered if p.rank > base_rank and p.last_summary]
+        higher = [p for p in registered if p.rank > base_rank and p.last_summary]
 ```
 
-A higher timeframe reads the market and not the position. The five gates that read
-the position, TGT, INT and OTD on the scrum side and CEIL and OTD on the fold side,
-do not run at the phantom read
-(`src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`). Their lights stay grey,
-and the entry names them under the grid. The bot's own row holds those five.
+A longer timeframe reads the market, not the position. Five gates read the position: TGT, INT and OTD on the scrum side, and CEIL and OTD on the fold side. They do not run at the phantom read, so their lights stay dark, and the entry names them under the grid. The bot's own row holds those five.
 
-`src/gui/main_tabs/market_inspector_surface.py, in PHANTOM_NOT_RUN_FORMAT` — the
-line under the grid
+Code: `src/trading/ata_gate_scan.py, in POSITION_BOUND_GATES`; `src/gui/main_tabs/market_inspector_surface.py, in PHANTOM_NOT_RUN_FORMAT`
 
 ```python
 PHANTOM_NOT_RUN_FORMAT = (
@@ -4045,86 +4134,85 @@ PHANTOM_NOT_RUN_FORMAT = (
 )
 ```
 
-| Piece | Module | Symbol |
-| ----- | ------ | ------ |
-| the bots the zone reads | `src/gui/main_tabs/market_inspector_surface.py` | `phantom_fleet` |
-| the one active timeframe | `src/trading/phantom_balance.py` | `one_active_phantom_timeframe` |
-| the bot's own lights | `src/trading/scrumming/snapshots.py` | `state_reading` |
-| the phantom's lights | `src/trading/ata_gate_scan.py` | `scan_reading` |
-| the gate sentence | `src/trading/scrumming/snapshots.py` | `bank_text` |
-| Comp for each row | `src/trading/ata_gate_scan.py` | `composite_rows` |
-| the gate light grid | `src/gui/main_tabs/market_inspector_surface.py` | `lights_panel` |
+The zone draws from these pieces.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in phantom_entry`
+
+| Piece | Code |
+| ----- | ---- |
+| the bots the zone reads | `src/gui/main_tabs/market_inspector_surface.py, in phantom_fleet` |
+| the one phantom timeframe a bot runs | `src/trading/phantom_balance.py, in one_active_phantom_timeframe` |
+| the bot's own lights | `src/trading/scrumming/snapshots.py, in state_reading` |
+| the phantom's lights | `src/trading/ata_gate_scan.py, in scan_reading` |
+| the gate sentence | `src/trading/scrumming/snapshots.py, in bank_text` |
+| Comp for each row | `src/trading/ata_gate_scan.py, in composite_rows` |
+| the gate light grid | `src/gui/main_tabs/market_inspector_surface.py, in lights_panel` |
 
 ## The asset logo library
 
-An asset's mark is a library on disk, divided into a folder per asset class and a
-folder per sector inside it. The library is filled by a step the operator starts
-himself. Creating a position reads that library and never fetches.
+Each asset's mark is a small picture kept on disk. The library holds one folder for each asset class, with one folder for each sector inside it. The operator fills the library with a command run by hand. Making a bot reads the library and never fetches a picture.
 
-`src/trading/logo_library.py` — where one asset's mark is filed
+Code: `src/trading/logo_library.py, in library_folder`; `src/core/asset_logos.py, in LOGO_CACHE_DIR`
 
 ```python
-def library_folder(asset_class: Any, sector: str = "") -> str:
-    """``kept_folder(f"{asset_class}/{sector}")``, every segment sanitised."""
+def library_folder(asset_class: Any, sector: Any = "") -> str:
+    """``asset_class`` over ``sector`` as a ``kept_folder`` path, the class alone for an untagged asset."""
+    return kept_folder(f"{asset_class}/{sector}")
 ```
 
-An asset with no sector tag sits in the class folder itself; no sector is guessed.
-Every folder segment is sanitised the way a file name already is, so a sector named
-with a space becomes one hyphenated folder.
+An asset with no sector tag sits in its class folder, and the fill guesses no sector. Each character in a folder name other than a letter or a digit becomes a hyphen, the rule a file name follows too. A folder name is in lower case, and a sector named with a space becomes one hyphenated folder.
 
-The library covers every asset the connected venues list plus every asset the maps
-hold: 542 assets, filed into 25 folders.
+Code: `src/core/asset_logos.py, in kept_folder`
 
-| Folder | Marks | Folder | Marks |
-| ------ | ----- | ------ | ----- |
-| crypto | 361 | crypto/interop | 5 |
-| stocks/portfolio | 47 | crypto/oracle | 5 |
-| forex/minor | 21 | commodities/energy | 4 |
-| crypto/l1 | 18 | crypto/depin | 3 |
-| crypto/dex | 9 | crypto/identity | 3 |
-| crypto/defi | 8 | crypto/wallet-infra | 3 |
-| crypto/meme | 8 | commodities/industrial-metals | 2 |
-| commodities/precious-metals | 8 | crypto/payments | 2 |
-| crypto/ai | 7 | crypto/privacy | 2 |
-| crypto/l2 | 7 | crypto/stablecoin | 2 |
-| forex/major | 7 | crypto/storage | 2 |
-| crypto/gaming | 6 | crypto/rwa | 1 |
-| | | crypto/wrapped | 1 |
+The library covers every asset the recorded exchanges list and every asset the asset maps hold. The maps hold 47 stock rows, 28 currency pairs and 14 commodity rows. The crypto assets come from the exchanges' recorded market lists, so their count moves as an exchange lists markets.
 
-The fill takes its asset list from the order rules already recorded for each venue,
-not from a fresh venue call. Nothing is asked of any exchange or broker while the
-library fills.
+Code: `src/trading/logo_library.py, in library_targets`; `src/trading/ata_asset_maps.py, in MAPS`
 
-`src/trading/logo_library.py` — where the asset list comes from
+The fill takes its asset list from the market rules already recorded for each exchange, not from a new exchange read. It asks no exchange or broker anything while it fills.
+
+Code: `src/trading/logo_library.py, in venue_bases`
 
 ```python
 def venue_bases(document: Optional[dict] = None) -> tuple[str, ...]:
     """Every base asset the recorded venues list, sorted, each folded by ``underlying_base``."""
+    held = document if document is not None else load_document()
+    raw: set[str] = set()
+    for markets in held.values():
+        if not isinstance(markets, dict):
+            continue
+        for symbol in markets:
+            base = str(symbol).split("/")[0].split(":")[0].strip().upper()
+            if base:
+                raw.add(base)
+    return tuple(sorted({underlying_base(one, raw) for one in raw}))
 ```
 
-A venue lists some contracts on a multiple of an asset. The base is folded back onto
-the asset only when the remainder names an asset some source already lists, so no
-name is shortened on a guess.
+Some exchanges list a contract on a multiple of an asset, such as 1000 units in one contract. The fill folds such a name back onto the asset only when the rest of the name is an asset some source already lists. The fill shortens no name on a guess.
 
-```
-1000A10   ->  A10      A10 is a recorded base
-1000MOG   ->  MOG       MOG is a recorded base
-1000PEPE  ->  PEPE      PEPE is a recorded base
-1000SHIB  ->  SHIB      SHIB is a recorded base
-00        ->  00        nothing is left after the digits
-1INCH     ->  1INCH     INCH is not a recorded base
-2Z        ->  2Z        Z is not a recorded base
-```
+Code: `src/trading/logo_library.py, in underlying_base`
 
-Nothing in the running program starts the fill. It is started by hand, and it
-refuses outright while the application holds the lock on the runtime directory.
+| The exchange lists | Filed as | When | Code |
+| ------------------ | -------- | ---- | ---- |
+| 1000A10 | A10 | A10 is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 1000MOG | MOG | MOG is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 1000PEPE | PEPE | PEPE is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 1000SHIB | SHIB | SHIB is a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 00 | 00 | nothing is left after the digits | `src/trading/logo_library.py, in underlying_base` |
+| 1INCH | 1INCH | INCH is not a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+| 2Z | 2Z | Z is not a recorded asset | `src/trading/logo_library.py, in underlying_base` |
+
+Nothing in the running program starts the fill. The operator runs it by hand with the first command below. The second lists the assets the library covers and the folders they fall under, and reads nothing.
+
+Code: `src/trading/logo_library.py, in main`
 
 ```
 python -m src.trading.logo_library --reads 40
 python -m src.trading.logo_library --list
 ```
 
-`src/trading/logo_library.py` — the refusal while the fleet trades
+The fill refuses while the application runs and holds its lock on the runtime folder.
+
+Code: `src/trading/logo_library.py, in fill_library`
 
 ```python
 TRADING_REFUSAL = (
@@ -4132,72 +4220,49 @@ TRADING_REFUSAL = (
 )
 ```
 
-The gap between two reads is 0.5 seconds, the figure the market scan already uses
-for a host that publishes no limit. The hold after a rate refusal is 60 seconds. A
-run is bounded by the number of addresses it may read, and a run that stops leaves
-the marks it kept on disk and the unresolved assets in a file beside them, so the
-next run reads only what is left.
+Before the fill, the command runs a coin lookup for every crypto asset. The lookup runs when no coin index file exists yet, when the operator passes `--coin-index`, or when the operator names a project with `--name`. The lookup does not check the application's lock.
 
-`src/trading/logo_library.py` — where the unresolved assets are written
+Code: `src/trading/logo_library.py, in main`; `src/trading/logo_library.py, in build_coin_index`
+
+The fill keeps 0.5 seconds between two reads, the figure the market scan keeps for a host that publishes no limit. After a refusal for rate it holds 60 seconds. The coin lookup keeps 8 seconds between its reads and holds 70 seconds after a refusal.
+
+Code: `src/trading/logo_library.py, in LOGO_PACE_S`; `src/trading/logo_library.py, in COIN_API_PACE_S`
+
+```python
+COIN_API_HOST = "coin-api"
+COIN_API_PACE_S = 8.0
+COIN_API_HOLD_S = 70.0
+COIN_API_TRIES = 4
+```
+
+A run may read at most 40 addresses unless the operator names another figure. A run that stops keeps the marks it saved, and writes the assets that resolved nothing to a file beside them. The next run reads only what is left.
+
+Code: `src/trading/logo_library.py, in DEFAULT_READ_LIMIT`; `src/trading/logo_library.py, in write_unresolved`
 
 ```python
 UNRESOLVED_NAME = "unresolved.json"
 ```
 
-An asset written to that file is skipped by every later run, including one whose
-source has since come back.
+The fill skips every asset that file names. A later coin lookup takes a crypto asset off the file once the coin data names its picture. The next fill then reads that asset again.
 
-`src/core/asset_logos.py` — the walk, its budget and what it answers
+Code: `src/trading/logo_library.py, in fill_library`; `src/trading/logo_library.py, in _clear_unresolved`
+
+A saved picture holds at least 100 bytes. Each read waits at most 10 seconds, and a run that has read every address it was allowed stops at once.
+
+Code: `src/core/asset_logos.py, in LOGO_TIMEOUT_S`; `src/core/asset_logos.py, in LogoBudgetSpent`
 
 ```python
+MIN_LOGO_BYTES = 100
+
 LOGO_TIMEOUT_S = 10.0
-
-class LogoBudgetSpent(RuntimeError):
-    """Raised where a run has read every address it was allowed."""
-
-class LogoCache:
-    def read_budget(self, count: int) -> None:
-    def kept_path(self, symbol: str) -> Optional[Path]:
-
-@dataclass(frozen=True)
-class LogoAnswer:
-    """One asset's kept file, or the reason no address served an image."""
-
-def resolve(
-    symbol: Any,
-    candidates: Any,
-    timeout_s: float = LOGO_TIMEOUT_S,
-    *,
-    page_url: str = "",
-    no_source_reason: str = "",
-    folder: str = "",
-) -> LogoAnswer:
-```
-
-`src/trading/logo_library.py` — how a ticker is settled against the coin list
-
-```python
-def choose_coin(ticker: Any, records: Any) -> Optional[dict]:
-    """The coin a ticker names: by recorded name, by a lone rank, then by margin."""
-
-def underlying_base(base: Any, known: Any) -> str:
+LOGO_USER_AGENT = "Acervator"
 ```
 
 ### Where a mark is looked for
 
-A crypto asset's mark is looked up in two steps. One read names every coin and its
-id; a second read names the picture each id serves. A ticker is not a coin id, so an
-address built out of a ticker is a guess. `AssetManager.logo_candidates` asks that
-address last, and it serves a web page rather than an image, so its body is refused.
+A crypto asset's mark takes two reads. The first names every coin and its id, and the second names the picture each id serves. Neither read goes to an exchange, and neither needs a key.
 
-`src/exchange/crypto_assets.py, in SYMBOL_ICON_URL` — the guess a ticker builds,
-asked last
-
-```python
-SYMBOL_ICON_URL = "https://www.cryptocompare.com/media/img/cc_icons/{symbol}.png"
-```
-
-`src/exchange/crypto_assets.py` — the two reads behind a coin's mark
+Code: `src/exchange/crypto_assets.py, in COIN_LIST_URL`; `src/exchange/crypto_assets.py, in COIN_MARKETS_URL`
 
 ```python
 COIN_LIST_URL = "https://api.coingecko.com/api/v3/coins/list"
@@ -4207,95 +4272,87 @@ COIN_MARKETS_URL = (
 )
 ```
 
-A ticker several coins carry is settled by the recorded name, then by a lone market
-rank, then by a rank far better than the next. A ticker it cannot settle is written
-down with its candidates and no address.
+Two or more coins can carry one ticker. The lookup then picks a coin by the project name on record first. Next it takes the only coin with a market rank, and last a coin whose rank is ten times better than the next one's. The lookup writes down a ticker it cannot settle, with its candidates and no address.
 
-`src/trading/logo_library.py` — how far apart two ranks must sit
+Code: `src/trading/logo_library.py, in choose_coin`; `src/trading/logo_library.py, in COIN_RANK_MARGIN`
 
 ```python
 COIN_RANK_MARGIN = 10.0
 ```
 
-Every other asset is read from the organisation's own domain, at the two standard
-locations a site serves its own icon at. Where neither answers an image, the
-organisation's own page is read and the icon that page declares is asked next, and
-last the share image the page declares. No third party is contacted, no key is held,
-and nothing has to appear on the screen.
+A ticker is not a coin id, so an address built from a ticker is a guess. The asset records ask that address last. It answers a web page rather than a picture, so the fill refuses its body. A ticker the coin lookup could not settle gets no address at all.
 
-`src/trading/ata_asset_maps.py` — the two standard locations, and the domains they are read from
+Code: `src/exchange/crypto_assets.py, in AssetManager.logo_candidates`; `src/exchange/crypto_assets.py, in SYMBOL_ICON_URL`
+
+```python
+SYMBOL_ICON_URL = "https://www.cryptocompare.com/media/img/cc_icons/{symbol}.png"
+```
+
+The fill reads every other asset's mark from its organisation's own website. The asset maps name that site: the company behind a stock, the issuer behind a fund share, and the central bank behind a currency. The fill asks the two standard places a site keeps its icon. When neither answers a picture, it reads the site's own page and asks for the icons that page declares. Last, it asks for the page's share image. The fill asks no third party and holds no key, and nothing has to show on the screen.
+
+Code: `src/trading/ata_asset_maps.py, in ORGANISATION_SITES`; `src/trading/ata_asset_maps.py, in ORGANISATION_ICON_FORMATS`; `src/core/asset_logos.py, in LogoCache.resolve`
 
 ```python
 ORGANISATION_ICON_FORMATS: tuple[str, ...] = (
     "https://{domain}/apple-touch-icon.png",
     "https://{domain}/favicon.ico",
 )
-ORGANISATION_SITES: dict[str, str]
 ```
 
-`src/core/asset_logos.py` — the last location a mark is looked for
+The share image is the picture a page names to show when the page is shared. The match ignores letter case, so a site that answers its own page at every icon address still gives one picture.
+
+Code: `src/core/asset_logos.py, in SHARE_IMAGE_TAG`; `src/core/asset_logos.py, in declared_share_image`
 
 ```python
-SHARE_IMAGE_TAG: re.Pattern[str]
-```
-
-`SHARE_IMAGE_TAG` matches a meta tag whose property or name is the page's own share
-image, folding case, so a page that answers its own document at every icon address
-still yields one picture.
-
-`src/core/asset_logos.py` — the icons a page declares for itself
-
-```python
-def declared_icons(page_url: Any, body: Any) -> tuple[str, ...]:
-    """Every icon address one page declares, and its own share image last."""
-```
-
-A fund share and a currency pair answer their organisation's own site. Every other
-US-listed ticker answers the regulator's own company page, which is keyed on the
-ticker alone and needs no lookup, so an equity the map never carried still answers.
-A metal quote answers nothing, because a metal has no issuer.
-
-`src/trading/ata_asset_maps.py` — the regulator route
-
-```python
-REGISTRY_URL_FORMAT = (
-    "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany"
-    "&ticker={ticker}&type=10-K&dateb=&owner=include&count=10"
+SHARE_IMAGE_TAG = re.compile(
+    rb"""<meta\b[^>]*\b(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']"""
+    rb"""[^>]*\bcontent\s*=\s*["']([^"']+)["']""",
+    re.IGNORECASE,
 )
 ```
 
-The regulator's own company page carries a web-address field and that field is
-empty, so the register names the company and not its site.
+The icons a page declares come from its own link tags, each made whole against the page's address.
 
-No logo read reaches a trading venue's own domain.
+Code: `src/core/asset_logos.py, in declared_icons`
 
-`src/trading/ata_asset_maps.py` — the domains no read reaches
+```python
+def declared_icons(page_url: str, body: bytes) -> tuple[str, ...]:
+    """Every icon address ``body``'s own link tags declare, absolute against ``page_url``."""
+```
+
+A listing whose organisation the map does not name reads nothing, and the fill records the reason. A metal quote has no issuer, and a company that no longer trades publishes no mark.
+
+Code: `src/trading/ata_asset_maps.py, in logo_absence`; `src/trading/ata_asset_maps.py, in asset_logo`
+
+The fill reads no mark from the regulator's company page, because that page answers the regulator's own mark. The asset maps can build that page's address from a ticker, but no screen offers it.
+
+Code: `src/trading/ata_asset_maps.py, in organisation_page`; `src/trading/ata_asset_maps.py, in organisation_url`; `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address`
+
+No logo read reaches a trading exchange's own website.
+
+Code: `src/trading/ata_asset_maps.py, in VENUE_DOMAINS`
 
 ```python
 VENUE_DOMAINS: frozenset[str] = frozenset({"coinbase.com", "sofi.com"})
 ```
 
-A kept body must be an image, read from the body's own leading bytes rather than its
-length, so a web page never passes as a picture.
+A saved body must be a picture. The check reads the body's first bytes, not its length, so a web page never passes as a picture. A body passes when it starts like a PNG, JPEG, GIF, ICO or WebP picture, or holds an SVG tag. The check refuses a BMP picture.
 
-`src/core/asset_logos.py` — the signatures a kept body must carry
+Code: `src/core/asset_logos.py, in image_extension`; `src/core/asset_logos.py, in IMAGE_SIGNATURES`
 
 ```python
-IMAGE_SIGNATURES = (
+IMAGE_SIGNATURES: tuple[tuple[bytes, str], ...] = (
     (b"\x89PNG\r\n\x1a\n", "png"),
     (b"\xff\xd8\xff", "jpg"),
     (b"GIF87a", "gif"),
     (b"GIF89a", "gif"),
     (b"\x00\x00\x01\x00", "ico"),
-    (b"BM", "bmp"),
 )
 ```
 
-The file name is built from the symbol, with every character a file name may not
-carry replaced by one gap character, so a currency pair is kept under a hyphenated
-name.
+The file name comes from the symbol, in upper case, with each character other than a letter or a digit turned into a hyphen. A currency pair is saved under a hyphenated name.
 
-`src/core/asset_logos.py` — the file name
+Code: `src/core/asset_logos.py, in kept_name`
 
 ```python
 def kept_name(symbol: str) -> str:
@@ -4306,50 +4363,51 @@ def kept_name(symbol: str) -> str:
     )
 ```
 
-Reading a mark back by its symbol alone finds it at whatever depth it sits, so the
-bot list and the wizard need no knowledge of the folders.
+The program reads a mark back by its symbol alone, at any depth in the library. The bot list and the Bot Wizards need no knowledge of the folders.
+
+Code: `src/core/asset_logos.py, in LogoCache.kept_path`
 
 ### What the library holds
 
-| Sector | Targets | Marks kept | Resolving nothing |
-| ------ | ------- | ---------- | ----------------- |
-| crypto | 453 | 362 | 91 |
-| stocks | 47 | 38 | 9 |
-| currencies | 28 | 24 | 4 |
-| commodities | 14 | 10 | 4 |
-| total | 542 | 434 | 108 |
+The library on disk holds 434 marks in 25 folders. Crypto keeps 274 of its marks in its own folder and 88 more in 18 sector folders.
 
-The 434 marks take 7,455,763 bytes and carry 395 distinct pictures: 311 PNG, 82
-JPEG, 37 ICO and 4 WebP, the smallest 660 bytes and the largest 175,010. Every
-picture two assets share belongs to one issuer, so seven fund shares share one asset
-manager's mark and each currency group shares its central bank's.
+Code: `src/trading/logo_library.py, in library_folder`; `src/trading/logo_library.py, in read_unresolved`
+
+| Class | Folders | Marks kept | Recorded as resolving nothing | Code |
+| ----- | ------- | ---------- | ----------------------------- | ---- |
+| crypto | 19 | 362 | 87 | `src/trading/logo_library.py, in fill_library` |
+| stocks | 1 | 38 | 9 | `src/trading/logo_library.py, in fill_library` |
+| forex | 2 | 24 | 4 | `src/trading/logo_library.py, in fill_library` |
+| commodities | 3 | 10 | 4 | `src/trading/logo_library.py, in fill_library` |
+| total | 25 | 434 | 104 | `src/trading/logo_library.py, in fill_library` |
+
+The 434 marks take 7,455,763 bytes. They are 311 PNG, 82 JPEG, 37 ICO and 4 WebP files, from 660 bytes to 118,236 bytes. They carry 395 different pictures, because 54 of the marks share 15 pictures. A fund share carries its issuer's mark, so funds from one issuer share one picture. A currency pair carries its central bank's mark, so the pairs of one currency share one picture.
+
+Code: `src/trading/ata_asset_maps.py, in organisation_site`; `src/core/asset_logos.py, in LogoCache._keep`
 
 Seven reasons cover every asset that resolves nothing.
 
-| Reason | Assets |
-| ------ | ------ |
-| several coins carry the ticker at comparable market rank | 67 |
-| no coin record carries the ticker, or its name | 22 |
-| every address answered something that is not an image | 7 |
-| the company is delisted | 4 |
-| a metal quote with no issuer | 4 |
-| several coins carry the ticker and none carries a market rank | 2 |
-| the domain names a trading venue | 2 |
+Code: `src/trading/logo_library.py, in fill_library`
 
-The 22 with no coin record are venue index and derivative products. 43 of the 47
-stock rows carry a logo address. Four organisations answer this platform's own user
-agent with a refusal, and one serves a certificate this machine cannot verify.
-Nothing is relaxed to reach any of them.
+| Reason | Assets | Code |
+| ------ | ------ | ---- |
+| several coins carry the ticker at comparable market rank | 64 | `src/trading/logo_library.py, in COIN_AMBIGUOUS_REASON` |
+| no coin record carries the ticker, or its name | 22 | `src/trading/logo_library.py, in COIN_ABSENT_REASON` |
+| every address answered something that is not a picture | 7 | `src/core/asset_logos.py, in NO_ANSWER_REASON` |
+| the company no longer trades | 4 | `src/trading/ata_asset_maps.py, in NO_COMPANY_REASON` |
+| a metal quote with no issuer | 4 | `src/trading/ata_asset_maps.py, in NO_ISSUER_REASON` |
+| the website belongs to a trading exchange | 2 | `src/trading/ata_asset_maps.py, in VENUE_DOMAIN_REASON` |
+| several coins carry the ticker and none carries a market rank | 1 | `src/trading/logo_library.py, in COIN_UNRANKED_REASON` |
+
+The 22 with no coin record are exchange index and derivative products. 43 of the 47 stock rows name their company's website. Two of those sites are trading exchanges, so 41 stock rows hold an address the fill reads a mark from. Four organisations refuse this program's own user agent, and one serves a certificate this machine cannot verify. The fill loosens nothing to reach any of them.
+
+Code: `src/trading/ata_asset_maps.py, in logo_candidates`; `src/core/asset_logos.py, in LOGO_USER_AGENT`
 
 ### Opening an asset's own organisation
 
-Every address offered as openable is checked for its scheme first, and a refused one
-is an empty address carrying the reason it is empty. Some schemes open a local file
-or run a script instead of visiting a site, and an address for an asset arrives from
-outside this repository. The check reads the same allowed set the guarded fetch
-reads, so the two cannot drift apart.
+A click on a mark in the bot list opens the asset's own website in the browser. The bot list opens an https address with a host named, and nothing else. Every address offered for opening passes one check first, the check the program's guarded fetch uses. A refused address becomes an empty one that carries the reason. Some schemes open a local file or run a script instead of visiting a site, and an asset's address comes from outside this program.
 
-`src/core/safe_url.py` — the check every offered address passes
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in opening_refusal`; `src/core/safe_url.py, in openable_url`
 
 ```python
 def openable_url(
@@ -4358,246 +4416,291 @@ def openable_url(
 ) -> tuple[str, str]:
 ```
 
-The file, javascript, vbscript and data schemes open nothing. An empty address
-answers that no address is known.
+The file, javascript, vbscript and data schemes open nothing. An empty address answers that no address is known.
 
-Every caller reads that reason. A mark whose address is refused says so on its own
-tooltip and writes the same line to the log, and
-the coin index records the refusal against the ticker it belongs to. A refused
-address can therefore be told from an asset that never had one.
+Code: `src/core/safe_url.py, in DEFAULT_ALLOWED_SCHEMES`; `src/core/safe_url.py, in NO_ADDRESS_REASON`
+
+Every caller reads that reason. A mark whose address is refused says so on its own tooltip and writes the same line to the log. The coin index records the refusal against its ticker. The tooltip then tells a refused address apart from an asset that never had one.
+
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in organisation_address`; `src/gui/main_tabs/bot_status_table_surface.py, in REFUSED_ORGANISATION_TIP_FORMAT`; `src/trading/logo_library.py, in coin_site_answer`
 
 ### Where a mark is drawn
 
-Four modules draw an asset icon and all four read the library. A row draws the kept
-file or the lettered disc and never waits on a network read.
+Every mark the program draws comes from the library through one of two readers, and neither reader fetches. The bot list draws a 32-pixel mark in its first column, in both builds. A row with no mark shows its symbol as text.
 
-`src/gui/main_tabs/bot_status_table_surface.py` — the size a row draws
+Code: `src/gui/main_tabs/bot_status_table_surface.py, in kept_logo_path`; `src/gui/main_tabs/bot_status_table_surface.py, in logo_cell`
 
 ```python
+#: The size the first column draws a kept logo at, and the row that fits it.
 LOGO_SIZE_PX = 32
+#: The room a row keeps above and below its content, ``PM_FocusFrameVMargin``.
+ROW_LOGO_MARGIN_PX = 2
 ROW_HEIGHT_PX = LOGO_SIZE_PX + 2 * ROW_LOGO_MARGIN_PX
 ```
 
-Six of the 434 marks offer only 16 pixels, because their own source serves a
-16-pixel icon, and those six draw at their own size in both builds. A row with no
-mark draws its symbol. None of the kept images enters the
-repository: the library directory is ignored.
+The three Bot Wizards draw a mark beside each market, one each for Live, Paper and the Simulator. The Qt Extractor bot table draws one too, and the Paper and Simulator Extractor tables draw through it. Each of these draws the kept file, or a lettered disc in the asset's colour where none is kept. The React Extractor tables draw the lettered disc alone.
 
-`src/gui/bot_wizard.py` — the one reader every drawing place uses
+Code: `src/gui/bot_wizard.py, in _get_coin_icon`; `src/gui/paper/paper_bot_wizard.py`; `src/gui/simulator/sim_bot_wizard.py`; `src/gui/widgets/extractor_bot_table.py, in ExtractorBotTable`; `src/gui/web/extractor_bot_table.js, in CoinDisc`
 
 ```python
+#: One reader over the logo library; ``resolve`` is never called, so a wizard row
+#: draws the kept file or the lettered disc and never waits on a network read.
 KEPT_LOGOS = LogoCache()
 ```
 
-`resolve` is never called from a wizard, and nothing there fetches. The four modules that
-draw an asset icon are the three bot wizards, one each under the live, the paper and the
-simulator directories, and the live Extractor bot table. The Paper and Simulator
-Extractor tables are subclasses of the live one, so they draw through it.
+6 of the 434 marks offer only 16 pixels, because their own source serves a 16-pixel icon. Those six draw at their own size in both builds. None of the kept pictures enters the repository, because git ignores the library folder.
 
-```
-src/gui/bot_wizard.py                       src/gui/widgets/extractor_bot_table.py
-src/gui/paper/paper_bot_wizard.py
-src/gui/simulator/sim_bot_wizard.py
-```
+Code: `src/gui/widgets/bot_status_table.py, in BotStatusTable._logo_icon`; `src/gui/web/bot_status_table.js, in AssetLogo`; `.gitignore`
 
 ## What the emitters write
 
-Every row below goes through one wire and nothing else. A topic declared in
-`src/core/emit_contracts.py` is a tracked emitter, and a run that never fires it is
-reported.
+Each row below is a record the Inspector writes as it works. The rows travel on two channels. The two Refresh topics go out on the program's event bus, and a declared contract names the fields each one carries. The ATA-SMP topics are pins of the emitter network, and each pin writes only when its event happens. The network expects no steady beat from these pins, so a quiet pin is not reported as a fault.
 
-| Topic | Written | Carries |
-| ----- | ------- | ------- |
-| `market_inspector.scan_started` | one per Refresh | forced, connector count, active symbols |
-| `market_inspector.scan_finished` | one per Refresh | market count, duration, signals, pairs, source, error |
-| `inspector.ata.scan_pressed` | one per press | whether a thread started, against True |
-| `inspector.ata.scan_started` | one per press | the thread's name, against the scan thread's name |
-| `inspector.ata.market_read` | one per market read | the candle count, against the vote floor |
-| `inspector.ata.scan_finished` | one per press | markets read, against markets listed |
-| `inspector.ata.volume_order` | one per class read | markets with a figure, against markets listed |
-| `inspector.ata.hit` | one per hit | the running count, against the target |
-| `inspector.ata.ticker_resolved` | one per press with text typed | the class the text landed in, against the class chosen |
-| `inspector.scan.progress` | every ten markets and at the end | class, read, total, hits |
-| `inspector.scan.list_source` | one per list read | class, source, count, the names not trading |
-| `inspector.ata.candidate` | one per bucket entry | whether the image is on disk |
-| `inspector.ata.image_size` | one per venue image | the written size, against the row's size |
-| `inspector.ata.handoff` | one per post a press took | venue, route, outcome, destination |
-| `inspector.ata.sent` | one per request | venue, symbol, timeframe, status, message id, elapsed |
-| `inspector.ata.chime` | one per chime | its cause, the hits it covers, whether the player took it |
-| `inspector.ata.follow_up_read` | one per read | candles counted, against candles the clock says have closed |
+Code: `src/core/emit_contracts.py, in CONTRACTS`; `src/core/signal_contract.py, in _TOGGLE_PINS`; `src/core/signal_contract.py, in cadence_verdict`
 
-Each topic is named by one constant, so a topic and its writer cannot drift apart.
+| Topic | Written | Carries | Code |
+| ----- | ------- | ------- | ---- |
+| `market_inspector.scan_started` | once per Refresh | whether it was forced, the connection count, the active markets | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_STARTED_TOPIC` |
+| `market_inspector.scan_finished` | once per Refresh | market count, duration, signals, pairs, source, error | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_FINISHED_TOPIC` |
+| `inspector.ata.scan_pressed` | once per press | whether a scan thread started, against True | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_PRESSED_PIN` |
+| `inspector.ata.scan_started` | once per press | the thread's name, against the scan thread's name | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_STARTED_PIN` |
+| `inspector.ata.market_read` | once per market read | the candle count, against the vote floor | `src/gui/main_tabs/market_inspector_surface.py, in MARKET_READ_PIN` |
+| `inspector.ata.scan_finished` | once per press | markets read, against markets listed | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_FINISHED_PIN` |
+| `inspector.ata.volume_order` | once per class read | markets with a volume figure, against markets listed | `src/gui/main_tabs/market_inspector_surface.py, in VOLUME_ORDER_PIN` |
+| `inspector.ata.hit` | once per hit | the running count, against the target | `src/trading/ata_spm.py, in HIT_PIN` |
+| `inspector.ata.ticker_resolved` | once per press with text typed | the class the text landed in, against the class chosen | `src/trading/ata_spm.py, in TICKER_RESOLVED_PIN` |
+| `inspector.scan.progress` | every ten markets and at the end | class, read, total, hits | `src/gui/main_tabs/market_inspector_surface.py, in SCAN_PROGRESS_PIN` |
+| `inspector.scan.list_source` | once per list read | class, source, count, the names not trading | `src/gui/main_tabs/market_inspector_surface.py, in LIST_SOURCE_PIN` |
+| `inspector.ata.candidate` | once per new bucket entry | whether the image is on disk | `src/trading/ata_spm_push.py, in CANDIDATE_PIN` |
+| `inspector.ata.image_size` | once per venue folder image | the written size, against the row's size | `src/trading/ata_venue_folders.py, in IMAGE_SIZE_PIN` |
+| `inspector.ata.handoff` | once per post a press took | venue, route, outcome, destination | `src/trading/ata_spm_push.py, in HANDOFF_PIN` |
+| `inspector.ata.sent` | once per request | venue, symbol, timeframe, status, message id, elapsed | `src/trading/ata_spm_send.py, in SENT_PIN` |
+| `inspector.ata.chime` | once per chime | its cause, the hits it covers, whether the player took it | `src/gui/market_inspector.py, in CHIME_PIN` |
+| `inspector.ata.follow_up_read` | once per read | candles counted, against candles the clock says have closed | `src/trading/ata_spm_push.py, in FOLLOW_UP_READ_PIN` |
+
+One constant names each topic, so a topic and its writer cannot drift apart.
+
+Code: `src/gui/main_tabs/market_inspector_surface.py, in SCAN_PRESSED_PIN`
 
 ```python
-SCAN_PRESSED_PIN, SCAN_STARTED_PIN, MARKET_READ_PIN, SCAN_FINISHED_PIN
-CANDIDATE_PIN, HANDOFF_PIN, SENT_PIN, IMAGE_SIZE_PIN
-CHIME_PIN, FOLLOW_UP_READ_PIN
+#: The pins one Scan Now press leaves on the signal handler, in order;
+#: ``ata_spm.HIT_PIN`` sits between the order and the end.
+SCAN_PRESSED_PIN = "inspector.ata.scan_pressed"
+SCAN_STARTED_PIN = "inspector.ata.scan_started"
+VOLUME_ORDER_PIN = "inspector.ata.volume_order"
+MARKET_READ_PIN = "inspector.ata.market_read"
+SCAN_FINISHED_PIN = "inspector.ata.scan_finished"
 ```
 
 ## Bridge
 
-Three methods serve this screen, and the renderer modules carry the matching names.
+The bridge is how the Electron desktop shell asks the Python side of the program for a screen. The shell names a method, and the Python side answers with the screen's contents as plain values.
 
-| Bridge method | Serves |
-| ------------- | ------ |
-| `market_inspector.state` | The scanner and its two tables |
-| `market_inspector_tab.state` | The per-bot page in the Bot Details dialog |
-| `market_inspector_topologies.state` | The proposal cards |
+Code: `src/core/desktop_bridge.py, in build_registry`; `src/core/desktop_bridge.py, in serve`
 
-Each bridge method reads one object, and the two hosts build one each.
+Three methods serve this screen, and each page script names the method it asks.
 
-| Object | Where it is built | What it is |
-| ------ | ----------------- | ---------- |
-| `MarketInspectorTab` | `src/gui/market_inspector.py` | the Qt widget tree, its steppers and its clock |
-| `MarketInspectorScreenModel` | `src/gui/main_tabs/market_inspector_surface.py` | the same screen as values, which the React host draws |
-| `AtaSpmSettings` | both of the above | the six settings, the vault and the sign-in route |
-| `SectorScan` | `src/trading/ata_spm.py` | one sector's or one market's walk and its result |
-| `SignInSession` | `src/trading/ata_spm_signin.py` | one sign-in's listener, its state value and its transport |
-| `ScanNowButton`, `PostChart`, `TimerTiles`, `TimerClose`, `ZONE_COUNTER` | `src/gui/web/market_inspector.js` | the page's own elements, drawn from `ata_spm_skin` |
-| `PaneWidthPage` | `src/gui/market_inspector.py` | the Qt page that relays its own width to its rows |
+Code: `src/core/desktop_bridge.py, in build_registry`
 
-The window relays that width on every splitter move, which is what keeps the button
-row and the settings rows inside their zone.
+| Bridge method | Serves | Code |
+| ------------- | ------ | ---- |
+| `market_inspector.state` | the whole Market Inspector screen: its six zones, its controls and its settings | `src/gui/main_tabs/market_inspector_surface.py, in view_model` |
+| `market_inspector_tab.state` | the Market Inspector tab of the Live Bot Settings window, for one bot | `src/gui/main_tabs/market_inspector_tab_surface.py, in view_model` |
+| `market_inspector_topologies.state` | the Bot Swarm Topologies pane | `src/gui/main_tabs/market_inspector_topologies_surface.py, in view_model` |
 
-`src/gui/market_inspector.py` — the redraws a width change and a progress run
+The two builds draw the screen from these pieces.
 
-```python
-    def _size_zones(self) -> None:
-    def _relay_bucket_row(self) -> None:
-    def _render_ata_row(self) -> None:
-    def _show_lines(self, rows: Any) -> None:
-    def _show_panels(self, panels: Any) -> None:
-    def _show_panel_lines(self, rows: Any) -> None:
-    def _show_actions(self, actions: Any) -> None:
-    def _drop_panel_box(self) -> None:
-```
+Code: `src/gui/market_inspector.py, in MarketInspectorTab`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel`
 
-`src/gui/main_tabs/market_inspector_tab.py` — where the Trading Gate Activity pane is handed over
+| Piece | What it is | Code |
+| ----- | ---------- | ---- |
+| the Qt tab | the Qt widgets and the zone steppers | `src/gui/market_inspector.py, in MarketInspectorTab` |
+| the screen model | the same screen as plain values, which the React tab and the shell draw | `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel` |
+| the ATA-SMP settings | the six settings, the credential vault and the sign-in route, held by each build's push board | `src/trading/ata_spm_push.py, in AtaSpmSettings` |
+| a sector scan | one sector's or one market's walk, and its result | `src/trading/ata_spm.py, in SectorScan` |
+| a sign-in session | one sign-in's listener, its state value and its transport | `src/trading/ata_spm_signin.py, in SignInSession` |
+| the page's own parts | the Scan Now button, the post chart, the timer tiles, a tile's close and the zone counter, drawn from the ATA-SMP part of the payload | `src/gui/web/market_inspector.js, in ScanNowButton`; `src/gui/main_tabs/market_inspector_surface.py, in ata_spm_skin` |
+| the pane width page | the Qt page that hands its own width to its rows | `src/gui/market_inspector.py, in PaneWidthPage` |
+
+When the operator moves the edge between the two halves, the Qt page hands its new width to its rows. The button row and the settings rows then stay inside their zone.
+
+Code: `src/gui/market_inspector.py, in PaneWidthPage.resizeEvent`; `src/gui/market_inspector.py, in MarketInspectorTab._relay_bucket_row`
 
 ```python
-    def _wire_ata_activity_log(self) -> None:
+        def resizeEvent(self, event):  # noqa: N802 - Qt event name
+            """Re-lay every grid on the page at the width the pane now gives."""
+            super().resizeEvent(event)
+            self._relay(self.width())
 ```
 
-Each of those hides a widget before it reparents it, so no parentless widget is ever
-shown and no window floats over the panel. The proposals pane builds its own detector
-context, and a scan writes one sector's votes at a time.
+When a zone takes an old label, chart box or button off the screen, it hides it first and then removes it. A removed piece never shows on its own, so no stray window opens over the tab.
+
+Code: `src/gui/market_inspector.py, in ProposalStepper._show_lines`; `src/gui/market_inspector.py, in ProposalStepper._drop_panel_box`; `src/gui/market_inspector.py, in ProposalStepper._show_actions`
 
 ```python
-MainWindow._build_topology_proposals    the detector context
-SectorBoard.load_run                    the bucket one finished run replaces
-ata_spm._vote_one                       one market's vote on one timeframe
-market_inspector_topologies.pane_view    the pane as values
-registry._rollup                        the one calendar-bucket rollup
+        def _drop_panel_box(self, held: list) -> None:
+            """Take one panel's box off the entry, hidden before it is reparented."""
+            box = held[0]
+            box.hide()
+            self.panel_box.removeWidget(box)
+            box.setParent(None)
+            box.deleteLater()
 ```
+
+The tab builder hands the Inspector the Live tab's Trading Gate Activity pane, and each scan phase line goes there.
+
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._wire_ata_activity_log`
+
+```python
+    def _wire_ata_activity_log(self, inspector: Any) -> None:
+        """Point ``inspector``'s scan phase lines at the Live tab's ``StatusLog``.
+
+        The Live tab is built first, so ``_status_log`` is the pane every
+        other Trading Gate Activity writer already calls.
+        """
+        pane = getattr(self, "_status_log", None)
+        if pane is None or not hasattr(inspector, "set_activity_log"):
+            logger.debug(
+                "no Trading Gate Activity pane; ATA-SPM phase lines reach the log only"
+            )
+            return
+        inspector.set_activity_log(pane.log)
+```
+
+The main window gathers the detectors' input each time the proposals pane asks. One function turns the pane into the values all three hosts draw. A finished scan's posts fill the Ready to Send bucket, beside the calls a confirmation timer still watches. A scan votes on one market and one timeframe at a time. When the exchange serves no weekly size, a Refresh builds its weekly candles from daily ones, one row for each calendar week.
+
+Code: `src/gui/main_window.py, in MainWindow._build_topology_proposals`; `src/gui/main_tabs/market_inspector_topologies_surface.py, in pane_view`; `src/trading/ata_spm_push.py, in PushBoard.load_run`; `src/trading/ata_spm.py, in _vote_one`; `src/exchange/market_inspector_fetcher.py, in weekly_rows_from_daily`
 
 ### Which model answers, by host
 
-Two hosts draw this screen, and each reads a model of its own.
+Two kinds of host draw this screen, and each reads a model of its own.
 
-| host | the model it reads | wired by |
-| ---- | ------------------ | -------- |
-| the Qt window | the tab's own model | `set_exchange_source` |
-| the Electron shell | `market_inspector_surface.pane_model`, the one the bridge keeps between calls | nothing |
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`; `src/gui/main_tabs/market_inspector_surface.py, in pane_model`
 
-`src/gui/main_tabs/market_inspector_tab.py`, in `MarketInspectorTabMixin._build_market_inspector_tab`,
-is the only caller of `set_exchange_source`. `MarketInspectorReactTab` subclasses
-`MarketInspectorTab` without overriding that method, so the one call wires both Qt
-variants.
+| Host | The model it reads | Connected to the exchanges by | Code |
+| ---- | ------------------ | ----------------------------- | ---- |
+| the program's own window, in both builds | the tab's own model | the tab builder | `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab` |
+| the Electron shell | the one screen model the bridge keeps between calls | nothing | `src/gui/main_tabs/market_inspector_surface.py, in pane_model` |
 
-The React variant reaches no bridge method. `src/gui/react_market_inspector_tab.py`, in
-`HOST_SCRIPT`, replaces the page's own `acervatorMarketInspectorAction` with a console
-line carrying `SCREEN_PREFIX`, `MarketInspectorPage.javaScriptConsoleMessage` reads that
-line, and `run_action` calls the inherited `_start_fetch` on the tab's own getter and
-scheduler.
+The tab builder is the only caller that connects the tab to the exchanges. The React tab grows out of the Qt tab and keeps that connection, so the one call connects both builds.
+
+Code: `src/gui/market_inspector.py, in MarketInspectorTab.set_exchange_source`; `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab`
+
+The React tab asks no bridge method. Its page writes each press as one console line, and the tab reads that line and runs the press itself. A Refresh press starts the fetch the React tab keeps from the Qt tab, with the tab's own exchange connection and scheduler.
+
+Code: `src/gui/react_market_inspector_tab.py, in HOST_SCRIPT`; `src/gui/react_market_inspector_tab.py, in MarketInspectorPage.javaScriptConsoleMessage`; `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab.run_action`
 
 ```mermaid
 flowchart LR
-    press["Refresh on the page"] --> host["HOST_SCRIPT console line"]
-    host --> read["javaScriptConsoleMessage"]
-    read --> act["run_action"]
-    act --> fetch["_start_fetch, the wired getter"]
-    fetch --> rows["_fill_signal_rows, _fill_pair_rows"]
-    rows --> push["push, screen_push_script"]
-    push --> page["setTab on the page"]
+    press["Refresh pressed on the page"] --> line["the page writes one console line"]
+    line --> read["the tab reads the line"]
+    read --> fetch["the tab starts the fetch"]
+    fetch --> rows["the scan's rows land in the tab's model"]
+    rows --> push["the tab sends the whole screen to the page"]
+    push --> page["the page draws it again"]
 ```
 
-The scan's rows come back as a push and never as a response. `_fill_signal_rows` and
-`_fill_pair_rows` write the tab's own model, and `push` sends `build_view_model` of that
-model through `screen_push_script`.
+The scan's rows come back as a push, never as an answer to the press. The tab writes them into its own model and sends the whole screen to the page.
 
-`src/gui/react_market_inspector_tab.py` — the three pushes the page is drawn by
+Code: `src/gui/react_market_inspector_tab.py, in MarketInspectorReactTab.push`; `src/gui/react_market_inspector_tab.py, in screen_push_script`
 
 ```python
 def screen_push_script(model: dict) -> str:
-def tile_push_script(rows: list) -> str:
-def topology_push_script(model: dict, preview_at: Optional[int]) -> str:
+    """The JS that hands ``model`` to the screen and reseats the pane."""
+    return (
+        "window.acervatorMarketInspector.setTab("
+        + json.dumps(model, ensure_ascii=True)
+        + ");window.acervatorMountTopologies();"
+    )
 ```
 
-Topology Proposals is a payload of its own. `TopologiesPaneHost.view_model` builds it
-from the pane's own `TopologiesPaneModel` and `topology_push_script` sends it, so that
-pane draws from neither model in the table above.
+The Bot Swarm Topologies pane goes to the page as a payload of its own. The React tab builds it from the pane's own model, so that pane draws from neither model in the table above.
 
-`market_inspector.state` is reached by `loadScreen` and by the page's own
-`acervatorMarketInspectorAction`, both of which need a host supplying
-`global.acervator`. The Electron shell supplies one and the Qt web view does not.
+Code: `src/gui/react_market_inspector_tab.py, in TopologiesPaneHost.view_model`; `src/gui/react_market_inspector_tab.py, in topology_push_script`
 
-That function routes `scan-now`, `scan-all`, the zone steps, the ticker field, the class
-and timeframe boxes, the push parts, the credential fields and the settings. It carries
-no branch for `REFRESH_PART`, so a Refresh press on a host reading `global.acervator`
-answers null and asks the bridge for nothing.
+In the shell, the page asks for `market_inspector.state` itself, when it loads and on each press. That needs a host that supplies the bridge. The Electron shell supplies one, and the Qt web view does not.
+
+Code: `src/gui/web/market_inspector.js, in loadScreen`; `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
+
+The page's own press function routes Scan Now, Scan All, the zone arrows and entries, the ticker field, the class box and the Exchange box. It also routes the timeframe buttons, a timer tile's close, the Ready to Send buttons, the credential fields and the settings. It has no branch for Refresh or for the Include active markets checkbox, so a Refresh press in the shell asks the bridge for nothing.
+
+Code: `src/gui/web/market_inspector.js, in acervatorMarketInspectorAction`
 
 ### What a Refresh publishes about the connectors
 
-A Refresh hands the live `{exchange_id: connector}` dictionary to the scheduler, and
-`src/gui/main_tabs/market_inspector_surface.py`, in `MarketInspectorScreenModel.fetch_call`,
-holds that same dictionary on `scheduled`. The published payload carries values in its
-place.
+A Refresh hands the scheduler the reads of the one exchange the Exchange box names. Those reads come through the signed-in connection where one is held, and through the exchange's public reads where none is. The screen model keeps that same handoff in its list of scheduled fetches, and the published payload carries plain values in its place.
 
-`src/gui/main_tabs/market_inspector_surface.py` — what `scheduled` publishes
+Code: `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.start_fetch`; `src/exchange/public_market.py, in venue_reader`; `src/gui/main_tabs/market_inspector_surface.py, in MarketInspectorScreenModel.fetch_call`
 
 ```python
-def connector_states(connectors: Any) -> list:
-def scheduled_fetch(found: Any) -> list:
+    def fetch_call(self, reads: dict, force: bool) -> list:
+        """What the screen hands the scheduler."""
+        found = [reads, bool(force)]
+        self.scheduled.append(found)
+        return found
 ```
 
-Each connector publishes one `[name, connected]` pair, sorted by name. The name is the
-connector's own `exchange_id`, or the key the main window filed it under where the
-connector answers no id, and `connected` is its `is_connected`. One scheduled fetch
-publishes as that pair list followed by its force flag, so a wired source draws as
-`[[["binance", true]], false]`.
+Each scheduled fetch publishes as one pair, the exchange's name and whether it is signed in, then the force flag. The name is the connection's own exchange id, or the name it was filed under when it answers none. A signed-in exchange draws as `[[["binance", true]], false]`.
 
-| the screen reads | from |
-| ---------------- | ---- |
-| the venue name | `exchange_id`, declared abstract on `ExchangeInterface` |
-| whether it is signed in | `is_connected`, True after `connect` and False after `disconnect` |
+Code: `src/gui/main_tabs/market_inspector_surface.py, in connector_states`; `src/gui/main_tabs/market_inspector_surface.py, in scheduled_fetch`
 
-No live object reaches the payload. `src/gui/web/market_inspector.js`, in `checkShapes`,
-needs `scheduled` to be a list and reads no entry inside it.
+```python
+def scheduled_fetch(found: Any) -> list:
+    """One entry of ``MarketInspectorScreenModel.scheduled`` as published values.
+
+    ``connector_states`` stands in for the live connector dictionary
+    ``fetch_call`` holds, and every flag beside it publishes as a bool.
+    """
+    entry = list(found or [])
+    if not entry:
+        return []
+    return [connector_states(entry[0])] + [bool(one) for one in entry[1:]]
+```
+
+| The screen reads | From | Code |
+| ---------------- | ---- | ---- |
+| the exchange's name | its exchange id, which every exchange connection declares | `src/exchange/base.py, in ExchangeInterface.exchange_id` |
+| whether it is signed in | its connected state | `src/exchange/base.py, in ExchangeInterface.is_connected` |
+
+No live object reaches the payload. The page checks only that the scheduled list is a list, and reads no entry in it.
+
+Code: `src/gui/web/market_inspector.js, in checkShapes`
 
 ### A payload the bridge cannot write
 
-`src/core/desktop_bridge.py`, in `encode_frame`, writes one response as one line. A
-value JSON has no spelling for is reported in place rather than taken out on the whole
-frame.
+The bridge writes each answer as one line of JSON text. When JSON has no way to write a value, the bridge writes a note in its place, so the rest of the answer still arrives.
 
-`src/core/desktop_bridge.py` — the three the encoder handles
+Code: `src/core/desktop_bridge.py, in encode_frame`; `src/core/desktop_bridge.py, in json_writable`
 
 ```python
 def json_writable(payload: Any) -> Any:
-def unwritable_text(response: Any, exc: BaseException) -> str:
-def encode_frame(response: dict) -> bytes:
+    """Return ``payload`` with every value ``json.dumps`` cannot write replaced.
+
+    ``nan``, ``inf`` and ``-inf`` answer null, a value whose type has no
+    encoder answers ``UNWRITABLE_FORMAT`` over that type's own name, and
+    a dict key is replaced on the same terms as a value.
+    """
+    if isinstance(payload, dict):
+        return {json_writable(k): json_writable(v) for k, v in payload.items()}
+    if isinstance(payload, (list, tuple)):
+        return [json_writable(one) for one in payload]
+    if isinstance(payload, float) and not math.isfinite(payload):
+        return None
+    if isinstance(payload, WRITABLE_TYPES):
+        return payload
+    return UNWRITABLE_FORMAT.format(kind=type(payload).__name__)
 ```
 
-| the frame holds | what is written |
-| --------------- | --------------- |
-| `nan`, `inf` or `-inf` | `null` in that field |
-| a value whose type has no encoder | `<unwritable TypeName>` in that field |
-| a circular reference | an error frame carrying the request's own id |
+| The answer holds | What is written | Code |
+| ---------------- | --------------- | ---- |
+| `nan`, `inf` or `-inf` | `null` in that field | `src/core/desktop_bridge.py, in json_writable` |
+| a value whose type has no encoder | `<unwritable TypeName>` in that field | `src/core/desktop_bridge.py, in UNWRITABLE_FORMAT` |
+| a circular reference | an error answer that carries the request's own id | `src/core/desktop_bridge.py, in unwritable_text` |
 
-`encode_frame` catches the `TypeError`, the `ValueError` and the `RecursionError` that
-`json.dumps` raises, logs the type and the message under `acervator.core.desktop_bridge`,
-and returns a line for each of the three. The frontend's parser has a frame to read for
-every one of them, and the screen answers in place of going silent.
+The encoder catches each of the three errors the JSON writer raises, logs the error's type and message, and writes a line for it. The desktop shell always has a line to read, and the screen answers instead of going silent.
 
-The narrative for the whole screen is on [the tabs page](../08-tabs.md). The tab
-index is on [the subsystem README](README.md).
+Code: `src/core/desktop_bridge.py, in encode_frame`; `src/core/desktop_bridge.py, in UNWRITABLE_FRAME_LOG`
+
+The story of the whole screen is on [the tabs page](../08-tabs.md). The tab index is on [the subsystem README](README.md).
+
+Code: `src/gui/main_tabs/market_inspector_tab.py, in MarketInspectorTabMixin._build_market_inspector_tab`
