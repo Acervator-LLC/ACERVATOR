@@ -1007,6 +1007,12 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   as on a scrum (`src/trading/gate_chain.py, in build_scrumming_fold_chain`).
   Band pace stays on the fold side by his ruling. `--twins` replays the chains
   with and without the fold twins (`src/simulator/holding_replay.py, in TWIN_CHANGES`).
+  Row 101 is built: a tie a published formula states reads on the decimals
+  the venue quoted, at every price scale. ADX gives a tied up and down move to
+  neither side, the Money Flow Index credits neither flow on an unchanged
+  typical price, the close location reads 0 at the exact midpoint, and
+  Supertrend works its bands out without rounding
+  (`src/trading/indicators/exact_quotes.py, in quote_sign`).
 - **#23, the second build variant. Row 63 is built:** every bar the platform
   draws fills its value's share of its range and takes its colour from one red,
   orange, yellow and green gradient, through one function and one list
