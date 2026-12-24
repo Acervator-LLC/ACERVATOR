@@ -67,7 +67,6 @@ CONTENT_SPACING_PX = 6
 CONTENT_MARGINS_SET = False
 FORM_CONFIGURED_BY_HOST = True
 FORM_COUNT_BASE = 8
-FORM_COUNT_EXTRACTOR = 9
 TRAILING_STRETCH = True
 
 INFO_TEXT = (
@@ -79,7 +78,6 @@ INFO_WORD_WRAP = True
 
 MODE_GROUP_TITLE = "Trading Parameters"
 SCRUM_GROUP_TITLE = "Scrumming Settings"
-SHARED_GROUP_TITLE = "Trading Parameters (continued)"
 ADVANCED_GROUP_TITLE = "Advanced Scrumming"
 HEDGE_GROUP_TITLE = "Hedge Rebalance"
 BREAKER_GROUP_TITLE = "Circuit Breakers"
@@ -697,7 +695,6 @@ CONTROL_SPECS = (
         "name": "scrum_interval",
         "kind": DOUBLE_SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "Opposing Trade Interval:",
         "field": "scrumming_interval_pct",
         "reading": BARE_READING,
@@ -711,7 +708,6 @@ CONTROL_SPECS = (
         "name": "bb_tol",
         "kind": DOUBLE_SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "BB Tolerance:",
         "field": "bb_tolerance_pct",
         "reading": BARE_READING,
@@ -725,7 +721,6 @@ CONTROL_SPECS = (
         "name": "proximity_boost",
         "kind": DOUBLE_SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "BB Proximity Boost:",
         "field": "proximity_boost_pct",
         "reading": BARE_READING,
@@ -739,7 +734,6 @@ CONTROL_SPECS = (
         "name": "landing",
         "kind": SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "Landing Strip Candles:",
         "field": "bb_landing_strip_candles",
         "reading": BARE_READING,
@@ -751,7 +745,6 @@ CONTROL_SPECS = (
         "name": "landing_strip_boost",
         "kind": DOUBLE_SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "Landing Strip Boost:",
         "field": "landing_strip_boost_pct",
         "reading": BARE_READING,
@@ -765,7 +758,6 @@ CONTROL_SPECS = (
         "name": "ta_tf",
         "kind": COMBO_TEXT,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "TA Timeframe:",
         "field": "ta_timeframe",
         "reading": TIMEFRAME_READING,
@@ -776,7 +768,6 @@ CONTROL_SPECS = (
         "name": "target_bal",
         "kind": DOUBLE_SPIN,
         "group": SCRUM_GROUP,
-        "scrumming_only": True,
         "row_label": "Target Balance:",
         "field": "target_balance",
         "reading": ADMITTED_READING,
@@ -1169,7 +1160,6 @@ CONTROL_SPECS = (
         "field": "hunger_enabled",
         "reading": HUNGER_SWITCH_READING,
         "default": False,
-        "scrumming_only": True,
         "hunger_only": True,
     },
     {
@@ -1183,7 +1173,6 @@ CONTROL_SPECS = (
         "range": (HUNGER_PACE_NONE, HUNGER_PACE_MAX_CANDLES),
         "suffix": HUNGER_PACE_SUFFIX,
         "special_value_text": HUNGER_PACE_NONE_TEXT,
-        "scrumming_only": True,
         "hunger_only": True,
     },
     {
@@ -1195,7 +1184,6 @@ CONTROL_SPECS = (
         "field": "shadow_enabled",
         "reading": SHADOW_SWITCH_READING,
         "default": False,
-        "scrumming_only": True,
         "shadow_only": True,
     },
     {
@@ -1258,7 +1246,22 @@ CONTROL_SPECS = (
 )
 
 CONTROL_NAMES = tuple(spec["name"] for spec in CONTROL_SPECS)
-EXTRACTOR_ONLY_GROUPS = (EXTRACTOR_GROUP,)
+
+#: The groups ``build`` draws, in the shipped order.
+GROUP_ORDER = (
+    MODE_GROUP,
+    SCRUM_GROUP,
+    ADVANCED_GROUP,
+    HEDGE_GROUP,
+    BREAKER_GROUP,
+    DANGER_GROUP,
+    RISK_GROUP,
+    GATES_GROUP,
+    EXTRACTOR_GROUP,
+)
+
+#: The groups a Scrumming bot draws for their buttons as well as their rows.
+SCRUMMING_BUTTON_GROUPS = (BREAKER_GROUP, DANGER_GROUP)
 
 #: The Risk Controls rows ``build`` and ``SettingsTabMixin`` draw only while
 #: ``bot_market_expires`` answers True.
@@ -1278,11 +1281,45 @@ def bot_market_expires(bot: Any) -> bool:
     return bool(asked()) if callable(asked) else False
 
 
-def bot_market_whole_units(bot: Any) -> bool:
-    """True while ``bot`` answers ``market_whole_units`` with True, the market
-    ``WHOLE_UNIT_CONTROL`` draws for; False for a ``bot`` lacking it."""
-    asked = getattr(bot, "market_whole_units", None)
-    return bool(asked()) if callable(asked) else False
+def bot_variant_name(bot: Any) -> str:
+    """The variant ``bot`` answers through ``bot_variant``, else ``bot_variants.bot_variant`` of its config's mode and sector."""
+    from ...trading.bot_variants import bot_variant
+
+    asked = getattr(bot, "bot_variant", None)
+    held = str(asked() or "") if callable(asked) else ""
+    if held:
+        return held
+    config = getattr(bot, "config", None)
+    return bot_variant(
+        getattr(config, "mode", ""), str(getattr(config, "asset_class", "") or "")
+    )
+
+
+#: The rows an Extractor's engine reads beside its own group.
+EXTRACTOR_READ_CONTROLS = ("trading_fee",)
+
+
+def control_owners(spec: dict) -> frozenset:
+    """The variants owning one ``CONTROL_SPECS`` row, read from ``bot_variants``."""
+    from ...trading.bot_variants import (
+        EVERY_VARIANT,
+        ITEM_OWNERS,
+        OPEN_POSITION_AT,
+        SCRUMMING_VARIANTS,
+        VARIANT_EXTRACTOR,
+    )
+
+    if spec["group"] == EXTRACTOR_GROUP:
+        return frozenset({VARIANT_EXTRACTOR})
+    if spec["name"] == WHOLE_UNIT_CONTROL:
+        return ITEM_OWNERS[OPEN_POSITION_AT]
+    if spec["name"] in EXTRACTOR_READ_CONTROLS:
+        return EVERY_VARIANT
+    return SCRUMMING_VARIANTS
+
+
+#: The title the settings group carries, naming the bot's variant.
+SETTINGS_GROUP_TITLE_FORMAT = "{variant} Settings"
 
 
 def reading_kinds() -> dict:
@@ -1572,12 +1609,12 @@ class BotSource:
         reset_applied: Any = None,
         reset_raises: Optional[BaseException] = None,
         expires: bool = False,
-        whole_units: bool = False,
+        variant: Any = "",
     ) -> None:
         self.config = config if config is not None else BotConfigSource()
         self.bot_id = bot_id
         self._expires = bool(expires)
-        self._whole_units = bool(whole_units)
+        self._variant = str(variant or "")
         if symbol is not None:
             self.config.symbol = symbol
         setattr(self, LIVE_TARGET_ATTRIBUTE, live_target)
@@ -1599,9 +1636,9 @@ class BotSource:
         """The ``expires`` flag this bot was built with."""
         return self._expires
 
-    def market_whole_units(self) -> bool:
-        """The ``whole_units`` flag this bot was built with."""
-        return self._whole_units
+    def bot_variant(self) -> str:
+        """The ``variant`` this bot was built with."""
+        return self._variant
 
     def _self_destruct(self, confirmation_token: Any = None) -> Any:
         self.destruct_phrases.append(confirmation_token)
@@ -1656,6 +1693,9 @@ class LiveSettingsTabModel:
         #: draws `REFUSED_FIGURE_TEXT` and `mark_changed` is the only thing
         #: that can put a figure of its own back into it.
         self.refused: dict = {}
+        #: The variant ``build`` read off the bot, and the settings group title naming it.
+        self.variant = ""
+        self.settings_title = SCRUM_GROUP_TITLE
         self.forms_expected = FORM_COUNT_BASE
         self.timeframe_items: list = []
         self.timeframe_notice = ""
@@ -1685,27 +1725,17 @@ class LiveSettingsTabModel:
     def _config(self) -> Any:
         return getattr(self.bot, "config", None)
 
-    def _shows(
-        self,
-        spec: dict,
-        is_scrumming: bool,
-        is_extractor: bool,
-        expires: bool,
-        whole: bool,
-    ) -> bool:
-        if spec.get("scrumming_only") and not is_scrumming:
+    def _variant_shows(self, spec: dict, expires: bool) -> bool:
+        """True while ``variant`` owns ``spec`` by ``control_owners`` and the engine and market it needs are present."""
+        from ...trading.bot_variants import owns
+
+        if not owns(self.variant, spec["name"], control_owners(spec)):
             return False
         if spec.get("hunger_only") and not self.runs_hunger:
             return False
         if spec.get("shadow_only") and not self.runs_shadow:
             return False
-        if spec["group"] == EXTRACTOR_GROUP and not is_extractor:
-            return False
-        if spec["name"] in EXPIRY_CONTROL_NAMES and not expires:
-            return False
-        if spec["name"] == WHOLE_UNIT_CONTROL and not whole:
-            return False
-        return True
+        return spec["name"] not in EXPIRY_CONTROL_NAMES or expires
 
     def _read_admitted(self, config: Any, spec: dict) -> Any:
         """The figure one dollar box holds, or the box bottom beside a refusal.
@@ -1789,6 +1819,10 @@ class LiveSettingsTabModel:
         self.calls.append([BUILD_ROW, group, label, name])
 
     def _add_control(self, config: Any, spec: dict) -> None:
+        from ...trading.bot_variants import variant_reaches
+
+        if not variant_reaches(self.variant, spec["name"], control_owners(spec)):
+            return
         value = self._read_control(config, spec)
         name = spec["name"]
         self.values[name] = value
@@ -1811,28 +1845,36 @@ class LiveSettingsTabModel:
         self._add_row(spec["group"], spec["row_label"], name)
 
     def build(self) -> None:
-        """Fill every group the bot's mode shows, in the shipped order.
+        """Fill every group holding a row the bot's variant owns, in the shipped order, the settings group named for it."""
+        from ...trading.bot_variants import SCRUMMING_CONTROLS, owns
 
-        A scrumming bot gets the five scrumming controls and the
-        Scrumming Settings title; every other mode gets the same group
-        under the continued-parameters title, with those five left out.
-        An Extractor bot alone gets the two Extractor groups.
-        """
         self.calls.append([BUILD_START])
         config = self._config()
-        mode = getattr(config, "mode").value
-        is_scrumming = mode == SCRUMMING_MODE
-        is_extractor = mode == EXTRACTOR_MODE
+        self.variant = bot_variant_name(self.bot)
+        self.settings_title = SETTINGS_GROUP_TITLE_FORMAT.format(variant=self.variant)
+        scrumming = owns(self.variant, SCRUMMING_CONTROLS)
         expires = bot_market_expires(self.bot)
-        whole = bot_market_whole_units(self.bot)
+        owned = {
+            group: [
+                spec
+                for spec in CONTROL_SPECS
+                if spec["group"] == group and self._variant_shows(spec, expires)
+            ]
+            for group in GROUP_ORDER
+        }
+        drawn = [
+            group
+            for group in GROUP_ORDER
+            if owned[group] or (scrumming and group in SCRUMMING_BUTTON_GROUPS)
+        ]
+        self.forms_expected = len([group for group in drawn if group != DANGER_GROUP])
         self.calls.append([BUILD_INFO, INFO_TEXT])
 
-        self._add_group(MODE_GROUP, MODE_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] != MODE_GROUP:
-                continue
-            self._add_control(config, spec)
+        if MODE_GROUP in drawn:
+            self._add_group(MODE_GROUP, MODE_GROUP_TITLE)
+            self._add_form()
+            for spec in owned[MODE_GROUP]:
+                self._add_control(config, spec)
 
         self.timeframe_items = self._timeframe_list(config)
         self.timeframe_notice = self._timeframe_notice(config)
@@ -1846,67 +1888,45 @@ class LiveSettingsTabModel:
             ta_timeframe,
             str(getattr(config, "scrum_read_timeframe_unserved", "") or ""),
         )
-        scrum_title = SCRUM_GROUP_TITLE if is_scrumming else SHARED_GROUP_TITLE
-        self._add_group(SCRUM_GROUP, scrum_title)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] != SCRUM_GROUP:
-                continue
-            if not self._shows(spec, is_scrumming, is_extractor, expires, whole):
-                continue
-            if spec["name"] == "max_entry_px":
-                self._add_read_only_rows(config)
-            self._add_control(config, spec)
-
-        self._add_group(ADVANCED_GROUP, ADVANCED_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] == ADVANCED_GROUP:
-                self._add_control(config, spec)
-
-        self._add_group(HEDGE_GROUP, HEDGE_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] == HEDGE_GROUP:
-                self._add_control(config, spec)
-
-        self._add_group(BREAKER_GROUP, BREAKER_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] == BREAKER_GROUP:
-                self._add_control(config, spec)
-        self.tooltips_applied["cb_reset_all_btn"] = TOOLTIPS["cb_reset_all_btn"]
-        self.calls.append([BUILD_RESET_BUTTON, RESET_BUTTON_TEXT])
-        self._add_row(BREAKER_GROUP, NO_ROW_LABEL, "cb_reset_all_btn")
-
-        self._add_group(DANGER_GROUP, DANGER_GROUP_TITLE)
-        self.tooltips_applied["self_destruct_btn"] = TOOLTIPS["self_destruct_btn"]
-        self.calls.append([BUILD_DANGER, DANGER_BUTTON_TEXT])
-        self._add_row(DANGER_GROUP, NO_ROW_LABEL, "self_destruct_btn")
-
-        self._add_group(RISK_GROUP, RISK_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] != RISK_GROUP:
-                continue
-            if self._shows(spec, is_scrumming, is_extractor, expires, whole):
-                self._add_control(config, spec)
-
-        self._add_group(GATES_GROUP, GATES_GROUP_TITLE)
-        self._add_form()
-        for spec in CONTROL_SPECS:
-            if spec["group"] != GATES_GROUP:
-                continue
-            if self._shows(spec, is_scrumming, is_extractor, expires, whole):
-                self._add_control(config, spec)
-
-        if is_extractor:
-            self._add_group(EXTRACTOR_GROUP, EXTRACTOR_GROUP_TITLE)
+        if SCRUM_GROUP in drawn:
+            self._add_group(SCRUM_GROUP, self.settings_title)
             self._add_form()
-            for spec in CONTROL_SPECS:
-                if spec["group"] == EXTRACTOR_GROUP:
-                    self._add_control(config, spec)
-            self.forms_expected = FORM_COUNT_EXTRACTOR
+            for spec in owned[SCRUM_GROUP]:
+                if spec["name"] == "max_entry_px":
+                    self._add_read_only_rows(config)
+                self._add_control(config, spec)
+
+        for group, title in (
+            (ADVANCED_GROUP, ADVANCED_GROUP_TITLE),
+            (HEDGE_GROUP, HEDGE_GROUP_TITLE),
+            (BREAKER_GROUP, BREAKER_GROUP_TITLE),
+        ):
+            if group not in drawn:
+                continue
+            self._add_group(group, title)
+            self._add_form()
+            for spec in owned[group]:
+                self._add_control(config, spec)
+        if scrumming:
+            self.tooltips_applied["cb_reset_all_btn"] = TOOLTIPS["cb_reset_all_btn"]
+            self.calls.append([BUILD_RESET_BUTTON, RESET_BUTTON_TEXT])
+            self._add_row(BREAKER_GROUP, NO_ROW_LABEL, "cb_reset_all_btn")
+            self._add_group(DANGER_GROUP, DANGER_GROUP_TITLE)
+            self.tooltips_applied["self_destruct_btn"] = TOOLTIPS["self_destruct_btn"]
+            self.calls.append([BUILD_DANGER, DANGER_BUTTON_TEXT])
+            self._add_row(DANGER_GROUP, NO_ROW_LABEL, "self_destruct_btn")
+
+        for group, title in (
+            (RISK_GROUP, RISK_GROUP_TITLE),
+            (GATES_GROUP, GATES_GROUP_TITLE),
+            (EXTRACTOR_GROUP, EXTRACTOR_GROUP_TITLE),
+        ):
+            if group not in drawn:
+                continue
+            self._add_group(group, title)
+            self._add_form()
+            for spec in owned[group]:
+                self._add_control(config, spec)
 
         for control, notice in (
             (TIMEFRAME_CONTROL, self.timeframe_notice),
@@ -2178,8 +2198,7 @@ def build_view_model(
         "groups": [list(one) for one in model.groups],
         "group_titles": {
             "mode": MODE_GROUP_TITLE,
-            "scrumming": SCRUM_GROUP_TITLE,
-            "shared": SHARED_GROUP_TITLE,
+            "scrumming": model.settings_title,
             "advanced": ADVANCED_GROUP_TITLE,
             "hedge": HEDGE_GROUP_TITLE,
             "breaker": BREAKER_GROUP_TITLE,
@@ -2394,7 +2413,7 @@ def view_model(params: dict) -> dict:
             has_reset=bot.get("has_reset", True),
             reset_applied=bot.get("reset_applied"),
             expires=bot.get("market_expires", False),
-            whole_units=bot.get("market_whole_units", False),
+            variant=bot.get("variant", ""),
         )
     scout = params.get("scout")
     if scout is not None:

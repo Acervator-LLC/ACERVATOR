@@ -32,11 +32,8 @@ and it refuses a mode the sector does not offer.
 ``set_market_groups`` shows ``whole_unit_group`` for a market sizing in
 whole units and ``expiry_group`` for one the venue expires on a date, and
 ``offered_rows`` answers every row the parameter page offers.
-``session_takes_whole_units`` adds the second whole-unit market to that
-group: ``sizing.session_for`` reads a US equity session, which takes a whole
-unit alone outside regular hours, so the opening-units setting
-``BotContainer.guarded_place_order`` reads is offered wherever the engine
-applies it.
+``picked_variant`` names the picked market's variant, so the Whole-Unit
+group shows for Whole Unit Scrumming alone.
 ``set_number``, ``set_check``, ``set_combo_index`` and ``set_text`` take
 what the operator types. ``go_next``, ``go_back``, ``cancel`` and
 ``finish`` walk the pages. ``validate_page`` is the one refusal the
@@ -600,6 +597,14 @@ def is_higher_timeframe(timeframe: Any, parent: Any) -> bool:
     return order.index(timeframe) > order.index(parent)
 
 
+#: The row an Extractor's own group offers for the Trading Fee its engine reads.
+EXTRACTOR_FEE_FIELD = "ext_trading_fee"
+NUMBER_FIELDS[EXTRACTOR_FEE_FIELD] = NUMBER_FIELDS["trading_fee"]
+
+#: The page figures a market's variant reads, so a change to either re-gates the market groups.
+VARIANT_FIGURES = ("target_balance", "scrumming_interval")
+
+
 GROUP_TITLES = {
     "mode_group": "Trading Parameters",
     "scrum_group": "Scrumming Settings",
@@ -671,6 +676,7 @@ GROUP_ROWS = {
         "expiry_horizon",
     ),
     "extractor_group": (
+        "ext_trading_fee",
         "ext_chunk_size_usd",
         "ext_artillery_size_usd",
         "ext_scan_top_n",
@@ -759,6 +765,7 @@ ROW_LABELS = {
     "lock_candles": "Candles to lock:",
     **{name: details.spec_for(name)["row_label"] for name in DETAILS_NUMBER_FIELDS},
 }
+ROW_LABELS[EXTRACTOR_FEE_FIELD] = ROW_LABELS["trading_fee"]
 
 CHECK_TEXTS = {
     "stack_mode": BOT_WIZARD_DESCRIPTIONS["stack_mode"],
@@ -820,6 +827,7 @@ WORD_WRAPPED_LABELS = (
 #: reading the text their Details controls show.
 TOOL_TIPS = {
     **BOT_WIZARD_DESCRIPTIONS,
+    EXTRACTOR_FEE_FIELD: BOT_WIZARD_DESCRIPTIONS["trading_fee"],
     **{
         name: details.TOOLTIPS[name]
         for name in (*DETAILS_OPTION_NAMES, details.WHOLE_UNIT_CONTROL)
@@ -1651,30 +1659,36 @@ def mode_refusal(sector: Any) -> str:
     )
 
 
-def session_takes_whole_units(
-    rows: Any, market: Any, sector: Any = "", venue: Any = ""
-) -> bool:
-    """True while the session governing one market takes a whole unit alone
-    outside regular hours, read through ``sizing.session_for``.
-
-    ``BotContainer.guarded_place_order`` asks ``sizing.market_unit_rule`` at the
-    moment of the order, so such a market sizes in whole units after hours
-    although its recorded step is a fraction. The Whole-Unit group follows this
-    as well as the step, so the opening-units setting the engine reads is
-    offered wherever the engine applies it.
-    """
-    from ...trading.scrumming.sizing import SESSION_US_EQUITY, session_for
-
+def recorded_market_rules(rows: Any, market: Any) -> Any:
+    """The ``MarketRules`` the recording holds for one market, through ``rules_from_row``; None with no symbol."""
     symbol = bag_text(market, MARKET_SYMBOL_KEY)
     if not symbol:
-        return False
-    rules = rules_from_row(readable_bag(rows).get(symbol))
-    held = session_for(
-        rules,
+        return None
+    return rules_from_row(readable_bag(rows).get(symbol))
+
+
+def picked_variant(
+    rules: Any, sector: Any, price: Any, balance_usd: Any, interval_pct: Any
+) -> str:
+    """``bot_variants.bot_variant`` of a Scrumming bot on one market at ``price``, Target Balance and interval."""
+    from ...trading.bot_variants import bot_variant
+    from ...trading.scrumming.sizing import bot_scrum_excess_usd
+
+    held = float(price) if type(price) in (int, float) and price > 0 else None
+    return bot_variant(
+        SCRUMMING_MODE,
         normalise_sector(sector),
-        str(venue or EMPTY_TEXT),
+        rules,
+        held,
+        bot_scrum_excess_usd(balance_usd, interval_pct),
     )
-    return held == SESSION_US_EQUITY
+
+
+def whole_unit_offered(variant: Any) -> bool:
+    """True while ``variant`` owns ``bot_variants.OPEN_POSITION_AT``, the Whole-Unit group's one option."""
+    from ...trading.bot_variants import OPEN_POSITION_AT, owns
+
+    return owns(variant, OPEN_POSITION_AT)
 
 
 def market_expires(rows: Any, market: Any) -> bool:
@@ -1844,6 +1858,7 @@ def unit_notes(
     balance_usd: Any,
     interval_pct: Any,
     market_picked: Any = True,
+    whole_variant: Any = True,
 ) -> dict[str, str]:
     """Every unit line the params page draws, keyed by the name it draws under.
 
@@ -1852,7 +1867,7 @@ def unit_notes(
     """
     held = {name: EMPTY_TEXT for name in UNIT_NOTES}
     held[UNIT_RULE_NOTE] = unit_rule_note(rule, market_picked)
-    if not sizes_in_whole_units(rule):
+    if not sizes_in_whole_units(rule) or not whole_variant:
         return held
     held[UNIT_TOLERANCE_NOTE] = tolerance_note(rule, price)
     held[UNIT_MINIMUM_NOTE] = position_minimum_note(price)
@@ -2057,7 +2072,7 @@ class BotWizardModel:
         self.target_unit_rules: list[str] = []
         self.target_prices: list[Optional[float]] = []
         self.target_expiries: list[bool] = []
-        self.target_session_wholes: list[bool] = []
+        self.target_rules: list = []
         self.target_index = -1
         self.alt_items: list[list] = []
         self.asset_status = EMPTY_TEXT
@@ -2232,6 +2247,8 @@ class BotWizardModel:
             raise KeyError(REFUSAL_UNKNOWN_FIELD.format(name=name))
         self.numbers[name] = number_value(value, spec)
         self.calls.append([NUMBER_SET_VALUE, name, self.numbers[name]])
+        if name in VARIANT_FIGURES:
+            self.set_market_groups()
 
     def set_check(self, name: str, value: Any) -> None:
         """Tick or clear one check box."""
@@ -2436,7 +2453,7 @@ class BotWizardModel:
         self.target_unit_rules = []
         self.target_prices = []
         self.target_expiries = []
-        self.target_session_wholes = []
+        self.target_rules = []
         recorded = recorded_venue_rows(found)
         for row in kept:
             label = pair_label(row)
@@ -2453,9 +2470,7 @@ class BotWizardModel:
             )
             self.target_prices.append(bag_number(row, MARKET_PRICE_KEY))
             self.target_expiries.append(market_expires(recorded, row))
-            self.target_session_wholes.append(
-                session_takes_whole_units(recorded, row, self.sector, found)
-            )
+            self.target_rules.append(recorded_market_rules(recorded, row))
             self.calls.append([COMBO_ADD_ITEM, "asset_target", label, named])
         if not kept:
             absence = no_pairs_reason(rows, base, self.sector, found)
@@ -2465,7 +2480,7 @@ class BotWizardModel:
             self.target_unit_rules.append(EMPTY_TEXT)
             self.target_prices.append(None)
             self.target_expiries.append(False)
-            self.target_session_wholes.append(False)
+            self.target_rules.append(None)
             self.calls.append([COMBO_ADD_ITEM, "asset_target", absence, NO_PAIRS_DATA])
         self.target_index = 0 if self.target_items else -1
         sorted_note = (
@@ -2514,28 +2529,22 @@ class BotWizardModel:
             return self.target_expiries[self.target_index]
         return False
 
-    def target_session_whole(self) -> bool:
-        """True while the session governing the picked pair takes a whole unit
-        alone outside regular hours."""
-        if 0 <= self.target_index < len(self.target_session_wholes):
-            return self.target_session_wholes[self.target_index]
-        return False
+    def target_variant(self) -> str:
+        """``picked_variant`` of the shown pair at the page's Target Balance and interval."""
+        held = self.target_rules
+        rules = held[self.target_index] if 0 <= self.target_index < len(held) else None
+        return picked_variant(
+            rules,
+            self.sector,
+            self.target_price(),
+            self.numbers["target_balance"],
+            self.numbers["scrumming_interval"],
+        )
 
     def set_market_groups(self) -> None:
-        """Show ``whole_unit_group`` for a pair the engine ever sizes in whole
-        units and ``expiry_group`` for a pair the venue expires, and hide each
-        otherwise.
-
-        An Extractor trades a pool of pairs rather than one market, so neither
-        group reaches it. The whole-unit group follows the pair's own step and
-        ``target_session_whole``, because a US equity session takes a whole unit
-        alone outside regular hours, so the opening-units setting
-        ``BotContainer.guarded_place_order`` reads is offered wherever the engine
-        applies it.
-        """
+        """Show ``whole_unit_group`` while ``target_variant`` is Whole Unit Scrumming and ``expiry_group`` for a pair the venue expires."""
         picked = bool(self.target_data()) and not self.is_extractor()
-        step_whole = picked and self.is_whole_unit()
-        whole = step_whole or (picked and self.target_session_whole())
+        whole = picked and whole_unit_offered(self.target_variant())
         dated = picked and self.target_expires()
         for name, shown in (("whole_unit_group", whole), ("expiry_group", dated)):
             self.group_visible[name] = shown
@@ -2565,6 +2574,7 @@ class BotWizardModel:
             self.numbers["target_balance"],
             self.numbers["scrumming_interval"],
             bool(self.target_data()) and not self.is_extractor(),
+            whole_unit_offered(self.target_variant()),
         )
 
     def creatable(self) -> bool:
@@ -2861,11 +2871,8 @@ class BotWizardModel:
 
     def params_config(self) -> dict:
         """The settings the parameter page collected, per mode."""
-        config = {
-            "visibility": self.combo_data("visibility"),
-        }
         if self.params_is_extractor:
-            config.update(
+            return dict(
                 {
                     "extractor_chunk_size_usd": self.numbers["ext_chunk_size_usd"],
                     "extractor_artillery_size_usd": self.numbers[
@@ -2876,9 +2883,10 @@ class BotWizardModel:
                         self.numbers["ext_scan_refresh"]
                     ),
                     "extractor_exit_pct": self.numbers["ext_exit_pct"],
+                    "trading_fee_pct": self.numbers[EXTRACTOR_FEE_FIELD],
                 }
             )
-            return config
+        config = {"visibility": self.combo_data("visibility")}
         highest_entry = self.numbers["max_entry_px"]
         lowest_entry = self.numbers["min_entry_px"]
         config.update(
@@ -3403,10 +3411,9 @@ def unit_page_state(model: BotWizardModel) -> dict:
     unit line the parameter page draws."""
     return {
         "sector": model.sector,
-        "variant": sector_variant_name(model.sector),
+        "variant": model.target_variant(),
         "rule": model.target_unit_rule(),
         "whole": model.is_whole_unit(),
-        "session_whole": model.target_session_whole(),
         "expires": model.target_expires(),
         "price": model.target_price(),
         "notes": model.unit_notes(),
