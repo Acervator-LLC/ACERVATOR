@@ -1174,6 +1174,7 @@ src/exchange/ccxt_connector.py, in VENUE_ORDER_FORMS
     the client id field, the form of the id, and the immediate-or-cancel fields
         coinbase     client_order_id
         binance      newClientOrderId
+        cryptocom    client_oid, which ccxt does not fill from clientOrderId
         okx, okxus   the id's letters and digits, 20 characters
         kraken       the first 18 characters of the id
         bitfinex     an integer under 2^44, read off the id's hash

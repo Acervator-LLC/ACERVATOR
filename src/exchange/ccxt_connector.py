@@ -1209,6 +1209,7 @@ VENUE_ORDER_FORMS: dict[str, VenueOrderForm] = {
     "coinbase": VenueOrderForm(id_field="client_order_id"),
     "binance": VenueOrderForm(id_field="newClientOrderId"),
     "binanceus": VenueOrderForm(id_field="newClientOrderId"),
+    "cryptocom": VenueOrderForm(id_field="client_oid"),
     "okx": VenueOrderForm(id_form=letters_and_digits_id),
     "okxus": VenueOrderForm(id_form=letters_and_digits_id),
     "kraken": VenueOrderForm(id_form=free_text_id),
