@@ -169,6 +169,14 @@ def rule_number(value: Any) -> Optional[float]:
     return parsed
 
 
+def plain_decimal(value: Any) -> str:
+    """``value`` as the plain decimal string its shortest repr names, with no
+    exponent and no float noise."""
+    from decimal import Decimal
+
+    return format(Decimal(repr(float(value))).normalize(), "f")
+
+
 def size_increment(asset: dict) -> Optional[float]:
     """The size step one asset record publishes: ``min_trade_increment`` where it
     names one, ``WHOLE_SHARE_INCREMENT`` where ``fractionable`` reads False, and
@@ -503,13 +511,13 @@ class AlpacaConnector(BrokerBase):
             )
         body = {
             "symbol": symbol,
-            "qty": str(quantity),
+            "qty": plain_decimal(quantity),
             "side": side.value,
             "type": order_type.value,
             "time_in_force": held_tif.value,
         }
         if order_type in (OrderType.LIMIT, OrderType.STOP_LIMIT) and limit_price > 0:
-            body["limit_price"] = str(limit_price)
+            body["limit_price"] = plain_decimal(limit_price)
         if order_type in (OrderType.STOP, OrderType.STOP_LIMIT) and stop_price > 0:
             body["stop_price"] = str(stop_price)
         if client_order_id:
@@ -843,6 +851,7 @@ __all__ = [
     "latest_record",
     "legacy_symbol",
     "pair_symbol",
+    "plain_decimal",
     "position_record",
     "position_symbol",
     "published_time_in_force",

@@ -1239,16 +1239,13 @@ def client_order_id_field(exchange_id: str) -> str:
 def client_order_read(exchange_id: str, client_order_id: str) -> tuple[str, dict]:
     """The ``fetch_order`` id and params that read ``client_order_id`` on one venue.
 
-    ccxt takes ``CLIENT_ORDER_ID_FIELD_DEFAULT`` on most venues, Bybit reads
-    ``orderLinkId`` and asks ``acknowledged``, Crypto.com reads ``client_oid``, and
-    Poloniex takes ``cid:`` on the id itself.
+    ccxt takes ``CLIENT_ORDER_ID_FIELD_DEFAULT`` on most venues, Crypto.com reads
+    ``client_oid``, and Poloniex takes ``cid:`` on the id itself.
     """
     venue = venue_record_key(exchange_id)
     held = str(venue_client_id(exchange_id, client_order_id))
     if venue == "poloniex":
         return f"cid:{held}", {}
-    if venue == "bybit":
-        return "", {"orderLinkId": held, "acknowledged": True}
     if venue == "cryptocom":
         return "", {"client_oid": held}
     return "", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}
@@ -1260,8 +1257,8 @@ def client_order_lists(
     """The ccxt list methods and params that find ``client_order_id`` on market
     ``market_id`` where ``fetch_order`` reads only the venue's own id, else empty.
 
-    Coinbase pages ``fetch_orders`` by cursor under ``product_ids``, Kraken filters
-    both lists by ``cl_ord_id``, Bitfinex pages its closed list, and Gemini lists open
+    Coinbase pages ``fetch_orders`` under ``product_ids``, Kraken and Bybit filter
+    both lists by client id, Bitfinex pages closed orders, and Gemini lists open
     orders only.
     """
     venue = venue_record_key(exchange_id)
@@ -1272,6 +1269,12 @@ def client_order_lists(
         return (
             ("fetch_closed_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}),
             ("fetch_open_orders", {CLIENT_ORDER_ID_FIELD_DEFAULT: held}),
+        )
+    if venue == "bybit":
+        held = venue_client_id(exchange_id, client_order_id)
+        return (
+            ("fetch_open_orders", {"orderLinkId": held}),
+            ("fetch_canceled_and_closed_orders", {"orderLinkId": held}),
         )
     if venue == "bitfinex":
         return (("fetch_closed_orders", {"paginate": True}), ("fetch_open_orders", {}))

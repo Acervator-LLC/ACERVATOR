@@ -22,9 +22,10 @@ from .market_inspector import _HAS_QT, MarketInspectorTab
 from .react_history_panel import STYLE_SOURCE_ASSETS, page_html
 
 try:
+    from PySide6.QtCore import QTimer
     from PySide6.QtWebEngineCore import QWebEnginePage
     from PySide6.QtWebEngineWidgets import QWebEngineView
-    from PySide6.QtWidgets import QVBoxLayout
+    from PySide6.QtWidgets import QMessageBox, QVBoxLayout
 
     _HAS_WEBENGINE = True
 except ImportError:
@@ -256,8 +257,12 @@ class TopologiesPaneHost:
     drawn from.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self, ask_dismiss: Callable[[Any], bool], redraw: Callable[[], None]
+    ) -> None:
         self.model = topo_surface.TopologiesPaneModel()
+        self.ask_dismiss = ask_dismiss
+        self.redraw = redraw
         self.adopt_handlers: list = []
         self.push_to_sim_handlers: list = []
         self.push_to_paper_handlers: list = []
@@ -276,8 +281,9 @@ class TopologiesPaneHost:
         self.model.set_scan_state_source(getter)
 
     def refresh(self) -> None:
-        """Ask the detector again, the call ``MarketInspectorTopologies`` answers."""
+        """Ask the detector again, then redraw the page."""
         self.model.refresh()
+        self.redraw()
 
     @property
     def adoptRequested(self) -> "TopologiesPaneHost":  # noqa: N802 - Qt signal name
@@ -317,11 +323,11 @@ class TopologiesPaneHost:
             self.model.toggle()
             return
         if key == PREVIEW_KEY:
-            if self.model.on_preview(name) is not None:
+            if self.model.on_preview(self.model.shown_id()) is not None:
                 self.preview_at = len(self.model.previews) - 1
             return
         if key == DISMISS_KEY:
-            self.model.on_dismiss(name)
+            self.model.on_dismiss(self.model.shown_id(), ask=self.ask_dismiss)
             self.preview_at = None
             return
         if key == PUSH_TO_SIM_KEY:
@@ -421,7 +427,10 @@ if _HAS_QT and _HAS_WEBENGINE:
             # One dict, two names: the inherited Scan Now moves the same
             # zone index the page reads.
             self._zone_at = self._screen.zone_at
-            self._topologies_pane = TopologiesPaneHost()
+            self._topologies_pane = TopologiesPaneHost(self._ask_dismiss, self.push)
+            self._proposals_timer = topo_surface.start_auto_refresh(
+                QTimer(self), self._topologies_pane.refresh
+            )
             self._page_ready = False
             self._last_model: dict = {}
             # Written by the inherited _render_signals once a scan has run.
@@ -607,6 +616,10 @@ if _HAS_QT and _HAS_WEBENGINE:
                 str(request.get("key") or ""), request.get("name")
             )
             self.push()
+
+        def _ask_dismiss(self, proposal_id: Any) -> bool:
+            """Ask the Qt build's Dismiss question over this tab, through ``dismiss_confirmed``."""
+            return topo_surface.dismiss_confirmed(QMessageBox, self, proposal_id)
 
         def _set_status(self, text: str) -> None:
             """Show ``text`` on the status line."""
