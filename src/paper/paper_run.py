@@ -1057,7 +1057,7 @@ def run_market_rules(bots: Sequence[PaperBot]) -> dict[str, MarketRules]:
     """
     found: dict[str, MarketRules] = {}
     for bot in bots:
-        recorded = recorded_rules(bot.exchange_id, bot.symbol)
+        recorded = recorded_rules(bot.exchange_id, bot.symbol, CLASS_CRYPTO)
         found[bot.bot_id] = replace(
             recorded,
             session=venue_session(CLASS_CRYPTO, bot.exchange_id),

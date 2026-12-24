@@ -9,13 +9,9 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Optional
 
 from .api_logger import asked_because
-from .ccxt_connector import (
-    SUPPORTED_EXCHANGES,
-    VENUE_CLASS_PRODUCT_TYPES,
-    venue_markets,
-)
+from .ccxt_connector import SUPPORTED_EXCHANGES, venue_markets
 from .market_pairs_scout import REST_PER_ANSWER
-from .market_rules_store import load_document, record_venue
+from .market_rules_store import load_document, record_venue, recorded_product_ids
 
 logger = logging.getLogger("acervator.market_record")
 
@@ -38,6 +34,10 @@ SIGN_IN_NEEDED_FORMAT = (
 
 #: The refusal of a venue id no reader serves.
 UNREAD_VENUE_FORMAT = "{venue} names no venue the platform reads"
+
+#: How a read ended, named on its own log line.
+READ_COMPLETE = "every page and lookup answered, so the part holds what the venue lists"
+READ_CUT = "a page or lookup failed, so every earlier market of the venue stays"
 
 
 def wall_clock() -> float:
@@ -79,11 +79,6 @@ def next_read_s(
     return max(0.0, min(reads) + REFRESH_S - now_s)
 
 
-def paged_classes(venue: str) -> frozenset[str]:
-    """The classes ``venue`` serves through a ``VENUE_CLASS_PRODUCT_TYPES`` list, which ``record_venue`` keeps a missed row of."""
-    return frozenset(VENUE_CLASS_PRODUCT_TYPES.get(venue) or {})
-
-
 class VenueUnread(RuntimeError):
     """A venue ``VenueRead`` cannot read: no signed-in connector is held, or no reader serves the id."""
 
@@ -96,6 +91,7 @@ class VenueRead:
         self.connector = connector
         self.because = str(because)
         self.answered = 0
+        self.complete = True
 
     def progress(self) -> float:
         """``answered`` as the mark ``ReadSlot`` watches move."""
@@ -116,12 +112,13 @@ class VenueRead:
             )
             return 0
         logger.info(
-            "market record: %s holds %d markets, read for %s in %.1fs over %d venue calls",
+            "market record: %s holds %d markets, read for %s in %.1fs over %d venue calls; %s",
             self.venue,
             held,
             self.because,
             time.monotonic() - began,
             self.answered,
+            READ_COMPLETE if self.complete else READ_CUT,
         )
         return held
 
@@ -156,14 +153,17 @@ class VenueRead:
         from .public_market import public_exchange
 
         instance = public_exchange(self.venue)
-        markets, classes = await venue_markets(self.venue, instance, self._step)
+        known = await asyncio.to_thread(recorded_product_ids, self.venue)
+        read = await venue_markets(self.venue, instance, self._step, known)
+        self.complete = read.complete
         return await asyncio.to_thread(
             record_venue,
             self.venue,
-            markets,
+            read.markets,
             None,
-            classes,
-            paged_classes(self.venue),
+            read.classes,
+            read.complete,
+            read.product_ids,
         )
 
     def _signed_in(self) -> Any:
@@ -186,6 +186,7 @@ class VenueRead:
         with asked_because(FEEDS, self.because):
             await connector.list_assets()
         self.answered += 1
+        self.complete = bool(connector.assets_complete)
         return len(connector.record_markets(connector.held_assets()))
 
 
@@ -193,6 +194,8 @@ __all__ = [
     "DAY_OLD",
     "FEEDS",
     "FLEET_STARTED",
+    "READ_COMPLETE",
+    "READ_CUT",
     "REFRESH_S",
     "START_UP",
     "VENUE_ADDED",
@@ -201,6 +204,5 @@ __all__ = [
     "due_venues",
     "last_read_s",
     "next_read_s",
-    "paged_classes",
     "wall_clock",
 ]

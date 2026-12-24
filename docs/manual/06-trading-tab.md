@@ -1936,7 +1936,35 @@ The market record holds every market each stored venue offers. It files each mar
 
 The program reads a ccxt venue on its public market list, with no key. Where the window holds the venue's connector, each call waits behind every queued order on the venue's one worker, and then rests twice the time the call took. The program reads Robinhood and a broker through the window's signed-in connector only. It never signs in for the record, and a read that fails leaves the venue's part as it was.
 
-Coinbase answers its equity list 1,000 products to a page. One walk of the pages misses products that another walk returns. A read follows every page, and it keeps each stock an earlier read recorded that its own walk did not return.
+A read follows a paged product list until the venue names no next page. It counts each product once, by the venue's own product id. The same code walks Coinbase's product pages, Robinhood's trading pair pages and Webull's instrument pages.
+
+Code: `src/exchange/product_pages.py, in walk_pages`
+
+Coinbase answers its equity list 1,000 products to a page. One walk to the last page returns part of the list, and the next walk returns a different part. So a read walks the list again while a walk finds a product that the record can hold and does not hold yet.
+
+Code: `src/exchange/product_pages.py, in read_list`
+
+Then the read asks Coinbase by id for each recorded product that no walk returned. A product that Coinbase answers stays. A product that Coinbase does not answer leaves the record.
+
+Code: `src/exchange/ccxt_connector.py, in fetch_products_by_id`
+
+A read that gets an answer to every page and every question replaces the venue's part. A read in which a page or a question fails keeps every earlier market of the venue, and adds the markets it read.
+
+Code: `src/exchange/market_rules_store.py, in record_venue`
+
+```python
+for symbol, row in (standing if isinstance(standing, dict) else {}).items():
+    if not complete and symbol not in rows and isinstance(row, dict):
+        rows[symbol] = row
+```
+
+Where a stock and a crypto pair have the same symbol, the record holds a row for each. The crypto pair keeps the plain symbol, and the stock's row adds its sector to the symbol.
+
+Code: `src/exchange/market_rules_store.py, in row_key`
+
+Every reader of a market's rules names the bot's sector. So a stock bot reads the stock's row, a crypto bot reads the crypto pair's row, and +Bot lists each market under its own sector.
+
+Code: `src/exchange/market_rules_store.py, in recorded_rules`
 
 `src/exchange/market_record.py, in due_venues`
 
