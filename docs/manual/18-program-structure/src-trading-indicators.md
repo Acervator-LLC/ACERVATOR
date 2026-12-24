@@ -4,7 +4,7 @@ Reference. One chart for each of the 24 Python modules in `src/trading/indicator
 
 ### src/trading/indicators/__init__.py
 
-Imported by 25. Imports 22.
+Imported by 26. Imports 22.
 
 ```mermaid
 flowchart LR
@@ -16,6 +16,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading_indicators___init___py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators___init___py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators___init___py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators___init___py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators___init___py
@@ -86,12 +87,13 @@ flowchart LR
 
 ### src/trading/indicators/bb_proximity.py
 
-Imported by 10. Imports 3.
+Imported by 11. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_trading_indicators_bb_proximity_py["src/trading/indicators/bb_proximity.py"]
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_bb_proximity_py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_ata_gate_scan_py["src/trading/ata_gate_scan.py"] --> n_src_trading_indicators_bb_proximity_py
     n_src_trading_band_touch_py["src/trading/band_touch.py"] --> n_src_trading_indicators_bb_proximity_py
@@ -318,7 +320,7 @@ flowchart LR
 
 ### src/trading/indicators/types.py
 
-Imported by 33. Imports 0.
+Imported by 34. Imports 0.
 
 ```mermaid
 flowchart LR
@@ -326,6 +328,7 @@ flowchart LR
     n_src_gui_main_tabs_simulator_tab_surface_py["src/gui/main_tabs/simulator_tab_surface.py"] --> n_src_trading_indicators_types_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_types_py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_portfolio_battery_py["src/simulator/portfolio_battery.py"] --> n_src_trading_indicators_types_py
     n_src_simulator_validation_py["src/simulator/validation.py"] --> n_src_trading_indicators_types_py
     n_src_trading_ata_asset_maps_py["src/trading/ata_asset_maps.py"] --> n_src_trading_indicators_types_py
@@ -398,7 +401,7 @@ flowchart LR
 
 ### src/trading/indicators/zscore.py
 
-Imported by 16. Imports 2.
+Imported by 17. Imports 2.
 
 ```mermaid
 flowchart LR
@@ -410,6 +413,7 @@ flowchart LR
     n_src_gui_widgets_trade_charts_tab_py["src/gui/widgets/trade_charts_tab.py"] --> n_src_trading_indicators_zscore_py
     n_src_paper_paper_run_py["src/paper/paper_run.py"] --> n_src_trading_indicators_zscore_py
     n_src_simulator_back_test_py["src/simulator/back_test.py"] --> n_src_trading_indicators_zscore_py
+    n_src_simulator_holding_replay_py["src/simulator/holding_replay.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_extractor_bot_py["src/trading/extractor_bot.py"] --> n_src_trading_indicators_zscore_py
     n_src_trading_indicators___init___py["src/trading/indicators/__init__.py"] --> n_src_trading_indicators_zscore_py

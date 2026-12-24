@@ -88,7 +88,7 @@ Target Balance - The initial value of the position to be taken or controlled by 
 
 Target Delta - The amount by which a position value has drifted from the Target Balance. The Target Delta is denoted by the Ammo column under the Scrumming Bot list of the Trading Tab. This is the amount of value that will be fired during the appropriate market conditions.
 
-Now: a scrum and every fold the gate chain arms trade the whole Target Delta once it is past the Scrumming Interval, only the Position Ceiling taper and, while Hedge Rebalance Active is ticked, the hedge budget below the bot's average entry price size a fold down, and no queued Fold Tranche changes that size, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). On a market that trades only whole units, each trades the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states, and a fold the taper leaves under one whole unit holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
+Now: a scrum and every fold the gate chain arms trade the whole Target Delta once it is past the Scrumming Interval, only the Position Ceiling taper and, while Hedge Rebalance Active is ticked, the hedge budget below the bot's average entry price size a fold down, and no queued Fold Tranche changes that size, as [How a fold pays Fold Tranches](05-novel-concepts.md#how-a-fold-pays-fold-tranches) states (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_fold_target_delta`). On a Whole Unit Scrumming bot, each trades the whole units the Target Delta holds, as [Whole Unit Scrumming](05-novel-concepts.md#whole-unit-scrumming-and-its-single-unit-tolerance) states, and a fold the taper leaves under one whole unit holds and names position-ceiling(fold-taper) (`src/trading/scrumming/sizing.py, in tolerance_units`).
 
 Scrum - To sell an amount from an investment position that allows it to return to its initial price level. This never closes the position. This is the first half of the infinitely divisible circle that can persist for such positions in a healthy market.
 
@@ -134,9 +134,9 @@ Now: no bot offers this setting, so no wizard or settings tab draws it in either
 
 Stack Mode - Stack Mode enables Stack Tranches which operate on the Sell or Scrum side. This forms the “upside” of the organic ladder structure whereas Fold Tranches form its “downside”.
 
-Now: every filled buy, whether the venue reports the fill in its first answer or at a later read, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, unless a scrum left a Stack Tranche unfilled, and a buy that opens none writes one bot log line that names why, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). A scrum or a distribution sale sells the units above the Target less the units in every open sale this bot sent, as one order, and where those open sales leave it no units, or fewer than the venue's minimum order, its SCRUM HELD or DIST HELD line names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). On a market that trades only whole units, each Stack Tranche holds whole units at the higher of its ladder price and the lowest price that sells them, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states.
+Now: every filled buy, whether the venue reports the fill in its first answer or at a later read, opens Stack Tranches above its fill, each sized to the units above the Target at its own price, unless a scrum left a Stack Tranche unfilled, and a buy that opens none writes one bot log line that names why, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states (`src/trading/scrumming_bot.py, in ScrummingBot._spawn_stack_from_fold`). A scrum or a distribution sale sells the units above the Target less the units in every open sale this bot sent, as one order, and where those open sales leave it no units, or fewer than the venue's minimum order, its SCRUM HELD or DIST HELD line names the open sale with the highest price (`src/trading/scrumming_bot.py, in ScrummingBot._trade_room_units`). On a Whole Unit Scrumming bot, each Stack Tranche holds whole units at the higher of its ladder price and the lowest price that sells them, as [Stack Tranches](05-novel-concepts.md#stack-tranches) states.
 
-A buy grows the lowest-priced Stack Tranche a scrum left, held to the units above the Target, and one that still holds a venue order does not grow until the venue closes that order. On a market that trades only whole units it grows none. The bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_unfilled_stack`). Each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first. One it spends in full reads filled, and one it spends in part keeps its open units (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
+A buy grows the lowest-priced Stack Tranche a scrum left, held to the units above the Target, and one that still holds a venue order does not grow until the venue closes that order. On a Whole Unit Scrumming bot it grows none. The bot log names why (`src/trading/scrumming_bot.py, in ScrummingBot._grow_unfilled_stack`). Each settled piece of a scrum spends the pending Stack Tranches at or under its price, lowest price first. One it spends in full reads filled, and one it spends in part keeps its open units (`src/trading/scrumming_bot.py, in ScrummingBot._spend_rungs_by_sale`).
 
 The holdings audit, the start-up read and the boot handshake book each filled piece of a Stack Tranche order before they read the balance, and they adopt nothing while an order cannot be read (`src/trading/scrumming_bot.py, in ScrummingBot._reconcile_resting_orders`).
 
@@ -1901,19 +1901,24 @@ The wizard's title reads Create Auto Trader. [Converting the Interface to React]
 | Information button | The Qt build opens the asset's description. The React build always answers that no description is available. `src/gui/main_tabs/bot_wizard_surface.py, in BotWizardModel.show_info` |
 | Status line | Counts the pairs, and counts those that cannot carry a bot. `src/gui/bot_wizard.py, in AssetSelectionPage._filter_assets` |
 
-A market's bot variant is its sector's Scrumming: Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose own size step is one unit or more. On such a market, it takes its place only while the smallest order in whole units costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. The venue's minimum order cost never picks the variant, so a market that steps in fractions always keeps its sector's variant (`src/trading/scrumming/sizing.py, in venue_variant`). Every order reads the variant again just before it goes out, with the bot's own Target Balance and interval. The bot refuses an order under the venue's minimum for that reason alone (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
+A market's bot variant is its sector's Scrumming: Crypto Scrumming on the Crypto tab. Whole Unit Scrumming takes its place only on a market whose own size step is one unit or more. On such a market, it takes its place only while the smallest order in whole units costs more than the bot's interval share. That share is the Opposing Trade Interval percent of the Target Balance. A dated contract and a market that publishes its own size shapes take the same test. The venue's minimum order cost never picks the variant, so a market that steps in fractions always keeps its sector's variant (`src/trading/scrumming/sizing.py, in smallest_whole_order_over_excess`). Every order reads the variant again just before it goes out, with the bot's own Target Balance and interval. The bot refuses an order under the venue's minimum for that reason alone (`src/trading/bot_container.py, in BotContainer.guarded_place_order`).
 
-`src/trading/scrumming/sizing.py, in venue_variant`
+A bot on a market that steps in whole units keeps its sector's variant while its interval share covers the smallest order. The venue's step still rounds each of its orders down to whole units (`src/trading/scrumming/sizing.py, in sized_order`).
+
+One place names each bot's variant. An Extractor is the Base Currency Extractor, and a Scrumming bot takes the variant above (`src/trading/bot_variants.py, in bot_variant`). Each rule, option and message belongs to the variants one table names. Only a Whole Unit Scrumming bot runs the Single Unit Tolerance, the opening minimum, whole-unit Stack Tranches, the growth hold and Standing Tranches, and only it shows Open Position At. An Extractor's order reads no Scrumming variant (`src/trading/bot_variants.py, in ITEM_OWNERS`).
+
+Where an item still reaches a bot of another variant, the program refuses it and logs one VARIANT CROSSOVER REFUSED line that names both variants (`src/trading/bot_variants.py, in variant_reaches`).
+
+`src/trading/scrumming/sizing.py, in smallest_whole_order_over_excess`
 
 ```python
 unit_usd = whole_unit_order_usd(rules, price)
-if (
+return (
     unit_usd is not None
     and math.isfinite(excess_usd)
     and excess_usd > 0.0
     and unit_usd > excess_usd
-):
-    return MECHANIC_SMALLEST_ORDER_OVER_EXCESS
+)
 ```
 
 ### The market record
@@ -1955,6 +1960,8 @@ The first column gives each row's range and factory opening value. Order Visibil
 
 ### Scrumming Settings rows
 
+On a running bot's Settings tab, this group's title names the bot's variant, such as Whole Unit Scrumming Settings (`src/gui/main_tabs/live_settings_tab_surface.py, in SETTINGS_GROUP_TITLE_FORMAT`).
+
 | Row | What it does and what it reads |
 | --- | --- |
 | Opposing Trade Interval (0.1 to 20%, 1%) | Sets the Target Delta a scrum needs, and the base of the opposing trade distance. Reads `scrumming_interval_pct`. `src/trading/otd_math.py, in minimum_opposing_trade_distance_pct` |
@@ -1969,7 +1976,7 @@ The first column gives each row's range and factory opening value. Order Visibil
 | Trading Fee % (0 to 5%, 0.6%) | Sets the fee inside the opposing distance. A higher fee the venue charged replaces it. Reads `trading_fee_pct`. `src/trading/otd_math.py, in trading_fee_pct_from_config` |
 | Max Target Growth % (0 to 100%, 1%) | Caps only the Surplus that grows the Target in one cycle, and 0% freezes the Target. No fold reads it. Reads `max_target_growth_pct`. `src/trading/scrumming_bot.py, in ScrummingBot.cycle_growth_cap_usd` |
 | Profit Folding Active (on) | Lets fold surplus grow the target. Reads `profit_folding_active`. `src/trading/scrumming_bot.py, in ScrummingBot._apply_fold_target_growth` |
-| Unit lines under this group | Name the market's unit rule. A whole-unit market adds its minimum, interval and position notes, and its Single Unit Tolerance: one unit's price in dollars at the current price, the most each trade leaves the position from the Target. `src/gui/main_tabs/bot_wizard_surface.py, in unit_notes`, `src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note` |
+| Unit lines under this group | Name the market's unit rule. A Whole Unit Scrumming market adds its minimum, interval and position notes, and its Single Unit Tolerance: one unit's price in dollars at the current price, the most each trade leaves the position from the Target. `src/gui/main_tabs/bot_wizard_surface.py, in unit_notes`, `src/gui/main_tabs/bot_wizard_surface.py, in tolerance_note` |
 
 ### Advanced Scrumming rows
 
@@ -2040,6 +2047,7 @@ The Extractor Pool page sets the venue and the base currency, and the parameter 
 | Exchange | The same venue list. Picking one fills the alternate pair list again. `src/gui/bot_wizard.py, in ExtractorPoolPage._on_exchange_changed` |
 | Pool Base Currency | Five declared currencies, opening on the first. It sets what the pool grows and which pairs it may trade. `src/trading/extractor_bot.py, in ExtractorBot._pair_filter_matches` |
 | Alternate pair list | A read-only view of the crypto pairs the market record holds quoted in that base. The bot ranks its own. `src/gui/bot_wizard.py, in ExtractorPoolPage._fetch_markets`, `src/gui/bot_wizard.py, in ExtractorPoolPage._refresh_alt_list` |
+| Trading Fee % (0 to 5%, 0.6%) | The first row of the Extractor group, in both builds. An exit sells only while its base units after this fee exceed its share of the cost. Reads `trading_fee_pct`. `src/trading/extractor_bot.py, in ExtractorBot._exit_is_profitable_in_base` |
 | Chunk size (USD) ($10 to $10,000,000, $100) | Base currency the bot may put to work, turned into base units on its first run. Reads `extractor_chunk_size_usd`. `src/trading/extractor_bot.py, in ExtractorBot.set_initial_chunk_rate` |
 | Artillery size (USD) ($0.50 to $100,000, $5) | The dollar size of every round. A round larger than the free chunk does not fire. Reads `extractor_artillery_size_usd`. `src/trading/extractor_bot.py, in ExtractorBot._fire_artillery` |
 | Watch list top-N (5 to 10, 8) | How many top-volume pairs it watches. A pair it holds stays listed on top of that. Reads `extractor_scan_top_n`. `src/trading/extractor_bot.py, in ExtractorBot._refresh_watch_list` |
@@ -2052,8 +2060,8 @@ Each group shows only for a market that needs it.
 
 | Row | What it does and what it reads |
 | --- | --- |
-| Whole-Unit Market group | Shows for a Scrumming market sized in whole units, or one whose session takes whole units out of hours. `src/gui/bot_wizard.py, in TradingParamsPage.set_market` |
-| Open Position At (0 to 1,000 units, 0) | The opening size. 0 or 1 leaves the two-unit minimum. A running bot on such a market shows it under Risk Controls. Reads `whole_unit_opening_units`. `src/trading/container/config.py, in whole_unit_opening_units`, `src/trading/bot_container.py, in BotContainer.market_whole_units` |
+| Whole-Unit Market group | Shows while the picked market, at the Target Balance and interval the page holds, is a Whole Unit Scrumming market, and hides again when a change to either makes it its sector's. `src/gui/main_tabs/bot_wizard_surface.py, in picked_variant` |
+| Open Position At (0 to 1,000 units, 0) | The opening size. 0 or 1 leaves the two-unit minimum. A running Whole Unit Scrumming bot shows it under Risk Controls. Reads `whole_unit_opening_units`. `src/trading/container/config.py, in whole_unit_opening_units`, `src/trading/bot_variants.py, in OPEN_POSITION_AT` |
 | Contract Expiry group | Shows for a Scrumming market with an expiry date. `src/gui/main_tabs/bot_wizard_surface.py, in market_expires` |
 | Expiry Close (Finish the sell ladder) | Inside the lead time, finishes the sell ladder or sells the whole position less the units in the open sales this bot sent, which stay at the venue. Where they leave no units, or fewer than the venue's minimum order, nothing is sold, and the EXPIRY CLOSE HELD line names the open sale with the highest price. Buys stop there either way. Reads `expiry_close_action`. `src/trading/bot_container.py, in BotContainer.guarded_place_order`, `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._tick_expiry_close`. The age of the price never stops a market sale of the whole position. `src/trading/bot_container.py, in BotContainer.exit_watch` |
 | Expiry Lead Mode (Share of the contract's life) | Picks a share of the contract's life or a number of days. Reads `expiry_lead_mode`. `src/trading/container/config.py, in expiry_lead_resolved_days` |
@@ -2168,7 +2176,7 @@ return IDLE_FORMAT.format(reason=carry.idle_reason)
 
 ### A running Extractor
 
-The Extractor's Settings tab draws the Scrumming rows except Opposing Trade Interval, BB Tolerance, Landing Strip Candles, TA Timeframe, Target Balance, Hunger, Hunger Pace and Accumulation Shadow, and Apply accepts them (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_settings_tab`). The engine reads only the five Extractor rows and Trading Fee % (`src/trading/extractor_bot.py, in ExtractorBot.tick`).
+The Extractor's Settings tab draws Trading Fee % under Base Currency Extractor Settings, then the five Extractor rows, and no Scrumming row (`src/gui/live_settings/settings_tab.py, in SettingsTabMixin._create_extractor_settings_tab`). The engine reads only the five Extractor rows and Trading Fee % (`src/trading/extractor_bot.py, in ExtractorBot.tick`).
 
 A started Extractor ranks its watch list and places no order, because its signal reader keeps the stand-in exchange the bot was built with (`src/trading/extractor_bot.py, in ExtractorBot.__init__`).
 
@@ -2179,7 +2187,7 @@ A started Extractor ranks its watch list and places no order, because its signal
 | Lifetime extracted | The running base-unit gain from sales. `src/trading/extractor_bot.py, in ExtractorBot._book_exit` |
 | Position rows | Pair, state, units held and dollar size at entry. Current and its change are priced at the average buy price, so neither follows the market. `src/trading/extractor_bot.py, in ExtractorBot.positions_for_gui` |
 | Fire, per position | After Yes, it sells the whole position at market and skips the profit check. `src/gui/live_settings/positions_held_tab.py, in PositionsHeldTabMixin._on_fire_position`. A price past its age limit when the sale starts sells nothing, and the log says to press it again. `src/trading/extractor_bot.py, in ExtractorBot.manual_fire_position` |
-| Reset All Breakers, Self-Destruct | An Extractor has neither. Self-Destruct shows a refusal, and Reset reads Reset failed. `src/gui/live_settings/settings_tab.py, in SettingsTabMixin._on_self_destruct_clicked` |
+| Reset All Breakers, Self-Destruct | An Extractor has neither, and its Settings tab draws neither button. `src/gui/main_tabs/live_settings_tab_surface.py, in SCRUMMING_BUTTON_GROUPS` |
 
 ### Two mechanisms with no control on this tab
 

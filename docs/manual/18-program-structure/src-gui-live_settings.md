@@ -197,7 +197,7 @@ flowchart LR
 
 ### src/gui/live_settings/settings_tab.py
 
-Imported by 3. Imports 18.
+Imported by 3. Imports 19.
 
 ```mermaid
 flowchart LR
@@ -221,6 +221,7 @@ flowchart LR
     n_src_gui_live_settings_settings_tab_py --> n_src_gui_tooltips_py["src/gui/tooltips.py"]
     n_src_gui_live_settings_settings_tab_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_gui_live_settings_settings_tab_py --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
+    n_src_gui_live_settings_settings_tab_py --> n_src_trading_bot_variants_py["src/trading/bot_variants.py"]
     n_src_gui_live_settings_settings_tab_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
     n_src_gui_live_settings_settings_tab_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
