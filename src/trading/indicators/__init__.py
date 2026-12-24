@@ -5,22 +5,21 @@ indicator has its own discrete maths and is never blended with
 another's. One module per indicator makes that rule a structure
 rather than a habit.
 
-THE SEAM. Two modules hold what is genuinely shared, and neither one
+THE SEAM. Three modules hold what is genuinely shared, and none
 computes an indicator's output:
 
   * ``types``   -- the signal vocabulary (SignalDirection, Signal,
-                   VotingSummary), the candle domain (Candle,
-                   CandleDomainError, candles_from_raw) and the unit
+                   VotingSummary), the candle domain and the unit
                    constants. Data and types only.
-  * ``helpers`` -- the stateless scalar maths several published
-                   formulae are each built from: the moving average,
-                   the rolling deviation, the EMA, the true range.
+  * ``helpers`` -- the stateless scalar maths published formulae are
+                   built from: averages, deviation, EMA, true range.
+  * ``exact_quotes`` -- the exact order of quoted prices a tie reads.
 
 Everything shared is a function, a frozen scalar, or a type. Nothing
 shared is a mutable object handed to more than one reader.
 
 Every other module holds exactly ONE indicator and imports only
-``types``, ``helpers`` and the standard library. There is one declared
+those three and the standard library. There is one declared
 exception -- both Landing Strip detectors read ``compute_heikin_ashi``,
 because Heikin Ashi is a candle TRANSFORM rather than a voter and both
 detectors are defined in terms of it.
@@ -104,9 +103,9 @@ INDICATOR_MODULES = {
     "zscore": "ZScoreIndicator",
 }
 
-#: The two modules that carry what is genuinely shared. Neither one
-#: computes an indicator's output.
-SHARED_MODULES = ("types", "helpers")
+#: The modules that carry what is genuinely shared. None computes an
+#: indicator's output.
+SHARED_MODULES = ("types", "helpers", "exact_quotes")
 
 __all__ = [
     "ADXIndicator",
