@@ -219,7 +219,7 @@ flowchart LR
 
 ### src/stocks/webull_connector.py
 
-Imported by 1. Imports 9.
+Imported by 1. Imports 10.
 
 ```mermaid
 flowchart LR
@@ -228,6 +228,7 @@ flowchart LR
     n_src_stocks_webull_connector_py --> n_src_exchange___init___py["src/exchange/__init__.py"]
     n_src_stocks_webull_connector_py --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_stocks_webull_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
+    n_src_stocks_webull_connector_py --> n_src_exchange_product_pages_py["src/exchange/product_pages.py"]
     n_src_stocks_webull_connector_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_stocks_webull_connector_py --> n_src_stocks_broker_base_py["src/stocks/broker_base.py"]
     n_src_stocks_webull_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]

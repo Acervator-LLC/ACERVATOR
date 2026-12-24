@@ -391,7 +391,7 @@ if _HAS_QT:
                 key=lambda m: as_finite_float(m.get("volume")) or VOLUME_REFUSED_USD,
                 reverse=True,
             )
-            recorded = recorded_venue_rows(eid)
+            recorded = recorded_venue_rows(eid, self._sector)
             for m in filtered:
                 vol = as_finite_float(m.get("volume"))
                 vol_s = ""
