@@ -27,6 +27,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from ...core.privacy_mask_registry import get_privacy_mask_registry
+from ...trading.container.config import LIVE_FLEET_STATES, PAPER_FLEET_STATES
 from .. import design_system as ds
 from .bot_status_table_surface import EXCHANGE_ID_PARAM as SCRUM_TABLE_EXCHANGE_PARAM
 from .extractor_bot_table_surface import (
@@ -241,21 +242,6 @@ COMMAND_BUTTONS = (
 )
 DANGER_COMMAND_LABEL = "Delete"
 
-#: The description each command button carries, keyed by its command.
-COMMAND_TOOLTIPS = {
-    START_COMMAND: (
-        "Starts the selected bot. Hold SHIFT to start every bot on this layer."
-    ),
-    PAUSE_COMMAND: (
-        "Pauses the selected bot. Hold SHIFT to pause every bot on this layer."
-    ),
-    STOP_COMMAND: "Stops the selected bot. Hold SHIFT to stop every bot on this layer.",
-    RESTART_COMMAND: (
-        "Restarts the selected bot. Hold SHIFT to restart every bot on this layer."
-    ),
-    DELETE_COMMAND: "Deletes the selected bot. There is no all-bots form of Delete.",
-}
-
 #: The label and the command each single-bot command becomes while SHIFT is
 #: held. Delete has no all-bots form, so SHIFT leaves it alone.
 FLEET_COMMANDS = {
@@ -264,6 +250,54 @@ FLEET_COMMANDS = {
     STOP_COMMAND: ("Stop All", "stop_all"),
     RESTART_COMMAND: ("Restart All", "restart_all"),
 }
+
+#: The mouse-over words ``command_tooltips`` fills for one command button.
+SELECTED_FORM_FORMAT = "{label}s the selected {noun}."
+FLEET_FORM_FORMAT = (
+    "Hold SHIFT to {command} every {states}{noun}, on every exchange and class."
+)
+NO_FLEET_FORM_FORMAT = "There is no all-bots form of {label}."
+NO_FLEET_FORM_HERE = "There is no all-bots form here."
+#: The bot a command bar's mouse-over names, on Live and Paper's selected row, on Paper's fleet, in the Simulator.
+BOT_NOUN = "bot"
+PAPER_BOT_NOUN = "paper bot"
+SIM_BOT_NOUN = "simulated bot"
+
+
+def state_words(states: Any) -> str:
+    """The words naming ``states`` before a bot noun, empty where no state is named."""
+    named = [str(getattr(state, "value", state)) for state in states or ()]
+    if not named:
+        return ""
+    head = ", ".join(named[:-1])
+    return (head + " or " if head else "") + named[-1] + " "
+
+
+def command_tooltips(
+    fleet_states: Optional[dict], selected_noun: str, fleet_noun: str
+) -> Dict[str, str]:
+    """Each command button's mouse-over: its form on the selected ``selected_noun``, then the ``fleet_noun`` states ``fleet_states`` takes, or none for None."""
+    tooltips: Dict[str, str] = {}
+    for label, command in COMMAND_BUTTONS:
+        if fleet_states is None:
+            shift = NO_FLEET_FORM_HERE
+        elif command in FLEET_COMMANDS:
+            shift = FLEET_FORM_FORMAT.format(
+                command=command,
+                states=state_words(fleet_states.get(command)),
+                noun=fleet_noun,
+            )
+        else:
+            shift = NO_FLEET_FORM_FORMAT.format(label=label)
+        selected = SELECTED_FORM_FORMAT.format(label=label, noun=selected_noun)
+        tooltips[command] = selected + " " + shift
+    return tooltips
+
+
+#: Each command button's mouse-over on Live, on Paper and in the Simulator, keyed by its command.
+COMMAND_TOOLTIPS = command_tooltips(LIVE_FLEET_STATES, BOT_NOUN, BOT_NOUN)
+PAPER_COMMAND_TOOLTIPS = command_tooltips(PAPER_FLEET_STATES, BOT_NOUN, PAPER_BOT_NOUN)
+SIM_COMMAND_TOOLTIPS = command_tooltips(None, SIM_BOT_NOUN, SIM_BOT_NOUN)
 
 #: Each command ``MainWindow._on_bot_command`` runs a branch for, keyed as it dispatches.
 BOT_COMMAND_BRANCHES = (
