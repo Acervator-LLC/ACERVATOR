@@ -1318,11 +1318,13 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   replays the whole paint list and reads its clock from the same module
   (`main.py, in SplashScreen.paintEvent`). Row 5 waits on decision 2, and row 9
   is next (`gh issue view 980`).
-- **#2040, the manual in plain language. Rows 6, 10, 11, 13, 14, 15 and 16 are built.**
-  Seven pages read in short, plain sentences. They are the Charts page,
+- **#2040, the manual in plain language. Rows 6, 10, 11, 13, 14, 15, 16 and 17 are built.**
+  Eight pages read in short, plain sentences. They are the Charts page,
   [docs/manual/08-tabs/asset-charts.md](docs/manual/08-tabs/asset-charts.md),
   the Bot Swarm page,
   [docs/manual/08-tabs/bot-swarm.md](docs/manual/08-tabs/bot-swarm.md), the
+  Console page,
+  [docs/manual/08-tabs/console.md](docs/manual/08-tabs/console.md), the
   History page,
   [docs/manual/08-tabs/history.md](docs/manual/08-tabs/history.md), and the
   Market Inspector page,
@@ -1338,7 +1340,7 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   in a last column named Code, and no path sits inside a sentence. Each settings
   row on the Simulator page names its range and default. His sentences
   on a page take proofreading corrections only, each listed before and after on
-  the issue. The other 22 rows take the same shape, one part to a unit
+  the issue. The other 21 rows take the same shape, one part to a unit
   (`gh issue view 2040`).
 - **#407, the Inspector tab. Rows 20 to 25 are built.** Neither build
   draws the "Include active markets" switch, and the Opposing Trades zone keeps
