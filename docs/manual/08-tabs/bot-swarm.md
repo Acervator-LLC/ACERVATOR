@@ -316,7 +316,7 @@ A hanging cable takes a curve called a catenary, and each wire takes that curve.
 
 Code: `src/gui/main_tabs/wire_canvas_surface.py, in slack_for_offset`; `src/gui/main_tabs/wire_canvas_surface.py, in CATENARY_SLACK_RATIO`
 
-One module works out the curve, the badge place and the dot place, and both builds paint from it. A right-click in the Qt build measures against the same curve, so the pointer finds the wire the operator sees.
+One module works out the curve, the badge place and the dot place, and both builds paint from it. A right-click in the Qt build measures against the same curve, so the pointer finds the wire that shows on the screen.
 
 Code: `src/gui/main_tabs/wire_canvas_surface.py, in catenary_curve`; `src/gui/bot_visualizer.py, in BotVisualizationTab._wire_at_pos`
 
@@ -872,7 +872,7 @@ Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._spread_wire_u
 
 A Fold Tranche keeps its 20 newest detail entries. Older entries fold into one running total, kept for each sender, so the record keeps every dollar. At each start, the bot applies the same limit to the Fold Tranches it restores.
 
-Code: `src/trading/scrumming/wire_routing.py, in _WIRE_CREDIT_CAP`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`
+Code: `src/trading/scrumming/wire_routing.py, in _roll_wire_credit_overflow`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`
 
 Credits that wait in the pool count as routed income, never as a Fold Tranche.
 
