@@ -554,7 +554,7 @@ due = {
 }
 ```
 
-In each step, one prices read for each venue prices every running bot that runs no full check.
+In each step, the runner reads the prices once for each venue. That one read gives a price to every running bot that runs no full check.
 
 Code: `src/paper/paper_run.py, in PaperRunner.block_prices`
 
