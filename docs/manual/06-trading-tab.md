@@ -2118,9 +2118,24 @@ COMMAND_RIGHTS: scrum[
 | Pause, Stop | Pauses or stops the bot. A paused or stopped bot reads nothing and sends nothing on its own. A fill books at the first worked tick after Start. | `src/gui/main_window.py, in MainWindow._on_bot_command`; `src/trading/scrumming_bot.py, in ScrummingBot.tick_stop_reason` |
 | Restart | Stops the bot, connects again and starts it. A bot whose exchange has no stored API keys is left as it is. | `src/gui/main_window.py, in MainWindow._on_bot_command` |
 | Delete | Asks Yes or No first. Yes stops the bot and removes it. SHIFT changes nothing. | `src/gui/main_window.py, in MainWindow._on_bot_command`; `src/gui/main_tabs/exchange_tab_surface.py, in FLEET_COMMANDS` |
-| SHIFT: Start All | Starts every idle or stopped bot, one at a time, with a progress window. Each bot gets up to 8 seconds to start, counted from its venue's answer, and the sequence waits 2 seconds before the next bot. A bot that a hard breaker holds is listed with its hold as soon as its venue answers. A bot whose exchange has no stored API keys is passed at once and listed as held: API Access Required. | `src/gui/main_window.py, in MainWindow.run_fleet_sequence`; `src/gui/main_window.py, in FLEET_SEQUENCE_VERIFY_TIMEOUT_S`; `src/gui/main_window.py, in FLEET_SEQUENCE_MIN_GAP_MS` |
-| SHIFT: Restart All | Restarts every bot the manager holds, one at a time. A bot whose exchange has no stored API keys is passed the same way. | `src/gui/main_window.py, in MainWindow.run_fleet_sequence`; `src/gui/main_window.py, in FLEET_SEQUENCE_STATES` |
-| SHIFT: Pause All, Stop All | Pause All takes every running bot, and Stop All takes every bot, on every exchange and class. | `src/gui/main_window.py, in MainWindow._global_bot_cmd`; `src/trading/bot_container.py, in BotManager.pause_all` |
+| SHIFT: Start All | Starts every idle or stopped bot, one at a time, with a progress window. Each bot gets up to 8 seconds to start, counted from its venue's answer, and the sequence waits 2 seconds before the next bot. A bot that a hard breaker holds is listed with its hold as soon as its venue answers. A bot whose exchange has no stored API keys is passed at once and listed as held: API Access Required. | `src/gui/main_window.py, in MainWindow.run_fleet_sequence`; `src/gui/main_window.py, in FLEET_SEQUENCE_VERIFY_TIMEOUT_S`; `src/gui/main_window.py, in FLEET_SEQUENCE_MIN_GAP_MS`; `src/trading/container/config.py, in LIVE_FLEET_STATES` |
+| SHIFT: Restart All | Restarts every bot the manager holds, one at a time. A bot whose exchange has no stored API keys is passed the same way. | `src/gui/main_window.py, in MainWindow.run_fleet_sequence`; `src/trading/container/config.py, in LIVE_FLEET_STATES` |
+| SHIFT: Pause All, Stop All | Pause All takes every running bot, and Stop All takes every bot, on every exchange and class. | `src/gui/main_window.py, in MainWindow._global_bot_cmd`; `src/trading/bot_container.py, in BotManager.pause_all`; `src/trading/container/config.py, in LIVE_FLEET_STATES` |
+
+Each button's mouse-over says what the button does to the selected bot, then which bots its SHIFT form takes. A SHIFT form and its words read one table, so the words change when the bots a form takes change. Pause reads "Pauses the selected bot. Hold SHIFT to pause every running bot, on every exchange and class." Delete reads "Deletes the selected bot. There is no all-bots form of Delete." The Paper and Sim tabs take their words from the same function.
+
+Code: `src/gui/main_tabs/exchange_tab_surface.py, in command_tooltips`
+
+The table holds the bot states that each SHIFT form takes. A form that the table leaves out takes every bot, in any state.
+
+Code: `src/trading/container/config.py, in LIVE_FLEET_STATES`
+
+```python
+LIVE_FLEET_STATES = {
+    "start": (BotState.IDLE, BotState.STOPPED),
+    "pause": (BotState.RUNNING,),
+}
+```
 
 Each command that reaches the handler writes one BOT COMMAND line to the system log. The line names the command, the route it came by, the branch that runs and the venue. The route reads the React Live page command bar, the Live tab command bar on the Qt build, or the fleet sequence. The fleet sequence runs at launch, and on Start All and Restart All. A command that no branch answers, or a bot the manager does not hold, writes BOT COMMAND WITH NO BRANCH.
 
