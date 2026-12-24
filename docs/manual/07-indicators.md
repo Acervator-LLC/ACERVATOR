@@ -1174,7 +1174,7 @@ A held trade writes one bot log line that names New Trading Rule 1 and no other 
 
 | Override | Arms on | Force-passes |
 | -------- | ------- | ------------ |
-| `band_zone` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum `ta_bullish`, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold `ta_bearish`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity` |
+| `band_zone` | price inside BB Tolerance on the Target Delta's side, or a late turn's read | on a scrum the TA gate, `trend_hold`, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity`; on a fold the TA gate, `adx_trend_suppression`, `efficiency_ratio_regime` and `zscore_extremity` |
 | `band_touch` | price, or a wick of the forming candle, at or past the live band on the Target Delta's side; on a fold, only while the band moves within 4.58 times its normal pace | every gate `band_zone` passes on that side, the zone timing gate and the higher-timeframe defer gate |
 
 **Design intention.** At the band extreme, the band position outranks the vote. Inside the zone the vote sets only when the trade goes. At the band itself the vote sets nothing, because band_touch passes the zone timing as well, so the first read at or past the band fires. Neither rule passes the circuit breaker, the hysteresis or the phantom lock, so those keep their veto, and band_touch alone passes the higher-timeframe defer. On a scrum band_touch arms at any pace, because the scrum chain holds no band-pace gate. On a fold it arms only while the band moves within 4.58 times its normal pace (`src/trading/gate_chain.py, in GateChain.releases`).
