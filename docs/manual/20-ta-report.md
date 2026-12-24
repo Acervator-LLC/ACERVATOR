@@ -22,17 +22,17 @@ Each cell counts the recorded automatic trades the pass fired within one candle 
 
 | The pass | Sales, 18 November to 2 December | Buys, 18 November to 2 December | Sales, 3 to 17 December | Buys, 3 to 17 December |
 | --- | ---: | ---: | ---: | ---: |
-| Stood down | 194 of 214 | 195 of 283 | 296 of 316 | 255 of 383 |
-| Following the record | 119 of 214 | 97 of 283 | 193 of 316 | 118 of 383 |
-| On its own fills | 54 of 214 | 25 of 283 | 92 of 316 | 56 of 383 |
+| Stood down | 194 of 214 | 194 of 283 | 296 of 316 | 255 of 383 |
+| Following the record | 119 of 214 | 96 of 283 | 193 of 316 | 117 of 383 |
+| On its own fills | 54 of 214 | 25 of 283 | 90 of 316 | 58 of 383 |
 
-From 18 November to 2 December, the replay on its own fills sold 235 times and bought 274 times. The record holds 214 and 283 automatic trades. Its sales filled a mean 0.148 band widths past the upper band and its buys 0.038 inside the lower band.
+From 18 November to 2 December, the replay on its own fills sold 236 times and bought 275 times. The record holds 214 and 283 automatic trades. Its sales filled a mean 0.147 band widths past the upper band and its buys 0.038 inside the lower band.
 
 Each miss of the stood-down pass has one cause. The replay runs today's chains. The bots ran without zone timing until 27 November and without band pace until 30 November. They ran without New Trading Rule 1 until 3 December and without the continuing trend gate until 9 December.
 
 | Cause of a stood-down miss, 18 November to 2 December | Sales | Buys |
 | --- | ---: | ---: |
-| A gate added to the code after the trade | 13 | 80 |
+| A gate added to the code after the trade | 13 | 81 |
 | The candle's close outside the band zone | 3 | 5 |
 | No candle at the trade's time | 3 | 1 |
 | The trade's price in the band zone, the close outside it | 1 | none |
@@ -43,7 +43,7 @@ Following the record, the holds that need a holding cause most misses.
 | Cause of a miss following the record, 18 November to 2 December | Sales | Buys |
 | --- | ---: | ---: |
 | A gate added to the code after the trade | 23 | 67 |
-| The recorded trade was smaller than the interval | 23 | 28 |
+| The recorded trade was smaller than the interval | 23 | 29 |
 | The Target Delta under the interval | 15 | 28 |
 | Minimum Opposing Trade Distance | 22 | 8 |
 | The same side fired earlier | 8 | 29 |
@@ -56,13 +56,13 @@ Following the record, these holds stood alone on a read.
 
 | The hold | Scrum, in sample | Fold, in sample | Scrum, out of sample | Fold, out of sample |
 | --- | ---: | ---: | ---: | ---: |
-| Scrumming interval not reached | 12,827 | 18,144 | 10,861 | 17,441 |
-| Minimum Opposing Trade Distance | 3,714 | 3,372 | 1,163 | 1,682 |
-| New Trading Rule 1, candle colour | 634 | 897 | 620 | 1,031 |
-| Band pace | none on this side | 314 | none on this side | 510 |
+| Scrumming interval not reached | 12,891 | 17,992 | 10,936 | 17,295 |
+| Minimum Opposing Trade Distance | 3,732 | 3,347 | 1,171 | 1,672 |
+| New Trading Rule 1, candle colour | 638 | 894 | 624 | 1,030 |
+| Band pace | none on this side | 305 | none on this side | 489 |
 | Continuing trend | 82 | 33 | 91 | 47 |
-| Zone timing, the vote | 57 | 53 | 60 | 83 |
-| Band proximity | none | 2 | none | 2 |
+| Zone timing, the vote | 58 | 74 | 51 | 116 |
+| Band proximity | none | 4 | none | 3 |
 
 ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,833 and 3,004 reads in sample, each on a read another gate also refused.
 
@@ -82,8 +82,8 @@ The replay ran each window with the two fold gates and without them, over the sa
 | --- | ---: | ---: | ---: | ---: |
 | Without the two fold gates | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | Every gate in reverse order, the null change | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| The two fold gates, no release rule passing them | 0 / 29,122 | 225 / 391 | 0 / 27,166 | 300 / 583 |
-| Band pace on the scrum side | 3,502 / 0 | 282 / 158 | 3,613 / 0 | 359 / 179 |
+| The two fold gates, no release rule passing them | 0 / 28,945 | 232 / 390 | 0 / 26,970 | 300 / 582 |
+| Band pace on the scrum side | 3,502 / 0 | 282 / 158 | 3,613 / 0 | 364 / 184 |
 
 With the two fold gates and without them, each of the 41 bots ends both windows holding the same units, and no other gate's holds move on any read. Stood down, the two fold gates refused 24,796 and 8,449 reads from 18 November to 2 December, and 27,030 and 9,979 from 3 to 17 December, none of them alone.
 
@@ -97,17 +97,17 @@ The replay on its own fills ran the seven changes and a null change over 3 to 17
 
 | The change | Decisions changed | Fills | Mean distance of the fills, band widths | Recorded trades fired within one candle |
 | --- | --- | --- | --- | --- |
-| Baseline | none | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
-| The same weights in a new mapping, the null change | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
-| BB Tolerance a quarter of the band width | 177 / 274 | 307 / 402 | -0.106 / +0.054 | 86 / 58 |
-| BB Tolerance a tenth of the band width | 160 / 294 | 304 / 382 | -0.119 / +0.015 | 89 / 57 |
-| BB Tolerance 0.5% | 213 / 314 | 293 / 370 | -0.124 / +0.038 | 87 / 44 |
-| BB Tolerance 1.5% | 73 / 170 | 291 / 388 | -0.126 / +0.057 | 83 / 59 |
-| All twelve weights at 0 | 21 / 29 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
-| BB Proximity boost 100% | 19 / 27 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
-| Vote deadband 0.20 | 0 / 0 | 296 / 382 | -0.127 / +0.050 | 92 / 56 |
+| Baseline | none | 296 / 382 | -0.128 / +0.048 | 90 / 58 |
+| The same weights in a new mapping, the null change | 0 / 0 | 296 / 382 | -0.128 / +0.048 | 90 / 58 |
+| BB Tolerance a quarter of the band width | 171 / 271 | 307 / 401 | -0.106 / +0.053 | 87 / 58 |
+| BB Tolerance a tenth of the band width | 153 / 286 | 303 / 380 | -0.119 / +0.013 | 88 / 57 |
+| BB Tolerance 0.5% | 210 / 313 | 294 / 371 | -0.125 / +0.037 | 86 / 43 |
+| BB Tolerance 1.5% | 77 / 183 | 291 / 387 | -0.126 / +0.057 | 84 / 59 |
+| All twelve weights at 0 | 31 / 53 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
+| BB Proximity boost 100% | 29 / 49 | 295 / 381 | -0.127 / +0.050 | 93 / 55 |
+| Vote deadband 0.20 | 0 / 0 | 296 / 382 | -0.128 / +0.048 | 90 / 58 |
 
-No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.021 band widths less far past the upper band. It buys 0.004 band widths further inside the lower band. A tenth of the band width buys 0.035 closer to the lower band and sells 0.008 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
+No change brings both sides closer to their bands. Change 1 above, a quarter of the band width, sells 0.022 band widths less far past the upper band. It buys 0.005 band widths further inside the lower band. A tenth of the band width buys 0.034 closer to the lower band and sells 0.009 less far past the upper band. The null change moves nothing, and the vote deadband changes no decision, as in sample.
 
 ## Where the automatic trades filled against the band
 
@@ -179,7 +179,19 @@ Each share is of the automatic trades from 14 June to 17 December. "Turn" points
 
 Each voter's own lines were computed beside its published formula on a sub-cent series and a four-figure series. Eleven agree to the last digit. Supertrend agrees from bar 20 on and differs only in the ten bars after its seed, which the published formula does not fix. The TA Archetype and the Coding Archetype pass on all twelve voter modules and on the helpers, the band zone, the engine, the zone timing and the gate chain, with no high finding.
 
-Two findings stand against the canon. `src/trading/indicators/volume.py, in VolumeAnalysis.compute` scores a capitulation and a weak rally with no mirrored twin on the other side of the market. `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute` votes at levels 30, 50 and 70, where the published Stochastic RSI levels are 0.20 and 0.80.
+The two findings this reading made against the canon are corrected, and the Vortex's side reading with them. Over the same reads, the corrections change 469 sale and 490 buy decisions stood down from 18 November to 2 December, and 420 and 531 from 3 to 17 December. On its own fills they change 5 and 17 in sample and 10 and 24 out of sample. The nine voters they do not touch read the same on every read.
+
+The volume score scores the buying climax beside the capitulation and the weak decline beside the weak rally, so each term has its twin on the other side of the market.
+
+Code: `src/trading/indicators/volume.py, in VolumeAnalysis.compute`
+
+Stochastic RSI votes at Chande and Kroll's levels, 20 and 80, with 50 the centerline.
+
+Code: `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`
+
+Vortex reads the side the upward line stands on at a gap of any size, as Botes and Siepman do, and either line at 1.30 caps its confidence.
+
+Code: `src/trading/indicators/vortex.py, in VortexIndicator.compute`
 
 ## One change at a time
 
@@ -227,13 +239,13 @@ The ten Department Leads are aspects of the TA Archetype. Each is a fictional re
 
 Accumulation phases, composite demand, structural reads.
 
-*"The footprint still votes as one cell, it leans one way, and the spring I was closed with has no caller."*
+*"The footprint still votes as one cell, it reads both sides alike now, and the spring I was closed with has no caller."*
 
 - **Last reading, Part 6.** Pushed back: “volume signals were not composed into a volume-confirmed spring test”. Status: “CLOSED”. It closed with “a spring composite detector (OBV divergence, Landing Strip, band position under 0.2, and a test of swing-low support with a snapback)”.
 - **Satisfied now.** 59% of the 455 automatic buys since 26 November filled at or past the lower band (this report: where the automatic trades filled).
 - **Improved since.** New Trading Rule 1 reads each candle's own colour before a trade, `src/trading/gate_chain.py, in CandleColourGate`. It was added on 3 December. From 6 to 17 December it alone held 35 scrum reads and 1,635 fold reads inside the zone (this report: what held a trade).
 - **Pushes back.** No gate in the fold chain calls the spring detector, `src/trading/gate_chain.py, in build_scrumming_fold_chain`. No voter calls it either, so the composite never reaches a buy. Its effect is not measured. The reading that would measure it is the spring test at each of the 283 anchored buys of the replay window.
-- **Pushes back.** The volume score keeps two one-sided terms, `src/trading/indicators/volume.py, in VolumeAnalysis.compute`. The weak-rally term was on at 628 of 1,828 sales and 120 of 1,848 buys (full report: the mirror check). The capitulation term was on at 2 sales and 2 buys.
+- **Improved since.** The volume score scores each one-sided term's twin, `src/trading/indicators/volume.py, in VolumeAnalysis.compute`: the buying climax beside the capitulation, and the weak decline beside the weak rally. The weak-rally term was on at 628 of 1,828 sales and 120 of 1,848 buys (full report: the mirror check). The capitulation term was on at 2 sales and 2 buys.
 
 ### L2, Volatility Bands Lead
 
@@ -265,15 +277,15 @@ Regime-conditional mean reversion, precondition filters, context gates.
 
 Momentum oscillators, ATR, trend-strength indices.
 
-*"Twelve voices, and the tally hardly moves where a trade fires. Fix the one that breaks the canon before you weigh any of them."*
+*"Twelve voices, and the tally hardly moves where a trade fires. The levels follow the canon now, so weigh them."*
 
 - **Last reading, Part 6.** Status: “FULLY CLOSED”, with “three voters added (MACD histogram, Keltner band position, Stochastic RSI extreme)”. Still open: “MACD weight 1.2 unjustified for a lagging confirmer; RSI and Stochastic RSI overlap unmeasured; Vortex exhaustion thresholds hard-coded; the Kaufman ER voter abstains in its most useful regime; eight voters have no direct gate; the volume voter folds its sub-indicators into one cell”.
 - **Satisfied now.** Eleven voters compute their published formula to the last digit (this report: the maths). Supertrend differs only in the ten bars after its seed. `src/trading/scrumming_bot.py, in ScrummingBot.tick` hands ADX, Kaufman ER and Z-Score each to a gate of its own.
 - **Improved since.** The bar zone timing waits at comes from the voters' own weights, `src/trading/vote_boost.py, in zone_timing`. It is the two heaviest voters' share of the voted weight, times one plus the boost. It was added on 27 November.
 - **Pushes back.** MACD still weighs 1.2, `src/trading/ta_engine.py, in DEFAULT_WEIGHTS`. No single voter's weight, set to 0 or doubled, moves the mean firing distance by more than 0.0033 band widths (this report: what to change). None moves more than 5 of the 497 anchored orders.
 - **Pushes back.** The overlap of RSI and Stochastic RSI is still not measured. The reading is the share of fired trades at which the two voted the same way. Its source is the voting records of 14 June to 17 December.
-- **Pushes back.** Stochastic RSI votes at 30, 50 and 70, `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`. The published levels are 0.20 and 0.80. That is a canon defect, not an opinion. Its effect is not measured; the reading is the replay with the published levels.
-- **Pushes back.** Vortex still compares against 0.05, 0.08 and a 1.30 ceiling, the code's own numbers (full report: the constants each vote compares against).
+- **Improved since.** Stochastic RSI votes at the published levels, 20 and 80, with 50 the centerline, `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`. With the volume twins and the Vortex's side reading, the replay changes 469 sale and 490 buy decisions stood down in sample, and 420 and 531 out of sample (this report: the maths).
+- **Pushes back.** Vortex reads the side VI+ stands on at a gap of any size, `src/trading/indicators/vortex.py, in VortexIndicator.compute`, and caps either line at 1.30 alike. The 1.30 ceiling, the 0.70 floor and the 0.05 rise in the gap that grades its confidence are still the code's own numbers.
 - **Pushes back.** Kaufman ER pointed neither way at 57% of fired sales and 55% of fired buys (this report: the twelve voters). That is the remainder after its turn and further shares.
 - **Pushes back.** Eight voters still have no gate of their own: Vortex, MACD, Stochastic RSI, Ichimoku, Volume, Slingshot, Supertrend and RSI. Volume still folds its signals into one vote. No Keltner band position voter is among the twelve in `DEFAULT_WEIGHTS`.
 
@@ -309,7 +321,7 @@ Position sizing, risk-first design, asymmetric reward to risk.
 - **Last reading, Part 6.** Pushed back: “no stop-loss orders”. Status: “deliberately not built; a hard stop would sell units the price floor is designed to carry through a drawdown”.
 - **Satisfied now.** The Minimum Opposing Trade Distance is `src/trading/gate_chain.py, in HysteresisGate`. Inside the zone, it alone held 681 scrum reads and 4,670 fold reads, more than any other hold (this report: what held a trade). The position ceiling holds a fold at the ceiling, `src/trading/gate_chain.py, in SmartCeilingGate`.
 - **Improved since.** No code this report can date after the last reading. The evidence is new: 30 of 39 assets hold more units than holding the same money would (this report: holding against just holding).
-- **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,714 scrum reads and 3,372 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 186 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
+- **Pushes back.** The decision not to build hard stops stands, and so does the objection. With the holding, the opposing distance alone held 3,732 scrum reads and 3,347 fold reads in sample (this report: the replay with a holding). It caused 22 of the 95 missed sales and 8 of the 187 missed buys there. The replay takes one Target Balance per bot, so how far each bot's own Target moved in the window is not measured.
 
 ### L8, Empirical Validation Lead
 
@@ -320,8 +332,8 @@ Statistical edge measurement, pattern performance data, out-of-sample discipline
 - **Last reading, Part 6.** Pushed back: “a 94.9% battery win rate is too clean without out-of-sample periods and assets”. Status: “CLOSED”. It closed with “an out-of-sample battery split at a cut date across 11 scenarios”.
 - **Satisfied now.** Each change ran through the shipped chains, one setting at a time: `src/trading/gate_chain.py, in build_scrumming_scrum_chain` and `build_scrumming_fold_chain`. A null control changed 0 of 233,093 in-zone decisions (full report: the replay).
 - **Improved since.** Part 6 closed this Lead with a caveat: the battery's engine “did not yet read ADX and the Efficiency Ratio”. The replay ran the shipped scrum chain, which holds both gates (this report: what to change).
-- **Pushes back.** The recommendation is in-sample. One window, 18 November to 2 December, both chose it and measured it (this report: what to change). The product's stood-down pass missed 20 of 214 sales and 88 of 283 buys by more than one candle. The first replay missed 19 and 87. A gate added after the trade holds 13 of those sales and 80 of those buys (this report: the replay with a holding).
-- **Pushes back.** Out of sample, 3 to 17 December, no change brings both sides closer to their bands (this report: out of sample). A quarter of the band width sells 0.021 band widths less far past the upper band and buys 0.004 further inside the lower band. The null change moved 0 decisions.
+- **Pushes back.** The recommendation is in-sample. One window, 18 November to 2 December, both chose it and measured it (this report: what to change). The product's stood-down pass missed 20 of 214 sales and 89 of 283 buys by more than one candle. The first replay missed 19 and 87. A gate added after the trade holds 13 of those sales and 81 of those buys (this report: the replay with a holding).
+- **Pushes back.** Out of sample, 3 to 17 December, no change brings both sides closer to their bands (this report: out of sample). A quarter of the band width sells 0.022 band widths less far past the upper band and buys 0.005 further inside the lower band. The null change moved 0 decisions.
 
 ### L9, Multi-Timeframe Lead
 
@@ -349,7 +361,7 @@ The line of least resistance, pyramiding with conviction.
 
 - **The band decides.** L2, L3, L4 and L9 meet one fact: six gates never decided a trade (this report: what held a trade). The vote alone held 16 scrum and 206 fold reads inside the zone. The one lever with a measured effect is BB Tolerance as a share of the band width (this report: what to change).
 - **Built and not reached.** The spring detector (L1) and the W-bottom and M-top detectors (L2) have no caller. No Keltner band position voter (L4) is among the twelve.
-- **Mirrors.** Two readings have no twin on the other side of the market. Volume has two one-sided terms (L1). Band pace stands on the fold side only, by the operator's ruling (L2). ADX and the Efficiency Ratio now stand on both sides (L3).
+- **Mirrors.** One reading has no twin on the other side of the market. Band pace stands on the fold side only, by the operator's ruling (L2). The volume score now scores each term's twin (L1), and ADX and the Efficiency Ratio stand on both sides (L3).
 - **Measurement.** The replay now carries each bot's holding (L7). Out of sample no change repeats its gain on both sides (L8). The window is eight months (L5).
 - **The outcome.** The bots hold 1.39 times the units of just holding (this report: holding against just holding). 30 of 39 assets are ahead and 9 are behind.
 

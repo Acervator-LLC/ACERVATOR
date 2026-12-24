@@ -81,7 +81,7 @@ VTX - Vortex Indicator - https://en.wikipedia.org/wiki/Vortex_indicator
 
 In my experience (which is entirely subjective), this particular indicator is unusually strong at flagging early trend reversals. For Acervator, we are generally looking for signal saturation or near-saturation in either polarity which, under optimum conditions, will align with Bollinger Band thresholds being hit.
 
-The cell prints an arrow and a percentage. The vote follows the upward line against the downward one, a crossover first. An upward line at or above 1.30 caps the vote's confidence at 0.45 and leaves the direction alone. [Vortex Indicator](#vortex-indicator) carries the formula.
+The cell prints an arrow and a percentage. The vote follows the upward line against the downward one: a crossover first, then the side the upward line stands on, by a gap of any size. Either line at or above 1.30 caps the vote's confidence at 0.45 and leaves the direction alone. [Vortex Indicator](#vortex-indicator) carries the formula.
 
 `src/trading/indicators/vortex.py, in VortexIndicator.compute`
 
@@ -107,14 +107,14 @@ SRsi - Stochastic RSI - https://en.wikipedia.org/wiki/Stochastic_oscillator
 
 Our second oscillator and, like the vortex indicator, we are looking at initial maximizing or prolonged periods of saturation of the signal at either polarity and this will, under optimum conditions, align with other indicators to trigger a trade.
 
-The cell prints an arrow and a percentage. The vote needs a crossover of the two smoothed lines, and how deep in the range that crossover happens sets the confidence: a bullish cross under 30 scores 0.8, under 50 scores 0.5, and a cross higher up scores less. [Stochastic RSI](#stochastic-rsi) carries the formula.
+The cell prints an arrow and a percentage. A crossover of the two smoothed lines decides the vote first, and how deep in the range it happens sets the confidence: a bullish cross under 20 scores 0.8, under 50 scores 0.5, and a cross higher up scores 0.25. With no crossover, %K under 20 votes bullish and %K over 80 votes bearish. [Stochastic RSI](#stochastic-rsi) carries the formula.
 
 `src/trading/indicators/stochastic_rsi.py, in StochasticRSI.compute`
 
 ```python
 if prev_k <= prev_d and k > d:
     crossover = "bullish"
-    if k < 30:
+    if k < OVERSOLD_K:
         direction = SignalDirection.BULLISH
         confidence = 0.8
 ```
@@ -476,6 +476,22 @@ minus_series[i] = sum_vm / sum_tr_window
 
 **Design intention.** The operator uses the Vortex to catch a reversal early, and watches for the signal to saturate at one polarity or the other. The vote follows the two published lines, and nothing overwrites the direction once the crossover has decided. The reading publishes both lines, the gap between them and each line's ceiling and floor flags beside the vote (`src/trading/indicators/vortex.py, in VortexIndicator.compute`).
 
+Between crossovers the vote takes the side the upward line stands on, as Botes and Siepman read the trend, and no gap is needed. The 1.30 ceiling and the 0.70 floor are the code's own levels, the same on both lines. The 0.90 and 1.10 levels StockCharts reads are not used. The converging flag reads a gap that is narrower than on the bar before.
+
+Code: `src/trading/indicators/vortex.py, in VortexIndicator.compute`
+
+```python
+elif separation > 0.0:
+    direction = SignalDirection.BULLISH
+    confidence = max(0.0, min(0.6, abs(separation) * 2))
+elif separation < 0.0:
+    direction = SignalDirection.BEARISH
+    confidence = max(0.0, min(0.6, abs(separation) * 2))
+
+if vip_at_ceiling or vim_at_ceiling:
+    confidence = max(0.0, min(confidence, 0.45))
+```
+
 Inside the BB Tolerance zone, the zone timing reads the line of the move at its ceiling as the turn: the downward line at the lower band, the upward line at the upper band (`src/trading/indicators/vortex.py, in reversal_reading`).
 
 ### MACD
@@ -532,6 +548,21 @@ ratios.append((rsi_values[i] - low) / (max(window) - low))
 ```
 
 **Design intention.** This is the operator's second oscillator, and he looks for a long run at one polarity to line up with the other voters. Rescaling RSI against its own recent range is what makes those runs stand out at all. A window that never moved is reported as flat rather than hidden, so the caller can tell a real zero from a market that stood still.
+
+The vote reads Chande and Kroll's levels. %K under 20 is oversold, %K over 80 is overbought, and 50 is the centerline that grades a crossover. The saturated readings under 15 and over 85 are the code's own levels, inside those zones, and each mirrors the other.
+
+Code: `src/trading/indicators/stochastic_rsi.py, in OVERSOLD_K`
+
+```python
+#: %K under this reads oversold, Chande and Kroll's 0.20.
+OVERSOLD_K = 20.0
+
+#: %K over this reads overbought, Chande and Kroll's 0.80.
+OVERBOUGHT_K = 80.0
+
+#: %K's centerline, Chande and Kroll's 0.50.
+CENTERLINE_K = 50.0
+```
 
 Inside the BB Tolerance zone, the zone timing reads %K saturated at that band as the turn, whatever the crossover says: under 15 at the lower band, over 85 at the upper band. The vote reads the same two lines when no crossover decides it (`src/trading/indicators/stochastic_rsi.py, in reversal_reading`).
 
@@ -623,6 +654,32 @@ return ((close - low) - (high - close)) / (high - low)
 ```
 
 A candle the venue sent with no volume keeps its prices for every price reading, and this module reads only the candles after it (`src/trading/indicators/types.py, in reported_volume_run`). On-Balance Volume and A/D are running totals whose starting level is arbitrary, so they start afresh after that candle. The Money Flow Index, Chaikin Money Flow and the volume ratio need every volume in their windows, so the module abstains until enough candles follow it.
+
+The score adds one term per reading, and each term has its twin on the other side of the market, as Wyckoff states both. A volume spike on a red bar that closes above the bar before is the selling climax, and it adds 0.20. A spike on a green bar that closes below the bar before is the buying climax, and it takes 0.20 off. A quiet green bar while On-Balance Volume trends up is a weak rally and takes 0.08 off. A quiet red bar while it trends down is a weak decline and adds 0.08.
+
+Code: `src/trading/indicators/volume.py, in VolumeAnalysis.compute`
+
+```python
+capitulation = is_spike and candle_dn and obv_accel
+buying_climax = is_spike and candle_up and obv_decel
+
+weak_rally = candle_up and is_low and obv_rising
+weak_decline = candle_dn and is_low and obv_falling
+```
+
+A bar that closes at its open is neither colour. A close equal to the close before moves On-Balance Volume neither way, so it confirms neither side. Two equal On-Balance Volume averages vote neither way.
+
+A divergence that holds at both ends of the range reads neither side. Its one-percent margin is a share of the On-Balance Volume mark's size, so a mark below zero reads as one above zero does.
+
+Code: `src/trading/indicators/volume.py, in VolumeAnalysis._detect_divergence`
+
+```python
+bullish = price_near_low and ind_higher
+bearish = price_near_high and ind_lower
+if bullish == bearish:
+    return "none"
+return "bullish" if bullish else "bearish"
+```
 
 **Design intention.** Volume confirms or contradicts the other eleven. It does not lead them, and its light weight is that intention written down (`src/trading/ta_engine.py, in DEFAULT_WEIGHTS`).
 
