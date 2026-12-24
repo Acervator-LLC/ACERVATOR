@@ -575,6 +575,31 @@ def confirm_text(proposal_id: Any) -> str:
     return CONFIRM_TEXT_FORMAT.format(proposal_id=proposal_id)
 
 
+def dismiss_confirmed(box: Any, parent: Any, proposal_id: Any) -> bool:
+    """Ask ``box`` the Dismiss question about ``proposal_id``, No by default, and answer whether Yes came back."""
+    choice = box.StandardButton
+    buttons = getattr(choice, CONFIRM_BUTTONS[0])
+    for name in CONFIRM_BUTTONS[1:]:
+        buttons |= getattr(choice, name)
+    reply = box.question(
+        parent,
+        CONFIRM_TITLE,
+        confirm_text(proposal_id),
+        buttons,
+        getattr(choice, CONFIRM_DEFAULT_BUTTON),
+    )
+    return reply == getattr(choice, CONFIRM_YES)
+
+
+def start_auto_refresh(timer: Any, refresh: Callable[[], Any]) -> Any:
+    """Point ``timer`` at ``refresh`` every ``AUTO_REFRESH_MS``, start it, and return it."""
+    timer.setInterval(AUTO_REFRESH_MS)
+    timer.setSingleShot(TIMER_SINGLE_SHOT)
+    timer.timeout.connect(refresh)
+    timer.start()
+    return timer
+
+
 def refresh_failed_line(exc: Any) -> str:
     """The log line written when the detector refused."""
     return REFRESH_FAILED_FORMAT % (exc,)
@@ -1074,6 +1099,12 @@ class TopologiesPaneModel:
             return 0
         return max(0, min(int(self.shown_at), total - 1))
 
+    def shown_id(self) -> str:
+        """The id of the proposal on screen, or an empty string with none held."""
+        if not self.proposals:
+            return NO_TEXT
+        return str(self.proposals[self.shown()].get("id", NO_TEXT))
+
     def position(self) -> str:
         """The line naming which proposal this is, out of how many."""
         return position_text(self.shown(), len(self.proposals))
@@ -1132,7 +1163,12 @@ class TopologiesPaneModel:
         self.calls.append([PREVIEW_PUSHED_TO_PAPER])
         return proposal
 
-    def on_dismiss(self, proposal_id: Any, now: Optional[float] = None) -> None:
+    def on_dismiss(
+        self,
+        proposal_id: Any,
+        now: Optional[float] = None,
+        ask: Optional[Callable[[Any], bool]] = None,
+    ) -> None:
         """Ask before suppressing, and suppress only on a Yes."""
         if not proposal_id:
             self.calls.append([DISMISS_IGNORED])
@@ -1146,7 +1182,10 @@ class TopologiesPaneModel:
             ]
         )
         self.calls.append([CONFIRM_ASKED, proposal_id])
-        if self.confirm_answer != CONFIRM_YES:
+        said_yes = (
+            self.confirm_answer == CONFIRM_YES if ask is None else ask(proposal_id)
+        )
+        if not said_yes:
             self.calls.append([CONFIRM_REFUSED, proposal_id])
             return
         self.dismiss(proposal_id, now)
