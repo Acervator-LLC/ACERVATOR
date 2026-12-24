@@ -52,7 +52,7 @@ every 24 hours, and when a venue is added.
 `src/exchange/market_record.py, in VenueRead._read_ccxt` — where a ccxt venue's product rows are read
 
 ```python
-markets, classes = await venue_markets(self.venue, instance, self._step)
+read = await venue_markets(self.venue, instance, self._step, known)
 ```
 
 Robinhood's rows are written at
@@ -863,14 +863,15 @@ row carries an equity product id.
 
 ### Where the market record reads a sector's markets
 
-`src/exchange/ccxt_connector.py, in venue_markets` walks three sources, and the
+`src/exchange/ccxt_connector.py, in venue_markets` walks four sources, and the
 market record writes every market they answer under the one venue id.
 
 | Source | What it answers |
 | ------ | --------------- |
 | the library's own market map | every market the library's market load returned |
 | `fetch_asset_sectors` | the venue's own sector for each asset code, where `VENUE_ASSET_SECTOR_RECORDS` names a record |
-| `fetch_product_page` | every page of each product type named in `VENUE_CLASS_PRODUCT_TYPES`, each page at the cursor the page before it names, parsed by the exchange's own spot parser |
+| `fetch_product_page` | every page of each product type named in `VENUE_CLASS_PRODUCT_TYPES`, each page at the cursor the page before it names, parsed by the exchange's own spot parser, walked again while a walk finds a new product |
+| `fetch_products_by_id` | each product the record holds that no walk returned, asked by its own product id |
 
 ```
 VENUE_PRODUCTS_METHOD       v3PublicGetBrokerageMarketProducts

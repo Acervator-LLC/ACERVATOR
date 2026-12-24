@@ -56,6 +56,10 @@ SHAPE_RULE_FIELDS = ("buy_size_shapes", "sell_size_shapes")
 #: ``recorded_classes`` answers an empty class for it.
 CLASS_FIELD = "asset_class"
 
+#: The paged product list a row was read from, and the venue's own product id on it.
+PRODUCT_LIST_FIELD = "product_list"
+PRODUCT_ID_FIELD = "product_id"
+
 
 #: What divides the base from the quote in a recorded market symbol.
 SYMBOL_SEPARATOR = "/"
@@ -236,21 +240,22 @@ def record_venue(
     markets: Iterable[Any],
     path: Optional[Path] = None,
     classes: Optional[dict] = None,
-    kept_classes: Iterable[str] = (),
+    complete: bool = True,
+    product_ids: Optional[dict] = None,
 ) -> int:
     """Write each ``AssetInfo`` of ``markets`` under ``venue`` with its
-    ``classes`` sector and the write time, keep the other venues' parts, and
-    answer the rows the part holds.
+    ``classes`` sector, ``product_ids`` list and id, and the write time, keep
+    the other venues' parts, and answer the rows the part holds.
 
-    A row of the earlier part whose ``CLASS_FIELD`` ``kept_classes`` names stays
-    where ``markets`` holds no row for its symbol, and an empty ``markets``
-    writes nothing.
+    Where ``complete`` is False every earlier row ``markets`` lacks stays, and
+    an empty ``markets`` writes nothing.
     """
     name = str(venue or "")
     if not name:
         return 0
     target = path or store_path()
     held_classes = dict(classes or {})
+    held_ids = dict(product_ids or {})
     rows: dict[str, dict] = {}
     for market in markets:
         symbol = str(getattr(market, "symbol", "") or "")
@@ -258,21 +263,23 @@ def record_venue(
             continue
         rows[symbol] = rules_row(getattr(market, "rules", None))
         asset_class = str(held_classes.get(symbol, "") or "")
-        if asset_class:
+        if asset_class and CLASS_KEY_SEPARATOR not in symbol:
             rows[symbol][CLASS_FIELD] = asset_class
+        if symbol in held_ids:
+            listing, product_id = held_ids[symbol]
+            rows[symbol][PRODUCT_LIST_FIELD] = str(listing)
+            rows[symbol][PRODUCT_ID_FIELD] = str(product_id)
     if not rows:
         logger.warning(
             "read no market for %s, so its recorded market rule rows stand", name
         )
         return 0
-    kept = frozenset(str(one) for one in kept_classes)
     with _FILE_LOCK:
         document = stored_document(target)
         standing = document.get(name)
         for symbol, row in (standing if isinstance(standing, dict) else {}).items():
-            if symbol not in rows and isinstance(row, dict):
-                if str(row.get(CLASS_FIELD, "") or "") in kept:
-                    rows[symbol] = row
+            if not complete and symbol not in rows and isinstance(row, dict):
+                rows[symbol] = row
         document[name] = rows
         written = document.get(WRITTEN_KEY)
         document[WRITTEN_KEY] = {
@@ -289,17 +296,34 @@ def record_venue(
     return len(rows)
 
 
-def recorded_rules(venue: str, symbol: str, path: Optional[Path] = None) -> MarketRules:
-    """The ``MarketRules`` recorded for ``symbol`` on ``venue``.
+#: What joins a symbol another class already holds to the class of its second row, in that row's key.
+CLASS_KEY_SEPARATOR = "|"
 
-    ``read`` is False when the recording holds no row for the pair, the same
-    unknown a venue that answered no market record carries.
+
+def row_key(symbol: Any, asset_class: Any) -> str:
+    """The key ``symbol``'s ``asset_class`` row sits under where the plain ``symbol`` key holds another class."""
+    named = str(asset_class or "").strip().lower()
+    return f"{symbol}{CLASS_KEY_SEPARATOR}{named}"
+
+
+def key_symbol(key: Any) -> str:
+    """The market symbol one row key names, with ``CLASS_KEY_SEPARATOR`` and the class after it cut off."""
+    return str(key or "").partition(CLASS_KEY_SEPARATOR)[0]
+
+
+def recorded_rules(
+    venue: str, symbol: str, asset_class: str = "", path: Optional[Path] = None
+) -> MarketRules:
+    """The ``MarketRules`` recorded for ``symbol`` on ``venue``, its ``row_key`` row of ``asset_class`` first, ``read`` False with no row.
 
     Every name of ``RULE_FIELDS``, ``TEXT_RULE_FIELDS``, ``FLAG_RULE_FIELDS``
     and ``SHAPE_RULE_FIELDS`` is read back here, so a rule ``rules_row`` writes
     never goes unread.
     """
-    row = (load_document(path).get(str(venue or "")) or {}).get(str(symbol or ""))
+    rows = load_document(path).get(str(venue or "")) or {}
+    row = rows.get(row_key(symbol, asset_class)) if asset_class else None
+    if not isinstance(row, dict):
+        row = rows.get(str(symbol or ""))
     if not isinstance(row, dict):
         return MarketRules(read=False)
     return MarketRules(
@@ -321,10 +345,9 @@ def recorded_rules(venue: str, symbol: str, path: Optional[Path] = None) -> Mark
 
 
 def recorded_classes(venue: str, path: Optional[Path] = None) -> dict[str, str]:
-    """Every symbol recorded for ``venue`` mapped to its ``CLASS_FIELD``.
+    """Every symbol recorded for ``venue`` mapped to its plain row's ``CLASS_FIELD``, leaving out each ``row_key`` row.
 
-    A row recorded before the field answers an empty class, so a recording
-    written by an earlier build reads as one class nobody named.
+    A row recorded before the field answers an empty class.
     """
     rows = load_document(path).get(str(venue or "")) or {}
     if not isinstance(rows, dict):
@@ -332,14 +355,62 @@ def recorded_classes(venue: str, path: Optional[Path] = None) -> dict[str, str]:
     return {
         str(symbol): str((row or {}).get(CLASS_FIELD, "") or "")
         for symbol, row in rows.items()
-        if isinstance(row, dict)
+        if isinstance(row, dict) and CLASS_KEY_SEPARATOR not in str(symbol)
     }
+
+
+def recorded_class(
+    venue: str, symbol: str, declared: str = "", path: Optional[Path] = None
+) -> str:
+    """``declared`` where ``venue`` holds its ``row_key`` row for ``symbol``, else the plain row's class, else empty."""
+    rows = load_document(path).get(str(venue or "")) or {}
+    if declared and isinstance(rows.get(row_key(symbol, declared)), dict):
+        return str(declared).strip().lower()
+    row = rows.get(str(symbol or ""))
+    return str(row.get(CLASS_FIELD, "") or "") if isinstance(row, dict) else ""
+
+
+def class_rows(
+    venue: str, asset_class: str = "", path: Optional[Path] = None
+) -> dict[str, dict]:
+    """``venue``'s rows by symbol, each ``row_key`` row of ``asset_class``, given its ``CLASS_FIELD``, standing in for the plain row."""
+    rows = load_document(path).get(str(venue or "")) or {}
+    found: dict[str, dict] = {}
+    named = str(asset_class or "").strip().lower()
+    for key, row in rows.items():
+        symbol, _, held = str(key).partition(CLASS_KEY_SEPARATOR)
+        if not isinstance(row, dict):
+            continue
+        if not held and symbol not in found:
+            found[symbol] = row
+        elif held and held == named:
+            found[symbol] = {**row, CLASS_FIELD: held}
+    return found
+
+
+def recorded_product_ids(
+    venue: str, path: Optional[Path] = None
+) -> dict[str, list[str]]:
+    """Each ``PRODUCT_LIST_FIELD`` list ``venue``'s rows name, mapped to the ``PRODUCT_ID_FIELD`` ids its rows carry."""
+    rows = load_document(path).get(str(venue or "")) or {}
+    found: dict[str, list[str]] = {}
+    for row in rows.values() if isinstance(rows, dict) else ():
+        if not isinstance(row, dict):
+            continue
+        listing = str(row.get(PRODUCT_LIST_FIELD) or "")
+        product_id = str(row.get(PRODUCT_ID_FIELD) or "")
+        if listing and product_id:
+            found.setdefault(listing, []).append(product_id)
+    return found
 
 
 __all__ = [
     "CLASS_FIELD",
+    "CLASS_KEY_SEPARATOR",
     "EXPIRY_SEPARATOR",
     "FLAG_RULE_FIELDS",
+    "PRODUCT_ID_FIELD",
+    "PRODUCT_LIST_FIELD",
     "RULE_FIELDS",
     "SETTLE_SEPARATOR",
     "SHAPE_RULE_FIELDS",
@@ -348,16 +419,21 @@ __all__ = [
     "TEXT_RULE_FIELDS",
     "WRITTEN_KEY",
     "base_currency",
+    "class_rows",
     "is_contract",
+    "key_symbol",
     "load_document",
     "quote_currency",
     "record_venue",
+    "recorded_class",
     "recorded_classes",
+    "recorded_product_ids",
     "recorded_rules",
     "recorded_shapes",
     "rule_flag",
     "rule_shapes",
     "rule_text",
+    "row_key",
     "rule_value",
     "rules_row",
     "store_path",

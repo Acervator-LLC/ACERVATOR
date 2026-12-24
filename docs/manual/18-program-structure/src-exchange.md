@@ -1,6 +1,6 @@
 # Structure Map of src/exchange
 
-Reference. One chart for each of the 35 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
+Reference. One chart for each of the 36 Python modules in `src/exchange/`, read as [Program Structure Maps](../18-program-structure.md) explains.
 
 ### src/exchange/__init__.py
 
@@ -284,7 +284,7 @@ flowchart LR
 
 ### src/exchange/ccxt_connector.py
 
-Imported by 32. Imports 29.
+Imported by 32. Imports 30.
 
 ```mermaid
 flowchart LR
@@ -343,6 +343,7 @@ flowchart LR
     n_src_exchange_ccxt_connector_py --> n_src_exchange_market_inspector_fetcher_py["src/exchange/market_inspector_fetcher.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_market_pairs_scout_py["src/exchange/market_pairs_scout.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
+    n_src_exchange_ccxt_connector_py --> n_src_exchange_product_pages_py["src/exchange/product_pages.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_timeframes_py["src/exchange/timeframes.py"]
     n_src_exchange_ccxt_connector_py --> n_src_exchange_venue_totals_py["src/exchange/venue_totals.py"]
     n_src_exchange_ccxt_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]
@@ -802,6 +803,18 @@ flowchart LR
     n_src_exchange_price_minutes_py --> n_src_trading_candle_feed_py["src/trading/candle_feed.py"]
 ```
 
+### src/exchange/product_pages.py
+
+Imported by 3. Imports 0.
+
+```mermaid
+flowchart LR
+    n_src_exchange_product_pages_py["src/exchange/product_pages.py"]
+    n_src_exchange_ccxt_connector_py["src/exchange/ccxt_connector.py"] --> n_src_exchange_product_pages_py
+    n_src_exchange_robinhood_connector_py["src/exchange/robinhood_connector.py"] --> n_src_exchange_product_pages_py
+    n_src_stocks_webull_connector_py["src/stocks/webull_connector.py"] --> n_src_exchange_product_pages_py
+```
+
 ### src/exchange/public_market.py
 
 Imported by 6. Imports 9.
@@ -828,7 +841,7 @@ flowchart LR
 
 ### src/exchange/robinhood_connector.py
 
-Imported by 8. Imports 7.
+Imported by 8. Imports 8.
 
 ```mermaid
 flowchart LR
@@ -845,6 +858,7 @@ flowchart LR
     n_src_exchange_robinhood_connector_py --> n_src_exchange_base_py["src/exchange/base.py"]
     n_src_exchange_robinhood_connector_py --> n_src_exchange_market_rules_store_py["src/exchange/market_rules_store.py"]
     n_src_exchange_robinhood_connector_py --> n_src_exchange_price_minutes_py["src/exchange/price_minutes.py"]
+    n_src_exchange_robinhood_connector_py --> n_src_exchange_product_pages_py["src/exchange/product_pages.py"]
     n_src_exchange_robinhood_connector_py --> n_src_trading___init___py["src/trading/__init__.py"]
     n_src_exchange_robinhood_connector_py --> n_src_trading_scrumming___init___py["src/trading/scrumming/__init__.py"]
     n_src_exchange_robinhood_connector_py --> n_src_trading_scrumming_sizing_py["src/trading/scrumming/sizing.py"]

@@ -1379,13 +1379,11 @@ def bag_number(bag: Any, key: str) -> Optional[float]:
     return as_finite_float(readable_bag(bag).get(key))
 
 
-def recorded_venue_rows(venue: Any) -> dict:
-    """Every market rule row recorded for ``venue``, read from the local
-    recording with no venue call, empty while nothing was recorded for it."""
-    from ...exchange.market_rules_store import load_document
+def recorded_venue_rows(venue: Any, asset_class: Any = "") -> dict:
+    """Every market rule row recorded for ``venue`` by symbol, read through ``class_rows`` for ``asset_class`` with no venue call."""
+    from ...exchange.market_rules_store import class_rows
 
-    rows = load_document().get(str(venue or ""))
-    return rows if isinstance(rows, dict) else {}
+    return class_rows(str(venue or ""), str(asset_class or ""))
 
 
 def rules_from_row(row: Any) -> Any:
@@ -1467,7 +1465,7 @@ def recorded_market_rows(venue: Any, asset_class: Any = "") -> list:
     in rather than the settle leg joined to it.
     """
     asked = str(asset_class or "").strip().lower()
-    rows = recorded_venue_rows(venue)
+    rows = recorded_venue_rows(venue, asked)
     found = []
     for symbol in sorted(rows):
         if asked:
@@ -2454,7 +2452,7 @@ class BotWizardModel:
         self.target_prices = []
         self.target_expiries = []
         self.target_rules = []
-        recorded = recorded_venue_rows(found)
+        recorded = recorded_venue_rows(found, self.sector)
         for row in kept:
             label = pair_label(row)
             named = bag_text(row, MARKET_BASE_KEY)
