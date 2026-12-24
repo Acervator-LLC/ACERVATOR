@@ -4,61 +4,81 @@
 
 ![](p30-i0.png)
 
-Now: the Swarm tab offers no list view; the grid of locust cards is the whole tab (`src/gui/bot_visualizer.py, in BotVisualizationTab`).
+Now: the Swarm tab has no list view and no View menu. It shows the bots as a grid of locust cards, with the Quick Routing column beside the grid.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab.__init__`
 
 (Grid View)
 
 ![](p30-i1.png)
 
-The Bot Swarm is a proprietary capital reinforcement network system that allows profit to be dynamically and strategically routed between positions with the primary intention of this being to accelerate accumulation curves. Smart Wires are dragged between active bots or the quick connection matrix can be used to route multiple streams to different destinations. Each wire can carry a different percentage amount of profit. Profit sent over Smart Wires are registered at the destination as Wire Credits and these are then distributed into standing Fold Tranches which allow them to have a Surplus that will be spent to increase the Target Balance up to the Maximum Growth Per Cycle. Yes, that is probably a mouth full but hopefully the settings and names are, for the most part, self-explanatory.
+The Bot Swarm is a proprietary capital reinforcement network system that allows profit to be dynamically and strategically routed between positions. The primary intention of this is to accelerate accumulation curves. Smart Wires are dragged between active bots, or the quick connection matrix can be used to route multiple streams to different destinations. Each wire can carry a different percentage amount of profit. Profit sent over Smart Wires is registered at the destination as Wire Credits. These Wire Credits are then distributed into standing Fold Tranches which allow them to have a Surplus. That Surplus will be spent to increase the Target Balance up to the Maximum Growth Per Cycle. Yes, that is probably a mouthful, but hopefully the settings and names are, for the most part, self-explanatory.
 
-Now: Wire Credits land only on the open Fold Tranches whose Min rebuy $ sits below the position's venue VWAP, and never on a Standing Tranche, as [Provenance](../05-novel-concepts.md#provenance) states (`src/trading/scrumming/sizing.py, in wire_credit_tranches`).
+Now: Wire Credits land only on the open Fold Tranches whose Min rebuy $ sits below the position's venue VWAP. They never land on a Standing Tranche. [Provenance](../05-novel-concepts.md#provenance) describes the rule.
 
-Reference. The capital reinforcement network: the nodes, the wires between them, and the accounting that lands routed profit.
+Code: `src/trading/scrumming/sizing.py, in wire_credit_tranches`; `src/trading/scrumming/sizing.py, in wire_landing_shares`
+
+Reference. The Bot Swarm tab shows the capital reinforcement network: the bots and the Smart Wires between them. This page also tells how the program books and lands the Profit a wire carries.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/trading/smart_wire.py, in SmartWireManager`
 
 ## What builds it
 
-The bar labels this tab Swarm, sixth from the left (`src/gui/main_tabs/main_window_surface.py, in SWARM_TAB`). [The tab bar](../08-tabs.md#tab-bar) sets the order and the look of every tab.
+The tab bar names this tab Swarm. At each start, Swarm is the sixth tab from the left. [The tab bar](../08-tabs.md#tab-bar) sets the order and the look of every tab.
 
-The builder asks the variant registry for the class of the Bot Swarm screen. A build stamped for Qt gets the Qt tab. Every other build gets the React tab, which draws the whole screen in one web view, and React is the default (`src/_variant.py, in DEFAULT_VARIANT`). Where the React tab fails to build, the builder writes one warning and builds the Qt tab.
+Code: `src/gui/main_tabs/main_window_surface.py, in SWARM_TAB`; `src/gui/main_tabs/main_window_surface.py, in BAR_TAB_ORDER`
 
-`src/gui/main_tabs/bot_swarm_tab.py, in BotSwarmTabMixin._build_bot_swarm_tab`
+The main window builds the Swarm tab once, during its own build. The Qt build gets the Qt tab. Every other build gets the React tab, which is the default. The React tab draws the whole screen in one web view. If the React tab fails to build, the window writes one warning and builds the Qt tab.
+
+Code: `src/gui/main_tabs/bot_swarm_tab.py, in BotSwarmTabMixin._build_bot_swarm_tab`; `src/_variant.py, in DEFAULT_VARIANT`
 
 ```python
-from ..variant_surface import BOT_SWARM, surface_class
+def _build_bot_swarm_tab(self) -> None:
+    """Build the Bot Swarm tab and add it to the main tab widget."""
+    from ..variant_surface import BOT_SWARM, surface_class
 
-try:
-    built = surface_class(BOT_SWARM)()
-except Exception as exc:
-    logger.warning("React Bot Swarm tab unavailable: %s", exc)
-    from ..bot_visualizer import BotVisualizationTab
+    try:
+        built = surface_class(BOT_SWARM)()
+    except Exception as exc:
+        logger.warning("React Bot Swarm tab unavailable: %s", exc)
+        from ..bot_visualizer import BotVisualizationTab
 
-    built = BotVisualizationTab()
-self._bot_viz = built
-self._main_tabs.addTab(self._bot_viz, SWARM_TAB)
+        built = BotVisualizationTab()
+    self._bot_viz = built
+    self._main_tabs.addTab(self._bot_viz, SWARM_TAB)
 ```
 
 The tab holds three sub-tabs.
 
-| Sub-tab | What it holds |
-| ------- | ------------- |
-| Bot Swarm | The live fleet as locust cards, its wires and Quick Routing |
-| Simulator Swarm | Bench rows the operator adds, as [The bench rows](#the-bench-rows) states |
-| Paper Swarm | Bench rows the operator adds, as [the Paper Swarm sub-tab](paper-trader.md#the-paper-swarm-sub-tab) states |
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in TAB_TITLES`
+
+| Sub-tab | What it holds | Code |
+| ------- | ------------- | ---- |
+| Bot Swarm | The live fleet as locust cards, the wires between them, and the Quick Routing column | `src/gui/bot_visualizer.py, in BotVisualizationTab.__init__` |
+| Simulator Swarm | Bench rows the operator adds in the Qt build, as [The bench rows](#the-bench-rows) describes | `src/gui/bot_visualizer.py, in BotVisualizationTab._create_sim_bot_row` |
+| Paper Swarm | Bench rows the operator adds in the Qt build, as [the Paper Swarm sub-tab](paper-trader.md#the-paper-swarm-sub-tab) describes | `src/gui/bot_visualizer.py, in BotVisualizationTab._create_paper_bot_row` |
 
 ### The React page
 
-The React tab holds the page in one web view (`src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab`). Each press on the page goes to Python as one action. The surface applies it, and the page redraws from the payload it answers (`src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab.take`).
+The React tab holds the page in one web view. Each press on the page goes to the tab as one action. The tab applies the action, and the page draws again from the values the tab sends back.
 
-A call the page makes for another screen's values goes through the bridge registry the Electron shell reads, so the page and the shell read one set of values (`src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._other_surface`).
+Code: `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab`; `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab.take`
 
-The tab root takes the full height of the window, through `src/gui/web/bot_swarm_tab.css`. A pane that is not on show takes no space (`src/gui/web/bot_visualizer.js, in LayerPane`). The locust grid and the routing panel draw below the header row, so every control on the page is in reach.
+Sometimes the page asks for values that belong to another screen. Those questions go through the same list of named requests that the desktop shell reads. The desktop shell is the Electron front end. As a result, the page and the shell read one set of values.
 
-The conversion check uses `bot_visualizer` as one of its controls, a Qt file paired with its React module (`tools/conversion_state.py, in CONTROLS`).
+Code: `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._other_surface`; `src/core/desktop_bridge.py, in build_registry`
 
-The page carries these scripts, in load order.
+The page fills the full height of the window. A sub-tab that is not on show takes no space. The locust grid and the Quick Routing column sit below the header row, so every control on the page stays in reach.
 
-`src/gui/react_bot_swarm_tab.py, in TAB_SCRIPT_ASSETS`
+Code: `src/gui/react_bot_swarm_tab.py, in TAB_STYLE_ASSETS`; `src/gui/web/bot_visualizer.js, in LayerPane`
+
+A developer tool tracks how far each screen has moved to React. It uses this tab as one of its known-good examples: a Qt file with its React module beside it.
+
+Code: `tools/conversion_state.py, in CONTROLS`
+
+The page loads these scripts, in this order.
+
+Code: `src/gui/react_bot_swarm_tab.py, in TAB_SCRIPT_ASSETS`
 
 ```python
 TAB_SCRIPT_ASSETS: tuple[str, ...] = (
@@ -77,13 +97,21 @@ TAB_SCRIPT_ASSETS: tuple[str, ...] = (
 
 ## The header row
 
-The header row holds the title, the drag hint, the identifier privacy dot, the Privacy Mode button, Exchange, Theme and the Wires slider. The hint reads "Drag between bots to connect • Right-click wire to disconnect" (`src/gui/main_tabs/bot_visualizer_surface.py, in HEADER_HINT`). [Every control the tab carries](#every-control-the-tab-carries) lists what each control does.
+This row starts with the title, the drag hint and the identifier privacy dot. To the right sit the Privacy Mode button, the Exchange menu, the Theme menu and the Wires slider. The hint reads "Drag between bots to connect • Right-click wire to disconnect". [Every control the tab carries](#every-control-the-tab-carries) lists what each control does.
 
-Exchange lists only the exchanges the fleet trades on, so the filter returns to All when the last bot on an exchange leaves (`src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.set_exchange`). Theme offers Nebula, Matrix, Quantum Circuit and Deep Ocean, and opens on Quantum Circuit (`src/gui/main_tabs/bot_visualizer_surface.py, in THEME_KEYS`). The Wires slider opens at 100 %.
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in HEADER_HINT`
 
-Below the header row the locust grid and the Quick Routing column sit side by side with no gap. The column takes every pixel the grid leaves.
+The Exchange menu lists only the exchanges the fleet trades on. When the last bot on an exchange leaves, the menu goes back to All.
 
-`src/gui/bot_visualizer.py, in BotVisualizationTab.__init__`
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.set_exchange`
+
+The Theme menu offers four palettes: Nebula, Matrix, Quantum Circuit and Deep Ocean. It opens on Quantum Circuit. The Wires slider sets how solid the wires look, and it opens at 100 %.
+
+Code: `src/gui/visualizer/themes.py, in THEMES`; `src/gui/main_tabs/bot_visualizer_surface.py, in THEME_START_INDEX`; `src/gui/main_tabs/bot_visualizer_surface.py, in OPACITY_START_PCT`
+
+Below the header row, the locust grid and the Quick Routing column sit side by side, with no gap between them. The column takes all the width the grid leaves.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab.__init__`
 
 ```python
             inner_hbox = QHBoxLayout()
@@ -95,11 +123,13 @@ Below the header row the locust grid and the Quick Routing column sit side by si
 
 ### The dot and the Privacy Mode button read one register
 
-One register holds 24 masks, and the Trading tab writes the same one (`src/core/privacy_mask_registry.py, in ALL_FIELD_IDS`). Both builds write it and read it back.
+The register holds 25 masks, and the Trading tab writes to the same register. Each mask hides one kind of value on the screen. Both builds write the register and read it back.
 
-The dot flips the mask `bot_swarm.identifiers`. Its glyph turns from ● to ○, and the routing row labels turn from the symbol and the short id to `**** [********]`. The dot also rewrites the Privacy Mode button, which reads ON while any mask is on.
+Code: `src/core/privacy_mask_registry.py, in ALL_FIELD_IDS`
 
-`src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.any_mask_on`
+The dot turns one mask on and off: the mask over this tab's bot ids and market symbols. While that mask is on, the dot shows ○ in place of ●. The cards hide their bot ids and symbols, and each Quick Routing row reads `**** [********]`. The dot also redraws the Privacy Mode button. That button reads ON while any mask is on.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.toggle_identifier_mask`; `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.any_mask_on`
 
 ```python
 def any_mask_on(self) -> bool:
@@ -111,11 +141,17 @@ def any_mask_on(self) -> bool:
 
 ## The locust cards
 
-Each bot draws as one locust card, in a grid eight cards wide (`src/gui/main_tabs/bot_visualizer_surface.py, in GRID_COLS`). The Qt build paints the card with QPainter. The React build draws it with `bot_node.js`, from the payload the card surface builds.
+Each bot draws as one locust card, in a grid eight cards wide. The Qt build paints each card itself. The React build draws the same card from the values the tab sends for it.
 
-A card is 88 pixels wide and 108 pixels tall. The locust, the symbol, the growth figure, the P/L and the bot id keep a box 78 pixels tall, and three lines of facts sit below that box (`src/gui/visualizer/bot_node.py, in CARD_HEIGHT_PX`).
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in GRID_COLS`; `src/gui/main_tabs/bot_node_surface.py, in build_view_model`
 
-`src/gui/visualizer/bot_node.py, in BotNodeWidget`
+A card is 88 pixels wide and 108 pixels tall. Its top 78 pixels hold the locust, the market symbol, the growth figure, the P/L and the bot id. Three lines of facts sit below them.
+
+Code: `src/gui/visualizer/bot_node.py, in CARD_HEIGHT_PX`
+
+In the Qt build, one class paints each card.
+
+Code: `src/gui/visualizer/bot_node.py, in BotNodeWidget`
 
 ```python
 class BotNodeWidget(QWidget):
@@ -129,17 +165,25 @@ class BotNodeWidget(QWidget):
 
 ### What a card shows
 
-Each card draws eight strings. The symbol sits above the locust. Below the locust sit the growth figure, the P/L and the first eight characters of the bot id. Under the body box sit the run state, the trades line and the last price. A one-letter stage badge sits in the top right corner (`src/gui/visualizer/bot_node.py, in BotNodeWidget.paintEvent`). The card face draws no mode, timeframe or budget.
+Each card draws eight pieces of text. The market symbol sits above the locust. Below the locust sit the growth figure, the P/L and the first eight characters of the bot id. Below the locust's box sit three lines: the run state, the trades line and the last price. A one-letter stage badge sits in the top right corner. The card shows no mode, timeframe or budget.
 
-The P/L draws in the palette's success colour at zero and above, and in its error colour below. The abdomen runs from the stage's body colour to its trim colour, and its alpha grows with the size of the P/L. The growth figure and the badge draw in the trim colour.
+Code: `src/gui/visualizer/bot_node.py, in BotNodeWidget.paintEvent`
 
-The palette sets the card ground, the wings, the antennae, the state colours and the P/L colours. It also sets the four corner brackets around each card, which draw in its second accent. The figure above sits on Quantum Circuit with Privacy Mode off, so the symbol and the id draw plain.
+The palette from the Theme menu sets the card's background, the wings, the antennae, the run state colours and the P/L colours. It also sets the four corner brackets around each card. The figure above shows the Quantum Circuit palette with Privacy Mode off.
 
-The mouse-over names the symbol, the state, the mode, the price, the volume, the P/L, the stage, the growth figure and the first twelve characters of the bot id. It leaves the trades line out, so it holds twenty words at most (`src/gui/main_tabs/bot_node_surface.py, in TOOLTIP_FORMAT`).
+Code: `src/gui/visualizer/themes.py, in THEMES`
 
-One field id masks the symbol, the short bot id and the mouse-over together, so a card is never half masked. The Qt card and the React card draw the same eight strings in the same places. The Qt module holds its own copy of the sizes, and both builds read the trades line, its fit and the mouse-over from one module.
+The P/L draws in the palette's success colour at zero and above, and in its error colour below zero. The locust's body shades from the stage's body colour to its trim colour. The bigger the P/L, the more solid the body looks. The growth figure and the badge draw in the trim colour.
 
-`src/gui/visualizer/bot_node.py, in BotNodeWidget.paintEvent`
+Code: `src/gui/visualizer/bot_node.py, in BotNodeWidget.paintEvent`
+
+When the pointer rests on a card, a box gives the bot's details. It names the market symbol, the run state, the mode, the price, the volume and the P/L. It also names the stage, the growth figure and the first twelve characters of the bot id. The box leaves the trades line out, so it holds twenty words at most.
+
+Code: `src/gui/main_tabs/bot_node_surface.py, in TOOLTIP_FORMAT`
+
+One mask hides the symbol, the bot id and the pointer box together, so a card is never half hidden. The Qt card and the React card draw the same eight pieces of text in the same places. The Qt card keeps its own copy of the sizes. Both builds take the trades line, its text size and the pointer box from one shared module.
+
+Code: `src/gui/visualizer/bot_node.py, in BotNodeWidget.paintEvent`; `src/gui/main_tabs/bot_node_surface.py, in trades_text`
 
 ```python
 p.drawText(
@@ -151,9 +195,13 @@ p.drawText(
 
 ### The trades line fits the card
 
-The trades line reads the bot's trades, then its fills after a slash where an order filled in pieces, then the words trades / fills. Where the line is wider than the card, its text shrinks by half a point at a time, from 5 points to 4 points at the least, so the whole line stays on the card in both builds.
+The trades line shows the bot's trade count. Where an order filled in pieces, the count of fills follows after a slash. The words trades / fills close the line. A plus sign after the count means the stored trade record does not yet hold the bot's whole history, so the count can still grow.
 
-`src/gui/main_tabs/bot_node_surface.py, in fitted_fact_pt`
+Code: `src/exchange/history_store.py, in figure_text`; `src/gui/main_tabs/bot_node_surface.py, in trades_text`
+
+Where the line is wider than the card, its text gets smaller, half a point at a time. It starts at 5 points and stops at 4 points. The whole line then stays on the card, in both builds.
+
+Code: `src/gui/main_tabs/bot_node_surface.py, in fitted_fact_pt`
 
 ```python
 size = float(FACT_FONT_SIZE_PT)
@@ -162,20 +210,26 @@ while size > FACT_FONT_MIN_PT and width_at(size) > room_px:
 return max(size, FACT_FONT_MIN_PT)
 ```
 
-### Four growth stages, keyed on realised profit
+### Four growth stages, set by realised profit
 
-Each card sits in one of four stages. The stage comes from the bot's realised profit over its cost basis, both read from the exchange (`src/gui/visualizer/growth_stage.py, in stage_for`). The 200 % floor is the figure the Smart Wire maturity test reads.
+Each card sits in one of four growth stages. The stage comes from the bot's realised profit as a share of its cost basis. The exchange reports both figures. The 200 % line between the second and the third stage is the same figure that decides when a bot is mature.
 
-| Stage | Realised growth | Dominant colour | Decoration |
-| ----- | --------------- | --------------- | ---------- |
-| Hopper | under 100 %, or no reading | grey and black | wing buds, two tergites |
-| Fledgling | 100 to 199 % | red and white | three tergites |
-| Immature adult | 200 to 299 % | silver | full grown, four tergites |
-| Mature adult | 300 % and over | gold | three crown spines |
+Code: `src/gui/visualizer/growth_stage.py, in stage_for`; `src/trading/smart_wire.py, in MATURE_GROWTH_PCT`
 
-The stage names come from the FAO Desert Locust Guidelines, part one, Biology and behaviour, by Symmons and Cressman. That source names the hopper, the fledgling, the immature adult and the mature adult in that order (`src/gui/visualizer/growth_stage.py, in STAGE_SOURCE`).
+| Stage | Realised growth | Main colours | Body | Code |
+| ----- | --------------- | ------------ | ---- | ---- |
+| Hopper | under 100 %, or no reading | grey and black | wing buds and two body bands | `src/gui/visualizer/growth_stage.py, in STAGE_FLOOR_PCT`; `src/gui/visualizer/growth_stage.py, in TERGITE_COUNT` |
+| Fledgling | 100 to 199 % | red and white | three body bands | `src/gui/visualizer/growth_stage.py, in STAGE_FLOOR_PCT`; `src/gui/visualizer/growth_stage.py, in TERGITE_COUNT` |
+| Immature adult | 200 to 299 % | silver | full size, four body bands | `src/gui/visualizer/growth_stage.py, in STAGE_FLOOR_PCT`; `src/gui/visualizer/growth_stage.py, in BODY_SCALE_RATIO` |
+| Mature adult | 300 % and over | gold | three crown spines | `src/gui/visualizer/growth_stage.py, in STAGE_FLOOR_PCT`; `src/gui/visualizer/growth_stage.py, in CROWN_SPINE_COUNT` |
 
-`src/gui/visualizer/growth_stage.py, in MATURE_FLOOR_PCT`
+The four stage names come from the FAO Desert Locust Guidelines, part one, Biology and behaviour, by Symmons and Cressman. That guide names the hopper, the fledgling, the immature adult and the mature adult, in that order.
+
+Code: `src/gui/visualizer/growth_stage.py, in STAGE_SOURCE`
+
+The four stage floors sit together in one module.
+
+Code: `src/gui/visualizer/growth_stage.py, in MATURE_FLOOR_PCT`
 
 ```python
 HOPPER_FLOOR_PCT = 0.0
@@ -186,13 +240,9 @@ MATURE_FLOOR_PCT = 300.0
 
 ### Where the growth figure comes from
 
-One function turns the two exchange figures into the percentage. It returns nothing when the basis is absent or not above zero, so a bot the venue has not answered for earns no stage.
+One function turns the two exchange figures into the percentage. It gives no figure when the cost basis is missing or is not above zero.
 
-A second function reads the stats the fleet load carries and refuses a bot whose exchange reading is stale. A card with no reading draws as a Hopper and prints an em dash where the percentage goes, never a zero (`src/gui/visualizer/growth_stage.py, in growth_pct_from_stats`).
-
-The two figures reach the screen in the bot status snapshot, beside the year-to-date sums (`src/trading/bot_container.py, in BotContainer.get_status`).
-
-`src/gui/visualizer/growth_stage.py, in realised_growth_pct`
+Code: `src/gui/visualizer/growth_stage.py, in realised_growth_pct`
 
 ```python
     if not math.isfinite(basis) or not math.isfinite(profit) or basis <= 0.0:
@@ -200,11 +250,19 @@ The two figures reach the screen in the bot status snapshot, beside the year-to-
     return profit / basis * PCT_SCALE
 ```
 
-### Every stage colour is a theme token
+A second function reads the two figures from the bot's status. A bot with no exchange reading yet gets no percentage. Its card draws as a Hopper and shows a dash where the percentage goes, never a zero.
 
-No card holds a colour of its own. Each app theme carries a body tone and a trim tone for each stage, and the bot id line reads its colour from the same place.
+Code: `src/gui/visualizer/growth_stage.py, in growth_pct_from_stats`; `src/gui/visualizer/growth_stage.py, in growth_text`
 
-`src/gui/theme_engine.py, in ThemeTokens`
+The two figures reach the screen in each bot's status, beside its year-to-date totals.
+
+Code: `src/trading/bot_container.py, in BotContainer.get_status`
+
+### Every stage colour comes from the theme
+
+No card holds a colour of its own. Each app theme carries a body colour and a trim colour for each stage. The bot id line takes its colour from the same theme.
+
+Code: `src/gui/theme_engine.py, in ThemeTokens`
 
 ```python
     locust_hopper_body: str = "#4a4a52"
@@ -220,9 +278,9 @@ No card holds a colour of its own. Each app theme carries a body tone and a trim
 
 ### A still card repaints every eighth of a second
 
-A card holding a trade ring or a speck repaints on every frame until they fade. A still card repaints once each 0.125 seconds, in both builds.
+A new trade adds a ring and a few sparks to a card. While they show, the card repaints on every frame until they fade. A still card repaints once every 0.125 seconds, in both builds.
 
-`src/gui/visualizer/bot_node.py, in BotNodeWidget.animate`
+Code: `src/gui/visualizer/bot_node.py, in BotNodeWidget.animate`; `src/gui/main_tabs/bot_node_surface.py, in REPAINT_INTERVAL_S`
 
 ```python
             self._since_repaint += dt
@@ -236,11 +294,13 @@ A card holding a trade ring or a speck repaints on every frame until they fade. 
 
 ## The wires on the grid
 
-The wire overlay covers the grid, because the grid is the only surface whose coordinates a wire can be drawn against. It shows on the Bot Swarm sub-tab alone (`src/gui/main_tabs/bot_visualizer_surface.py, in canvas_shown_on_tab`). Each wire draws its own percentage in a rounded dark badge.
+The wires draw on a clear layer over the locust grid. The layer takes mouse presses, so it covers the grid and nothing more. A wider layer would catch presses meant for the controls beside the grid. The layer shows on the Bot Swarm sub-tab and no other. Each wire shows its own percentage in a small, rounded dark badge.
 
-A wire reaches the overlay as a `wire.created` message on the bus. A drag, Quick Routing, the startup restore, a topology adopt and Dynamic ReWire all send it, so one subscription covers every source. A repeated pair updates its share and adds no second wire.
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._reposition_wire_canvas`; `src/gui/main_tabs/bot_visualizer_surface.py, in canvas_shown_on_tab`
 
-`src/gui/bot_visualizer.py, in BotVisualizationTab._on_external_wire_created`
+A new wire reaches the layer as one message on the program's message bus. The message bus carries messages from one part of the program to another. A drag, Quick Routing, the restore at start, an adopted topology and Dynamic ReWire all send the same message. The tab listens for that one message, so it hears about every new wire. A message for a pair that already has a wire changes that wire's share and adds no second wire.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._on_external_wire_created`
 
 ```python
 def _on_external_wire_created(self, event) -> None:
@@ -252,11 +312,13 @@ def _on_external_wire_created(self, event) -> None:
 
 ### A wire hangs as a catenary
 
-A wire takes the curve a cable makes when it hangs between two points. The cable is 18 % longer than the straight distance between the two bots, and the two wires of a pair that runs both ways hang at different depths (`src/gui/main_tabs/wire_canvas_surface.py, in slack_for_offset`). A wire between two bots in one column has no span, so it draws as the straight line between them.
+A hanging cable takes a curve called a catenary, and each wire takes that curve. Its cable is 18 % longer than the straight distance between the two bots. Where two bots have a wire each way, the two wires hang at different depths, so both show. A wire between two bots in one column has no width to hang across, so it draws as a straight line.
 
-One module holds the curve, the badge placement and the dot position, and both builds paint from it. A right-click in the Qt build measures against the same curve, so the wire the pointer finds is the wire on the screen (`src/gui/bot_visualizer.py, in BotVisualizationTab._wire_at_pos`).
+Code: `src/gui/main_tabs/wire_canvas_surface.py, in slack_for_offset`; `src/gui/main_tabs/wire_canvas_surface.py, in CATENARY_SLACK_RATIO`
 
-`src/gui/main_tabs/wire_canvas_surface.py, in catenary_curve`
+One module works out the curve, the badge place and the dot place, and both builds paint from it. A right-click in the Qt build measures against the same curve, so the pointer finds the wire the operator sees.
+
+Code: `src/gui/main_tabs/wire_canvas_surface.py, in catenary_curve`; `src/gui/bot_visualizer.py, in BotVisualizationTab._wire_at_pos`
 
 ```python
     for at in range(count):
@@ -266,9 +328,9 @@ One module holds the curve, the badge placement and the dot position, and both b
 
 ### No two flow-rate labels overlap
 
-The percentage badge goes where the curve is flattest, which is the lowest point of the hanging wire. Where that place is taken, the badge moves outward along the curve, and then down in 20-pixel steps until it is clear.
+Each percentage badge goes where its curve is flattest, which is the lowest point of the hanging wire. If another badge already sits there, the badge moves out along the curve. If no place on the curve is clear, the badge moves down in 20-pixel steps until it finds a clear place.
 
-`src/gui/main_tabs/wire_canvas_surface.py, in place_badge`
+Code: `src/gui/main_tabs/wire_canvas_surface.py, in place_badge`
 
 ```python
     for at in badge_order(points, flattest):
@@ -279,15 +341,13 @@ The percentage badge goes where the curve is flattest, which is the lowest point
 
 ### The flow along a wire
 
-One timer on the Qt tab drives the animation. On each tick it moves each card on, adds the elapsed time to each wire's phase and repaints the overlay. The travelling dot sits at `pulse_percent(phase)` along the wire (`src/gui/bot_visualizer.py, in BotVisualizationTab._animate`).
+In the Qt build, one timer drives the movement. On each tick it moves each card's motion on and moves each wire's travelling dot. While any wire shows, or a drag is in progress, it also repaints the wire layer. The travelling dot slides back and forth along its wire.
 
-The timer interval is the largest whole number of Windows scheduler ticks that fits in one frame at 30 frames a second. A wait rounds up to the next 15.625 ms tick. The timer therefore asks for 31 ms, which is two ticks, and the flow runs at 30 frames a second. A request for 33 ms delivers 46.875 ms, which is 21 frames a second.
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._animate`; `src/gui/main_tabs/wire_canvas_surface.py, in pulse_percent`
 
-Every frame reports itself. Each paint hands its start time and its own duration to a cadence counter. Each five-second window, the tab emits `swarm.11.003.invariant.frame_cadence` with the frame count, the mean, median, 95th and worst gap between paints, the median and worst paint time, and the count of gaps past one and a half frames (`src/gui/bot_visualizer.py, in BotVisualizationTab._report_frame_cadence`). The median and the 95th report apart, so one long gap among short ones shows.
+The timer waits 31 milliseconds between ticks. Windows rounds every timer wait up to its next scheduler tick, and one scheduler tick is 15.625 milliseconds. A wait of 31 milliseconds fits two ticks, so the flow keeps at least 30 frames a second. A wait of 33 milliseconds would round up to three ticks, 46.875 milliseconds, which is only 21 frames a second.
 
-The React page draws no flow. Its wire canvas does not display, its wire overlay redraws only when the wire list, the opacity or the theme changes, and nothing on the page sends the animate action the surface offers (`src/gui/web/bot_visualizer.js, in WireOverlay`).
-
-`src/gui/main_tabs/bot_visualizer_surface.py, in FRAME_INTERVAL_MS`
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in FRAME_INTERVAL_MS`; `src/gui/main_tabs/bot_visualizer_surface.py, in SCHEDULER_TICK_MS`
 
 ```python
 FRAME_INTERVAL_MS = int(
@@ -295,39 +355,59 @@ FRAME_INTERVAL_MS = int(
 )
 ```
 
+Each paint of the wire layer reports when it started and how long it took. Every five seconds the tab writes one health check for the Status tab, `swarm.11.003.invariant.frame_cadence`. It holds the frame count and the mean, middle, 95th and worst gaps between paints. It also holds the middle and the worst paint times, and the count of gaps longer than one and a half frames. The middle gap and the 95th gap report apart, so one long gap among short ones shows.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._report_frame_cadence`; `src/gui/main_tabs/bot_visualizer_surface.py, in FrameCadence.reading`
+
+The React page shows the wires standing still. It redraws them only when the wire list, the Wires slider or the theme changes. The tab offers a step that moves the dots, and nothing on the page asks for it.
+
+Code: `src/gui/web/bot_visualizer.js, in WireOverlay`; `src/gui/main_tabs/bot_visualizer_surface.py, in ACTIONS`
+
 ## Making and removing a wire
 
 ### Every control the tab carries
 
-| Control | What it does | Behind it | React |
-| ------- | ------------ | --------- | ----- |
-| Bot Swarm, Simulator Swarm, Paper Swarm | Picks the layer on show | the sub-tab bar | yes |
-| Identifier privacy dot | Masks the bot ids and the symbol labels together | `_toggle_bot_swarm_identifier_mask` | yes |
-| Privacy Mode | Turns every mask on, or every mask off | `_on_privacy_mode_btn_clicked` | yes |
-| Exchange | Narrows the swarm and the routing scope to one exchange | `_on_exchange_filter_changed` | yes |
-| Theme | Picks one of the four palettes | `_on_theme_changed` | yes |
-| Wires | Sets the overlay opacity, 0 to 100 % | `_on_wire_opacity_changed` | yes |
-| Source ticks, Destination ticks | Pick the bots a routing press acts on | `_selected_sources`, `_selected_destinations` | yes |
-| Rate | The share a new wire carries | `connect_clicked` | yes |
-| Connect | Writes one wire per ticked pair into the stored wire list | `connect_clicked` | yes |
-| Disconnect | Removes the stored wire on every ticked pair | `disconnect_clicked` | yes |
-| Disconnect All | Empties the stored wire list | `disconnect_all_clicked` | yes |
-| Drag between two bots | Makes a wire, or removes one | `_finish_wire_drag` | yes |
-| Drag onto empty space | Removes one of the bot's own wires | `_show_disconnect_picker` | yes |
-| Right-click a wire | Removes that wire | `_show_disconnect_menu` | no |
-| Dynamic ReWire group | Sets the passes [Dynamic ReWire](#dynamic-rewire) runs | `_build_rewire_group` | yes |
-| + Add Sim Bot, Run All, Stop All, and a bench row's controls | The Simulator bench, as [The bench rows](#the-bench-rows) states | `_create_sim_bot_row` | draws the three buttons, which act on nothing |
-| + Add Paper Bot, Start All, Stop All, and a bench row's controls | The Paper bench | `_create_paper_bot_row` | draws the three buttons, which act on nothing |
+The table lists each control on the tab, what it does, and whether the React page has it.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab`; `src/gui/main_tabs/bot_visualizer_surface.py, in ACTIONS`
+
+| Control | What it does | React page | Code |
+| ------- | ------------ | ---------- | ---- |
+| Bot Swarm, Simulator Swarm, Paper Swarm | Picks the sub-tab on show | yes | `src/gui/main_tabs/bot_visualizer_surface.py, in TAB_TITLES` |
+| Identifier privacy dot | Hides the bot ids and the market symbols together | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._toggle_bot_swarm_identifier_mask` |
+| Privacy Mode | Turns every mask on, or every mask off | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._on_privacy_mode_btn_clicked` |
+| Exchange | Narrows the swarm and the Quick Routing lists to one exchange | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._on_exchange_filter_changed` |
+| Theme | Picks one of the four palettes | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._on_theme_changed` |
+| Wires | Sets how solid the wires look, from 0 to 100 % | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._on_wire_opacity_changed` |
+| Source ticks, Destination ticks | Pick the bots a Quick Routing press acts on | yes | `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._selected_sources` |
+| Rate | The share a new Quick Routing wire carries | yes | `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.connect_clicked` |
+| Connect | Saves one wire for each ticked pair | yes | `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.connect_clicked` |
+| Disconnect | Removes the saved wire of each ticked pair | yes | `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.disconnect_clicked` |
+| Disconnect All | Removes every saved wire | yes | `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.disconnect_all_clicked` |
+| Drag between two bots | Makes a wire, or removes one | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._finish_wire_drag` |
+| Drag onto empty space | Removes one of the bot's own wires | yes | `src/gui/bot_visualizer.py, in BotVisualizationTab._show_disconnect_picker` |
+| Right-click a wire | Removes that wire | no | `src/gui/bot_visualizer.py, in BotVisualizationTab._show_disconnect_menu` |
+| Dynamic ReWire group | Sets the passes [Dynamic ReWire](#dynamic-rewire) runs | yes | `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._build_rewire_group` |
+| + Add Sim Bot, Run All, Stop All, and a bench row's controls | The Simulator bench, as [The bench rows](#the-bench-rows) describes | the three buttons only, and they do nothing | `src/gui/bot_visualizer.py, in BotVisualizationTab._create_sim_bot_row` |
+| + Add Paper Bot, Start All, Stop All, and a bench row's controls | The Paper bench | the three buttons only, and they do nothing | `src/gui/bot_visualizer.py, in BotVisualizationTab._create_paper_bot_row` |
 
 ### A drag between two bots
 
-A drag between two bots opens the rate box. The box asks for a share from 1 to 100 % of realised profit and opens at 50 %. A drag between two bots already wired asks to disconnect them. A release on empty space asks to remove the bot's only outgoing wire, or offers its outgoing and incoming wires one entry each where it has more than one (`src/gui/main_tabs/bot_visualizer_surface.py, in WireBoard.finish_drag`).
+Drag from one bot and release on another to open the rate box. The box asks for a share from 1 to 100 % of realised profit, and it opens at 50 %. A drag onto a bot that already takes a wire from the first bot asks to disconnect them. A release on empty space asks to remove the bot's only outgoing wire. Where the bot has more than one outgoing wire, a menu lists its outgoing and incoming wires, one entry each.
 
-A right-click on a wire in the Qt build offers Disconnect Wire, and Disconnect Both Directions where a wire runs back the other way. A drag that removes a wire asks first, opens on No and names the wire's rate (`src/gui/bot_visualizer.py, in BotVisualizationTab._confirm_wire_removal`). The right-click menu and the picker both remove the pair from the stored list as well as from the overlay (`src/gui/bot_visualizer.py, in BotVisualizationTab.remove_wire`).
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in WireBoard.finish_drag`; `src/gui/bot_visualizer.py, in BotVisualizationTab._show_wire_config`
 
-One method decides what a release means, so both builds ask the same question in the same words.
+In the Qt build, a right-click on a wire offers Disconnect Wire. Where a wire also runs back the other way, it offers Disconnect Both Directions too. A drag that removes a wire asks first. The question opens with No selected and names the wire's rate. The right-click menu and the wire menu remove the pair from the saved wire list, as well as from the screen.
 
-`src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.finish_drag`
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._show_disconnect_menu`; `src/gui/bot_visualizer.py, in BotVisualizationTab._confirm_wire_removal`; `src/gui/bot_visualizer.py, in BotVisualizationTab.remove_wire`
+
+The Qt tab and the React page each decide what a release means in their own code. Both ask the same questions in the same words.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._finish_wire_drag`; `src/gui/main_tabs/bot_visualizer_surface.py, in WireBoard.finish_drag`
+
+On the React page, one method turns the release into the next box: the rate box, the question or the wire menu.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.finish_drag`
 
 ```python
     def finish_drag(self, source_id: str, target_id: str) -> Optional[dict]:
@@ -341,13 +421,21 @@ One method decides what a release means, so both builds ask the same question in
 
 ### Quick Routing
 
-The Quick Routing column holds three zones: the source list, the Rate field between them, and the destination list. [The Dynamic ReWire group](#dynamic-rewire) sits in the same column.
+The Quick Routing column has three parts: the source list, the Rate box between the lists, and the destination list. [The Dynamic ReWire group](#dynamic-rewire) sits under the Rate box.
 
-Connect, Disconnect and Disconnect All each ask first, and each question opens on No. Where the Connect or the Disconnect question cannot open, the press counts as No (`src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._confirm_mass`). The Connect question warns that existing rates on the ticked pairs are overwritten.
+Code: `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix`
 
-Every routing button refuses out loud rather than doing nothing. Connect checks the rate first, then its range, then the two columns, then a rate of 0, then the pairs left once a bot wired to itself drops out, then the 100 % rule (`src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.connect_clicked`). A rate that is not a number answers "Rate 'abc' is not a number. Enter a percentage between 0 and 100." Disconnect refuses no source, no destination, and pairs that are each one bot.
+Connect, Disconnect and Disconnect All each ask first, and each question opens with No selected. If the Connect or the Disconnect question cannot open, the program takes No as the answer. The Connect question warns that it overwrites the rates of the ticked pairs.
 
-`src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._on_connect_clicked`
+Code: `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._confirm_mass`; `src/gui/main_tabs/quick_routing_surface.py, in CREATE_WARNING`
+
+A routing button that cannot act always says why. Connect makes its checks in this order. First, the rate must read as a number from 0 to 100. Next, the operator must tick a source and a destination. Then the rate must be above 0. After that, a pair must remain once each bot wired to itself drops out. Last, each bot's wires must stay within 100 % of its Profit. If the rate does not read as a number, Connect answers "Rate 'abc' is not a number. Enter a percentage between 0 and 100." Disconnect refuses when no source or no destination carries a tick, or when each ticked pair names one bot twice.
+
+Code: `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.connect_clicked`; `src/gui/main_tabs/quick_routing_surface.py, in QuickRoutingModel.disconnect_clicked`
+
+The Qt column checks the rate and the ticks in the same order.
+
+Code: `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._on_connect_clicked`
 
 ```python
 if not (0.0 <= pct <= 100.0):
@@ -368,15 +456,9 @@ if pct <= 0:
 
 ### The stored wire list
 
-A wire is stored once, under `smart_wires` at the top level of the fleet file. Connect, Disconnect, the drag, the right-click and the picker all write that one list through one function. Connect adds a wire, a second Connect on the same pair replaces its share, and Disconnect drops it.
+The fleet file saves each wire once, in one list at its top level. Connect, Disconnect, a drag, the right-click menu and the wire menu all change that list through one function. Connect adds a wire. A second Connect on the same pair replaces its share. Disconnect removes it.
 
-Disconnect All answers the pairs the list held. Each pair becomes one `wire.removed` on the bus, which the bot manager turns into an unregister on the wire manager (`src/trading/bot_container.py, in BotManager._on_wire_removed_mgr`). The overlay empties as the messages arrive, and the next launch paints nothing back.
-
-A write is refused when the load it came from carries no fleet, because a failed read answers an empty load. The file stays as it is, and the log or the page names the refusal (`src/gui/bot_visualizer.py, in BotVisualizationTab._save_bot_state_dict`).
-
-At launch each stored wire goes out again as `wire.created`, and the tab counts the wires the overlay took. A shortfall writes one warning line (`src/gui/bot_visualizer.py, in BotVisualizationTab._hydrate_wires_from_disk`).
-
-`src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`; `src/gui/main_tabs/bot_visualizer_surface.py, in WIRES_KEY`
 
 ```python
 def apply_routes(state: dict, add: list, remove: list) -> dict:
@@ -388,13 +470,27 @@ def apply_routes(state: dict, add: list, remove: list) -> dict:
     """
 ```
 
+Disconnect All empties the list. Each pair the list held goes out as one wire-removed message on the message bus. The bot manager then removes that wire from the wire manager. The wire layer empties as the messages arrive, and the next start draws no wire.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in clear_all_routes`; `src/trading/bot_container.py, in BotManager._on_wire_removed_mgr`
+
+The tab refuses to save when the fleet it read holds no bots, because a failed read gives an empty fleet. The file then stays unchanged. The log, or the page, names the refusal.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._save_bot_state_dict`; `src/gui/main_tabs/quick_routing_surface.py, in LiveRoutingTab.save`
+
+At start, the tab sends each saved wire out again as a new-wire message. It then counts the wires the layer took. If any wire is missing, one warning line names the shortfall.
+
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._hydrate_wires_from_disk`
+
 ### A bot's shares, read together
 
-A bot's wires together carry at most 100 % of its Profit, as [How a wire carries Profit](../05-novel-concepts.md#how-a-wire-carries-profit) states. A save that breaks that rule, or sets a share below zero, is refused before anything is written, and the screen says why.
+A bot's wires together carry at most 100 % of its Profit, as [How a wire carries Profit](../05-novel-concepts.md#how-a-wire-carries-profit) describes. The program refuses a change that would break that rule, or set a share below zero, before it saves anything. The screen says why.
 
-In the Qt build the rate box and Quick Routing each show the reason in a message box, and Quick Routing shows it before its question. The React drag box opens again with the reason above the prompt, and it refuses a share of 0 in the words Quick Routing uses for a rate of 0. The stored wire list refuses the same change (`src/gui/main_tabs/bot_visualizer_surface.py, in routes_refusal`), and so do the live, Paper and Simulator wire managers.
+Code: `src/trading/smart_wire.py, in wire_set_refusal`
 
-`src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.answer_panel`
+In the Qt build, the rate box and Quick Routing each show the reason in a message box. Quick Routing shows it before its question. The React drag box opens again with the reason above its prompt. It refuses a share of 0 in the same words Quick Routing uses for a rate of 0. The saved wire list refuses the same change, and so do the live, Paper and Simulator wire managers.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.answer_panel`; `src/gui/main_tabs/bot_visualizer_surface.py, in routes_refusal`
 
 ```python
 refusal = (
@@ -406,13 +502,17 @@ refusal = (
 
 ### The React page saves a wire as the Qt tab does
 
-The React host takes each wire message, made or removed, onto its board from build, and drops both subscriptions when the tab closes (`src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._subscribe_to_wires`). A page built again reads the saved wires back.
+The React tab listens for new-wire and wire-removed messages from the moment the window builds it. It stops listening when the tab closes. A page built again reads the saved wires back.
 
-OK in the React drag box writes the wire into the saved fleet before the page draws it. Connect, Disconnect and Disconnect All draw their question on the page, in the words the surface publishes. Yes saves the change and No saves nothing, and a press that carries no reply is refused (`src/gui/main_tabs/quick_routing_surface.py, in LiveRoutingTab.ask`).
+Code: `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._subscribe_to_wires`; `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab._hydrate_saved_wires`
+
+OK in the React drag box saves the wire to the fleet file before the page draws it. Connect, Disconnect and Disconnect All draw their question on the page, in the words the tab sends. Yes saves the change, and No saves nothing. The tab refuses a press that carries no answer.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in BotVisualizerModel.answer_panel`; `src/gui/main_tabs/quick_routing_surface.py, in LiveRoutingTab.ask`
 
 Each saved change goes out as the same two messages the Qt tab sends: one bot log line and one wire message.
 
-`src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab.take`
+Code: `src/gui/react_bot_swarm_tab.py, in BotSwarmReactTab.take`
 
 ```python
 for topic, named in surface.bus_messages(fresh):
@@ -421,26 +521,42 @@ for topic, named in surface.bus_messages(fresh):
 
 ### The bench rows
 
-In the Qt build, + Add Sim Bot adds a Simulator bench row. A row holds an id from SIM-01, a pair, a preset, a capital from $10 to $999,999 that opens at $400, a status, a P/L dash, Run and a cross. Run flips the row's own label and status and starts no session. Run All and Stop All press each row's own Run, and the summary counts the rows running (`src/gui/bot_visualizer.py, in BotVisualizationTab._create_sim_bot_row`). The Paper bench works the same way with Start, as [the Paper Swarm sub-tab](paper-trader.md#the-paper-swarm-sub-tab) states.
+In the Qt build, + Add Sim Bot adds a row to the Simulator bench. A row holds an id from SIM-01 up, a market pair, a preset and a capital. The capital runs from $10 to $999,999 and opens at $400. The row also holds a status, a P/L dash, a Run button and a cross. Run changes the row's own button and status, and starts no session. Run All and Stop All press each row's own Run. The summary counts the rows running. The Paper bench works the same way with Start, as [the Paper Swarm sub-tab](paper-trader.md#the-paper-swarm-sub-tab) describes.
 
-The React page draws the six bench buttons and no bench row. No button carries a handler, and each mouse-over says so (`src/gui/main_tabs/bot_visualizer_surface.py, in LAYER_BUTTON_IDLE_TOOLTIP`). One surface declares both benches: the row ids, the summary lines and the answer to a row's Run press (`src/gui/main_tabs/bot_visualizer_surface.py, in bench_toggled`).
+Code: `src/gui/bot_visualizer.py, in BotVisualizationTab._create_sim_bot_row`; `src/gui/bot_visualizer.py, in BotVisualizationTab._update_sim_summary`
+
+The React page draws the six bench buttons and no bench row. No button does anything, and each button's pointer box says so. One module holds the words of both benches: the row ids, the summary lines and the answer to a row's Run press.
+
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in LAYER_BUTTON_IDLE_TOOLTIP`; `src/gui/main_tabs/bot_visualizer_surface.py, in bench_toggled`
 
 ## Dynamic ReWire
 
-A Dynamic ReWire group sits under the Rate field in the Quick Routing column, in both builds. The Qt group is drawn by `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._build_rewire_group`, and the React group by `src/gui/web/quick_routing.js, in RewireGroup`.
+A Dynamic ReWire group sits under the Rate box in the Quick Routing column, in both builds.
 
-Both groups draw the words and the values that one list names, and both save through one pass object (`src/gui/main_tabs/quick_routing_surface.py, in rewire_view`).
+Code: `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._build_rewire_group`; `src/gui/web/quick_routing.js, in RewireGroup`
 
-| Field | What it holds | At first |
-| ----- | ------------- | -------- |
-| Time frame | A whole number, never below 1, and a unit: Hours, Days, Weeks or Months. A month is a calendar month. | 1 Hours |
-| Transfer rate | The share of each sale's Profit that every Dynamic ReWire wire carries, above 0 and at most 100 % | 25 % |
-| Methodology | Highest to lowest profit, or Lowest to highest profit | Highest to lowest profit |
-| On | Runs a pass at once, then once per time frame | Off |
+Both groups draw the words and values that one function names. Both save through the one Dynamic ReWire object the program builds at start.
 
-A change is saved at once. A value the group cannot hold is refused with its reason, and the saved value stays. The Qt build shows the reason in a message box, and the React page shows it under the routing buttons. The settings file holds the group and the time of the last pass in one field (`src/core/settings.py, in AppSettings`).
+Code: `src/gui/main_tabs/quick_routing_surface.py, in rewire_view`; `src/trading/dynamic_rewire.py, in active_rewire`
 
-`src/trading/dynamic_rewire.py, in RewireSettings`
+The group has four fields.
+
+Code: `src/gui/main_tabs/quick_routing_surface.py, in REWIRE_UNIT_LABELS`; `src/gui/main_tabs/quick_routing_surface.py, in REWIRE_METHOD_LABELS`
+
+| Field | What it holds | At first | Code |
+| ----- | ------------- | -------- | ---- |
+| Time frame | A whole number, never below 1, and a unit: Hours, Days, Weeks or Months. A month is a calendar month. | 1 Hours | `src/trading/dynamic_rewire.py, in FRAME_COUNT_MIN`; `src/trading/dynamic_rewire.py, in FRAME_UNITS` |
+| Transfer rate | The share of each sale's Profit that every Dynamic ReWire wire carries, above 0 and at most 100 % | 25 % | `src/trading/dynamic_rewire.py, in DEFAULT_RATE_PCT` |
+| Methodology | Highest to lowest profit, or Lowest to highest profit | Highest to lowest profit | `src/trading/dynamic_rewire.py, in METHODOLOGIES` |
+| On | Runs a pass at once, then once per time frame | Off | `src/trading/dynamic_rewire.py, in DynamicRewire.update` |
+
+A change saves at once. The group refuses a value it cannot hold, gives the reason, and keeps the saved value. The Qt build shows the reason in a message box. The React page shows it under the routing buttons. The settings file keeps the group and the time of the last pass in one field.
+
+Code: `src/trading/dynamic_rewire.py, in changes_refusal`; `src/core/settings.py, in AppSettings`
+
+One record holds the saved group and the time of the last pass.
+
+Code: `src/trading/dynamic_rewire.py, in RewireSettings`
 
 ```python
 enabled: bool = False
@@ -453,17 +569,17 @@ last_run_s: float = 0.0
 
 ### What one Dynamic ReWire pass does
 
-A pass reads each live bot's realised profit over the time frame: the profit of its sells at or after the frame start, each sell matched first in first out against the buys before it. A live bot is a bot running in the live fleet. The figure comes from the fill history the bot's exchange walk already holds, so a pass makes no venue call. A bot whose fill history is not complete holds no reading, and the pass leaves it out (`src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.realised_since`).
+A pass reads each live bot's realised profit over the time frame. A live bot is a bot running in the live fleet. The figure is the profit of the bot's sells at or after the start of the time frame. The pass matches each sell against the buys before it, the oldest buy first. The figure comes from the fill history the bot already holds from the exchange, so a pass makes no exchange call. A bot whose fill history is not complete has no reading, and the pass leaves it out.
 
-A month counts on the calendar. A day past the end of a shorter month holds to that month's last day, so one month back from 31 March lands on the last day of February (`src/trading/dynamic_rewire.py, in frame_start_s`).
+Code: `src/trading/container/registry.py, in BotRegistryMixin.live_readings`; `src/trading/scrumming/reconciliation.py, in ReconciliationEngineMixin.realised_since`
 
-The pass ranks the bots of each wallet, highest profit first, and two equal profits rank by bot id. Each wallet ranks apart, because a wire moves dollars only inside one wallet, as [Routing the profit](#routing-the-profit) states. The first bot pairs with the last, and the second with the second last. Each pair with a profit gap gets one Dynamic ReWire wire at the transfer rate, and a pair with equal profits gets none. Under Highest to lowest profit the wire runs from the higher earner to the lower, and under Lowest to highest profit it runs the other way.
+A month counts on the calendar. A day that a shorter month lacks moves to that month's last day. For example, one month back from 31 March lands on the last day of February.
 
-Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that holds no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that an operator wire holds, and a share that would take the source past 100 % of its Profit. Each skip writes one Trading Gate Activity line that names the reason, and no operator wire changes (`src/trading/dynamic_rewire.py, in plan_steps`).
+Code: `src/trading/dynamic_rewire.py, in frame_start_s`; `src/trading/dynamic_rewire.py, in shift_months`
 
-Each change goes out on the bus with the maker Dynamic ReWire, as the two wire messages every press sends. The wire manager registers it, both grids draw it, and the fleet save writes it with its maker. A step the wire manager does not take writes one line (`src/trading/dynamic_rewire.py, in DynamicRewire._send`). Each pass ends with one line that counts the bots ranked and the wires made, changed, removed and skipped.
+The pass ranks the bots of each wallet, highest profit first. A wallet is one exchange and one currency. Two equal profits rank by bot id. Each wallet ranks on its own, because a wire moves dollars only inside one wallet, as [Routing the profit](#routing-the-profit) describes. The first bot pairs with the last, and the second with the second last. Each pair with a profit gap gets one Dynamic ReWire wire at the transfer rate. A pair with equal profits gets none. Under Highest to lowest profit, the wire runs from the higher earner to the lower. Under Lowest to highest profit, it runs the other way.
 
-`src/trading/dynamic_rewire.py, in planned_pairs`
+Code: `src/trading/dynamic_rewire.py, in planned_pairs`; `src/trading/dynamic_rewire.py, in wallet_rankings`
 
 ```python
 for at in range(count // 2):
@@ -477,11 +593,19 @@ for at in range(count // 2):
         pairs.append((low_id, high_id))
 ```
 
+Before it makes a wire, the pass removes each Dynamic ReWire wire between two ranked bots that no pair names. A Dynamic ReWire wire with an end that has no reading stays. The pass then makes each named wire, or changes the share of its own wire. It skips a pair that already holds a wire the operator made. It also skips a share that would take the source past 100 % of its Profit. Each skip writes one Trading Gate Activity line that names the reason. A wire the operator made never changes.
+
+Code: `src/trading/dynamic_rewire.py, in plan_steps`
+
+Each change goes out as one wire message, made or removed, marked with the maker Dynamic ReWire. The wire manager registers it, both grids draw it, and the fleet save writes it with its maker. A change the wire manager does not take writes one line. Each pass ends with one line that counts the bots ranked and the wires made, changed, removed and skipped.
+
+Code: `src/trading/dynamic_rewire.py, in DynamicRewire._send`; `src/trading/dynamic_rewire.py, in SUMMARY_LINE_FORMAT`
+
 ### When a Dynamic ReWire pass runs
 
-Turning the switch on runs a pass at once. While the switch is on, a timer asks each minute whether a pass is due, and a pass falls due one time frame after the last one. A pass that finds no wallet with two readings moves no wire and keeps the time of the last pass. It writes one Trading Gate Activity line for that due moment, and the next check tries again. Turning the switch off stops the passes, and Dynamic ReWire's wires stay as they are.
+Turning the switch on runs a pass at once. While the switch is on, a timer asks once a minute whether a pass is due. A pass is due one time frame after the last one. A pass that finds no wallet with two readings moves no wire and keeps the time of the last pass. It writes one Trading Gate Activity line for that due time, and the next check tries again. Turning the switch off stops the passes. Dynamic ReWire's wires stay as they are.
 
-`src/trading/dynamic_rewire.py, in DynamicRewire.tick`
+Code: `src/trading/dynamic_rewire.py, in DynamicRewire.tick`; `src/trading/dynamic_rewire.py, in PASS_CHECK_MS`
 
 ```python
 held = self.settings()
@@ -495,9 +619,9 @@ return self.run_pass()
 
 ### What a restart keeps of Dynamic ReWire
 
-The settings file keeps the group and the time of the last pass, and Dynamic ReWire's wires come back from the fleet file as [Who made each wire](#who-made-each-wire) states. After a restart the next pass falls one time frame after the last pass saved before it. The launch builds the pass object before the window, so both groups open on the saved values.
+The settings file keeps the group and the time of the last pass. Dynamic ReWire's wires come back from the fleet file, as [Who made each wire](#who-made-each-wire) describes. After a restart, the next pass is due one time frame after the last pass saved before it. The program builds the Dynamic ReWire object before the window, so both groups open on the saved values.
 
-`main.py, in main`
+Code: `main.py, in main`
 
 ```python
 rewire = install_rewire(DynamicRewire.for_fleet(settings, bot_manager, bus))
@@ -508,13 +632,13 @@ rewire_timer.start(PASS_CHECK_MS)
 
 ### Who made each wire
 
-Each wire records who made it: the operator or Dynamic ReWire. A drag, Connect, a topology adopt and a push to Paper or the Simulator each make an operator wire, and a press on a Dynamic ReWire wire makes it an operator wire. Disconnect, Disconnect All and the right-click remove a wire of either maker (`src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`).
+The program records who made each wire: the operator or Dynamic ReWire. A drag, Connect, an adopted topology and a push to Paper or the Simulator each make an operator wire. A press on a Dynamic ReWire wire makes it an operator wire. Disconnect, Disconnect All and the right-click remove a wire of either maker.
 
-Dynamic ReWire may make a wire between two bots that have none, and may change or remove a wire it made. The wire manager refuses it any change or removal of an operator wire, and the refusal names the wire. The maker changes no share, cap or booking.
+Code: `src/gui/main_tabs/bot_visualizer_surface.py, in apply_routes`; `src/trading/smart_wire.py, in WIRE_MAKERS`
 
-Each saved wire row keeps its maker, so a save, a restart and a fleet import change no maker. A saved row with no maker loads as an operator wire. The launch and the Qt build send each saved wire again with its saved maker (`src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`). The Paper and Simulator wire managers keep the maker the same way.
+Dynamic ReWire may make a wire between two bots that have none. It may change or remove a wire it made. The wire manager refuses it any change or removal of a wire the operator made, and the refusal names the wire. The maker changes no share, no cap and no booking.
 
-`src/trading/smart_wire.py, in WireMakers.refusal`
+Code: `src/trading/smart_wire.py, in WireMakers.refusal`
 
 ```python
 if type(maker) is not str or maker not in WIRE_MAKERS:
@@ -532,41 +656,65 @@ if (
 return None
 ```
 
+Each saved wire row keeps its maker, so a save, a restart and a fleet import change no maker. A saved row with no maker loads as an operator wire. At start, the program and the Qt tab send each saved wire again with its saved maker. The Paper and Simulator wire managers keep the maker the same way.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`; `src/trading/smart_wire.py, in read_maker`
+
 ## Routing the profit
 
-What a wire carries, the outflow cap that keeps a funder's own growth, and the whole-cent booking are in [How a wire carries Profit](../05-novel-concepts.md#how-a-wire-carries-profit).
+[How a wire carries Profit](../05-novel-concepts.md#how-a-wire-carries-profit) describes what a wire carries. It also describes the outflow cap, which protects a sending bot's own growth, and the booking in whole cents.
 
-The wire manager owns the topology and one ledger per bot (`src/trading/smart_wire.py, in SmartWireManager`).
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
 
-| Method | What it does |
-| ------ | ------------ |
-| `register_wire` | Adds an edge carrying its own percentage and its maker |
-| `unregister_wire` | Drops one edge unless Dynamic ReWire asks to drop an operator wire, and gives back the dollars it carried |
-| `get_outgoing_wires` | Answers one bot's targets and percentages, which the bot reads on each sale to move that percentage of the sale's Profit (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`) |
-| `book_transfer` | Books one transfer onto both ledgers — the two wire totals and the target's provenance line for the funder |
-| `export_wires`, `import_wires` | Carry the topology, each wire's maker and the dollars it carries through a save and a restart |
-| `export_ledgers`, `import_ledgers` | Carry the provenance through the same |
+The wire manager holds the wires between the bots and one ledger for each bot.
 
-A wire moves dollars only between two bots on one exchange and one currency (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`).
+Code: `src/trading/smart_wire.py, in SmartWireManager`
 
-Each wire's share is held to the outflow cap, split evenly across the bot's wires. The cap reads the target balance, the band edges, the cash the next fold needs, the cash on hand and the growth the cycle has not yet kept (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`).
+| What the wire manager does | Code |
+| -------------------------- | ---- |
+| Adds a wire, with its own percentage and its maker | `src/trading/smart_wire.py, in SmartWireManager.register_wire` |
+| Removes one wire, unless Dynamic ReWire asks to remove a wire the operator made, and gives back the dollars the wire carried | `src/trading/smart_wire.py, in SmartWireManager.unregister_wire` |
+| Answers one bot's wires and their percentages. The bot reads them on each sale, to send each wire its percentage of the sale's Profit. | `src/trading/smart_wire.py, in SmartWireManager.get_outgoing_wires`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires` |
+| Books one transfer on both ledgers: the two wire totals, and the receiving bot's provenance line for the sender | `src/trading/smart_wire.py, in SmartWireManager.book_transfer` |
+| Carries the wires, each wire's maker and the dollars each wire carries through a save and a restart | `src/trading/smart_wire.py, in SmartWireManager.export_wires`; `src/trading/smart_wire.py, in SmartWireManager.import_wires` |
+| Carries the provenance through a save and a restart | `src/trading/smart_wire.py, in SmartWireManager.export_ledgers`; `src/trading/smart_wire.py, in SmartWireManager.import_ledgers` |
+
+A wire moves dollars only between two bots on one exchange and one currency.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._shares_wallet`
+
+The outflow cap holds each wire's share, split evenly across the bot's wires. The cap reads the bot's Target Balance and the band edges. It also reads the cash the next fold needs, the cash on hand, and the growth the cycle has not yet kept.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._outflow_cap_pct`; `src/trading/smart_wire.py, in compute_safe_outflow_pct`
 
 ### What a sale sends along a wire
 
-The re-zero price a sale's Profit reads is the sale price less the Minimum Opposing Trade Distance with no band. The last check before a re-zero buy reads the same distance, so a wire never takes the dollars that buy needs (`src/trading/otd_math.py, in DistanceSettings.rezero_pct`).
+The program measures a sale's Profit against its re-zero price: the sale price less the Minimum Opposing Trade Distance, with no band. The last check before a re-zero buy reads the same distance. As a result, a wire never takes the dollars that buy needs.
 
-Each share writes one line to the Trading Gate Activity on the selling bot (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_one_wire`).
+Code: `src/trading/otd_math.py, in DistanceSettings.rezero_pct`
 
-- WIRE BOOKED names the whole cents that go to the target and the dollars that stay carried on the wire.
-- WIRE CARRIED names a share that only joins the dollars the wire carries.
-- WIRE HELD names a sale that leaves no Profit, a target missing from the fleet or trading another wallet, or a share the outflow cap brings to zero.
-- WIRE OUT sums what left the bot across its wires and what it kept.
+Each share writes one line to the Trading Gate Activity of the selling bot.
 
-A booking also writes one WIRE INCOME line on the receiving bot. Where no open Fold Tranche's Min rebuy $ sits below its venue VWAP, it writes a WIRE INCOME PENDING line that names why.
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_one_wire`
 
-Paper and the Simulator split a sale's Profit the same way, in whole cents with the rest carried (`src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit` and `src/simulator/sim_wire.py, in SimWireManager.distribute_sale_profit`).
+- WIRE BOOKED names the whole cents that go to the receiving bot, and the dollars that stay carried on the wire.
+- WIRE CARRIED names a share that joins the dollars the wire carries, because the total is still under one cent.
+- WIRE HELD names a sale that leaves no Profit, or a share the outflow cap brings to zero. It also names a receiving bot that is missing from the fleet or trades another wallet.
+- WIRE OUT adds up what left the bot across its wires, and what the bot kept.
 
-`src/trading/scrumming/wire_routing.py, in WIRE_BOOKED_FORMAT`
+Code: `src/trading/scrumming/wire_routing.py, in WIRE_OUT_FORMAT`; `src/trading/smart_wire.py, in wire_booking`
+
+A booking also writes one WIRE INCOME line on the receiving bot. If no open Fold Tranche there has its Min rebuy $ below the venue VWAP, it writes a WIRE INCOME PENDING line that names why.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin.apply_wire_income`
+
+Paper and the Simulator split a sale's Profit the same way, in whole cents, with the rest carried on the wire.
+
+Code: `src/paper/paper_wire.py, in PaperWireManager.distribute_sale_profit`; `src/simulator/sim_wire.py, in SimWireManager.distribute_sale_profit`
+
+Two of these lines read as follows.
+
+Code: `src/trading/scrumming/wire_routing.py, in WIRE_BOOKED_FORMAT`
 
 ```python
 WIRE_BOOKED_FORMAT = (
@@ -583,9 +731,13 @@ WIRE_CARRIED_FORMAT = (
 
 ### What a wire carries through a restart
 
-The dollars a wire carries are saved in its row of the fleet file and come back at a restart. A wire that Disconnect, Disconnect All, a Dynamic ReWire pass or a bot removal takes away gives its carried dollars back to the selling bot as wire credit. One WIRE CARRY RETURNED line names them (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin.take_back_wire_carry`).
+The fleet file saves the dollars a wire carries in that wire's row, and a restart brings them back. A wire can go away through Disconnect, Disconnect All, a Dynamic ReWire pass or a bot's removal. Its carried dollars then go back to the selling bot as Wire Credit. One WIRE CARRY RETURNED line names them.
 
-`src/trading/smart_wire.py, in SmartWireManager.export_wires`
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin.take_back_wire_carry`
+
+Each saved wire row holds its two bots, its percentage, its maker and the dollars it carries.
+
+Code: `src/trading/smart_wire.py, in SmartWireManager.export_wires`
 
 ```python
 {
@@ -597,13 +749,15 @@ The dollars a wire carries are saved in its row of the fleet file and come back 
 }
 ```
 
-### The percent a wire is allowed to carry
+### The percent a wire may carry
 
-One rule decides whether a stored percent is a number. Every reader of the topology reads it through that rule, so a percent the Bot Swarm tab draws as an em dash can never route a share (`src/trading/smart_wire.py, in routable_pct`).
+One rule decides whether a saved percent reads as a number. Every reader of the wires reads the percent through that rule. As a result, a percent the Bot Swarm tab shows as a dash can never send a share.
 
-A bool is refused by name, because `float(True)` answers 1.0 and a saved `true` would stand as a one percent wire nobody set. The wire manager refuses that kind before it stores anything, a sale routes a share only from a percent the manager stored, and a save drops such a row and logs which route is gone. The Paper and Simulator wire managers read the same two functions, so the three engines admit and refuse the same values.
+Code: `src/trading/smart_wire.py, in routable_pct`
 
-`src/trading/smart_wire.py, in pct_kind_refusal`
+The wire manager refuses a true-or-false value by name. Read as a number, true becomes 1, so a saved true would stand as a 1 % wire nobody set. The wire manager refuses that kind of value before it saves anything. A sale sends a share only from a percent the wire manager saved. A save drops a row it cannot read and logs which wire it dropped. The Paper and Simulator wire managers read the same two rules, so all three engines take and refuse the same values.
+
+Code: `src/trading/smart_wire.py, in pct_kind_refusal`; `src/trading/smart_wire.py, in SmartWireManager.register_wire`
 
 ```python
 if type(pct) is bool:
@@ -617,23 +771,29 @@ return None
 
 ## The per-bot ledger
 
-Three readings on each bot's ledger answer where its capital came from and how much of it sits above the maturity threshold.
+Three readings on each bot's ledger tell where its capital came from, and how much of it sits above the maturity line.
 
-| Reading on `BotLedger` | Answers |
-| ---------------------- | ------- |
-| `predominant_source` | Which bot sent the most of what this one holds |
-| `mature_profit_total` | The capital above the bot's maturity threshold |
-| `mature_profit_available` | The mature figure less the allocated figure a saved ledger carries; no code writes that figure |
+Code: `src/trading/smart_wire.py, in BotLedger`
 
-No code calls `src/trading/smart_wire.py, in SmartWireManager.record_profit`, the one method that adds to a ledger's profit, so a ledger's profit holds what its saved row carries. No screen draws the ledger's mature readings.
+| Reading | What it answers | Code |
+| ------- | --------------- | ---- |
+| The predominant source | Which bot sent the most of what this bot holds | `src/trading/smart_wire.py, in BotLedger.predominant_source` |
+| The mature total | The capital above the bot's maturity line | `src/trading/smart_wire.py, in BotLedger.mature_profit_total` |
+| The mature amount free | The mature total less the allocated amount a saved ledger carries. No code writes the allocated amount. | `src/trading/smart_wire.py, in BotLedger.mature_profit_available` |
+
+Nothing in the program calls the one method that adds to a ledger's profit. As a result, a ledger's profit holds only what its saved row carries. No screen shows the ledger's mature readings.
+
+Code: `src/trading/smart_wire.py, in SmartWireManager.record_profit`
 
 ### Maturity
 
-Maturity is a growth threshold, not an age and not a share. The threshold and the MATURE column that sums it across the fleet are in [Portfolio Information Panels](portfolio-panels.md).
+A bot's maturity is a growth line, not an age and not a share. [Portfolio Information Panels](portfolio-panels.md) describes the line and the MATURE column that adds it up across the fleet.
 
-One function decides maturity everywhere (`src/trading/smart_wire.py, in mature_profit_usd`). The per-bot ledger reads it against the bot's seed capital, and the header strip reads it against the exchange cost basis of each bot's holdings, so the two readings cannot disagree about what mature means.
+Code: `src/trading/smart_wire.py, in mature_threshold_usd`
 
-`src/trading/smart_wire.py, in BotLedger.mature_profit_total`
+One function decides maturity everywhere. The per-bot ledger reads it against the bot's starting capital. The header strip reads it against the exchange cost basis of each bot's holdings. As a result, the two readings cannot disagree about what mature means.
+
+Code: `src/trading/smart_wire.py, in BotLedger.mature_profit_total`; `src/trading/smart_wire.py, in mature_profit_usd`
 
 ```python
 return mature_profit_usd(
@@ -643,17 +803,17 @@ return mature_profit_usd(
 
 ### What the provenance breakdown counts
 
-The breakdown is one line per funder, biggest amount first. A line is the running total that funder has supplied to this bot: the seed the bot started with, plus every wire transfer that funder has sent it since. The seed sits under the key `SEED` when no bot funded the creation, and under the funding bot's own id when one did.
+The breakdown is one line for each sender, largest amount first. A line is the running total that sender has supplied to this bot. The line holds the starting capital the bot began with, plus every wire transfer that sender has sent it since. The starting capital sits under the name SEED when no bot funded the new bot. When a bot funded it, the capital sits under that bot's own id.
 
-One method writes the map, and it moves three figures together: the source ledger's outgoing total, the target ledger's incoming total, and the target's breakdown line for the source. Every sale, manual sale, detonation and Shadow exit books through the one wire router, so a transfer cannot reach the totals without reaching the breakdown (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`).
+Code: `src/trading/smart_wire.py, in SmartWireManager.register_bot`; `src/gui/main_tabs/bot_swarm_tab_surface.py, in provenance_entries`
 
-An amount no reading admits books nothing and answers False, so the totals and the breakdown a ledger holds stay readable. A breakdown line already unreadable keeps the figure it has, because adding to it would turn a line the tab draws as an em dash into one it draws as money.
+One method writes the breakdown. It moves three figures together: the sender's total out, the receiver's total in, and the receiver's breakdown line for the sender. Every sale, manual sale, detonation and Shadow exit books through the one wire router. As a result, a transfer cannot reach the totals without reaching the breakdown.
 
-The predominant funder row reads the largest line other than `SEED`. A bot no wire has funded has no such line, so the row reads — (SEED-funded only) (`src/trading/smart_wire.py, in BotLedger.predominant_source`).
+Code: `src/trading/smart_wire.py, in SmartWireManager.book_transfer`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._route_scrum_proceeds_via_wires`
 
-Paper and the Simulator book the same three figures in their own managers, so the same wiring reads the same breakdown on all three screens (`src/paper/paper_wire.py, in PaperWireManager._book` and `src/simulator/sim_wire.py, in SimWireManager._book`).
+An amount the rules cannot read books nothing and reports a failure, so the totals and the breakdown a ledger holds stay readable. A breakdown line that is already unreadable keeps the figure it has. Adding to it would turn a line the tab shows as a dash into one it shows as money.
 
-`src/trading/smart_wire.py, in SmartWireManager.book_transfer`
+Code: `src/trading/smart_wire.py, in SmartWireManager.book_transfer`
 
 ```python
 target_ledger = self._ledgers.get(str(target_id))
@@ -667,20 +827,34 @@ if target_ledger is not None:
         target_ledger.provenance[funder] = held + amount
 ```
 
+The predominant funder row shows the largest line other than SEED. A bot no wire has funded has no such line, so the row reads — (SEED-funded only).
+
+Code: `src/trading/smart_wire.py, in BotLedger.predominant_source`; `src/gui/main_tabs/bot_swarm_tab_surface.py, in NO_PREDOMINANT_TEXT`
+
+Paper and the Simulator book the same three figures in their own wire managers. As a result, the same wires read the same breakdown on all three screens.
+
+Code: `src/paper/paper_wire.py, in PaperWireManager._book`; `src/simulator/sim_wire.py, in SimWireManager._book`
+
 ### The Provenance group
 
-A bot's settings window carries a Bot Swarm tab, and its Provenance group draws three rows: the starting balance, the predominant funder and the provenance breakdown. The breakdown row keeps its own style and wraps its words. The funder row draws an em dash for a ledger that refuses to name a funder. The group draws no mature figure.
+A bot's settings window has a Bot Swarm tab. Its Provenance group shows three rows: the starting balance, the predominant funder and the provenance breakdown. The breakdown row keeps its own style and wraps its words. The funder row shows a dash for a ledger that cannot name a funder. The group shows no mature figure.
 
-The summary box at the top of the tab is headed Swarm Connections & Capital Flow, and its words are declared in the same place as the Provenance heading. A Qt group box reads a single ampersand as a shortcut mark, so the three Qt screens read a doubled form, and the panel scripts read the plain title out of the payload. No drawing surface spells either heading, so changing a heading is one edit in one file.
+Code: `src/gui/main_tabs/bot_swarm_tab_surface.py, in BotSwarmTabModel._provenance`
 
-| Screen | Where |
-| ------ | ----- |
-| Live | `src/gui/live_settings/bot_swarm_tab.py` |
-| Paper | `src/gui/paper/paper_bot_swarm_tab.py` |
-| Simulator | `src/gui/simulator/sim_bot_swarm_tab.py` |
-| The shared model the panel reads | `src/gui/main_tabs/bot_swarm_tab_surface.py` |
+The summary box at the top of that tab carries the heading Swarm Connections & Capital Flow. One module sets that heading and the Provenance heading. A Qt group box reads a single & as a keyboard shortcut mark, so the three Qt screens use a doubled &&. The React panels read the plain heading from the values the program sends. No screen spells either heading itself, so a heading changes with one edit in one file.
 
-`src/gui/main_tabs/bot_swarm_tab_surface.py, in SUMMARY_GROUP_TITLE`
+Code: `src/gui/main_tabs/bot_swarm_tab_surface.py, in SUMMARY_GROUP_TITLE`
+
+| Screen | Code |
+| ------ | ---- |
+| Live | `src/gui/live_settings/bot_swarm_tab.py, in BotSwarmTabMixin` |
+| Paper | `src/gui/paper/paper_bot_swarm_tab.py, in PaperBotSwarmTabMixin` |
+| Simulator | `src/gui/simulator/sim_bot_swarm_tab.py, in SimBotSwarmTabMixin` |
+| The shared model the React panel reads | `src/gui/main_tabs/bot_swarm_tab_surface.py, in BotSwarmTabModel` |
+
+The two headings sit together in one module.
+
+Code: `src/gui/main_tabs/bot_swarm_tab_surface.py, in SUMMARY_GROUP_TITLE`
 
 ```python
 SUMMARY_GROUP_TITLE = "Swarm Connections & Capital Flow"
@@ -692,40 +866,66 @@ PROVENANCE_GROUP_TITLE_QT = PROVENANCE_GROUP_TITLE.replace("&", "&&")
 
 ## Landing the profit
 
-An arriving credit lands on the receiving bot's Fold Tranches below its venue VWAP, never on a Standing Tranche, or waits in its pool, as [Provenance](../05-novel-concepts.md#provenance) states. Each arrival adds one detail entry to each Fold Tranche it lands on (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`). The bot bounds how many entries a Fold Tranche holds (`src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`).
+A Wire Credit that arrives lands on the receiving bot's Fold Tranches below its venue VWAP, never on a Standing Tranche. If none can take it, it waits in the bot's pool, as [Provenance](../05-novel-concepts.md#provenance) describes. Each arrival adds one detail entry to each Fold Tranche it lands on.
 
-Credits waiting in the pool are routed income, never a Fold Tranche.
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._spread_wire_usd_over_fold_queue`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._add_wire_credits`
+
+A Fold Tranche keeps its 20 newest detail entries. Older entries fold into one running total, kept for each sender, so the record keeps every dollar. At each start, the bot applies the same limit to the Fold Tranches it restores.
+
+Code: `src/trading/scrumming/wire_routing.py, in _WIRE_CREDIT_CAP`; `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._compact_wire_credits`
+
+Credits that wait in the pool count as routed income, never as a Fold Tranche.
+
+Code: `src/trading/scrumming/wire_routing.py, in WireRoutingMixin._park_wire_credits`
 
 ## The Fold Tranche queue
 
-One mixin owns the queued Fold Tranches, the order a fold pays them in and the lifetime counters, and it places no orders (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin`). How a fold pays them is in [How a fold pays Fold Tranches](../05-novel-concepts.md#how-a-fold-pays-fold-tranches).
+One part of the bot owns the queued Fold Tranches, the order a fold pays them in, and the lifetime counters. It places no orders. [How a fold pays Fold Tranches](../05-novel-concepts.md#how-a-fold-pays-fold-tranches) describes how a fold pays them.
 
-A fold from the tick runs four methods, in this order (`src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`).
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin`
 
-| Method | Step |
-| ------ | ---- |
-| `_fold_eligible_tranches` | Selects what may fold at the current price |
-| `_fold_discharge_order` | Fixes the order they discharge in |
-| `_reached_fold_plan` | Builds the plan from each Fold Tranche the fold's price reaches, a marked one only for a Manual Fire buy |
-| `_pay_reached_tranches` | Books the share of each planned Fold Tranche the fill's own price reaches, through `_settle_fold_plan` |
+A fold from the tick takes these steps, in this order.
+
+Code: `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`
+
+| Step | What it does | Code |
+| ---- | ------------ | ---- |
+| 1 | Removes each queued Fold Tranche that holds no sale price | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._drop_malformed_fold_tranches` |
+| 2 | Funds each Standing Tranche it can with one whole unit from Standing Profits | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fund_standing_tranches` |
+| 3 | Selects the Fold Tranches that may fold at the current price | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fold_eligible_tranches` |
+| 4 | Puts them in the order they pay out, highest sale price first | `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._fold_discharge_order` |
+| 5 | Builds the plan from each one the fold's price reaches. A Fold Tranche marked for a shadow joins only for a Manual Fire buy. A Fold Tranche whose dollars would not buy back its units at the ask stays out, and so does one with no units or no dollars. | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._reached_fold_plan`; `src/trading/scrumming/sizing.py, in tranche_short_at_fill` |
+| 6 | Pays the share of each planned Fold Tranche that the fill's own price reaches | `src/trading/scrumming/tick_phases.py, in TickPhaseMixin._pay_reached_tranches`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._settle_fold_plan` |
 
 ### Merge, combine, despawn and clear
 
-**Merge.** One sale that walks many lots queues one Fold Tranche, unless the trend is strong (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`). It moves dollars and loses none. A sale's dollars for a chunk it sells at or past the chunk's transit go back to the partially filled Fold Tranche, and its other dollars open its own Fold Tranche, as [How a partially filled Fold Tranche grows](../05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) states.
+**Merge.** One sale that sells from many lots queues one Fold Tranche, unless the trend is strong. The merge moves dollars and loses none. Part of a sale may sell a chunk a fold bought, at or past that chunk's transit. Those dollars go back to the partly filled Fold Tranche. The sale's other dollars open its own Fold Tranche, as [How a partially filled Fold Tranche grows](../05-novel-concepts.md#how-a-partially-filled-fold-tranche-grows) describes.
 
-**Combine.** Two queued Fold Tranches within a tenth of a percent in price combine each time a sale queues one, as [How a Fold Tranche is built](../05-novel-concepts.md#how-a-fold-tranche-is-built) states (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`). A marked Fold Tranche neither combines nor takes one in.
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._bound_new_fold_tranches`; `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._queue_sale_tranches`
 
-**Despawn.** An aged Fold Tranche leaves the queue outright, and the queue total recomputes from what is left. The count lands in the discarded counter, not the closed one, because a closed Fold Tranche is one that folded. Opened less closed less discarded therefore equals what is queued. A marked Fold Tranche stays at any age, one with no readable age stays, and nothing leaves while a hold is named.
+**Combine.** After each sale queues a Fold Tranche, the bot looks for queued Fold Tranches within a tenth of a percent of each other in price. It combines each such pair into one, as [How a Fold Tranche is built](../05-novel-concepts.md#how-a-fold-tranche-is-built) describes. A Fold Tranche marked for a shadow, and a Standing Tranche, neither combines nor takes one in.
 
-An aged Stack Tranche that holds an open order on the venue stays and is counted, because removing it would leave that order with nothing tracking it. The threshold reads the same helper the settings box reads, so the sweep and the box cannot disagree about a stored value (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_threshold_days`).
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._combine_fold_tranches_within_distance`; `src/trading/scrumming/sizing.py, in merge_fold_tranches_within_distance`
 
-Two removers touch the Stack Tranches: the age sweep and the operator's Clear. Both move the one discarded counter, and Clear also keeps a Stack Tranche that holds an open order (`src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches`).
+**Despawn.** A Fold Tranche past the age limit leaves the queue outright. The queue's total then counts only the Fold Tranches that remain. The count goes to the discarded counter, not the closed one, because a closed Fold Tranche is one that folded. The split keeps opened less closed less discarded equal to the number in the queue. A Fold Tranche marked for a shadow stays at any age. One with no readable age stays too. Nothing leaves while the bot names a hold on its orders.
 
-**Clear.** Clear discards every queued Fold Tranche but a marked one and trades nothing. Holdings, the main lots, the target balance and the pooled wire credits all stay, and the report warns when pooled credits remain (`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_fold_tranches`).
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`
 
-The sweep's report names its counts as the preview beside it does, and its line says removed.
+An aged Stack Tranche that holds an open order on the exchange stays, and the sweep counts it. Removing it would leave that order with nothing tracking it. The sweep reads the age limit through the same helper the settings box reads. This way, the sweep and the box cannot disagree about a saved value.
 
-`src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_threshold_days`
+
+Two removers touch the Stack Tranches: the age sweep and the operator's Clear. Both move the one discarded counter. Clear also keeps a Stack Tranche that holds an open order.
+
+Code: `src/trading/scrumming_bot.py, in ScrummingBot.clear_stack_tranches`
+
+**Clear.** Clear discards every queued Fold Tranche except one marked for a shadow. It trades nothing. The holdings, the main lots, the Target Balance and the pooled Wire Credits all stay. The report warns when pooled credits remain.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin.clear_fold_tranches`
+
+The sweep's report names its counts the same way the preview beside it does, and its line says removed.
+
+Code: `src/trading/scrumming/fold_tranches.py, in FoldTrancheAccountingMixin._despawn_aged_tranches`; `src/trading/container/config.py, in despawn_preview`
 
 ```python
 report = {
@@ -738,42 +938,64 @@ report = {
 }
 ```
 
-### One admission rule for every lifetime counter
+### One rule reads every lifetime counter
 
-Opened less closed less discarded equals what is queued only while every term reads the same way. One rule reads them all, and it admits a whole number and nothing else (`src/trading/container/config.py, in as_whole_count`). A stored flag, a text number, a not-a-number, an endless number, a fraction and a whole number too large for a float each answer "no usable count", and none of them raises. The header strip's count cells and the fleet totals read the same rule.
+Opened less closed less discarded equals the number in the queue only while every count reads the same way. One rule reads them all, and it takes a whole number and nothing else. The rule gives no usable count for a saved true-or-false value, a number written as text, or a not-a-number. It does the same for an infinity, a fraction, and a whole number too large for the program to hold. None of them stops the program. The header strip's count cells and the fleet totals read the same rule.
 
-Seven counters read it: the four fold counters, the scrum-sells counter and the two stack counters.
+Code: `src/trading/container/config.py, in as_whole_count`
 
-| Reader | What a refused counter does there |
-| ------ | --------------------------------- |
-| `src/trading/scrumming/state_io.py, in admitted_counter` | Reads as zero and names the bot, the field and the stored type in the log |
-| `src/gui/live_settings/fold_tokens.py, in fold_lifetime_counter` | Returns no count and logs the same three facts |
-| `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._stack_lifetime_counter` | The same, for the two stack counters |
-| `src/gui/main_tabs/fold_tranches_tab_surface.py, in guarded_count` | The same reading, for the second build |
-| `src/gui/main_tabs/stack_tranches_tab_surface.py, in lifetime_counter` | The same reading, for the second build |
+The save reads nine counts through the rule. Seven of them are the lifetime counters: the four Fold Tranche counters, the scrum-sells counter and the two Stack Tranche counters.
 
-The Paper and Simulator panels are forks of the Live ones and read the same rule. Both fold forks call `fold_lifetime_counter`, the one reader all three fold panels share. Each stack fork carries its own `_stack_lifetime_counter`, so no screen reaches from the Simulator into Live to read a count.
+Code: `src/trading/scrumming/state_io.py, in admitted_counter`
 
-| Panel | Reader |
-| ----- | ------ |
-| `src/gui/paper/paper_fold_tranches_tab.py` | `fold_lifetime_counter` |
-| `src/gui/simulator/sim_fold_tranches_tab.py` | `fold_lifetime_counter` |
-| `src/gui/paper/paper_stack_tranches_tab.py` | `_stack_lifetime_counter` |
-| `src/gui/simulator/sim_stack_tranches_tab.py` | `_stack_lifetime_counter` |
+Each reader treats a count the rule refuses as the table shows.
 
-The Electron Fold Tranches panel takes its colours, sort orders, column tooltips, row heights and step names from one bridge method. That module reads no bot and no stored field, so no counter reaches its ratio (`src/gui/main_tabs/fold_tokens_surface.py, in view_model`).
+Code: `src/trading/container/config.py, in as_whole_count`
 
-The counter reader sits on both halves of the save path, so a counter the panel will not print is a counter the file will not store. A stored flag writes back as zero, and the log names the field.
+| Reader | What a refused count does there | Code |
+| ------ | ------------------------------- | ---- |
+| The save and the restore | Reads as zero, and the log names the bot, the field and the kind of value saved | `src/trading/scrumming/state_io.py, in admitted_counter` |
+| The Fold Tranches tab, Qt build | Shows no count, and logs the same three facts | `src/gui/live_settings/fold_tokens.py, in fold_lifetime_counter` |
+| The Stack Tranches tab, Qt build | The same, for the two Stack Tranche counters | `src/gui/live_settings/stack_tranches_tab.py, in StackTranchesTabMixin._stack_lifetime_counter` |
+| The Fold Tranches tab, React build | The same reading, with no log line | `src/gui/main_tabs/fold_tranches_tab_surface.py, in guarded_count` |
+| The Stack Tranches tab, React build | The same reading, with no log line | `src/gui/main_tabs/stack_tranches_tab_surface.py, in lifetime_counter` |
 
-On screen a refused counter draws an em dash and never a number. The Cycle close ratio row and the Fill ratio row each say a counter is unreadable rather than work out a share from the terms they can still read. The Clear Lifetime Counters button stays live and its confirmation prints the dash, so an unreadable count never stops the operator from zeroing the counters.
+The Paper and Simulator panels are copies of the Live ones and read the same rule. Both Fold Tranches copies call the one reader that all three Fold Tranches panels share. Each Stack Tranches copy carries its own reader, so no screen reaches from the Simulator into Live to read a count.
+
+Code: `src/gui/live_settings/fold_tokens.py, in fold_lifetime_counter`
+
+| Panel | Reader | Code |
+| ----- | ------ | ---- |
+| Paper Fold Tranches | the shared Fold Tranches reader | `src/gui/paper/paper_fold_tranches_tab.py, in PaperFoldTranchesTabMixin` |
+| Simulator Fold Tranches | the shared Fold Tranches reader | `src/gui/simulator/sim_fold_tranches_tab.py, in SimFoldTranchesTabMixin` |
+| Paper Stack Tranches | its own Stack Tranches reader | `src/gui/paper/paper_stack_tranches_tab.py, in PaperStackTranchesTabMixin` |
+| Simulator Stack Tranches | its own Stack Tranches reader | `src/gui/simulator/sim_stack_tranches_tab.py, in SimStackTranchesTabMixin` |
+
+The Electron shell's Fold Tranches panel takes its colours, sort orders, column notes, row heights and step names from one bridge method. That module reads no bot and no saved field, so no counter reaches its ratio.
+
+Code: `src/gui/main_tabs/fold_tokens_surface.py, in view_model`
+
+The counter rule sits on both halves of the save path. As a result, a counter the panel will not print is also a counter the file will not store. A saved true-or-false value writes back as zero, and the log names the field.
+
+Code: `src/trading/scrumming/state_io.py, in admitted_counter`
+
+On screen, a refused counter shows a dash and never a number. The Cycle close ratio row and the Fill ratio row each say that a counter is unreadable. They do not work out a share from the counts they can still read. The Clear Lifetime Counters button stays live, and its question shows the dash. As a result, an unreadable count never stops the operator from zeroing the counters.
+
+Code: `src/gui/main_tabs/fold_tranches_tab_surface.py, in counters_stand`; `src/gui/main_tabs/fold_tranches_tab_surface.py, in counter_text`
 
 ## Where the fleet comes from
 
-One file is the only source of the bots, and of their wires, ledgers, Fold Tranches and Stack Tranches with them (`src/core/state_manager.py, in StateManager`). Two restore methods rebuild the fleet and its topology from it, and one save method writes it back (`src/trading/container/restore.py, in StateRestoreMixin.save_all_state`). A restored bot connects to nothing and places no order until the operator starts it.
+One file is the only source of the bots. Their wires, ledgers, Fold Tranches and Stack Tranches come from it too. Two restore methods rebuild the fleet and its wires from the file, and one save method writes it back. A restored bot connects to nothing and places no order until the operator starts it.
 
-The topology comes back through the wire restore, which sends each wire again on the bus (`src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`). A save carries forward every bot record it does not hold in memory, so a bot's record leaves the file only through `src/core/state_manager.py, in StateManager.delete_bot`.
+Code: `src/core/state_manager.py, in StateManager`; `src/trading/container/restore.py, in StateRestoreMixin.save_all_state`
 
-`src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state`
+The wires come back through the wire restore, which sends each wire again on the message bus. A save keeps every bot record on disk that it does not hold in memory. As a result, a bot's record leaves the file only when its bot leaves the fleet.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_smart_wires_from_state`; `src/core/state_manager.py, in StateManager.delete_bot`
+
+The bot restore starts every bot idle.
+
+Code: `src/trading/container/restore.py, in StateRestoreMixin.restore_bots_from_state`
 
 ```python
 def restore_bots_from_state(self, state: dict) -> list[str]:
@@ -787,23 +1009,35 @@ def restore_bots_from_state(self, state: dict) -> list[str]:
 
 ### A sealed fleet
 
-With no password set, the wire list sits at the top level of the fleet file. With a password set, each save moves the bots, the bot count, the wires and the ledgers into one sealed field, and the top level carries a plain-text latch in their place (`src/core/state_manager.py, in StateManager._sealed_for_disk`). A session that holds the key puts all four back on load (`src/core/state_manager.py, in unseal`).
+With no password set, the wire list sits at the top level of the fleet file. With a password set, each save moves the bots, the bot count, the wires and the ledgers into one sealed field. The top level then carries a plain-text latch in their place. A session that holds the key puts all four back when it loads the file.
 
-A routing row label is the pair and the short id while the fleet is open. While the fleet is sealed there is no pair to read, so the row says SEALED, as in SEALED [UNIT-A1], instead of a question mark (`src/gui/main_tabs/quick_routing_surface.py, in LiveRoutingTab.state_symbol`). The Qt panel answers the same word (`src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._symbol_for`). The label is formatted before the panel takes its values, so both builds draw one string. The privacy dot still masks a sealed row.
+Code: `src/core/state_manager.py, in StateManager._sealed_for_disk`; `src/core/state_manager.py, in unseal`
 
-A question mark stays for a bot the stored settings cannot answer for (`src/gui/main_tabs/quick_routing_surface.py, in UNKNOWN_SYMBOL`). A sealed fleet and a bot with no stored symbol are two readings, and the row draws them apart. A sealed load carries no bots, so a press on it writes no wire, as [The stored wire list](#the-stored-wire-list) states.
+A Quick Routing row names the bot's market symbol and its short id while the fleet is open. While a password seals the fleet, the program cannot read the symbol. The row then says SEALED, as in SEALED [UNIT-A1], in place of a question mark. The Qt column shows the same word. The program makes the label before the column takes its values, so both builds show one text. The privacy dot still hides a sealed row.
+
+Code: `src/gui/main_tabs/quick_routing_surface.py, in LiveRoutingTab.state_symbol`; `src/gui/visualizer/quick_routing.py, in QuickRoutingMatrix._symbol_for`
+
+A question mark stays for a bot whose saved settings name no symbol. A sealed fleet and a bot with no saved symbol are two different readings, and the row shows them apart. A sealed fleet holds no bots, so a press on it saves no wire, as [The stored wire list](#the-stored-wire-list) describes.
+
+Code: `src/gui/main_tabs/quick_routing_surface.py, in UNKNOWN_SYMBOL`
 
 ## Capital claims
 
-When a bot places, resizes and loses its claim, and each line the claim registry writes, are in [Capital reservation lines](console.md#capital-reservation-lines).
+[Capital reservation lines](console.md#capital-reservation-lines) describes when a bot places, resizes and loses its claim, and each line the claim register writes.
 
-One registry holds every bot's claim on an asset, counted in that asset's units (`src/trading/capital_reservation.py, in CapitalReservationRegistry`). A bot finds it through its own resolver (`src/trading/scrumming/capital_reservation_mixin.py, in CapitalReservationMixin._crr`).
+Code: `src/trading/capital_reservation.py, in CapitalReservationRegistry`
 
-A bot claims the units its target balance buys at the current price, plus a tenth, held to the holdings no other bot claims (`src/trading/scrumming/capital_reservation_mixin.py, in CapitalReservationMixin._compute_reservation_qty`). Each claim gets a token, which its bot holds to update or release it.
+One register holds every bot's claim on an asset, counted in that asset's units. A bot finds the register through its own lookup.
 
-The figure free for one bot is the holdings less every other bot's claim on that asset, never below zero.
+Code: `src/trading/capital_reservation.py, in CapitalReservationRegistry`; `src/trading/scrumming/capital_reservation_mixin.py, in CapitalReservationMixin._crr`
 
-`src/trading/capital_reservation.py, in CapitalReservationRegistry.effective_available`
+A bot claims the units its Target Balance buys at the current price, plus a tenth. The bot holds the claim to the holdings that no other bot claims. Each claim gets a token, which its bot keeps to update or release the claim.
+
+Code: `src/trading/scrumming/capital_reservation_mixin.py, in CapitalReservationMixin._compute_reservation_qty`; `src/trading/scrumming/capital_reservation_mixin.py, in CapitalReservationMixin._ensure_capital_reservation`
+
+The amount free for one bot is the holdings less every other bot's claim on that asset, and never less than zero.
+
+Code: `src/trading/capital_reservation.py, in CapitalReservationRegistry.effective_available`
 
 ```python
 others_reserved = sum(
@@ -816,19 +1050,27 @@ effective = total_holdings - others_reserved
 
 ## A bot's settings window
 
-Clicking a bot row opens the bot's own settings window, and the build decides which window opens (`src/gui/main_window.py, in MainWindow._on_bot_clicked`). The React build draws the header, the tab strip and every tab inside one web view, and the Qt build draws the widget tree those tabs describe. The Simulator opens its own fork of the window (`src/gui/variant_surface.py, in _qt_sim_bot_detail`).
+A click on a bot row opens that bot's own settings window, and the build decides which window opens. The React build draws the header, the tab strip and every tab inside one web view. The Qt build draws the same tabs as Qt controls. The Simulator opens its own copy of the window.
 
-The window's Bot Swarm tab and its other tabs are in [the window's other tabs](../06-trading-tab.md#the-windows-other-tabs).
+Code: `src/gui/main_window.py, in MainWindow._on_bot_clicked`; `src/gui/variant_surface.py, in _qt_sim_bot_detail`
+
+[The window's other tabs](../06-trading-tab.md#the-windows-other-tabs) describes the window's Bot Swarm tab and its other tabs.
+
+Code: `src/gui/react_bot_live_settings.py, in TAB_PLAN`
 
 ### How the window opens
 
-The React window is a subclass, not a rewrite. It replaces only the method that builds the widgets, so an edit travels the same route into the bot (`src/gui/react_bot_live_settings.py, in BotLiveSettingsReactDialog`). The window records an edit against what the bot holds, and Apply writes it (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._apply_changes`).
+The React window builds on the Qt window and replaces only the step that builds the controls. As a result, an edit takes the same route into the bot in both builds. The window records each edit against what the bot holds, and Apply writes it.
 
-Each box on the React Settings tab keeps the operator's edit until Apply. The window records an edit only where the Qt control could hold it, and a list pick as its item (`src/gui/main_tabs/live_settings_tab_surface.py, in admitted_edit`).
+Code: `src/gui/react_bot_live_settings.py, in BotLiveSettingsReactDialog`; `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._apply_changes`
 
-Each tab draws through its own renderer module into a named empty space the window leaves for it. One table pairs each tab with that space, its module and the surface that builds its payload from the bot.
+Each box on the React Settings tab keeps the operator's edit until Apply. The window records an edit only where the Qt control could hold it. The window records a pick from a list as the item picked.
 
-`src/gui/react_bot_live_settings.py, in TAB_PLAN`
+Code: `src/gui/main_tabs/live_settings_tab_surface.py, in admitted_edit`
+
+Each tab draws through its own script into a named empty space the window leaves for it. One table pairs each tab with that space, its script and the module that builds its values from the bot.
+
+Code: `src/gui/react_bot_live_settings.py, in TAB_PLAN`
 
 ```python
 ("Status", "status-page", "acervatorLiveStatus", "live_status_tab_surface"),
@@ -842,11 +1084,17 @@ Each tab draws through its own renderer module into a named empty space the wind
 
 ### A tab that refuses costs one tab
 
-On the Qt side each tab builds inside a guard. A refusal adds a page that names the kind that refused and the value, so the other tabs still open and the operator's click still reaches a window (`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._install_guarded_tab`). On the React side a refusing surface answers a fault payload for its one space, with its import and its model lookup inside the same guard, because one loop fills every space (`src/gui/react_bot_live_settings.py, in tab_payload`).
+In the Qt build, each tab builds inside a guard. If a tab refuses to build, the window adds a page in its place that names the kind of error and its value. The other tabs still open, and the operator's click still opens a window. In the React build, a tab whose module refuses answers a fault for its one space. Its import and its build sit inside the same guard, because one loop fills every space.
 
-The Electron renderer's Bot Swarm shell names a list module that no file defines. Each of its four reads is guarded, so its list region draws nothing and raises nothing (`src/gui/web/bot_swarm_tab.js, in listApi`).
+Code: `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._install_guarded_tab`; `src/gui/react_bot_live_settings.py, in tab_payload`
 
-`src/gui/bot_live_settings.py, in BotLiveSettingsDialog._add_guarded_tab`
+The Electron shell's Bot Swarm page names a list module that no file defines. A guard wraps each of its four reads, so its list area draws nothing and raises no error.
+
+Code: `src/gui/web/bot_swarm_tab.js, in listApi`
+
+Each Qt tab builds inside this guard.
+
+Code: `src/gui/bot_live_settings.py, in BotLiveSettingsDialog._add_guarded_tab`
 
 ```python
 try:
@@ -856,15 +1104,19 @@ except Exception as tab_exc:
 
 ## Bridge
 
-Six bridge methods serve this screen and the swarm and tranche tabs of a bot's settings window, and the renderer modules carry the matching names (`src/core/desktop_bridge.py, in build_registry`).
+Eight bridge methods serve this screen and the swarm and tranche tabs of a bot's settings window. A bridge method is a named request that the Electron shell sends to the program. The shell's own scripts carry the matching names.
 
-| Bridge method | Serves |
-| ------------- | ------ |
-| `bot_visualizer.state` | The whole tab |
-| `bot_swarm_tab.state` | The Bot Swarm tab in a bot's settings window |
-| `bot_node.state` | One locust card |
-| `wire_canvas.state` | The wire overlay on the grid |
-| `quick_routing.state` | The Quick Routing column |
-| `fold_tranches_tab.state` | The Fold Tranches tab in a bot's settings window |
+Code: `src/core/desktop_bridge.py, in build_registry`
+
+| Bridge method | What it serves | Code |
+| ------------- | -------------- | ---- |
+| `bot_visualizer.state` | The whole Swarm tab | `src/gui/main_tabs/bot_visualizer_surface.py, in view_model` |
+| `bot_swarm_tab.state` | The Bot Swarm tab in a bot's settings window | `src/gui/main_tabs/bot_swarm_tab_surface.py, in view_model` |
+| `bot_node.state` | One locust card | `src/gui/main_tabs/bot_node_surface.py, in view_model` |
+| `wire_canvas.state` | The wire layer over the grid | `src/gui/main_tabs/wire_canvas_surface.py, in view_model` |
+| `quick_routing.state` | The Quick Routing column | `src/gui/main_tabs/quick_routing_surface.py, in view_model` |
+| `fold_tranches_tab.state` | The Fold Tranches tab in a bot's settings window | `src/gui/main_tabs/fold_tranches_tab_surface.py, in view_model` |
+| `fold_tokens.state` | The colours, sizes and words of the Fold Tranches panel | `src/gui/main_tabs/fold_tokens_surface.py, in view_model` |
+| `stack_tranches_tab.state` | The Stack Tranches tab in a bot's settings window | `src/gui/main_tabs/stack_tranches_tab_surface.py, in view_model` |
 
 Back to [the subsystem index](README.md).
