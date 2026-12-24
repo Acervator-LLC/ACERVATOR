@@ -66,6 +66,31 @@ Following the record, these holds stood alone on a read.
 
 ADX trend suppression and the Efficiency Ratio regime held no read alone in any pass of either window. The windows hold 170,570 and 164,272 reads. Following the record, on the scrum side, they refused 7,816 and 3,004 reads in sample, each on a read another gate also refused.
 
+## The gate twins
+
+Band pace holds a fold while the lower band races, and it holds no scrum. The operator ruled that a scrum at or past the upper band fires at once, however fast the band moves.
+
+Code: `src/trading/gate_chain.py, in build_scrumming_fold_chain`
+
+ADX trend suppression and the Efficiency Ratio regime now stand in both chains, at 30 for ADX and at 0.05 and 0.70 for the ratio on each side. Neither reading has a direction, so each level is its own reflection. Inside the zone the band_zone rule passes both on a fold, as it passes them on a scrum.
+
+Code: `src/trading/gate_chain.py, in ZONE_RELEASED_GATES`
+
+The replay ran each window with the two fold gates and without them, over the same reads. Each cell counts the reads whose decision changed, sales then buys.
+
+| The change | Stood down, 18 November to 2 December | On its own fills, 18 November to 2 December | Stood down, 3 to 17 December | On its own fills, 3 to 17 December |
+| --- | ---: | ---: | ---: | ---: |
+| Without the two fold gates | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Every gate in reverse order, the null change | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| The two fold gates, no release rule passing them | 0 / 29,036 | 222 / 390 | 0 / 27,116 | 298 / 583 |
+| Band pace on the scrum side | 3,502 / 0 | 282 / 158 | 3,613 / 0 | 359 / 179 |
+
+With the two fold gates and without them, each of the 41 bots ends both windows holding the same units, and no other gate's holds move on any read. Stood down, the two fold gates refused 24,723 and 8,449 reads from 18 November to 2 December, and 26,934 and 9,979 from 3 to 17 December, none of them alone.
+
+The last two rows show that the replay sees a change on each side. On its own fills, a changed fill moves the holding, so later reads on both sides change too.
+
+Code: `src/simulator/holding_replay.py, in TWIN_CHANGES`
+
 ## Out of sample, 3 to 17 December
 
 The replay on its own fills ran the seven changes and a null change over 3 to 17 December. That window lies outside the one that chose them. Each change runs over the same reads as its baseline. Figures are sales, then buys. A sale's distance below 0 is past the upper band, and a buy's distance near 0 is at the lower band.

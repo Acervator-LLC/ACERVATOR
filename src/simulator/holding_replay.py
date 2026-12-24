@@ -1033,8 +1033,12 @@ def variant_summary(
     out["end_value_usd"] = sum(one.end_units * one.end_price for one in replays)
     out["cash_usd"] = sum(one.cash_usd for one in replays)
     paired = [(one, by_id[one.bot_id]) for one in replays if one.bot_id in by_id]
-    out["bots_fewer_units"] = sum(1 for one, base in paired if one.end_units < base.end_units)
-    out["bots_more_units"] = sum(1 for one, base in paired if one.end_units > base.end_units)
+    out["bots_fewer_units"] = sum(
+        1 for one, base in paired if one.end_units < base.end_units
+    )
+    out["bots_more_units"] = sum(
+        1 for one, base in paired if one.end_units > base.end_units
+    )
     return out
 
 
