@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Iterable, Optional
 
-from ...trading.container.config import START_ALL_GAP_SECONDS
 from .. import design_system as ds
 
 LOGGER_NAME = "acervator.gui.start_all"
@@ -24,6 +23,14 @@ logger = logging.getLogger(LOGGER_NAME)
 METHOD = "start_all_progress.state"
 
 TOPIC = "bot_manager.start_all_progress"
+RUN_FIELD = "run"
+
+#: The fleet sequence's wait for a bot to run, its poll interval, and its gap
+#: before the next bot.
+FLEET_SEQUENCE_VERIFY_TIMEOUT_S = 8.0
+FLEET_SEQUENCE_POLL_INTERVAL_MS = 250
+FLEET_SEQUENCE_MIN_GAP_MS = 2000
+MS_PER_SECOND = 1000
 
 ACCESSIBLE_NAME = "Start All Progress Dialog"
 WINDOW_TITLE = "Auto-starting bots"
@@ -88,12 +95,15 @@ HEADLINE_POINT_SIZE = 12
 HEADLINE_BOLD = True
 
 SUBLINE_TEXT = (
-    f"Bots are started one at a time with a {START_ALL_GAP_SECONDS}-second "
-    "gap between each, so the per-exchange CCXT call queue has time to "
-    "drain. A bot that does not come up is stopped and started once more "
-    "before the next bot; if it fails again it is listed as timed out and "
-    "the rest carry on. Click Cancel to abort the remaining bots — bots "
-    "already started will keep running."
+    "Bots start one at a time. Each bot has up to "
+    f"{FLEET_SEQUENCE_VERIFY_TIMEOUT_S:g} seconds to start after its exchange "
+    "answers. A bot that has not started by then is listed as timed out, and "
+    "it is not started again. After a bot starts, times out or is held by a "
+    "hard breaker, the next bot starts "
+    f"{FLEET_SEQUENCE_MIN_GAP_MS / MS_PER_SECOND:g} seconds later. A bot whose "
+    "exchange has no stored API keys is listed as held, and the next bot "
+    "starts at once. Cancel stops the start before the next bot. Bots already "
+    "started keep running."
 )
 SUBLINE_WORD_WRAP = True
 
@@ -183,10 +193,10 @@ CLOSE_AFTER = "closeAfter"
 
 SUBSCRIBE_FAILED_LOG = "Start All progress subscribe failed, no progress will show: %s"
 EVENT_DROPPED_LOG = "Start All progress event dropped (%s): %s"
-CANCEL_FAILED_LOG = "cancel_start_all failed: %s"
+CANCEL_FAILED_LOG = "Start All cancel failed: %s"
 UNSUBSCRIBE_FAILED_LOG = "Start All progress unsubscribe failed, handler leaked: %s"
 
-CANCEL_REFUSED = "cancel_start_all refused"
+CANCEL_REFUSED = "cancel refused"
 UNSUBSCRIBE_REFUSED = "unsubscribe refused"
 
 DialogCall = list[object]
@@ -235,18 +245,29 @@ def unsubscribe(unsubscriber: Any) -> None:
         logger.exception(UNSUBSCRIBE_FAILED_LOG, exc)
 
 
-class CancelSource:
-    """Stands in for ``BotManager`` when the cancel outcome arrives as data.
+class SequenceRun:
+    """One fleet sequence run: ``emit`` tags its events, ``emitted`` passes only them, ``cancel`` sets ``cancelled``."""
 
-    Carries the one method the Cancel button calls, so the headline is
-    chosen by the same path whether the press reaches the live manager or
-    a request.
-    """
+    def __init__(self) -> None:
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+    def emit(self, bus: Any, **fields: Any) -> None:
+        bus.emit(TOPIC, **{RUN_FIELD: self}, **fields)
+
+    def emitted(self, event: Any) -> bool:
+        return getattr(event, "data", {}).get(RUN_FIELD) is self
+
+
+class CancelSource:
+    """Stands in for ``SequenceRun`` when the cancel outcome arrives as data; ``cancel`` raises ``CANCEL_REFUSED`` when ``refuses``."""
 
     def __init__(self, refuses: bool = False) -> None:
         self.refuses = refuses
 
-    def cancel_start_all(self) -> None:
+    def cancel(self) -> None:
         if self.refuses:
             raise RuntimeError(CANCEL_REFUSED)
 
@@ -386,15 +407,10 @@ class StartAllProgressModel:
             self.set_cancel_enabled(False)
             self.set_close_enabled(True)
 
-    def cancel(self, bot_manager: Any) -> None:
-        """Press Cancel: ask ``bot_manager`` to stop, then say what happened.
-
-        A refused ``cancel_start_all`` writes ``HEADLINE_CANCEL_FAILED``; an
-        accepted one writes ``HEADLINE_CANCELLING``. Cancel ends disabled
-        either way.
-        """
+    def cancel(self, run: Any) -> None:
+        """Press Cancel: ``run.cancel``, then ``HEADLINE_CANCELLING``, or ``HEADLINE_CANCEL_FAILED`` where it raises; Cancel ends disabled."""
         try:
-            bot_manager.cancel_start_all()
+            run.cancel()
         except Exception as exc:
             logger.exception(CANCEL_FAILED_LOG, exc)
             self.set_headline(HEADLINE_CANCEL_FAILED)
@@ -411,7 +427,7 @@ def build_view_model(
     model: StartAllProgressModel,
     events: Optional[Iterable[Any]] = None,
     cancel: bool = False,
-    bot_manager: Any = None,
+    run: Any = None,
     close: bool = False,
     unsubscriber: Any = None,
 ) -> dict:
@@ -426,7 +442,7 @@ def build_view_model(
         if fields is not None:
             model.handle_progress(*fields)
     if cancel:
-        model.cancel(bot_manager)
+        model.cancel(run)
     if close:
         unsubscribe(unsubscriber)
     return {
@@ -472,7 +488,7 @@ def view_model(params: dict) -> dict:
         PANE_MODEL,
         params.get("events"),
         cancel=bool(params.get("cancel", False)),
-        bot_manager=CancelSource(bool(params.get("cancel_refused", False))),
+        run=CancelSource(bool(params.get("cancel_refused", False))),
         close=bool(params.get("close", False)),
         unsubscriber=unsubscriber_for(bool(params.get("unsubscribe_refused", False))),
     )

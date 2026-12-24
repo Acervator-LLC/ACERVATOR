@@ -1759,21 +1759,19 @@ flowchart LR
 
 ### src/gui/main_tabs/start_all_progress_surface.py
 
-Imported by 4. Imports 6.
+Imported by 5. Imports 3.
 
 ```mermaid
 flowchart LR
     n_src_gui_main_tabs_start_all_progress_surface_py["src/gui/main_tabs/start_all_progress_surface.py"]
     n_main_py["main.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_core_desktop_bridge_py["src/core/desktop_bridge.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
+    n_src_gui_main_window_py["src/gui/main_window.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_gui_react_start_all_progress_py["src/gui/react_start_all_progress.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_gui_start_all_progress_dialog_py["src/gui/start_all_progress_dialog.py"] --> n_src_gui_main_tabs_start_all_progress_surface_py
     n_src_gui_main_tabs_start_all_progress_surface_py --> n_src___init___py["src/__init__.py"]
     n_src_gui_main_tabs_start_all_progress_surface_py --> n_src_gui___init___py["src/gui/__init__.py"]
     n_src_gui_main_tabs_start_all_progress_surface_py --> n_src_gui_design_system_py["src/gui/design_system.py"]
-    n_src_gui_main_tabs_start_all_progress_surface_py --> n_src_trading___init___py["src/trading/__init__.py"]
-    n_src_gui_main_tabs_start_all_progress_surface_py --> n_src_trading_container___init___py["src/trading/container/__init__.py"]
-    n_src_gui_main_tabs_start_all_progress_surface_py --> n_src_trading_container_config_py["src/trading/container/config.py"]
 ```
 
 ### src/gui/main_tabs/status_log_surface.py
