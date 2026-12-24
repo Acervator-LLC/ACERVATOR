@@ -1375,6 +1375,13 @@ class RobinhoodCryptoConnector(ExchangeInterface):
         ):
             return self.record_pairs(await self._fetch_pairs())
 
+    async def refresh_markets(self) -> list[AssetInfo]:
+        """Every trading pair ``trading_pairs_path`` serves, read again over the
+        signed-in session and held and recorded through ``record_pairs``."""
+        if not self._api_key or not self._private_key_b64:
+            raise RobinhoodReadRefused(NO_CREDENTIAL_FOR_READ)
+        return self.record_pairs(await self._fetch_pairs())
+
     async def _fetch_pairs(self) -> list[dict]:
         """Every trading-pair record ``trading_pairs_path`` serves, following
         each page the published ``PAGE_NEXT_KEY`` names.

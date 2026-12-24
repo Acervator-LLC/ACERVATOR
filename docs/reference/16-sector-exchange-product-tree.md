@@ -46,24 +46,20 @@ src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows      the reader
 Each level is populated at a different moment. The sector list is a module
 constant, so it exists at import. The venue list is read on every call, so a
 venue added to either registry is answered at once. A product row is written
-only when a venue read answers.
+when the market record reads its venue: at start-up, after the fleet starts,
+every 24 hours, and when a venue is added.
 
-`src/exchange/ccxt_connector.py, in get_markets` — where a product row is written
+`src/exchange/market_record.py, in VenueRead._read_ccxt` — where a ccxt venue's product rows are read
 
 ```python
-record_venue(self._exchange_id, markets, classes=classes)
+markets, classes = await venue_markets(self.venue, instance, self._step)
 ```
 
-OVERTAKEN, and the citation above is kept as written. That call now stands in
-`src/exchange/ccxt_connector.py, in get_markets`, moved by the sector rules
-added above it. The line it writes is unchanged.
-
-The broker path writes its own rows at `src/stocks/broker_base.py, in record_markets`.
-
-OVERTAKEN, and the citation above is kept as written. That write stands at
-`src/stocks/broker_base.py`, in `record_markets`, and it runs once the broker's
-session is open. An empty asset list writes nothing and keeps the rows already
-recorded.
+Robinhood's rows are written at
+`src/exchange/robinhood_connector.py, in RobinhoodCryptoConnector.record_pairs`,
+and a broker's at `src/stocks/broker_base.py, in BrokerBase.record_markets`,
+each from its signed-in connector's own list. An empty list writes nothing and
+keeps the rows already recorded.
 
 ## Sector
 
@@ -813,7 +809,7 @@ recorded_market_rows("coinbase", "futures_perps")      0 rows
 ```
 
 The label reaches a row only on the next venue read, because `record_venue`
-writes it from the `classes` map `get_markets` builds. The recording read for
+writes it from the `classes` map `venue_markets` builds. The recording read for
 this page was written on 2026-10-04 and holds no label on any of its 1,144 rows.
 
 OVERTAKEN, and the sentences and the block above are kept as written. A
@@ -865,23 +861,26 @@ The 1,000 equity products are not in it either. `AAPL/USDC:USDC`,
 `TSLA/USDC:USDC` and `SPY/USDC:USDC` are each one perpetual contract row, and no
 row carries an equity product id.
 
-### Where the connector reads a sector's markets
+### Where the market record reads a sector's markets
 
-`ccxt_connector.CCXTConnector.get_markets` walks two sources and records both
-under the one venue id.
+`src/exchange/ccxt_connector.py, in venue_markets` walks three sources, and the
+market record writes every market they answer under the one venue id.
 
 | Source | What it answers |
 | ------ | --------------- |
 | the library's own market map | every market the library's market load returned |
-| `_sector_products` | one call per product type named in `VENUE_CLASS_PRODUCT_TYPES`, parsed by the exchange's own spot parser |
+| `fetch_asset_sectors` | the venue's own sector for each asset code, where `VENUE_ASSET_SECTOR_RECORDS` names a record |
+| `fetch_product_page` | every page of each product type named in `VENUE_CLASS_PRODUCT_TYPES`, each page at the cursor the page before it names, parsed by the exchange's own spot parser |
 
 ```
 VENUE_PRODUCTS_METHOD       v3PublicGetBrokerageMarketProducts
 VENUE_CLASS_PRODUCT_TYPES   stocks -> EQUITY
 ```
 
-A symbol the market map already answered is kept, so a product reached through
-the second source never replaces a market reached through the first.
+A symbol the market map already answered is kept, so a product a page answers
+never replaces a market the market map answered. `CCXTConnector.get_markets`
+reads the market map and the first page of each product type for the order
+path, and writes nothing to the record.
 
 The connector's `defaultType` option is pinned to spot and **does not bound the
 listing.** It decides which market a symbol resolves to when an order is

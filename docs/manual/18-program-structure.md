@@ -22,7 +22,7 @@ It does not read a module that another loads by a name built while the program r
 | Page | Charts |
 | ---- | ------ |
 | [src-core.md](18-program-structure/src-core.md) | 28 modules |
-| [src-exchange.md](18-program-structure/src-exchange.md) | 34 modules |
+| [src-exchange.md](18-program-structure/src-exchange.md) | 35 modules |
 | [src-gui-live_settings.md](18-program-structure/src-gui-live_settings.md) | 12 modules |
 | [src-gui-main_tabs.md](18-program-structure/src-gui-main_tabs.md) | 90 modules |
 | [src-gui-paper.md](18-program-structure/src-gui-paper.md) | 33 modules |
@@ -41,7 +41,7 @@ It does not read a module that another loads by a name built while the program r
 | [src.md](18-program-structure/src.md) | 3 modules |
 | [scripts.md](18-program-structure/scripts.md) | 95 scripts |
 
-The pages draw 468 Python modules and 95 scripts.
+The pages draw 469 Python modules and 95 scripts.
 
 ## Cycle Groups
 
@@ -237,6 +237,7 @@ flowchart LR
     n_src_trading_bot_container_py["src/trading/bot_container.py"] --> n_src_trading_zone_phase_py["src/trading/zone_phase.py"]
     n_src_trading_buy_safety_py["src/trading/buy_safety.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange_api_logger_py["src/exchange/api_logger.py"]
+    n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_exchange_data_pool_py["src/exchange/data_pool.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_band_touch_py["src/trading/band_touch.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_bot_container_py["src/trading/bot_container.py"]
     n_src_trading_candle_feed_py["src/trading/candle_feed.py"] --> n_src_trading_phantom_balance_py["src/trading/phantom_balance.py"]

@@ -102,10 +102,11 @@ FLEET_SEQUENCE_MIN_GAP_MS = 2000
 #: absent from here takes every held bot.
 FLEET_SEQUENCE_STATES = {"start": ("idle", "stopped")}
 
-#: The ``ReadSlot`` names of the window's reads; the pairs keep one for each exchange.
+#: The ``ReadSlot`` names of the window's reads; the pairs and the market record keep one for each exchange.
 CHART_SLOT = "chart"
 CURRENCY_SLOT = "currency rates"
 PAIRS_SLOT_FORMAT = "pairs of {eid}"
+MARKET_RECORD_SLOT_FORMAT = "market record of {eid}"
 
 #: A chart read asks the venue, then the public source.
 CHART_READ_CALLS = 2
@@ -113,6 +114,8 @@ CHART_READ_CALLS = 2
 CURRENCY_READ_CALLS = 2
 #: The time of two calls holds one call of a pairs reading and its wait for a free place.
 PAIRS_READ_CALLS = 2
+#: The time of one call holds each call of a market record read, its mark moving at each answer.
+MARKET_RECORD_READ_CALLS = 1
 
 #: The route a broker publishing a paper one opens on, which chooses the paper
 #: host in ``AlpacaConnector.connect``. A key reaches one host only, paper or
@@ -405,6 +408,7 @@ if _HAS_QT:
             self._setup_bot_list_link()
             self._setup_status_bar()
             self._setup_refresh_timer()
+            self._setup_market_record_timer()
             self._setup_pulse()
             self._setup_tooltips()
 
@@ -4656,6 +4660,8 @@ if _HAS_QT:
 
             def _move_one(idx: int) -> None:
                 if idx >= total:
+                    from ..exchange.market_record import FLEET_STARTED
+
                     bus.emit(
                         FLEET_SEQUENCE_TOPIC,
                         phase="done",
@@ -4663,6 +4669,7 @@ if _HAS_QT:
                         started=total,
                     )
                     self._scan_history_after_sequence()
+                    self.read_market_record(FLEET_STARTED)
                     return
                 if self.fleet_locked() or getattr(
                     self._bot_manager, "_start_all_cancel", False
@@ -4773,6 +4780,94 @@ if _HAS_QT:
                     "The History scan after the fleet sequence did not start: %s", exc
                 )
 
+        def _setup_market_record_timer(self) -> None:
+            """Hold ``_market_record_asked`` and a single-shot ``QTimer`` that runs
+            ``_read_day_old_venues``."""
+            self._market_record_asked: dict[str, float] = {}
+            self._market_record_timer = QTimer(self)
+            self._market_record_timer.setSingleShot(True)
+            self._market_record_timer.timeout.connect(self._read_day_old_venues)
+
+        def _stored_venue_ids(self) -> list[str]:
+            """Each stored venue's id, once, in stored order."""
+            held = self._settings.list_exchanges() if self._settings else []
+            named = (str(one.get("exchange_id") or "") for one in held)
+            return list(dict.fromkeys(venue for venue in named if venue))
+
+        def read_market_record(
+            self, because: str, venues: Optional[list[str]] = None
+        ) -> int:
+            """Read ``venues``, or every stored venue, into the market record, each
+            on its ``ReadSlot``, and answer how many it asked."""
+            from ..exchange.market_record import VenueRead, wall_clock
+
+            asked = list(venues) if venues is not None else self._stored_venue_ids()
+            connectors = getattr(self, "_exchange_connectors", {}) or {}
+            for venue in asked:
+                read = VenueRead(venue, connectors.get(venue), because)
+                self._market_record_asked[venue] = wall_clock()
+                self._schedule_coalesced(
+                    MARKET_RECORD_SLOT_FORMAT.format(eid=venue),
+                    self._read_into_record(read),
+                    MARKET_RECORD_READ_CALLS,
+                    venue=venue,
+                    mark=read.progress,
+                )
+            return len(asked)
+
+        async def _read_into_record(self, read) -> None:
+            """``read.run``, then ``_arm_market_record_timer``."""
+            try:
+                await read.run()
+            finally:
+                self._arm_market_record_timer()
+
+        def _arm_market_record_timer(self) -> None:
+            """Start ``_market_record_timer`` for the seconds ``next_read_s`` answers
+            over the stored venues, and stop it where no venue is stored."""
+            from ..exchange.market_record import next_read_s, wall_clock
+            from ..exchange.market_rules_store import venue_written_times
+
+            left = next_read_s(
+                self._stored_venue_ids(),
+                venue_written_times(),
+                self._market_record_asked,
+                wall_clock(),
+            )
+            if left is None:
+                self._market_record_timer.stop()
+                return
+            self._market_record_timer.start(int(left * 1000))
+
+        def _read_day_old_venues(self) -> None:
+            """Read each stored venue ``due_venues`` names into the market record,
+            or arm ``_market_record_timer`` again where none is due."""
+            from ..exchange.market_record import DAY_OLD, due_venues, wall_clock
+            from ..exchange.market_rules_store import venue_written_times
+
+            due = due_venues(
+                self._stored_venue_ids(),
+                venue_written_times(),
+                self._market_record_asked,
+                wall_clock(),
+            )
+            if due:
+                self.read_market_record(DAY_OLD, due)
+                return
+            self._arm_market_record_timer()
+
+        def _read_added_venues(self, listed_before: set) -> int:
+            """Read each stored venue ``listed_before`` did not hold into the market
+            record, and answer how many were asked."""
+            from ..exchange.market_record import VENUE_ADDED
+
+            added = [
+                venue
+                for venue in self._stored_venue_ids()
+                if venue not in listed_before
+            ]
+            return self.read_market_record(VENUE_ADDED, added) if added else 0
+
         def _global_bot_cmd(self, command: str) -> None:
             """One all-bots command from the command bar's SHIFT press.
 
@@ -4840,12 +4935,14 @@ if _HAS_QT:
                 settings_opened_line(route, wing, dialog.tab, venue, dialog.venue)
             )
             keys_before = self._stored_key_fields()
+            listed_before = set(self._stored_venue_ids())
             waited = self._access_waits()
             dialog.exec()
             logger.info(settings_closed_line(route, saves["pressed"], saves["applied"]))
             dialog.deleteLater()
             self._release_changed_keys(keys_before)
             self._sync_exchange_tabs()
+            self._read_added_venues(listed_before)
             self._offer_released_starts(waited)
 
         def _access_waits(self) -> dict:
@@ -5392,9 +5489,9 @@ if _HAS_QT:
             ``asked_venue_first``, handed the pressed sector and each venue's
             recorded market rows.
 
-            The React wizard draws the market list from the payload alone, so the
-            rows the local recording holds for the active asset class are passed
-            in; the Qt wizard fetches its own and ignores them.
+            The React wizard draws its market lists from the payload, so the rows
+            the market record holds for the active asset class are passed in; the
+            Qt wizard reads the same rows through ``recorded_market_rows``.
             """
             import inspect
 
@@ -5439,7 +5536,7 @@ if _HAS_QT:
                 reason="User clicked +Bot",
                 result="Opening wizard...",
                 level="info",
-                data_usage="Wizard will fetch available markets from exchange API for asset selection",
+                data_usage="The wizard lists the markets the market record holds for the pressed sector",
             )
 
             from .variant_surface import BOT_WIZARD, surface_class

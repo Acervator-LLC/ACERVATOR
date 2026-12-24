@@ -409,9 +409,9 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   window's thread, the connect on the venue's worker inside `CONNECT_LIMIT_SEC`
   and the account read through the shared pool, and the start goes on in the
   window when the answer lands (`src/gui/main_window.py, in
-  MainWindow._run_venue_start`). Settings' Test, Add and browser sign-in, the
-  new-bot wizard's market list and the pre-flight check ask through
-  `src/gui/venue_wait.py, in VenueWait`, inside `VENUE_ASK_LIMIT_SEC`. Row 5
+  MainWindow._run_venue_start`). Settings' Test, Add and browser sign-in and the
+  pre-flight check ask through `src/gui/venue_wait.py, in VenueWait`, inside
+  `VENUE_ASK_LIMIT_SEC`. Row 5
   is built: once the venue answers at its normal speed, the line drains, each good
   answer takes back one step of the shared reads' backoff, and every bot's stored
   price and balance are new at the next shared reads, with no restart
@@ -489,6 +489,15 @@ row 29, the outflow cap     with no cap inputs, Paper and the Simulator cap each
   price reaches its rebuy price (`src/trading/scrumming/fold_tranches.py, in
   FoldTrancheAccountingMixin._fill_reaches`). The step-zero answers are comment
   8003196698.
+  Row 97 is built: one market record holds every market each stored venue
+  offers, filed by venue and by the sector the venue's own record names. It is
+  read at start-up, after the fleet starts, every 24 hours and when a venue is
+  added; a ccxt venue on its public list with no key, each call queued behind
+  every order where the window holds the venue's connector, and Robinhood and a
+  broker through the signed-in connector alone (`src/exchange/market_record.py,
+  in VenueRead`). +Bot lists each sector's markets from it in both builds
+  (`src/gui/main_tabs/bot_wizard_surface.py, in recorded_market_rows`). The
+  step-zero answers are comment 8010191404.
   Row 89's gap group 1 is built: each paper bot reads its own venue's prices and
   candles, Robinhood and the brokers through the window's signed-in connectors
   (`src/exchange/public_market.py, in public_market`).
