@@ -1,9 +1,4 @@
-"""Validation's replay: each bot's scrum and fold chains at every candle close, carrying a ``Holding``.
-
-``replay_bot`` reads one bot in one of ``MODES``, ``checks_for`` sets each
-recorded automatic trade beside it, ``tab_replays`` is the pass
-``validation.run`` adds, and ``main`` is ``python -m src.simulator.holding_replay``.
-"""
+"""Each bot's scrum and fold chains replayed at every candle close with a ``Holding``, for ``validation.run`` and ``main``."""
 
 from __future__ import annotations
 
@@ -66,7 +61,6 @@ STOOD_DOWN = "stood down"
 FOLLOWING = "following the record"
 #: The holding re-zeroed at each fill the replay makes.
 OWN_FILLS = "its own fills"
-MODES = (STOOD_DOWN, FOLLOWING, OWN_FILLS)
 
 #: The ``trade.log`` actions of a sale and a buy the chains fired.
 AUTOMATIC_ACTIONS: dict[str, str] = {
@@ -208,7 +202,7 @@ class RecordedTrade:
 
 @dataclass(frozen=True)
 class Change:
-    """One setting a replay moves: BB Tolerance as a percent or a band share, the weights, the boost or the deadband."""
+    """One setting a replay moves: BB Tolerance as a percent or band share, the weights, boost or deadband."""
 
     name: str
     tolerance_pct: Optional[float] = None
@@ -436,7 +430,9 @@ def opening_trade(
     bot: SimBot, trades: Sequence[RecordedTrade], start_ms: float
 ) -> Optional[RecordedTrade]:
     """The newest of ``bot``'s ``OPENING_ACTIONS`` fills before ``start_ms``."""
-    held = [one for one in bot_trades(bot, trades) if one.ts_ms < start_ms and one.opens]
+    held = [
+        one for one in bot_trades(bot, trades) if one.ts_ms < start_ms and one.opens
+    ]
     return held[-1] if held else None
 
 
@@ -570,7 +566,12 @@ def holding_read(
     if not side or (below and not keep_holds):
         return 0, {}
     context = read_context(
-        bot, holding, window, read, summary, holding.opposing_fields(price, distance_pct)
+        bot,
+        holding,
+        window,
+        read,
+        summary,
+        holding.opposing_fields(price, distance_pct),
     )
     outcome = chains[side].evaluate(context)
     names = tuple(name for name, _message in outcome.blocked)
@@ -630,7 +631,9 @@ def trade_check(
     if at < 0:
         return TradeCheck(trade, False, f"{NO_READ}: {outcome}")
     bit = FIRED_BITS[trade.side]
-    near = range(max(0, at - NEAR_READS), min(len(replay.verdicts), at + NEAR_READS + 1))
+    near = range(
+        max(0, at - NEAR_READS), min(len(replay.verdicts), at + NEAR_READS + 1)
+    )
     if any(replay.verdicts[one] & bit for one in near):
         return TradeCheck(trade, True)
     if at >= len(replay.holds):
@@ -843,7 +846,9 @@ def changed_decisions(one: BotReplay, base: BotReplay, side: str) -> int:
     )
 
 
-def variant_summary(replays: Sequence[BotReplay], baseline: Sequence[BotReplay]) -> dict:
+def variant_summary(
+    replays: Sequence[BotReplay], baseline: Sequence[BotReplay]
+) -> dict:
     """The totals a variant's ``replays`` print: fills, distances, hits, causes, lone holds and changed decisions."""
     out: dict = {"reads": sum(len(one.stamps) for one in replays)}
     by_id = {one.bot_id: one for one in baseline}
@@ -899,6 +904,21 @@ def misses(replays: Sequence[BotReplay]) -> list[dict]:
     ]
 
 
+def window_trades(
+    trades: Sequence[RecordedTrade], bots: Sequence[SimBot], start_ms: int, end_ms: int
+) -> dict:
+    """Each side's automatic ``trades`` from ``start_ms`` to ``end_ms``, all and those ``bot_trades`` gives ``bots``."""
+    inside = [one for one in trades if one.automatic and start_ms <= one.ts_ms < end_ms]
+    logged = [one for bot in bots for one in bot_trades(bot, inside)]
+    return {
+        side: {
+            "all": sum(1 for one in inside if one.side == side),
+            "logged": sum(1 for one in logged if one.side == side),
+        }
+        for side in SIDES
+    }
+
+
 def variants_for(stood_down: bool, changes: bool) -> list[tuple[Change, str]]:
     """The ``(change, mode)`` pairs ``main`` runs: ``FOLLOWING`` and ``OWN_FILLS`` always, ``STOOD_DOWN`` and ``CHANGES`` when asked."""
     found = [(BASELINE, FOLLOWING), (BASELINE, OWN_FILLS)]
@@ -946,6 +966,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "start": args.start,
         "end": args.end,
         "bots": len(bots),
+        "window_trades": window_trades(trades, bots, start_ms, end_ms),
         "variants": {
             name: variant_summary(replays, base) for name, replays in runs.items()
         },

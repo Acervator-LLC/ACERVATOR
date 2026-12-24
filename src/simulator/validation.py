@@ -5,8 +5,8 @@ it and ``coverage`` reports how many could not be placed and over what period.
 ``rerun_context`` rebuilds a ``GateContext`` from that candle and the recorded
 ``GateRow`` fixture, ``latch`` evaluates the shipped scrum and fold chains on
 it, and ``compare_row`` puts the rerun's eighteen ``gate_vocabulary`` lights
-beside the recorded ones. ``run`` drives the whole pass and reports agreement,
-never profit, then ``holding_replay.tab_replays`` replays each bot with a holding.
+beside the recorded ones. ``run`` drives the pass, reports agreement and
+replays each bot through ``tab_replays``.
 """
 
 from __future__ import annotations
@@ -929,8 +929,8 @@ class ValidationRun:
 
     @property
     def lines(self) -> list[str]:
-        """The stop line when ``stopped``, the fleet, the coverage, the
-        latching verdict, the tape lag, then each ``replay_line``."""
+        """The stop line when ``stopped``, fleet, coverage, verdict, tape lag,
+        then each ``replay_line``."""
         from .holding_replay import replay_line
 
         return (
@@ -1015,8 +1015,7 @@ def run(
     bus: Any = None,
 ) -> ValidationRun:
     """Snap every bot's YTD trades, rerun each against its recorded gate row,
-    replay each bot through ``tab_replays``, and write the pass through
-    ``write_report`` onto ``ValidationRun.report``.
+    and write the pass through ``write_report`` onto ``ValidationRun.report``.
 
     ``limit`` caps how many matched trades are rerun, ``lag_sample`` how many
     have ``tape_lag`` measured, ``on_trade`` is handed ``rerun_trade`` of each
@@ -1070,14 +1069,13 @@ def _validate(
     stop: Optional[Callable[[], bool]] = None,
     emitter: Optional["RunEmitter"] = None,
 ) -> ValidationRun:
-    """The pass ``run`` wraps: ``snap_trades``, ``compare_row`` and ``tape_lag``
-    over ``bots``, then ``tab_replays`` over ``gates.root``'s trade log, with no
-    report written; ``on_trade`` is handed
+    """The pass ``run`` wraps: ``snap_trades``, ``compare_row``, ``tape_lag`` and
+    ``tab_replays`` over ``bots``, writing no report; ``on_trade`` is handed
     ``rerun_trade`` of each fill at its ``compare_row``, ``emitter`` emits the
     rerun row through ``rerun_row`` and the fill through ``trade_filled``
-    there and ``bot_outcome_line`` through ``bot_line`` for each bot not
-    rerun, and ``stop`` answering True before a bot or a row ends the pass
-    there with ``stopped`` set."""
+    and ``bot_outcome_line`` through ``bot_line`` for each bot not
+    rerun, and ``stop`` answering True before a bot or row ends the pass
+    with ``stopped`` set."""
     from ..trading.indicators.types import candles_from_raw
 
     tablet_entries = tablets.entries()
